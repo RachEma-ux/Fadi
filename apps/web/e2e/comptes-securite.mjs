@@ -84,9 +84,11 @@ function totpAt(secret, step) {
 const nowStep = () => Math.floor(Date.now() / 30000);
 /** Le code suivant d'un compte : un pas jamais utilisé, dans la fenêtre acceptée (attend le pas suivant au besoin). */
 async function nextCode(acct) {
-  let s = acct.lastStep === undefined ? nowStep() - 1 : acct.lastStep + 1;
+  // Jamais un pas déjà passé : si le pas tourne entre le calcul du code et sa vérification par l'API, un code du pas
+  // courant reste dans la fenêtre (pas précédent), un code du pas précédent en sortirait (échec de main, 4e98ea1).
+  let s = acct.lastStep === undefined ? nowStep() : acct.lastStep + 1;
   while (s > nowStep() + 1) await new Promise((r) => setTimeout(r, 1000));
-  if (s < nowStep() - 1) s = nowStep() - 1;
+  if (s < nowStep()) s = nowStep();
   acct.lastStep = s;
   return totpAt(acct.secret, s);
 }
