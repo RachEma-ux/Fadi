@@ -10,6 +10,7 @@ import { type CleMessage, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_DEBIT, type Disponibilite, type IdCommandeDebit } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import type { ReglagesDebit } from "./reglages-debit";
 
 /** Source lisible et traduite : les noms, éditions, pages et lignes sont des données ; seuls les mots sont traduits. */
 function texteSource(s: SourceSection): string {
@@ -36,15 +37,7 @@ function texteMotif(m: MotifMasse): string {
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const nombre = (v: number, d = 3) => v.toLocaleString(LOCALE, { maximumFractionDigits: d });
 
-export interface ReglagesDebit {
-  readonly portee: "tout" | "selection";
-  readonly prefixe: string;
-  readonly depart: string;
-  readonly masseVolumique: string;
-  readonly sourceMasse: string;
-  readonly tri: { readonly colonne: ColonneDebit; readonly sens: 1 | -1 } | null;
-}
-export const REGLAGES_DEBIT_DEFAUT: ReglagesDebit = { portee: "tout", prefixe: "P", depart: "1", masseVolumique: "", sourceMasse: "", tri: null };
+export { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 
 const COLONNES: readonly { id: ColonneDebit; cle: CleMessage }[] = [
   { id: "reperes", cle: "planche.debit.col.reperes" },

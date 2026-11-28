@@ -548,10 +548,13 @@ import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
 import { PanneauProfiles, type ChoixSection } from "./panneau-profiles";
-import { PanneauDebit, REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./panneau-debit";
-import { PanneauControle, type VueControle } from "./panneau-controle";
-import { PanneauDynamique } from "./panneau-dynamique";
-import { PanneauEmplacement } from "./panneau-emplacement";
+import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
+import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
+import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
+import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
+import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
+import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
+import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { PanneauFeuilles } from "./panneau-feuilles";
@@ -582,7 +585,7 @@ import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSite
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
 import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerotation } from "./panneau-numerotation";
 import { PanneauAccrochage, PanneauMetreMesure, REGLAGES_METRE_DEFAUT, type ReglagesMetre, SectionParametres, SectionRemiseEchelle, SectionUnites, lireNombre, resultatRepartition } from "./panneau-accrochage";
-import { PanneauScripts, scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./panneau-scripts";
+import { scriptExemple, SCRIPT_NOUVEAU, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
@@ -1050,6 +1053,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const masqueesRef = useRef(masquees);
   masqueesRef.current = masquees;
   const outilsOfferts = useMemo(() => (masquees.size === 0 ? OUTILS : OUTILS.filter((o) => !masquees.has(`outil:${o.id}`))), [masquees]);
+  // Règle 3 de la proposition du 25 novembre 2026 : le panneau d'une extension active est préchargé, celui d'une
+  // extension désactivée n'est jamais demandé.
+  useEffect(() => {
+    for (const p of PANNEAUX_DIFFERES) if (!masquees.has(`panneau:${p.panneau}`)) p.precharger();
+  }, [masquees]);
   // Plan détaché : fenêtre séparée (Document Picture-in-Picture, bureau) ou plein écran (repli, téléphone).
   const [detache, setDetache] = useState<"non" | "fenetre" | "plein-ecran">("non");
   const fenetreRef = useRef<Window | null>(null);
@@ -10186,6 +10194,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     </>
   );
 }
+
+/** Panneaux des extensions livrées, chargés à leur première ouverture (règle 3 de la proposition du 25 novembre 2026). */
+const PanneauDebit = differe<Parameters<typeof TypePanneauDebit>[0]>(() => import("./panneau-debit").then((m) => m.PanneauDebit));
+const PanneauControle = differe<Parameters<typeof TypePanneauControle>[0]>(() => import("./panneau-controle").then((m) => m.PanneauControle));
+const PanneauDynamique = differe<Parameters<typeof TypePanneauDynamique>[0]>(() => import("./panneau-dynamique").then((m) => m.PanneauDynamique));
+const PanneauEmplacement = differe<Parameters<typeof TypePanneauEmplacement>[0]>(() => import("./panneau-emplacement").then((m) => m.PanneauEmplacement));
+const PanneauScripts = differe<Parameters<typeof TypePanneauScripts>[0]>(() => import("./panneau-scripts").then((m) => m.PanneauScripts));
+/** Panneau préchargé par extension livrée : son code n'est demandé que si l'extension est active. */
+const PANNEAUX_DIFFERES: readonly { readonly panneau: string; readonly precharger: () => void }[] = [
+  { panneau: "debit", precharger: PanneauDebit.precharger },
+  { panneau: "controle", precharger: PanneauControle.precharger },
+  { panneau: "dynamique", precharger: PanneauDynamique.precharger },
+  { panneau: "emplacement", precharger: PanneauEmplacement.precharger },
+  { panneau: "scripts", precharger: PanneauScripts.precharger },
+];
 
 /** Outil de départ : Sélection si sa machine est livrée, sinon Orbite (navigation toujours disponible). */
 const OUTIL_INITIAL = (): string => (machineParId("selection") ? "selection" : "orbite");
