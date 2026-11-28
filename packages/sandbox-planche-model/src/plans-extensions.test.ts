@@ -121,6 +121,23 @@ describe("protocole 1.4 : opérations planes", () => {
     expect(ok<{ referenceNGF: number | null }>(lu(Number.NaN)).referenceNGF).toBeNull();
     expect(planche(m, true, []).servir("niveaux.lire", null)).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.lire" });
   });
+  it("(1.9) locaux.lire : locaux mesurés, niveau, contour ; valeur absente null ; permission modele.lire", async () => {
+    const { ajouterRectangle } = await import("./geometrie-libre.js");
+    const { creerLocal } = await import("./locaux.js");
+    const { v3 } = await import("./vecteur.js");
+    const n = ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 });
+    if (!n.ok) throw new Error(n.erreur);
+    const sol = ajouterRectangle(n.modele, v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const face = Object.keys(sol.racine.faces)[0] as Id;
+    const l = creerLocal(sol, face, { numero: "001", nom: "Séjour" });
+    if (!l.ok) throw new Error("local");
+    const lu = ok<{ locaux: { numero: string; nom: string; usage: string | null; niveau: { nom: string } | null; surface: number; hauteur: number | null; contour: { exterieur: number[][] } }[] }>(planche(l.modele).servir("locaux.lire", null));
+    expect(lu.locaux).toHaveLength(1);
+    expect(lu.locaux[0]).toMatchObject({ numero: "001", nom: "Séjour", usage: null, niveau: { nom: "RDC" }, hauteur: null });
+    expect(lu.locaux[0]!.surface).toBeCloseTo(12, 9);
+    expect(lu.locaux[0]!.contour.exterieur).toHaveLength(4);
+    expect(planche(l.modele, true, []).servir("locaux.lire", null)).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.lire" });
+  });
   it("chaque solide porte sa balise, ou celle de l'objet qui le contient", () => {
     const d = depart();
     const m = baliserOccurrences(baliserOccurrences(d.modele, [d.ensemble], "b-tours").modele, [d.batiment], "b-bati").modele;
