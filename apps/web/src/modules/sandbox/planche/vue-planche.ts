@@ -7,7 +7,7 @@
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude } from "@parcours/sandbox-planche-model";
+import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
@@ -1165,6 +1165,20 @@ export class VuePlanche {
         const r = pas * 5;
         const o = g.origine;
         this.groupeAnnotations.add(plein(c, [{ x: o.x - r, y: o.y, z: o.z }, { x: o.x + r, y: o.y, z: o.z }]), plein(c, [{ x: o.x, y: o.y - r, z: o.z }, { x: o.x, y: o.y + r, z: o.z }]), plein(c, [{ x: o.x, y: o.y, z: o.z - r }, { x: o.x, y: o.y, z: o.z + r }]));
+      }
+    }
+    // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
+    // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
+    const etageVu = this.rappels.etage?.() ?? null;
+    for (const w of mursDuModele(modele)) {
+      const o = modele.racine.occurrences[w.occurrence];
+      if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
+      const c = cs(w.occurrence, "#222222");
+      for (const b of w.baies) {
+        const tr = traceBaie(modele, w, b);
+        if (!tr) continue;
+        for (const [p, q] of tr.battants) this.groupeAnnotations.add(plein(c, [p, q]));
+        for (const arc of tr.arcs) this.groupeAnnotations.add(tirets(c, [...arc], 4));
       }
     }
     // Cas 2, lot 1 (cotation) : géométrie des cotes calculée par le modèle (style, extrémités, format, cote trop courte,

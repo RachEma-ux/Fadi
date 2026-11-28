@@ -5,8 +5,9 @@ import { machineLasso } from "./lasso.js";
 import { machineLigne } from "./ligne.js";
 import { machineMainLevee } from "./main-levee.js";
 import { machineMur } from "./mur.js";
+import { machineBaie } from "./baie.js";
 import { machineReserve } from "./reserve.js";
 import { machineCalage } from "./calage.js";
 import { machineSelection } from "./selection.js";
 
-export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineMur, machineReserve, machineCalage];
+export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineMur, machineBaie, machineReserve, machineCalage];

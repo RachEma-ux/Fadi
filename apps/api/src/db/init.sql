@@ -1013,6 +1013,15 @@ ALTER TABLE addon_packages DROP CONSTRAINT IF EXISTS addon_packages_state_check,
   ADD CONSTRAINT addon_packages_state_check CHECK (state IN ('disponible', 'experimentale'));
 ALTER TABLE addon_packages DROP CONSTRAINT IF EXISTS addon_packages_origin_check,
   ADD CONSTRAINT addon_packages_origin_check CHECK (origin IN ('importee', 'creee'));
+-- Extensions du dépôt de Fadi (28 novembre 2026) : déposées en base au démarrage de l'API, plus aucun import à faire.
+-- Une extension du dépôt que l'administrateur retire est notée ici : le dépôt ne la remet pas d'office ; un import du
+-- même paquet efface la ligne. Additive.
+CREATE TABLE IF NOT EXISTS addon_packages_retirees (
+  addon_id text PRIMARY KEY CONSTRAINT addon_packages_retirees_id_check CHECK (addon_id ~ '^[a-z0-9-]{1,40}$'),
+  version text NOT NULL,
+  removed_by text REFERENCES users(id) ON DELETE SET NULL,
+  removed_at timestamptz NOT NULL DEFAULT now()
+);
 -- Choix d'un compte parmi les extensions ajoutées : `{ <identifiant>: booléen }`, ses écarts au réglage d'origine.
 -- Rangé à part du choix des extensions fournies par Fadi (`extensions`), que la Planche réécrit en entier. Additive.
 ALTER TABLE sandbox_tool_preferences ADD COLUMN IF NOT EXISTS packages jsonb NOT NULL DEFAULT '{}'::jsonb;

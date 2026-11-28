@@ -327,6 +327,10 @@ import {
   lireNombreSaisi,
   type JonctionMur,
   type ReferenceMur,
+  type GenreBaie,
+  type SaisieBaie,
+  modifierBaie,
+  retirerBaie,
   localDeLaFace,
   numeroSuivant,
   creerLocal,
@@ -538,7 +542,7 @@ import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
 import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
-import { COMMANDES_DEUX_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { COMMANDES_DEUX_TEMPS, OUTILS_TROIS_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { useNavigationBarre } from "../navigation-barre";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
@@ -580,6 +584,7 @@ import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, rev
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
+import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
@@ -976,6 +981,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const sectionRef = useRef<SectionCourante | null>(null);
   // Cas 4, étape 4 : épaisseur et hauteur de l'outil Mur (barre d'options), relues par la machine dans son contexte.
   const murRef = useRef<{ epaisseur: number; hauteur: number } | null>({ epaisseur: 0.2, hauteur: 2.5 });
+  const baieRef = useRef<{ genre: GenreBaie; largeur: number; hauteur: number; allege: number; vantaux: 1 | 2 } | null>({ genre: "fenetre", largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 });
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
   /** Pose en cours d'un composant d'agence, lue par les outils de pointage (baie dans un mur plein, garde-corps). */
@@ -1201,6 +1207,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(pointsMesuresRef.current ? { pointsMesures: pointsMesuresRef.current } : {}),
       ...(sectionRef.current ? { sectionCourante: sectionRef.current } : {}),
       ...(murRef.current ? { parametresMur: murRef.current } : {}),
+      ...(baieRef.current ? { parametresBaie: baieRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -2318,6 +2325,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const r = rattacherAuNiveau(m, [id], niveau);
           return "erreur" in r ? null : { modele: r.modele };
         }),
+      baie: (mur: string, baie: string, changement: Partial<SaisieBaie> | null) =>
+        operer(t(changement ? "planche.baie.modifier" : "planche.baie.retirer.operation"), (m) => {
+          const r = changement ? modifierBaie(m, mur, baie, changement) : retirerBaie(m, mur, baie);
+          if (!r.ok) {
+            setMessage(t(`planche.baie.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
       renommerPlan: (id: string, nom: string) => operer(t("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
       // Cas 2, lot 1 : texte forcé, style, direction, plage gardée d'une cote ; cote pilotante ; cotes orphelines.
       modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }) =>
@@ -3019,6 +3036,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           // Protocole 1.8 : sinon, la commande d'une extension installée rangée dans cette famille.
           const deLExtension = troisieme || e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e, commandesExtTroisTempsRef.current);
           if (deLExtension && !deLExtension.motif) deLExtension.executer();
+          // Lot C1, étape 2 : un outil rangé dans la famille (Baie).
+          const outil = troisieme || deLExtension || e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e, OUTILS_TROIS_TEMPS);
+          if (outil) choisirOutil(outil.id);
           return;
         }
         const porte = e.key === "Escape" ? null : familleDeLaPorte(e, famillesAvec(commandesExtTroisTempsRef.current));
@@ -4951,6 +4971,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     murRef.current = parametresMur;
     rafraichir();
   }, [parametresMur?.epaisseur, parametresMur?.hauteur, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Baies hébergées (cas 4, lot C1, étape 2) : genre, largeur, hauteur, allège et vantaux saisis dans la barre d'options de
+   * l'outil Baie (valeurs de départ de l'outil, jamais une donnée du projet).
+   */
+  const [saisieBaie, setSaisieBaie] = useState<SaisieBaieBarre>({ genre: "fenetre", largeur: "1,20", hauteur: "1,35", allege: "0,95", vantaux: 2 });
+  const parametresBaie = (() => {
+    const l = lireNombreSaisi(saisieBaie.largeur);
+    const h = lireNombreSaisi(saisieBaie.hauteur);
+    const a = lireNombreSaisi(saisieBaie.allege);
+    return l !== null && l > 0 && h !== null && h > 0 && a !== null && a >= 0 ? { genre: saisieBaie.genre, largeur: l, hauteur: h, allege: a, vantaux: saisieBaie.vantaux } : null;
+  })();
+  useEffect(() => {
+    baieRef.current = parametresBaie;
+    rafraichir();
+  }, [parametresBaie?.genre, parametresBaie?.largeur, parametresBaie?.hauteur, parametresBaie?.allege, parametresBaie?.vantaux, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const aretesDeMur = (): string[] => {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
@@ -8549,8 +8584,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void };
           const duRegistre = (c: EntreeRegistre): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: t(c.libelle), lancer: () => executerCommandeRef.current(c) });
           const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()) });
+          const duCatalogue = (o: { readonly id: string; readonly raccourci: string }): EntreeMenu => ({ id: `outil:${o.id}`, raccourci: o.raccourci, nom: nomOutil(outilParId(o.id)!), lancer: () => choisirOutil(o.id) });
           const nomDe = (c: EntreeMenu) => c.nom;
-          const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
+          const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, OUTILS_TROIS_TEMPS.map(duCatalogue)), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
           const choisi = Math.min(choixDT, Math.max(0, resultats.length - 1));
           const lancer = (c: EntreeMenu) => {
             finirDeuxTempsRef.current();
@@ -8607,7 +8643,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 </ul>
               ) : familleDT ? (
                 <ul className="planche-deux-temps-une">
-                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
+                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
                       <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
                     </li>
@@ -10100,7 +10136,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           note={noteMur}
         />
       )}
-      {outilId !== "mur" && vue.options && vue.options.length > 0 && (
+      {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} />}
+      {outilId !== "mur" && outilId !== "baie" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (
