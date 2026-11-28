@@ -99,6 +99,26 @@ await hote.focus();
 await page.keyboard.press("Control+z");
 await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase?.raccord === undefined, niveau.id);
 check("Annuler : raccord retiré, zone gardée", (await modele()).annotations.niveaux[niveau.id].arase.zones.length === 1);
+await form.locator("[data-planche-arase-champ='raccord']").waitFor();
+await page.waitForFunction(() => document.querySelector("[data-planche-arase-champ='raccord']")?.value === "");
+const pasAnnule = await pas();
+await form.locator("[data-planche-arase-champ='raccord']").focus();
+await form.locator("[data-planche-arase-champ='nom']").focus();
+check("après Annuler, le champ raccord est vide ; le quitter ne réécrit rien", (await pas()) === pasAnnule && (await modele()).annotations.niveaux[niveau.id].arase.raccord === undefined);
+// Précision gardée : un raccord au millimètre se relit tel quel à la réouverture.
+await form.locator("[data-planche-arase-champ='raccord']").fill("3,005");
+await form.locator("[data-planche-arase-champ='raccord']").press("Enter");
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.niveaux[id].arase?.raccord === 3.005, niveau.id);
+await deuxTemps("a");
+await form.waitFor({ state: "detached" });
+await ligne.click();
+await deuxTemps("a");
+await form.waitFor();
+const pasPrecis = await pas();
+check("raccord 3,005 relu tel quel à la réouverture", (await form.locator("[data-planche-arase-champ='raccord']").inputValue()) === "3,005");
+await form.locator("[data-planche-arase-champ='raccord']").focus();
+await form.locator("[data-planche-arase-champ='nom']").focus();
+check("le quitter sans changement ne réécrit rien", (await pas()) === pasPrecis && (await modele()).annotations.niveaux[niveau.id].arase.raccord === 3.005);
 
 // --- Refus ------------------------------------------------------------------------------------------------------------
 if ((await form.count()) === 0) await deuxTemps("a");

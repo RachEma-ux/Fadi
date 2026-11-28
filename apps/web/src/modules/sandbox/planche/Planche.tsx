@@ -4866,8 +4866,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const saisieDeZone = (niveau: string, zone: string | null, raccord: number | undefined): SaisieArase => {
     const z = hist.present.modele.annotations?.niveaux?.[niveau]?.arase?.zones.find((x) => x.id === zone) ?? null;
     const txt = (v: number) => String(v).replace(".", SEPARATEUR_DECIMAL);
-    return { niveau, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => `${txt(p.x)} ; ${txt(p.y)} ; ${txt(p.z)}`).join("\n") : "", raccord: raccord === undefined ? "" : raccord.toFixed(2).replace(".", SEPARATEUR_DECIMAL) };
+    return { niveau, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => `${txt(p.x)} ; ${txt(p.y)} ; ${txt(p.z)}`).join("\n") : "", raccord: raccord === undefined ? "" : (Number(raccord.toFixed(2)) === raccord ? raccord.toFixed(2) : String(raccord)).replace(".", SEPARATEUR_DECIMAL) };
   };
+  // Le formulaire suit le modèle (Annuler, Rétablir, enregistrement) : un champ inchangé ne réécrit jamais une valeur annulée.
+  useEffect(() => {
+    setArase((a) => {
+      if (!a) return a;
+      const n = hist.present.modele.annotations?.niveaux?.[a.niveau];
+      if (!n) return null;
+      const zone = n.arase?.zones.some((z) => z.id === a.zone) ? a.zone : null;
+      const f = saisieDeZone(a.niveau, zone, n.arase?.raccord);
+      // Nouvelle zone pas encore enregistrée : la saisie en cours reste.
+      return zone === null && a.zone === null ? { ...a, raccord: f.raccord } : f;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seul le modèle présent déclenche la resynchronisation
+  }, [hist.present.modele]);
   const enregistrerZone = () => {
     if (!arase) return;
     const n = hist.present.modele.annotations?.niveaux?.[arase.niveau];
