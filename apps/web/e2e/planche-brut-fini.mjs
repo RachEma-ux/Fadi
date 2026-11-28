@@ -185,6 +185,12 @@ await locauxP.locator("[data-planche-locaux-erreur='faux-plafond']").waitFor();
 check("un faux plafond négatif est refusé avec son motif, sans pas", (await pas()) === pas1 + 2);
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas1);
+// État observable : le tableau et le champ sont redessinés après le retour d'historique (jamais lus avant).
+await page.waitForFunction((id) => {
+  const champ = document.querySelector(`[data-planche-local-faux-plafond='${id}']`);
+  const l = document.querySelector(`[data-planche-local='${id}'] [data-planche-local-hauteur-libre]`);
+  return champ?.value === "0,22" && Math.abs(Number(l?.getAttribute("data-planche-local-hauteur-libre")) - 2.3) < 1e-9;
+}, local.id, { timeout: 10000 }).catch(() => {});
 check("Annuler rend 0,22 et 2,30 m", Math.abs(Number(await libre()) - 2.3) < 1e-9 && (await fp.inputValue()) === "0,22");
 
 // --- Dalle détachée de R+1 : la hauteur libre n'est plus évaluée ----------------------------------------------------

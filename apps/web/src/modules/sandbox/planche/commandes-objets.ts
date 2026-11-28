@@ -141,7 +141,7 @@ export function disponibiliteNavigateur(id: IdCommandeNavigateur, s: EtatSelecti
 }
 
 /** Raccourcis des commandes d'objet, de contexte, du Navigateur, de lien et de vue, normalisés (pour le contrôle des collisions). */
-export const raccourcisObjets = (): readonly string[] => [...COMMANDES_OBJETS, ...COMMANDES_CONTEXTE, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_VUE, ...COMMANDES_DEBIT, ...COMMANDES_PIECE, ...COMMANDES_CONTROLE, ...COMMANDES_DYNAMIQUE, ...COMMANDES_EMPLACEMENT, ...COMMANDES_SCRIPTS, ...COMMANDES_NIVEAUX, ...COMMANDES_LOCAUX, ...COMMANDES_NUMEROTATION, ...COMMANDES_MUR, ...COMMANDES_PLAN, ...COMMANDES_FEUILLES, ...COMMANDES_ACCROCHAGE, ...COMMANDES_RESERVES, ...COMMANDES_ENVELOPPE, ...COMMANDES_CONSULTATION, ...COMMANDES_FONDS, ...COMMANDES_BALISE, ...COMMANDES_SCENE, ...COMMANDES_GABARIT, ...COMMANDES_ECHANGE, ...COMMANDES_VERSION, ...COMMANDES_MODELISATION].map((c) => normaliserRaccourci(c.raccourci));
+export const raccourcisObjets = (): readonly string[] => [...COMMANDES_OBJETS, ...COMMANDES_CONTEXTE, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_VUE, ...COMMANDES_DEBIT, ...COMMANDES_PIECE, ...COMMANDES_CONTROLE, ...COMMANDES_DYNAMIQUE, ...COMMANDES_EMPLACEMENT, ...COMMANDES_SCRIPTS, ...COMMANDES_NIVEAUX, ...COMMANDES_LOCAUX, ...COMMANDES_NUMEROTATION, ...COMMANDES_MUR, ...COMMANDES_PLAN, ...COMMANDES_FEUILLES, ...COMMANDES_ACCROCHAGE, ...COMMANDES_RESERVES, ...COMMANDES_ENVELOPPE, ...COMMANDES_CONSULTATION, ...COMMANDES_FONDS, ...COMMANDES_BALISE, ...COMMANDES_SCENE, ...COMMANDES_GABARIT, ...COMMANDES_ECHANGE, ...COMMANDES_VERSION, ...COMMANDES_MODELISATION, ...COMMANDES_SOLEIL].map((c) => normaliserRaccourci(c.raccourci));
 
 /** Cible proposée par « Déplacer vers un groupe… » : `id` absent = racine. */
 export interface CibleDeplacement {
@@ -1011,6 +1011,19 @@ export interface CommandeRedressement {
 }
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
+/** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
+export type IdCommandeSoleil = "course-solaire";
+export interface CommandeSoleil {
+  readonly id: IdCommandeSoleil;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [{ id: "course-solaire", ...depuisRegistre("course-solaire"), libelle: "planche.l5.course-solaire", court: "planche.l5.court.course-solaire" }];
+/** Toujours disponible, consultation comprise : rien n'est modifié ; sans position, la latitude du panneau Ombres sert. */
+export const disponibiliteSoleil = (_id: IdCommandeSoleil): Disponibilite => ({ disponible: true, motif: null });
+
 export function disponibiliteRedressement(id: IdCommandeRedressement, s: { readonly photo: boolean; readonly points: number; readonly dimensions: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "redresser-photo") return { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
@@ -1037,4 +1050,45 @@ export const COMMANDES_VISIONNEUSE: readonly CommandeVisionneuse[] = (["visionne
 export function disponibiliteVisionneuse(id: IdCommandeVisionneuse, s: { readonly nonVide: boolean }): Disponibilite {
   if (id === "visionneuse") return { disponible: true, motif: null };
   return s.nonVide ? { disponible: true, motif: null } : { disponible: false, motif: "planche.visionneuse.motif.vide" };
+}
+
+/**
+ * Lot d'échange daté (cas 4, lot C4, étape 7e : D10-F14-082) : un panneau ; émettre exige un nom de jeu et au moins une
+ * sortie cochée. L'émission ne modifie pas le dessin : elle reste permise en lecture seule.
+ */
+export type IdCommandeLot = "lot-echange" | "emettre-lot";
+export interface CommandeLot {
+  readonly id: IdCommandeLot;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_LOT: readonly CommandeLot[] = (["lot-echange", "emettre-lot"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.lot.${id}` as CleMessage, court: `planche.lot.court.${id}` as CleMessage }));
+
+export function disponibiliteLot(id: IdCommandeLot, s: { readonly jeu: boolean; readonly sorties: number; readonly enCours: boolean }): Disponibilite {
+  if (id === "lot-echange") return { disponible: true, motif: null };
+  if (s.enCours) return { disponible: false, motif: "planche.lot.motif.en-cours" };
+  if (!s.jeu) return { disponible: false, motif: "planche.lot.motif.jeu" };
+  return s.sorties > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.lot.motif.sorties" };
+}
+
+/**
+ * Nuage de points (cas 4, lot C4, étape 7f : D10-F23a-009) : un panneau ; ajuster un plan exige trois points mesurés
+ * choisis au moins. Rien n'est écrit dans le dessin : permis en lecture seule.
+ */
+export type IdCommandeNuage = "nuage" | "ajuster-plan-nuage";
+export interface CommandeNuage {
+  readonly id: IdCommandeNuage;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
+
+export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
+  if (id === "nuage") return { disponible: true, motif: null };
+  if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
+  return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
 }

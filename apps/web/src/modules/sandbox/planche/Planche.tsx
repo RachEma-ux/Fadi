@@ -124,6 +124,7 @@ import {
   ID_POSER_BAIE,
   ID_POSER_GARDE_CORPS,
   IDS_POINTAGE_L8,
+  ID_COURSE_SOLAIRE,
   genreBaie,
   type Pose,
   type ParEclatement,
@@ -381,7 +382,8 @@ import {
   echellesDuTexte,
   estEchellePdf,
   insererPagePdf,
-  lirePdfRecu,
+  lirePdfRecuAsync,
+  deplierSiZip,
   poseImagePdf,
   type PointPdf,
   ajouterReference,
@@ -409,6 +411,27 @@ import {
   ecrireVisionneuse,
   trianglesVisionneuse,
   maquetteVisionneuseNonVide,
+  ecrireLot,
+  apercuManifeste,
+  nomSortie,
+  nomArchive,
+  noterLot,
+  enregistrerJeu,
+  dateSuisse,
+  empreinteLot,
+  type SortieLot,
+  ErreurNuagePoints,
+  ajusterPlan,
+  empriseNuage,
+  estNuage,
+  formatNuageDuNom,
+  lireNuagePoints,
+  nuageDansProjet,
+  placementNuageDefaut,
+  trancheNuage,
+  type BoiteNuage,
+  type NuagePointsLu,
+  type FichierLot,
   versionVisionneuse,
   empreinteAbregee,
   empreintePlanche as empreinteDeLaPlanche,
@@ -491,6 +514,9 @@ import {
   supprimerRepere,
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
+import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
+import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
+import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, noterPose } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
@@ -511,13 +537,13 @@ import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
 import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
-import { COMMANDES_DEUX_TEMPS, FAMILLES_AFFICHEES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { COMMANDES_DEUX_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { useNavigationBarre } from "../navigation-barre";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -540,7 +566,9 @@ import { PanneauFabricant, type ResumeFabricant } from "./panneau-fabricant";
 import { PanneauKml, type ResumeKml } from "./panneau-kml";
 import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from "./panneau-redressement";
 import { PanneauVisionneuse } from "./panneau-visionneuse";
-import { ErreurProjection, projeterVersSysteme } from "./projections-client";
+import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
+import { BulleNuage, PanneauNuage } from "./panneau-nuage";
+import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
 import { ErreurArchiveFond, archiverOriginalFond, archiverPieceCalage } from "./fonds-client";
@@ -629,6 +657,7 @@ interface CrochetRecette {
       selection: () => readonly string[];
       pas: () => number;
       versEcran: (p: { x: number; y: number; z: number }) => { x: number; y: number } | null;
+      poigneesNuage: () => { x: number; y: number }[] | null;
       /** Lots 4 à 6 : matière et balise courantes, hauteur d'œil, moteur booléen chargé, emprise et caméra. */
       materiau: () => string | null;
       balise: () => string | null;
@@ -702,7 +731,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -717,7 +746,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -821,6 +850,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const annulerImportRef = useRef<(() => void) | null>(null);
   const surReservePoseeRef = useRef<(id: string) => void>(() => {});
   const surPointCalagePoseRef = useRef<(fond: string, point: string) => void>(() => {});
+  const surPointObserveRef = useRef<(point: Vec3) => void>(() => {});
   const importActif = importCours !== null;
   useEffect(() => {
     if (!importActif) return;
@@ -888,6 +918,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etageRef = useRef<string | null>(null);
   const [etageChoisi, setEtageChoisiEtat] = useState<string | null>(null);
   const [selecteurEtage, setSelecteurEtage] = useState(false);
+  /** Ferme le sélecteur d'étage s'il est ouvert (Échap dans le dessin) ; `true` s'il l'était. Réassigné à chaque rendu. */
+  const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
@@ -929,6 +961,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [materiau, setMateriauEtat] = useState<string | null>(null);
   const baliseRef = useRef<string | null>(null);
   const fondCourantRef = useRef<string | null>(null);
+  /** (Cas 4, lot C4, étape 7f) Points mesurés accrochables : tranche du nuage posé, quand l'accrochage est coché. */
+  const pointsMesuresRef = useRef<Float32Array | null>(null);
+  const boiteNuageRef = useRef<(b: BoiteNuage) => void>(() => {});
+  /** (Cas 4, lot C4, étape 7f) Clic de l'outil Sélection sur un point mesuré, panneau du nuage ouvert : le choisit. */
+  const choisirPointNuageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const [balise, setBaliseEtat] = useState<string | null>(null);
   // Lot L12 : section des outils Profilé (catalogue sourcé du projet, dimensions saisies ou face), passée aux machines.
   const sectionRef = useRef<SectionCourante | null>(null);
@@ -1151,6 +1188,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(materiauRef.current ? { materiauCourant: materiauRef.current } : {}),
       ...(baliseRef.current ? { baliseCourante: baliseRef.current } : {}),
       ...(fondCourantRef.current ? { fondCourant: fondCourantRef.current } : {}),
+      ...(pointsMesuresRef.current ? { pointsMesures: pointsMesuresRef.current } : {}),
       ...(sectionRef.current ? { sectionCourante: sectionRef.current } : {}),
       ...(murRef.current ? { parametresMur: murRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
@@ -1160,6 +1198,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       planDeTravail: planDuContexte(histContexteRef.current.courant),
       ...(booleensRef.current ? { booleens: booleensRef.current } : {}),
       hauteurOeil: hauteurOeilRef.current,
+      // Cas 2, lot 5 : altitude NGF du ±0,00 (Tab dans Mesures de Déplacer et Pousser-tirer).
+      referenceNGF: plancheDe(indexRef.current).altitudeRef ?? null,
       lecture: readOnly,
       accrochage: {
         ...(forceAccrochageRef.current ? { force: forceAccrochageRef.current } : {}),
@@ -1279,6 +1319,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Cas 4, lot C4, étape 1 : le point de calage posé ouvre le panneau Fonds calés sur son fond.
       const pose = (tr.etat as { pose?: { fond: string; point: string } | null } | null)?.pose;
       if (outilRef.current === ID_CALAGE && pose && pose !== (avant as { pose?: unknown } | null)?.pose) surPointCalagePoseRef.current(pose.fond, pose.point);
+      // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
+      if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
       if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
         change = true;
@@ -1404,8 +1446,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return;
       }
       // Cas 2, lot 8 : outils de pointage (Caler par deux points, Boîte 3D), lancés par leur commande, hors catalogue.
-      if (IDS_POINTAGE_L8.includes(id)) {
-        if (readOnly && id !== ID_BOITE) return;
+      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE) {
+        if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE) return;
         setGrille(false);
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
@@ -1583,6 +1625,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerVueRef = useRef<(id: IdCommandeVue) => void>(() => {});
   const executerCommandeRef = useRef<(c: EntreeRegistre) => void>(() => {});
   const commandeExtensionDuClavierRef = useRef<(e: KeyboardEvent) => CommandeListe | null>(() => null);
+  /** Protocole 1.8 : commandes d'extensions installées rangées dans le menu par familles (raccourci en trois temps). */
+  const commandesExtTroisTempsRef = useRef<readonly CommandeListe[]>([]);
   /** Chantier Axes (AX-4) : ouverture de l'édition d'origine du composant (menu contextuel, barre, Maj + F4). */
   const ouvrirOrigineRef = useRef<() => void>(() => {});
   const etatVueRef = useRef<() => { entites: number; isole: boolean; dansObjet: boolean }>(() => ({ entites: 0, isole: false, dansObjet: false }));
@@ -2146,7 +2190,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    */
   const captureEtatL4 = (m: Modele): Pick<Scene, "etat" | "soleil"> => {
     const o = vueRef.current?.lireOptions();
-    return { etat: capturerEtatScene(m, o?.modeFace), ...(o ? { soleil: { jour: o.jour, heure: o.heure } } : {}) };
+    return { etat: capturerEtatScene(m, o?.modeFace), ...(o ? { soleil: { jour: o.jour, heure: o.heure, annee: o.annee } } : {}) };
   };
   /** Scènes (§6.8) : caméra enregistrée dans la Planche (annotation « v »), un pas chacune. */
   const ajouterScene = useCallback(
@@ -2186,7 +2230,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Cas 2, lot 4 : échelle nominale (n° 43) en projection parallèle, soleil (n° 108), état mémorisé (n° 11).
       if (s.projection === "parallele" && s.echelle) v.poserEchelleNominale(s.echelle);
       const style = s.etat?.style as OptionsAffichage["modeFace"] | undefined;
-      majOptions({ ...(s.ombres !== undefined ? { ombres: s.ombres } : {}), ...(s.soleil ? { jour: s.soleil.jour, heure: s.soleil.heure } : {}), ...(style ? { modeFace: style } : {}) });
+      majOptions({ ...(s.ombres !== undefined ? { ombres: s.ombres } : {}), ...(s.soleil ? { jour: s.soleil.jour, heure: s.soleil.heure, ...(s.soleil.annee !== undefined ? { annee: s.soleil.annee } : {}) } : {}), ...(style ? { modeFace: style } : {}) });
       setSceneActive(s.id);
       if (s.etat) {
         const m0 = histRef.current.present.modele;
@@ -2360,6 +2404,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       enCours = change && (JSON.stringify(etatMachineRef.current) !== avant || dansRef.current !== dansAvant);
     }
     if (enCours) return;
+    // Lot C1, étape 1a : sans opération en cours, Échap dans le dessin ferme le sélecteur d'étage et rend tous les étages.
+    if (fermerSelecteurEtageRef.current?.()) return;
     if (estOutilCamera(outilRef.current)) {
       retourOutil();
       return;
@@ -2473,6 +2519,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (choisirPointNuageRef.current(ev)) return;
           envoyer(ev);
         },
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
@@ -2492,6 +2539,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         etage: () => etageRef.current,
         coupeEtage: () => (etageRef.current ? coupeDeLEtage(histRef.current.present.modele, etageRef.current) : null),
         chemin: () => cheminRef.current,
+        boiteNuage: (b) => boiteNuageRef.current(b),
       });
     } catch {
       setWebgl("indisponible");
@@ -2509,6 +2557,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       selection: () => selectionRef.current,
       pas: () => histRef.current.passe.length,
       versEcran: (p) => vueRef.current?.versEcran(p) ?? null,
+      /** (Cas 4, lot C4, étape 7f) Coins de la boîte du nuage à l'écran (px), panneau ouvert. */
+      poigneesNuage: () => vueRef.current?.poigneesNuageEcran() ?? null,
       materiau: () => materiauRef.current,
       balise: () => baliseRef.current,
       // Cas 2, lot 4 : échelle nominale rendue et plans de rognage de la vue (recette).
@@ -2914,6 +2964,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if ((champSaisie(cible) && !dansMesures) || rechercheRef.current) return;
       const mod = e.ctrlKey || e.metaKey;
       const cle = e.key.toLowerCase();
+      // Cas 2, lot 5 (n° 55 et 70) : dans Déplacer et Pousser-tirer, Tab fait défiler ce qu'attend Mesures (distance,
+      // altitude ±0,00, altitude NGF), depuis la vue ou depuis Mesures. Maj + Tab garde la navigation au clavier.
+      if (e.key === "Tab" && !mod && !e.altKey && !e.shiftKey && (outilRef.current === "deplacer" || outilRef.current === "pousser-tirer") && (dansMesures || cible === hoteRef.current)) {
+        e.preventDefault();
+        envoyerTouche("Tab", "enfoncee");
+        envoyerTouche("Tab", "relachee");
+        return;
+      }
       if (mod && !e.altKey && cle === "z") {
         e.preventDefault();
         if (e.shiftKey) retablirPas();
@@ -2948,9 +3006,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           finirDeuxTempsRef.current();
           const troisieme = e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e);
           if (troisieme) executerCommandeRef.current(troisieme);
+          // Protocole 1.8 : sinon, la commande d'une extension installée rangée dans cette famille.
+          const deLExtension = troisieme || e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e, commandesExtTroisTempsRef.current);
+          if (deLExtension && !deLExtension.motif) deLExtension.executer();
           return;
         }
-        const porte = e.key === "Escape" ? null : familleDeLaPorte(e);
+        const porte = e.key === "Escape" ? null : familleDeLaPorte(e, famillesAvec(commandesExtTroisTempsRef.current));
         if (porte) {
           ouvrirFamilleDTRef.current(porte);
           return;
@@ -3581,6 +3642,41 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         message,
       };
     });
+  // Cas 2, lot 5 (n° 92 et 105) : heure légale des ombres. Le fuseau de l'Emplacement donne le décalage à la date choisie
+  // (heure d'été comprise) ; sans fuseau ou sans Emplacement, les ombres restent à l'heure solaire.
+  const fuseaux = useMemo(() => fuseauxDuNavigateur(), []);
+  const fuseauActif = emplacementActif?.fuseau ?? null;
+  useEffect(() => {
+    const { mois, jour } = dateDuRang(options.annee, options.jour);
+    majOptions({ longitude: emplacementActif ? emplacementActif.longitude : null, decalage: fuseauActif ? decalageLegal(fuseauActif, options.annee, mois, jour, options.heure) : null });
+  }, [emplacementActif?.longitude, emplacementActif === null, fuseauActif, options.annee, options.jour, options.heure, majOptions]);
+  const poserFuseau = (fuseau: string | null) => {
+    if (!emplacement) return;
+    const { fuseau: _ancien, ...reste } = emplacement;
+    nordSaisiRef.current = true;
+    poserEmplacement(fuseau ? { ...reste, fuseau } : reste, t("planche.emplacement.note.enregistre"));
+  };
+  // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
+  const executerSoleil = (_id: IdCommandeSoleil) => {
+    setPanneau("ombres");
+    choisirOutil(ID_COURSE_SOLAIRE);
+  };
+  const [courseSolaireCalc, setCourseSolaireCalc] = useState<ResultatCourseSolaire | null>(null);
+  surPointObserveRef.current = (point) => {
+    const o = vueRef.current?.lireOptions() ?? options;
+    const fuseau = emplacementActif?.fuseau ?? null;
+    setCourseSolaireCalc(
+      courseSolaire({
+        point,
+        maillages: maillagesPlanche(histRef.current.present.modele),
+        annee: o.annee,
+        latitude: o.latitude,
+        longitude: emplacementActif ? emplacementActif.longitude : null,
+        nord: o.nord,
+        decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, o.annee, mois, jour, 12) : null,
+      }),
+    );
+  };
   // Point de base du projet (cas 4 du catalogue, étape 2) : coordonnées projetées déclarées de l'origine, un pas d'historique.
   const pointDeBase = annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase ?? null;
   const [notePointDeBase, setNotePointDeBase] = useState<string | null>(null);
@@ -3611,11 +3707,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     lien: readOnly ? null : { genre: "planche", cible: indexPlanches.courante },
     etatModule: () => {
       if (!emplacement) return {};
+      // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique d'abord ; à défaut, l'altitude reçue avec l'emplacement.
+      const altitudeZero = plancheDe(indexRef.current).altitudeRef ?? emplacement.altitude;
       return {
         observations: {
           geographic: { longitude: emplacement.longitude, latitude: emplacement.latitude, source: SOURCE_EMPLACEMENT },
           ...(nordSuppose(emplacement.nord) ? {} : { nord: { valeur: emplacement.nord, source: SOURCE_EMPLACEMENT } }),
-          ...(emplacement.altitude !== undefined ? { altitudeReference: { valeur: emplacement.altitude, source: SOURCE_EMPLACEMENT } } : {}),
+          ...(altitudeZero != null ? { altitudeReference: { valeur: altitudeZero, source: SOURCE_EMPLACEMENT } } : {}),
         },
         ...(emplacement.lieu ? { lieu: emplacement.lieu } : {}),
       };
@@ -3691,7 +3789,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       .then(setGeodataListe, () => setGeodataErreur(t("planche.emplacement.geodata.erreur")))
       .finally(() => setGeodataChargement(false));
   };
-  const appliquerEmplacementGeoData = (g: EmplacementGeoDataLu) => poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
+  const appliquerEmplacementGeoData = (g: EmplacementGeoDataLu) => {
+    poserEmplacement(g.emplacement, t("planche.emplacement.note.geodata", { lieu: g.emplacement.lieu ?? `${g.emplacement.latitude} ; ${g.emplacement.longitude}` }));
+    // Cas 2, lot 5 (n° 5) : un seul ±0,00. L'altitude reçue avec l'emplacement le déclare s'il ne l'est pas encore ;
+    // un ±0,00 déjà déclaré n'est jamais remplacé en silence.
+    if (g.emplacement.altitude !== undefined && plancheDe(indexRef.current).altitudeRef == null) poserReferenceNiveaux(String(g.emplacement.altitude));
+  };
   const appliquerGeoDataRef = useRef(appliquerEmplacementGeoData);
   appliquerGeoDataRef.current = appliquerEmplacementGeoData;
   // Adresse `/sandbox?emplacement-geodata=<id>` (bouton « Ouvrir dans Planche » de GeoData) : une fois le brouillon chargé,
@@ -3837,6 +3940,31 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
     setNoteNiveau(t("planche.niveaux.note.reference"));
+  };
+  // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique se modifie en place dans l'Emplacement ; c'est la référence des Niveaux.
+  const [erreurZero, setErreurZero] = useState(false);
+  const poserZero = (texte: string) => {
+    if (readOnly) return;
+    const valeur = texte.trim() === "" ? null : lireAltitude(texte);
+    if (texte.trim() !== "" && valeur === null) return setErreurZero(true);
+    setErreurZero(false);
+    poserReferenceNiveaux(valeur === null ? "" : String(valeur));
+  };
+  // Cas 2, lot 5 (n° 92) : systèmes connus (liste fermée lue par l'API) à l'ouverture de l'Emplacement.
+  const [systemesConnus, setSystemesConnus] = useState<SystemesConnus | null>(null);
+  useEffect(() => {
+    if (panneau !== "emplacement" || systemesConnus !== null) return;
+    let vivant = true;
+    void lireSystemesConnus().then((r) => {
+      if (vivant) setSystemesConnus(r);
+    });
+    return () => {
+      vivant = false;
+    };
+  }, [panneau, systemesConnus]);
+  const poserSysteme = (code: string) => {
+    if (!pointDeBase || !code || code === pointDeBase.systeme) return;
+    poserPointDeBase({ ...pointDeBase, systeme: code });
   };
   /**
    * Locaux (cas 4 du catalogue, étape 3) : pièces appuyées sur une face de sol de la racine ; mesures recalculées depuis
@@ -4291,13 +4419,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // fichier posé deux fois avec deux axes garde ses deux orientations).
   const cleFichierReference = (r: { readonly fichier: { readonly empreinte: string }; readonly axe?: string | undefined }) => `${r.fichier.empreinte}|${r.axe ?? "z"}`;
   const [fichiersReferences, setFichiersReferences] = useState<Readonly<Record<string, { readonly positions: Float32Array } | "lecture" | "introuvable">>>({});
+  /** (Cas 4, lot C4, étape 7f) Nuages relus du fichier archivé, par empreinte. */
+  const [fichiersNuages, setFichiersNuages] = useState<Readonly<Record<string, NuagePointsLu | "lecture" | "introuvable">>>({});
   const [recolementBrut, setRecolement] = useState<{ reference: string; tolerance: number | null; resultat: ResultatRecolement; points: Vec3[]; modele: unknown } | null>(null);
   // Le résultat ne vaut que pour le modèle contrôlé : placement, tolérance, version ou dessin modifiés le rendent périmé.
   const recolement = recolementBrut && recolementBrut.modele === hist.present.modele ? recolementBrut : null;
   const importReferenceRef = useRef<HTMLInputElement | null>(null);
   const modeImportReference = useRef<"charger" | "recharger">("charger");
   const etatsReferences = Object.fromEntries(referencesListe.map((r) => {
-    const f = fichiersReferences[cleFichierReference(r)];
+    const f = estNuage(r) ? fichiersNuages[r.fichier.empreinte] : fichiersReferences[cleFichierReference(r)];
     return [r.id, f === undefined || f === "lecture" ? "lecture" : f === "introuvable" ? "introuvable" : "chargee"] as const;
   }));
   const disponibiliteCommandeReference = (id: IdCommandeReference) => disponibiliteReference(id, { reference: referenceChoisie !== null, chargee: referenceChoisie !== null && etatsReferences[referenceChoisie.id] === "chargee", lecture: readOnly });
@@ -4311,6 +4441,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const enLecture = useRef(new Set<string>());
   useEffect(() => {
     for (const r of referencesListe) {
+      if (estNuage(r)) continue;
       const cle = cleFichierReference(r);
       if (fichiersReferences[cle] !== undefined || enLecture.current.has(cle)) continue;
       enLecture.current.add(cle);
@@ -4318,7 +4449,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         let etat: { positions: Float32Array } | "introuvable";
         try {
           const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
-          etat = { positions: positionsReference(maillagesReference(r.format, octets, r.axe ?? "z").maillages).positions };
+          etat = { positions: positionsReference(maillagesReference(r.format as Exclude<typeof r.format, "las" | "xyz" | "pts">, await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
         } catch {
           etat = "introuvable";
         }
@@ -4349,6 +4480,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const chargerFichierReference = async (f: File) => {
     const mode = modeImportReference.current;
     setNoteReference(null);
+    if (formatNuageDuNom(f.name)) return chargerNuage(f, mode);
     const format = formatDuNom(f.name);
     if (!format) return setErreurReference(t("planche.references.erreur.format"));
     const planche = indexRef.current.courante;
@@ -4402,6 +4534,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setReferenceChoisie(null);
     }
     if (id === "controler-recolement") {
+      if (estNuage(referenceChoisie)) return setErreurReference(t("planche.nuage.recolement"));
       const f = fichiersReferences[cleFichierReference(referenceChoisie)];
       if (!f || typeof f !== "object") return;
       const points = sommetsDuDessin(m);
@@ -4454,7 +4587,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurPdf(null);
     setNotePdf(null);
     const octets = new Uint8Array(await f.arrayBuffer());
-    const lu = lirePdfRecu(octets);
+    const lu = await lirePdfRecuAsync(octets);
     if (!lu.ok) return setErreurPdf(t(`planche.pdf.erreur.${lu.erreur}`));
     setPdfRecu({ nom: f.name, fichier: null, pages: lu.pages });
     changerPagePdf(0);
@@ -4934,6 +5067,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurNiveau(null);
     if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.sol-fini"), () => ({ modele: r.modele }));
   };
+  fermerSelecteurEtageRef.current = () => {
+    if (!selecteurEtage) return false;
+    setSelecteurEtage(false);
+    if (etageRef.current !== null) choisirEtage(null);
+    return true;
+  };
   // Un étage isolé qui disparaît (suppression, Annuler) : tous les étages reviennent.
   useEffect(() => {
     if (etageRef.current !== null && !niveaux.some((n) => n.id === etageRef.current)) choisirEtage(null, true);
@@ -5251,11 +5390,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const suivante = VUES_ETAT[(VUES_ETAT.indexOf(actuelle ?? "projet") + 1) % VUES_ETAT.length]!;
     operer(t("planche.balise.vue-etat"), (m) => ({ modele: appliquerVueEtat(m, suivante).modele, message: t("planche.balise.note.vue-etat", { vue: t(`planche.balise.vue.${suivante}` as CleMessage) }) }));
   };
-  const modifierSceneL4 = (id: string, v: { echelle?: number | null; soleil?: { jour: number; heure: number } | null }): boolean => {
+  const modifierSceneL4 = (id: string, v0: { echelle?: number | null; soleil?: { jour: number; heure: number; annee?: number } | null }): boolean => {
     try {
+      // Cas 2, lot 5 : la date tapée dans Scènes garde l'année mémorisée de la scène (sinon l'année affichée).
+      const anneeScene = annotationsDe(histRef.current.present.modele.annotations).scenes?.[id]?.soleil?.annee ?? vueRef.current?.lireOptions().annee;
+      const v = v0.soleil && v0.soleil.annee === undefined && anneeScene !== undefined ? { ...v0, soleil: { ...v0.soleil, annee: anneeScene } } : v0;
       const r = modifierScene(histRef.current.present.modele, id, v);
       operer(t("planche.scene.modifier"), () => ({ modele: r.modele }));
-      if (v.soleil) majOptions({ jour: v.soleil.jour, heure: v.soleil.heure });
+      if (v.soleil) majOptions({ jour: v.soleil.jour, heure: v.soleil.heure, ...(v.soleil.annee !== undefined ? { annee: v.soleil.annee } : {}) });
       return true;
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
@@ -6574,6 +6716,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ),
     }));
   const commandesInstallees = famillesInstallees.flatMap((f) => f.commandes);
+  const commandesExtTroisTemps = commandesInstallees.filter((c) => troisTemps(c.raccourci) !== null);
+  commandesExtTroisTempsRef.current = commandesExtTroisTemps;
   /** Raccourci d'une commande d'extension : résolu après ceux de la Planche (refusés à l'import s'ils se recouvrent). */
   commandeExtensionDuClavierRef.current = (e) => {
     const r = raccourciClavier(e);
@@ -6826,7 +6970,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       : { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: pointDeBaseIfc.systeme, e: texteCoordonnee(pointDeBaseIfc.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(pointDeBaseIfc.n, SEPARATEUR_DECIMAL), h: texteCoordonnee(referenceIfc, SEPARATEUR_DECIMAL), rotation: String(pointDeBaseIfc.rotation).replace(".", SEPARATEUR_DECIMAL) }) };
   const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, reference: referenceIfc });
   const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly });
-  const executerIfc = (id: IdCommandeIfc) => {
+  const executerIfc = async (id: IdCommandeIfc) => {
     if (id === "import-ifc") return setPanneau("import-ifc");
     if (id === "importer-ifc") {
       setPanneau("import-ifc");
@@ -6842,9 +6986,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "controler-ifc" || constats.some((c) => c.niveau === "bloquant")) return;
     const maintenant = new Date();
     const x = exporterIfcStructure(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomAffiche(plancheDe(indexPlanches)) || "planche", maintenant, reference: referenceIfc });
-    const donnees = formatIfc === "ifczip" ? ifczip(x, maintenant) : x.contenu;
+    const donnees = formatIfc === "ifczip" ? await ifczip(x, maintenant) : x.contenu;
     // Relu avant tout téléchargement : étages, objets, triangles, GlobalId et géoréférencement comparés.
-    const r = relireIfcStructure(x, schemaIfc, donnees);
+    const r = relireIfcStructure(x, schemaIfc, typeof donnees === "string" ? donnees : await deplierSiZip(donnees));
     if (!r.identique) {
       setNoteIfc(null);
       return setErreurIfc(t("planche.ifc.erreur.relecture", { ecarts: r.ecarts.map((e) => `${e.cle} ${e.attendu} / ${e.lu}`).join(", ") }));
@@ -6859,7 +7003,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setNoteImportIfc(null);
     setPanneau("import-ifc");
     try {
-      const lecture = lireIfcStructure(new Uint8Array(await f.arrayBuffer()));
+      const lecture = lireIfcStructure(await deplierSiZip(new Uint8Array(await f.arrayBuffer())));
       if (lecture.objets.length === 0) {
         setLuIfc(null);
         return setErreurImportIfc(t("planche.ifc.import.vide"));
@@ -6926,7 +7070,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setErreurFabricant(t(`planche.fabricant.refus.${format ?? "inconnu"}` as CleMessage));
     }
     try {
-      const lecture = lireScene(format, octets);
+      const lecture = lireScene(format, await deplierSiZip(octets));
       setLuFabricant({ nom: f.name, format, lecture, fichier: f, octets });
       setUniteFabricant(lecture.uniteFichier ?? 1);
       setAxeFabricant(lecture.axeFichier ?? "z");
@@ -7016,7 +7160,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setPanneau("import-kml");
     const kmz = f.name.toLowerCase().endsWith(".kmz");
     try {
-      const lecture = kmz ? lireKmz(new Uint8Array(await f.arrayBuffer())) : lireKml(await f.text());
+      const lecture = kmz ? lireKmz(await deplierSiZip(new Uint8Array(await f.arrayBuffer()))) : lireKml(await f.text());
       setLuKml({ nom: f.name, format: kmz ? "kmz" : "kml", lecture, fichier: f });
     } catch (e) {
       setLuKml(null);
@@ -7250,6 +7394,264 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
     })();
   };
+  // Lot d'échange daté (cas 4, lot C4, étape 7e) : sorties produites ensemble, archive ZIP datée avec un rapport par
+  // sortie et un manifeste d'empreintes ; jeux et lots notés au registre de la Planche. Une sortie impossible arrête tout.
+  const [jeuLot, setJeuLot] = useState("");
+  const [nomJeuLot, setNomJeuLot] = useState("");
+  const [sortiesLot, setSortiesLot] = useState<ReadonlySet<SortieLot>>(() => new Set<SortieLot>(["ifc", "dxf", "pdf", "csv"]));
+  const [destinataireLot, setDestinataireLot] = useState("");
+  const [erreurLot, setErreurLot] = useState<string | null>(null);
+  const [noteLot, setNoteLot] = useState<string | null>(null);
+  const [emissionLot, setEmissionLot] = useState(false);
+  const jeuxLot = registre.jeux ?? [];
+  const choisirJeuLot = (id: string) => {
+    setJeuLot(id);
+    const j = jeuxLot.find((x) => x.id === id);
+    if (j) {
+      setNomJeuLot(j.nom);
+      setSortiesLot(new Set(j.sorties));
+    } else setNomJeuLot("");
+  };
+  const disponibiliteCommandeLot = (id: IdCommandeLot) => disponibiliteLot(id, { jeu: nomJeuLot.trim() !== "", sorties: sortiesLot.size, enCours: emissionLot });
+  /** Nom d'une sortie DXF : la feuille, sans accents ni espaces, en minuscules (« Étage » → « etage.dxf »). */
+  const suffixeFeuille = (f: Feuille) => `${(f.nom || f.numero).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || f.numero}.dxf`;
+  const ordreSorties: readonly SortieLot[] = ["ifc", "dxf", "pdf", "csv", "png"];
+  // Chaque sortie DXF porte sa feuille : la retrouver par son nom confondrait « rez » et « haut-rez » (revue de #533).
+  const nomsSortiesLot = (): { sortie: SortieLot; nom: string; feuille?: Feuille }[] =>
+    ordreSorties.filter((x) => sortiesLot.has(x)).flatMap((x): { sortie: SortieLot; nom: string; feuille?: Feuille }[] => {
+      const jeu = nomJeuLot || t("planche.lot.jeu");
+      if (x === "ifc") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "modele.ifc") }];
+      if (x === "dxf") return feuillesListe.map((f) => ({ sortie: x, nom: nomSortie(nomCourant, jeu, suffixeFeuille(f)), feuille: f }));
+      if (x === "pdf") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "feuilles.pdf") }];
+      if (x === "csv") return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "debit.csv") }];
+      return [{ sortie: x, nom: nomSortie(nomCourant, jeu, "vue.png") }];
+    });
+  const optionsLot = (date: Date) => ({ jeu: nomJeuLot, planche: nomCourant, empreinteModele: empreinteModele(hist.present.modele), destinataire: destinataireLot, date });
+  const apercuLot = useMemo(() => (panneau === "lot-echange" ? { texte: apercuManifeste(nomsSortiesLot().map((x) => ({ nom: x.nom, empreinte: null })), optionsLot(new Date())), archive: nomArchive(nomCourant, nomJeuLot || t("planche.lot.jeu"), new Date()) } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [panneau, hist.present.modele, nomJeuLot, sortiesLot, destinataireLot, nomCourant, feuillesListe.length]);
+  const detailsLot: Partial<Record<SortieLot, string>> = {
+    ifc: t("planche.lot.detail.ifc", { schema: schemaIfc, georef: t(georefIfc && georefIfcTexte.possible ? "planche.lot.detail.georef" : "planche.lot.detail.sans-georef") }),
+    dxf: feuillesListe.length ? t("planche.lot.detail.feuilles", { noms: feuillesListe.map((f) => f.nom || f.numero).join(", ") }) : t("planche.lot.detail.aucune-feuille"),
+    pdf: feuillesListe.length ? t("planche.lot.detail.pages", { nombre: String(feuillesListe.length) }) : t("planche.lot.detail.aucune-feuille"),
+  };
+  const registreLot = (registre.lots ?? []).map((l) => {
+    const d = dateSuisse(new Date(l.date));
+    return { id: l.id, date: `${d.jour} ${d.heure}`, jeu: l.jeu, destinataire: l.destinataire ?? t("planche.lot.registre.non-renseigne"), manifeste: empreinteLot(l.manifeste) };
+  });
+  const emettreLot = async () => {
+    const m = histRef.current.present.modele;
+    const date = new Date();
+    const fichiers: FichierLot[] = [];
+    const texte = (x: string) => new TextEncoder().encode(x);
+    const refuser = (motif: string) => {
+      setNoteLot(null);
+      setErreurLot(motif);
+    };
+    // DXF et PDF exigent des feuilles : une sortie cochée sans feuille arrête l'émission.
+    for (const s of ["dxf", "pdf"] as const) if (sortiesLot.has(s) && feuillesListe.length === 0) return refuser(t("planche.lot.erreur.feuilles", { sortie: t(`planche.lot.sortie.${s}`) }));
+    for (const x of nomsSortiesLot()) {
+      if (x.sortie === "ifc") {
+        const bloquant = controlerIfc().find((c) => c.niveau === "bloquant");
+        if (bloquant) return refuser(t("planche.lot.erreur.ifc", { motif: t(`planche.ifc.controle.${bloquant.cle}` as CleMessage, { nombre: String(bloquant.nombre ?? 0), noms: bloquant.noms ?? "" }) }));
+        const ifc = exporterIfcStructure(m, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, nom: nomCourant || "planche", maintenant: date, reference: referenceIfc });
+        if (!relireIfcStructure(ifc, schemaIfc, ifc.contenu).identique) return refuser(t("planche.lot.erreur.ifc-relecture"));
+        fichiers.push({ sortie: "ifc", nom: x.nom, donnees: texte(ifc.contenu), details: `${schemaIfc}, ${ifc.georef ? "géoréférencé" : "non géoréférencé"}, ${ifc.objets} objets` });
+      } else if (x.sortie === "dxf") {
+        const f = x.feuille;
+        if (!f) continue;
+        fichiers.push({ sortie: "dxf", nom: x.nom, donnees: texte(dxfFeuille(composerFeuille(m, f, libellesFeuille()))), details: `feuille ${f.numero} « ${f.nom} », DXF R2000 en millimètres papier` });
+      } else if (x.sortie === "pdf") {
+        const pages = feuillesListe.map((f) => composerFeuille(m, f, libellesFeuille()));
+        const denses = hachuresTropDenses(pages);
+        if (denses) return refuser(t("planche.lot.erreur.densite", { familles: String(denses) }));
+        const octets = pdfFeuilles(pages, x.nom.replace(/\.pdf$/, ""));
+        if (relirePdf(octets)?.pages.length !== pages.length) return refuser(t("planche.feuilles.erreur.pdf"));
+        fichiers.push({ sortie: "pdf", nom: x.nom, donnees: octets, details: `${pages.length} feuilles` });
+      } else if (x.sortie === "csv") {
+        const lignes = listeDebit(m, { portee: "tout" });
+        if (!lignes.length) return refuser(t("planche.lot.erreur.debit"));
+        fichiers.push({ sortie: "csv", nom: x.nom, donnees: texte(csvDebit(lignes)), details: `${lignes.length} lignes de débit` });
+      } else {
+        const blob = await vueRef.current?.capture();
+        if (!blob) return refuser(t("planche.lot.erreur.png"));
+        fichiers.push({ sortie: "png", nom: x.nom, donnees: new Uint8Array(await blob.arrayBuffer()), details: "image de la vue courante" });
+      }
+    }
+    const r = ecrireLot(fichiers, optionsLot(date));
+    if (!r.ok) return refuser(t(`planche.lot.erreur.${r.erreur}`));
+    telechargerFichier(new Blob([r.lot.octets as BlobPart], { type: "application/zip" }), r.lot.archive);
+    const idJeu = jeuLot || idVersion("j");
+    let reg = enregistrerJeu(registreRef.current, { id: idJeu, nom: nomJeuLot, sorties: [...sortiesLot] });
+    reg = noterLot(reg, { id: idVersion("l"), date: date.toISOString(), jeu: nomJeuLot, destinataire: destinataireLot || null, archive: r.lot.archive, manifeste: r.lot.empreinteManifeste, fichiers: r.lot.fichiers });
+    poserRegistre(reg);
+    noterEmissionRef.current("ZIP", r.lot.archive, "emission");
+    setJeuLot(reg.jeux?.find((j) => j.nom === nomJeuLot.replace(/\s+/g, " ").trim())?.id ?? idJeu);
+    setErreurLot(null);
+    setNoteLot(t("planche.lot.note", { jeu: nomJeuLot.trim(), archive: r.lot.archive, fichiers: String(r.lot.fichiers), manifeste: empreinteLot(r.lot.empreinteManifeste) }));
+  };
+  const executerLot = (id: IdCommandeLot) => {
+    setPanneau("lot-echange");
+    if (id === "lot-echange" || !disponibiliteCommandeLot(id).disponible) return;
+    setEmissionLot(true);
+    void emettreLot()
+      .catch((e: unknown) => setErreurLot(e instanceof Error ? e.message : String(e)))
+      .finally(() => setEmissionLot(false));
+  };
+  // Nuage de points (cas 4, lot C4, étape 7f) : relevé posé en référence verrouillée (fichier archivé tel quel, relu à
+  // l'ouverture). Tranche, boîte de découpe et points choisis sont des réglages de la vue : ils ne vont pas au dessin.
+  const nuagesListe = referencesListe.filter(estNuage);
+  const nuageCourant = (referenceChoisie && estNuage(referenceChoisie) ? referenceChoisie : nuagesListe[nuagesListe.length - 1]) ?? null;
+  const luNuage = nuageCourant ? fichiersNuages[nuageCourant.fichier.empreinte] : undefined;
+  const [altitudeNuage, setAltitudeNuage] = useState("1100");
+  const [epaisseurNuage, setEpaisseurNuage] = useState("40");
+  const [boitesNuages, setBoitesNuages] = useState<Readonly<Record<string, BoiteNuage>>>({});
+  const [accrocherNuage, setAccrocherNuage] = useState(true);
+  const [choisisNuage, setChoisisNuage] = useState<readonly Vec3[]>([]);
+  const [resultatNuage, setResultatNuage] = useState<string | null>(null);
+  const [erreurNuage, setErreurNuage] = useState<string | null>(null);
+  // Les points choisis et le plan ajusté appartiennent à un nuage dans une pose : changer de nuage, d'échelle ou de
+  // placement les retire (revue de #536) ; la tranche (altitude, épaisseur) les garde.
+  const contexteNuage = nuageCourant ? `${nuageCourant.id}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}` : null;
+  useEffect(() => {
+    setChoisisNuage([]);
+    setResultatNuage(null);
+  }, [contexteNuage]);
+  const millimetres = (v: string): number | null => {
+    const n = Number(v.replace(/[\s\u00a0\u202f']/g, "").replace(",", "."));
+    return Number.isFinite(n) ? n / 1000 : null;
+  };
+  // Relecture des nuages absents : une fois par empreinte.
+  const nuagesEnLecture = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of nuagesListe) {
+      const cle = r.fichier.empreinte;
+      if (fichiersNuages[cle] !== undefined || nuagesEnLecture.current.has(cle)) continue;
+      nuagesEnLecture.current.add(cle);
+      void (async () => {
+        let etat: NuagePointsLu | "introuvable";
+        try {
+          etat = lireNuagePoints(`releve.${r.format}`, new Uint8Array(await lireFichierReference(r.fichier.id)));
+        } catch {
+          etat = "introuvable";
+        }
+        nuagesEnLecture.current.delete(cle);
+        setFichiersNuages((a) => ({ ...a, [cle]: etat }));
+      })();
+    }
+  });
+  const mondeNuage = useMemo(() => (nuageCourant && luNuage && typeof luNuage === "object" ? nuageDansProjet(luNuage, nuageCourant.echelle, nuageCourant.placement) : null), [luNuage, nuageCourant?.echelle, nuageCourant?.placement]);
+  const empriseDuNuage = useMemo(() => (mondeNuage ? empriseNuage(mondeNuage) : null), [mondeNuage]);
+  const boiteNuage = nuageCourant ? (boitesNuages[nuageCourant.id] ?? empriseDuNuage?.boite ?? null) : null;
+  const altitudeM = millimetres(altitudeNuage);
+  const epaisseurM = millimetres(epaisseurNuage);
+  const trancheCourante = useMemo(() => (mondeNuage && altitudeM !== null && epaisseurM !== null && epaisseurM > 0 ? trancheNuage(mondeNuage, altitudeM, epaisseurM, boiteNuage) : new Float32Array(0)), [mondeNuage, altitudeM, epaisseurM, boiteNuage]);
+  const nuageVisible = !!nuageCourant?.visible && !!mondeNuage;
+  pointsMesuresRef.current = nuageVisible && accrocherNuage && trancheCourante.length >= 3 ? trancheCourante : null;
+  boiteNuageRef.current = (b) => {
+    if (!nuageCourant) return;
+    setBoitesNuages((a) => ({ ...a, [nuageCourant.id]: b }));
+    setResultatNuage(null);
+  };
+  // Choix d'un point mesuré : outil Sélection, panneau ouvert ; le point le plus proche du rayon, dans la tolérance.
+  choisirPointNuageRef.current = (ev) => {
+    if (ev.genre !== "clic" || panneauRef.current !== "nuage" || outilRef.current !== "selection" || trancheCourante.length < 3) return false;
+    let meilleur: { p: Vec3; d: number } | null = null;
+    const o = ev.rayon.origine;
+    const u = ev.rayon.direction;
+    const lu = Math.hypot(u.x, u.y, u.z) || 1;
+    for (let i = 0; i + 2 < trancheCourante.length; i += 3) {
+      const p = { x: trancheCourante[i]!, y: trancheCourante[i + 1]!, z: trancheCourante[i + 2]! };
+      const w = { x: p.x - o.x, y: p.y - o.y, z: p.z - o.z };
+      const t0 = (w.x * u.x + w.y * u.y + w.z * u.z) / lu;
+      if (t0 < 0) continue;
+      const d = Math.sqrt(Math.max(0, w.x * w.x + w.y * w.y + w.z * w.z - t0 * t0));
+      if (d <= ev.tolerance && (!meilleur || d < meilleur.d)) meilleur = { p, d };
+    }
+    if (!meilleur) return false;
+    const m = meilleur.p;
+    setChoisisNuage((a) => (a.some((q) => q.x === m.x && q.y === m.y && q.z === m.z) ? a.filter((q) => q.x !== m.x || q.y !== m.y || q.z !== m.z) : [...a, m]));
+    setResultatNuage(null);
+    setErreurNuage(null);
+    return true;
+  };
+  // Vue : nuage, tranche, points choisis ; boîte et poignées panneau ouvert.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!nuageVisible || !mondeNuage || !boiteNuage || altitudeM === null || !nuageCourant) return v.poserNuage(null);
+    v.poserNuage({ cle: `${nuageCourant.fichier.empreinte}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}`, points: mondeNuage, tranche: trancheCourante, choisis: choisisNuage, altitude: altitudeM, boite: boiteNuage, poignees: panneau === "nuage" });
+  }, [nuageVisible, mondeNuage, trancheCourante, choisisNuage, altitudeM, boiteNuage, panneau, nuageCourant]);
+  const chargerNuage = async (f: File, mode: "charger" | "recharger") => {
+    setErreurNuage(null);
+    setErreurReference(null);
+    const planche = indexRef.current.courante;
+    const refuser = (texte: string) => {
+      setErreurNuage(texte);
+      setErreurReference(texte);
+    };
+    let lu: NuagePointsLu;
+    try {
+      lu = lireNuagePoints(f.name, new Uint8Array(await f.arrayBuffer()));
+    } catch (e) {
+      return refuser(t(`planche.nuage.erreur.${e instanceof ErreurNuagePoints ? e.code : "illisible"}` as CleMessage));
+    }
+    const format = lu.format;
+    setNoteReference(t("planche.references.note.archivage"));
+    let fichier: Awaited<ReturnType<typeof archiverFichierReference>>;
+    try {
+      fichier = await archiverFichierReference(f, format);
+    } catch (e) {
+      setNoteReference(null);
+      return refuser(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
+    }
+    if (indexRef.current.courante !== planche) return;
+    setFichiersNuages((a) => ({ ...a, [fichier.empreinte]: lu }));
+    const echelle = ECHELLES_UNITE[uniteReference];
+    const m = histRef.current.present.modele;
+    const message = t("planche.nuage.note.pose", { nom: f.name, total: lu.nombre.toLocaleString(LOCALE), affiches: (lu.points.length / 3).toLocaleString(LOCALE) });
+    setChoisisNuage([]);
+    setResultatNuage(null);
+    if (mode === "recharger" && referenceChoisie) {
+      const r = rechargerReference(m, referenceChoisie.id, { nom: f.name, format, fichier, echelle, triangles: 0, date: dateDuJour(), nuage: { points: lu.nombre } });
+      if (!r.ok) setErreurNuage(t(`planche.references.erreur.${r.erreur}`));
+      return operationReference(r, t("planche.references.recharger-reference"), r.ok ? message : null);
+    }
+    const placement = placementNuageDefaut(lu, echelle);
+    const r = ajouterReference(m, { nom: f.name, format, fichier, echelle, triangles: 0, date: dateDuJour(), placement, nuage: { points: lu.nombre } });
+    if (!r.ok) setErreurNuage(t(`planche.references.erreur.${r.erreur}`));
+    operationReference(r, t("planche.references.charger-reference"), r.ok ? message : null);
+    if (r.ok) setReferenceChoisie(r.id);
+    setPanneau("nuage");
+    // Le relevé posé est montré vu de dessus, cadré à côté du panneau (comme la tranche de la maquette).
+    const e = r.ok ? empriseNuage(nuageDansProjet(lu, echelle, placement)) : null;
+    if (e) {
+      requestAnimationFrame(() => {
+        vueRef.current?.vueStandard("dessus");
+        vueRef.current?.cadrer({ min: { x: e.boite.xmin, y: e.boite.ymin, z: e.zmin }, max: { x: e.boite.xmax, y: e.boite.ymax, z: e.zmax } }, margesVue(racineRef.current));
+      });
+    }
+  };
+  const disponibiliteCommandeNuage = (id: IdCommandeNuage) => disponibiliteNuage(id, { nuage: nuageCourant !== null, choisis: choisisNuage.length });
+  const executerNuage = (id: IdCommandeNuage) => {
+    setPanneau("nuage");
+    if (id === "nuage" || !disponibiliteCommandeNuage(id).disponible) return;
+    const r = ajusterPlan(choisisNuage);
+    if (!r.ok) {
+      setResultatNuage(null);
+      return setErreurNuage(t(`planche.nuage.erreur.${r.erreur}`));
+    }
+    setErreurNuage(null);
+    setResultatNuage(t("planche.nuage.resultat", { n: String(r.points), moyen: String(Math.round(r.ecartMoyen * 1000)), max: String(Math.round(r.ecartMax * 1000)) }));
+  };
+  const ficheNuage = nuageCourant
+    ? {
+        fichier: t("planche.nuage.fichier.valeur", { nom: nuageCourant.nom }),
+        points: t("planche.nuage.points.valeur", { total: nuageCourant.nuage.points.toLocaleString(LOCALE), affiches: (luNuage && typeof luNuage === "object" ? luNuage.points.length / 3 : 0).toLocaleString(LOCALE) }),
+        unite: t("planche.nuage.unite.valeur", { unite: t(`planche.nuage.unite.${(Object.entries(ECHELLES_UNITE).find(([, e]) => Math.abs(e - nuageCourant.echelle) < 1e-12)?.[0] ?? "m") as UniteReference}`) }),
+      }
+    : null;
+  const texteBoiteNuage = boiteNuage ? t("planche.nuage.boite", { l: (boiteNuage.xmax - boiteNuage.xmin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), h: (boiteNuage.ymax - boiteNuage.ymin).toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), n: (trancheCourante.length / 3).toLocaleString(LOCALE) }) : null;
   const executerRedr = (id: IdCommandeRedressement) => {
     setPanneau("redressement");
     if (id === "redresser-photo") return photoRedr ? undefined : importRedrRef.current?.click();
@@ -7404,6 +7806,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "piece") executerPiece(c.id as IdCommandePiece);
     else if (c.famille === "controle") executerControle(c.id as IdCommandeControle);
     else if (c.famille === "dynamique") executerDynamique(c.id as IdCommandeDynamique);
+    else if (c.famille === "emplacement" && c.id === "course-solaire") executerSoleil(c.id);
     else if (c.famille === "emplacement") executerEmplacement(c.id as IdCommandeEmplacement);
     else if (c.famille === "scripts") executerScripts(c.id as IdCommandeScripts);
     else if (c.famille === "numerotation") executerNumerotation(c.id as IdCommandeNumerotation);
@@ -7419,11 +7822,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "pdf") executerPdf(c.id as IdCommandePdf);
     else if (c.famille === "dxf") executerDxf(c.id as IdCommandeDxf);
     else if (c.famille === "travaux") executerTravaux(c.id as IdCommandeTravaux);
-    else if (c.famille === "ifc") executerIfc(c.id as IdCommandeIfc);
+    else if (c.famille === "ifc") void executerIfc(c.id as IdCommandeIfc);
     else if (c.famille === "fabricant") executerFabricant(c.id as IdCommandeFabricant);
     else if (c.famille === "kml") executerKml(c.id as IdCommandeKml);
     else if (c.famille === "redressement") executerRedr(c.id as IdCommandeRedressement);
     else if (c.famille === "visionneuse") executerVis(c.id as IdCommandeVisionneuse);
+    else if (c.famille === "lot") executerLot(c.id as IdCommandeLot);
+    else if (c.famille === "nuage") executerNuage(c.id as IdCommandeNuage);
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -7532,6 +7937,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_KML.map((c) => {
           const d = disponibiliteCommandeKml(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.kml.motif.fichier"), executer: () => executerKml(c.id) };
+        }),
+        ...COMMANDES_SOLEIL.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSoleil(c.id) })),
+        ...COMMANDES_LOT.map((c) => {
+          const d = disponibiliteCommandeLot(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lot.motif.jeu"), executer: () => executerLot(c.id) };
+        }),
+        ...COMMANDES_NUAGE.map((c) => {
+          const d = disponibiliteCommandeNuage(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.nuage.motif.aucun"), executer: () => executerNuage(c.id) };
         }),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
@@ -7988,7 +8402,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           aria-label={t("planche.vue")}
           aria-roledescription="zone de dessin"
           // Lot 4 : curseur propre à l'outil actif (pictogramme et croix au point actif).
-          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
+          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
           data-planche-vue
           data-planche-curseur={outilId}
         >
@@ -8000,6 +8414,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               picto={COMMANDE_ETAGE.picto}
               raccourci={COMMANDE_ETAGE.raccourci}
               lecture={readOnly}
+              erreurCoupe={erreurNiveau === "coupe"}
               onChoisir={(id) => choisirEtage(id)}
               onCoupe={poserCoupeNiveau}
               onFermer={() => {
@@ -8016,6 +8431,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           )}
         </div>
         <AvisExtensions avis={avisExtensions} onFermer={(cle) => setAvisExtensions((liste) => liste.filter((a) => a.cle !== cle))} />
+        {/* Cas 2, lot 5 (n° 18 et 110) : altitude du point visé ; course solaire depuis le point cliqué. */}
+        {vue.inference && <EtiquetteVise z={vue.inference.point.z} reference={referenceNiveaux} />}
+        {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
             {t("planche.lecture.bandeau", { quoi: consultation.jalon ? t("planche.lecture.jalon", { nom: consultation.jalon.nom, indice: consultation.jalon.indice ? ` (${consultation.jalon.indice})` : "" }) : `« ${nomCourant} »` })} · {afficherRaccourci(raccourciConsultation)}
@@ -8032,12 +8450,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           // famille ouverte montre ses commandes ; la recherche filtre par nom et Entrée lance la commande choisie.
           const nomFamille = (f: FamilleDeuxTemps) => t(`planche.deux-temps.famille.${f}` as CleMessage);
           const porteDe = (f: FamilleDeuxTemps) => FAMILLES_DEUX_TEMPS.find((x) => x.id === f)!.porte;
-          const resultats = rechercheDT === null ? [] : rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT);
+          // Protocole 1.8 : les commandes des extensions installées rangées dans une famille s'y listent après celles de
+          // la Planche, et la recherche les trouve aussi ; une commande indisponible (motif) ne se lance pas.
+          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void };
+          const duRegistre = (c: EntreeRegistre): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: t(c.libelle), lancer: () => executerCommandeRef.current(c) });
+          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()) });
+          const nomDe = (c: EntreeMenu) => c.nom;
+          const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
           const choisi = Math.min(choixDT, Math.max(0, resultats.length - 1));
-          const lancer = (c: EntreeRegistre) => {
+          const lancer = (c: EntreeMenu) => {
             finirDeuxTempsRef.current();
-            executerCommandeRef.current(c);
+            c.lancer();
           };
+          const famillesMenu = famillesAvec(commandesExtTroisTemps);
           return (
             <div className="planche-deux-temps" role="status" aria-live="polite" data-planche-deux-temps data-planche-deux-temps-famille={familleDT ?? undefined}>
               <p>
@@ -8080,7 +8505,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     const f = troisTemps(c.raccourci)?.famille;
                     return (
                       <li key={c.id} className={i === choisi ? "est-choisi" : undefined} data-planche-deux-temps-resultat={c.id} aria-selected={i === choisi} onPointerDown={(e) => { e.preventDefault(); lancer(c); }}>
-                        <kbd>{afficherRaccourci(touchesApresEntree(c))}</kbd> {t(c.libelle)}
+                        <kbd>{afficherRaccourci(touchesApresEntree(c))}</kbd> {c.nom}
                         {f && <small> · {nomFamille(f)}</small>}
                       </li>
                     );
@@ -8088,19 +8513,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 </ul>
               ) : familleDT ? (
                 <ul className="planche-deux-temps-une">
-                  {commandesDeLaFamille(familleDT).map((c) => (
+                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
-                      <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {t(c.libelle)}
+                      <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <>
-                  {FAMILLES_AFFICHEES.length > 0 && (
+                  {famillesMenu.length > 0 && (
                     <>
                       <div className="planche-deux-temps-titre">{t("planche.deux-temps.familles")}</div>
                       <ul>
-                        {FAMILLES_AFFICHEES.map((f) => (
+                        {famillesMenu.map((f) => (
                           <li key={f.id} className="planche-deux-temps-porte" data-planche-deux-temps-porte={f.id}>
                             <kbd>{afficherRaccourci(f.porte)}</kbd> {nomFamille(f.id)} <small>›</small>
                           </li>
@@ -8446,7 +8871,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <input
         ref={importReferenceRef}
         type="file"
-        accept=".obj,.stl,.ifc"
+        accept=".obj,.stl,.ifc,.las,.laz,.xyz,.pts,.ply,.e57"
         hidden
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -8581,6 +9006,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         }}
         data-planche-natif-fichier
       />
+      {panneau === "lot-echange" && apercuLot && <ApercuManifeste texte={apercuLot.texte} archive={apercuLot.archive} />}
+      {panneau === "nuage" && nuageVisible && <BulleNuage />}
       {panneau && PANNEAUX_COMMUNS.has(panneau) && (
         <section className="planche-panneau" aria-label={t(`panneau.${panneau}` as "panneau.info-entite")} data-planche-panneau={panneau}>
           <header className="canevas-panneau-tete">
@@ -8601,7 +9028,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
-                geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }} />
+                geodata={{ liste: geodataListe, chargement: geodataChargement, erreur: geodataErreur, onCharger: chargerEmplacementsGeoData, onAppliquer: appliquerEmplacementGeoData }}
+                zero={<SectionZeroProjet reference={referenceNiveaux} lecture={readOnly} erreur={erreurZero} onReference={poserZero} />}
+                systemes={<SectionSystemes point={pointDeBase} systemes={systemesConnus} lecture={readOnly} onSysteme={poserSysteme} />} />
             )}
             {panneau === "emplacement" && <SectionPointDeBase point={pointDeBase} reference={referenceNiveaux} lecture={readOnly} onEnregistrer={poserPointDeBase} note={notePointDeBase} />}
             {panneau === "niveaux" && (
@@ -8708,6 +9137,52 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onChoisirFichier={() => importKmlRef.current?.click()}
                 erreur={erreurKml}
                 note={noteKml}
+              />
+            )}
+            {panneau === "nuage" && (
+              <PanneauNuage
+                fiche={ficheNuage}
+                etat={luNuage === undefined || luNuage === "lecture" ? "lecture" : luNuage === "introuvable" ? "introuvable" : "pret"}
+                altitude={altitudeNuage}
+                onAltitude={(v) => { setAltitudeNuage(v); setResultatNuage(null); }}
+                epaisseur={epaisseurNuage}
+                onEpaisseur={(v) => { setEpaisseurNuage(v); setResultatNuage(null); }}
+                boite={texteBoiteNuage}
+                accrocher={accrocherNuage}
+                onAccrocher={setAccrocherNuage}
+                choisis={choisisNuage.length}
+                resultat={resultatNuage}
+                erreur={erreurNuage}
+                executer={executerNuage}
+                disponibilite={disponibiliteCommandeNuage}
+                charger={(() => {
+                  const c = COMMANDES_REFERENCES.find((x) => x.id === "charger-reference")!;
+                  const d = disponibiliteCommandeReference("charger-reference");
+                  return (
+                    <button type="button" disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => { modeImportReference.current = "charger"; importReferenceRef.current?.click(); }} data-planche-commande="charger-reference">
+                      <Pictogramme picto={c.picto} /> {t(c.court)} <kbd>{afficherRaccourci(c.raccourci)}</kbd>
+                    </button>
+                  );
+                })()}
+              />
+            )}
+            {panneau === "lot-echange" && (
+              <PanneauLotEchange
+                jeux={jeuxLot}
+                jeuChoisi={jeuLot}
+                onJeuChoisi={choisirJeuLot}
+                nomJeu={nomJeuLot}
+                onNomJeu={setNomJeuLot}
+                sorties={sortiesLot}
+                onSortie={(x, v) => setSortiesLot((e) => { const n = new Set(e); if (v) n.add(x); else n.delete(x); return n; })}
+                details={detailsLot}
+                destinataire={destinataireLot}
+                onDestinataire={setDestinataireLot}
+                registre={registreLot}
+                executer={executerLot}
+                disponibilite={disponibiliteCommandeLot}
+                erreur={erreurLot}
+                note={noteLot}
               />
             )}
             {panneau === "visionneuse" && resumeVis && (
@@ -9165,7 +9640,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "styles" && <PanneauStyles options={options} onOptions={majOptions} />}
-            {panneau === "ombres" && <PanneauOmbres options={options} onOptions={majOptions} latitudeParcelle={emplacementActif ? emplacementActif.latitude : null} />}
+            {panneau === "ombres" && (
+              <PanneauOmbres
+                options={options}
+                onOptions={majOptions}
+                latitudeParcelle={emplacementActif ? emplacementActif.latitude : null}
+                emplacement={emplacementActif}
+                lecture={readOnly}
+                fuseaux={fuseaux}
+                onFuseau={poserFuseau}
+                courseSolaire={
+                  <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
+                    {COMMANDES_SOLEIL.map((c) => (
+                      <button key={c.id} type="button" aria-pressed={outilId === ID_COURSE_SOLAIRE} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`} aria-label={t(c.libelle)} onClick={() => executerSoleil(c.id)} data-planche-commande={c.id}>
+                        <Pictogramme picto={c.picto} /> {t(c.court)}
+                      </button>
+                    ))}
+                    <p className="inspecteur-aide">{t("planche.l5.course.masques-note")}</p>
+                  </div>
+                }
+              />
+            )}
             {panneau === "affichage" && (
               <PanneauAffichage
                 options={options}
@@ -9241,6 +9736,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onAppliquerStyle={appliquerStyleCotes}
                 unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
                 parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} />}
+                rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} />}
               />
             )}
             {panneau === "navigateur" && (

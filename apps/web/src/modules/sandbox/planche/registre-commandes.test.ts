@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OUTILS, normaliserRaccourci } from "@parcours/sandbox-planche-model";
-import { COMMANDES_DEUX_TEMPS, COMMANDES_TROIS_TEMPS, FAMILLES_AFFICHEES, REGISTRE_COMMANDES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { COMMANDES_DEUX_TEMPS, COMMANDES_TROIS_TEMPS, FAMILLES_AFFICHEES, REGISTRE_COMMANDES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { FAMILLES_DEUX_TEMPS, secondTemps, troisTemps } from "@parcours/sandbox-planche-model";
 import { pictoOutil, raccourciOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
@@ -128,8 +128,21 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
     expect(rechercherCommandes("ri", nom, "echanges", essai)).toEqual([]);
     expect(rechercherCommandes("  ", nom, null, essai)).toEqual([]);
   });
+  it("protocole 1.8 : une famille où seule une extension range une commande s'affiche ; sa commande se résout au troisième temps", () => {
+    const ext = [{ id: "ext:coordination-structure/collisions", raccourci: "Ctrl+Maj+Espace, Maj+B, V", nom: "Collisions" }];
+    const sansExt = famillesAvec([]).map((f) => f.id);
+    expect(sansExt).toEqual(FAMILLES_AFFICHEES.map((f) => f.id));
+    expect(famillesAvec(ext).map((f) => f.id)).toContain("batiment");
+    expect(familleDeLaPorte(cle("B", true), famillesAvec(ext))).toBe("batiment");
+    expect(commandeDuTroisiemeTemps("batiment", cle("v"), ext)?.nom).toBe("Collisions");
+    expect(commandeDuTroisiemeTemps("echanges", cle("v"), ext)).toBeNull();
+    expect(rechercherCommandes("collis", (e) => e.nom, null, ext).map((e) => e.id)).toEqual(["ext:coordination-structure/collisions"]);
+  });
   it("aucune famille affichée sans commande ; les commandes en deux temps restent inchangées", () => {
     expect(FAMILLES_AFFICHEES.every((f) => commandesDeLaFamille(f.id).length > 0)).toBe(true);
+    // Cas 2, lot 5 : première commande livrée d'une famille, « Course solaire depuis un point » dans Site (Maj+T, S).
+    expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("site");
+    expect(commandeDuTroisiemeTemps("site", cle("s"))?.id).toBe("course-solaire");
     expect(COMMANDES_TROIS_TEMPS.every((e) => routeeParLeRegistre(e))).toBe(true);
   });
 });

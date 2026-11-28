@@ -1209,6 +1209,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-visionneuse node apps/web/e2e/planche-visionneuse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du lot d'échange daté (cas 4, lot C4, étape 7e) — trois temps Ctrl+Maj+Espace, Maj+I, L ; jeu nommé, sorties cochées, archive ZIP datée avec rapports et manifeste SHA-256, registre des lots (apps/web/e2e/planche-lot-echange.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-lot-echange node apps/web/e2e/planche-lot-echange.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du nuage de points (cas 4, lot C4, étape 7f) — trois temps Ctrl+Maj+Espace, Maj+I, N ; LAS archivé et posé en référence, LAZ et E57 refusés, tranche, poignées de la boîte, accrochage aux points mesurés, plan ajusté (apps/web/e2e/planche-nuage.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-nuage node apps/web/e2e/planche-nuage.mjs 2>&1 | tee -a e2e.log
       - name: Recette accrochage et saisie (cas 2, lot 2) — panneau Accrochage, unités et paramètres, Mesures, Mètre en réseau, Info entité d'une arête (apps/web/e2e/planche-accrochage-saisie.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1239,6 +1249,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-modelisation node apps/web/e2e/planche-modelisation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'emplacement, des altitudes et du soleil (cas 2, lot 5) — ±0,00 unique, systèmes connus, altitudes dans Info entité et Mesures, heure légale, course solaire (apps/web/e2e/planche-emplacement-soleil.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-emplacement-soleil node apps/web/e2e/planche-emplacement-soleil.mjs 2>&1 | tee -a e2e.log
       - name: Recette des lots 4 à 6 de la Planche — mesure, annotations, caméra, matières, balises, texte 3D, solides (apps/web/e2e/planche-lots-4-6.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

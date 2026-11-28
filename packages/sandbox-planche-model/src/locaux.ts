@@ -14,6 +14,7 @@
 import type { Local, Niveau } from "./annotations.js";
 import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
 import { etageVoisin, niveauxTries } from "./niveaux.js";
+import { rayonFace, scene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
 
 /** Longueurs maximales (choix Fadi : tiennent dans une ligne du panneau et une étiquette). */
@@ -157,7 +158,8 @@ const EPS_DALLE = 5e-3;
 
 /**
  * Épaisseur de la dalle d'un niveau au droit d'un point : lue sur l'objet (groupe ou composant de la racine) rattaché à ce
- * niveau dont le dessus est à l'altitude brute du niveau et dont l'emprise couvre le point ; épaisseur = dessus − dessous
+ * niveau dont le dessus est à l'altitude brute du niveau et dont une face couvre réellement le point (trémie, dalle
+ * concave ou en morceaux comprises) ; épaisseur = dessus − dessous
  * de sa boîte. Plusieurs objets : la plus forte épaisseur. Aucun objet : `null` (non évaluée), jamais supposée.
  */
 export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: number; readonly y: number }): number | null {
@@ -167,6 +169,9 @@ export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: n
     const b = boiteOccurrence(m, o.id);
     if (!b || Math.abs(b.max.z - niveau.altitude) > EPS_DALLE || b.max.z - b.min.z <= EPS_DALLE) continue;
     if (point.x < b.min.x || point.x > b.max.x || point.y < b.min.y || point.y > b.max.y) continue;
+    // La boîte ne suffit pas (dalle concave, trémie, morceaux disjoints) : une face de l'objet doit couvrir le point.
+    const rayon = { origine: { x: point.x, y: point.y, z: b.max.z + 1 }, direction: { x: 0, y: 0, z: -1 } };
+    if (!scene(m).some((el) => el.genre === "face" && el.chemin[0] === o.id && rayonFace(rayon, el) !== null)) continue;
     const ep = b.max.z - b.min.z;
     if (e === null || ep > e) e = ep;
   }
