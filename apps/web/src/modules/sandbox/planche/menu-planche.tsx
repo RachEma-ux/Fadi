@@ -58,6 +58,20 @@ export interface ExtensionsMenu {
   readonly enAttente: boolean;
 }
 
+/**
+ * Formats d'une extension rangés dans Exporter / Importer (écart 3, maquette validée le 28 novembre 2026) : quand
+ * « Échanges DXF » est active, ses commandes y figurent à côté d'IFC, OBJ et STL ; désactivée, elles disparaissent.
+ */
+export interface FormatsExtension {
+  readonly exporter: readonly EntreeFormatExtension[];
+  readonly importer: readonly EntreeFormatExtension[];
+}
+export interface EntreeFormatExtension {
+  readonly cle: string;
+  readonly libelle: string;
+  readonly executer: () => void;
+}
+
 /** Pastille de l'entrée « Extensions » : nombre d'extensions actives. */
 export function pastilleExtensions(liste: readonly Pick<ExtensionAffichee, "active">[]): string {
   const n = liste.filter((x) => x.active).length;
@@ -74,7 +88,7 @@ export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t(
  * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
  * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
  */
-export function MenuPlanche({ planches, courante, etat, actions, extensions, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; deplacable?: boolean }) {
+export function MenuPlanche({ planches, courante, etat, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -394,7 +408,7 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("partager", "menuPartager", t("planche.sb.partager"), () => void executer(() => actions.partager()))}
             {item("partager-lien", "menuLienConsultation", t("planche.sb.partager-lien"), () => void executer(() => actions.liensConsultation()))}
-            {item("exporter", "menuExporter", t("planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
+            {item("exporter", "menuExporter", t(formatsDxf ? "planche.sb.exporter.dxf" : "planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
             {section === "exporter" && (
               <li role="none" className="planche-menu-sous-liste">
                 <ul role="none">
@@ -403,14 +417,19 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
                       <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={f} onClick={() => void executer(() => actions.exporter(f))}>{t("planche.sb.format-exporter", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  {formatsDxf?.exporter.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
+                    </li>
+                  ))}
                 </ul>
               </li>
             )}
-            {item("importer", "menuImporter", t("planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
+            {item("importer", "menuImporter", t(formatsDxf ? "planche.sb.importer.dxf" : "planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
             {section === "importer" && (
               <li role="none" className="planche-menu-sous-liste">
                 <label className="planche-menu-unite">
-                  {t("planche.sb.unite")}
+                  {t(formatsDxf ? "planche.sb.unite.dxf" : "planche.sb.unite")}
                   <select value={unite} onChange={(e) => setUnite(e.target.value as UniteFichier)} data-planche-importer-unite>
                     {(["m", "cm", "mm"] as const).map((u) => <option key={u} value={u}>{t(`planche.sb.unite.${u}`)}</option>)}
                   </select>
@@ -419,6 +438,11 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
                   {FORMATS_ECHANGE.map((f) => (
                     <li key={f} role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer={f} onClick={() => choisirFichier(f)}>{t("planche.sb.format-importer", { format: f.toUpperCase() })}</button>
+                    </li>
+                  ))}
+                  {formatsDxf?.importer.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
                     </li>
                   ))}
                 </ul>

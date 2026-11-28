@@ -661,7 +661,7 @@ export function PanneauStyles({ options, onOptions }: { options: OptionsAffichag
  * équation du temps) ou heure solaire sans fuseau ; position du soleil par l'algorithme de référence ; commande
  * « Course solaire depuis un point ».
  */
-export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, courseSolaire }: {
+export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, courseSolaire }: {
   options: OptionsAffichage;
   onOptions: (o: Partial<OptionsAffichage>) => void;
   latitudeParcelle: number | null;
@@ -669,6 +669,11 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
   lecture?: boolean;
   fuseaux?: readonly string[];
   onFuseau?: (fuseau: string | null) => void;
+  /**
+   * Écart 5 (maquette validée le 28 novembre 2026) : nord vrai lu et modifié ici, même valeur que le panneau
+   * Emplacement (aucune copie). Absent quand l'extension Emplacement est désactivée : la ligne disparaît.
+   */
+  onNord?: (nord: number) => void;
   courseSolaire?: ReactNode;
 }) {
   const h = Math.floor(options.heure);
@@ -718,6 +723,7 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
         <input type="range" min={-66} max={66} step={0.5} value={options.latitude} disabled={latitudeParcelle !== null} onChange={(e) => onOptions({ latitude: Number(e.target.value) })} data-planche-option="latitude" />
       </label>
       {latitudeParcelle === null ? <p className="inspecteur-aide">{t("planche.ombres.non-evalue")}</p> : <p className="inspecteur-aide" data-planche-ombres-emplacement>{t("planche.ombres.latitude.emplacement")}</p>}
+      {onNord && <ChampNordOmbres nord={emplacement?.nord ?? null} lecture={lecture} onNord={onNord} />}
       <dl data-planche-ombres-soleil>
         <dt>{t("planche.l5.ombres.solaire-vraie")}</dt>
         <dd data-planche-ombres-solaire={s.heureSolaire}>{`${hs % 24}:${String(ms % 60).padStart(2, "0")}`}</dd>
@@ -732,6 +738,49 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
       {courseSolaire}
       <p className="inspecteur-aide">{t("planche.styles.note")}</p>
     </div>
+  );
+}
+
+/** Nord vrai dans Ombres : saisi en degrés (virgule ou point), validé à Entrée ou en quittant le champ, une annulation. */
+function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lecture: boolean; onNord: (nord: number) => void }) {
+  // Le champ garde la valeur exacte (un nord aligné sur une arête n'est pas arrondi en passant par le champ) ; seul le
+  // libellé l'arrondit. Rien n'est validé sans modification réelle, et Entrée puis la sortie du champ ne font qu'un pas.
+  const texte = nord === null ? "" : String(nord).replace(".", ",");
+  const [saisie, setSaisie] = useState(texte);
+  const validee = useRef<string | null>(null);
+  useEffect(() => {
+    validee.current = null;
+    setSaisie(texte);
+  }, [texte]);
+  const valider = () => {
+    if (saisie === texte || saisie === validee.current) return;
+    const n = Number(saisie.trim().replace(",", "."));
+    if (saisie.trim() === "" || !Number.isFinite(n)) return setSaisie(texte);
+    // Ramené dans [0, 360) sans toucher une valeur déjà dans l'intervalle (le modulo ajouterait une erreur d'arrondi).
+    const norme = n >= 0 && n < 360 ? n : ((n % 360) + 360) % 360;
+    validee.current = saisie;
+    if (nord === null || Math.abs(norme - nord) > 1e-9) onNord(norme);
+  };
+  return (
+    <>
+      <label data-planche-ombres-nord>
+        {t("planche.ombres.nord", { angle: nord === null ? "—" : virgule(nord, 1) })}
+        <input
+          type="text"
+          inputMode="decimal"
+          value={saisie}
+          disabled={lecture || nord === null}
+          onChange={(e) => setSaisie(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-ombres-nord-champ
+        />
+      </label>
+      <p className="inspecteur-aide">{t("planche.ombres.nord.aide")}</p>
+    </>
   );
 }
 

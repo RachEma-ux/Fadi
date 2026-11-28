@@ -25,8 +25,11 @@ describe("administration des extensions ajoutées", () => {
 
   it("fiches reçues par un compte : une fiche mal formée est écartée", () => {
     const bonne = { id: "garde-corps", nom: { fr: "Garde-corps", en: "Railings" }, description: { fr: "d", en: "d" }, version: "1.0.0", etat: "experimentale", commandes: 3, outils: 0, panneaux: 0, installee: false };
-    expect(lireFichesPaquetsCompte([bonne, { ...bonne, etat: "retiree" }, { ...bonne, id: "X" }, null])).toEqual([bonne]);
+    expect(lireFichesPaquetsCompte([bonne, { ...bonne, etat: "retiree" }, { ...bonne, id: "X" }, null])).toEqual([{ ...bonne, entrees: [] }]);
     expect(lireFichesPaquetsCompte("rien")).toEqual([]);
+    // Commandes et outils nommés (recherche d'outil) : une entrée mal formée est écartée, les autres restent.
+    const entree = { genre: "commande", id: "poser", libelle: { fr: "Poser", en: "Place" } };
+    expect(lireFichesPaquetsCompte([{ ...bonne, entrees: [entree, { genre: "panneau", id: "x", libelle: entree.libelle }, { ...entree, libelle: "Poser" }] }])[0]!.entrees).toEqual([entree]);
   });
 
   it("brouillon vide : la forme d'un paquet, des contrôles en rouge, un nom de fichier", () => {

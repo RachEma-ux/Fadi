@@ -594,7 +594,8 @@
   background: rgba(20, 30, 28, 0.18);
 }
 .sandbox-planche .planche-recherche {
-  width: min(28rem, calc(100% - 2rem));
+  /* Écart 2 (28 novembre 2026) : la ligne d'une extension désactivée porte aussi son nom et « Activer l'extension ». */
+  width: min(40rem, calc(100% - 2rem));
   padding: 0.6rem;
   background: var(--flottant-fond);
   border-radius: 8px;
@@ -620,6 +621,12 @@
   padding: 0 0.4rem;
   border-radius: 4px;
   cursor: pointer;
+}
+.sandbox-planche .planche-recherche .planche-recherche-extension {
+  margin-left: auto;
+}
+.sandbox-planche .planche-recherche .planche-recherche-activer {
+  white-space: nowrap;
 }
 .sandbox-planche .planche-recherche li.est-actif {
   background: color-mix(in srgb, #1a5fd6 12%, transparent);
@@ -6576,6 +6583,11 @@
   color: #000;
   font-size: 0.8rem;
   pointer-events: none;
+}
+/* Écart 5 (maquette validée le 28 novembre 2026) : nord vrai dans Ombres, champ court centré. */
+.sandbox-planche [data-planche-ombres-nord] input {
+  width: 8rem;
+  text-align: center;
 }
 /* Cas 4, lot C1, étape 2 : baies d'un mur dans l'Info entité (maquette c1-etape-2b-baie-plan.png). */
 .sandbox-planche .planche-baies {

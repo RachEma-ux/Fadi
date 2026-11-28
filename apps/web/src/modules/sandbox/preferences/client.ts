@@ -4,10 +4,12 @@
  * /sandbox/preferences/extensions`, la liste des extensions installées sur la plateforme. Le test d'indépendance
  * n'autorise que ce fichier à appeler le serveur, et seulement ces adresses ; le client API général de Fadi n'est
  * jamais importé. Protocole des extensions 1.2 : `POST /sandbox/preferences/fichiers` range tel quel en base un fichier
- * de données ouvert par une extension (table de règles, bibliothèque de types) ; `GET /sandbox/preferences/fichiers` et
+ * de données ouvert par une extension (table de règles, bibliothèque de types) ; `GET
+ * /sandbox/preferences/extensions/catalogue` et `PUT /sandbox/preferences/extensions/:id` lisent et règlent, pour la
+ * recherche d'outil (Maj+S), les extensions ajoutées que le compte n'a pas activées (écart 2, 28 novembre 2026) ; `GET /sandbox/preferences/fichiers` et
  * `GET /sandbox/preferences/fichiers/:id` relisent les gabarits d'agence de la Planche (cas 2, lot 4).
  */
-import { lireArchiveFichier, lireCatalogue, lirePaquetsInstalles, lirePreferencesSandbox, type FicheCatalogue, type FichierLu, type IssueArchive, type PaquetExtension, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
+import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquetsInstalles, lirePreferencesSandbox, type FicheCatalogue, type FichePaquetCompte, type FichierLu, type IssueArchive, type PaquetExtension, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PREFERENCES = "/sandbox/preferences";
 export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";
@@ -61,6 +63,30 @@ export async function lireExtensionsServeur(): Promise<readonly PaquetExtension[
   }
   if (!r.ok) throw new ErreurPreferences(r.status);
   return lirePaquetsInstalles(((await r.json()) as { extensions?: unknown }).extensions);
+}
+
+/** Fiches, sans code, des extensions ajoutées que la plateforme propose au compte, activées ou non. */
+export async function lireCatalogueExtensionsServeur(): Promise<readonly FichePaquetCompte[]> {
+  let r: Response;
+  try {
+    r = await fetch(`${ADRESSE_EXTENSIONS}/catalogue`, { credentials: "include", headers: { Accept: "application/json" } });
+  } catch {
+    throw new ErreurPreferences(0);
+  }
+  if (!r.ok) throw new ErreurPreferences(r.status);
+  return lireFichesPaquetsCompte(((await r.json()) as { paquets?: unknown }).paquets);
+}
+
+/** Active (`true`) ou désactive une extension ajoutée pour le compte (identifiant `[a-z0-9-]`, sûr dans l'adresse) ; renvoie les fiches relues. */
+export async function basculerExtensionAjouteeServeur(id: string, active: boolean): Promise<readonly FichePaquetCompte[]> {
+  let r: Response;
+  try {
+    r = await fetch(`${ADRESSE_EXTENSIONS}/${id}`, { method: "PUT", credentials: "include", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ installee: active }) });
+  } catch {
+    throw new ErreurPreferences(0);
+  }
+  if (!r.ok) throw new ErreurPreferences(r.status);
+  return lireFichesPaquetsCompte(((await r.json()) as { paquets?: unknown }).paquets);
 }
 
 /**
