@@ -405,6 +405,28 @@ export interface Mur {
   readonly reference: "axe" | "interieur" | "exterieur";
   readonly occurrence: Id;
   readonly signature: string;
+  /** (Cas 4, lot C1, étape 2 : D4-F5-006, D4-F5-038) Baies hébergées, percées dans le mur à chaque construction. */
+  readonly baies?: readonly BaieMur[];
+}
+
+/** Genre d'une baie (D4-F5-038) : il décide de sa représentation en plan (battant et arc, vantaux, trou seul). */
+export type GenreBaie = "fenetre" | "porte" | "porte-fenetre" | "ouverture";
+
+/**
+ * (Cas 4, lot C1, étape 2 : D4-F5-006, D4-F5-038) Baie hébergée par un mur : distance du début de l'axe au bord de la baie,
+ * largeur, hauteur et allège (depuis le niveau fini du niveau du mur, sinon depuis le pied du mur), vantaux, main et côté
+ * de poussée (gauche ou droite de l'axe, dans le sens du tracé). Aucune dimension n'est fournie par Fadi.
+ */
+export interface BaieMur {
+  readonly id: Id;
+  readonly genre: GenreBaie;
+  readonly distance: number;
+  readonly largeur: number;
+  readonly hauteur: number;
+  readonly allege: number;
+  readonly vantaux: 1 | 2;
+  readonly main: "gauche" | "droite";
+  readonly cote: "gauche" | "droite";
 }
 
 /**

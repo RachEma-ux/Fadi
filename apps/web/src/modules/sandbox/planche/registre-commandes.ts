@@ -41,6 +41,12 @@ export function commandeDuClavier(c: Cle): EntreeRegistre | null {
   return REGISTRE_COMMANDES.find((e) => normaliserRaccourci(e.raccourci) === r) ?? null;
 }
 
+/**
+ * (Cas 4, lot C1, étape 2) Outils rangés dans une famille du menu par familles (« Ctrl+Maj+Espace, Maj+B, B » : Baie) :
+ * la touche de la famille ouverte les choisit, la liste de la famille et la recherche les montrent.
+ */
+export const OUTILS_TROIS_TEMPS: readonly { readonly id: string; readonly raccourci: string }[] = entreesSandbox("outil").flatMap((e) => (e.raccourci !== null && troisTemps(e.raccourci) ? [{ id: e.id, raccourci: e.raccourci }] : []));
+
 /** Commandes en deux temps (« Ctrl+Maj+Espace, R »), dans l'ordre du registre. */
 export const COMMANDES_DEUX_TEMPS: readonly EntreeRegistre[] = REGISTRE_COMMANDES.filter((e) => secondTemps(e.raccourci) !== null);
 

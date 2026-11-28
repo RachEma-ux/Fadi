@@ -11,9 +11,9 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("88 entrées du catalogue : 55 outils (Mur, Réserve et Calage compris, cas 4), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(88);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(55);
+  it("89 entrées du catalogue : 56 outils (Mur, Baie, Réserve et Calage compris, cas 4), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(89);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(56);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(20);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();
