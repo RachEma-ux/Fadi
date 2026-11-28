@@ -73,5 +73,10 @@ ok "vérification Drive contre dépôt"
 # Date et commit inconnus.
 [ "$(bash $S liste --depuis 2000-01-01 2>&1 >/dev/null | grep -c 'aucun commit avant')" = 1 ] || echoue "date trop ancienne"
 if bash $S liste --depuis deadbeef 2>/dev/null; then echoue "commit inconnu accepté"; fi
+set +e; sortie=$(bash $S modifie --depuis deadbeef 2>/dev/null); code=$?; set -e
+[ "$code" = 2 ] && [ -z "$sortie" ] || echoue "modifie avec un départ introuvable : code $code, sortie « $sortie »"
+printf 'Synchronisé avec Drive le 01.01.2026 à 07 h 00 — commit deadbee\n' > marque-inconnue.md
+set +e; bash $S modifie --journal-drive marque-inconnue.md >/dev/null 2>&1; code=$?; set -e
+[ "$code" = 2 ] || echoue "modifie avec une marque introuvable : code $code"
 ok "date trop ancienne et commit inconnu refusés"
 echo "diff-hq.sh : tous les tests passent."

@@ -78,7 +78,7 @@ base_de() {
 
 lister() {
   local base etat chemin nom
-  base=$(base_de "$depuis")
+  base=$(base_de "$depuis") || exit 2
   if [ -z "$base" ]; then
     git ls-tree -r --name-only "$tete" -- "$PILOTAGE" | sed 's/^/A\t/'
   else
@@ -101,7 +101,9 @@ bloc_de() { awk -v b="$BLOC" 'f { print } $0 == b { f = 1 }' "$1"; }
 case "$commande" in
   liste) lister ;;
   modifie)
-    if [ -n "$(lister)" ]; then echo oui; else echo non; exit 1; fi ;;
+    # Le point de départ doit être résolu : une erreur n'est jamais lue comme « modifié ».
+    sortie=$(lister) || exit 2
+    if [ -n "$sortie" ]; then echo oui; else echo non; exit 1; fi ;;
   marque)
     printf 'Synchronisé avec Drive le %s — commit %s\n' \
       "$(TZ=$TZ_SUISSE date '+%d.%m.%Y à %H h %M')" "$(git rev-parse --short=7 "$tete")" ;;

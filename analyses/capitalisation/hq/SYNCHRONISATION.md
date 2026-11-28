@@ -35,9 +35,11 @@ l'outil [`outils/diff-hq.sh`](outils/diff-hq.sh) :
    - « oui » : continuer.
 3. `diff-hq.sh liste --journal-drive <JOURNAL Drive>` : une ligne par fichier à envoyer, avec son état (A ajouté,
    M modifié, D supprimé), son chemin dans Drive et son empreinte sha256.
-4. Contrôler que Drive n'a pas été modifié à la main : télécharger le `00-Pilotage` Drive dans un dossier et lancer
-   `diff-hq.sh verifier --dossier <dossier> --ref <sha de la dernière marque>`. Un « écart » sur un fichier qui n'est
-   pas dans la liste : prévenir Roch avant d'écrire.
+4. Contrôler que Drive n'a pas été modifié à la main depuis la dernière synchronisation : télécharger le
+   `00-Pilotage` Drive dans un dossier et lancer `diff-hq.sh verifier --dossier <dossier> --ref <sha de la dernière marque>`.
+   Tout « écart » ou « absent » arrête la synchronisation, **y compris pour un fichier de la liste** : sinon l'envoi
+   écraserait la modification faite dans Drive. Prévenir Roch ; la modification de Drive est reportée dans le dépôt
+   par un fil, puis la synchronisation reprend à l'étape 2.
 5. Envoyer chaque fichier de la liste (A et M : contenu du dépôt à la tête de `main` ; D : mettre à la corbeille),
    puis vérifier que l'empreinte du fichier écrit dans Drive est celle de la liste.
 6. Contrôler les règles de `Claude HQ/CLAUDE.md` avec la grille [`CONTROLE-CLAUDE-MD.md`](CONTROLE-CLAUDE-MD.md).
