@@ -1,0 +1,23 @@
+# Fadi — Journal
+
+Une ligne par session : date, sujet, résultat, lien. Les sessions Claude Code des fils de fusion sont consignées
+dans le dépôt (STATUS.md des chantiers), pas ici.
+
+| Date | Sujet | Résultat | Conversation |
+|---|---|---|---|
+| 05.10.2026 | Lot 118 et skills Maroc | Données P.118 retrouvées dans le dépôt (KMZ, règlement zone I5) ; emprise max 673 m², ~2 690 m² de plancher | [lien](https://claude.ai/chat/1a7a049e-7b21-427e-8abc-a7c82bcc090d) |
+| 06.10.2026 | Cahier des charges Atelier architecture | Cahier « plan de dessin » à la SketchUp, 7 phases, non-régression | [lien](https://claude.ai/chat/0fc4b11a-967e-4371-8fba-7de3de1c4f0d) · [suite](https://claude.ai/chat/fadd601f-e62f-46a4-98a1-ffc197bcab36) |
+| 10.10.2026 | Structure des outils de la Planche | Analyse V1 / V2 du cahier : garder la V1 comme référence | [lien](https://claude.ai/chat/8b1885a3-9787-4ce0-a93d-d356e9f55f86) |
+| 20.10.2026 | Console du Studio | Console, Sandbox, enregistrement dans un projet ; PR #210 et #211 fusionnées | [lien](https://claude.ai/chat/c1420fef-c0b5-4d4c-ad9e-f8a881723018) |
+| 22.10.2026 | Règles communes de collaboration | Plan C0 à C7 pour Claude Code | [lien](https://claude.ai/chat/241a550d-5410-456f-8159-801093b16f8f) |
+| 22.10.2026 | Temps réel | Plan RTC-0 à RTC-7 ; faces blanches de la Planche du Sandbox (PR #254) | [lien](https://claude.ai/chat/490dbaf2-0552-4e62-a1e2-6ac3190b6a82) |
+| 23.10.2026 | Gestion des comptes | Plan UM, décisions D-1 à D-7, amendement schémas et rôles | [lien](https://claude.ai/chat/135ea646-ed8d-4748-b2ab-70c434e34639) |
+| 23.10.2026 | Outils SketchUp et menu de la Planche | Audit des écarts, corrections fusionnées | [lien](https://claude.ai/chat/f9359371-0c1c-4742-ae1a-264615be758b) |
+| 26.10.2026 | GeoData et HCP | Analyse, droits CC BY 4.0, plan en 7 lots, 4 décisions | [lien](https://claude.ai/chat/e99e1105-162e-4e9e-884d-2d16e842f44b) |
+| 30.10.2026 | Analyse FeenWay | Concurrent marocain ; recherche vocale en darija, indice de prix | [lien](https://claude.ai/chat/bf866aa1-5ee4-47bc-8c9d-0b3ee6fc1100) |
+| 28.11.2026 | Organisation Claude HQ | Dossier Fadi complété dans Drive à partir du dépôt et des conversations | Cette conversation |
+| 27-28.11.2026 | Capitaliser l'expérience GitHub | Bilan chiffré (411 PR, 2 539 CI), décisions ADR-GIT-01 à 15, fiches RB-01 à 10 ; skill refondu en fichier central neutre `Skills/github-skill.md` (instructions avec renvoi au cas source, ordre des tâches, détail des cas), alimenté par `00-Pilotage/GithubExpSkill.md` (E-FADI-01 à 23) ; skill du compte github-skill enregistré ; consolidation hebdomadaire le lundi 6 h 43 | Fil « Capitaliser l'expérience GitHub en un skill » (projet Planche) |
+
+28.11 19 h 40 — Cas 3 clos côté livraison : protocole 1.8 et lots 4 et 5 fusionnés (main be72c61), six remarques de Codex corrigées ; la file de fusion passe au fil du cas 4 (#542, #543, #546). Cas 2 clos : 8 lots fusionnés (#530 dernier, 18 h 32).
+
+28.11 22 h 30 — Fichiers de pilotage : le dépôt devient la source (`analyses/capitalisation/hq/00-Pilotage/`, règle 8 de Claude HQ) ; synchronisation Drive en fin de session pour les seuls projets modifiés (outil `diff-hq.sh`) ; grille de contrôle des règles de CLAUDE.md (`CONTROLE-CLAUDE-MD.md`). Fil « Automatiser la mise à jour des fichiers du projet ».
