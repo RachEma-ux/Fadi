@@ -1215,6 +1215,11 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
             }),
           });
         }
+        case "calage.lire": {
+          // (1.10) Point de base déclaré, tel quel ; `null` s'il ne l'est pas (rien n'est deviné).
+          const pb = reglagesDe(vue().modele()).pointDeBase;
+          return rendu({ pointDeBase: pb ? { e: pb.e, n: pb.n, systeme: pb.systeme, systemeVertical: pb.systemeVertical ?? null, rotation: pb.rotation } : null });
+        }
         default:
           return refus("demande_inconnue", nom);
       }

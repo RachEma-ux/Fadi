@@ -97,19 +97,20 @@ describe("paquet d'extension fadi-addon/1", () => {
   });
 
   it("versions : la version courante est acceptée, une plus récente ou une trop ancienne est refusée avec son motif", () => {
-    expect(VERSION_PROTOCOLE).toBe("1.9");
+    expect(VERSION_PROTOCOLE).toBe("1.10");
     expect(jugerVersionProtocole("1.9")).toBe("acceptee");
+    expect(jugerVersionProtocole("1.10")).toBe("acceptee");
     expect(jugerVersionProtocole("1.8")).toBe("acceptee");
     expect(jugerVersionProtocole("1.7")).toBe("acceptee");
     expect(jugerVersionProtocole("1.4")).toBe("acceptee");
     expect(jugerVersionProtocole("1.5")).toBe("acceptee");
     expect(jugerVersionProtocole("1.6")).toBe("acceptee");
-    // 1.1 à 1.9 ne font qu'ajouter : une extension écrite pour 1.0 à 1.8 reste acceptée.
+    // 1.1 à 1.10 ne font qu'ajouter : une extension écrite pour 1.0 à 1.9 reste acceptée.
     expect(jugerVersionProtocole("1.3")).toBe("acceptee");
     expect(jugerVersionProtocole("1.2")).toBe("acceptee");
     expect(jugerVersionProtocole("1.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.0")).toBe("acceptee");
-    expect(jugerVersionProtocole("1.10")).toBe("trop_recente");
+    expect(jugerVersionProtocole("1.11")).toBe("trop_recente");
     expect(jugerVersionProtocole("2.0")).toBe("trop_recente");
     expect(jugerVersionProtocole("0.9")).toBe("trop_ancienne");
     expect(jugerVersionProtocole("un")).toBe("mal_formee");
@@ -117,8 +118,8 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(jugerVersionProtocole("2.3", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("3.0", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.9", "3.1")).toBe("trop_ancienne");
-    expect(refuse(paquet({}, { protocole: "1.10" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.10/);
-    expect(refuse(paquet({}, { protocole: "1.9" }))).toBe("accepté");
+    expect(refuse(paquet({}, { protocole: "1.11" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.11/);
+    expect(refuse(paquet({}, { protocole: "1.10" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.8" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.7" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.6" }))).toBe("accepté");
@@ -166,7 +167,7 @@ describe("espace d'exécution d'une extension", () => {
     expect(x.demarrer()).toBeNull();
     x.recevoir(demandeProtocole(10, "commande.compter"));
     x.recevoir(demandeProtocole(11, "commande.compter"));
-    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.9" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
+    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.10" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
   });
 
   it("demande sans traitement → erreur nommée ; événement sans traitement → simple accusé", () => {
