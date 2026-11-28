@@ -1,5 +1,5 @@
 /**
- * Extension « Sécurité et accessibilité » (catalogue des extensions, cas 3, lot 5 ; protocole 1.7) : le paquet livré
+ * Extension « Sécurité et accessibilité » (catalogue des extensions, cas 3, lot 5 ; protocole 1.8) : le paquet livré
  * passe l'import de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche.
  * Balises et valeurs exigées sont des données d'essai, pas des valeurs réglementaires.
  */
@@ -92,10 +92,10 @@ function modele(boites: { nom: string; balise: string; coin: [number, number, nu
 }
 
 describe("extension « Sécurité et accessibilité » — paquet", () => {
-  it("le paquet livré est celui du dossier source et passe l'import de l'administrateur ; protocole 1.7", () => {
+  it("le paquet livré est celui du dossier source et passe l'import de l'administrateur ; protocole 1.8", () => {
     expect(PAQUET).toEqual(assembler());
     expect(jugerImportPaquet(PAQUET).ok).toBe(true);
-    expect(PAQUET.fiche.protocole).toBe("1.7");
+    expect(PAQUET.fiche.protocole).toBe("1.8");
   });
   it("règle d'or : chaque commande a son icône et un raccourci que la Planche ne prend pas ; un panneau", () => {
     const pris = new Set(REGISTRE_SANDBOX.flatMap((e) => (e.raccourci ? [normaliserRaccourci(e.raccourci)] : [])));
@@ -104,6 +104,8 @@ describe("extension « Sécurité et accessibilité » — paquet", () => {
       expect(PAQUET.pages[c.icone!]).toMatch(/^<svg/);
       expect(pris.has(normaliserRaccourci(c.raccourci!)), c.id).toBe(false);
     }
+    // Décision du 28.11 (option A) : aucun nouveau Ctrl+Alt, les commandes passent par le menu par familles (Bâtiment).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["U, G, H, T".split(", ").map((t) => `Ctrl+Maj+Espace, Maj+B, ${t}`)].flat());
     expect(PAQUET.fiche.panneaux.map((p) => p.id)).toEqual(["securite"]);
   });
   it("aucune valeur exigée dans le code ; « SketchUp » n'y figure pas", () => {

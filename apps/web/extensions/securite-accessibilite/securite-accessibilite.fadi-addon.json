@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "auteur": "Fadi",
-  "protocole": "1.7",
+  "protocole": "1.8",
   "permissions": [
    "modele.lire",
    "selection",
@@ -28,7 +28,7 @@
      "en": "Safety and accessibility"
     },
     "icone": "ouvrir.svg",
-    "raccourci": "Ctrl+Alt+F9"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, U"
    },
    {
     "id": "garde-corps",
@@ -37,7 +37,7 @@
      "en": "Guardrails and edges"
     },
     "icone": "garde-corps.svg",
-    "raccourci": "Ctrl+Alt+F10"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, G"
    },
    {
     "id": "accessibilite",
@@ -46,7 +46,7 @@
      "en": "Circulation and toilet"
     },
     "icone": "accessibilite.svg",
-    "raccourci": "Ctrl+Alt+F11"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, H"
    },
    {
     "id": "stationnement",
@@ -55,7 +55,7 @@
      "en": "Parking"
     },
     "icone": "stationnement.svg",
-    "raccourci": "Ctrl+Alt+F12"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, T"
    }
   ],
   "outils": [],

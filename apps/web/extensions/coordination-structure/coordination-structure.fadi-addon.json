@@ -12,7 +12,7 @@
   },
   "version": "1.0.0",
   "auteur": "Fadi",
-  "protocole": "1.7",
+  "protocole": "1.8",
   "permissions": [
    "modele.lire",
    "selection",
@@ -29,7 +29,7 @@
      "en": "Coordination and structure"
     },
     "icone": "ouvrir.svg",
-    "raccourci": "Ctrl+Alt+C"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, C"
    },
    {
     "id": "collisions",
@@ -38,7 +38,7 @@
      "en": "Clashes"
     },
     "icone": "collisions.svg",
-    "raccourci": "Ctrl+Alt+V"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, V"
    },
    {
     "id": "descente",
@@ -47,7 +47,7 @@
      "en": "Load path"
     },
     "icone": "descente.svg",
-    "raccourci": "Ctrl+Alt+Z"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, P"
    },
    {
     "id": "saillies",
@@ -56,7 +56,7 @@
      "en": "Projections"
     },
     "icone": "saillies.svg",
-    "raccourci": "Ctrl+Alt+0"
+    "raccourci": "Ctrl+Maj+Espace, Maj+B, S"
    }
   ],
   "outils": [],
