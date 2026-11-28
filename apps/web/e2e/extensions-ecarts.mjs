@@ -160,10 +160,14 @@ await racine.locator('[data-planche-panneau-icone="ombres"]').click();
 const nord = racine.locator("[data-planche-ombres-nord]");
 await nord.waitFor();
 check("Ombres : « Nord vrai : 12,0° », la valeur de l'Emplacement", /Nord vrai : 12,0°/.test(await nord.innerText()) && (await nord.locator("input").inputValue()) === "12", await nord.innerText());
-await nord.locator("input").fill("20,5");
+await nord.locator("input").fill("20,57");
 await nord.locator("input").press("Enter");
-await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.emplacement?.nord === 20.5, null, { timeout: 10000 }).catch(() => {});
-check("Ombres : le nord modifié ici est celui de l'Emplacement (20,5°)", (await nordModele()) === 20.5, String(await nordModele()));
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.emplacement?.nord === 20.57, null, { timeout: 10000 }).catch(() => {});
+check("Ombres : le nord modifié ici est celui de l'Emplacement (20,57°)", (await nordModele()) === 20.57, String(await nordModele()));
+// Entrer puis quitter le champ sans rien changer : la valeur exacte reste (pas d'arrondi), aucun pas de plus.
+await nord.locator("input").click();
+await vue.focus();
+check("Ombres : le champ garde la valeur exacte (20,57), le libellé l'arrondit (20,6°)", (await nordModele()) === 20.57 && (await nord.locator("input").inputValue()) === "20,57" && /Nord vrai : 20,6°/.test(await nord.innerText()), `${await nordModele()} / ${await nord.locator("input").inputValue()}`);
 await nord.scrollIntoViewIfNeeded();
 await page.screenshot({ path: join(OUT, "5-ombres-nord.png") });
 await vue.focus();

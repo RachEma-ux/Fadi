@@ -637,13 +637,22 @@ export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacemen
 
 /** Nord vrai dans Ombres : saisi en degrés (virgule ou point), validé à Entrée ou en quittant le champ, une annulation. */
 function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lecture: boolean; onNord: (nord: number) => void }) {
-  const texte = nord === null ? "" : String(Math.round(nord * 10) / 10).replace(".", ",");
+  // Le champ garde la valeur exacte (un nord aligné sur une arête n'est pas arrondi en passant par le champ) ; seul le
+  // libellé l'arrondit. Rien n'est validé sans modification réelle, et Entrée puis la sortie du champ ne font qu'un pas.
+  const texte = nord === null ? "" : String(nord).replace(".", ",");
   const [saisie, setSaisie] = useState(texte);
-  useEffect(() => setSaisie(texte), [texte]);
+  const validee = useRef<string | null>(null);
+  useEffect(() => {
+    validee.current = null;
+    setSaisie(texte);
+  }, [texte]);
   const valider = () => {
+    if (saisie === texte || saisie === validee.current) return;
     const n = Number(saisie.trim().replace(",", "."));
     if (saisie.trim() === "" || !Number.isFinite(n)) return setSaisie(texte);
-    const norme = ((n % 360) + 360) % 360;
+    // Ramené dans [0, 360) sans toucher une valeur déjà dans l'intervalle (le modulo ajouterait une erreur d'arrondi).
+    const norme = n >= 0 && n < 360 ? n : ((n % 360) + 360) % 360;
+    validee.current = saisie;
     if (nord === null || Math.abs(norme - nord) > 1e-9) onNord(norme);
   };
   return (

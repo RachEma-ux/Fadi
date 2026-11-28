@@ -6355,6 +6355,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       hotes.clear();
     };
   }, []);
+  // Une extension désactivée (page Extensions, autre onglet, recherche) s'arrête tout de suite : son hôte est éteint et
+  // retiré, ce qui annule sa minuterie et ses appels en attente — elle ne peut plus toucher le dessin ni ouvrir de fenêtre.
+  useEffect(() => {
+    const actives = new Set(paquetsInstalles.map((p) => p.fiche.id));
+    const hotes = hotesExtensions.current;
+    for (const [id, { hote }] of hotes) {
+      if (actives.has(id)) continue;
+      hote.arreter();
+      hotes.delete(id);
+    }
+  }, [paquetsInstalles]);
   const poserAvisExtension = (extension: string, texte: string, genre: AvisAffiche["genre"]) => setAvisExtensions((liste) => ajouterAvis(liste, { cle: ++cleExtensions.current, extension, texte, genre }));
   // ——— Événements adressés aux extensions (lot 7) : dessin, sélection, projet.
   const paquetsRef = useRef(paquetsInstalles);
