@@ -1099,6 +1099,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etage node apps/web/e2e/planche-etage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette niveau brut et niveau fini (cas 4, lot C1, étape 1b) — sol fini saisi, fini et fini NGF calculés, faux plafond, hauteur libre lue sur la dalle rattachée (apps/web/e2e/planche-brut-fini.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-brut-fini node apps/web/e2e/planche-brut-fini.mjs 2>&1 | tee -a e2e.log
       - name: Recette du point de base du projet (cas 4, étape 2) — section Emplacement, H = niveau de référence, aller-retour, export projeté (apps/web/e2e/planche-point-de-base.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

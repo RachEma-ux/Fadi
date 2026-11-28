@@ -6,8 +6,10 @@
  * sélection ; Supprimer ; formulaire du niveau choisi (enregistré par Entrée ou en quittant le champ).
  * Lot C1, étape 1a (D4-F5-002, maquette `c1-etape-1a-selecteur-etage.png`) : colonne « Coupe », hauteur de plan du niveau
  * saisie dans le tableau (vide = 1,10 m par défaut) ; la commande « Étage » vit dans la vue, pas dans cette barre.
+ * Lot C1, étape 1b (D4-F5-041, maquette `c1-etape-1b-brut-fini.png`) : altitude brute, épaisseur de sol fini saisie dans le
+ * tableau, niveau fini et fini NGF calculés (« non évalué » sans sol fini saisi).
  */
-import { type ErreurNiveau, type Id, type Niveau, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
+import { type ErreurNiveau, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -41,6 +43,19 @@ function CelluleCoupe({ niveau, lecture, onCoupe }: { niveau: Niveau; lecture: b
   );
 }
 
+/** Épaisseur de sol fini saisie dans le tableau (vide = non saisie) : enregistrée par Entrée ou en quittant le champ. */
+function CelluleSolFini({ niveau, lecture, onSolFini }: { niveau: Niveau; lecture: boolean; onSolFini: (id: Id, texte: string) => void }) {
+  const valeur = niveau.solFini === undefined ? "" : deuxDecimales(niveau.solFini);
+  const [texte, setTexte] = useState(valeur);
+  useEffect(() => setTexte(valeur), [valeur]);
+  const enregistrer = () => {
+    if (texte !== valeur) onSolFini(niveau.id, texte);
+  };
+  return (
+    <input className="planche-niveaux-coupe" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.niveaux.colonne.sol-fini")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-niveau-sol-fini={niveau.id} />
+  );
+}
+
 export function PanneauNiveaux({
   niveaux,
   objets,
@@ -53,6 +68,7 @@ export function PanneauNiveaux({
   onAjouter,
   onReference,
   onCoupe,
+  onSolFini,
   executer,
   disponibilite,
   erreur,
@@ -75,6 +91,8 @@ export function PanneauNiveaux({
   onReference: (texte: string) => void;
   /** Hauteur de plan saisie dans le tableau (vide = valeur par défaut). */
   onCoupe: (id: Id, texte: string) => void;
+  /** Épaisseur de sol fini saisie dans le tableau (vide = non saisie). */
+  onSolFini: (id: Id, texte: string) => void;
   executer: (id: IdCommandeNiveau) => void;
   disponibilite: (id: IdCommandeNiveau) => Disponibilite;
   erreur: ErreurNiveau | "reference" | null;
@@ -97,6 +115,7 @@ export function PanneauNiveaux({
   return (
     <div className="planche-controle planche-niveaux" data-planche-niveaux={niveaux.length}>
       <p className="inspecteur-aide">{t("planche.niveaux.aide")}</p>
+      <p className="inspecteur-aide" data-planche-niveaux-fini-aide>{t("planche.niveaux.fini.aide")}</p>
       <div className="planche-niveaux-reference">
         <label>
           <span>{t("planche.niveaux.reference")}</span>
@@ -113,6 +132,9 @@ export function PanneauNiveaux({
             <tr>
               <th>{t("planche.niveaux.colonne.niveau")}</th>
               <th>{t("planche.niveaux.colonne.altitude")}</th>
+              <th>{t("planche.niveaux.colonne.sol-fini")}</th>
+              <th>{t("planche.niveaux.colonne.fini")}</th>
+              <th>{t("planche.niveaux.colonne.fini-ngf")}</th>
               <th>{t("planche.niveaux.colonne.hauteur")}</th>
               <th>{t("planche.niveaux.colonne.coupe")}</th>
               <th>{t("planche.niveaux.colonne.ngf")}</th>
@@ -122,10 +144,15 @@ export function PanneauNiveaux({
           <tbody>
             {niveaux.map((n) => {
               const ngf = altitudeNGF(n.altitude, reference);
+              const finie = altitudeFinie(n);
+              const finiNgf = finie === null ? null : altitudeNGF(finie, reference);
               return (
                 <tr key={n.id} tabIndex={0} aria-selected={n.id === choisi} className={`${n.id === choisi ? "est-choisi" : ""}${n.id === travail ? " est-travail" : ""}`} onClick={() => onChoisir(n.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(n.id))} data-planche-niveau={n.id} data-planche-niveau-travail={n.id === travail ? "" : undefined}>
                   <td translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
                   <td>{texteAltitude(n.altitude, separateur())} m</td>
+                  <td><CelluleSolFini niveau={n} lecture={lecture} onSolFini={onSolFini} /></td>
+                  <td data-planche-niveau-fini={finie === null ? "non-evalue" : finie}>{finie === null ? t("planche.niveaux.non-evalue") : `${texteAltitude(finie, separateur())} m`}</td>
+                  <td data-planche-niveau-fini-ngf={finiNgf === null ? "non-evaluee" : finiNgf}>{finiNgf === null ? t("planche.niveaux.non-evaluee") : metres(finiNgf)}</td>
                   <td>{metres(n.hauteur)}</td>
                   <td><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
                   <td data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>

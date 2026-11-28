@@ -8,16 +8,19 @@ import { type Modele, ajouterRectangle, grouper, modeleVide, verrouillerOccurren
 import {
   HAUTEUR_PLAN_DEFAUT,
   ajouterNiveau,
+  altitudeFinie,
   altitudeNGF,
   coupeDeLEtage,
   etageVoisin,
   hauteurDePlan,
   lireHauteurDePlan,
+  lireSolFini,
   modifierHauteurDePlan,
   empriseNiveaux,
   estNiveau,
   lireSaisieNiveau,
   modifierNiveau,
+  modifierSolFini,
   niveauSuivant,
   niveauxTries,
   objetsDuNiveau,
@@ -258,6 +261,34 @@ describe("sélecteur d'étage (cas 4, lot C1, étape 1a, D4-F5-002)", () => {
     const d = differencePlanche(m0, m);
     expect(estDeltaPlanche(d)).toBe(true);
     expect(empreintePlanche(appliquerDeltaPlanche(m0, d!))).toBe(empreintePlanche(m));
+  });
+});
+
+describe("niveau brut et niveau fini (lot C1, étape 1b, D4-F5-041)", () => {
+  it("fini = brut + sol fini saisi ; sans saisie, non évalué ; la saisie survit à un changement du niveau", () => {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 2.85 }));
+    const n0 = a.modele.annotations!.niveaux![a.id]!;
+    expect(altitudeFinie(n0)).toBeNull();
+    let m = ok(modifierSolFini(a.modele, a.id, 0.08)).modele;
+    expect(altitudeFinie(m.annotations!.niveaux![a.id]!)).toBeCloseTo(0.08, 9);
+    m = ok(modifierNiveau(m, a.id, { nom: "RDC", altitude: 2.85, hauteur: 2.85 })).modele;
+    expect(m.annotations!.niveaux![a.id]!.solFini).toBe(0.08);
+    expect(altitudeFinie(m.annotations!.niveaux![a.id]!)).toBeCloseTo(2.93, 9);
+    expect(altitudeNGF(altitudeFinie(m.annotations!.niveaux![a.id]!)!, 375.2)).toBeCloseTo(378.13, 9);
+    expect(ok(modifierSolFini(m, a.id, null)).modele.annotations!.niveaux![a.id]!.solFini).toBeUndefined();
+  });
+
+  it("saisie à la virgule ; refus nommés ; un document reçu n'est pas cru sur parole", () => {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 2.85 }));
+    expect(lireSolFini(" 0,08 ")).toEqual({ solFini: 0.08 });
+    expect(lireSolFini("")).toEqual({ solFini: null });
+    expect(lireSolFini("-0,1")).toEqual({ erreur: "sol-fini" });
+    expect(modifierSolFini(a.modele, a.id, 3)).toEqual({ ok: false, erreur: "sol-fini" });
+    expect(modifierSolFini(a.modele, "n999", 0.1)).toEqual({ ok: false, erreur: "absent" });
+    const n = a.modele.annotations!.niveaux![a.id]!;
+    expect(estNiveau(a.id, { ...n, solFini: 0.08 })).toBe(true);
+    expect(estNiveau(a.id, { ...n, solFini: -0.08 })).toBe(false);
+    expect(estNiveau(a.id, { ...n, solFini: 2.85 })).toBe(false);
   });
 });
 

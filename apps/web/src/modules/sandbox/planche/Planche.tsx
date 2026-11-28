@@ -281,6 +281,8 @@ import {
   coupeDeLEtage,
   hauteurDePlan,
   lireHauteurDePlan,
+  lireSolFini,
+  modifierSolFini,
   modifierHauteurDePlan,
   projeterPlan,
   supprimerMotif,
@@ -329,6 +331,8 @@ import {
   modifierLocal,
   supprimerLocal,
   lireSaisieLocal,
+  lireFauxPlafond,
+  modifierFauxPlafond,
   type SaisieLocal,
   type ErreurLocal,
   rattacherAuNiveau,
@@ -3859,6 +3863,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setNoteLocal(null);
     operer(t("planche.locaux.ouvrir"), () => ({ modele: r.modele }));
   };
+  // Lot C1, étape 1b (D4-F5-041) : épaisseur de faux plafond saisie dans le tableau des locaux.
+  const poserFauxPlafond = (id: string, texte: string) => {
+    const v = lireFauxPlafond(texte);
+    if ("erreur" in v) return setErreurLocal(v.erreur);
+    const r = modifierFauxPlafond(hist.present.modele, id, v.fauxPlafond);
+    if (!r.ok) return setErreurLocal(r.erreur);
+    setErreurLocal(null);
+    if (r.modele !== hist.present.modele) operer(t("planche.locaux.colonne.faux-plafond"), () => ({ modele: r.modele }));
+  };
   const supprimerUnLocal = (id: string) => {
     const numero = hist.present.modele.annotations?.locaux?.[id]?.numero ?? "";
     const r = supprimerLocal(hist.present.modele, id);
@@ -4822,6 +4835,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
     if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.coupe"), () => ({ modele: r.modele }));
+  };
+  // Lot C1, étape 1b (D4-F5-041) : épaisseur de sol fini saisie dans le tableau des niveaux.
+  const poserSolFini = (id: string, texte: string) => {
+    const v = lireSolFini(texte);
+    if ("erreur" in v) return setErreurNiveau(v.erreur);
+    const r = modifierSolFini(hist.present.modele, id, v.solFini);
+    if (!r.ok) return setErreurNiveau(r.erreur);
+    setErreurNiveau(null);
+    if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.sol-fini"), () => ({ modele: r.modele }));
   };
   // Un étage isolé qui disparaît (suppression, Annuler) : tous les étages reviennent.
   useEffect(() => {
@@ -8468,6 +8490,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onAjouter={ajouterUnNiveau}
                 onReference={poserReferenceNiveaux}
                 onCoupe={poserCoupeNiveau}
+                onSolFini={poserSolFini}
                 executer={executerNiveau}
                 disponibilite={disponibiliteCommandeNiveau}
                 erreur={erreurNiveau}
@@ -8783,6 +8806,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 lecture={readOnly}
                 onChoisir={(id) => { setLocalChoisi(id); setErreurLocal(null); }}
                 onModifier={modifierUnLocal}
+                onFauxPlafond={poserFauxPlafond}
                 executer={executerLocal}
                 disponibilite={disponibiliteCommandeLocal}
                 erreur={erreurLocal}

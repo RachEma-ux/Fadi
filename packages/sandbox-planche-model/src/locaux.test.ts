@@ -4,9 +4,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
-import { type Modele, ajouterRectangle, deplacer, effacerEntites, masquerEntites, modeleVide } from "./geometrie-libre.js";
-import { creerLocal, estLocal, lireSaisieLocal, localDeLaFace, mesurerLocal, modifierLocal, numeroSuivant, supprimerLocal, tableauLocaux } from "./locaux.js";
-import { ajouterNiveau } from "./niveaux.js";
+import { type Modele, ajouterRectangle, boiteOccurrence, deplacer, effacerEntites, grouper, masquerEntites, modeleVide, pousserTirer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { creerLocal, epaisseurDalle, estLocal, lireFauxPlafond, lireSaisieLocal, modifierFauxPlafond, localDeLaFace, mesurerLocal, modifierLocal, numeroSuivant, supprimerLocal, tableauLocaux } from "./locaux.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -99,3 +99,75 @@ describe("locaux", () => {
     expect(mesurerLocal(r.modele, r.modele.annotations!.locaux![r.id]!).etat).toBe("ferme");
   });
 });
+
+/** Dalle de `ep` m dont le dessus est à z, groupée, d'emprise x ∈ [-1, 6], y ∈ [-1, 5]. */
+function dalle(m: Modele, z: number, ep: number): { modele: Modele; occ: string } {
+  const r = ajouterRectangle(m, v3(-1, -1, z), v3(7, 0, 0), v3(0, 6, 0)).modele;
+  const f = nouvelles(m, r)[0]!;
+  let p = pousserTirer(r, f, ep).modele;
+  // Le sens de la poussée suit la normale de la face : on ramène le dessus à z.
+  const toutes = Object.keys(p.racine.faces).filter((x) => !m.racine.faces[x]);
+  const g = grouper(p, toutes);
+  p = g.modele;
+  const b = boiteOccurrence(p, g.occurrence)!;
+  p = deplacer(p, [g.occurrence], { x: 0, y: 0, z: z - b.max.z }).modele;
+  return { modele: p, occ: g.occurrence };
+}
+
+describe("hauteur libre (lot C1, étape 1b, D4-F5-041)", () => {
+  /** RDC brut ±0,00 et R+1 brut +2,85, dalle de 0,25 rattachée à R+1, local « Séjour » au RDC. */
+  function maison(): { m: Modele; rdc: string; r1: string; local: string; dalle: string } {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 2.85 }));
+    const b = ok(ajouterNiveau(a.modele, { nom: "R+1", altitude: 2.85, hauteur: 2.85 }));
+    const s = sol(b.modele, 0);
+    const d = dalle(s.modele, 2.85, 0.25);
+    const m = rattacherOccurrencesNiveau(d.modele, [d.occ], b.id).modele;
+    const l = ok(creerLocal(m, s.face, { numero: "1", nom: "Séjour" }));
+    return { m: l.modele, rdc: a.id, r1: b.id, local: l.id, dalle: d.occ };
+  }
+
+  it("brut au-dessus − dalle lue sur l'objet − faux plafond − sol fini (maquette : 2,30 m)", () => {
+    const x = maison();
+    let m = ok(modifierSolFini(x.m, x.rdc, 0.08)).modele;
+    m = ok(modifierFauxPlafond(m, x.local, 0.22)).modele;
+    const l = tableauLocaux(m).lignes[0]!;
+    expect(l.dalle).toBeCloseTo(0.25, 9);
+    expect(l.hauteurLibre).toBeCloseTo(2.3, 9);
+    // Faux plafond nul : saisi, donc évalué.
+    expect(tableauLocaux(ok(modifierFauxPlafond(m, x.local, 0)).modele).lignes[0]!.hauteurLibre).toBeCloseTo(2.52, 9);
+  });
+
+  it("une donnée absente : « non évaluée », jamais supposée", () => {
+    const x = maison();
+    const avecTout = ok(modifierFauxPlafond(ok(modifierSolFini(x.m, x.rdc, 0.08)).modele, x.local, 0.22)).modele;
+    // Sans faux plafond saisi.
+    expect(tableauLocaux(ok(modifierSolFini(x.m, x.rdc, 0.08)).modele).lignes[0]!.hauteurLibre).toBeNull();
+    // Sans sol fini saisi.
+    expect(tableauLocaux(ok(modifierFauxPlafond(x.m, x.local, 0.22)).modele).lignes[0]!.hauteurLibre).toBeNull();
+    // Sans dalle rattachée au niveau au-dessus.
+    const detache = rattacherOccurrencesNiveau(avecTout, [x.dalle], null).modele;
+    expect(tableauLocaux(detache).lignes[0]!.dalle).toBeNull();
+    expect(tableauLocaux(detache).lignes[0]!.hauteurLibre).toBeNull();
+    // Dalle qui ne couvre pas le local.
+    const loin = deplacer(avecTout, [x.dalle], { x: 20, y: 0, z: 0 }).modele;
+    expect(tableauLocaux(loin).lignes[0]!.hauteurLibre).toBeNull();
+    // Pas de niveau au-dessus : R+1 n'a rien au-dessus de lui.
+    expect(epaisseurDalle(avecTout, avecTout.annotations!.niveaux![x.rdc]!, { x: 2, y: 2 })).toBeNull();
+  });
+
+  it("le faux plafond suit le local : modifier le local le garde, saisie à la virgule, refus nommé", () => {
+    const x = maison();
+    const m = ok(modifierFauxPlafond(x.m, x.local, 0.22)).modele;
+    const r = ok(modifierLocal(m, x.local, { numero: "1", nom: "Salon" })).modele;
+    expect(r.annotations?.locaux?.[x.local]?.fauxPlafond).toBe(0.22);
+    expect(lireFauxPlafond(" 0,22 ")).toEqual({ fauxPlafond: 0.22 });
+    expect(lireFauxPlafond("")).toEqual({ fauxPlafond: null });
+    expect(lireFauxPlafond("-1")).toEqual({ erreur: "faux-plafond" });
+    expect(modifierFauxPlafond(m, x.local, -0.1)).toEqual({ ok: false, erreur: "faux-plafond" });
+    expect(modifierFauxPlafond(m, "l999", 0.1)).toEqual({ ok: false, erreur: "absent" });
+    expect(ok(modifierFauxPlafond(m, x.local, null)).modele.annotations?.locaux?.[x.local]?.fauxPlafond).toBeUndefined();
+    expect(estLocal(x.local, { ...m.annotations!.locaux![x.local]!, fauxPlafond: -1 })).toBe(false);
+    expect(estLocal(x.local, m.annotations!.locaux![x.local]!)).toBe(true);
+  });
+});
+

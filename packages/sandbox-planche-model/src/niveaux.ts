@@ -18,7 +18,7 @@ import type { Vec3 } from "./vecteur.js";
 export const NOM_NIVEAU_MAX = 60;
 
 /** Motif d'un refus, traduit par l'interface. */
-export type ErreurNiveau = "nom" | "nom-pris" | "altitude" | "hauteur" | "absent" | "verrou" | "coupe";
+export type ErreurNiveau = "nom" | "nom-pris" | "altitude" | "hauteur" | "absent" | "verrou" | "coupe" | "sol-fini";
 
 export type ResultatNiveau = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurNiveau };
 
@@ -34,7 +34,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 
 /** Niveau reçu (document, delta) : jamais cru sur parole. */
 export function estNiveau(id: Id, v: unknown): v is Niveau {
-  return estObjet(v) && v["id"] === id && typeof v["nom"] === "string" && v["nom"].trim() !== "" && v["nom"].length <= NOM_NIVEAU_MAX && fini(v["altitude"]) && fini(v["hauteur"]) && v["hauteur"] > 0 && (v["coupe"] === undefined || (fini(v["coupe"]) && v["coupe"] > 0 && v["coupe"] <= v["hauteur"]));
+  return estObjet(v) && v["id"] === id && typeof v["nom"] === "string" && v["nom"].trim() !== "" && v["nom"].length <= NOM_NIVEAU_MAX && fini(v["altitude"]) && fini(v["hauteur"]) && v["hauteur"] > 0 && (v["coupe"] === undefined || (fini(v["coupe"]) && v["coupe"] > 0 && v["coupe"] <= v["hauteur"])) && (v["solFini"] === undefined || (fini(v["solFini"]) && v["solFini"] >= 0 && v["solFini"] < v["hauteur"]));
 }
 
 /** Niveaux du document, du plus haut au plus bas (ordre de lecture d'une coupe), puis par nom. */
@@ -123,7 +123,9 @@ export function modifierNiveau(m: Modele, id: Id, v: ValeursNiveau): ResultatNiv
   modele = modifierAnnotations(modele, (a) => {
     // La hauteur de plan reste si elle tient encore dans l'étage ; sinon elle revient à la valeur par défaut.
     const coupe = n.coupe !== undefined && n.coupe <= v.hauteur ? { coupe: n.coupe } : {};
-    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe };
+    // L'épaisseur de sol fini reste si elle tient encore dans l'étage ; sinon elle redevient « non évaluée ».
+    const solFini = n.solFini !== undefined && n.solFini < v.hauteur ? { solFini: n.solFini } : {};
+    a.niveaux[id] = { id, nom: v.nom.trim(), altitude: v.altitude, hauteur: v.hauteur, ...coupe, ...solFini };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -267,3 +269,31 @@ export function etageVoisin(m: Modele, id: Id, sens: 1 | -1): Id | null {
   return liste[i - sens]?.id ?? null;
 }
 
+
+// ---------------------------------------------------------------- Niveau brut et niveau fini (cas 4, lot C1, étape 1b)
+
+/**
+ * Niveau fini d'un étage (D4-F5-041) : altitude brute (celle qui porte la structure) plus l'épaisseur de sol fini saisie
+ * au niveau ; `null` = « non évalué » tant que cette épaisseur n'est pas saisie. Aucune épaisseur n'est supposée.
+ */
+export const altitudeFinie = (n: Niveau): number | null => (n.solFini === undefined ? null : Math.round((n.altitude + n.solFini) * 1e9) / 1e9);
+
+/** Saisie de l'épaisseur de sol fini (virgule ou point) ; vide = non saisie (`null`). */
+export function lireSolFini(s: string): { readonly solFini: number | null } | { readonly erreur: ErreurNiveau } {
+  if (s.trim() === "") return { solFini: null };
+  const n = lireNombre(s);
+  return n === null || n < 0 ? { erreur: "sol-fini" } : { solFini: n };
+}
+
+/** Règle l'épaisseur de sol fini d'un niveau (`null` = non saisie) ; elle reste inférieure à la hauteur d'étage. Un pas. */
+export function modifierSolFini(m: Modele, id: Id, solFini: number | null): ResultatNiveau {
+  const n = m.annotations?.niveaux?.[id];
+  if (!n) return refus("absent");
+  if (solFini !== null && (!Number.isFinite(solFini) || solFini < 0 || solFini >= n.hauteur)) return refus("sol-fini");
+  if ((n.solFini ?? null) === solFini) return { ok: true, modele: m, id };
+  const modele = modifierAnnotations(m, (a) => {
+    const { solFini: _ancienne, ...reste } = n;
+    a.niveaux[id] = solFini === null ? reste : { ...reste, solFini };
+  }).modele;
+  return { ok: true, modele, id };
+}
