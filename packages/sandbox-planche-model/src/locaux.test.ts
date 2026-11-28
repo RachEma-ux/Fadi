@@ -155,6 +155,25 @@ describe("hauteur libre (lot C1, étape 1b, D4-F5-041)", () => {
     expect(epaisseurDalle(avecTout, avecTout.annotations!.niveaux![x.rdc]!, { x: 2, y: 2 })).toBeNull();
   });
 
+  it("la dalle doit couvrir réellement le point : deux morceaux groupés, le vide entre eux n'a pas de dalle", () => {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "R+1", altitude: 2.85, hauteur: 2.85 }));
+    let m = a.modele;
+    const avant = m;
+    for (const x0 of [-3, 2]) {
+      const r = ajouterRectangle(m, v3(x0, -1, 2.6), v3(1, 0, 0), v3(0, 2, 0)).modele;
+      m = pousserTirer(r, nouvelles(m, r)[0]!, 0.25).modele;
+    }
+    const g = grouper(m, Object.keys(m.racine.faces).filter((f) => !avant.racine.faces[f]));
+    m = g.modele;
+    const b = boiteOccurrence(m, g.occurrence)!;
+    m = deplacer(m, [g.occurrence], { x: 0, y: 0, z: 2.85 - b.max.z }).modele;
+    m = rattacherOccurrencesNiveau(m, [g.occurrence], a.id).modele;
+    const n = m.annotations!.niveaux![a.id]!;
+    expect(epaisseurDalle(m, n, { x: 0, y: 0 })).toBeNull();
+    expect(epaisseurDalle(m, n, { x: 2.5, y: 0 })).toBeCloseTo(0.25, 9);
+    expect(epaisseurDalle(m, n, { x: -2.5, y: 0.5 })).toBeCloseTo(0.25, 9);
+  });
+
   it("le faux plafond suit le local : modifier le local le garde, saisie à la virgule, refus nommé", () => {
     const x = maison();
     const m = ok(modifierFauxPlafond(x.m, x.local, 0.22)).modele;

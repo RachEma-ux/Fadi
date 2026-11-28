@@ -5,7 +5,8 @@
  * - choisir R+1 l'isole (l'objet du RDC n'est plus rendu), en fait le niveau de travail et pose la coupe à +1,10 m ;
  * - la hauteur de plan se règle dans le sélecteur (un pas d'annulation) et dans la colonne Coupe du panneau Niveaux ;
  *   une hauteur hors de l'étage est refusée ;
- * - « Tous les étages » lève l'isolement et la coupe ; Échap ferme le sélecteur ; aucune erreur JavaScript.
+ * - « Tous les étages » lève l'isolement et la coupe ; Échap (sélecteur ou dessin) ferme le sélecteur ; une hauteur de plan
+ *   refusée est signalée dans le sélecteur ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-etage node apps/web/e2e/planche-etage.mjs
  */
@@ -131,6 +132,12 @@ check("une hauteur de plan hors de l'étage est refusée avec son motif", (await
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pas0);
 check("Annuler rend 1,10 m", Math.abs((await coupe()) - 3.95) < 1e-9);
+await sel.locator("[data-planche-etage-coupe]").fill("0");
+await sel.locator("[data-planche-etage-coupe]").press("Enter");
+await sel.locator("[data-planche-etage-erreur]").waitFor();
+check("une hauteur de plan refusée dans le sélecteur y est signalée, rien d'écrit", (await pas()) === pas0 && Math.abs((await coupe()) - 3.95) < 1e-9 && (await sel.locator("[data-planche-etage-coupe]").getAttribute("aria-invalid")) === "true");
+await sel.locator("[data-planche-etage-coupe]").fill("1,10");
+await sel.locator("[data-planche-etage-coupe]").press("Enter");
 
 // --- Tous les étages, Échap -------------------------------------------------------------------------------------------
 await sel.locator("[data-planche-etage-niveau='tous']").click();
@@ -141,6 +148,20 @@ await page.waitForFunction(() => window.fadiPlanche.coupeEtage() !== null);
 await sel.locator(`[data-planche-etage-niveau='${rdc.id}']`).press("Escape");
 await sel.waitFor({ state: "detached" });
 check("Échap ferme le sélecteur et rend tous les étages", (await faces()) === toutes && (await coupe()) === null);
+// Échap dans le dessin, après un clic dans la vue, ferme aussi le sélecteur.
+await hote.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.locator("[data-planche-deux-temps]").waitFor();
+await page.keyboard.press("Shift+B");
+await page.waitForTimeout(60);
+await page.keyboard.press("e");
+await sel.waitFor();
+await sel.locator(`[data-planche-etage-niveau='${rdc.id}']`).click();
+await page.waitForFunction(() => window.fadiPlanche.coupeEtage() !== null);
+await hote.focus();
+await page.keyboard.press("Escape");
+await sel.waitFor({ state: "detached" });
+check("Échap dans le dessin ferme le sélecteur et rend tous les étages", (await faces()) === toutes && (await coupe()) === null);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

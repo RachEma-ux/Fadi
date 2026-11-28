@@ -3,7 +3,8 @@
  * posé dans la vue, il liste les niveaux du plus haut au plus bas. Choisir un étage l'isole (les objets des autres niveaux
  * ne sont ni rendus ni accrochés), en fait le niveau de travail et pose la coupe horizontale à sa hauteur de plan ;
  * « Tous les étages » lève l'isolement. La hauteur de plan se règle ici (réglage de la vue, sans raccourci propre) ou
- * dans la colonne « Coupe » du panneau Niveaux. Échap ferme le sélecteur et rend tous les étages.
+ * dans la colonne « Coupe » du panneau Niveaux ; une valeur refusée est signalée sous le champ. Échap (dans le sélecteur
+ * ou dans le dessin, sans opération en cours) ferme le sélecteur et rend tous les étages.
  */
 import { type Id, type Niveau, type Pictogramme as PictogrammeSandbox, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, useEffect, useState } from "react";
@@ -20,6 +21,7 @@ export function SelecteurEtage({
   picto,
   raccourci,
   lecture,
+  erreurCoupe,
   onChoisir,
   onCoupe,
   onFermer,
@@ -31,6 +33,8 @@ export function SelecteurEtage({
   picto: PictogrammeSandbox;
   raccourci: string;
   lecture: boolean;
+  /** Hauteur de plan refusée : montrée ici, le panneau Niveaux pouvant être fermé. */
+  erreurCoupe: boolean;
   onChoisir: (id: Id | null) => void;
   onCoupe: (id: Id, texte: string) => void;
   onFermer: () => void;
@@ -70,10 +74,11 @@ export function SelecteurEtage({
       {courant && (
         <label className="planche-etage-coupe">
           <span>{t("planche.etage.coupe.avant")}</span>
-          <input value={texte} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-etage-coupe />
+          <input value={texte} disabled={lecture} inputMode="decimal" aria-invalid={erreurCoupe} onKeyDown={(e) => { if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-etage-coupe />
           <span>{t("planche.etage.coupe.apres")}</span>
         </label>
       )}
+      {courant && erreurCoupe && <p className="planche-etage-erreur" role="alert" data-planche-etage-erreur>{t("planche.niveaux.erreur.coupe")}</p>}
     </div>
   );
 }
