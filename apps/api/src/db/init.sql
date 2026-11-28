@@ -4467,6 +4467,18 @@ CREATE TABLE IF NOT EXISTS sandbox_telemetres_profils (
   source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
   ajoute_le timestamptz NOT NULL DEFAULT now()
 );
+-- Toute marque (exigence du maître d'ouvrage, 28.11.2026) : formats binaires étendus, profils appris sur l'appareil ou
+-- saisis depuis sa notice (origine), et liste des services Bluetooth à ouvrir, complétée au fil des appareils.
+ALTER TABLE sandbox_telemetres_profils DROP CONSTRAINT IF EXISTS sandbox_telemetres_profils_format_check;
+ALTER TABLE sandbox_telemetres_profils ADD CONSTRAINT sandbox_telemetres_profils_format_check
+  CHECK (format IN ('texte', 'float32-le', 'float32-be', 'uint16-le', 'uint16-be', 'uint32-le', 'uint32-be'));
+ALTER TABLE sandbox_telemetres_profils ADD COLUMN IF NOT EXISTS origine text NOT NULL DEFAULT 'fabricant'
+  CHECK (origine IN ('fabricant', 'appris', 'saisi'));
+CREATE TABLE IF NOT EXISTS sandbox_telemetres_services (
+  service text PRIMARY KEY CHECK (service ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
+  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
+  ajoute_le timestamptz NOT NULL DEFAULT now()
+);
 DO $$
 DECLARE
   r record;

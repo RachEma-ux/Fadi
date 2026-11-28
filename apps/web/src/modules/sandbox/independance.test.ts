@@ -60,10 +60,11 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
     expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
     expect(references).not.toMatch(/https?:\/\//);
-    // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé.
+    // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé ; toute
+    // marque : profils appris ou saisis rangés et oubliés, services Bluetooth lus et complétés, toujours sous cette adresse.
     const telemetres = code(join(RACINE, "planche/telemetre-client.ts"));
     expect(telemetres).toContain('export const ADRESSE_TELEMETRES = "/sandbox/telemetres";');
-    expect([...telemetres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TELEMETRES}/profils`"]);
+    expect([...telemetres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/services`", "`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/profils/${encodeURIComponent(id", "`${ADRESSE_TELEMETRES}/services`"]);
     expect(telemetres).not.toMatch(/https?:\/\//);
     // Projection des fichiers KML / KMZ (cas 4, lot C4, étape 7b) : coordonnées envoyées à /sandbox/projections seulement.
     const projections = code(join(RACINE, "planche/projections-client.ts"));
