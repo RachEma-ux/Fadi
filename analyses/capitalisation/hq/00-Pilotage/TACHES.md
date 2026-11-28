@@ -28,3 +28,10 @@ n'ont pas été consultées en direct (accès à l'API GitHub non disponible dan
 - [ ] Accepter ou commenter Design L0 à L4.
 - [ ] Mettre en service la gestion des comptes en préprod (UM-SERVICE), puis décider de la production.
 - [ ] Activer le ruleset de protection de `main`.
+
+## À faire dès que possible (Roch, 28.11 22 h 48)
+
+Source : rapport de conformité des extensions à la proposition du 25.11 (`analyses/conformite-extensions/rapport-conformite-proposition.md`, fichiers partagés du projet Planche).
+
+- [ ] **Vérification serveur des opérations d'extension** (écart 7). D'abord l'enregistrement des Planches du Sandbox sur le serveur (le dessin est local aujourd'hui), puis une relecture serveur des opérations d'extension, avec les mêmes règles que le navigateur, avant écriture.
+- [ ] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
