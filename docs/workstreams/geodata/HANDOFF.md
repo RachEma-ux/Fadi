@@ -15,6 +15,9 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
+  `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
+  Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.
 - Améliorations selon l'équipe A (Multi-Arena du 27 novembre 2026, feuille de route en 14 PR) : **P1 carte d'arrivée** fusionnée
   (PR #472), **P2 carte robuste** (PR #482), **jalon C P3-P5
   commandes** (PR #487), **jalon D P6-P7 clavier** (PR #491),
