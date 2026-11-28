@@ -72,6 +72,15 @@ through its own project route (`POST /projects/:id/steps/1/site/site-projet`). G
 reaches sites only through that shared file. Pure rules (validation, computed position, exchange file) are in
 `packages/domain-model/src/site-projet.ts`.
 
+Shared 3D core (ADR-MOTEUR3D-01, proposed 2026-11-28, Issue #558). The Atelier, Studio and the Sandbox Planche each draw 3D
+with three.js, and the module boundaries have already produced identical copies (`modules/atelier/nouveau/navigation.ts`
+and `modules/sandbox/navigation.ts`). Code common to these 3D views moves, one step at a time and without behaviour change,
+into `apps/web/src/lib/moteur-3d/`: `three` is forbidden in `packages/*`, and the modules may not import each other, so
+`lib/` is the one place they can all import. The rule `lib/moteur-3d` of `scripts/frontieres.json` forbids that folder to
+import any module, route, the API client or the access context; it receives generic meshes, never an Atelier, Studio or
+Planche type, and is imported only from files that are themselves loaded on demand, so three.js stays out of the initial
+bundle.
+
 Scaffolded as `apps/web/src/modules/<module>/README.md` (one file per module stating its responsibility and
 current status) so the boundary exists in the repository before it exists in the UI, instead of emerging by
 accident from a single `main.tsx`.
