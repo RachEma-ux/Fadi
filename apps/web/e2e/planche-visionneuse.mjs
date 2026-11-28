@@ -155,7 +155,16 @@ await v.waitForSelector("body[data-pret]");
 check("la visionneuse s'ouvre et affiche la 3D (WebGL)", (await v.getAttribute("body", "data-pret")) === "oui", (await v.locator("[data-erreur]").textContent()) ?? "");
 check("12 triangles dans la visionneuse", (await v.getAttribute("body", "data-triangles")) === "12");
 const enTete = (await v.locator("[data-version]").textContent()) ?? "";
-check("« Lecture seule », version et empreinte du panneau", (await v.locator(".ro").textContent()) === "Lecture seule" && enTete.includes(version) && enTete.includes(empreinte), enTete);
+// La version du panneau est l'heure de son ouverture, celle du fichier l'heure de l'export : entre les deux, la minute
+// peut tourner. Le fichier porte donc la version du panneau ou celle de la minute suivante.
+const minuteSuivante = (texte) => {
+  const m = /^(\d\d)\.(\d\d)\.(\d{4}), (\d{1,2}) h (\d\d)$/.exec(texte);
+  if (!m) return texte;
+  const d = new Date(Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4], +m[5]) + 60_000);
+  const deux = (n) => String(n).padStart(2, "0");
+  return `${deux(d.getUTCDate())}.${deux(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}, ${d.getUTCHours()} h ${deux(d.getUTCMinutes())}`;
+};
+check("« Lecture seule », version et empreinte du panneau", (await v.locator(".ro").textContent()) === "Lecture seule" && (enTete.includes(version) || enTete.includes(minuteSuivante(version))) && enTete.includes(empreinte), `${enTete} (panneau : ${version})`);
 const vues = await v.locator("[data-vue]").allTextContents();
 check("une seule vue : celle restée cochée, active à l'ouverture", vues.length === 1 && (await v.getAttribute("body", "data-vue-active")) === "0", vues.join(" | "));
 check("aucune balise : pas de bouton Balises", await v.locator("[data-outil='balises']").isHidden());
