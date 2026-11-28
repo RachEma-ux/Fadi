@@ -21,3 +21,12 @@ Précisions et écarts :
 4. **Tolérance.** Elle est saisie dans le panneau et gardée le temps de la séance, sans pas d'annulation. Sans tolérance, les écarts sont donnés sans marque. Seuls les éléments absents restent marqués, et le panneau le dit.
 5. **Taille d'un import.** Il est gardé dans les données du projet de l'extension, limitées à 4 000 caractères. Un fichier trop grand pour y tenir est refusé, jamais tronqué.
 6. **Hypothèses.** Elles sont saisies dans le champ du panneau et gardées dans la Planche au moment de l'export, en un pas d'annulation s'il y a eu un changement. Une ligne de texte donne une ligne « hypothese » dans le fichier.
+
+## Revue de #562 (Codex, 28.11.2026)
+
+- La direction de chaque axe reçu est gardée. Un axe de même nom mais d'une autre direction (écart supérieur à 0,01°,
+  modulo 180°) est marqué « direction différente » et compté hors tolérance. Sa position n'est pas comparée, car deux
+  positions mesurées sur des normales différentes ne se comparent pas. Un import gardé avant cette correction n'a pas de
+  direction : il est comparé comme avant.
+- Le panneau n'envoie les hypothèses et la tolérance qu'une fois le champ touché. À l'ouverture, les hypothèses gardées
+  sont relues, et jamais remplacées par un champ vide.

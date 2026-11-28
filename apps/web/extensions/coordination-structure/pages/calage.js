@@ -3,6 +3,7 @@
   var el = function (id) { return document.getElementById(id); };
   var t = function (fr, an) { return en ? an : fr; };
   var minuterie = null;
+  var touches = { hypotheses: false, tolerance: false };
   var erreur = function (e) {
     el("erreur").textContent = e && e.message ? e.message : String(e);
     el("erreur").hidden = false;
@@ -11,8 +12,9 @@
     el("erreur").hidden = true;
     var d = donnees || {};
     d.langue = fadi.langue;
-    d.hypotheses = el("hypotheses").value;
-    d.tolerance = el("tolerance").value;
+    // Un champ n'est envoyé qu'une fois touché : le premier état relit les valeurs gardées (revue de #562).
+    if (touches.hypotheses) d.hypotheses = el("hypotheses").value;
+    if (touches.tolerance) d.tolerance = el("tolerance").value;
     return fadi.action(nom, d).then(montrer, erreur);
   };
   var ligne = function (corps, cellules, entete, ton) {
@@ -86,7 +88,9 @@
   };
   el("exporter").textContent = t("Exporter le fichier de calage", "Export the setting-out file");
   el("exporter").addEventListener("click", function () { appeler("exporter"); });
+  el("hypotheses").addEventListener("input", function () { touches.hypotheses = true; });
   el("tolerance").addEventListener("input", function () {
+    touches.tolerance = true;
     clearTimeout(minuterie);
     minuterie = setTimeout(function () { appeler("etat"); }, 300);
   });

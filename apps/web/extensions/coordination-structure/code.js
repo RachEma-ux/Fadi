@@ -431,6 +431,7 @@ var TC = {
     colonnes: ["Élément", "Modèle", "Fichier BET", "Écart"],
     niveauDe: function (n) { return "Niveau " + n; }, axeDe: function (n) { return "Axe " + n; },
     absent: "absent", nonEvalue: "non évalué", nonEvaluee: "non évaluée",
+    directionDifferente: function (a, b) { return "direction différente (" + a + " / " + b + ")"; },
     aucunNiveau: "aucun niveau d'étage", aucunAxe: "aucun axe de trame",
     noteExport: "Fichier texte daté : origine, rotation, niveaux (nom, altitude), axes (nom, position) et hypothèses telles que saisies. Aucune hypothèse n'est proposée par Fadi.",
     noteRotation: "Rotation : celle du point de base (Info planche) ; sans point de base, elle est « non évaluée ».",
@@ -455,6 +456,7 @@ var TC = {
     colonnes: ["Item", "Model", "Engineer's file", "Difference"],
     niveauDe: function (n) { return "Storey " + n; }, axeDe: function (n) { return "Grid line " + n; },
     absent: "missing", nonEvalue: "not assessed", nonEvaluee: "not assessed",
+    directionDifferente: function (a, b) { return "different direction (" + a + " / " + b + ")"; },
     aucunNiveau: "no storey level", aucunAxe: "no grid line",
     noteExport: "Dated text file: origin, rotation, storeys (name, level), grid lines (name, position) and assumptions as entered. Fadi proposes no assumption.",
     noteRotation: "Rotation: that of the base point (Plan info); without a base point, it is “not assessed”.",
@@ -598,7 +600,7 @@ async function importerCalage() {
     return false;
   }
   // Gardé dans la Planche sous forme compacte (nom, valeur) : un fichier qui n'y tient pas est refusé, jamais tronqué.
-  var garde = { nom: String(f.nom || "").slice(0, 80), archive: { id: f.archive.id, empreinte: f.archive.empreinte }, rotation: r.calage.rotation, niveaux: r.calage.niveaux.map(function (n) { return [n.nom, n.altitude]; }), axes: r.calage.axes.map(function (a) { return [a.nom, a.position]; }) };
+  var garde = { nom: String(f.nom || "").slice(0, 80), archive: { id: f.archive.id, empreinte: f.archive.empreinte }, rotation: r.calage.rotation, niveaux: r.calage.niveaux.map(function (n) { return [n.nom, n.altitude]; }), axes: r.calage.axes.map(function (a) { return [a.nom, a.position, a.direction]; }) };
   if (JSON.stringify(garde).length > MAX_GARDE) {
     await alerte(x.refuse + x.erreurs.trop);
     return false;
@@ -606,6 +608,13 @@ async function importerCalage() {
   await planche.donnees.ecrire("projet", "calageBet", garde);
   await info(x.importe(r.calage.niveaux.length + r.calage.axes.length + (r.calage.rotation === null ? 0 : 1)));
   return true;
+}
+
+/** Écart entre deux directions de droites (degrés, modulo 180). */
+var TOL_DIRECTION = 0.01;
+function ecartDirection(a, b) {
+  var e = Math.abs(a - b) % 180;
+  return Math.min(e, 180 - e);
 }
 
 /** Comparaison du fichier du BET au modèle : par nom ; écarts en mm ; rien n'est recalé. */
@@ -628,7 +637,12 @@ function comparer(c, b, tol, sep) {
       var o = autre.filter(function (k) { return k.nom === nom; })[0];
       var cel = [nomDe(nom), a ? valeur(a) : x.absent, o ? valeur(o) : x.absent, x.nonEvalue];
       var ton = "";
-      if (a && o) {
+      if (a && o && typeof a.dir === "number" && typeof o.dir === "number" && ecartDirection(a.dir, o.dir) > TOL_DIRECTION) {
+        // Deux axes de même nom mais de directions différentes : leurs positions ne se comparent pas (revue de #562).
+        cel[3] = x.directionDifferente(degres(a.dir, sep), degres(o.dir, sep));
+        ton = "alerte";
+        hors++;
+      } else if (a && o) {
         var mm = Math.abs(a.v - o.v) * 1000;
         cel[3] = fixe(mm, 0, sep) + " mm";
         if (marque(mm)) { ton = "alerte"; hors++; }
@@ -637,7 +651,7 @@ function comparer(c, b, tol, sep) {
     });
   };
   paire(c.niveaux.map(function (n) { return { nom: n.nom, v: n.altitude }; }), b.niveaux.map(function (n) { return { nom: n.nom, v: n.altitude }; }), x.niveauDe, function (k) { return signe(k.v, 3, sep); });
-  paire(c.axes.map(function (n) { return { nom: n.nom, v: n.position }; }), b.axes.map(function (n) { return { nom: n.nom, v: n.position }; }), x.axeDe, function (k) { return fixe(k.v, 3, sep); });
+  paire(c.axes.map(function (n) { return { nom: n.nom, v: n.position, dir: n.direction }; }), b.axes.map(function (n) { return { nom: n.nom, v: n.position, dir: n.direction }; }), x.axeDe, function (k) { return fixe(k.v, 3, sep); });
   return { lignes: lignes, hors: hors };
 }
 
@@ -651,7 +665,7 @@ async function etatCalage() {
     var e = { vue: "reception", fichier: b ? b.nom + " (" + x.archive + ")" : null, tolerance: toleranceMm, colonnes: x.colonnes, lignes: [], resume: null, note: x.rienRecale, vide: b ? null : x.sansImport, libelles: { fichier: x.fichierRecu, tolerance: x.tolerance } };
     if (b) {
       var tol = lireNombre(toleranceMm);
-      var paires = function (l) { return (Array.isArray(l) ? l : []).map(function (k) { return { nom: k[0], altitude: k[1], position: k[1] }; }); };
+      var paires = function (l) { return (Array.isArray(l) ? l : []).map(function (k) { return { nom: k[0], altitude: k[1], position: k[1], direction: typeof k[2] === "number" ? k[2] : null }; }); };
       var r = comparer(c, { rotation: typeof b.rotation === "number" ? b.rotation : null, niveaux: paires(b.niveaux), axes: paires(b.axes) }, tol >= 0 ? tol : null, sep);
       e.lignes = r.lignes;
       e.resume = tol >= 0 ? x.hors(r.hors) : x.sansTolerance;

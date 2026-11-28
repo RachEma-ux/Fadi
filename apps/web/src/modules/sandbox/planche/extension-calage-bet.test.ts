@@ -181,4 +181,14 @@ describe("extension « Coordination et structure » — calage partagé avec le 
     expect(p.textes().at(-1)).toMatch(/ligne 6 : valeur illisible/);
     expect(p.etat.pas).toHaveLength(0);
   });
+
+  it("revue de #562 : un axe de même nom mais d'une autre direction est signalé, sa position n'est pas comparée", async () => {
+    const p = planche(projet());
+    p.fichier(BET.replace("axe = 2 ; 90 ; 5.402", "axe = 2 ; 0 ; 5.400"), "calage-bet.txt");
+    await p.commande("importer-calage");
+    const e = (await p.action("etat", { tolerance: "5" })) as Import;
+    const r = Object.fromEntries(e.lignes.map((l) => [l.cellules[0], l]));
+    expect(r["Axe 2"]).toEqual({ cellules: ["Axe 2", "5,400", "5,400", "direction différente (90,00° / 0,00°)"], ton: "alerte" });
+  });
 });
+
