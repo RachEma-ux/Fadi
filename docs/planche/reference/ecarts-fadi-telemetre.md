@@ -51,7 +51,8 @@ Ce qui change par rapport aux sections 1 et 2 :
    liste, puis l'octet le plus bas. Le tableau montre les deux lectures, chacune sur sa ligne.
 3. Dans le tableau des lectures, une ligne non retenue montre la lecture à l'octet 0, en m (texte, flottant) ou en mm
    (entiers). « non plausible » désigne une valeur nulle au millimètre ou invalide. Aucun seuil de distance n'est inventé.
-4. La validation d'une valeur tapée se fait par Entrée. La maquette ne montre pas de bouton.
+4. La validation d'une valeur tapée se fait par Entrée ou par un bouton « Valider » placé à côté du champ, pour les
+   écrans tactiles sans touche Entrée (revue de #563). La maquette ne montre pas ce bouton.
 5. Au premier passage, l'étape 1 « Canal » est affichée jusqu'à l'arrivée du premier tir.
 6. L'étape 4 garde la ligne « Dernier tir » de la maquette 3b, sous Profil et Lecture.
 7. Un appareil qui n'annonce pas de nom ne peut pas être reconnu ensuite. Son profil appris sert à la connexion en

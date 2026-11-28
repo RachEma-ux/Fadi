@@ -233,6 +233,8 @@ export function PanneauTelemetre({
           <option key={u} value={u}>{u}</option>
         ))}
       </select>
+      {/* Écran tactile sans touche Entrée : la même validation par un bouton (revue de #563). */}
+      <button type="button" onClick={valider} disabled={!trameVue || metres === null} data-planche-telemetre-valider>{t("planche.telemetre.valider")}</button>
     </label>
   );
   const tableau = trameVue && (

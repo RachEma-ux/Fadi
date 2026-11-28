@@ -140,7 +140,8 @@ await page.waitForSelector("[data-planche-telemetre-etape='3']");
 await page.evaluate(() => window.__tir(12.5));
 await valeur.fill("12,5");
 await retenue.first().waitFor();
-await valeur.press("Enter");
+// Écran tactile : le bouton Valider fait comme Entrée.
+await panneau.locator("[data-planche-telemetre-valider]").click();
 await page.waitForSelector("[data-planche-telemetre-etape='4']");
 const source = (await panneau.locator("[data-planche-telemetre-profil]").textContent()) ?? "";
 const lecture = (await panneau.locator("[data-planche-telemetre-lecture-profil]").textContent()) ?? "";
@@ -193,6 +194,15 @@ check("même commande : déconnecté, pastille retirée", (await pastille.count(
 await commande();
 await page.waitForSelector("[data-planche-telemetre-etape='4']");
 check("reconnecté : reconnu d'emblée par son profil appris", (await page.locator("[data-planche-telemetre-apprentissage]").count()) === 0 && ((await panneau.locator("[data-planche-telemetre-profil]").textContent()) ?? "").startsWith("appris sur l'appareil"));
+
+// Profil en usage : un format saisi se vérifie sur un tir de sa caractéristique (revue de #563).
+await panneau.locator("[data-planche-telemetre-saisie-format]").selectOption("uint32");
+await panneau.locator("[data-planche-telemetre-saisie-octet]").fill("2");
+await panneau.locator("[data-planche-telemetre-saisie-unite]").selectOption("mm");
+await panneau.locator("[data-planche-telemetre-verifier]").click();
+await page.evaluate(() => window.__tir(4.2));
+await panneau.locator("[data-planche-telemetre-saisie] [data-planche-telemetre-lecture='retenue']").waitFor();
+check("profil en usage : le format saisi reçoit le tir à vérifier", ((await panneau.locator("[data-planche-telemetre-saisie] [data-planche-telemetre-lectures]").textContent()) ?? "").includes("4,200 m"));
 
 // --- Oublier ce profil ; format saisi depuis la notice, vérifié sur un tir ------------------------------------------------
 await panneau.locator("[data-planche-telemetre-oublier]").click();

@@ -7727,6 +7727,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
             return;
           }
+          // La trame sert aussi à vérifier un format saisi pendant que le profil est en usage (revue de #563).
+          const numero = ++numeroTrameRef.current;
+          setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
           const tir = decoderTir(profil, trame);
           if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
           // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
