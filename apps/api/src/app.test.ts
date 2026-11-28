@@ -3403,6 +3403,8 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         const boss = await admin();
         const id = ids()[0]!;
         const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+        // Le journal d'audit n'est pas vidé entre les tests : on compare au compte d'avant.
+        const importsAvant = await auditCount("admin.addon.package.imported", "essai-commandes");
         expect((await boss.a.post("/admin/addons/paquets?essai=1").send(JSON.parse(JSON.stringify(fichier, null, 4)))).status).toBe(200);
         for (const corps of [essai(), { ...fichier, code: `${String(fichier["code"])}\n// modifié` }]) {
           for (const q of ["?essai=1", ""]) {
@@ -3412,7 +3414,7 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
           }
         }
         expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages")).rows[0].n)).toBe(0);
-        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(0);
+        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(importsAvant);
         expect((await boss.a.post("/admin/addons/paquets").send(fichier)).status).toBe(201);
       });
 
