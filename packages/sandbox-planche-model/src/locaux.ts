@@ -12,8 +12,9 @@
  * jamais une surface fausse. Création, modification et suppression : un pas d'annulation chacune.
  */
 import type { Local, Niveau } from "./annotations.js";
-import { type Face, type Id, type Modele, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
-import { niveauxTries } from "./niveaux.js";
+import { type Face, type Id, type Modele, boiteOccurrence, modifierAnnotations, newell, positionsFace } from "./geometrie-libre.js";
+import { etageVoisin, niveauxTries } from "./niveaux.js";
+import { rayonFace, scene } from "./outils/selection.js";
 import { type Vec3, len } from "./vecteur.js";
 
 /** Longueurs maximales (choix Fadi : tiennent dans une ligne du panneau et une étiquette). */
@@ -23,7 +24,7 @@ export const NOM_LOCAL_MAX = 60;
 const EPS_HORIZONTAL = 1e-6;
 const EPS_NIVEAU = 1e-3;
 
-export type ErreurLocal = "numero" | "numero-pris" | "nom" | "usage" | "hauteur" | "face" | "face-prise" | "absent";
+export type ErreurLocal = "numero" | "numero-pris" | "nom" | "usage" | "hauteur" | "face" | "face-prise" | "absent" | "faux-plafond";
 export type EtatLocal = "ferme" | "contour-ouvert" | "non-horizontal";
 
 export interface MesureLocal {
@@ -39,6 +40,10 @@ export interface MesureLocal {
   readonly hauteur: number | null;
   readonly origineHauteur: "declaree" | "mesuree" | null;
   readonly volume: number | null;
+  /** (Lot C1, étape 1b) Épaisseur de la dalle du niveau au-dessus, lue sur l'objet dalle rattaché ; `null` = non évaluée. */
+  readonly dalle: number | null;
+  /** (Lot C1, étape 1b) Hauteur libre : brut au-dessus − dalle − faux plafond − sol fini ; `null` = non évaluée. */
+  readonly hauteurLibre: number | null;
 }
 
 export interface SaisieLocal {
@@ -65,7 +70,7 @@ const texte = (v: unknown, max: number, vide: boolean): v is string => typeof v 
 export function estLocal(id: Id, v: unknown): v is Local {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const l = v as Record<string, unknown>;
-  return l["id"] === id && texte(l["numero"], NUMERO_LOCAL_MAX, false) && texte(l["nom"], NOM_LOCAL_MAX, false) && (l["usage"] === undefined || texte(l["usage"], NOM_LOCAL_MAX, false)) && typeof l["face"] === "string" && l["face"] !== "" && (l["hauteur"] === undefined || (fini(l["hauteur"]) && l["hauteur"] > 0));
+  return l["id"] === id && texte(l["numero"], NUMERO_LOCAL_MAX, false) && texte(l["nom"], NOM_LOCAL_MAX, false) && (l["usage"] === undefined || texte(l["usage"], NOM_LOCAL_MAX, false)) && typeof l["face"] === "string" && l["face"] !== "" && (l["hauteur"] === undefined || (fini(l["hauteur"]) && l["hauteur"] > 0)) && (l["fauxPlafond"] === undefined || (fini(l["fauxPlafond"]) && l["fauxPlafond"] >= 0));
 }
 
 /** Saisie du panneau lue (virgule ou point) ; le premier champ refusé est nommé, rien n'est corrigé en silence. */
@@ -146,9 +151,70 @@ export function hauteurMesuree(m: Modele, point: Vec3, sauf: Id): number | null 
   return meilleure;
 }
 
+// ---------------------------------------------------------------- Hauteur libre (cas 4, lot C1, étape 1b, D4-F5-041)
+
+/** Tolérance (m) entre le dessus d'un objet dalle et l'altitude brute du niveau auquel il est rattaché. */
+const EPS_DALLE = 5e-3;
+
+/**
+ * Épaisseur de la dalle d'un niveau au droit d'un point : lue sur l'objet (groupe ou composant de la racine) rattaché à ce
+ * niveau dont le dessus est à l'altitude brute du niveau et dont une face couvre réellement le point (trémie, dalle
+ * concave ou en morceaux comprises) ; épaisseur = dessus − dessous
+ * de sa boîte. Plusieurs objets : la plus forte épaisseur. Aucun objet : `null` (non évaluée), jamais supposée.
+ */
+export function epaisseurDalle(m: Modele, niveau: Niveau, point: { readonly x: number; readonly y: number }): number | null {
+  let e: number | null = null;
+  for (const o of Object.values(m.racine.occurrences)) {
+    if (o.niveau !== niveau.id) continue;
+    const b = boiteOccurrence(m, o.id);
+    if (!b || Math.abs(b.max.z - niveau.altitude) > EPS_DALLE || b.max.z - b.min.z <= EPS_DALLE) continue;
+    if (point.x < b.min.x || point.x > b.max.x || point.y < b.min.y || point.y > b.max.y) continue;
+    // La boîte ne suffit pas (dalle concave, trémie, morceaux disjoints) : une face de l'objet doit couvrir le point.
+    const rayon = { origine: { x: point.x, y: point.y, z: b.max.z + 1 }, direction: { x: 0, y: 0, z: -1 } };
+    if (!scene(m).some((el) => el.genre === "face" && el.chemin[0] === o.id && rayonFace(rayon, el) !== null)) continue;
+    const ep = b.max.z - b.min.z;
+    if (e === null || ep > e) e = ep;
+  }
+  return e === null ? null : Math.round(e * 1e9) / 1e9;
+}
+
+/**
+ * Hauteur libre d'un local : brut du niveau au-dessus − dalle (lue sur l'objet) − faux plafond (saisi au local) − sol fini
+ * (saisi au niveau du local). Une seule donnée absente rend la hauteur « non évaluée » ; aucune hauteur minimale n'est
+ * contrôlée ici.
+ */
+function hauteurLibreDe(m: Modele, l: Local, niveau: Niveau | null, centre: Vec3): { readonly dalle: number | null; readonly hauteurLibre: number | null } {
+  const idDessus = niveau ? etageVoisin(m, niveau.id, 1) : null;
+  const dessus = idDessus ? (m.annotations?.niveaux?.[idDessus] ?? null) : null;
+  const dalle = dessus ? epaisseurDalle(m, dessus, centre) : null;
+  if (!niveau || !dessus || dalle === null || l.fauxPlafond === undefined || niveau.solFini === undefined) return { dalle, hauteurLibre: null };
+  return { dalle, hauteurLibre: Math.round((dessus.altitude - niveau.altitude - dalle - l.fauxPlafond - niveau.solFini) * 1e9) / 1e9 };
+}
+
+/** Saisie de l'épaisseur de faux plafond (virgule ou point) ; vide = non saisie (`null`). */
+export function lireFauxPlafond(s: string): { readonly fauxPlafond: number | null } | { readonly erreur: ErreurLocal } {
+  const t = s.trim().replace(/\s/g, "").replace(",", ".");
+  if (t === "") return { fauxPlafond: null };
+  const n = Number(t);
+  return !Number.isFinite(n) || n < 0 ? { erreur: "faux-plafond" } : { fauxPlafond: n };
+}
+
+/** Règle l'épaisseur de faux plafond d'un local (`null` = non saisie), un pas d'historique. */
+export function modifierFauxPlafond(m: Modele, id: Id, fauxPlafond: number | null): ResultatLocal {
+  const l = m.annotations?.locaux?.[id];
+  if (!l) return refus("absent");
+  if (fauxPlafond !== null && (!Number.isFinite(fauxPlafond) || fauxPlafond < 0)) return refus("faux-plafond");
+  if ((l.fauxPlafond ?? null) === fauxPlafond) return { ok: true, modele: m, id };
+  const modele = modifierAnnotations(m, (a) => {
+    const { fauxPlafond: _ancien, ...reste } = l;
+    a.locaux[id] = fauxPlafond === null ? reste : { ...reste, fauxPlafond };
+  }).modele;
+  return { ok: true, modele, id };
+}
+
 /** Mesures d'un local d'après la géométrie courante. */
 export function mesurerLocal(m: Modele, l: Local): MesureLocal {
-  const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null } as const;
+  const vide = { surface: null, perimetre: null, altitude: null, centre: null, niveau: null, volume: null, dalle: null, hauteurLibre: null } as const;
   const f = m.racine.faces[l.face];
   const declaree = l.hauteur ?? null;
   if (!f) return { local: l, etat: "contour-ouvert", ...vide, hauteur: declaree, origineHauteur: declaree === null ? null : "declaree" };
@@ -166,7 +232,8 @@ export function mesurerLocal(m: Modele, l: Local): MesureLocal {
   const niveau = niveauxTries(m).find((n) => Math.abs(n.altitude - altitude) <= EPS_NIVEAU) ?? null;
   const mesuree = declaree === null ? hauteurMesuree(m, centre, f.id) : null;
   const hauteur = declaree ?? mesuree;
-  return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur };
+  const libre = hauteurLibreDe(m, l, niveau, centre);
+  return { local: l, etat: "ferme", surface, perimetre, altitude, centre, niveau, hauteur, origineHauteur: declaree !== null ? "declaree" : mesuree !== null ? "mesuree" : null, volume: hauteur === null ? null : surface * hauteur, ...libre };
 }
 
 /** Mesures de tous les locaux, par numéro ; total des surfaces des seuls locaux fermés. */
@@ -214,7 +281,7 @@ export function modifierLocal(m: Modele, id: Id, v: ValeursLocal): ResultatLocal
   const e = valider(m, v, id);
   if (e) return refus(e);
   const modele = modifierAnnotations(m, (a) => {
-    a.locaux[id] = { id, numero: v.numero.trim(), nom: v.nom.trim(), ...(v.usage ? { usage: v.usage.trim() } : {}), face: l.face, ...(v.hauteur !== undefined ? { hauteur: v.hauteur } : {}) };
+    a.locaux[id] = { id, numero: v.numero.trim(), nom: v.nom.trim(), ...(v.usage ? { usage: v.usage.trim() } : {}), face: l.face, ...(v.hauteur !== undefined ? { hauteur: v.hauteur } : {}), ...(l.fauxPlafond !== undefined ? { fauxPlafond: l.fauxPlafond } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }

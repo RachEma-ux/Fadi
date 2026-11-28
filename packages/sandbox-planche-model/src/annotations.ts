@@ -342,6 +342,11 @@ export interface Niveau {
    * horizontale ; absente = `HAUTEUR_PLAN_DEFAUT` (convention de dessin, `niveaux.ts`).
    */
   readonly coupe?: number;
+  /**
+   * (Cas 4, lot C1, étape 1b, D4-F5-041) Épaisseur de sol fini (m, ≥ 0) saisie au niveau : le niveau fini est l'altitude
+   * brute plus cette épaisseur ; absente = niveau fini « non évalué ».
+   */
+  readonly solFini?: number;
 }
 
 /**
@@ -357,6 +362,8 @@ export interface Local {
   readonly face: Id;
   /** Hauteur sous plafond déclarée (m) ; absente = mesurée si possible, sinon non évaluée. */
   readonly hauteur?: number;
+  /** (Cas 4, lot C1, étape 1b, D4-F5-041) Épaisseur de faux plafond déclarée (m, ≥ 0) ; absente = hauteur libre non évaluée. */
+  readonly fauxPlafond?: number;
 }
 
 /**

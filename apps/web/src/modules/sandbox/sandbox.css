@@ -4472,7 +4472,9 @@
   border-color: #1b4d42;
 }
 /* Cas 4, lot C1, étape 1a : colonne Coupe du panneau Niveaux et sélecteur d'étage posé dans la vue. */
-.sandbox-planche .planche-niveaux .planche-niveaux-coupe {
+/* Lot C1, étape 1b : sol fini (même champ que Coupe) et faux plafond du panneau Locaux. */
+.sandbox-planche .planche-niveaux .planche-niveaux-coupe,
+.sandbox-planche .planche-locaux .planche-locaux-faux-plafond {
   width: 3.6rem;
   min-width: 0;
   padding: 0.15rem 0.35rem;

@@ -4,8 +4,10 @@
  * surface, périmètre, hauteur sous plafond, volume) calculé depuis la géométrie, total des seuls locaux évalués ; barre :
  * créer un local sur la face choisie, supprimer ; formulaire du local choisi (enregistré par Entrée ou en quittant le
  * champ). Un contour ouvert est signalé, jamais compté.
+ * Lot C1, étape 1b (D4-F5-041, maquette `c1-etape-1b-brut-fini.png`) : faux plafond saisi dans le tableau et hauteur libre
+ * calculée (brut au-dessus − dalle lue sur l'objet − faux plafond − sol fini) ; une donnée absente : « non évaluée ».
  */
-import type { ErreurLocal, Id, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
+import type { ErreurLocal, Id, Local, MesureLocal, SaisieLocal } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -18,6 +20,19 @@ const deux = (v: number): string => v.toFixed(2).replace(".", separateur());
 const saisieDe = (l: MesureLocal | null): SaisieLocal => ({ numero: l?.local.numero ?? "", nom: l?.local.nom ?? "", usage: l?.local.usage ?? "", hauteur: l?.local.hauteur === undefined ? "" : String(l.local.hauteur).replace(".", separateur()) });
 const CHAMPS = ["numero", "nom", "usage", "hauteur"] as const;
 
+/** Faux plafond saisi dans le tableau (vide = non saisi) : enregistré par Entrée ou en quittant le champ. */
+function CelluleFauxPlafond({ local, lecture, onFauxPlafond }: { local: Local; lecture: boolean; onFauxPlafond: (id: Id, texte: string) => void }) {
+  const valeur = local.fauxPlafond === undefined ? "" : deux(local.fauxPlafond);
+  const [texte, setTexte] = useState(valeur);
+  useEffect(() => setTexte(valeur), [valeur]);
+  const enregistrer = () => {
+    if (texte !== valeur) onFauxPlafond(local.id, texte);
+  };
+  return (
+    <input className="planche-locaux-faux-plafond" value={texte} disabled={lecture} inputMode="decimal" aria-label={t("planche.locaux.colonne.faux-plafond")} onClick={arreter} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrer(); }} onBlur={enregistrer} onChange={(e) => setTexte(e.target.value)} data-planche-local-faux-plafond={local.id} />
+  );
+}
+
 export function PanneauLocaux({
   lignes,
   total,
@@ -26,6 +41,7 @@ export function PanneauLocaux({
   lecture,
   onChoisir,
   onModifier,
+  onFauxPlafond,
   executer,
   disponibilite,
   erreur,
@@ -38,6 +54,8 @@ export function PanneauLocaux({
   lecture: boolean;
   onChoisir: (id: Id) => void;
   onModifier: (id: Id, s: SaisieLocal) => void;
+  /** Faux plafond saisi dans le tableau (vide = non saisi). */
+  onFauxPlafond: (id: Id, texte: string) => void;
   executer: (id: IdCommandeLocal) => void;
   disponibilite: (id: IdCommandeLocal) => Disponibilite;
   erreur: ErreurLocal | null;
@@ -64,7 +82,7 @@ export function PanneauLocaux({
           <thead>
             <tr>
               {(["numero", "nom", "usage", "niveau"] as const).map((c) => <th key={c}>{t(`planche.locaux.colonne.${c}`)}</th>)}
-              {(["surface", "perimetre", "hauteur", "volume"] as const).map((c) => <th key={c} className="planche-locaux-n">{t(`planche.locaux.colonne.${c}`)}</th>)}
+              {(["surface", "perimetre", "hauteur", "volume", "faux-plafond", "hauteur-libre"] as const).map((c) => <th key={c} className="planche-locaux-n">{t(`planche.locaux.colonne.${c}`)}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -84,12 +102,14 @@ export function PanneauLocaux({
                     <td className="planche-locaux-n">{l.volume === null ? t("planche.locaux.non-evalue") : `${deux(l.volume)} m³`}</td>
                   </>
                 )}
+                <td className="planche-locaux-n"><CelluleFauxPlafond local={l.local} lecture={lecture} onFauxPlafond={onFauxPlafond} /></td>
+                <td className="planche-locaux-n" data-planche-local-hauteur-libre={l.hauteurLibre === null ? "non-evaluee" : l.hauteurLibre}>{l.hauteurLibre === null ? t("planche.locaux.non-evaluee") : `${deux(l.hauteurLibre)} m`}</td>
               </tr>
             ))}
             <tr className="planche-locaux-total">
               <td colSpan={4}>{t("planche.locaux.total", { evalues: String(evalues), nombre: String(lignes.length) })}</td>
               <td className="planche-locaux-n" data-planche-locaux-total={total}>{m2(total)}</td>
-              <td colSpan={3} />
+              <td colSpan={5} />
             </tr>
           </tbody>
         </table>
@@ -126,6 +146,7 @@ export function PanneauLocaux({
       )}
       {erreur && <p className="inspecteur-aide" role="alert" data-planche-locaux-erreur={erreur}>{t(`planche.locaux.erreur.${erreur}`)}</p>}
       <p className="inspecteur-aide">{t("planche.locaux.note")}</p>
+      {lignes.length > 0 && <p className="inspecteur-aide" data-planche-locaux-libre-aide>{t("planche.locaux.libre.aide")}</p>}
       {note && <p className="inspecteur-aide" role="status" data-planche-locaux-note>{note}</p>}
     </div>
   );
