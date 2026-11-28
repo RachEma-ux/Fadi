@@ -90,6 +90,11 @@ export interface Arete {
   readonly courbe?: Id;
   /** (Cas 2, lot 4) Balise de l'arête nue (balise courante à la création ou classement). */
   readonly balise?: Id;
+  /**
+   * (Cas 4, lot C1, étape 3 : D1-F19-028) Longueur relevée au télémètre laser quand l'arête a été validée depuis un tir
+   * (m). La provenance « mesurée » ne vaut que tant que l'arête garde cette longueur (`provenanceArete`).
+   */
+  readonly mesureeTelemetre?: number;
 }
 
 export interface Face {

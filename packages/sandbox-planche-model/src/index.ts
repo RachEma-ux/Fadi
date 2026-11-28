@@ -80,3 +80,4 @@ export * from "./kml.js";
 export * from "./nuage-points.js";
 export * from "./soleil-l5.js";
 export * from "./altitudes-l5.js";
+export * from "./telemetre.js";

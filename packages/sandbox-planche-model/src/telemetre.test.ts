@@ -1,0 +1,89 @@
+/** Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) : profils reçus, décodage des trames, provenance des arêtes. */
+import { describe, expect, it } from "vitest";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
+import { ajouterSegments, deplacer, modeleVide } from "./geometrie-libre.js";
+import { decoderTir, estProfilTelemetre, marquerAretesMesurees, provenanceArete, type ProfilTelemetre } from "./telemetre.js";
+import { v3 } from "./vecteur.js";
+
+// Profil d'essai (valeurs de test, aucun appareil réel).
+const profil: ProfilTelemetre = {
+  id: "essai",
+  fabricant: "Essai",
+  modele: "T1",
+  prefixeNom: "ESSAI",
+  service: "0000aaaa-0000-1000-8000-00805f9b34fb",
+  caracteristique: "0000bbbb-0000-1000-8000-00805f9b34fb",
+  format: "float32-le",
+  decalage: 0,
+  unite: "m",
+  source: "Documentation d'essai",
+};
+const f32 = (v: number, decalage = 0) => {
+  const b = new Uint8Array(decalage + 4);
+  new DataView(b.buffer).setFloat32(decalage, v, true);
+  return b;
+};
+
+describe("télémètre : profils", () => {
+  it("profil complet accepté ; sans source, UUID illisible ou format inconnu : écarté", () => {
+    expect(estProfilTelemetre(profil)).toBe(true);
+    expect(estProfilTelemetre({ ...profil, source: " " })).toBe(false);
+    expect(estProfilTelemetre({ ...profil, service: "abc" })).toBe(false);
+    expect(estProfilTelemetre({ ...profil, format: "autre" })).toBe(false);
+    expect(estProfilTelemetre({ ...profil, unite: "toString" })).toBe(false);
+    expect(estProfilTelemetre(null)).toBe(false);
+  });
+});
+
+describe("télémètre : décodage", () => {
+  it("flottant 32 bits, avec décalage et unité du profil", () => {
+    const r = decoderTir(profil, f32(3.482));
+    expect(r.ok && r.metres).toBeCloseTo(3.482, 5);
+    const mm = decoderTir({ ...profil, decalage: 2, unite: "mm" }, f32(3482, 2));
+    expect(mm.ok && mm.metres).toBeCloseTo(3.482, 9);
+    expect(decoderTir({ ...profil, decalage: 2 }, f32(1))).toEqual({ ok: false, motif: "trame-courte" });
+  });
+
+  it("texte : nombre à virgule ou à point, unité de la trame prioritaire", () => {
+    const t = { ...profil, format: "texte" as const, unite: "m" as const };
+    const enc = (s: string) => new TextEncoder().encode(s);
+    expect(decoderTir(t, enc("3,482"))).toEqual({ ok: true, metres: 3.482 });
+    const r = decoderTir(t, enc("D 3482 mm"));
+    expect(r.ok && r.metres).toBeCloseTo(3.482, 9);
+    expect(decoderTir(t, enc("ERR"))).toEqual({ ok: false, motif: "trame-illisible" });
+    expect(decoderTir(t, enc("0"))).toEqual({ ok: false, motif: "valeur-invalide" });
+  });
+});
+
+describe("télémètre : provenance", () => {
+  const ligne = (m = modeleVide()) => ajouterSegments(m, [[v3(0, 0, 0), v3(3.482, 0, 0)]]).modele;
+  it("l'arête créée à la longueur du tir est mesurée ; retouchée, elle redevient saisie", () => {
+    const avant = modeleVide();
+    const apres = marquerAretesMesurees(avant, ligne(avant), 3.482);
+    const id = Object.keys(apres.racine.aretes)[0]!;
+    expect(provenanceArete(apres.racine, id)).toBe("telemetre");
+    const s = Object.values(apres.racine.sommets).find((x) => x.position.x > 1)!;
+    const bouge = deplacer(apres, [s.id], v3(0.1, 0, 0)).modele;
+    const a2 = Object.values(bouge.racine.aretes).find((a) => a.mesureeTelemetre !== undefined)!;
+    expect(provenanceArete(bouge.racine, a2.id)).toBe("saisie");
+  });
+
+  it("arêtes existantes ou d'une autre longueur : jamais marquées ; jamais relevée : null", () => {
+    const m0 = ligne();
+    const m1 = ajouterSegments(m0, [[v3(0, 1, 0), v3(2, 1, 0)]]).modele;
+    const r = marquerAretesMesurees(m0, m1, 3.482);
+    expect(r).toBe(m1);
+    expect(provenanceArete(r.racine, Object.keys(r.racine.aretes)[0]!)).toBeNull();
+  });
+
+  it("le document relu garde la longueur relevée ; une valeur invalide est refusée", () => {
+    const avant = modeleVide();
+    const m = marquerAretesMesurees(avant, ligne(avant), 3.482);
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(m)));
+    expect(relu && Object.values(relu.racine.aretes)[0]!.mesureeTelemetre).toBe(3.482);
+    const brut = JSON.parse(JSON.stringify(m));
+    (Object.values(brut.racine.aretes)[0] as { mesureeTelemetre: number }).mesureeTelemetre = -1;
+    expect(lireModelePlanche(brut)).toBeNull();
+    expect(appliquerDeltaPlanche(avant, differencePlanche(avant, m))).toEqual(m);
+  });
+});
