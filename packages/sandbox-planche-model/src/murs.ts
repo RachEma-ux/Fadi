@@ -12,8 +12,9 @@
  * - croisement de deux axes, angle trop aigu, mur voisin modifié à la main : **signalés**, jamais corrigés en silence.
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
-import type { Mur } from "./annotations.js";
-import { type Definition, type Id, type Modele, type Occurrence, ajouterSegment, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import type { BaieMur, Mur } from "./annotations.js";
+import { type Definition, type Id, type Modele, type Occurrence, ajouterSegment, ajouterSegments, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
+import { altitudeFinie } from "./niveaux.js";
 import { type Vec3, dist } from "./vecteur.js";
 
 export type ReferenceMur = Mur["reference"];
@@ -227,6 +228,74 @@ export function nettoyerAxe(points: readonly Vec3[]): { readonly axe: Vec3[]; re
   return axe.length >= 2 ? { axe, ferme } : null;
 }
 
+/** Segment de l'axe qui porte une baie entière : origine, direction, abscisses de début et de fin sur le segment. */
+export function segmentDeBaie(w: Pick<Mur, "axe" | "ferme">, distance: number, largeur: number): { readonly a: P2; readonly u: P2; readonly s0: number; readonly s1: number; readonly longueur: number } | null {
+  let cumul = 0;
+  for (const [a, b] of segmentsDe(w)) {
+    const L = norme(sous(b, a));
+    if (distance >= cumul - 1e-9 && distance + largeur <= cumul + L + 1e-9) return { a, u: unit(sous(b, a)), s0: distance - cumul, s1: distance - cumul + largeur, longueur: L };
+    cumul += L;
+  }
+  return null;
+}
+
+/**
+ * Altitude de référence de l'allège : niveau fini du niveau du mur (son groupe y est rattaché et le niveau porte un sol
+ * fini), sinon pied du mur. Rendue en altitude absolue avec son origine.
+ */
+export function baseDesBaies(m: Modele, w: Pick<Mur, "axe" | "occurrence">): { readonly z: number; readonly depuis: "fini" | "pied" } {
+  const niveau = m.racine.occurrences[w.occurrence]?.niveau;
+  const n = niveau ? m.annotations?.niveaux?.[niveau] : undefined;
+  const fini = n ? altitudeFinie(n) : null;
+  return fini === null ? { z: w.axe[0]?.z ?? 0, depuis: "pied" } : { z: fini, depuis: "fini" };
+}
+
+/**
+ * Perce une baie de part en part dans le groupe d'un mur (pur ; `null` si la baie ne tient pas dans le mur construit).
+ * Baie au-dessus du pied : rectangle tracé sur la face gauche, creusé de l'épaisseur jusqu'à la face opposée. Baie posée
+ * au pied (porte) : bande tracée en travers de la face du dessous, creusée de la hauteur de la baie. Le volume retiré est
+ * vérifié : largeur × hauteur × épaisseur, sinon la baie est refusée.
+ */
+function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseur" | "hauteur" | "reference">, b: BaieMur, base: number): Modele | null {
+  const seg = segmentDeBaie(w, b.distance, b.largeur);
+  if (!seg) return null;
+  const zp = w.axe[0]?.z ?? 0;
+  const z0 = base + b.allege;
+  const z1 = z0 + b.hauteur;
+  if (z0 < zp - 1e-6 || z1 > zp + w.hauteur - 1e-4) return null;
+  const { g, d } = decalages(w);
+  const L = gauche(seg.u);
+  const pt = (s: number, off: number, z: number): Vec3 => {
+    const p = plus(plus(seg.a, fois(seg.u, s)), fois(L, off));
+    return { x: p.x, y: p.y, z };
+  };
+  const avant = volume(m, occ);
+  if (avant === null) return null;
+  const o = { dans: occ };
+  // Coordonnées locales d'un point : abscisse sur le segment, décalage à gauche de l'axe, altitude.
+  const local = (p: Vec3) => ({ s: scal(sous(p, seg.a), seg.u), off: scal(sous(p, seg.a), L), z: p.z });
+  const dans = (v: number, a: number, c: number) => v >= a - 1e-6 && v <= c + 1e-6;
+  let r: Modele;
+  try {
+    const auPied = z0 <= zp + 1e-6;
+    r = auPied
+      ? ajouterSegments(m, [[pt(seg.s0, g, zp), pt(seg.s0, d, zp)], [pt(seg.s1, g, zp), pt(seg.s1, d, zp)]], o).modele
+      : ajouterSegments(m, [[pt(seg.s0, g, z0), pt(seg.s1, g, z0)], [pt(seg.s1, g, z0), pt(seg.s1, g, z1)], [pt(seg.s1, g, z1), pt(seg.s0, g, z1)], [pt(seg.s0, g, z1), pt(seg.s0, g, z0)]], o).modele;
+    const c = contexte(r, occ);
+    const face = Object.values(c.faces).find((f) => {
+      const pts = f.exterieur.map((s) => local(c.sommets[s]!.position));
+      if (f.trous.length || !pts.every((p) => dans(p.s, seg.s0, seg.s1))) return false;
+      return auPied ? Math.abs(f.normale.z) > 0.9 && pts.every((p) => Math.abs(p.z - zp) < 1e-6) : Math.abs(f.normale.z) < 1e-6 && pts.every((p) => Math.abs(p.off - g) < 1e-6 && dans(p.z, z0, z1));
+    });
+    if (!face) return null;
+    r = pousserTirer(r, face.id, auPied ? -(z1 - zp) : -(g - d), o).modele;
+  } catch {
+    return null;
+  }
+  const apres = volume(r, occ);
+  return apres !== null && Math.abs(avant - apres - b.largeur * b.hauteur * w.epaisseur) <= 1e-6 * Math.max(1, avant) ? r : null;
+}
+
 /** Construit le groupe d'un mur depuis son empreinte : boucles tracées dans un groupe vide, face extrudée de la hauteur. */
 function construire(m: Modele, emp: EmpreinteMur, hauteur: number): { modele: Modele; occurrence: Id } {
   const g = grouperVide(m, { nom: "Mur" });
@@ -301,11 +370,16 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
  * (nom, balise, matière de l'objet, masquage, repère, données d'extension, niveau ; nom et métadonnées de la définition).
  */
 export function regenerer(m: Modele, id: Id): Modele {
+  return reconstruireMur(m, id) ?? m;
+}
+
+/** Comme `regenerer`, mais `null` quand le mur ne peut pas être reconstruit (angle aigu, baie qui ne tient pas). */
+export function reconstruireMur(m: Modele, id: Id): Modele | null {
   const w = m.annotations?.murs?.[id];
-  if (!w) return m;
+  if (!w) return null;
   const voisins = mursDuModele(m).filter((x) => x.id !== id);
   const emp = empreinteMur(w, voisins);
-  if (emp.erreur) return m;
+  if (emp.erreur) return null;
   const ancienne = m.racine.occurrences[w.occurrence];
   const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
   const niveau = ancienne?.niveau ?? null;
@@ -313,6 +387,14 @@ export function regenerer(m: Modele, id: Id): Modele {
   const c = construire(modele, emp, w.hauteur);
   modele = c.modele;
   if (niveau) modele = rattacherOccurrencesNiveau(modele, [c.occurrence], niveau).modele;
+  // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur.
+  const base = baseDesBaies(modele, { axe: w.axe, occurrence: c.occurrence }).z;
+  for (const b of [...(w.baies ?? [])].sort((x, y) => x.distance - y.distance)) {
+    const p = percerBaie(modele, c.occurrence, w, b, base);
+    // Une baie qui ne tient plus (raccord changé près d'elle) : le mur n'est pas reconstruit, l'ancien reste.
+    if (!p) return null;
+    modele = p;
+  }
   modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
   const signature = signatureGroupe(modele, c.occurrence) ?? "";
   return modifierAnnotations(modele, (a) => {
@@ -362,7 +444,34 @@ export function estMur(id: Id, v: unknown): v is Mur {
     w["hauteur"] > 0 &&
     (REFERENCES_MUR as readonly unknown[]).includes(w["reference"]) &&
     typeof w["occurrence"] === "string" &&
-    typeof w["signature"] === "string"
+    typeof w["signature"] === "string" &&
+    (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
+  );
+}
+
+export const GENRES_BAIE = ["fenetre", "porte", "porte-fenetre", "ouverture"] as const;
+
+/** Baie reçue (document, delta) : jamais crue sur parole. */
+export function estBaie(v: unknown): v is BaieMur {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const b = v as Record<string, unknown>;
+  const fini = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+  return (
+    typeof b["id"] === "string" &&
+    b["id"].length > 0 &&
+    b["id"].length <= 40 &&
+    (GENRES_BAIE as readonly unknown[]).includes(b["genre"]) &&
+    fini(b["distance"]) &&
+    b["distance"] >= 0 &&
+    fini(b["largeur"]) &&
+    b["largeur"] > 0 &&
+    fini(b["hauteur"]) &&
+    b["hauteur"] > 0 &&
+    fini(b["allege"]) &&
+    b["allege"] >= 0 &&
+    (b["vantaux"] === 1 || b["vantaux"] === 2) &&
+    (b["main"] === "gauche" || b["main"] === "droite") &&
+    (b["cote"] === "gauche" || b["cote"] === "droite")
   );
 }
 
