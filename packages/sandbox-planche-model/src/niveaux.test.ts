@@ -28,6 +28,7 @@ import {
   texteAltitude,
 } from "./niveaux.js";
 import { geometrieVisible } from "./inference.js";
+import { viser } from "./outils/selection.js";
 import { sectionsDeCoupe } from "./plan-vectoriel.js";
 import { v3 } from "./vecteur.js";
 
@@ -247,6 +248,21 @@ describe("sélecteur d'étage (cas 4, lot C1, étape 1a, D4-F5-002)", () => {
     expect(sectionsDeCoupe(m, plan, undefined, n.r1)).toEqual([]);
     expect(geometrieVisible(m, { etage: n.r1 }).faces.length).toBe(2);
     expect(geometrieVisible(m, { etage: n.rdc }).faces.length).toBe(3);
+  });
+
+  it("l'étage isolé : un objet d'un autre niveau n'est pas visé (clic, gomme), l'objet visible dessous l'est", () => {
+    const n = troisNiveaux();
+    let m = n.m;
+    const a = dalle(m, 0);
+    m = a.modele;
+    const b = dalle(m, 2.85);
+    m = b.modele;
+    m = (rattacherAuNiveau(m, [a.occ], n.rdc) as { modele: Modele }).modele;
+    m = (rattacherAuNiveau(m, [b.occ], n.r1) as { modele: Modele }).modele;
+    const rayon = { origine: v3(2, 1.5, 10), direction: v3(0, 0, -1) };
+    expect(viser(m, rayon, 0.01)?.chemin[0]).toBe(b.occ);
+    expect(viser(m, rayon, 0.01, undefined, undefined, n.rdc)?.chemin[0]).toBe(a.occ);
+    expect(viser(m, rayon, 0.01, undefined, undefined, n.r2)).toBeNull();
   });
 
   it("persistance : la hauteur de plan passe par le delta et la lecture validée ; une valeur hors étage est refusée", () => {

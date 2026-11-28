@@ -870,6 +870,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etageRef = useRef<string | null>(null);
   const [etageChoisi, setEtageChoisiEtat] = useState<string | null>(null);
   const [selecteurEtage, setSelecteurEtage] = useState(false);
+  /** Ferme le sélecteur d'étage s'il est ouvert (Échap dans le dessin) ; `true` s'il l'était. Réassigné à chaque rendu. */
+  const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const isolementRef = useRef<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
   const pressePapiers = useRef<{ ids: readonly string[]; dans: string | undefined; source: Modele } | null>(null);
@@ -2336,6 +2338,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       enCours = change && (JSON.stringify(etatMachineRef.current) !== avant || dansRef.current !== dansAvant);
     }
     if (enCours) return;
+    // Lot C1, étape 1a : sans opération en cours, Échap dans le dessin ferme le sélecteur d'étage et rend tous les étages.
+    if (fermerSelecteurEtageRef.current?.()) return;
     if (estOutilCamera(outilRef.current)) {
       retourOutil();
       return;
@@ -4822,6 +4826,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!r.ok) return setErreurNiveau(r.erreur);
     setErreurNiveau(null);
     if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.coupe"), () => ({ modele: r.modele }));
+  };
+  fermerSelecteurEtageRef.current = () => {
+    if (!selecteurEtage) return false;
+    setSelecteurEtage(false);
+    if (etageRef.current !== null) choisirEtage(null);
+    return true;
   };
   // Un étage isolé qui disparaît (suppression, Annuler) : tous les étages reviennent.
   useEffect(() => {
@@ -7851,6 +7861,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               picto={COMMANDE_ETAGE.picto}
               raccourci={COMMANDE_ETAGE.raccourci}
               lecture={readOnly}
+              erreurCoupe={erreurNiveau === "coupe"}
               onChoisir={(id) => choisirEtage(id)}
               onCoupe={poserCoupeNiveau}
               onFermer={() => {

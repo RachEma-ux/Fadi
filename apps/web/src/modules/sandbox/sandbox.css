@@ -4545,6 +4545,11 @@
   padding: 0.15rem 0.35rem;
   text-align: right;
 }
+.sandbox-planche .planche-etage .planche-etage-erreur {
+  margin: 0;
+  padding: 0 0.7rem 0.6rem;
+  font-size: 0.75rem;
+}
 /* Cas 4, étape 2 : point de base du projet (section du panneau Emplacement). */
 .sandbox-planche .planche-point-de-base {
   border-top: 1px solid rgba(27, 77, 66, 0.18);
