@@ -94,6 +94,8 @@ await page.keyboard.press("Shift+F");
 await panneau("fiche-projet").waitFor({ timeout: 5000 });
 check("Ctrl+Maj+Espace, Maj+F : « Fiche du projet » s'ouvre", true);
 await champ(racine.locator("[data-planche-fiche-champ='projet']"), "Immeuble A (essai)");
+// L'écriture dans la Planche suit la validation : on attend l'état observable, pas un délai (main 81eb38f, échec à 200 ms).
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)", null, { timeout: 5000 }).catch(() => {});
 let m = await modele();
 check("fiche : le champ saisi est écrit dans la Planche, rien n'est complété", m.annotations?.reglages?.ficheProjet?.projet === "Immeuble A (essai)" && Object.keys(m.annotations.reglages.ficheProjet).length === 1, JSON.stringify(m.annotations?.reglages?.ficheProjet));
 check("fiche : un champ vide reste « non renseigné »", (await racine.locator("[data-planche-fiche-champ='adresse']").getAttribute("placeholder")) === "non renseigné");
