@@ -150,6 +150,9 @@ describe("Extension « Contrôle et nettoyage » — disponibilité des commande
     expect(disponibiliteNiveau("retablir-exceptions", { ...s, choisi: true, lie: true, exceptions: 0 }).motif).toBe("planche.etages.motif.exceptions");
     expect(disponibiliteNiveau("retablir-exceptions", { ...s, choisi: true, lie: true, exceptions: 1 }).disponible).toBe(true);
     expect(disponibiliteNiveau("repeter-etage", { ...s, choisi: true, lecture: true }).motif).toBe("planche.debit.motif.lecture");
+    // Lot C1, étape 1c, deuxième partie : altitude variable sur le niveau choisi.
+    expect(disponibiliteNiveau("altitude-variable", { ...s, choisi: true, objets: 0 }).disponible).toBe(true);
+    expect(disponibiliteNiveau("altitude-variable", { ...s, choisi: false }).motif).toBe("planche.niveaux.motif.choisi");
   });
 });
 

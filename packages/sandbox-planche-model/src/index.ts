@@ -19,6 +19,7 @@ export * from "./reperes.js";
 export * from "./reperes-enregistres.js";
 export * from "./niveaux.js";
 export * from "./etages-repetes.js";
+export * from "./altitude-variable.js";
 export * from "./point-de-base.js";
 export * from "./locaux.js";
 export * from "./murs.js";

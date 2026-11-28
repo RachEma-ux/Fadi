@@ -11,8 +11,10 @@
  * Lot C1, étape 1c (D4-F5-117, maquette `c1-etape-1c-etages-repetes.png`) : colonne « Lien » (étage lié à sa source,
  * exceptions comptées ; source de n étages), commande « Répéter l'étage » et son formulaire (appliqué par Entrée),
  * rétablir les exceptions, détacher l'étage.
+ * Lot C1, étape 1c, deuxième partie (D4-F23-046) : « Altitude variable » : zone de l'arase (nom, source, points mesurés),
+ * altitude relevée et reprise calculées, niveau neuf raccordé ; la colonne Brut montre la plage relevée (« arase relevée »).
  */
-import { type ErreurNiveau, type ErreurRepetition, type EtatLien, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
+import { type ErreurArase, type ErreurNiveau, type ErreurRepetition, type EtatLien, mesurerZone, plageArase, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -31,6 +33,17 @@ export interface SaisieRepetition {
   readonly fois: string;
   readonly hauteur: string;
   readonly noms: string;
+}
+
+/** Formulaire « Altitude variable » (lot C1, étape 1c) : zone choisie (ou nouvelle) et saisies brutes. */
+export interface SaisieArase {
+  readonly niveau: Id;
+  /** Zone éditée ; `null` = nouvelle zone. */
+  readonly zone: Id | null;
+  readonly nom: string;
+  readonly source: string;
+  readonly points: string;
+  readonly raccord: string;
 }
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -85,6 +98,11 @@ export function PanneauNiveaux({
   onRepetition,
   onAppliquerRepetition,
   erreurRepetition,
+  arase,
+  onArase,
+  onEnregistrerZone,
+  onRaccord,
+  erreurArase,
   executer,
   disponibilite,
   erreur,
@@ -116,6 +134,13 @@ export function PanneauNiveaux({
   onRepetition: (s: SaisieRepetition) => void;
   onAppliquerRepetition: () => void;
   erreurRepetition: ErreurRepetition | null;
+  /** Formulaire « Altitude variable » ouvert, ou `null`. */
+  arase: SaisieArase | null;
+  onArase: (s: SaisieArase) => void;
+  /** Enregistre la zone saisie (en quittant un champ de la zone). */
+  onEnregistrerZone: () => void;
+  onRaccord: () => void;
+  erreurArase: ErreurArase | null;
   executer: (id: IdCommandeNiveau) => void;
   disponibilite: (id: IdCommandeNiveau) => Disponibilite;
   erreur: ErreurNiveau | "reference" | null;
@@ -173,7 +198,16 @@ export function PanneauNiveaux({
               return (
                 <tr key={n.id} tabIndex={0} aria-selected={n.id === choisi} className={`${n.id === choisi ? "est-choisi" : ""}${n.id === travail ? " est-travail" : ""}`} onClick={() => onChoisir(n.id)} onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onChoisir(n.id))} data-planche-niveau={n.id} data-planche-niveau-travail={n.id === travail ? "" : undefined}>
                   <td translate="no">{n.id === travail && <span className="planche-niveaux-point" aria-hidden="true" />}{n.nom}</td>
-                  <td>{texteAltitude(n.altitude, separateur())} m</td>
+                  <td data-planche-niveau-arase={plageArase(n) ? "" : undefined}>{(() => {
+                    const p = plageArase(n);
+                    if (!p) return `${texteAltitude(n.altitude, separateur())} m`;
+                    return (
+                      <>
+                        {t("planche.arase.plage", { min: texteAltitude(p.min, separateur()), max: texteAltitude(p.max, separateur()) })}
+                        <span className="planche-niveaux-arase">{t("planche.arase.relevee")}</span>
+                      </>
+                    );
+                  })()}</td>
                   <td><CelluleSolFini niveau={n} lecture={lecture} onSolFini={onSolFini} /></td>
                   <td data-planche-niveau-fini={finie === null ? "non-evalue" : finie}>{finie === null ? t("planche.niveaux.non-evalue") : `${texteAltitude(finie, separateur())} m`}</td>
                   <td data-planche-niveau-fini-ngf={finiNgf === null ? "non-evaluee" : finiNgf}>{finiNgf === null ? t("planche.niveaux.non-evaluee") : metres(finiNgf)}</td>
@@ -220,6 +254,51 @@ export function PanneauNiveaux({
           {erreurRepetition && <p className="inspecteur-aide" role="alert" data-planche-repetition-erreur={erreurRepetition}>{t(`planche.etages.erreur.${erreurRepetition}`)}</p>}
         </div>
       )}
+      {arase && (() => {
+        const n = niveaux.find((x) => x.id === arase.niveau);
+        const zones = n?.arase?.zones ?? [];
+        const zone = zones.find((z) => z.id === arase.zone) ?? null;
+        const mesure = zone ? mesurerZone(zone, n?.arase?.raccord ?? null) : null;
+        const plage = (p: { min: number; max: number } | null, signe: boolean) =>
+          p === null ? t("planche.niveaux.non-evaluee") : signe ? t("planche.arase.plage", { min: texteAltitude(p.min, separateur()), max: texteAltitude(p.max, separateur()) }) : `${deuxDecimales(p.min)} ${t("planche.arase.a")} ${deuxDecimales(p.max)} m`;
+        const champ = (c: "nom" | "source" | "raccord") => (
+          <label key={c} className="planche-debit-champ">
+            <span>{t(`planche.arase.champ.${c}`)}</span>
+            <input value={arase[c]} disabled={lecture} inputMode={c === "raccord" ? "decimal" : "text"} aria-invalid={erreurArase === c || (c === "nom" && erreurArase === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") (c === "raccord" ? onRaccord : onEnregistrerZone)(); }} onBlur={c === "raccord" ? onRaccord : onEnregistrerZone} onChange={(e) => onArase({ ...arase, [c]: e.target.value })} data-planche-arase-champ={c} />
+          </label>
+        );
+        return (
+          <div className="planche-debit-reglages planche-niveaux-arase-formulaire" data-planche-arase={arase.niveau}>
+            <label className="planche-debit-champ">
+              <span>{t("planche.arase.champ.zone")}</span>
+              <select value={arase.zone ?? ""} disabled={lecture} onChange={(e) => {
+                const z = zones.find((x) => x.id === e.target.value) ?? null;
+                onArase({ ...arase, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => [p.x, p.y, p.z].map((v) => String(v).replace(".", separateur())).join(" ; ")).join("\n") : "" });
+              }} data-planche-arase-zone>
+                {zones.map((z) => <option key={z.id} value={z.id}>{z.source ? `${z.nom} (${z.source})` : z.nom}</option>)}
+                <option value="">{t("planche.arase.nouvelle")}</option>
+              </select>
+            </label>
+            <label className="planche-debit-champ">
+              <span>{t("planche.arase.champ.altitude")}</span>
+              <output data-planche-arase-altitude={mesure?.altitude ? `${mesure.altitude.min}|${mesure.altitude.max}` : "non-evaluee"}>{plage(mesure?.altitude ?? null, true)}</output>
+            </label>
+            {champ("nom")}
+            {champ("source")}
+            <label className="planche-debit-champ planche-niveaux-arase-points">
+              <span>{t("planche.arase.champ.points")}</span>
+              <textarea value={arase.points} disabled={lecture} rows={3} aria-invalid={erreurArase === "points"} onKeyDown={arreter} onBlur={onEnregistrerZone} onChange={(e) => onArase({ ...arase, points: e.target.value })} data-planche-arase-champ="points" />
+            </label>
+            {champ("raccord")}
+            <label className="planche-debit-champ">
+              <span>{t("planche.arase.champ.reprise")}</span>
+              <output data-planche-arase-reprise={mesure?.reprise ? `${mesure.reprise.min}|${mesure.reprise.max}` : "non-evaluee"}>{plage(mesure?.reprise ?? null, false)}</output>
+            </label>
+            <p className="inspecteur-aide">{t("planche.arase.aide")}</p>
+            {erreurArase && <p className="inspecteur-aide" role="alert" data-planche-arase-erreur={erreurArase}>{t(`planche.arase.erreur.${erreurArase}`)}</p>}
+          </div>
+        );
+      })()}
       <div className="planche-debit-reglages planche-niveaux-formulaire">
         {CHAMPS.map((c) => (
           <label key={c} className="planche-debit-champ">
