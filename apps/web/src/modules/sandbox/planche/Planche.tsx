@@ -166,6 +166,7 @@ import {
   type Pictogramme as DescriptionPictogramme,
   peindreFacesCote,
   peindreOccurrences,
+  normaliserTexte,
   rechercherOutil,
   rendreUnique,
   renommerOccurrence,
@@ -258,7 +259,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { etatUi, useEtatUi } from "../etat-ui";
 import { FilArianePlanche } from "../fil-ariane-planche";
-import { MenuPlanche, ECHELLE_UNITE, nomAffiche, type ActionsMenuPlanche, type ExtensionsMenu, type FormatEchange, type UniteFichier } from "./menu-planche";
+import { MenuPlanche, ECHELLE_UNITE, nomAffiche, type ActionsMenuPlanche, type ExtensionsMenu, type FormatEchange, type FormatsExtension, type UniteFichier } from "./menu-planche";
 import {
   type ContexteTravail,
   type HistoriqueContextes,
@@ -523,7 +524,7 @@ import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, su
 import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
 import { ChoixPeripherique } from "../panneaux/Navigation";
 import { CATALOGUE, LANGUE_INTERFACE, type CleMessage, t } from "../messages";
-import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsInstallees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
+import { AvisExtensions, CadrePanneauExtension, DialogueFichierExtension, DialogueSaisieExtension, IconeExtension, ajouterAvis, clePanneauExtension, retirerFichier, retirerSaisie, texteFiche, useExtensionsAjoutees, type AvisAffiche, type FichierDemande, type ReponseActionPanneau, type SaisieOuverte } from "./extensions-installees";
 import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from "./hote-extensions";
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique } from "./historique";
@@ -590,7 +591,8 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
-import { archiverFichierExtension, listerFichiersArchives, lireFichierArchive } from "../preferences/client";
+import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive } from "../preferences/client";
+import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
   EXTENSION_GABARIT,
   NOMS_PHASES,
@@ -3664,6 +3666,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     nordSaisiRef.current = true;
     poserEmplacement(fuseau ? { ...reste, fuseau } : reste, t("planche.emplacement.note.enregistre"));
   };
+  // Écart 5 (maquette validée le 28 novembre 2026) : le nord vrai modifié dans Ombres est celui de l'Emplacement.
+  const poserNord = (nord: number) => {
+    if (!emplacement) return;
+    nordSaisiRef.current = true;
+    poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.enregistre"));
+  };
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
   const executerSoleil = (_id: IdCommandeSoleil) => {
     setPanneau("ombres");
@@ -6324,7 +6332,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * dessin que par les services de la Planche — une opération est appliquée d'un bloc, en un seul pas d'historique.
    * Une commande à la fois par extension ; un avis dit ce qui s'est passé quand elle échoue ou ne répond plus.
    */
-  const paquetsInstalles = useExtensionsInstallees();
+  const extensionsAjoutees = useExtensionsAjoutees();
+  const paquetsInstalles = extensionsAjoutees.installees;
   const [avisExtensions, setAvisExtensions] = useState<readonly AvisAffiche[]>([]);
   // File des fenêtres de saisie : deux extensions peuvent en demander une en même temps ; la première demandée est
   // affichée, les suivantes attendent leur tour (leur commande reste suspendue, jamais oubliée).
@@ -6555,6 +6564,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     sauvegardeVue.current = etatSauvegarde;
     if (etatSauvegarde === "enregistre" && (avant === "enregistrement" || avant === "attente")) emettreEvenementRef.current("projet.enregistre", null, causeDernierChangementRef.current ?? { rebond: 0 });
   }, [etatSauvegarde]);
+  const lancerCommandeExtensionRef = useRef<(p: PaquetExtension, c: EntreeDeclaree) => void>(() => undefined);
   const lancerCommandeExtension = (p: PaquetExtension, c: EntreeDeclaree) => {
     const id = p.fiche.id;
     if (extensionsEnCoursRef.current.has(id)) return;
@@ -6694,6 +6704,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return i.genre === "erreur" ? { ok: false, erreur: i.nom, detail: i.detail } : { ok: false, erreur: i.genre, detail: "" };
       });
   };
+  lancerCommandeExtensionRef.current = lancerCommandeExtension;
   /** Panneaux des extensions installées, à la suite de ceux de la Planche dans la colonne. */
   const panneauxInstalles = paquetsInstalles.flatMap((p) => p.fiche.panneaux.map((x) => ({ paquet: p, id: x.id, cle: clePanneauExtension(p.fiche.id, x.id), titre: texteFiche(x.titre), image: imageIcone(p, x.icone) })));
   const panneauExtensionOuvert = panneauExtension ? (panneauxInstalles.find((x) => x.paquet.fiche.id === panneauExtension.extension && x.id === panneauExtension.panneau) ?? null) : null;
@@ -6724,6 +6735,70 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ),
     }));
   const commandesInstallees = famillesInstallees.flatMap((f) => f.commandes);
+  /**
+   * Recherche d'outil (écart 2, maquette validée le 28 novembre 2026) : commandes et outils de toutes les extensions
+   * ajoutées que la plateforme propose, activées ou non ; une ligne désactivée s'active d'un clic puis se lance.
+   */
+  const entreesRechercheAjoutees = useMemo((): readonly EntreeRechercheAjoutee[] => extensionsAjoutees.catalogue.flatMap((f) => {
+    const extension = { id: f.id, nom: texteFiche(f.nom), active: paquetsInstalles.some((p) => p.fiche.id === f.id) };
+    return f.entrees.map((e) => ({ cle: e.genre === "commande" ? cleCommandeExtension(f.id, e.id) : cleOutilExtension(f.id, e.id), libelle: texteFiche(e.libelle), extension }));
+  }), [extensionsAjoutees.catalogue, paquetsInstalles]);
+  /**
+   * Écart 3 (maquette validée le 28 novembre 2026) : « Échanges DXF » active, ses commandes d'export et d'import
+   * figurent dans le menu ☰ à côté d'IFC, OBJ et STL ; désactivée, le menu redevient IFC, OBJ, STL.
+   */
+  const formatsDxf = useMemo((): FormatsExtension | null => {
+    const p = paquetsInstalles.find((x) => x.fiche.id === "echanges-dxf");
+    if (!p) return null;
+    const entree = (id: string, libelle: string) => {
+      const c = p.fiche.commandes.find((x) => x.id === id);
+      return c ? [{ cle: `dxf-${id}`, libelle, executer: () => lancerCommandeExtensionRef.current(p, c) }] : [];
+    };
+    return { exporter: [...entree("exporter", t("planche.sb.dxf.exporter")), ...entree("figure-fond", t("planche.sb.dxf.figure-fond"))], importer: entree("importer", t("planche.sb.dxf.importer")) };
+  }, [paquetsInstalles]);
+  /** Outil ou commande à lancer dès que l'extension activée depuis la recherche est en place. */
+  const apresActivationRef = useRef<{ genre: "outil"; id: string } | { genre: "ajoutee"; cle: string } | null>(null);
+  const desactiveeDe = useCallback((id: string) => {
+    const x = masquees.has(`outil:${id}`) ? extensionDeCle(`outil:${id}`) : undefined;
+    return x ? { id: x.id, nom: t(`extension.${x.id}` as "extension.bois") } : null;
+  }, [masquees]);
+  const activerDepuisRecherche = (l: Parameters<Parameters<typeof RechercheOutil>[0]["onActiver"]>[0]) => {
+    if (l.genre === "outil") {
+      const x = desactiveeDe(l.outil.id);
+      if (!x) return choisirOutil(l.outil.id);
+      apresActivationRef.current = { genre: "outil", id: l.outil.id };
+      extensionsMenu.basculer(x.id, true);
+      return;
+    }
+    apresActivationRef.current = { genre: "ajoutee", cle: l.entree.cle };
+    basculerExtensionAjouteeServeur(l.entree.extension.id, true).then(
+      () => {
+        annoncerChangementExtensions();
+        return extensionsAjoutees.recharger();
+      },
+      () => {
+        apresActivationRef.current = null;
+        if (plancheMontee.current) setMessage(t("extensions.recherche.echec"));
+      },
+    );
+  };
+  // L'extension livrée activée retire son outil des clés masquées : il est lancé à ce moment-là.
+  useEffect(() => {
+    const a = apresActivationRef.current;
+    if (a?.genre === "outil" && !masquees.has(`outil:${a.id}`)) {
+      apresActivationRef.current = null;
+      choisirOutil(a.id);
+    }
+  }, [masquees, choisirOutil]);
+  // L'extension ajoutée activée est relue avec son code : sa commande (ou son outil) est lancée une fois là.
+  useEffect(() => {
+    const a = apresActivationRef.current;
+    if (a?.genre !== "ajoutee") return;
+    const c = commandesInstallees.find((x) => x.id === a.cle);
+    if (!c) return;
+    apresActivationRef.current = null;
+    c.executer();
+  });
   const commandesExtTroisTemps = commandesInstallees.filter((c) => troisTemps(c.raccourci) !== null);
   commandesExtTroisTempsRef.current = commandesExtTroisTemps;
   /** Raccourci d'une commande d'extension : résolu après ceux de la Planche (refusés à l'import s'ils se recouvrent). */
@@ -8565,7 +8640,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           flottante déplaçable (appui de 2 s), comme avant. L'état d'enregistrement reste annoncé aux lecteurs d'écran ;
           seule une erreur d'enregistrement s'affiche. */}
       <div className="planche-bandeau" role="group" aria-label={t("planche.bandeau")} data-planche-bandeau>
-        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} actions={actionsMenu} extensions={extensionsMenu} deplacable={etroit} />
+        <MenuPlanche planches={indexPlanches.planches} courante={plancheDe(indexPlanches)} etat={etatSauvegarde} actions={actionsMenu} extensions={extensionsMenu} formatsDxf={formatsDxf} deplacable={etroit} />
         <p className="planche-bandeau-nom" data-planche-bandeau-nom>
           <span className="planche-bandeau-prefixe" translate="no">{t("planche.bandeau.prefixe")}</span>{!nomDansFil && <> <span>{nomCourant}</span></>}
         </p>
@@ -9657,6 +9732,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 lecture={readOnly}
                 fuseaux={fuseaux}
                 onFuseau={poserFuseau}
+                {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
                     {COMMANDES_SOLEIL.map((c) => (
@@ -10180,6 +10256,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             choisirOutil(id);
             requestAnimationFrame(() => hoteRef.current?.focus({ preventScroll: true }));
           }}
+          desactiveeDe={desactiveeDe}
+          ajoutees={entreesRechercheAjoutees}
+          onChoisirAjoutee={(e) => {
+            setRecherche(false);
+            commandesInstallees.find((c) => c.id === e.cle)?.executer();
+            requestAnimationFrame(() => hoteRef.current?.focus({ preventScroll: true }));
+          }}
+          onActiver={(l) => {
+            setRecherche(false);
+            activerDepuisRecherche(l);
+            requestAnimationFrame(() => hoteRef.current?.focus({ preventScroll: true }));
+          }}
         />
       )}
       {sitesProjet.fenetres}
@@ -10298,16 +10386,56 @@ function InstructeurPlanche({ outil, raison }: { outil: Outil | null; raison: st
   );
 }
 
-/** Recherche d'outil (Maj + S depuis le lot 6, §4.35) : libellé français ou nom de référence, insensible aux accents. */
-function RechercheOutil({ lecture, onFermer, onChoisir }: { lecture: boolean; onFermer: () => void; onChoisir: (id: string) => void }) {
+/**
+ * Entrée d'une extension ajoutée dans la recherche d'outil (écart 2, maquette validée le 28 novembre 2026) : commande
+ * ou outil nommé par sa fiche ; `extension` dit à quelle extension il appartient et si elle est active.
+ */
+export interface EntreeRechercheAjoutee {
+  readonly cle: string;
+  readonly libelle: string;
+  readonly extension: { readonly id: string; readonly nom: string; readonly active: boolean };
+}
+/** Une ligne de la recherche : outil de la Planche (éventuellement d'une extension livrée désactivée) ou entrée ajoutée. */
+type LigneRecherche =
+  | { readonly genre: "outil"; readonly cle: string; readonly outil: Outil; readonly desactivee: { readonly id: string; readonly nom: string } | null }
+  | { readonly genre: "ajoutee"; readonly cle: string; readonly entree: EntreeRechercheAjoutee };
+
+/**
+ * Recherche d'outil (Maj + S depuis le lot 6, §4.35) : libellé français ou nom de référence, insensible aux accents.
+ * Écart 2 (28 novembre 2026) : elle trouve aussi les commandes et outils des extensions ajoutées ; une ligne d'une
+ * extension désactivée porte « Extension · désactivée » et « Activer l'extension », qui l'active et lance l'outil
+ * (Entrée ou un clic sur la ligne font de même).
+ */
+function RechercheOutil({ lecture, onFermer, onChoisir, desactiveeDe, ajoutees, onChoisirAjoutee, onActiver }: {
+  lecture: boolean;
+  onFermer: () => void;
+  onChoisir: (id: string) => void;
+  /** Extension livrée désactivée qui porte cet outil, ou `null`. */
+  desactiveeDe: (id: string) => { id: string; nom: string } | null;
+  ajoutees: readonly EntreeRechercheAjoutee[];
+  onChoisirAjoutee: (e: EntreeRechercheAjoutee) => void;
+  /** Active l'extension de la ligne, puis lance son outil ou sa commande. */
+  onActiver: (ligne: LigneRecherche) => void;
+}) {
   const [q, setQ] = useState("");
   const [rang, setRang] = useState(0);
-  const resultats = useMemo(() => rechercherOutil(q).slice(0, 12), [q]);
+  const resultats = useMemo((): LigneRecherche[] => {
+    const outils = rechercherOutil(q).map((o): LigneRecherche => ({ genre: "outil", cle: o.id, outil: o, desactivee: desactiveeDe(o.id) }));
+    const mots = normaliserTexte(q).split(" ").filter(Boolean);
+    const autres = mots.length === 0 ? [] : ajoutees.filter((e) => {
+      const tout = normaliserTexte(`${e.libelle} ${e.extension.nom}`);
+      return mots.every((m) => tout.includes(m));
+    }).map((e): LigneRecherche => ({ genre: "ajoutee", cle: e.cle, entree: e }));
+    return [...outils, ...autres].slice(0, 12);
+  }, [q, desactiveeDe, ajoutees]);
   const champ = useRef<HTMLInputElement | null>(null);
   useEffect(() => champ.current?.focus(), []);
-  const choisir = (o: Outil | undefined) => {
-    if (!o) return;
-    onChoisir(o.id);
+  const desactiveeDeLigne = (l: LigneRecherche) => (l.genre === "outil" ? l.desactivee : l.entree.extension.active ? null : l.entree.extension);
+  const choisir = (l: LigneRecherche | undefined) => {
+    if (!l) return;
+    if (desactiveeDeLigne(l)) onActiver(l);
+    else if (l.genre === "outil") onChoisir(l.outil.id);
+    else onChoisirAjoutee(l.entree);
   };
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onFermer()}>
@@ -10322,7 +10450,7 @@ function RechercheOutil({ lecture, onFermer, onChoisir }: { lecture: boolean; on
           role="combobox"
           aria-expanded={resultats.length > 0}
           aria-controls="planche-recherche-liste"
-          aria-activedescendant={resultats[rang] ? `planche-recherche-${resultats[rang]!.id}` : undefined}
+          aria-activedescendant={resultats[rang] ? `planche-recherche-${resultats[rang]!.cle}` : undefined}
           onChange={(e) => {
             setQ(e.target.value);
             setRang(0);
@@ -10346,13 +10474,35 @@ function RechercheOutil({ lecture, onFermer, onChoisir }: { lecture: boolean; on
         />
         <ul id="planche-recherche-liste" role="listbox" aria-label={t("planche.rechercher")}>
           {q && resultats.length === 0 && <li className="inspecteur-aide">{t("planche.recherche.vide")}</li>}
-          {resultats.map((o, i) => {
-            const raison = disponibilite(o, { lecture });
+          {resultats.map((l, i) => {
+            const raison = l.genre === "outil" ? disponibilite(l.outil, { lecture }) : null;
+            const desactivee = desactiveeDeLigne(l);
             return (
-              <li key={o.id} id={`planche-recherche-${o.id}`} role="option" aria-selected={i === rang} aria-disabled={raison ? true : undefined} className={i === rang ? "est-actif" : undefined} onPointerDown={(e) => e.preventDefault()} onClick={() => choisir(o)} title={titreOutil(o, raison)}>
-                <Pictogramme picto={pictoOutil(o.id)} className="outil-picto" /> {o.libelle}
-                {raccourciOutil(o) && <kbd>{afficherRaccourci(raccourciOutil(o)!)}</kbd>}
-                {raison && <span className="outil-lot">{t("planche.prevu.court", { lot: lotPrevu(o) })}</span>}
+              <li
+                key={l.cle}
+                id={`planche-recherche-${l.cle}`}
+                role="option"
+                aria-selected={i === rang}
+                aria-disabled={raison ? true : undefined}
+                className={i === rang ? "est-actif" : undefined}
+                onPointerDown={(e) => e.preventDefault()}
+                onClick={() => choisir(l)}
+                title={l.genre === "outil" ? titreOutil(l.outil, raison) : l.entree.libelle}
+                data-planche-recherche-ligne={l.cle}
+                {...(desactivee ? { "data-planche-recherche-desactivee": desactivee.id } : {})}
+              >
+                {l.genre === "outil" ? <Pictogramme picto={pictoOutil(l.outil.id)} className="outil-picto" /> : <Pictogramme picto={PICTO_EXTENSION_INSTALLEE} className="outil-picto" />}{" "}
+                <span className="planche-recherche-libelle">{l.genre === "outil" ? l.outil.libelle : l.entree.libelle}</span>
+                {l.genre === "outil" && raccourciOutil(l.outil) && <kbd>{afficherRaccourci(raccourciOutil(l.outil)!)}</kbd>}
+                {raison && l.genre === "outil" && <span className="outil-lot">{t("planche.prevu.court", { lot: lotPrevu(l.outil) })}</span>}
+                {desactivee && (
+                  <>
+                    <span className="outil-lot planche-recherche-extension">{t("extensions.recherche.desactivee", { extension: desactivee.nom })}</span>
+                    <button type="button" className="button-primary planche-recherche-activer" onClick={(e) => { e.stopPropagation(); onActiver(l); }} data-planche-recherche-activer={desactivee.id}>
+                      {t("extensions.recherche.activer")}
+                    </button>
+                  </>
+                )}
               </li>
             );
           })}

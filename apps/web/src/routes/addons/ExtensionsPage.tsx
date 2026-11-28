@@ -1,14 +1,16 @@
 /**
  * Page « Extensions » (« Add-ons » en anglais) de la barre latérale — maquettes validées par le maître d'ouvrage le
- * 25 novembre 2026 : deux options, « Installées » et « Disponibles », et un seul geste par extension (Installer /
- * Désinstaller). Les extensions sont les fonctions supplémentaires de la Planche ; le choix suit le compte et la Planche
- * l'applique à son ouverture. Désinstaller ne touche jamais au dessin. Les actions exigent le réseau, jamais en file.
+ * 25 novembre 2026 : deux options et un seul geste par extension. Écart 4 de l'audit (maquette validée le 28 novembre
+ * 2026) : « Actives » / « Disponibles » et « Activer » / « Désactiver » (rien ne s'installe) ; effet immédiat, une Planche
+ * déjà ouverte dans un autre onglet applique le choix sans recharger. Désactiver ne touche jamais au dessin. Les actions
+ * exigent le réseau, jamais en file.
  */
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { addonsApi, paquetsCompteApi, repartirExtensions, type EtatExtensionsCompte, type ExtensionListee } from "../../lib/addons";
 import { useAdminEnabled } from "../../lib/use-platform-role";
 import { texteFiche } from "../../modules/sandbox/planche/extensions-installees";
+import { annoncerChangementExtensions } from "../../modules/sandbox/preferences/annonce-extensions";
 import { AdministrationExtensions } from "./AdministrationExtensions";
 import { Icon } from "../../components/Icon";
 import { useOnline } from "../../components/SyncIndicator";
@@ -36,7 +38,10 @@ export function ExtensionsPage() {
   const basculer = useMutation({
     mutationFn: ({ etat, id, installee }: { etat: EtatExtensionsCompte; id: string; installee: boolean }) => addonsApi.basculer(etat, id, installee),
     onMutate: () => setErreur(null),
-    onSuccess: (etat) => queryClient.setQueryData(CLE, etat),
+    onSuccess: (etat) => {
+      queryClient.setQueryData(CLE, etat);
+      annoncerChangementExtensions();
+    },
     onError: (err) => setErreur(apiMessage(err, "Le changement n’a pas pu être enregistré.")),
   });
   const admin = useAdminEnabled();
@@ -45,7 +50,10 @@ export function ExtensionsPage() {
   const basculerPaquet = useMutation({
     mutationFn: ({ id, installee }: { id: string; installee: boolean }) => paquetsCompteApi.basculer(id, installee),
     onMutate: () => setErreur(null),
-    onSuccess: (paquets) => queryClient.setQueryData(CLE_PAQUETS, paquets),
+    onSuccess: (paquets) => {
+      queryClient.setQueryData(CLE_PAQUETS, paquets);
+      annoncerChangementExtensions();
+    },
     onError: (err) => setErreur(apiMessage(err, "Le changement n’a pas pu être enregistré.")),
   });
   const listes = q.data ? repartirExtensions(q.data) : null;
@@ -60,7 +68,7 @@ export function ExtensionsPage() {
   );
   const onglets = (
     <div className="extensions-options" role="tablist" aria-label="Extensions">
-      {onglet("installees", "Installées", nombre(true))}
+      {onglet("installees", "Actives", nombre(true))}
       {onglet("disponibles", "Disponibles", nombre(false))}
       {admin && onglet("administration", "Administration", undefined)}
     </div>
@@ -76,13 +84,13 @@ export function ExtensionsPage() {
     <main className="admin-page extensions-page" data-extensions-page>
       <h1>Extensions</h1>
       <p className="h7-muted">Fonctions supplémentaires de la Planche. Vos choix suivent votre compte.</p>
-      {!online && <p role="status" className="h7-muted">Hors connexion : installer ou désinstaller une extension exige le réseau.</p>}
+      {!online && <p role="status" className="h7-muted">Hors connexion : activer ou désactiver une extension exige le réseau.</p>}
       {onglets}
       {q.isPending && <p role="status">Chargement des extensions…</p>}
       {q.isError && <p role="alert" className="form-error">Impossible de charger les extensions.</p>}
       {erreur && <p role="alert" className="form-error">{erreur}</p>}
       {listes && liste.length + paquets.length === 0 && (
-        <p className="h7-muted" data-extensions-vide>{option === "installees" ? "Aucune extension installée. Voyez celles qui sont disponibles." : "Toutes les extensions proposées sont déjà installées."}</p>
+        <p className="h7-muted" data-extensions-vide>{option === "installees" ? "Aucune extension active. Voyez celles qui sont disponibles." : "Toutes les extensions proposées sont déjà actives."}</p>
       )}
       <ul className="extensions-grille" data-extensions-liste={option}>
         {q.data && liste.map(({ extension: x, fiche, contenu: c }) => (
@@ -98,8 +106,8 @@ export function ExtensionsPage() {
               </p>
             </div>
             {option === "installees"
-              ? <button type="button" className="button-secondary" disabled={occupe} onClick={() => basculer.mutate({ etat: q.data, id: x.id, installee: false })} data-extension-desinstaller>Désinstaller</button>
-              : <button type="button" className="button-primary" disabled={occupe} onClick={() => basculer.mutate({ etat: q.data, id: x.id, installee: true })} data-extension-installer>Installer</button>}
+              ? <button type="button" className="button-secondary" disabled={occupe} onClick={() => basculer.mutate({ etat: q.data, id: x.id, installee: false })} data-extension-desinstaller>Désactiver</button>
+              : <button type="button" className="button-primary" disabled={occupe} onClick={() => basculer.mutate({ etat: q.data, id: x.id, installee: true })} data-extension-installer>Activer</button>}
           </li>
         ))}
         {q.data && paquets.map((f) => (
@@ -116,12 +124,12 @@ export function ExtensionsPage() {
               </p>
             </div>
             {option === "installees"
-              ? <button type="button" className="button-secondary" disabled={occupe} onClick={() => basculerPaquet.mutate({ id: f.id, installee: false })} data-extension-desinstaller>Désinstaller</button>
-              : <button type="button" className="button-primary" disabled={occupe} onClick={() => basculerPaquet.mutate({ id: f.id, installee: true })} data-extension-installer>Installer</button>}
+              ? <button type="button" className="button-secondary" disabled={occupe} onClick={() => basculerPaquet.mutate({ id: f.id, installee: false })} data-extension-desinstaller>Désactiver</button>
+              : <button type="button" className="button-primary" disabled={occupe} onClick={() => basculerPaquet.mutate({ id: f.id, installee: true })} data-extension-installer>Activer</button>}
           </li>
         ))}
       </ul>
-      <p className="h7-muted extensions-note">Désinstaller une extension retire ses outils de la Planche sans toucher à vos dessins. Elle reste disponible et se réinstalle d’un geste.</p>
+      <p className="h7-muted extensions-note">Désactiver une extension retire ses outils de la Planche, même déjà ouverte, sans toucher à vos dessins. Elle reste disponible et se réactive d’un geste.</p>
     </main>
   );
 }
