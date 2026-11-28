@@ -219,6 +219,23 @@ describe("extension « Gabarits et servitudes » — servitudes et scénarios", 
     expect(valeur(c, /refusées/)).toBe("1");
     expect(valeur(c, /non lus/)).toBe("Point × 1");
   });
+  it("géométrie dessinée à la racine (sans groupe) : contrôlée comme le reste ; zone à trou refusée et comptée à part", async () => {
+    // Même boîte 4 × 4 × 6 m en (30, 0), mais non groupée : ses faces sont à la racine du modèle.
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(20, 0, 0), v3(0, 15, 0)).modele;
+    const f = creerFonctionsPlanche(m);
+    f.api.boite([30, 0, 0], 4, 4, 6);
+    m = modifierAnnotations(f.modele(), (a) => { a.reglages = { ...(a.reglages ?? {}), emplacement: EMPLACEMENT } as never; }).modele;
+    const p = planche(m);
+    await p.commande("servitudes");
+    const trou = { type: "Feature", properties: { nature: "hauteur", libelle: "Zone à trou", source: SOURCE, date: "2026-11-01", plafond: 4 }, geometry: { type: "Polygon", coordinates: [...anneau(-40, -40, -20, -20), ...anneau(-35, -35, -25, -25)] } };
+    p.fichier(JSON.stringify({ ...ZONES, features: [ZONES.features[0], trou] }), "zones.geojson");
+    await p.action("poser-zones");
+    expect(p.textes().at(-1)).toBe("1 zone posée.");
+    const c = await p.action("controler");
+    expect(p.textes().at(-1)).toBe("1 intrusion signalée.");
+    expect(c.lignes.map((l) => l.cellules[3])).toEqual(["intrusion (+2,00 m)"]);
+    expect(valeur(c, /à trou/)).toBe("1");
+  });
   it("sans Emplacement : import refusé", async () => {
     const m = modifierAnnotations(site(), (a) => { a.reglages = { ...(a.reglages ?? {}), emplacement: undefined } as never; }).modele;
     const p = planche(m);

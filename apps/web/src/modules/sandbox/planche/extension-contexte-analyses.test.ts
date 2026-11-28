@@ -175,6 +175,15 @@ describe("extension « Contexte et analyses » — contexte bâti", () => {
     const noms = Object.values(p.etat.modele.definitions).map((d) => d.nom).sort();
     expect(noms).toEqual(expect.arrayContaining(["Contexte bâti", "Immeuble A", "Voirie"]));
   });
+  it("GeoJSON : bâtiment à cour posé sur son contour extérieur, la cour non reproduite est comptée", async () => {
+    const p = planche(avecEmplacement(modeleVide()));
+    await p.commande("contexte");
+    const cour = { type: "Feature", properties: { building: "yes", height: "9" }, geometry: { type: "Polygon", coordinates: [...anneau(0, 0, 20, 20), ...anneau(5, 5, 15, 15)] } };
+    p.fichier(JSON.stringify({ type: "FeatureCollection", features: [cour] }), "contexte.geojson");
+    const e = await p.action("poser-contexte");
+    expect(p.textes().at(-1)).toBe("Contexte posé : 1 bâtiments, 0 voies.");
+    expect(valeur(e, /cours intérieures/)).toBe("1");
+  });
   it("OSM : chemin fermé « building » extrudé selon height ; relation comptée non posée", async () => {
     const p = planche(avecEmplacement(modeleVide()));
     await p.commande("contexte");
@@ -206,6 +215,21 @@ describe("extension « Contexte et analyses » — couleurs et vitrage", () => {
     expect(p.textes().at(-1)).toBe("Matières d'origine rétablies.");
     expect(Object.values(p.etat.modele.racine.faces).find((x) => x.id === sud.id)!.materiauRecto).toBe("vit");
     expect(p.etat.pas).toHaveLength(2);
+  });
+  it("seconde application sur d'autres éléments : leurs matières d'origine sont gardées aussi, puis toutes rétablies", async () => {
+    const f = creerFonctionsPlanche(maison());
+    const g = f.api.grouper(f.api.boite([20, 0, 0], 4, 4, 5) as Id[], "Annexe") as Id;
+    const p = planche(f.modele());
+    await p.commande("couleurs");
+    await p.action("appliquer-couleurs", { valeurs: { valeur: "orientation" } });
+    expect(p.textes().at(-1)).toBe("Couleurs appliquées à 4 éléments.");
+    await p.action("appliquer-couleurs", { valeurs: { valeur: "hauteur" } });
+    expect(p.textes().at(-1)).toBe("Couleurs appliquées à 1 éléments.");
+    expect(p.etat.modele.racine.occurrences[g]!.materiau).toBeTruthy();
+    await p.action("retirer-couleurs");
+    expect(p.etat.modele.racine.occurrences[g]!.materiau ?? null).toBeNull();
+    const sud = Object.values(p.etat.modele.racine.faces).find((x) => Math.abs(x.normale.y + 1) < 1e-9 && x.materiauRecto === "vit");
+    expect(sud).toBeTruthy();
   });
   it("vitrage : façades extérieures par secteur, baies de la matière nommée, marge sur la part saisie avec sa source", async () => {
     const p = planche(maison());

@@ -18,6 +18,8 @@ var MAX_JEUX = 10;
 var MAX_ZONES = 200;
 var MAX_POINTS_ZONE = 2000;
 var RAYONS_PAR_ZONE = 400;
+/** Passes d'un rayon à travers les volumes écartés (zones, gabarit) avant de conclure « non contrôlée ». */
+var PASSES_RAYON = 24;
 var LIGNES_PAR_PAGE = 80;
 var RAYON_TERRE = 6378137; // demi-grand axe WGS 84 (m), pour le plan local tangent autour de l'Emplacement
 var COULEURS_ZONE = { "non-aedificandi": "#c0392b", alignement: "#8e44ad", sup: "#d68910", ppri: "#2471a3", hauteur: "#117a65", autre: "#7f8c8d" };
@@ -64,8 +66,8 @@ var T = {
     res: {
       parcelle: "Parcelle", gabarit: "Gabarit", jeu: "Règles appliquées", hauteur: "Hauteur maximale",
       volume: "Volume du gabarit", emprise: "Emprise constructible au sol", absentes: "Règles absentes du jeu (non appliquées)",
-      emplacement: "Emplacement", zones: "Zones posées", refusees: "Zones refusées (source, date ou contour manquant)", nonLues: "Objets non lus du fichier",
-      intrusions: "Intrusions", nonControlees: "Zones non contrôlées (ni plafond ni non aedificandi)",
+      emplacement: "Emplacement", zones: "Zones posées", refusees: "Zones refusées (source, date ou contour manquant)", trous: "Zones à trou refusées (anneau intérieur non reproduit)", nonLues: "Objets non lus du fichier",
+      intrusions: "Intrusions", nonControlees: "Zones non contrôlées (ni plafond ni non aedificandi, ou volumes superposés trop nombreux)",
       regle: "Règle de stationnement", sources: "Sources des zones",
     },
     construit: function (n) { return "Gabarit construit : " + n + "."; },
@@ -138,8 +140,8 @@ var T = {
     res: {
       parcelle: "Plot", gabarit: "Envelope", jeu: "Rules applied", hauteur: "Maximum height",
       volume: "Envelope volume", emprise: "Buildable ground area", absentes: "Rules missing from the set (not applied)",
-      emplacement: "Location", zones: "Zones placed", refusees: "Zones refused (source, date or outline missing)", nonLues: "File objects not read",
-      intrusions: "Intrusions", nonControlees: "Zones not checked (no ceiling, not no-build)",
+      emplacement: "Location", zones: "Zones placed", refusees: "Zones refused (source, date or outline missing)", trous: "Zones with holes refused (inner ring not reproduced)", nonLues: "File objects not read",
+      intrusions: "Intrusions", nonControlees: "Zones not checked (no ceiling, not no-build, or too many stacked volumes)",
       regle: "Parking rule", sources: "Zone sources",
     },
     construit: function (n) { return "Envelope built: " + n + "."; },
@@ -526,7 +528,7 @@ function lireZones(brut, e) {
   var d;
   try { d = JSON.parse(texte(brut).replace(/^﻿/, "")); } catch (err) { return { erreur: x.erreurs.json }; }
   if (!d || d.type !== "FeatureCollection" || !Array.isArray(d.features)) return { erreur: x.erreurs.geojson };
-  var zones = [], refusees = 0, nonLues = {};
+  var zones = [], refusees = 0, trous = 0, nonLues = {};
   d.features.forEach(function (f) {
     var g = f && f.geometry;
     var t = g && g.type;
@@ -535,7 +537,11 @@ function lireZones(brut, e) {
     var nature = NATURES_ZONE.indexOf(pr.nature) >= 0 ? pr.nature : null;
     var source = texte(pr.source).trim(), date = texte(pr.date).trim();
     var plafond = pr.plafond === undefined || pr.plafond === null ? null : Number(pr.plafond);
-    var anneaux = t === "Polygon" ? [g.coordinates && g.coordinates[0]] : (g.coordinates || []).map(function (p) { return p && p[0]; });
+    var parts = t === "Polygon" ? [g.coordinates] : g.coordinates || [];
+    // Une zone à trou (anneau intérieur) n'est pas reproduite : elle est refusée et comptée à part, jamais simplifiée.
+    var aTrou = parts.filter(function (p) { return Array.isArray(p) && p.length > 1; }).length;
+    if (aTrou) { trous += aTrou; parts = parts.filter(function (p) { return !(Array.isArray(p) && p.length > 1); }); if (!parts.length) return; }
+    var anneaux = parts.map(function (p) { return p && p[0]; });
     if (!nature || !source || !/^\d{4}-\d{2}-\d{2}$/.test(date) || (plafond !== null && !(plafond >= 0)) || !anneaux.length) { refusees += anneaux.length || 1; return; }
     anneaux.forEach(function (a) {
       if (!Array.isArray(a) || a.length < 4 || a.length > MAX_POINTS_ZONE || !a.every(function (q) { return Array.isArray(q) && isFinite(q[0]) && isFinite(q[1]); })) { refusees++; return; }
@@ -545,7 +551,7 @@ function lireZones(brut, e) {
     });
   });
   if (zones.length > MAX_ZONES) return { erreur: x.erreurs.tropZones };
-  return { zones: zones, refusees: refusees, nonLues: nonLues };
+  return { zones: zones, refusees: refusees, trous: trous, nonLues: nonLues };
 }
 
 async function poserZones() {
@@ -591,7 +597,7 @@ async function poserZones() {
       liste.push({ objet: gr });
     }
     if (ecart && liste.length) await planche.modele.deplacer(liste.map(function (z) { return z.objet; }), [-ecart, 0, 0]);
-    await planche.donnees.ecrire("projet", "servitudes.zones", { objets: liste.map(function (z) { return z.objet; }), refusees: r.refusees, nonLues: r.nonLues, archive: refArchive(f), controle: false });
+    await planche.donnees.ecrire("projet", "servitudes.zones", { objets: liste.map(function (z) { return z.objet; }), refusees: r.refusees, trous: r.trous, nonLues: r.nonLues, archive: refArchive(f), controle: false });
   });
   return info(x.zonesPosees(r.zones.length));
 }
@@ -638,14 +644,13 @@ async function controler() {
   var exclus = {};
   liste.forEach(function (z) { exclus[z.objet] = true; });
   if (d["gabarit.objet"]) exclus[d["gabarit.objet"].id] = true;
-  var projet = (await planche.modele.lire()).objets.filter(function (o) { return !exclus[o.id]; }).map(function (o) { return o.id; });
   var resultats = [];
   var n = 0;
   for (var i = 0; i < liste.length; i++) {
     var z = liste[i];
     var plafond = z.plafond !== null ? z.plafond : z.nature === "non-aedificandi" ? 0 : null;
     var contour = await contourZone(monde, z.objet);
-    if (plafond === null || !projet.length || !contour) { resultats.push({ objet: z.objet, etat: plafond === null || !contour ? "non-controle" : "libre" }); continue; }
+    if (plafond === null || !contour) { resultats.push({ objet: z.objet, etat: "non-controle" }); continue; }
     z.points = contour;
     var xs = z.points.map(function (p) { return p[0]; }), ys = z.points.map(function (p) { return p[1]; });
     var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
@@ -655,10 +660,21 @@ async function controler() {
       for (var gy = y0 + pas / 2; gy < y1 && rayons.length < RAYONS_PAR_ZONE; gy += pas)
         if (dansPolygone([gx, gy], z.points)) rayons.push({ origine: [gx, gy, 1000], direction: [0, 0, -1] });
     var haut = null;
-    if (rayons.length) {
-      var r = await planche.geometrie.rayon(rayons, { objets: projet });
-      r.impacts.forEach(function (im) { if (im && im.point[2] > plafond + 0.005 && (haut === null || im.point[2] > haut.z)) haut = { z: im.point[2], chemin: im.chemin }; });
+    // Tout le modèle est visé, géométrie à la racine comprise : un impact sur une zone ou le gabarit relance le rayon
+    // juste sous ce point, jusqu'au premier volume du projet (ou rien).
+    var reste = rayons, passes = 0;
+    while (reste.length && passes < PASSES_RAYON) {
+      passes++;
+      var r = await planche.geometrie.rayon(reste);
+      var suite = [];
+      r.impacts.forEach(function (im) {
+        if (!im) return;
+        if (im.chemin.length && exclus[im.chemin[0]]) { suite.push({ origine: [im.point[0], im.point[1], im.point[2] - 1e-4], direction: [0, 0, -1] }); return; }
+        if (im.point[2] > plafond + 0.005 && (haut === null || im.point[2] > haut.z)) haut = { z: im.point[2], chemin: im.chemin };
+      });
+      reste = suite;
     }
+    if (reste.length && !haut) { resultats.push({ objet: z.objet, etat: "non-controle" }); continue; }
     if (haut) n++;
     resultats.push({ objet: z.objet, etat: haut ? "intrusion" : "libre", ecart: haut ? haut.z - plafond : 0, par: haut && haut.chemin.length ? haut.chemin[0] : null });
   }
@@ -764,6 +780,7 @@ async function etat() {
       liste.forEach(function (z) { if (sources.indexOf(z.source) < 0) sources.push(z.source); });
       if (sources.length) e.resultats.push({ libelle: x.res.sources, valeur: sources.slice(0, 5).join(" ; ") + (sources.length > 5 ? " …" : "") });
       if (g.refusees) e.resultats.push({ libelle: x.res.refusees, valeur: String(g.refusees), ton: "limite" });
+      if (g.trous) e.resultats.push({ libelle: x.res.trous, valeur: String(g.trous), ton: "limite" });
       var nl = Object.keys(g.nonLues || {});
       if (nl.length) e.resultats.push({ libelle: x.res.nonLues, valeur: nl.map(function (k) { return k + " × " + g.nonLues[k]; }).join(", "), ton: "limite" });
       if (g.controle) {

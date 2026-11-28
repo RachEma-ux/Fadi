@@ -52,7 +52,7 @@ var T = {
       vitrage: "Aucune façade extérieure dans le dessin.",
     },
     res: {
-      emplacement: "Emplacement", pose: "Contexte posé", sansHauteur: "Bâtiments sans hauteur (emprise seule)", hors: "Hors du rayon retenu",
+      emplacement: "Emplacement", pose: "Contexte posé", sansHauteur: "Bâtiments sans hauteur (emprise seule)", hors: "Hors du rayon retenu", cours: "Bâtiments posés sans leurs cours intérieures",
       appliquee: "Couleurs appliquées", nord: "Nord vrai", baies: "Total des baies", exige: "Baies exigées (part saisie × surface habitable)", marge: "Marge",
     },
     sansNord: "nord non renseigné (Emplacement)",
@@ -99,7 +99,7 @@ var T = {
       vitrage: "No outside facade in the drawing.",
     },
     res: {
-      emplacement: "Location", pose: "Context placed", sansHauteur: "Buildings without height (footprint only)", hors: "Outside the kept radius",
+      emplacement: "Location", pose: "Context placed", sansHauteur: "Buildings without height (footprint only)", hors: "Outside the kept radius", cours: "Buildings placed without their inner courtyards",
       appliquee: "Colours applied", nord: "True north", baies: "Total openings", exige: "Required openings (entered share × living area)", marge: "Margin",
     },
     sansNord: "north not entered (Location)",
@@ -247,7 +247,7 @@ function lireContexte(brut, e, hEtage, rayon) {
   }
   var batiments = [], voies = [], compte = {};
   var compter = function (type, lu, pose) { compte[type] = compte[type] || { lus: 0, poses: 0 }; compte[type].lus += lu; compte[type].poses += pose; };
-  var hors = 0;
+  var hors = 0, cours = 0;
   var dedans = function (pts) {
     if (!(rayon > 0)) return true;
     return pts.some(function (p) { return Math.sqrt(p[0] * p[0] + p[1] * p[1]) <= rayon; });
@@ -256,7 +256,10 @@ function lireContexte(brut, e, hEtage, rayon) {
     var g = f && f.geometry, pr = (f && f.properties) || {};
     var type = g ? g.type : "sans géométrie";
     if (g && (type === "Polygon" || type === "MultiPolygon") && pr.building !== undefined && pr.building !== "no") {
-      var anneaux = type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map(function (p) { return p[0]; });
+      var parts = type === "Polygon" ? [g.coordinates] : g.coordinates;
+      // Anneaux intérieurs (cours) : non reproduits ; le bâtiment est posé sur son contour extérieur et compté à part.
+      parts.forEach(function (p) { if (Array.isArray(p) && p.length > 1) cours++; });
+      var anneaux = parts.map(function (p) { return p && p[0]; });
       anneaux.forEach(function (a) {
         if (!Array.isArray(a) || a.length < 4) { compter(x.batiments, 1, 0); return; }
         var pts = a.slice(0, a.length - 1).map(function (q) { return versPlan(e, Number(q[0]), Number(q[1])); });
@@ -279,7 +282,7 @@ function lireContexte(brut, e, hEtage, rayon) {
     } else compter(pr.relation ? "relation" : type + (pr.place ? " (lieu-dit)" : ""), 1, 0);
   });
   if (batiments.length > MAX_BATIMENTS) return { erreur: x.erreurs.trop };
-  return { batiments: batiments, voies: voies, compte: compte, hors: hors };
+  return { batiments: batiments, voies: voies, compte: compte, hors: hors, cours: cours };
 }
 
 async function bordDroit() {
@@ -346,7 +349,7 @@ async function poserContexte() {
     if (ecart) await planche.modele.deplacer([tout], [-ecart, 0, 0]);
     await planche.balises.appliquer([tout], await planche.balises.creer("Contexte bâti", "#b0b0b0"));
     await planche.matieres.appliquer([tout], await planche.matieres.creer("Contexte bâti", "#d9d6cf"));
-    await planche.donnees.ecrire("projet", "contexte.objet", { id: tout, archive: refArchive(f), compte: r.compte, hors: r.hors, sansHauteur: sansH });
+    await planche.donnees.ecrire("projet", "contexte.objet", { id: tout, archive: refArchive(f), compte: r.compte, hors: r.hors, cours: r.cours, sansHauteur: sansH });
     return tout;
   });
   return info(x.pose(r.batiments.length, r.voies.length));
@@ -405,28 +408,33 @@ async function appliquerCouleurs() {
   if (!c) return alerte(x.vides.couleurs);
   var d = await donnees();
   var lus = await planche.modele.lire();
-  var avant = d["analyse.legende"] ? null : [];
-  if (avant) {
-    // Matières d'origine, gardées une fois (une seconde application garde les premières).
-    var mat = {};
-    lus.faces.forEach(function (f) { mat[f.id] = f.matiere; });
-    lus.objets.forEach(function (o) { mat[o.id] = o.matiere; });
-    avant = a.elements.slice(0, MAX_RESTAURER).map(function (e) { return [e.id, mat[e.id] || null]; });
-  }
+  // Matières d'origine : celles déjà gardées restent (une seconde application ne les écrase pas) ; chaque élément visé
+  // pour la première fois y ajoute la sienne. Un élément dont l'origine ne peut plus être gardée n'est pas peint.
+  var leg = d["analyse.legende"];
+  var avant = [], garde = {};
+  for (var q0 = 0; leg && q0 < (leg.paquets || 0); q0++) (d["analyse.avant." + q0] || []).forEach(function (p) { if (!garde[p[0]]) { garde[p[0]] = true; avant.push(p); } });
+  var mat = {};
+  lus.faces.forEach(function (f) { mat[f.id] = f.matiere; });
+  lus.objets.forEach(function (o) { mat[o.id] = o.matiere; });
+  var peints = a.elements.filter(function (e) {
+    if (garde[e.id]) return true;
+    if (avant.length >= MAX_RESTAURER) return false;
+    garde[e.id] = true;
+    avant.push([e.id, mat[e.id] || null]);
+    return true;
+  });
   await enUnPas(x.op.couleurs, async function () {
-    var ids = [];
     for (var k = 0; k < PALETTE.length; k++) {
-      var de = a.elements.filter(function (e) { return e.classe === k; }).map(function (e) { return e.id; });
+      var de = peints.filter(function (e) { return e.classe === k; }).map(function (e) { return e.id; });
       if (!de.length) continue;
       await planche.matieres.appliquer(de, await planche.matieres.creer(x.matiereClasse(k), PALETTE[k]));
-      ids = ids.concat(de);
     }
-    // Matières d'origine par paquets (une donnée est bornée en taille) ; gardées à la première application seulement.
-    var paquets = avant ? Math.ceil(avant.length / PAR_PAQUET) : (d["analyse.legende"].paquets || 0);
-    if (avant) for (var q = 0; q < paquets; q++) await planche.donnees.ecrire("projet", "analyse.avant." + q, avant.slice(q * PAR_PAQUET, (q + 1) * PAR_PAQUET));
+    // Matières d'origine par paquets (une donnée est bornée en taille).
+    var paquets = Math.ceil(avant.length / PAR_PAQUET);
+    for (var q = 0; q < paquets; q++) await planche.donnees.ecrire("projet", "analyse.avant." + q, avant.slice(q * PAR_PAQUET, (q + 1) * PAR_PAQUET));
     await planche.donnees.ecrire("projet", "analyse.legende", { valeur: valeurs.valeur, min: c.min, pas: c.pas, compte: c.compte, paquets: paquets });
   });
-  return info(x.appliquees(a.elements.length));
+  return info(x.appliquees(peints.length));
 }
 
 async function restaurer() {
@@ -535,6 +543,7 @@ async function etat() {
       e.resultats.push({ libelle: x.res.pose, valeur: c.archive.nom });
       if (c.sansHauteur) e.resultats.push({ libelle: x.res.sansHauteur, valeur: String(c.sansHauteur), ton: "limite" });
       if (c.hors) e.resultats.push({ libelle: x.res.hors, valeur: String(c.hors) });
+      if (c.cours) e.resultats.push({ libelle: x.res.cours, valeur: String(c.cours), ton: "limite" });
     }
   } else if (onglet === "couleurs") {
     formulaire = [{ id: "valeur", libelle: x.champs.valeur, valeur: valeurs.valeur, choix: VALEURS_ANALYSE.map(function (k) { return { valeur: k, libelle: x.valeurs[k] }; }) }];
