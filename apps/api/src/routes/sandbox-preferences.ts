@@ -17,7 +17,8 @@
  *            Depuis l'écran d'administration (26 novembre 2026) : seulement celles que le compte a installées (son
  *            choix, sinon le réglage « installée d'origine » de la plateforme).
  *   GET /extensions/catalogue → { paquets: [{ id, nom, description, version, etat, commandes, outils, panneaux,
- *            installee }] } — fiches, sans code, des extensions ajoutées que la plateforme propose au compte.
+ *            installee, entrees: [{ genre, id, libelle }] }] } — fiches, sans code, des extensions ajoutées que la
+ *            plateforme propose au compte ; `entrees` nomme leurs commandes et outils pour la recherche d'outil (Maj+S).
  *   PUT /extensions/:id { installee: booléen } → { paquets } ; extension inconnue → 404 ; corps invalide → 400. Le
  *            choix est rangé à part (`packages`) : la Planche, qui réécrit `extensions` en entier, n'y touche pas.
  *

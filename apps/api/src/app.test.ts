@@ -3221,6 +3221,9 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         const catalogue = await user.a.get("/sandbox/preferences/extensions/catalogue");
         expect(catalogue.body.paquets).toEqual([expect.objectContaining({ id: "essai-commandes", etat: "experimentale", installee: false, commandes: 7 })]);
         expect(JSON.stringify(catalogue.body)).not.toContain("planche.sur(");
+        // Écart 2 (28 novembre 2026) : commandes et outils nommés, sans code, pour la recherche d'outil de la Planche.
+        expect(catalogue.body.paquets[0].entrees.filter((e: { genre: string }) => e.genre === "commande")).toHaveLength(7);
+        expect(catalogue.body.paquets[0].entrees[0]).toEqual({ genre: "commande", id: expect.any(String), libelle: { fr: expect.any(String), en: expect.any(String) } });
 
         const installe = await user.a.put("/sandbox/preferences/extensions/essai-commandes").send({ installee: true });
         expect(installe.status).toBe(200);

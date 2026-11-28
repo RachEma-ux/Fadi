@@ -1,7 +1,7 @@
 /**
  * Extensions installées dans la Planche (protocole 1.0, lot 3) — ce que la Planche montre pour elles :
  *
- *  - `useExtensionsInstallees` : la liste reçue du serveur à l'ouverture (paquets relus par `lirePaquetsInstalles`) ;
+ *  - `useExtensionsAjoutees` : paquets activés (relus par `lirePaquetsInstalles`) et fiches proposées, relus à l'ouverture et à chaque changement annoncé ;
  *    sans réseau ou sans compte, aucune extension installée n'est offerte ;
  *  - `IconeExtension` : l'icône d'une commande, un dessin SVG du paquet affiché comme une **image** (`<img>`) — rien de
  *    ce qu'il contient ne s'exécute ni n'atteint la page ;
@@ -14,28 +14,41 @@
  *
  * Les textes venus d'une extension sont toujours posés comme du texte, jamais comme du balisage.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BORNES_FICHIER, BORNES_PANNEAU, composerPagePanneau, donneesPanneau, lireMessagePagePanneau, lireNombreSaisi, typeDeFichier, valeursInitiales, validerSaisie, type DemandeEnregistrement, type DemandeOuverture, type DemandeSaisie, type FichierLu, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BORNES_FICHIER, BORNES_PANNEAU, composerPagePanneau, donneesPanneau, lireMessagePagePanneau, lireNombreSaisi, typeDeFichier, valeursInitiales, validerSaisie, type DemandeEnregistrement, type DemandeOuverture, type DemandeSaisie, type FichePaquetCompte, type FichierLu, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
-import { lireExtensionsServeur } from "../preferences/client";
+import { lireCatalogueExtensionsServeur, lireExtensionsServeur } from "../preferences/client";
+import { ecouterChangementExtensions } from "../preferences/annonce-extensions";
 
 /** Texte d'une fiche dans la langue de l'interface. */
 export const texteFiche = (x: { readonly fr: string; readonly en: string }): string => (LANGUE_INTERFACE === "en" ? x.en : x.fr);
 
-export function useExtensionsInstallees(): readonly PaquetExtension[] {
-  const [paquets, setPaquets] = useState<readonly PaquetExtension[]>([]);
-  useEffect(() => {
-    let vivant = true;
-    lireExtensionsServeur().then(
-      (p) => vivant && setPaquets(p),
-      () => undefined,
-    );
-    return () => {
-      vivant = false;
-    };
+/**
+ * Extensions ajoutées vues par la Planche : `installees` (paquets activés pour le compte, avec leur code) et `catalogue`
+ * (fiches sans code de toutes celles que la plateforme propose, activées ou non, pour la recherche d'outil). Relues à
+ * l'ouverture, après `recharger()` et quand un autre onglet annonce un changement (écarts 2 et 4, 28 novembre 2026).
+ */
+export function useExtensionsAjoutees(): { readonly installees: readonly PaquetExtension[]; readonly catalogue: readonly FichePaquetCompte[]; readonly recharger: () => Promise<void> } {
+  const [installees, setInstallees] = useState<readonly PaquetExtension[]>([]);
+  const [catalogue, setCatalogue] = useState<readonly FichePaquetCompte[]>([]);
+  const vivant = useRef(true);
+  const recharger = useCallback(async () => {
+    const [p, c] = await Promise.allSettled([lireExtensionsServeur(), lireCatalogueExtensionsServeur()]);
+    if (!vivant.current) return;
+    if (p.status === "fulfilled") setInstallees(p.value);
+    if (c.status === "fulfilled") setCatalogue(c.value);
   }, []);
-  return paquets;
+  useEffect(() => {
+    vivant.current = true;
+    void recharger();
+    const arreter = ecouterChangementExtensions(() => void recharger());
+    return () => {
+      vivant.current = false;
+      arreter();
+    };
+  }, [recharger]);
+  return { installees, catalogue, recharger };
 }
 
 export function IconeExtension({ image, className }: { image: string; className?: string }) {

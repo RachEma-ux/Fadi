@@ -377,6 +377,11 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     ou chiffre, Maj permis), sous sa forme canonique ; il faut alors `protocole` 1.8 au moins. L'import refuse une
     combinaison déjà prise par la Planche ou par une autre extension ; la Planche liste ces commandes dans leur famille,
     après les siennes, et la recherche de l'encadré les trouve. Les raccourcis à une combinaison restent valides.
+  - *Protocole 1.9 — locaux* (suite du cas 3 : surface habitable, partage avec le BET ; lancée par le maître d'ouvrage
+    le 28 novembre 2026). `planche.locaux.lire()` rend les locaux du panneau Locaux, mesurés sur la géométrie courante :
+    `id`, `numero`, `nom`, `usage`, `niveau` (`{ id, nom }` ou `null`), `etat`, `surface` (m²), `hauteur` et
+    `origineHauteur` (déclarée ou mesurée), `volume`, `contour` (`{ exterieur, trous }` en mètres, ou `null` si le contour
+    n'est pas fermé et horizontal). Une valeur absente est `null`, jamais zéro. Lecture seule ; permission `modele.lire`.
   - *Extension « Échanges DXF »* (cas 3, lot 1, `apps/web/extensions/echanges-dxf/`, protocole 1.1 ; sources, assembleur
     `assembler.mjs` et paquet assemblé, importé par l'administrateur) : trois commandes, chacune avec son icône et son
     raccourci. **Importer un plan DXF** (Ctrl+Alt+Maj+I) : unité lue dans le fichier (`$INSUNITS`, « non indiquée » sinon,

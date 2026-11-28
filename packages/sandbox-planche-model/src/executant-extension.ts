@@ -71,6 +71,8 @@
  *   planche.geometrie.projection(objets, sansBalises)  projection au sol des solides, même résultat ;
  *                                               `sansBalises` : balises dont les solides ne comptent pas
  *   planche.geometrie.union(polygones)          union de polygones { exterieur, trous } en [x, y] : { polygones, aire }
+ *   planche.locaux.lire()                       (1.9) { locaux : [{ id, numero, nom, usage, niveau : { id, nom } | null, etat, surface,
+ *                                               hauteur, origineHauteur, volume, contour : { exterieur, trous } | null }] }
  *   planche.niveaux.lire()                      { niveaux : [{ id, nom, altitude, hauteur }] du plus haut au plus bas, referenceNGF :
  *                                               altitude NGF du ±0,00, ou null si elle n'est pas renseignée }
  * Protocole 1.5 (hachures, Échanges DXF 1.1) :
@@ -198,6 +200,9 @@ export function creerExecutantExtension(
     }),
     niveaux: Object.freeze({
       lire: () => demander("niveaux.lire"),
+    }),
+    locaux: Object.freeze({
+      lire: () => demander("locaux.lire"),
     }),
     site: Object.freeze({
       lire: () => demander("site.lire"),
