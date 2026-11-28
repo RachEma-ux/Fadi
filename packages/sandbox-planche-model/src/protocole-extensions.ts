@@ -20,7 +20,7 @@ import { MOTIF_ID_EXTENSION, MOTIF_VERSION_EXTENSION } from "./extensions-sandbo
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.4";
+export const VERSION_PROTOCOLE = "1.7";
 
 /** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -360,6 +360,15 @@ export function lireMessageProtocole(v: unknown): MessageProtocole | null {
  * hauteur), `geometrie.projection` (projection au sol) et `geometrie.union` (union de polygones), par le moteur
  * booléen de la Planche ; le résultat est toujours une union, sans recouvrement compté deux fois ; `niveaux.lire`
  * (niveaux d'étage et altitude NGF du ±0,00).
+ * Protocole 1.5 (cas 3, Échanges DXF 1.1, hachures) : `matieres.creer` (matière d'apparence, avec ou sans motif de
+ * hachure), `motifs.lire` et `motifs.creer` (motifs de hachure en familles de lignes du .pat) ; `matieres.lire` rend
+ * aussi le motif de chaque matière.
+ * Protocole 1.6 (cas 3, lot 4, site) : `site.lire` (Emplacement saisi : latitude, longitude, altitude, lieu, et nord vrai ;
+ * `null` s'il n'est pas renseigné), `geometrie.rayon` (lancer de rayons contre les faces visibles du modèle) et la fonction
+ * de dessin `triangles` (faces explicites, coplanaires fusionnées, en une opération).
+ * Protocole 1.7 (cas 3, lot 5, géométrie placée et contrôles) : `objets.lire` (groupes et composants à tous les niveaux,
+ * avec leur transformation dans le modèle et leur contenu), `geometrie.intersection` (traversées face contre face entre
+ * objets) ; `modele.lire { details: true }` rend aussi la normale et le contour des trous de chaque face.
  */
 export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | null>> = {
   "journal.afficher": null,
@@ -377,6 +386,9 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "donnees.effacer": "donnees",
   "matieres.lire": "modele.lire",
   "matieres.appliquer": "modele.modifier",
+  "matieres.creer": "modele.modifier",
+  "motifs.lire": "modele.lire",
+  "motifs.creer": "modele.modifier",
   "balises.lire": "modele.lire",
   "balises.appliquer": "modele.modifier",
   "balises.creer": "modele.modifier",
@@ -391,6 +403,10 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "geometrie.projection": "modele.lire",
   "geometrie.union": null,
   "niveaux.lire": "modele.lire",
+  "site.lire": "modele.lire",
+  "geometrie.rayon": "modele.lire",
+  "objets.lire": "modele.lire",
+  "geometrie.intersection": "modele.lire",
   "minuterie.armer": "evenements",
   "minuterie.annuler": "evenements",
   "fichiers.ouvrir": "fichiers",
@@ -409,7 +425,9 @@ export const FONCTIONS_MODIFICATION_SCRIPT = ["ligne", "rectangle", "boite", "po
  * cercle. Propres aux extensions (un script personnel ne les a pas).
  */
 export const FONCTIONS_MODIFICATION_1_1 = ["lignes", "arc", "cercle"] as const;
-export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1] as const;
+/** Fonction ajoutée en 1.6 (cas 3, lot 4) : faces explicites données en triangles (enveloppes, volumes de contexte). */
+export const FONCTIONS_MODIFICATION_1_6 = ["triangles"] as const;
+export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1, ...FONCTIONS_MODIFICATION_1_6] as const;
 export type FonctionModification = (typeof FONCTIONS_MODIFICATION)[number];
 
 /** Juge une demande d'extension : inconnue, refusée faute de permission, ou admise. */

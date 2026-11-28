@@ -17,13 +17,16 @@
 import { changerDonneesExtension, estCleDonnee, lireCibleDonnees, lireDonneesExtension, lireValeurDonnee, BORNES_DONNEES, type MotifDonnees } from "./donnees-extensions.js";
 import type { Cote, DirectionCote, FormatCote } from "./annotations.js";
 import { reglagesDe } from "./cotes.js";
-import { ajouterArc, ajouterPolygone, ajouterSegments, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { ajouterArc, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { arcParTroisPoints, formaterNombre, pointsArc } from "./outils/commun-formes.js";
+import { estMotif, NOM_MOTIF_MAX } from "./plan-vectoriel.js";
 import { formaterAire } from "./outils/metre.js";
 import { FONCTIONS_MODIFICATION, FONCTIONS_MODIFICATION_SCRIPT, jugerDemandeExtension, type ErreurProtocole, type FicheExtension, type FonctionModification } from "./protocole-extensions.js";
 import { ErreurScript, creerFonctionsPlanche, type FonctionScript, type FonctionsPlanche } from "./scripts.js";
 import { type Vec3, v3 } from "./vecteur.js";
 import { niveauxTries } from "./niveaux.js";
+import { rayonFace, scene } from "./outils/selection.js";
+import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
 import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./maillage.js";
 import type { AdaptateurBooleens, PointPlan, PolygonePlan } from "./outils/machine.js";
 
@@ -66,13 +69,44 @@ export const MAX_NOM_OPERATION = 80;
 export const MAX_ENTITES_LECTURE = 50_000;
 /** (1.1) Niveaux d'occurrences imbriquées descendus par la lecture du modèle entier ; au-delà, la lecture est refusée. */
 export const MAX_PROFONDEUR_MONDE = 32;
+
+/** Nombre de niveaux d'objets imbriqués du modèle (0 sans objet), calculé par définition (mémoïsé, sans boucle). */
+export function profondeurObjets(m: Modele): number {
+  const memo = new Map<Id, number>();
+  const enCours = new Set<Id>();
+  const contexte = (c: Contexte): number => {
+    let h = 0;
+    for (const o of Object.values(c.occurrences)) h = Math.max(h, 1 + definition(o.definition));
+    return h;
+  };
+  const definition = (id: Id): number => {
+    const connu = memo.get(id);
+    if (connu !== undefined) return connu;
+    const d = m.definitions[id];
+    if (!d || enCours.has(id)) return 0;
+    enCours.add(id);
+    const h = contexte(d.contenu);
+    enCours.delete(id);
+    memo.set(id, h);
+    return h;
+  };
+  return contexte(m.racine);
+}
 export const MAX_SELECTION_EXTENSION = 10_000;
 /** (1.1) Segments d'un seul appel « lignes » ; côtés d'un arc ou d'un cercle (bornes de la Planche, 3 à 999). */
 export const MAX_SEGMENTS_APPEL = 20_000;
+/** (1.6) Triangles d'un seul appel « triangles » (l'insertion fusionne les coplanaires : coût croissant, borne prudente). */
+export const MAX_TRIANGLES_APPEL = 5_000;
+/** (1.6) Rayons d'un seul appel `geometrie.rayon`. */
+export const MAX_RAYONS_APPEL = 2_000;
 export const COTES_ARC_DEFAUT = 12;
 export const COTES_CERCLE_DEFAUT = 24;
 /** (1.1) Nom d'une balise créée par une extension, en caractères. */
 export const MAX_NOM_BALISE = 80;
+/** (1.5) Nom d'une matière créée par une extension, en caractères. */
+export const MAX_NOM_MATIERE = 80;
+/** (1.5) Couleur d'une matière créée sans couleur : gris neutre de la Planche. */
+export const COULEUR_MATIERE_DEFAUT = "#bdbdbd";
 /** (1.4) Solides d'une coupe ou d'une projection ; polygones et points d'une union ; hauteur de coupe (± m). */
 export const BORNES_PLANS = { solides: 5_000, polygones: 10_000, points: 200_000, hauteur: 10_000 } as const;
 
@@ -181,6 +215,10 @@ export interface FaceLue {
   readonly aire: number;
   /** (Lot 7) Matière du recto, ou `null`. */
   readonly matiere: Id | null;
+  /** (1.7) Avec `details: true` : normale unitaire du recto, dans les coordonnées de la lecture. */
+  readonly normale?: readonly [number, number, number];
+  /** (1.7) Avec `details: true` : contour de chaque trou, dans les coordonnées de la lecture. */
+  readonly contoursTrous?: readonly (readonly (readonly [number, number, number])[])[];
 }
 export interface AreteLue {
   readonly id: Id;
@@ -225,6 +263,25 @@ export interface ObjetLu {
   /** (Lot 7) Matière et balise posées sur l'objet, ou `null`. */
   readonly matiere: Id | null;
   readonly balise: Id | null;
+}
+
+/** (1.7) Groupe ou composant placé, lu par `objets.lire` (coordonnées du modèle, en mètres). */
+export interface ObjetPlace {
+  readonly id: Id;
+  readonly nom: string;
+  readonly genre: "groupe" | "composant";
+  readonly definition: Id;
+  readonly parent: Id | null;
+  readonly chemin: readonly Id[];
+  readonly matrice: readonly number[];
+  readonly origine: readonly [number, number, number];
+  readonly axes: { readonly x: readonly [number, number, number]; readonly y: readonly [number, number, number]; readonly z: readonly [number, number, number] };
+  readonly contenu: { readonly faces: number; readonly aretes: number; readonly objets: number };
+  readonly matiere: Id | null;
+  readonly balise: Id | null;
+  readonly niveau: Id | null;
+  readonly masque: boolean;
+  readonly verrouille: boolean;
 }
 
 /** (Lot 7) Unités de la Planche : le dessin est en mètres ; l'affichage suit la langue de l'interface. */
@@ -315,12 +372,18 @@ function courbeLue(c: Contexte, id: Id | undefined, M: Matrice4 | null): CourbeL
   return { id: k.id, genre: k.genre, centre: triplet(centre), rayon, normale: [n.x / ln, n.y / ln, n.z / ln] };
 }
 
+/** (1.7) Normale (Newell, sens du contour extérieur) et contours des trous d'une face lue. */
+function detailsFace(pts: readonly [number, number, number][], trous: readonly [number, number, number][][]): Pick<FaceLue, "normale" | "contoursTrous"> {
+  const n = normaleNewell(pts.map(([x, y, z]) => v3(x, y, z)));
+  return { normale: [n.x, n.y, n.z], contoursTrous: trous };
+}
+
 /**
  * (1.1) Modèle entier en coordonnées du modèle : racine puis occurrences, descendues avec leur transformation composée
  * (masquées exclues, comme à l'affichage et à l'export). Rend le motif du refus quand le modèle dépasse `max` entités ou
  * `MAX_PROFONDEUR_MONDE` niveaux d'imbrication : rien n'est omis en silence.
  */
-function lireMonde(m: Modele, max: number): { faces: FaceMonde[]; aretes: AreteMonde[] } | string {
+function lireMonde(m: Modele, max: number, details = false): { faces: FaceMonde[]; aretes: AreteMonde[] } | string {
   const faces: FaceMonde[] = [];
   const aretes: AreteMonde[] = [];
   let motif = null as string | null;
@@ -335,7 +398,8 @@ function lireMonde(m: Modele, max: number): { faces: FaceMonde[]; aretes: AreteM
       if (f.masquee) continue;
       const p = positionsFace(c, f);
       const pts = p.exterieur.map(T);
-      faces.push({ id: f.id, chemin, balise, points: pts, trous: f.trous.length, aire: aireContour(pts, p.trous.map((t) => t.map(T))), matiere: f.materiauRecto ?? null });
+      const trous = p.trous.map((t) => t.map(T));
+      faces.push({ id: f.id, chemin, balise, points: pts, trous: f.trous.length, aire: aireContour(pts, trous), matiere: f.materiauRecto ?? null, ...(details ? detailsFace(pts, trous) : {}) });
     }
     for (const a of Object.values(c.aretes)) {
       if (a.masquee) continue;
@@ -366,7 +430,7 @@ function lireMonde(m: Modele, max: number): { faces: FaceMonde[]; aretes: AreteM
  *   cercle(centre, rayon, normale = [0, 0, 1], cotes = 24)   cercle, une courbe, face automatique
  * Rend l'opération du modèle à faire, ou le motif du refus.
  */
-function lireCourbe(fonction: "lignes" | "arc" | "cercle", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
+function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
   const cotes = (v: unknown, defaut: number): number | null => (v === undefined ? defaut : typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 999 ? v : null);
   const o = (dans: Id | undefined) => (dans !== undefined ? { dans } : {});
   if (fonction === "lignes") {
@@ -374,6 +438,20 @@ function lireCourbe(fonction: "lignes" | "arc" | "cercle", args: readonly unknow
     if (!Array.isArray(l) || l.length === 0 || l.length > MAX_SEGMENTS_APPEL || !l.every((s) => Array.isArray(s) && s.length === 2 && estPoint(s[0]) && estPoint(s[1]))) return `lignes : liste de 1 à ${MAX_SEGMENTS_APPEL} segments [[x, y, z], [x, y, z]] attendue`;
     const segments = (l as [[number, number, number], [number, number, number]][]).map(([a, b]) => [versVec(a), versVec(b)] as const);
     return (m, dans) => ajouterSegments(m, segments, o(dans));
+  }
+  if (fonction === "triangles") {
+    const l = args[0];
+    if (!Array.isArray(l) || l.length === 0 || l.length > MAX_TRIANGLES_APPEL || !l.every((t) => Array.isArray(t) && t.length === 3 && t.every(estPoint))) return `triangles : liste de 1 à ${MAX_TRIANGLES_APPEL} triangles [[x, y, z], [x, y, z], [x, y, z]] attendue`;
+    // Un triangle d'aire nulle (ou trop petite pour que le noyau en tire une normale, même tolérance que `normalize`)
+    // est refusé avec son rang : rien n'est ignoré en silence.
+    const tris = (l as [number, number, number][][]).map((t) => t.map(versVec) as unknown as readonly [Vec3, Vec3, Vec3]);
+    const plat = tris.findIndex(([a, b, c]) => {
+      const u = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+      const w = { x: c.x - a.x, y: c.y - a.y, z: c.z - a.z };
+      return Math.hypot(u.y * w.z - u.z * w.y, u.z * w.x - u.x * w.z, u.x * w.y - u.y * w.x) < 1e-9;
+    });
+    if (plat >= 0) return `triangles : le triangle ${plat + 1} est d'aire nulle`;
+    return (m, dans) => ajouterTriangles(m, tris, o(dans));
   }
   if (fonction === "arc") {
     const [a, p, b, n] = args;
@@ -446,10 +524,12 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
   const lire = (donnees: unknown): ReponseService => {
     const portee = estObjet(donnees) ? (donnees["portee"] ?? "contexte") : "contexte";
     if (portee !== "contexte" && portee !== "monde") return refus("argument_invalide", "portee : « contexte » ou « monde »");
+    const details = estObjet(donnees) ? (donnees["details"] ?? false) : false;
+    if (typeof details !== "boolean") return refus("argument_invalide", "details : vrai ou faux");
     const f = vue();
     const m = f.modele();
     if (portee === "monde") {
-      const monde = lireMonde(m, MAX_ENTITES_LECTURE);
+      const monde = lireMonde(m, MAX_ENTITES_LECTURE, details);
       if (typeof monde === "string") return refus("argument_invalide", monde);
       const lu: ModeleLuMonde = { portee: "monde", ...monde, enOperation: operation !== null };
       return rendu(lu);
@@ -462,7 +542,11 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     if (faces.length + aretes.length + objets.length > MAX_ENTITES_LECTURE) return refus("argument_invalide", `modèle de plus de ${MAX_ENTITES_LECTURE} entités`);
     const points = (id: Id) => f.api.points(id) as [number, number, number][];
     const lu: ModeleLu = {
-      faces: faces.map((id) => ({ id, points: points(id), trous: c.faces[id]!.trous.length, aire: f.api.aire(id) as number, matiere: c.faces[id]!.materiauRecto ?? null })),
+      faces: faces.map((id) => {
+        const pts = points(id);
+        const base = { id, points: pts, trous: c.faces[id]!.trous.length, aire: f.api.aire(id) as number, matiere: c.faces[id]!.materiauRecto ?? null };
+        return details ? { ...base, ...detailsFace(pts, positionsFace(c, c.faces[id]!).trous.map((t) => t.map(triplet))) } : base;
+      }),
       aretes: aretes.map((id) => ({ id, points: points(id), longueur: f.api.longueur(id) as number, courbe: courbeLue(c, c.aretes[id]!.courbe, null) })),
       objets: objets.map((occ) => ({ id: occ.id, nom: f.api.nom(occ.id) as string, genre: m.definitions[occ.definition]?.genre ?? "groupe", matiere: occ.materiau ?? null, balise: occ.balise ?? null })),
       dans: dans ?? null,
@@ -478,7 +562,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     const fonction = donnees["fonction"] as FonctionModification;
     // Fonctions de 1.1 : arguments lus ici, avant toute opération (un argument faux n'ouvre rien).
     let courbe: ((m: Modele, dans: Id | undefined) => { readonly modele: Modele; readonly rapport: { readonly crees: readonly Id[]; readonly supprimes: readonly Id[]; readonly modifies: readonly Id[] } }) | null = null;
-    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle") {
+    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle" || fonction === "triangles") {
       const lu = lireCourbe(fonction, args);
       if (typeof lu === "string") return refus("argument_invalide", lu);
       courbe = lu;
@@ -561,6 +645,60 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     const r = modifierAnnotations(op.travail.modele(), (a, id) => {
       const k = id("b");
       a.balises[k] = { id: k, nom, couleur: couleur.toLowerCase(), visible: true };
+      return k;
+    });
+    op.travail.appliquer(r);
+    return rendu(r.extra);
+  };
+
+  /**
+   * (1.5) `matieres.creer { nom, couleur?, motif? }` : une matière d'apparence, avec ou sans motif de hachure
+   * (`motifs.creer`) ; une matière du même nom est rendue telle quelle. Rend son identifiant.
+   */
+  const creerMatiere = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : null;
+    const nom = d && typeof d["nom"] === "string" ? d["nom"].trim() : "";
+    const couleur = d ? (d["couleur"] ?? COULEUR_MATIERE_DEFAUT) : COULEUR_MATIERE_DEFAUT;
+    const motif = d ? (d["motif"] ?? null) : null;
+    const opacite = d ? (d["opacite"] ?? null) : null;
+    if (opacite !== null && !(typeof opacite === "number" && Number.isFinite(opacite) && opacite >= 0.05 && opacite <= 1)) return refus("argument_invalide", "opacite : nombre de 0,05 à 1 attendu, ou absent");
+    if (nom.length === 0 || nom.length > MAX_NOM_MATIERE) return refus("argument_invalide", `nom : texte de 1 à ${MAX_NOM_MATIERE} caractères attendu`);
+    if (typeof couleur !== "string" || !MOTIF_COULEUR.test(couleur)) return refus("argument_invalide", "couleur : « #rrggbb » attendue");
+    if (motif !== null && typeof motif !== "string") return refus("argument_invalide", "motif : identifiant de motif, ou absent");
+    const op = operation ?? ouvrir(appel ?? "extension", true);
+    const an = op.travail.modele().annotations;
+    if (motif !== null && !an?.motifs?.[motif]) return refus("objet_introuvable", motif);
+    const existante = Object.values(an?.materiaux ?? {}).find((x) => x.nom === nom);
+    if (existante) return rendu(existante.id);
+    const r = modifierAnnotations(op.travail.modele(), (a, id) => {
+      const k = id("m");
+      a.materiaux[k] = { id: k, nom, couleur: couleur.toLowerCase(), ...(motif !== null ? { motif } : {}), ...(opacite !== null && opacite < 1 ? { opacite } : {}) };
+      return k;
+    });
+    op.travail.appliquer(r);
+    return rendu(r.extra);
+  };
+
+  /**
+   * (1.5) `motifs.creer { nom, familles, fichier? }` : un motif de hachure (familles de lignes du .pat : angle en degrés,
+   * origine, décalage et tirets en mm papier). `fichier` : nom du fichier d'où il vient, sinon « saisi ». Un motif du même
+   * nom est rendu tel quel. Rend son identifiant.
+   */
+  const creerMotif = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : null;
+    const nom = d && typeof d["nom"] === "string" ? d["nom"].trim() : "";
+    const fichier = d ? d["fichier"] : undefined;
+    if (nom.length === 0 || nom.length > NOM_MOTIF_MAX) return refus("argument_invalide", `nom : texte de 1 à ${NOM_MOTIF_MAX} caractères attendu`);
+    if (fichier !== undefined && (typeof fichier !== "string" || fichier.length === 0 || fichier.length > 200)) return refus("argument_invalide", "fichier : nom de 1 à 200 caractères");
+    const source = typeof fichier === "string" ? ({ genre: "pat", fichier } as const) : ({ genre: "saisie" } as const);
+    const familles = d ? d["familles"] : null;
+    if (!estMotif("h0", { id: "h0", nom, familles, source })) return refus("argument_invalide", "familles : 1 à 64 familles { angle, x0, y0, dx, dy (non nul), tirets (32 au plus) } attendues");
+    const op = operation ?? ouvrir(appel ?? "extension", true);
+    const existant = Object.values(op.travail.modele().annotations?.motifs ?? {}).find((x) => x.nom === nom);
+    if (existant) return rendu(existant.id);
+    const r = modifierAnnotations(op.travail.modele(), (a, id) => {
+      const k = id("h");
+      a.motifs[k] = { id: k, nom, familles: (familles as { angle: number; x0: number; y0: number; dx: number; dy: number; tirets: number[] }[]).map((f) => ({ angle: f.angle, x0: f.x0, y0: f.y0, dx: f.dx, dy: f.dy, tirets: [...f.tirets] })), source };
       return k;
     });
     op.travail.appliquer(r);
@@ -805,6 +943,136 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     }
   };
 
+  /** (1.6) `site.lire` : l'Emplacement saisi (Info planche), tel quel ; `null` s'il ne l'est pas. Rien n'est deviné. */
+  const lireSite = (): ReponseService => {
+    const e = reglagesDe(vue().modele()).emplacement;
+    return rendu({ emplacement: e ? { latitude: e.latitude, longitude: e.longitude, altitude: e.altitude ?? null, lieu: e.lieu ?? null, nord: e.nord } : null });
+  };
+
+  /**
+   * (1.6) `geometrie.rayon { rayons, distanceMax?, objets? }` : premier impact de chaque rayon contre les faces visibles du
+   * modèle (coordonnées du modèle ; une balise masquée ou verrouillée n'est pas visée, comme à la souris). `objets` limite
+   * aux faces contenues dans ces groupes ou composants. Les deux faces d'une paroi comptent : la plus proche gagne.
+   */
+  /**
+   * (1.7) `objets.lire` : tous les groupes et composants du modèle, à tous les niveaux, avec leur place : `parent`
+   * (occurrence contenante, `null` à la racine), `chemin` (occurrences depuis la racine, l'objet compris), `matrice`
+   * (transformation dans le modèle, 4 × 4 en lignes), `origine` et `axes` (colonnes de la matrice), `contenu` (faces,
+   * arêtes et objets directement contenus), matière, balise, niveau, masqué et verrouillé. Rien n'est omis en silence :
+   * au-delà de `MAX_ENTITES_LECTURE` objets ou de `MAX_PROFONDEUR_MONDE` niveaux, la lecture est refusée.
+   */
+  const lireObjets = (): ReponseService => {
+    const m = vue().modele();
+    const objets: ObjetPlace[] = [];
+    let motif: string | null = null;
+    const parcourir = (c: Contexte, M: Matrice4, chemin: readonly Id[], prof: number): void => {
+      if (motif) return;
+      if (prof > MAX_PROFONDEUR_MONDE) {
+        motif = `modèle imbriqué sur plus de ${MAX_PROFONDEUR_MONDE} niveaux`;
+        return;
+      }
+      for (const o of Object.values(c.occurrences)) {
+        const d = m.definitions[o.definition];
+        const M2 = composer(M, o.transformation);
+        const ch = [...chemin, o.id];
+        objets.push({
+          id: o.id,
+          nom: o.nom ?? d?.nom ?? "",
+          genre: d?.genre === "composant" ? "composant" : "groupe",
+          definition: o.definition,
+          parent: chemin.length ? (chemin[chemin.length - 1] as Id) : null,
+          chemin: ch,
+          matrice: [...M2],
+          origine: [M2[3] as number, M2[7] as number, M2[11] as number],
+          axes: { x: [M2[0] as number, M2[4] as number, M2[8] as number], y: [M2[1] as number, M2[5] as number, M2[9] as number], z: [M2[2] as number, M2[6] as number, M2[10] as number] },
+          contenu: { faces: d ? Object.keys(d.contenu.faces).length : 0, aretes: d ? Object.keys(d.contenu.aretes).length : 0, objets: d ? Object.keys(d.contenu.occurrences).length : 0 },
+          matiere: o.materiau ?? null,
+          balise: o.balise ?? null,
+          niveau: o.niveau ?? null,
+          masque: o.masquee === true,
+          verrouille: o.verrouille === true,
+        });
+        if (objets.length > MAX_ENTITES_LECTURE) {
+          motif = `modèle de plus de ${MAX_ENTITES_LECTURE} objets`;
+          return;
+        }
+        if (d) parcourir(d.contenu, M2, ch, prof + 1);
+      }
+    };
+    parcourir(m.racine, IDENTITE, [], 1);
+    if (motif) return refus("argument_invalide", motif);
+    return rendu({ objets });
+  };
+
+  /**
+   * (1.7) `geometrie.intersection { objets, contre? }` : traversées face contre face entre objets (faces visibles,
+   * comme `geometrie.rayon`). Sans `contre`, les objets listés sont confrontés entre eux ; avec, chaque objet de `objets`
+   * l'est à chaque objet de `contre`. Une face compte pour l'objet listé qui la contient (le plus proche de la racine).
+   * Rend `{ collisions: [{ a, b, longueur, segments, faces }], tronque }` ; un contact sans traversée n'est pas une
+   * collision.
+   */
+  const intersecter = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : {};
+    const liste = (v: unknown): Id[] | null => (Array.isArray(v) && v.length > 0 && v.length <= MAX_SELECTION_EXTENSION && v.every((x): x is string => typeof x === "string") ? [...new Set(v)] : null);
+    const objets = liste(d["objets"]);
+    if (!objets) return refus("argument_invalide", "objets : liste de 1 à " + MAX_SELECTION_EXTENSION + " identifiants de groupes ou composants attendue");
+    const contre = d["contre"] === undefined ? undefined : liste(d["contre"]);
+    if (contre === null) return refus("argument_invalide", "contre : liste d'identifiants de groupes ou composants attendue");
+    const m = vue().modele();
+    const absent = [...objets, ...(contre ?? [])].find((id) => cheminsVers(m, id).length === 0);
+    if (absent !== undefined) return refus("objet_introuvable", absent);
+    // La scène s'arrête à `MAX_PROFONDEUR_MONDE` niveaux : un modèle plus profond est refusé, jamais contrôlé en partie.
+    if (profondeurObjets(m) > MAX_PROFONDEUR_MONDE) return refus("argument_invalide", `modèle imbriqué sur plus de ${MAX_PROFONDEUR_MONDE} niveaux`);
+    const faces: FacePlacee[] = scene(m)
+      .filter((el): el is Extract<ReturnType<typeof scene>[number], { genre: "face" }> => el.genre === "face")
+      .map((el) => ({ id: el.id, chemin: el.chemin, exterieur: el.exterieur, trous: el.trous, normale: el.normale }));
+    const groupe = (ids: readonly Id[]) => {
+      const set = new Set(ids);
+      return (f: FacePlacee): Id | null => f.chemin.find((c) => set.has(c)) ?? null;
+    };
+    const r = collisionsEntreObjets(faces, groupe(objets), contre ? groupe(contre) : undefined);
+    return rendu({
+      collisions: r.collisions.map((c) => ({ a: c.a, b: c.b, longueur: c.longueur, segments: c.segments.map(([p, q]) => [triplet(p), triplet(q)]), faces: c.faces.map(([x, y]) => [x, y]) })),
+      tronque: r.tronque,
+    });
+  };
+
+  const lancerRayons = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : {};
+    const rs = d["rayons"];
+    if (!Array.isArray(rs) || rs.length === 0 || rs.length > MAX_RAYONS_APPEL) return refus("argument_invalide", `rayons : liste de 1 à ${MAX_RAYONS_APPEL} rayons { origine, direction } attendue`);
+    const lus: { origine: Vec3; direction: Vec3 }[] = [];
+    for (const [i, r] of rs.entries()) {
+      if (!estObjet(r) || !estPoint(r["origine"]) || !estPoint(r["direction"]) || Math.hypot(...(r["direction"] as number[])) < 1e-12) return refus("argument_invalide", `rayon ${i + 1} : origine [x, y, z] et direction non nulle attendues`);
+      const n = Math.hypot(...(r["direction"] as number[]));
+      const [x, y, z] = r["direction"] as [number, number, number];
+      lus.push({ origine: versVec(r["origine"] as [number, number, number]), direction: v3(x / n, y / n, z / n) });
+    }
+    const max = d["distanceMax"];
+    if (max !== undefined && !(typeof max === "number" && Number.isFinite(max) && max > 0)) return refus("argument_invalide", "distanceMax : nombre positif attendu, en mètres");
+    const objets = d["objets"];
+    if (objets !== undefined && !(Array.isArray(objets) && objets.length <= MAX_SELECTION_EXTENSION && objets.every((x): x is string => typeof x === "string"))) return refus("argument_invalide", "objets : liste d'identifiants attendue");
+    const f = vue();
+    // Un objet imbriqué (groupe dans un groupe) se cherche dans tout le modèle, comme le parcours des rayons.
+    const absent = (objets ?? []).find((id) => !f.existe(id) && cheminsVers(f.modele(), id).length === 0);
+    if (absent !== undefined) return refus("objet_introuvable", absent);
+    if (profondeurObjets(f.modele()) > MAX_PROFONDEUR_MONDE) return refus("argument_invalide", `modèle imbriqué sur plus de ${MAX_PROFONDEUR_MONDE} niveaux`);
+    const filtre = objets && objets.length > 0 ? new Set(objets) : null;
+    const faces = scene(f.modele()).filter((el): el is Extract<typeof el, { genre: "face" }> => el.genre === "face" && (!filtre || el.chemin.some((c) => filtre.has(c))));
+    const impacts = lus.map((r) => {
+      let mieux: { t: number; el: (typeof faces)[number] } | null = null;
+      for (const el of faces) {
+        const t = rayonFace(r, el);
+        if (t !== null && (max === undefined || t <= max) && (!mieux || t < mieux.t)) mieux = { t, el };
+      }
+      if (!mieux) return null;
+      const p = { x: r.origine.x + r.direction.x * mieux.t, y: r.origine.y + r.direction.y * mieux.t, z: r.origine.z + r.direction.z * mieux.t };
+      const n = mieux.el.normale;
+      return { point: [p.x, p.y, p.z], distance: mieux.t, face: mieux.el.id, chemin: [...mieux.el.chemin], normale: [n.x, n.y, n.z] };
+    });
+    return rendu({ impacts });
+  };
+
   /** (1.4) `geometrie.union` : union de polygones donnés par l'extension. */
   const unionPlans = (donnees: unknown): ReponseService => {
     const lu = lirePolygonesPlan(estObjet(donnees) ? donnees["polygones"] : null);
@@ -866,7 +1134,13 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
         case "selection.definir":
           return definirSelection(donnees);
         case "matieres.lire":
-          return rendu(Object.values(vue().modele().annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur })));
+          return rendu(Object.values(vue().modele().annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur, motif: x.motif ?? null, opacite: x.opacite ?? 1 })));
+        case "matieres.creer":
+          return creerMatiere(donnees);
+        case "motifs.lire":
+          return rendu(Object.values(vue().modele().annotations?.motifs ?? {}).map((x) => ({ id: x.id, nom: x.nom, familles: x.familles })));
+        case "motifs.creer":
+          return creerMotif(donnees);
         case "matieres.appliquer":
           return appliquerAttribut(donnees, "matiere");
         case "balises.lire":
@@ -901,6 +1175,14 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           return plansDesSolides(donnees, false);
         case "geometrie.union":
           return unionPlans(donnees);
+        case "site.lire":
+          return lireSite();
+        case "geometrie.rayon":
+          return lancerRayons(donnees);
+        case "objets.lire":
+          return lireObjets();
+        case "geometrie.intersection":
+          return intersecter(donnees);
         case "niveaux.lire": {
           const ref = acces.referenceNGF?.() ?? null;
           return rendu({

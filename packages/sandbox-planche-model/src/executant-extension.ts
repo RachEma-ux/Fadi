@@ -73,9 +73,27 @@
  *   planche.geometrie.union(polygones)          union de polygones { exterieur, trous } en [x, y] : { polygones, aire }
  *   planche.niveaux.lire()                      { niveaux : [{ id, nom, altitude, hauteur }] du plus haut au plus bas, referenceNGF :
  *                                               altitude NGF du ±0,00, ou null si elle n'est pas renseignée }
+ * Protocole 1.5 (hachures, Échanges DXF 1.1) :
+ *   planche.motifs.creer(nom, familles, fichier) motif de hachure : familles { angle (degrés), x0, y0, dx, dy, tirets }
+ *                                               en mm papier, comme un .pat ; `fichier` : d'où il vient ; rend l'identifiant
+ *                                               (celui du motif du même nom s'il existe)
+ *   planche.motifs.lire()                       [{ id, nom, familles }]
+ *   planche.matieres.creer(nom, couleur, motif) matière d'apparence, avec ou sans motif ; rend l'identifiant (celui de la
+ *                                               matière du même nom si elle existe) ; matieres.lire rend aussi `motif`
+ * Protocole 1.6 (site, cas 3 lot 4) :
+ *   planche.site.lire()                         { emplacement : { latitude, longitude, altitude, lieu, nord } ou null s'il
+ *                                               n'est pas saisi ; altitude et lieu null s'ils manquent }
+ *   planche.geometrie.rayon(rayons, options)    rayons [{ origine, direction }] (ou un seul) contre les faces visibles :
+ *                                               pour chacun le premier impact { point, distance, face, chemin, normale }
+ *                                               ou null ; options { distanceMax, objets } (objets : n'y viser que ceux-là)
+ *   planche.modele.triangles([[a, b, c], …])    faces explicites, coplanaires de même sens fusionnées, une opération
+ *   planche.matieres.creer(nom, couleur, motif, opacite)  opacité de rendu de 0,05 à 1 (1 = opaque) ; matieres.lire la rend
+ *   planche.fichiers.ouvrir([".geojson", ".osm"]) types admis en plus (contexte bâti, servitudes)
  */
 import { FONCTIONS_MODIFICATION, type FicheExtension, type MessageProtocole, VERSION_PROTOCOLE, demandeProtocole, lireMessageProtocole, refusProtocole, reponseProtocole } from "./protocole-extensions.js";
 import { MAX_LONGUEUR_LIGNE_JOURNAL } from "./scripts.js";
+
+const estObjetSimple = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 import { BORNES_FICHIER } from "./fichiers-extensions.js";
 
 export type ErreurDemarrageExtension = { readonly genre: "import" } | { readonly genre: "syntaxe" | "execution"; readonly texte: string };
@@ -152,6 +170,11 @@ export function creerExecutantExtension(
     matieres: Object.freeze({
       lire: () => demander("matieres.lire"),
       appliquer: (ids: unknown, matiere: unknown = null) => demander("matieres.appliquer", { ids: typeof ids === "string" ? [ids] : ids, matiere }),
+      creer: (nom: unknown, couleur?: unknown, motif?: unknown, opacite?: unknown) => demander("matieres.creer", { nom, ...(couleur === undefined ? {} : { couleur }), ...(motif === undefined || motif === null ? {} : { motif }), ...(opacite === undefined ? {} : { opacite }) }),
+    }),
+    motifs: Object.freeze({
+      lire: () => demander("motifs.lire"),
+      creer: (nom: unknown, familles: unknown, fichier?: unknown) => demander("motifs.creer", { nom, familles, ...(fichier === undefined ? {} : { fichier }) }),
     }),
     balises: Object.freeze({
       lire: () => demander("balises.lire"),
@@ -171,11 +194,17 @@ export function creerExecutantExtension(
     }),
     objets: Object.freeze({
       verrouiller: (ids: unknown, verrou: unknown = true) => demander("objets.verrouiller", { ids: typeof ids === "string" ? [ids] : ids, verrou }),
+      lire: () => demander("objets.lire"),
     }),
     niveaux: Object.freeze({
       lire: () => demander("niveaux.lire"),
     }),
+    site: Object.freeze({
+      lire: () => demander("site.lire"),
+    }),
     geometrie: Object.freeze({
+      intersection: (objets: unknown, contre?: unknown) => demander("geometrie.intersection", { objets: typeof objets === "string" ? [objets] : objets, ...(contre === undefined || contre === null ? {} : { contre: typeof contre === "string" ? [contre] : contre }) }),
+      rayon: (rayons: unknown, options?: unknown) => demander("geometrie.rayon", { rayons: Array.isArray(rayons) ? rayons : [rayons], ...(estObjetSimple(options) ? options : {}) }),
       coupe: (hauteur: unknown, objets?: unknown, sansBalises?: unknown) => demander("geometrie.coupe", { hauteur, ...(objets === undefined || objets === null ? {} : { objets: typeof objets === "string" ? [objets] : objets }), ...(sansBalises === undefined ? {} : { sansBalises }) }),
       projection: (objets?: unknown, sansBalises?: unknown) => demander("geometrie.projection", { ...(objets === undefined || objets === null ? {} : { objets: typeof objets === "string" ? [objets] : objets }), ...(sansBalises === undefined ? {} : { sansBalises }) }),
       union: (polygones: unknown) => demander("geometrie.union", { polygones }),
