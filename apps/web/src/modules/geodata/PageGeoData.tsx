@@ -84,7 +84,7 @@ export function PageGeoData() {
   const {
     bordVisite, onglet, setOnglet, panneauOuvert, setPanneauOuvert, consigneEcartee, setConsigneEcartee, volet, setVolet,
     panneauMini, setPanneauMini, placementOutils, setPlacementOutils, annonce, setAnnonce, menuOuvert, setMenuOuvert,
-    menuCartes, setMenuCartes, pastillesOuvertes, setPastillesOuvertes, groupeOutils, setGroupeOutils, aideRaccourcis, setAideRaccourcis,
+    menuCartes, setMenuCartes, pastillesOuvertes, setPastillesOuvertes, aideRaccourcis, setAideRaccourcis,
   } = usePanneaux(ongletPage === "cartes");
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
@@ -910,8 +910,6 @@ export function PageGeoData() {
       profil: () => { if (erreurCarte) { choisirOutil("profil"); focaliserSaisie(); } else basculerOutilTerrain("profil"); },
       remonter,
       descendre: () => descendre(fiche!),
-      "groupe-mesurer": () => setGroupeOutils((g) => (g === "mesurer" ? null : "mesurer")),
-      "groupe-affichage": () => setGroupeOutils((g) => (g === "affichage" ? null : "affichage")),
       "aide-raccourcis": () => setAideRaccourcis(true),
       site: basculerSite,
     };
@@ -1290,13 +1288,13 @@ export function PageGeoData() {
             miniCarte={miniCarte} onMiniCarte={basculerMiniCarte} onImprimer={imprimerCarte}
             synthese={syntheseOuverte} onSynthese={basculerSynthese} onCopierLien={() => void copierLien()}
             regroupement={composition.couches.some((k) => k.visible && couchesPoints.has(k.coucheId)) ? regroupementsTousActifs(composition, couchesPoints) : null} onRegroupement={basculerRegroupements}
-            groupe={groupeOutils} onGroupe={setGroupeOutils} onAide={() => setAideRaccourcis(true)} site={volet === "site"} onSite={basculerSite}
+            site={volet === "site"} onSite={basculerSite}
             onZoom={(d) => moteur.current?.zoomer(d)} onNord={() => moteur.current?.orienterNord()} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
             onPlacement={(r) => setPlacementOutils((a) => (a && a.droite === r.droite && a.haut === r.haut && a.largeur === r.largeur && a.hauteur === r.hauteur ? a : r))} />
           <BarreRecherche outils={placementOutils} ouverte={rechercheOuverte} onBasculer={basculerRecherche} texte={recherche} onTexte={setRecherche} onLancer={() => void lancerRecherche()}
             resultats={resultats} avis={avisRecherche} onChoisir={choisirResultat} onFermerResultats={() => { setResultats(null); setAvisRecherche(null); }}
             enregistrement={{ libelle: "Enregistrer", desactive: enregistrementImpossible, onEnregistrer: () => void enregistrer(), etat: etat.etat, etatLibelle: LIBELLES_ENREGISTREMENT[etat.etat], carteNom: carte?.nom ?? null }}
-            planSatellite={planSatellite ? { versSatellite: planSatellite.versSatellite } : null} onPlanSatellite={basculerPlanSatellite}
+           
             emplacements={{ ouvert: volet === "emplacements", onBasculer: basculerEmplacements }}
             fonds={{ choix: choixFonds, actif: composition.fond, onChoisir: choisirFond, ouverts: panneauMini === "fonds", onBasculer: (o) => basculerPanneauMini("fonds", o) }}
             navigation={{ ouverte: panneauMini === "navigation", onBasculer: (o) => basculerPanneauMini("navigation", o),

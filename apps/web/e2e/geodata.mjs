@@ -82,15 +82,8 @@ async function onglet(p, o) { if (!(await p.locator("[data-gd-panneau]").count()
 /** Barre de recherche flottante de la carte, ouverte par la loupe de sa mini-barre si elle est fermée. */
 /** Fil de navigation administrative (D-GD-38) : déplié par ≡ dans la mini-barre (plié par défaut). */
 async function deplierFil(p) { if ((await p.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) !== "true") await p.locator("[data-gd-mini-navigation]").click(); await p.locator("[data-gd-territoires]").waitFor(); }
-/** Outil de la colonne (P5) : ouvre son groupe (« Mesurer et tracer », « Affichage ») s'il est rangé et fermé. */
-async function outilBarre(p, cle) {
-  const b = p.locator(`[data-gd-barre-outil='${cle}']`);
-  if (!(await b.isVisible())) {
-    const g = await b.evaluate((x) => x.closest("[data-gd-panneau-groupe]")?.getAttribute("data-gd-panneau-groupe") ?? null);
-    if (g) await p.locator(`[data-gd-groupe='${g}']`).click();
-  }
-  return b;
-}
+/** Outil de la colonne (colonne à plat depuis le 28 novembre 2026 : chaque outil a son bouton visible). */
+async function outilBarre(p, cle) { return p.locator(`[data-gd-barre-outil='${cle}']`); }
 async function ouvrirRecherche(p) { if (!(await p.locator("[data-gd-recherche]").count())) await p.locator("[data-gd-loupe]").click(); await p.locator("[data-gd-recherche]").waitFor(); }
 const npmApi = (script, args) => execFileSync("npm", ["run", "-s", script, "--workspace=@fadi/api", "--", ...args], { cwd: RACINE, env: process.env, encoding: "utf8" });
 
@@ -170,28 +163,20 @@ check("ARRIVÉE · « Ouvrir le catalogue » ouvre le catalogue et écarte la co
 
 // --- Disposition (D-GD-14) : barre d'outils verticale à gauche, bouton « Données », menu hamburger ---
 const barreOutils = page.locator("[data-gd-barre-outils]");
-// P5 : la colonne garde ses 17 outils (dont « Site », P13), la plupart rangés dans deux groupes nommés (« Mesurer et tracer », « Affichage »).
+// Colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées) : 17 outils visibles, chacun son bouton, aucun groupe.
 const outils = await page.locator("[data-gd-barre-outil]").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
-const colonne = await barreOutils.locator("button[data-gd-barre-outil], button[data-gd-groupe]").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-gd-barre-outil") ?? `groupe:${b.getAttribute("data-gd-groupe")}`));
-check("P5 · colonne : zoom avant, zoom arrière, puis deux groupes à divulgation (Alt+N, Alt+A)", colonne.join(",") === "zoom-plus,zoom-moins,groupe:mesurer,groupe:affichage" && (await barreOutils.locator("[data-gd-groupe='mesurer']").getAttribute("aria-keyshortcuts")) === "Alt+N", colonne.join(","));
-await page.keyboard.press("Alt+n");
-await page.locator("[data-gd-panneau-groupe='mesurer']:not([hidden])").waitFor({ timeout: 3000 }).catch(() => undefined);
-const focusMesurer = await page.evaluate(() => document.activeElement?.getAttribute("data-gd-barre-outil"));
-await page.addScriptTag({ path: AXE });
-const axeGroupe = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-panneau-groupe='mesurer']"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
-check("P5 · Alt+N ouvre « Mesurer et tracer », focus sur sa première entrée ; axe-core sans violation (même moderate, D2)", focusMesurer === "distance" && axeGroupe.length === 0, `${focusMesurer} ; ${axeGroupe.join(" ; ")}`);
-await page.keyboard.press("Escape");
-check("P5 · Échap ferme le groupe et rend le focus à son bouton", (await page.locator("[data-gd-panneau-groupe='mesurer']").isHidden()) && (await page.evaluate(() => document.activeElement?.getAttribute("data-gd-groupe"))) === "mesurer");
+const colonne = await barreOutils.locator("button[data-gd-barre-outil]").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.getAttribute("data-gd-barre-outil")));
+check("colonne à plat : 17 outils visibles dans l'ordre d'origine, aucun groupe à divulgation", colonne.join(",") === "zoom-plus,zoom-moins,nord,position,plein-ecran,distance,surface,zone,annotation,etiquettes,mini-carte,legende,imprimer,synthese,regrouper,lien,site" && (await page.locator("[data-gd-groupe], [data-gd-panneau-groupe]").count()) === 0, colonne.join(","));
+const axeColonne = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-barre-outils]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+check("colonne à plat : axe-core sans violation (même moderate, D2)", axeColonne.length === 0, axeColonne.join(" ; "));
 await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Shift+Slash");
 await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (24 lignes), Échap la ferme", lignesAide === 24 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
-await page.locator("[data-gd-groupe='affichage']").click();
-await page.screenshot({ path: join(OUT, "p5-groupe-affichage-1440.png") });
-await page.locator("[data-gd-groupe='affichage']").click();
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (22 lignes), Échap la ferme", lignesAide === 22 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 17 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
 const boiteCarte = await page.locator("main.gd-carte").boundingBox();
@@ -253,9 +238,9 @@ await page.locator("[data-gd-volet-ouvert='cartes'] [data-gd-nom-carte]").waitFo
 check("mini-barre (D-GD-38) : Enregistrer d'une carte jamais enregistrée ouvre la saisie du titre et referme le panneau ouvert (≡)", filOuvertAvant && (await page.locator("[data-gd-navigation-flottante]").getAttribute("data-gd-navigation-ouverte")) === "non" && (await page.locator("[data-gd-navigation-flottante]").isHidden()));
 check("mini-barre : « Enregistrer » d'une carte jamais enregistrée ouvre Mes cartes pour la nommer (comme le bouton de la barre)", (await page.locator("[data-gd-formulaire-enregistrer='nouvelle']").count()) === 1);
 await page.locator("[data-gd-volet-ouvert] .gd-ligne-titre").getByRole("button", { name: "Fermer" }).click();
-// Plan / Satellite (D-GD-46) : sans clé MapTiler, aucun fond satellite n'est réglé — bouton désactivé, raison donnée ; Alt+S l'annonce.
-const boutonPlanSat = page.locator("[data-gd-mini-plan-satellite]");
-check("Plan / Satellite (D-GD-46) : bouton de la mini-barre (Alt+S), désactivé sans fond satellite réglé, avec sa raison", (await boutonPlanSat.getAttribute("data-gd-mini-plan-satellite")) === "indisponible" && (await boutonPlanSat.isDisabled()) && (await boutonPlanSat.getAttribute("aria-keyshortcuts")) === "Alt+S");
+// Plan / Satellite (D-GD-46, 28 novembre 2026) : plus de bouton à part dans la mini-barre ; Plan et Satellite se choisissent dans
+// la liste « Fond de carte ». Alt+S bascule toujours ; sans clé MapTiler, il annonce la raison.
+check("Plan / Satellite : aucun bouton à part dans la mini-barre (choix dans « Fond de carte »)", (await page.locator("[data-gd-mini-plan-satellite]").count()) === 0);
 await page.locator("body").press("Alt+s");
 await page.waitForTimeout(200);
 check("Plan / Satellite : Alt+S sans fond satellite annonce la raison, le fond ne change pas", ((await page.locator("[data-geodata-page] p.sr-only[role='status']").textContent()) ?? "").includes("Vue satellite indisponible"));
@@ -1394,8 +1379,6 @@ await page.screenshot({ path: join(OUT, "design-l1-carte-pressee-412.png") });
   const defilement = await tel.locator("[data-gd-barre-outils]").evaluate((c) => c.scrollTop);
   check("DESIGN L2 · téléphone : un balayage du doigt fait défiler la colonne d'outils", !g.defile || defilement > 0, `scrollTop=${defilement}`);
   // Le dernier outil (« Copier l'adresse de cette vue ») est atteignable et répond au toucher.
-  // P5 : « Copier l'adresse » est rangé dans le groupe « Affichage » de la colonne.
-  await tel.locator("[data-gd-groupe='affichage']").tap();
   const lien = tel.locator("[data-gd-barre-outil='lien']");
   await lien.scrollIntoViewIfNeeded();
   const bl = await lien.boundingBox();

@@ -23,6 +23,9 @@ Mis à jour : 2026-11-03 (UTC).
 - Améliorations équipe A, jalon D P6-P7 clavier (PR #491, fusionnée) : **implémenté et vérifié**, non
   accepté. Outils extraits (tests purs), saisie de coordonnées et voie clavier (contrôles « P7 » de `geodata.mjs`),
   captures `captures/p7/`.
+- Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : groupes « Mesurer » et
+  « Affichage » de P5 retirés (D3 et D4 annulées), chaque outil retrouve son bouton ; globe « Plan / satellite » retiré de
+  la mini-barre, Plan et Satellite choisis dans « Fond de carte » (Alt+S inchangé). **Implémenté**, recette `geodata.mjs` adaptée.
 - Améliorations équipe A, jalon C P3-P5 commandes (PR #487, fusionnée) : **implémenté et vérifié**, non
   accepté. Table unique des raccourcis et panneaux extraits (tests purs), groupes nommés et aide « ? » (contrôles « P5 » de
   `geodata.mjs`), captures `captures/p5/` ; décisions D3 à D5 prises selon la recommandation.
