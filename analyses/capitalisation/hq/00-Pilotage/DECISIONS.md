@@ -45,3 +45,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 28.11 — Les commandes d'extension passent par le menu par familles (protocole 1.8, option A de Roch) ; lot 5 rangé dans Bâtiment (Maj+B : C, V, P, S et U, G, H, T), choix délégué au fil. Règle 7 de Claude HQ : un problème dans un fil est signalé de suite, analysé, puis suivi toutes les 20 min par le coordinateur.
 
 28.11 soir — Lot C1 du cas 4 entièrement fusionné (#541 à #543, #546) ; correctif intermittent planche-etage #549. Cas 2 et cas 3 clos.
+
+28.11 22 h 06 — Décision de Roch : les fichiers de pilotage ont pour source le dépôt (`analyses/capitalisation/hq/00-Pilotage/`), mis à jour par les fils dans la PR de leur travail ; Drive est synchronisé à la fin de chaque session, pour les seuls projets modifiés ; un projet non modifié n'est jamais réécrit (règle 8 de Claude HQ, `SYNCHRONISATION.md`). 22 h 09 : contrôle de l'exécution des règles de CLAUDE.md en fin de session et à la clôture de chaque fil (`CONTROLE-CLAUDE-MD.md`).

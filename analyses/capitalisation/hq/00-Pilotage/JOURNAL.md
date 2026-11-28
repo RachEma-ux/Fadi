@@ -19,3 +19,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 | 27-28.11.2026 | Capitaliser l'expérience GitHub | Bilan chiffré (411 PR, 2 539 CI), décisions ADR-GIT-01 à 15, fiches RB-01 à 10 ; skill refondu en fichier central neutre `Skills/github-skill.md` (instructions avec renvoi au cas source, ordre des tâches, détail des cas), alimenté par `00-Pilotage/GithubExpSkill.md` (E-FADI-01 à 23) ; skill du compte github-skill enregistré ; consolidation hebdomadaire le lundi 6 h 43 | Fil « Capitaliser l'expérience GitHub en un skill » (projet Planche) |
 
 28.11 19 h 40 — Cas 3 clos côté livraison : protocole 1.8 et lots 4 et 5 fusionnés (main be72c61), six remarques de Codex corrigées ; la file de fusion passe au fil du cas 4 (#542, #543, #546). Cas 2 clos : 8 lots fusionnés (#530 dernier, 18 h 32).
+
+28.11 22 h 30 — Fichiers de pilotage : le dépôt devient la source (`analyses/capitalisation/hq/00-Pilotage/`, règle 8 de Claude HQ) ; synchronisation Drive en fin de session pour les seuls projets modifiés (outil `diff-hq.sh`) ; grille de contrôle des règles de CLAUDE.md (`CONTROLE-CLAUDE-MD.md`). Fil « Automatiser la mise à jour des fichiers du projet ».

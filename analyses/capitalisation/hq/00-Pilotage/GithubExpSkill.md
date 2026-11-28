@@ -353,3 +353,14 @@ Une entrée par expérience, jamais de consigne du moment (gel, ordre de file, d
 - Coût : une passation ralentie de quelques minutes (estimé).
 - Sources : `analyses/suivi/passation-file-cas3-vers-cas4.md`.
 - Repris dans github-skill : —
+
+### E-FADI-31 — Les fichiers de pilotage vivaient à trois endroits
+- Date : 28.11.2026
+- Rubrique : À plusieurs
+- Ce qu'on a cru : les fils pouvaient tenir à jour une copie de travail dans les fichiers partagés du projet, que le coordinateur recopiait dans Drive quand il y pensait.
+- Cause réelle : F. Trois copies (fichiers partagés, Drive, aucune dans le dépôt) et aucune source désignée ; les fils n'ont pas l'écriture Drive, TACHES et CORRECTIONS n'avaient pas de copie locale, et rien ne disait quel projet avait changé.
+- Ce qui a été tenté : une tâche quotidienne qui réécrit Drive (écartée par Roch : elle réécrirait des projets non modifiés).
+- Ce qui a marché : le dépôt est la source (`analyses/capitalisation/hq/00-Pilotage/`), les fils mettent ces fichiers à jour dans la PR de leur travail, et le coordinateur synchronise Drive en fin de session pour les seuls projets modifiés, avec l'outil `diff-hq.sh` (liste, empreintes, marque au JOURNAL, vérification).
+- Coût : non mesuré.
+- Sources : fil « Automatiser la mise à jour des fichiers du projet » ; `analyses/capitalisation/hq/SYNCHRONISATION.md`.
+- Repris dans github-skill : —
