@@ -2,6 +2,9 @@
  * Projection de coordonnées géographiques WGS84 vers le système du projet (cas 4, lot C4, étape 7b : import KML / KMZ).
  *
  *   POST /   { systeme, wkt?, points: [[longitude, latitude], …] } → 200 { points: [[e, n], …], source }
+ *   GET  /systemes → 200 { horizontaux: [{ code }], verticaux: [] } : codes des systèmes que le moteur de projection sait
+ *   calculer (cas 2, lot 5, n° 92) ; ce n'est pas un référentiel : aucun nom ni aucune donnée de système n'est ajouté
+ *   ici, et aucun système vertical n'est connu (source qualifiée à charger en base).
  *
  * La définition du système vient soit d'un .prj fourni par la personne (`wkt`, WKT 1 ou 2, source « prj »), soit des
  * définitions déjà connues de Fadi (`SITE_CRS_DEFINITIONS`, source « fadi ») ; aucune autre définition n'est supposée :
@@ -44,6 +47,11 @@ export function projeterWgs84(systeme: string, wkt: string | undefined, points: 
   return { ok: true, points: sortie, source: wkt && wkt.trim() !== "" ? "prj" : "fadi" };
 }
 
+/** Systèmes que la projection sait calculer (ses définitions, déjà là pour `POST /`), par leur code ; aucun vertical. */
+export function systemesConnus(): { readonly horizontaux: { readonly code: string }[]; readonly verticaux: { readonly code: string }[] } {
+  return { horizontaux: Object.keys(SITE_CRS_DEFINITIONS).map((code) => ({ code })), verticaux: [] };
+}
+
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
@@ -52,6 +60,10 @@ const prive = (_req: unknown, res: Response, next: () => void) => {
 export const sandboxProjectionsRouter = Router();
 sandboxProjectionsRouter.use(requireAuth);
 sandboxProjectionsRouter.use(prive);
+
+sandboxProjectionsRouter.get("/systemes", (_req, res) => {
+  res.json(systemesConnus());
+});
 
 sandboxProjectionsRouter.post("/", express.json({ limit: "12mb" }), (req, res) => {
   const corps = (req.body ?? {}) as { systeme?: unknown; wkt?: unknown; points?: unknown };
