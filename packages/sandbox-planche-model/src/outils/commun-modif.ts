@@ -27,7 +27,7 @@ interface Viser {
 
 /** Élément visé et ce qu'il représente dans le contexte d'édition (arête, face ou occurrence entière). */
 export function viseeElement(ctx: ContexteOutil, ev: Viser): { el: ElementScene | null; cible: Cible | null } {
-  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux);
+  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage);
   return { el, cible: el ? cibleDans(el, ctx.dans, ctx.chemin) : null };
 }
 

@@ -27,7 +27,7 @@ export interface EtatReserve {
 
 const viseDe = (ctx: ContexteOutil, r: Rayon, tolerance: number): { inference: Inference; objet: string | null } => {
   const inference = inferer({ rayon: r, tolerance, geometrie: geometrieVisible(ctx.modele, etatOutil(ctx)), ...axesDeSaisie(ctx) });
-  const el = viser(ctx.modele, r, tolerance, undefined, ctx.etatTravaux);
+  const el = viser(ctx.modele, r, tolerance, undefined, ctx.etatTravaux, ctx.etage);
   const objet = el?.chemin[0] ?? null;
   return { inference, objet: objet && ctx.modele.racine.occurrences[objet] ? objet : null };
 };

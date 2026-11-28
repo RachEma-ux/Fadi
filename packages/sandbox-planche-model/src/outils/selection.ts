@@ -240,7 +240,8 @@ export function rayonFace(r: Rayon, f: Extract<ElementScene, { genre: "face" }>)
 
 /**
  * Élément visé par le rayon : l'arête la plus proche dans la tolérance, sauf si une face est nettement devant elle ;
- * sinon la face touchée la plus proche. `filtreArete` écarte des arêtes (masquées, adoucies…).
+ * sinon la face touchée la plus proche. `filtreArete` écarte des arêtes (masquées, adoucies…). (Cas 4, lot C1, étape 1a)
+ * Avec un étage isolé, les objets rattachés à un autre niveau, ni rendus ni accrochés, ne sont pas visés non plus.
  */
 export function viser(
   m: Modele,
@@ -248,10 +249,12 @@ export function viser(
   tolerance: number,
   filtreArete: (a: Extract<ElementScene, { genre: "arete" }>) => boolean = (a) => !a.masquee && !a.adoucie,
   etat?: "existant" | "projete",
+  etage?: Id,
 ): ElementScene | null {
   let arete: { el: ElementScene; d: number; t: number } | null = null;
   let face: { el: ElementScene; t: number } | null = null;
   for (const el of scene(m, etat)) {
+    if (etage !== undefined && horsEtage(m, el, etage)) continue;
     if (el.genre === "arete") {
       if (!filtreArete(el)) continue;
       const x = ecartRayonSegment(r, el.a, el.b);
@@ -263,6 +266,12 @@ export function viser(
   }
   if (arete && (!face || face.t >= arete.t - tolerance)) return arete.el;
   return face ? face.el : null;
+}
+
+/** Élément d'un objet de la racine rattaché à un autre niveau que l'étage isolé (même règle que `geometrieVisible`). */
+export function horsEtage(m: Modele, el: ElementScene, etage: Id): boolean {
+  const o = el.chemin.length > 0 ? m.racine.occurrences[el.chemin[0] as Id] : undefined;
+  return o?.niveau !== undefined && o.niveau !== etage;
 }
 
 export type Cible = { readonly genre: "arete" | "face" | "occurrence"; readonly id: Id };
@@ -505,7 +514,7 @@ function sortieContexte(ctx: ContexteOutil): { dans: Id | null; chemin?: Id[] } 
 /** Clic de sélection (partagé avec le Lasso) : transition de sélection / contexte. */
 export function clicSelection<E>(etat: E, ev: Extract<EvenementOutil, { genre: "clic" }>, ctx: ContexteOutil, mod: Modificateurs): Transition<E> {
   const nombre: 1 | 2 | 3 = ev.triple ? 3 : ev.double ? 2 : 1;
-  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux);
+  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage);
   const c = el ? cibleDans(el, ctx.dans, ctx.chemin) : null;
   if (!c) {
     // Annotation (plan de coupe, cote, texte, guide) : sélectionnée comme une entité (Suppr l'efface).
