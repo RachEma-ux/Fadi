@@ -337,6 +337,15 @@ import {
   type ErreurLocal,
   rattacherAuNiveau,
   rattacherNouveauxObjets,
+  synchroniserEtagesLies,
+  repeterEtage,
+  retablirException,
+  detacherEtage,
+  etatLien,
+  nomsProposes,
+  lireSaisieRepetition,
+  type EtatLien,
+  type ErreurRepetition,
   repereDuNiveau,
   supprimerNiveau,
   texteAltitude,
@@ -534,7 +543,7 @@ import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, rev
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
-import { PanneauNiveaux, type SaisieNiveau } from "./panneau-niveaux";
+import { PanneauNiveaux, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
@@ -1192,6 +1201,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (niveau && h0.present.operation !== null && h0.futur.length === 0 && h0.present !== avantHist.futur[0] && h0.present.modele !== avantHist.present.modele) {
       const rattache = rattacherNouveauxObjets(avantHist.present.modele, h0.present.modele, niveau);
       if (rattache !== h0.present.modele) h = { ...h0, present: { ...h0.present, modele: rattache } };
+    }
+    // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
+    // copie modifiée ou effacée par l'opération devient une exception locale.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      const suivi = synchroniserEtagesLies(avantHist.present.modele, h.present.modele);
+      if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
     // Cas 2, lot 4 (n° 74, n° 63) : la balise courante et les balises réservées sont posées sur ce que l'opération crée.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
@@ -4836,6 +4851,29 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurNiveau(null);
     if (r.modele !== hist.present.modele) operer(t("planche.niveaux.colonne.coupe"), () => ({ modele: r.modele }));
   };
+  // Lot C1, étape 1c (D4-F5-117) : formulaire « Répéter l'étage » (état d'interface) et liens des étages.
+  const [repetition, setRepetition] = useState<SaisieRepetition | null>(null);
+  const [erreurRepetition, setErreurRepetition] = useState<ErreurRepetition | null>(null);
+  const liensNiveaux = useMemo(() => Object.fromEntries(niveaux.map((n) => [n.id, etatLien(hist.present.modele, n.id)])) as Record<string, EtatLien>, [niveaux, hist.present.modele]);
+  const changerRepetition = (f: SaisieRepetition) => {
+    // Le nombre de fois change : les noms proposés suivent.
+    const fois = Number(f.fois.trim().replace(/\s*fois$/i, ""));
+    const noms = repetition && f.fois !== repetition.fois && Number.isInteger(fois) && fois > 0 ? nomsProposes(hist.present.modele, f.source, fois).join(", ") : f.noms;
+    setRepetition({ ...f, noms });
+  };
+  const appliquerRepetition = () => {
+    if (!repetition) return;
+    const v = lireSaisieRepetition(repetition);
+    if ("erreur" in v) return setErreurRepetition(v.erreur);
+    const r = repeterEtage(hist.present.modele, repetition.source, v.valeurs);
+    if (!r.ok) return setErreurRepetition(r.erreur);
+    setErreurRepetition(null);
+    setRepetition(null);
+    const source = hist.present.modele.annotations?.niveaux?.[repetition.source]?.nom ?? "";
+    const message = t("planche.etages.note.repete", { nombre: String(r.ids.length), nom: source });
+    setNoteNiveau(message);
+    operer(t("planche.etages.repeter"), () => ({ modele: r.modele, message }));
+  };
   // Lot C1, étape 1b (D4-F5-041) : épaisseur de sol fini saisie dans le tableau des niveaux.
   const poserSolFini = (id: string, texte: string) => {
     const v = lireSolFini(texte);
@@ -4851,7 +4889,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   });
   const disponibiliteCommandeNiveau = (id: IdCommandeNiveau) => {
     const s = etatSelectionObjets();
-    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length });
+    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, ...(() => {
+      const l = niveauChoisi ? liensNiveaux[niveauChoisi] : undefined;
+      return l?.genre === "lie" ? { lie: true, exceptions: l.exceptions.length } : { lie: false, exceptions: 0 };
+    })() });
   };
   const executerNiveau = (id: IdCommandeNiveau) => {
     if (!disponibiliteCommandeNiveau(id).disponible) return;
@@ -4875,6 +4916,34 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const n = niveaux.find((x) => x.id === niveauChoisi);
     if (!n) return;
     if (id === "supprimer-niveau") return supprimerUnNiveau(n.id);
+    // Lot C1, étape 1c : la commande ouvre (ou ferme) le formulaire de répétition, appliqué par Entrée.
+    if (id === "repeter-etage") {
+      setErreurRepetition(null);
+      setPanneau("niveaux");
+      setRepetition((f) => (f && f.source === n.id ? null : { source: n.id, fois: "1", hauteur: n.hauteur.toFixed(2).replace(".", SEPARATEUR_DECIMAL), noms: nomsProposes(hist.present.modele, n.id, 1).join(", ") }));
+      return;
+    }
+    if (id === "retablir-exceptions") {
+      const lien = etatLien(hist.present.modele, n.id);
+      if (lien.genre !== "lie") return;
+      let modele = hist.present.modele;
+      for (const o of lien.exceptions) {
+        const r = retablirException(modele, n.id, o);
+        if (r.ok) modele = r.modele;
+      }
+      const message = t("planche.etages.note.retablies", { nombre: String(lien.exceptions.length), nom: n.nom });
+      setNoteNiveau(message);
+      operer(t("planche.etages.retablir"), () => ({ modele, message }));
+      return;
+    }
+    if (id === "detacher-etage") {
+      const r = detacherEtage(hist.present.modele, n.id);
+      if (!r.ok) return setErreurRepetition(r.erreur);
+      const message = t("planche.etages.note.detache", { nom: n.nom });
+      setNoteNiveau(message);
+      operer(t("planche.etages.detacher"), () => ({ modele: r.modele, message }));
+      return;
+    }
     if (id === "travailler-niveau") {
       if (niveauTravailValide === n.id) {
         setNiveauTravailEtat(null);
@@ -8491,6 +8560,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onReference={poserReferenceNiveaux}
                 onCoupe={poserCoupeNiveau}
                 onSolFini={poserSolFini}
+                liens={liensNiveaux}
+                repetition={repetition}
+                onRepetition={changerRepetition}
+                onAppliquerRepetition={appliquerRepetition}
+                erreurRepetition={erreurRepetition}
                 executer={executerNiveau}
                 disponibilite={disponibiliteCommandeNiveau}
                 erreur={erreurNiveau}

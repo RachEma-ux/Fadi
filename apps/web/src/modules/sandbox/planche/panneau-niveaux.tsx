@@ -8,11 +8,14 @@
  * saisie dans le tableau (vide = 1,10 m par défaut) ; la commande « Étage » vit dans la vue, pas dans cette barre.
  * Lot C1, étape 1b (D4-F5-041, maquette `c1-etape-1b-brut-fini.png`) : altitude brute, épaisseur de sol fini saisie dans le
  * tableau, niveau fini et fini NGF calculés (« non évalué » sans sol fini saisi).
+ * Lot C1, étape 1c (D4-F5-117, maquette `c1-etape-1c-etages-repetes.png`) : colonne « Lien » (étage lié à sa source,
+ * exceptions comptées ; source de n étages), commande « Répéter l'étage » et son formulaire (appliqué par Entrée),
+ * rétablir les exceptions, détacher l'étage.
  */
-import { type ErreurNiveau, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
+import { type ErreurNiveau, type ErreurRepetition, type EtatLien, type Id, type Niveau, altitudeFinie, altitudeNGF, hauteurDePlan, texteAltitude } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_NIVEAUX, type Disponibilite, type IdCommandeNiveau } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
@@ -20,6 +23,14 @@ export interface SaisieNiveau {
   readonly nom: string;
   readonly altitude: string;
   readonly hauteur: string;
+}
+
+/** Formulaire « Répéter l'étage » (lot C1, étape 1c) : saisie brute, lue par `lireSaisieRepetition`. */
+export interface SaisieRepetition {
+  readonly source: Id;
+  readonly fois: string;
+  readonly hauteur: string;
+  readonly noms: string;
 }
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
@@ -69,6 +80,11 @@ export function PanneauNiveaux({
   onReference,
   onCoupe,
   onSolFini,
+  liens,
+  repetition,
+  onRepetition,
+  onAppliquerRepetition,
+  erreurRepetition,
   executer,
   disponibilite,
   erreur,
@@ -93,6 +109,13 @@ export function PanneauNiveaux({
   onCoupe: (id: Id, texte: string) => void;
   /** Épaisseur de sol fini saisie dans le tableau (vide = non saisie). */
   onSolFini: (id: Id, texte: string) => void;
+  /** Lien de chaque étage (lié, source, aucun). */
+  liens: Readonly<Record<Id, EtatLien>>;
+  /** Formulaire « Répéter l'étage » ouvert, ou `null`. */
+  repetition: SaisieRepetition | null;
+  onRepetition: (s: SaisieRepetition) => void;
+  onAppliquerRepetition: () => void;
+  erreurRepetition: ErreurRepetition | null;
   executer: (id: IdCommandeNiveau) => void;
   disponibilite: (id: IdCommandeNiveau) => Disponibilite;
   erreur: ErreurNiveau | "reference" | null;
@@ -139,6 +162,7 @@ export function PanneauNiveaux({
               <th>{t("planche.niveaux.colonne.coupe")}</th>
               <th>{t("planche.niveaux.colonne.ngf")}</th>
               <th>{t("planche.niveaux.colonne.objets")}</th>
+              <th>{t("planche.niveaux.colonne.lien")}</th>
             </tr>
           </thead>
           <tbody>
@@ -157,6 +181,17 @@ export function PanneauNiveaux({
                   <td><CelluleCoupe niveau={n} lecture={lecture} onCoupe={onCoupe} /></td>
                   <td data-planche-niveau-ngf={ngf === null ? "non-evaluee" : ngf}>{ngf === null ? t("planche.niveaux.non-evaluee") : metres(ngf)}</td>
                   <td>{objets[n.id] ?? 0}</td>
+                  <td data-planche-niveau-lien={liens[n.id]?.genre ?? "aucun"}>{(() => {
+                    const l = liens[n.id];
+                    if (l?.genre === "lie") return (
+                      <>
+                        <span className="planche-niveaux-lien" translate="no"><IconeSandbox nom="menuLienConsultation" /> {l.source.nom}</span>
+                        {l.exceptions.length > 0 && <span className="planche-niveaux-exception" data-planche-niveau-exceptions={l.exceptions.length}>{t(l.exceptions.length === 1 ? "planche.etages.exception" : "planche.etages.exceptions", { nombre: String(l.exceptions.length) })}</span>}
+                      </>
+                    );
+                    if (l?.genre === "source") return t("planche.etages.source", { nombre: String(l.lies) });
+                    return "—";
+                  })()}</td>
                 </tr>
               );
             })}
@@ -173,6 +208,18 @@ export function PanneauNiveaux({
           );
         })}
       </div>
+      {repetition && (
+        <div className="planche-debit-reglages planche-niveaux-repetition" data-planche-repetition={repetition.source}>
+          {(["fois", "hauteur", "noms"] as const).map((c) => (
+            <label key={c} className="planche-debit-champ">
+              <span>{c === "fois" ? t("planche.etages.champ.fois", { nom: niveaux.find((n) => n.id === repetition.source)?.nom ?? "" }) : t(`planche.etages.champ.${c}`)}</span>
+              <input value={repetition[c]} disabled={lecture} inputMode={c === "noms" ? "text" : "decimal"} aria-invalid={erreurRepetition === c || (c === "noms" && erreurRepetition === "nom-pris")} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onAppliquerRepetition(); }} onChange={(e) => onRepetition({ ...repetition, [c]: e.target.value })} data-planche-repetition-champ={c} />
+            </label>
+          ))}
+          <p className="inspecteur-aide">{t("planche.etages.aide")}</p>
+          {erreurRepetition && <p className="inspecteur-aide" role="alert" data-planche-repetition-erreur={erreurRepetition}>{t(`planche.etages.erreur.${erreurRepetition}`)}</p>}
+        </div>
+      )}
       <div className="planche-debit-reglages planche-niveaux-formulaire">
         {CHAMPS.map((c) => (
           <label key={c} className="planche-debit-champ">

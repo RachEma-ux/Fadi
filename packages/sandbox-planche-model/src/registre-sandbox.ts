@@ -353,6 +353,10 @@ const commandes: EntreeSandbox[] = [
   c("supprimer-niveau", "niveau", "stack-pop", "Ctrl+F2", "panneau-niveaux", true),
   // Cas 4, lot C1, étape 1a (D4-F5-002) : sélecteur d'étage posé dans la vue (isole l'étage, coupe à la hauteur de plan).
   c("etage", "niveau", "stack-middle", "Ctrl+Maj+Espace, Maj+B, E", "outils", true),
+  // Lot C1, étape 1c (D4-F5-117) : étages répétés liés à un étage courant.
+  c("repeter-etage", "niveau", "copy-plus", "Ctrl+Maj+Espace, Maj+B, R", "panneau-niveaux", true),
+  c("retablir-exceptions", "niveau", "restore", "Ctrl+Maj+Espace, Maj+B, X", "panneau-niveaux", true),
+  c("detacher-etage", "niveau", "link-minus", "Ctrl+Maj+Espace, Maj+B, D", "panneau-niveaux", true),
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),

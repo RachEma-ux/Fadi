@@ -141,6 +141,15 @@ describe("Extension « Contrôle et nettoyage » — disponibilité des commande
     // Lot C1, étape 1a : le sélecteur d'étage, en lecture aussi, dès qu'un niveau est déclaré.
     expect(disponibiliteNiveau("etage", { ...s, lecture: true, niveaux: 2 }).disponible).toBe(true);
     expect(disponibiliteNiveau("etage", { ...s, niveaux: 0 }).motif).toBe("planche.etage.motif.aucun");
+    // Lot C1, étape 1c : étages répétés.
+    expect(disponibiliteNiveau("repeter-etage", { ...s, choisi: true }).disponible).toBe(true);
+    expect(disponibiliteNiveau("repeter-etage", { ...s, choisi: true, lie: true }).motif).toBe("planche.etages.motif.lie");
+    expect(disponibiliteNiveau("repeter-etage", { ...s, choisi: false }).motif).toBe("planche.niveaux.motif.choisi");
+    expect(disponibiliteNiveau("detacher-etage", { ...s, choisi: true }).motif).toBe("planche.etages.motif.pas-lie");
+    expect(disponibiliteNiveau("detacher-etage", { ...s, choisi: true, lie: true }).disponible).toBe(true);
+    expect(disponibiliteNiveau("retablir-exceptions", { ...s, choisi: true, lie: true, exceptions: 0 }).motif).toBe("planche.etages.motif.exceptions");
+    expect(disponibiliteNiveau("retablir-exceptions", { ...s, choisi: true, lie: true, exceptions: 1 }).disponible).toBe(true);
+    expect(disponibiliteNiveau("repeter-etage", { ...s, choisi: true, lecture: true }).motif).toBe("planche.debit.motif.lecture");
   });
 });
 

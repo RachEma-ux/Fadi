@@ -364,7 +364,7 @@ export function disponibiliteScripts(id: IdCommandeScripts, s: { readonly vide: 
  * Niveaux d'étage (cas 4 du catalogue, étape 1) : ouvrir le panneau, ajouter un niveau, travailler sur le niveau
  * choisi (plan de travail à son altitude), rattacher la sélection au niveau choisi (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage";
+export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage" | "repeter-etage" | "retablir-exceptions" | "detacher-etage";
 export interface CommandeNiveau {
   readonly id: IdCommandeNiveau;
   readonly picto: Pictogramme;
@@ -380,6 +380,10 @@ export const COMMANDES_NIVEAUX: readonly CommandeNiveau[] = [
   { id: "supprimer-niveau", ...depuisRegistre("supprimer-niveau"), libelle: "planche.niveaux.supprimer.libelle", court: "planche.niveaux.supprimer" },
   // Lot C1, étape 1a : sélecteur d'étage posé dans la vue (Ctrl+Maj+Espace, Maj+B, E).
   { id: "etage", ...depuisRegistre("etage"), libelle: "planche.etage.ouvrir", court: "planche.etage.court" },
+  // Lot C1, étape 1c : étages répétés (Maj+B, R), rétablir les exceptions (Maj+B, X), détacher l'étage (Maj+B, D).
+  { id: "repeter-etage", ...depuisRegistre("repeter-etage"), libelle: "planche.etages.repeter", court: "planche.etages.court.repeter" },
+  { id: "retablir-exceptions", ...depuisRegistre("retablir-exceptions"), libelle: "planche.etages.retablir", court: "planche.etages.court.retablir" },
+  { id: "detacher-etage", ...depuisRegistre("detacher-etage"), libelle: "planche.etages.detacher", court: "planche.etages.court.detacher" },
 ];
 
 /**
@@ -387,7 +391,7 @@ export const COMMANDES_NIVEAUX: readonly CommandeNiveau[] = [
  * un état d'interface, permis en lecture) ; rattacher hors lecture, à la racine, avec un niveau choisi et au moins un
  * objet (groupe ou composant) sélectionné.
  */
-export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: boolean; readonly objets: number; readonly dansObjet: boolean; readonly lecture: boolean; readonly niveaux?: number }): Disponibilite {
+export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: boolean; readonly objets: number; readonly dansObjet: boolean; readonly lecture: boolean; readonly niveaux?: number; readonly lie?: boolean; readonly exceptions?: number }): Disponibilite {
   if (id === "niveaux") return { disponible: true, motif: null };
   // Le sélecteur d'étage est un réglage de la vue (permis en lecture) ; il lui faut au moins un niveau déclaré.
   if (id === "etage") return (s.niveaux ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etage.motif.aucun" };
@@ -396,6 +400,10 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
   if (id === "ajouter-niveau") return { disponible: true, motif: null };
   if (!s.choisi) return { disponible: false, motif: "planche.niveaux.motif.choisi" };
   if (id === "supprimer-niveau") return { disponible: true, motif: null };
+  // Étages répétés : la source n'est pas elle-même liée ; détacher et rétablir demandent un étage lié (et une exception).
+  if (id === "repeter-etage") return s.lie ? { disponible: false, motif: "planche.etages.motif.lie" } : { disponible: true, motif: null };
+  if (id === "detacher-etage") return s.lie ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etages.motif.pas-lie" };
+  if (id === "retablir-exceptions") return (s.exceptions ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etages.motif.exceptions" };
   if (s.dansObjet) return { disponible: false, motif: "planche.niveaux.motif.racine" };
   return s.objets > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.niveaux.motif.objets" };
 }

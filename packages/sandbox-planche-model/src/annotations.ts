@@ -347,6 +347,12 @@ export interface Niveau {
    * brute plus cette épaisseur ; absente = niveau fini « non évalué ».
    */
   readonly solFini?: number;
+  /**
+   * (Cas 4, lot C1, étape 1c, D4-F5-117) Étage lié : ses objets sont des copies de ceux de l'étage `source` (une
+   * modification de la source passe aux copies) ; `exceptions` = objets de la source dont la copie a été modifiée ou
+   * effacée sur cet étage et n'est plus suivie.
+   */
+  readonly lien?: { readonly source: Id; readonly exceptions?: readonly Id[] };
 }
 
 /**
