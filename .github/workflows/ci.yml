@@ -439,6 +439,12 @@ jobs:
       # GeoData (D-GD-29) : au démarrage, l'API importe d'elle-même toutes les fiches livrées ; les recettes posent leurs
       # propres jeux et contrôlent le catalogue : import automatique coupé ici (l'archive et l'import sont testés à part).
       GEODATA_IMPORT_AUTO: "non"
+      # Extensions du dépôt (28 novembre 2026) : au démarrage, l'API dépose en base les 15 extensions de apps/web/extensions
+      # et n'admet à l'import que leurs empreintes. Les recettes installent leurs extensions d'essai (hors dépôt, raccourcis
+      # qui croisent ceux du dépôt) : dépôt coupé et mode d'essai ici, base jetable seulement — le mode d'essai est sans
+      # effet en production (NODE_ENV=production) ; le dépôt et le refus sont éprouvés par les tests de l'API et le job image.
+      EXTENSIONS_DEPOT_AUTO: "non"
+      FADI_EXTENSIONS_HORS_DEPOT: "essai"
       API_RATE_LIMIT: "5000"
       BASE_URL: http://localhost:3001
       # Temps réel (Issue #283, RT-D5 § 2) : canal et routes des sessions actifs pour les recettes ; la production garde le drapeau absent.
@@ -1545,6 +1551,15 @@ jobs:
           # (fadi_app, sans DDL), comme `create-admin.mjs` ; les fiches de source qualifiées sont embarquées.
           docker exec fadi node apps/api/dist/geodata-role.js --email image@example.com --role gestionnaire-donnees | grep -q "attribué"
           docker exec fadi test -f apps/api/dist/geodata-reference.js
+          # Extensions du dépôt (28 novembre 2026) : embarquées dans l'image et déposées en base au démarrage, sans import.
+          LIVREES=$(docker exec fadi sh -c 'ls apps/api/dist/extensions-depot | wc -l')
+          test "$LIVREES" -ge 15
+          for i in $(seq 1 30); do
+            EN_BASE=$(PGPASSWORD=fadi_ci_password psql -h localhost -U fadi -d fadi_image -tAc "SELECT count(*) FROM addon_packages WHERE state = 'disponible' AND NOT default_active AND imported_by IS NULL")
+            [ "$EN_BASE" = "$LIVREES" ] && break
+            sleep 1
+          done
+          echo "extensions du dépôt : $LIVREES livrées, $EN_BASE en base" && test "$EN_BASE" = "$LIVREES"
           docker exec fadi test -f apps/api/dist/geodata-sources/hcp-rgph2024-population-regions.json
           docker exec fadi test -f apps/api/dist/geodata-sources/hcp-rgph2024-population-communes.json
           # Sources ouvertes (D-GD-12) : une fiche dont les données sont livrées dans l'image se prépare sans réseau.

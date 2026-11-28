@@ -13,7 +13,7 @@
  * typecheck).
  */
 import { build } from "esbuild";
-import { readFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -79,4 +79,25 @@ for (const [from, to] of [
   }
   cpSync(src, join(root, to), { recursive: true });
   console.log(`copié ${from} -> ${to}`);
+}
+
+// Extensions du dépôt (28 novembre 2026) : les paquets `apps/web/extensions/<id>/<id>.fadi-addon.json`, déposés en base
+// au démarrage et seuls admis à l'import (`src/lib/extensions-depot.ts`). Seuls les paquets assemblés sont copiés.
+{
+  const src = join(root, "../web/extensions");
+  if (!existsSync(src)) {
+    console.error(`build: source manquante ${src}`);
+    process.exit(1);
+  }
+  const dest = join(root, "dist/extensions-depot");
+  rmSync(dest, { recursive: true, force: true });
+  let n = 0;
+  for (const id of readdirSync(src).sort()) {
+    const paquet = join(src, id, `${id}.fadi-addon.json`);
+    if (!existsSync(paquet)) continue;
+    mkdirSync(join(dest, id), { recursive: true });
+    cpSync(paquet, join(dest, id, `${id}.fadi-addon.json`));
+    n++;
+  }
+  console.log(`copié ${n} extension(s) du dépôt -> dist/extensions-depot`);
 }
