@@ -364,7 +364,7 @@ export function disponibiliteScripts(id: IdCommandeScripts, s: { readonly vide: 
  * Niveaux d'étage (cas 4 du catalogue, étape 1) : ouvrir le panneau, ajouter un niveau, travailler sur le niveau
  * choisi (plan de travail à son altitude), rattacher la sélection au niveau choisi (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage" | "repeter-etage" | "retablir-exceptions" | "detacher-etage";
+export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage" | "repeter-etage" | "retablir-exceptions" | "detacher-etage" | "altitude-variable";
 export interface CommandeNiveau {
   readonly id: IdCommandeNiveau;
   readonly picto: Pictogramme;
@@ -384,6 +384,8 @@ export const COMMANDES_NIVEAUX: readonly CommandeNiveau[] = [
   { id: "repeter-etage", ...depuisRegistre("repeter-etage"), libelle: "planche.etages.repeter", court: "planche.etages.court.repeter" },
   { id: "retablir-exceptions", ...depuisRegistre("retablir-exceptions"), libelle: "planche.etages.retablir", court: "planche.etages.court.retablir" },
   { id: "detacher-etage", ...depuisRegistre("detacher-etage"), libelle: "planche.etages.detacher", court: "planche.etages.court.detacher" },
+  // Lot C1, étape 1c, deuxième partie : altitude variable (Maj+B, A).
+  { id: "altitude-variable", ...depuisRegistre("altitude-variable"), libelle: "planche.arase.ouvrir", court: "planche.arase.court" },
 ];
 
 /**
@@ -403,6 +405,7 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
   // Étages répétés : la source n'est pas elle-même liée ; détacher et rétablir demandent un étage lié (et une exception).
   if (id === "repeter-etage") return s.lie ? { disponible: false, motif: "planche.etages.motif.lie" } : { disponible: true, motif: null };
   if (id === "detacher-etage") return s.lie ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etages.motif.pas-lie" };
+  if (id === "altitude-variable") return { disponible: true, motif: null };
   if (id === "retablir-exceptions") return (s.exceptions ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etages.motif.exceptions" };
   if (s.dansObjet) return { disponible: false, motif: "planche.niveaux.motif.racine" };
   return s.objets > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.niveaux.motif.objets" };

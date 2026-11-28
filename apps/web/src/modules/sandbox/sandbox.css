@@ -4498,6 +4498,28 @@
   grid-column: 1 / -1;
   margin: 0;
 }
+/* Lot C1, étape 1c (deuxième partie) : altitude variable (arase relevée). */
+.sandbox-planche .planche-niveaux-arase {
+  margin-left: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 0.5rem;
+  background: #fff7ed;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-niveaux-arase-formulaire > p,
+.sandbox-planche .planche-niveaux-arase-formulaire .planche-niveaux-arase-points {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.sandbox-planche .planche-niveaux-arase-points textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font-family: inherit;
+  resize: vertical;
+}
 /* Lot C1, étape 1b : sol fini (même champ que Coupe) et faux plafond du panneau Locaux. */
 .sandbox-planche .planche-niveaux .planche-niveaux-coupe,
 .sandbox-planche .planche-locaux .planche-locaux-faux-plafond {

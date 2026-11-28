@@ -347,6 +347,11 @@ import {
   lireSaisieRepetition,
   type EtatLien,
   type ErreurRepetition,
+  type ErreurArase,
+  lirePointsMesures,
+  lireRaccord,
+  poserZoneArase,
+  modifierRaccord,
   repereDuNiveau,
   supprimerNiveau,
   texteAltitude,
@@ -571,7 +576,7 @@ import { ErreurConsultation, adresseLien, creerLien, lienActif, listerLiens, rev
 import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-enveloppe";
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
-import { PanneauNiveaux, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
+import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
@@ -4988,6 +4993,52 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [repetition, setRepetition] = useState<SaisieRepetition | null>(null);
   const [erreurRepetition, setErreurRepetition] = useState<ErreurRepetition | null>(null);
   const liensNiveaux = useMemo(() => Object.fromEntries(niveaux.map((n) => [n.id, etatLien(hist.present.modele, n.id)])) as Record<string, EtatLien>, [niveaux, hist.present.modele]);
+  // Lot C1, étape 1c, deuxième partie (D4-F23-046) : formulaire « Altitude variable » (état d'interface).
+  const [arase, setArase] = useState<SaisieArase | null>(null);
+  const [erreurArase, setErreurArase] = useState<ErreurArase | null>(null);
+  const saisieDeZone = (niveau: string, zone: string | null, raccord: number | undefined): SaisieArase => {
+    const z = hist.present.modele.annotations?.niveaux?.[niveau]?.arase?.zones.find((x) => x.id === zone) ?? null;
+    const txt = (v: number) => String(v).replace(".", SEPARATEUR_DECIMAL);
+    return { niveau, zone: z?.id ?? null, nom: z?.nom ?? "", source: z?.source ?? "", points: z ? z.points.map((p) => `${txt(p.x)} ; ${txt(p.y)} ; ${txt(p.z)}`).join("\n") : "", raccord: raccord === undefined ? "" : (Number(raccord.toFixed(2)) === raccord ? raccord.toFixed(2) : String(raccord)).replace(".", SEPARATEUR_DECIMAL) };
+  };
+  // Le formulaire suit le modèle (Annuler, Rétablir, enregistrement) : un champ inchangé ne réécrit jamais une valeur annulée.
+  useEffect(() => {
+    setArase((a) => {
+      if (!a) return a;
+      const n = hist.present.modele.annotations?.niveaux?.[a.niveau];
+      if (!n) return null;
+      const zone = n.arase?.zones.some((z) => z.id === a.zone) ? a.zone : null;
+      const f = saisieDeZone(a.niveau, zone, n.arase?.raccord);
+      // Nouvelle zone pas encore enregistrée : la saisie en cours reste.
+      return zone === null && a.zone === null ? { ...a, raccord: f.raccord } : f;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- seul le modèle présent déclenche la resynchronisation
+  }, [hist.present.modele]);
+  const enregistrerZone = () => {
+    if (!arase) return;
+    const n = hist.present.modele.annotations?.niveaux?.[arase.niveau];
+    if (!n) return;
+    const avant = saisieDeZone(arase.niveau, arase.zone, n.arase?.raccord);
+    // Rien de changé, ou nouvelle zone encore sans nom : on n'écrit rien.
+    if (arase.nom === avant.nom && arase.source === avant.source && arase.points === avant.points) return;
+    if (arase.zone === null && arase.nom.trim() === "") return;
+    const pts = lirePointsMesures(arase.points);
+    if ("erreur" in pts) return setErreurArase(pts.erreur);
+    const r = poserZoneArase(hist.present.modele, arase.niveau, { nom: arase.nom, source: arase.source, points: pts.points }, arase.zone ?? undefined);
+    if (!r.ok) return setErreurArase(r.erreur);
+    setErreurArase(null);
+    setArase({ ...arase, zone: r.id });
+    operer(t("planche.arase.ouvrir"), () => ({ modele: r.modele }));
+  };
+  const enregistrerRaccord = () => {
+    if (!arase) return;
+    const v = lireRaccord(arase.raccord);
+    if ("erreur" in v) return setErreurArase(v.erreur);
+    const r = modifierRaccord(hist.present.modele, arase.niveau, v.raccord);
+    if (!r.ok) return setErreurArase(r.erreur);
+    setErreurArase(null);
+    if (r.modele !== hist.present.modele) operer(t("planche.arase.champ.raccord"), () => ({ modele: r.modele }));
+  };
   const changerRepetition = (f: SaisieRepetition) => {
     // Le nombre de fois change : les noms proposés suivent.
     const fois = Number(f.fois.trim().replace(/\s*fois$/i, ""));
@@ -5060,6 +5111,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setErreurRepetition(null);
       setPanneau("niveaux");
       setRepetition((f) => (f && f.source === n.id ? null : { source: n.id, fois: "1", hauteur: n.hauteur.toFixed(2).replace(".", SEPARATEUR_DECIMAL), noms: nomsProposes(hist.present.modele, n.id, 1).join(", ") }));
+      return;
+    }
+    // Lot C1, étape 1c, deuxième partie : la commande ouvre (ou ferme) le formulaire de l'arase du niveau choisi.
+    if (id === "altitude-variable") {
+      setErreurArase(null);
+      setPanneau("niveaux");
+      setArase((f) => (f && f.niveau === n.id ? null : saisieDeZone(n.id, n.arase?.zones[0]?.id ?? null, n.arase?.raccord)));
       return;
     }
     if (id === "retablir-exceptions") {
@@ -8994,6 +9052,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onRepetition={changerRepetition}
                 onAppliquerRepetition={appliquerRepetition}
                 erreurRepetition={erreurRepetition}
+                arase={arase}
+                onArase={setArase}
+                onEnregistrerZone={enregistrerZone}
+                onRaccord={enregistrerRaccord}
+                erreurArase={erreurArase}
                 executer={executerNiveau}
                 disponibilite={disponibiliteCommandeNiveau}
                 erreur={erreurNiveau}

@@ -359,6 +359,8 @@ const commandes: EntreeSandbox[] = [
   c("repeter-etage", "niveau", "copy-plus", "Ctrl+Maj+Espace, Maj+B, R", "panneau-niveaux", true),
   c("retablir-exceptions", "niveau", "restore", "Ctrl+Maj+Espace, Maj+B, X", "panneau-niveaux", true),
   c("detacher-etage", "niveau", "link-minus", "Ctrl+Maj+Espace, Maj+B, D", "panneau-niveaux", true),
+  // Lot C1, étape 1c, deuxième partie (D4-F23-046) : altitude variable (arase relevée par zone, raccord au niveau neuf).
+  c("altitude-variable", "niveau", "ripple", "Ctrl+Maj+Espace, Maj+B, A", "panneau-niveaux", true),
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),

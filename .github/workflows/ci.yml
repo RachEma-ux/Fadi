@@ -1109,6 +1109,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etages-repetes node apps/web/e2e/planche-etages-repetes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'altitude variable (cas 4, lot C1, étape 1c) — Maj+B, A ; zone d'arase relevée, plage dans la colonne Brut, reprise calculée jusqu'au raccord, refus sans écriture (apps/web/e2e/planche-altitude-variable.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-altitude-variable node apps/web/e2e/planche-altitude-variable.mjs 2>&1 | tee -a e2e.log
       - name: Recette du point de base du projet (cas 4, étape 2) — section Emplacement, H = niveau de référence, aller-retour, export projeté (apps/web/e2e/planche-point-de-base.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

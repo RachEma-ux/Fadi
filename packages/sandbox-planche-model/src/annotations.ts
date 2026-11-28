@@ -353,6 +353,25 @@ export interface Niveau {
    * effacée sur cet étage et n'est plus suivie.
    */
   readonly lien?: { readonly source: Id; readonly exceptions?: readonly Id[] };
+  /**
+   * (Cas 4, lot C1, étape 1c, D4-F23-046) Altitude variable : arase relevée d'un niveau existant, par zone (points mesurés,
+   * altitudes relatives au ±0,00), et altitude du niveau neuf plan qui s'y raccorde. Absente = niveau plan.
+   */
+  readonly arase?: AraseRelevee;
+}
+
+/** Zone d'arase relevée : nom, source du relevé (texte libre, ex. « relevé du 12.11 »), points mesurés. */
+export interface ZoneArase {
+  readonly id: Id;
+  readonly nom: string;
+  readonly source?: string;
+  readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+}
+
+/** Arase relevée d'un niveau existant et raccord au niveau neuf (altitude relative au ±0,00 ; absente = non saisie). */
+export interface AraseRelevee {
+  readonly zones: readonly ZoneArase[];
+  readonly raccord?: number;
 }
 
 /**
