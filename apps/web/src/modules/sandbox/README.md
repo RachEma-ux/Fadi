@@ -363,6 +363,12 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     imbriqué sur plus de 32 niveaux est refusé (comme `geometrie.rayon`), jamais contrôlé en partie.
     `planche.modele.lire({ details: true })` rend aussi la `normale` et les `contoursTrous` de chaque face, en portée
     contexte comme monde. Permission `modele.lire`.
+  - *Protocole 1.8 — raccourci en trois temps* (cas 3, lot 5 ; décision du maître d'ouvrage du 28 novembre 2026 : plus
+    de nouveau raccourci Ctrl+Alt, les nouvelles commandes passent par le menu par familles). Une commande ou un outil
+    d'extension peut déclarer `« Ctrl+Maj+Espace, Maj+<porte>, <touche> »` (porte d'une famille existante, touche lettre
+    ou chiffre, Maj permis), sous sa forme canonique ; il faut alors `protocole` 1.8 au moins. L'import refuse une
+    combinaison déjà prise par la Planche ou par une autre extension ; la Planche liste ces commandes dans leur famille,
+    après les siennes, et la recherche de l'encadré les trouve. Les raccourcis à une combinaison restent valides.
   - *Extension « Échanges DXF »* (cas 3, lot 1, `apps/web/extensions/echanges-dxf/`, protocole 1.1 ; sources, assembleur
     `assembler.mjs` et paquet assemblé, importé par l'administrateur) : trois commandes, chacune avec son icône et son
     raccourci. **Importer un plan DXF** (Ctrl+Alt+Maj+I) : unité lue dans le fichier (`$INSUNITS`, « non indiquée » sinon,
