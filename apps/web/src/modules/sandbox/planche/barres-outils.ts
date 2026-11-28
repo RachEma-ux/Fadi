@@ -117,6 +117,7 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   "aligner-face": "volumes",
   epaissir: "volumes",
   mur: "volumes",
+  baie: "volumes",
   reserve: "annotations",
   calage: "annotations",
   "enveloppe-exterieure": "solides",

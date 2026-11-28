@@ -331,7 +331,7 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
             </td>
             <td>
               <button type="button" disabled={lecture} aria-label={t("planche.baie.retirer", { baie: b.id })} title={t("planche.baie.retirer", { baie: b.id })} onClick={() => changer(b, null)} data-planche-baie-retirer={b.id}>
-                ✕
+                <IconeSandbox nom="fermer" />
               </button>
             </td>
           </tr>

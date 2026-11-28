@@ -1,7 +1,8 @@
 import { COMMANDES_REPERES } from "./commandes-reperes";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { OUTILS, RACCOURCIS_NAVIGATEUR, normaliserRaccourci, outilParId } from "@parcours/sandbox-planche-model";
+import { OUTILS, RACCOURCIS_NAVIGATEUR, normaliserRaccourci, outilParId, troisTemps } from "@parcours/sandbox-planche-model";
+import { OUTILS_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
 import { BARRES, FAMILLES, OBJET_DE, SECTIONS, barreDe, groupesOutils, libelleOperation, premierOutil } from "./barres-outils";
 import { CATALOGUE } from "../messages";
 import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, commandeObjet, raccourcisObjets } from "./commandes-objets";
@@ -112,6 +113,9 @@ describe("Couche de raccourcis Fadi (écart déclaré, D-198)", () => {
       expect(RESERVES_PLANCHE, `${o.id} : ${r}`).not.toContain(r);
     }
     for (const [id, r] of Object.entries(RACCOURCIS_FADI)) {
+      // Lot C1, étape 2 : un outil rangé dans le menu par familles (Baie : Ctrl+Maj+Espace, Maj+B, B) se tape en trois
+      // temps ; sa touche est contrôlée par le routage du menu (test suivant).
+      if (troisTemps(r)) continue;
       const e = evenement(r);
       expect(commenceSaisie(e.key), `${id} : ${r} commencerait une saisie`).toBe(false);
       // Forme : Maj + lettre ou Alt + Maj + lettre ; Ctrl + Maj + lettre depuis la phase 1 (lot 1, outil Interagir),
@@ -125,7 +129,9 @@ describe("Couche de raccourcis Fadi (écart déclaré, D-198)", () => {
   it("chaque raccourci active son outil au clavier (catalogue et couche Fadi), y compris Option sur macOS", () => {
     for (const o of OUTILS) {
       const r = raccourciOutil(o)!;
-      expect(outilDuClavier(evenement(r))?.id, `${o.id} : ${r}`).toBe(o.id);
+      const t3 = troisTemps(r);
+      if (t3) expect(commandeDuTroisiemeTemps(t3.famille, evenement(t3.touche), OUTILS_TROIS_TEMPS)?.id, `${o.id} : ${r}`).toBe(o.id);
+      else expect(outilDuClavier(evenement(r))?.id, `${o.id} : ${r}`).toBe(o.id);
     }
     expect(raccourciClavier(evenement("Alt+Maj+P", { mac: true }))).toBe("Alt+Maj+P");
     expect(outilDuClavier(evenement("Alt+Maj+M", { mac: true }))?.id).toBe("marcher");
