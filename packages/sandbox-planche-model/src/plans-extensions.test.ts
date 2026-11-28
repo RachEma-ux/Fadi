@@ -138,6 +138,17 @@ describe("protocole 1.4 : opérations planes", () => {
     expect(lu.locaux[0]!.contour.exterieur).toHaveLength(4);
     expect(planche(l.modele, true, []).servir("locaux.lire", null)).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.lire" });
   });
+  it("(1.10) calage.lire : point de base déclaré tel quel, null sinon ; permission modele.lire", async () => {
+    const { modifierAnnotations } = await import("./geometrie-libre.js");
+    const { REGLAGES_DEFAUT } = await import("./annotations.js");
+    const m0 = modeleVide();
+    expect(ok<{ pointDeBase: unknown }>(planche(m0).servir("calage.lire", null))).toEqual({ pointDeBase: null });
+    const m = modifierAnnotations(m0, (an) => {
+      an.reglages = { ...(an.reglages ?? REGLAGES_DEFAUT), pointDeBase: { e: 2600000, n: 1200000, systeme: "EPSG:2056", rotation: 12.5 } };
+    }).modele;
+    expect(ok<{ pointDeBase: unknown }>(planche(m).servir("calage.lire", null))).toEqual({ pointDeBase: { e: 2600000, n: 1200000, systeme: "EPSG:2056", systemeVertical: null, rotation: 12.5 } });
+    expect(planche(m, true, []).servir("calage.lire", null)).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.lire" });
+  });
   it("chaque solide porte sa balise, ou celle de l'objet qui le contient", () => {
     const d = depart();
     const m = baliserOccurrences(baliserOccurrences(d.modele, [d.ensemble], "b-tours").modele, [d.batiment], "b-bati").modele;

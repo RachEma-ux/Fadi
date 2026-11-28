@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.9";
+export const VERSION_PROTOCOLE = "1.10";
 
 /** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -387,6 +387,8 @@ export function lireMessageProtocole(v: unknown): MessageProtocole | null {
  * objets) ; `modele.lire { details: true }` rend aussi la normale et le contour des trous de chaque face.
  * Protocole 1.9 (suite du cas 3 : surface habitable et partage avec le BET) : `locaux.lire` (locaux du panneau Locaux :
  * numéro, nom, usage, niveau d'étage, surface, hauteur et son origine, volume, contour), en lecture seule.
+ * Protocole 1.10 (suite du cas 3 : partage avec le BET) : `calage.lire` (point de base déclaré du projet : E, N, systèmes,
+ * rotation ; `null` s'il ne l'est pas), en lecture seule.
  */
 export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | null>> = {
   "journal.afficher": null,
@@ -422,6 +424,7 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "geometrie.union": null,
   "niveaux.lire": "modele.lire",
   "locaux.lire": "modele.lire",
+  "calage.lire": "modele.lire",
   "site.lire": "modele.lire",
   "geometrie.rayon": "modele.lire",
   "objets.lire": "modele.lire",

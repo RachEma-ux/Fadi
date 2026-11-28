@@ -382,6 +382,9 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     `id`, `numero`, `nom`, `usage`, `niveau` (`{ id, nom }` ou `null`), `etat`, `surface` (m²), `hauteur` et
     `origineHauteur` (déclarée ou mesurée), `volume`, `contour` (`{ exterieur, trous }` en mètres, ou `null` si le contour
     n'est pas fermé et horizontal). Une valeur absente est `null`, jamais zéro. Lecture seule ; permission `modele.lire`.
+  - *Protocole 1.10 — calage* (suite du cas 3 : partage avec le BET). `planche.calage.lire()` rend le point de base
+    déclaré dans Info planche, tel quel : `{ pointDeBase: { e, n, systeme, systemeVertical, rotation } }`, ou
+    `{ pointDeBase: null }` s'il ne l'est pas ; rien n'est deviné ni converti. Lecture seule ; permission `modele.lire`.
   - *Extension « Échanges DXF »* (cas 3, lot 1, `apps/web/extensions/echanges-dxf/`, protocole 1.1 ; sources, assembleur
     `assembler.mjs` et paquet assemblé, importé par l'administrateur) : trois commandes, chacune avec son icône et son
     raccourci. **Importer un plan DXF** (Ctrl+Alt+Maj+I) : unité lue dans le fichier (`$INSUNITS`, « non indiquée » sinon,

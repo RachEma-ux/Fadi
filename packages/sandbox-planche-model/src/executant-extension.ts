@@ -73,6 +73,8 @@
  *   planche.geometrie.union(polygones)          union de polygones { exterieur, trous } en [x, y] : { polygones, aire }
  *   planche.locaux.lire()                       (1.9) { locaux : [{ id, numero, nom, usage, niveau : { id, nom } | null, etat, surface,
  *                                               hauteur, origineHauteur, volume, contour : { exterieur, trous } | null }] }
+ *   planche.calage.lire()                       (1.10) { pointDeBase : { e, n, systeme, systemeVertical, rotation } | null } :
+ *                                               point de base déclaré (Info planche), tel quel ; rien n'est deviné
  *   planche.niveaux.lire()                      { niveaux : [{ id, nom, altitude, hauteur }] du plus haut au plus bas, referenceNGF :
  *                                               altitude NGF du ±0,00, ou null si elle n'est pas renseignée }
  * Protocole 1.5 (hachures, Échanges DXF 1.1) :
@@ -203,6 +205,9 @@ export function creerExecutantExtension(
     }),
     locaux: Object.freeze({
       lire: () => demander("locaux.lire"),
+    }),
+    calage: Object.freeze({
+      lire: () => demander("calage.lire"),
     }),
     site: Object.freeze({
       lire: () => demander("site.lire"),
