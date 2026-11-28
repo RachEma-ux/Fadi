@@ -25,6 +25,7 @@ import { FONCTIONS_MODIFICATION, FONCTIONS_MODIFICATION_SCRIPT, jugerDemandeExte
 import { ErreurScript, creerFonctionsPlanche, type FonctionScript, type FonctionsPlanche } from "./scripts.js";
 import { type Vec3, v3 } from "./vecteur.js";
 import { niveauxTries } from "./niveaux.js";
+import { tableauLocaux } from "./locaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
 import { collisionsEntreObjets, normaleNewell, type FacePlacee } from "./intersections-extensions.js";
 import { PasUnSolide, maillageDuSolide, motifNonSolide, type Maillage } from "./maillage.js";
@@ -1188,6 +1189,30 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           return rendu({
             niveaux: niveauxTries(vue().modele()).map((n) => ({ id: n.id, nom: n.nom, altitude: n.altitude, hauteur: n.hauteur })),
             referenceNGF: typeof ref === "number" && Number.isFinite(ref) ? ref : null,
+          });
+        }
+        case "locaux.lire": {
+          // (1.9) Locaux du panneau Locaux, mesurés sur la géométrie courante ; une valeur absente est `null`.
+          const m = vue().modele();
+          return rendu({
+            locaux: tableauLocaux(m).lignes.map((l) => {
+              const f = m.racine.faces[l.local.face];
+              const pos = f ? positionsFace(m.racine, f) : null;
+              const pt = (q: Vec3) => [q.x, q.y, q.z];
+              return {
+                id: l.local.id,
+                numero: l.local.numero,
+                nom: l.local.nom,
+                usage: l.local.usage ?? null,
+                niveau: l.niveau ? { id: l.niveau.id, nom: l.niveau.nom } : null,
+                etat: l.etat,
+                surface: l.surface,
+                hauteur: l.hauteur,
+                origineHauteur: l.origineHauteur,
+                volume: l.volume,
+                contour: pos && l.etat === "ferme" ? { exterieur: pos.exterieur.map(pt), trous: pos.trous.map((t) => t.map(pt)) } : null,
+              };
+            }),
           });
         }
         default:

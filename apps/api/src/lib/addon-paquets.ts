@@ -49,7 +49,13 @@ export function paquetsDuCompte(lignes: readonly LignePaquet[], choix: ChoixPaqu
 
 /** Fiches, sans code, des extensions ajoutées que la plateforme propose à un compte (celles qui passent les règles). */
 export function fichesComptePaquets(lignes: readonly LignePaquet[], choix: ChoixPaquets): readonly FichePaquetCompte[] {
-  return fichesAdminPaquets(lignes).filter((f) => f.servie).map((f) => ({ id: f.id, nom: f.nom, description: f.description, version: f.version, etat: f.etat, commandes: f.commandes, outils: f.outils, panneaux: f.panneaux, installee: paquetInstalle(f.id, choix, f.activeParDefaut) }));
+  const servis = new Map(paquetsDeLignes(lignes).map((p) => [p.fiche.id, p.fiche] as const));
+  return fichesAdminPaquets(lignes).filter((f) => f.servie).map((f) => {
+    const fiche = servis.get(f.id);
+    // Commandes et outils nommés, sans code : la recherche d'outil de la Planche les propose même extension désactivée.
+    const entrees = fiche ? [...fiche.commandes.map((c) => ({ genre: "commande" as const, id: c.id, libelle: c.libelle })), ...fiche.outils.map((o) => ({ genre: "outil" as const, id: o.id, libelle: o.libelle }))] : [];
+    return { id: f.id, nom: f.nom, description: f.description, version: f.version, etat: f.etat, commandes: f.commandes, outils: f.outils, panneaux: f.panneaux, installee: paquetInstalle(f.id, choix, f.activeParDefaut), entrees };
+  });
 }
 
 export function fichesAdminPaquets(lignes: readonly LignePaquet[]): readonly FicheAdminPaquet[] {
