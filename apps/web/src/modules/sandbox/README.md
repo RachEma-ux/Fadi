@@ -309,6 +309,14 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     compte plus dans les 5 s d'une commande. Limite connue, mesurée le 27 novembre 2026 : l'insertion dans le noyau
     croît à peu près au carré du nombre de segments (1 000 en 0,6 s, 5 000 en 14 s) ; un gros plan attend
     l'insertion hors du fil principal (D10-F14-027, noyau).
+  - *Protocole 1.2 — fichiers archivés en base* (règle « interface ≠ base de données », décision du maître d'ouvrage
+    du 27 novembre 2026 ; n'ajoute que des fonctions). `planche.fichiers.ouvrir(types, { archiver: true })` : la
+    Planche archive elle-même le fichier choisi, octets d'origine tels quels (table `sandbox_fichiers_extensions`,
+    empreinte SHA-256, un seul exemplaire par compte, extension et contenu, version de l'extension gardée), puis rend
+    `{ nom, texte, archive }` avec `archive = { id, empreinte, ajouteLe }`, ou `archive: null` et `archiveRefus`, un
+    code stable de `MOTIFS_REFUS_ARCHIVE` que l'extension traduit. Seule une extension installée par le compte fait
+    archiver ; l'extension ne parle jamais au serveur. Un fichier archivé tient en 200 000 caractères, jamais en flux.
+    Routes `POST` / `GET /sandbox/preferences/fichiers` et `/fichiers/:id`.
   - *Protocole 1.3 — précision et trame* (cas 3 du catalogue des extensions, lot 2 ; n'ajoute que des fonctions).
     **Unités** : `planche.unites.lire()` rend la précision réelle du projet (`decimales`, choisie dans Info modèle, au
     lieu de 2 figé), les pas d'accrochage (`pasLongueur` en mètres, `pasAngle` en degrés, `null` s'ils sont coupés) et
