@@ -65,20 +65,26 @@ export const COMMANDES_TROIS_TEMPS: readonly EntreeRegistre[] = REGISTRE_COMMAND
 /** Familles qui ont au moins une commande : seules elles s'affichent dans l'encadré. */
 export const FAMILLES_AFFICHEES = FAMILLES_DEUX_TEMPS.filter((f) => COMMANDES_TROIS_TEMPS.some((e) => troisTemps(e.raccourci)!.famille === f.id));
 /** Famille dont la porte (Maj + lettre) correspond à l'événement au second temps, sinon `null`. */
+/**
+ * Familles affichées quand des commandes d'extensions installées passent aussi par le menu (protocole 1.8) : celles du
+ * registre, plus celles où une extension range une commande, dans l'ordre des familles.
+ */
+export const famillesAvec = (extensions: readonly { readonly raccourci: string }[]): readonly (typeof FAMILLES_DEUX_TEMPS)[number][] =>
+  FAMILLES_DEUX_TEMPS.filter((f) => FAMILLES_AFFICHEES.includes(f) || extensions.some((e) => troisTemps(e.raccourci)?.famille === f.id));
 export function familleDeLaPorte(c: Cle, familles: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = FAMILLES_AFFICHEES): FamilleDeuxTemps | null {
   const r = toucheDuTemps(c);
   return (r ? familles.find((f) => f.porte === r)?.id : undefined) ?? null;
 }
 /** Commandes d'une famille, dans l'ordre du registre. */
-export const commandesDeLaFamille = (f: FamilleDeuxTemps, liste: readonly EntreeRegistre[] = COMMANDES_TROIS_TEMPS): readonly EntreeRegistre[] =>
+export const commandesDeLaFamille = <T extends { readonly raccourci: string } = EntreeRegistre>(f: FamilleDeuxTemps, liste: readonly T[] = COMMANDES_TROIS_TEMPS as unknown as readonly T[]): readonly T[] =>
   liste.filter((e) => troisTemps(e.raccourci)?.famille === f);
 /** Troisième temps : commande de la famille ouverte dont la touche correspond à l'événement, sinon `null`. */
-export function commandeDuTroisiemeTemps(f: FamilleDeuxTemps, c: Cle, liste: readonly EntreeRegistre[] = COMMANDES_TROIS_TEMPS): EntreeRegistre | null {
+export function commandeDuTroisiemeTemps<T extends { readonly raccourci: string } = EntreeRegistre>(f: FamilleDeuxTemps, c: Cle, liste: readonly T[] = COMMANDES_TROIS_TEMPS as unknown as readonly T[]): T | null {
   const r = toucheDuTemps(c);
-  return (r && commandesDeLaFamille(f, liste).find((e) => troisTemps(e.raccourci)!.touche === r)) || null;
+  return (r && commandesDeLaFamille<T>(f, liste).find((e) => troisTemps(e.raccourci)!.touche === r)) || null;
 }
 /** Touches affichées après l'entrée : « N » (deux temps) ou « Maj+I, N » (trois temps). */
-export function touchesApresEntree(e: EntreeRegistre): string {
+export function touchesApresEntree(e: { readonly raccourci: string }): string {
   const t = troisTemps(e.raccourci);
   if (t) return `${FAMILLES_DEUX_TEMPS.find((f) => f.id === t.famille)!.porte}, ${t.touche}`;
   return secondTemps(e.raccourci) ?? "";
@@ -87,7 +93,7 @@ export function touchesApresEntree(e: EntreeRegistre): string {
  * Recherche de l'encadré : commandes en deux ou trois temps (de la famille ouverte seulement, si une famille est ouverte)
  * dont le libellé contient le texte tapé, sans casse ni accents. Texte vide : aucune.
  */
-export function rechercherCommandes(texte: string, libelleDe: (e: EntreeRegistre) => string, famille: FamilleDeuxTemps | null = null, liste: readonly EntreeRegistre[] = [...COMMANDES_DEUX_TEMPS, ...COMMANDES_TROIS_TEMPS]): readonly EntreeRegistre[] {
+export function rechercherCommandes<T extends { readonly raccourci: string } = EntreeRegistre>(texte: string, libelleDe: (e: T) => string, famille: FamilleDeuxTemps | null = null, liste: readonly T[] = [...COMMANDES_DEUX_TEMPS, ...COMMANDES_TROIS_TEMPS] as unknown as readonly T[]): readonly T[] {
   const q = texteRecherche(texte);
   if (!q) return [];
   return liste.filter((e) => (famille === null || troisTemps(e.raccourci)?.famille === famille) && texteRecherche(libelleDe(e)).includes(q));
