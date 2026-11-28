@@ -306,6 +306,9 @@ await page.keyboard.press("Enter");
 await page.waitForSelector('[data-panneau-flottant="navigation"]');
 check("clavier : le focus entre dans le panneau ouvert", await page.evaluate(() => !!document.activeElement?.closest('[data-panneau-flottant="navigation"]')));
 await page.keyboard.press("Escape");
+// Fermeture et retour du focus observés (le rendu suit la touche d'un cycle) : on attend l'état, pas un délai.
+await page.locator('[data-panneau-flottant="navigation"]').waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+await page.waitForFunction(() => document.activeElement?.getAttribute("data-panneau-icone") === "navigation", null, { timeout: 5000 }).catch(() => {});
 check("clavier : Échap ferme le panneau et rend le focus à son icône", (await page.locator('[data-panneau-flottant="navigation"]').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute("data-panneau-icone"))) === "navigation");
 const icones = page.locator(".canevas-colonne .canevas-icone");
 const inaccessibles = [];
