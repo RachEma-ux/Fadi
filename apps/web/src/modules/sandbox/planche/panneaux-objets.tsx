@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, jonctionsDuMur, longueurAxe, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3 } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -212,6 +212,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (Cas 4, niveaux d'étage) Rattache l'objet de la racine à un niveau, ou l'en détache (`null`). */
   niveau(id: Id, niveau: Id | null): void;
   renommerPlan(id: Id, nom: string): void;
+  /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
+  baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -246,12 +248,106 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: {
   );
 }
 
+/** Champ numérique d'une baie : la valeur est envoyée à la sortie du champ ou sur Entrée, si elle a changé. */
+function ChampBaie({ valeur, separateur, lecture, libelle, onValeur, cle }: { valeur: number; separateur: "." | ","; lecture: boolean; libelle: string; onValeur: (v: number) => void; cle: string }) {
+  const texte = valeur.toFixed(2).replace(".", separateur);
+  const [saisie, setSaisie] = useState(texte);
+  useEffect(() => setSaisie(texte), [texte]);
+  const valider = () => {
+    const v = lireNombreSaisi(saisie);
+    if (v === null || Math.abs(v - valeur) < 1e-9) setSaisie(texte);
+    else onValeur(v);
+  };
+  return <input value={saisie} inputMode="decimal" disabled={lecture} aria-label={libelle} onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule={cle} />;
+}
+
+/** Ouvertures possibles d'une baie : main et côté de poussée (gauche de l'axe = intérieur, comme le nu intérieur du Mur). */
+const OUVERTURES: readonly { readonly main: BaieMur["main"]; readonly cote: BaieMur["cote"] }[] = [
+  { main: "gauche", cote: "gauche" },
+  { main: "droite", cote: "gauche" },
+  { main: "gauche", cote: "droite" },
+  { main: "droite", cote: "droite" },
+];
+
+/** (Cas 4, lot C1, étape 2) Baies d'un mur : tableau modifiable (maquette c1-etape-2b-baie-plan.png). */
+function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<ReturnType<typeof murDeOccurrence>>; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const baies = [...(w.baies ?? [])].sort((a, b) => a.distance - b.distance);
+  if (!baies.length || !actions.baie) return null;
+  const changer = (b: BaieMur, c: Partial<SaisieBaie> | null) => actions.baie!(w.id, b.id, c);
+  const cote = (c: BaieMur["cote"]) => t(c === "gauche" ? "planche.baie.ouverture.interieur" : "planche.baie.ouverture.exterieur");
+  return (
+    <table className="planche-baies" data-planche-baies>
+      <thead>
+        <tr>
+          <th>{t("planche.baie.colonne.baie")}</th>
+          <th>{t("planche.baie.genre")}</th>
+          <th>{t("planche.baie.colonne.distance")}</th>
+          <th>{t("planche.baie.largeur")}</th>
+          <th>{t("planche.baie.hauteur")}</th>
+          <th>{t("planche.baie.allege")}</th>
+          <th>{t("planche.baie.vantaux")}</th>
+          <th>{t("planche.baie.colonne.ouverture")}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        {baies.map((b) => (
+          <tr key={b.id} data-planche-baie={b.id}>
+            <td translate="no">{b.id}</td>
+            <td>
+              <select value={b.genre} disabled={lecture} aria-label={t("planche.baie.genre")} onChange={(e) => changer(b, { genre: e.target.value as BaieMur["genre"] })} data-planche-baie-cellule="genre">
+                {GENRES_BAIE.map((g) => (
+                  <option key={g} value={g}>{t(`planche.baie.genre.${g}`)}</option>
+                ))}
+              </select>
+            </td>
+            {(["distance", "largeur", "hauteur", "allege"] as const).map((k) => (
+              <td key={k}>
+                <ChampBaie valeur={b[k]} separateur={separateur} lecture={lecture} libelle={`${b.id} · ${t(k === "distance" ? "planche.baie.colonne.distance" : `planche.baie.${k}`)}`} onValeur={(v) => changer(b, { [k]: v })} cle={k} />
+              </td>
+            ))}
+            <td>
+              {b.genre === "ouverture" ? "—" : (
+                <select value={b.vantaux} disabled={lecture} aria-label={t("planche.baie.vantaux")} onChange={(e) => changer(b, { vantaux: e.target.value === "2" ? 2 : 1 })} data-planche-baie-cellule="vantaux">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                </select>
+              )}
+            </td>
+            <td>
+              {b.genre === "ouverture" ? "—" : b.vantaux === 2 ? (
+                <select value={b.cote} disabled={lecture} aria-label={t("planche.baie.colonne.ouverture")} onChange={(e) => changer(b, { cote: e.target.value === "droite" ? "droite" : "gauche" })} data-planche-baie-cellule="ouverture">
+                  {(["gauche", "droite"] as const).map((c) => (
+                    <option key={c} value={c}>{cote(c)}</option>
+                  ))}
+                </select>
+              ) : (
+                <select value={`${b.main}:${b.cote}`} disabled={lecture} aria-label={t("planche.baie.colonne.ouverture")} onChange={(e) => { const [main, c] = e.target.value.split(":") as [BaieMur["main"], BaieMur["cote"]]; changer(b, { main, cote: c }); }} data-planche-baie-cellule="ouverture">
+                  {OUVERTURES.map((o) => (
+                    <option key={`${o.main}:${o.cote}`} value={`${o.main}:${o.cote}`}>{`${t(`planche.baie.main.${o.main}`)}, ${cote(o.cote)}`}</option>
+                  ))}
+                </select>
+              )}
+            </td>
+            <td>
+              <button type="button" disabled={lecture} aria-label={t("planche.baie.retirer", { baie: b.id })} title={t("planche.baie.retirer", { baie: b.id })} onClick={() => changer(b, null)} data-planche-baie-retirer={b.id}>
+                ✕
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** (Cas 4, étape 4) Mur à épaisseur : paramètres, longueur d'axe et jonctions recalculées (croisements signalés). */
-function InfoMur({ modele, occurrence, separateur }: { modele: Modele; occurrence: Id; separateur: "." | "," }) {
+function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
   const w = murDeOccurrence(modele, occurrence);
   if (!w) return null;
   const m = (v: number) => `${v.toFixed(2).replace(".", separateur)} m`;
   const j = jonctionsDuMur(modele, w);
+  const base = baseDesBaies(modele, w);
   return (
     <>
       <dt>{t("planche.info.mur")}</dt>
@@ -266,6 +362,16 @@ function InfoMur({ modele, occurrence, separateur }: { modele: Modele; occurrenc
       <dd data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</dd>
       <dt>{t("planche.info.mur.jonctions")}</dt>
       <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croisement}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croisement: String(j.croisement) })}</dd>
+      <dt>{t("planche.info.mur.baies")}</dt>
+      <dd data-planche-info-mur-baies={w.baies?.length ?? 0}>{String(w.baies?.length ?? 0)}</dd>
+      <dt>{t("planche.info.mur.allege")}</dt>
+      <dd data-planche-info-mur-allege={base.depuis}>{base.depuis === "fini" ? t("planche.info.mur.allege.fini", { altitude: texteAltitude(base.z, separateur) }) : t("planche.info.mur.allege.pied")}</dd>
+      {(w.baies?.length ?? 0) > 0 && (
+        <dd className="planche-info-large">
+          <TableauBaies w={w} separateur={separateur} lecture={lecture} actions={actions} />
+          <p className="planche-info-note">{t("planche.baie.note")}</p>
+        </dd>
+      )}
     </>
   );
 }
@@ -400,7 +506,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <dd data-planche-info-source {...(d.piece.source.genre === "saisie" ? {} : { translate: "no" as const })}>{d.piece.source.genre === "saisie" ? t("planche.info.piece.saisie") : texteSource(d.piece.source)}</dd>
           </>
         )}
-        {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} />}
+        {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.occurrence")}</dt>
         <dd>
           <input value={occ.nom ?? ""} disabled={lecture} placeholder={occ.id} aria-label={t("planche.info.occurrence")} onChange={(e) => actions.renommerOccurrence(id, e.target.value)} data-planche-info-occurrence />

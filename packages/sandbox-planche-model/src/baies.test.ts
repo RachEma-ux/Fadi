@@ -155,3 +155,16 @@ describe("baies : placement, tracés, persistance", () => {
     expect(estMur(id, { ...ww, baies: [{ ...ww.baies![0]!, genre: "lucarne" }] })).toBe(false);
   });
 });
+
+describe("baies : plan vectoriel", () => {
+  it("vue de dessus : battant et arc de la porte tracés, vus et en tirets", async () => {
+    const { projeterPlan } = await import("./plan-vectoriel.js");
+    const { m, id } = murDroit();
+    const x = ok(poserBaie(m, id, porte)).modele;
+    const sans = projeterPlan(m, { direction: v3(0, 0, -1) }, { plan: null });
+    const avec = projeterPlan(x, { direction: v3(0, 0, -1) }, { plan: null });
+    const n = (p: typeof avec, c: string) => p.traits.filter((t) => t.classe === c).length;
+    expect(n(avec, "cache") - n(sans, "cache")).toBeGreaterThanOrEqual(12);
+    expect(avec.traits.some((t) => t.classe === "vu" && Math.abs(t.a.x - 0.4) < 1e-9 && Math.abs(Math.abs(t.b.y - t.a.y) - 0.9) < 1e-9)).toBe(true);
+  });
+});
