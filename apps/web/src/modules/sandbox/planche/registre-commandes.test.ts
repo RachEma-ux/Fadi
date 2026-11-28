@@ -130,6 +130,9 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
   });
   it("aucune famille affichée sans commande ; les commandes en deux temps restent inchangées", () => {
     expect(FAMILLES_AFFICHEES.every((f) => commandesDeLaFamille(f.id).length > 0)).toBe(true);
+    // Cas 2, lot 5 : première commande livrée d'une famille, « Course solaire depuis un point » dans Site (Maj+T, S).
+    expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("site");
+    expect(commandeDuTroisiemeTemps("site", cle("s"))?.id).toBe("course-solaire");
     expect(COMMANDES_TROIS_TEMPS.every((e) => routeeParLeRegistre(e))).toBe(true);
   });
 });

@@ -208,10 +208,11 @@ await vue.focus();
 await page.keyboard.press("Control+Shift+Space");
 const encadre = page.locator("[data-planche-deux-temps]");
 await encadre.waitFor();
-// Seules les familles qui ont des commandes s'affichent : Échanges (Maj+I) depuis la visionneuse hors ligne (étape 7d).
+// Seules les familles qui ont des commandes s'affichent : Échanges (Maj+I) depuis la visionneuse hors ligne (étape 7d),
+// Site (Maj+T) depuis la course solaire (cas 2, lot 5).
 const portes = await encadre.locator("[data-planche-deux-temps-porte]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-deux-temps-porte")));
 check("encadré : champ de recherche, seules les familles qui ont des commandes affichées, commandes actuelles listées",
-  (await encadre.locator("[data-planche-deux-temps-recherche]").count()) === 1 && portes.length >= 1 && !portes.includes("batiment") && portes.includes("echanges")
+  (await encadre.locator("[data-planche-deux-temps-recherche]").count()) === 1 && portes.length >= 1 && !portes.includes("batiment") && portes.includes("echanges") && portes.includes("site")
   && (await encadre.locator("[data-planche-deux-temps-commande='ifc-structure'] kbd").textContent()) === "U");
 await page.keyboard.press("Tab");
 const champ = encadre.locator("[data-planche-deux-temps-recherche]");
