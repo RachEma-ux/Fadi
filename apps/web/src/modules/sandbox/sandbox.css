@@ -6577,3 +6577,21 @@
   font-size: 0.8rem;
   pointer-events: none;
 }
+/* Cas 4, lot C1, étape 3 : télémètre laser — source du tir dans Mesures, pastille « Télémètre connecté ». */
+.sandbox-planche .planche-mesures-source {
+  color: var(--atelier-doux, #5b7468);
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-telemetre-pastille {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 36px;
+  padding: 0 0.7rem;
+  border: 1px solid #dce5df;
+  border-radius: 18px;
+  background: var(--flottant-fond);
+  color: #4b5a52;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}

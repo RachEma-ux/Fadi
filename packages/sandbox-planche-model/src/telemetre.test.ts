@@ -84,6 +84,6 @@ describe("télémètre : provenance", () => {
     const brut = JSON.parse(JSON.stringify(m));
     (Object.values(brut.racine.aretes)[0] as { mesureeTelemetre: number }).mesureeTelemetre = -1;
     expect(lireModelePlanche(brut)).toBeNull();
-    expect(appliquerDeltaPlanche(avant, differencePlanche(avant, m))).toEqual(m);
+    expect(appliquerDeltaPlanche(avant, differencePlanche(avant, m)!)).toEqual(m);
   });
 });
