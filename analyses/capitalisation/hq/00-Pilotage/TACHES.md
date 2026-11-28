@@ -29,7 +29,7 @@ n'ont pas été consultées en direct (accès à l'API GitHub non disponible dan
 - [ ] Mettre en service la gestion des comptes en préprod (UM-SERVICE), puis décider de la production.
 - [ ] Activer le ruleset de protection de `main`.
 
-## À faire dès que possible (Roch, 28.11 22 h 48)
+## À faire dès que possible (Roch, 28.11 21 h 48)
 
 Source : rapport de conformité des extensions à la proposition du 25.11 (`analyses/conformite-extensions/rapport-conformite-proposition.md`, fichiers partagés du projet Planche).
 
