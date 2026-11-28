@@ -45,6 +45,21 @@ describe("import d'un paquet d'extension", () => {
     expect(jugerImportPaquet(essai(), [essai()])).toMatchObject({ ok: true });
   });
 
+  it("(1.8) raccourci en trois temps : admis s'il n'est pris ni par la Planche ni par une autre extension", () => {
+    const trois = (r: string, id = "essai-commandes") => avec((p) => {
+      p.fiche.id = id;
+      (p.fiche as unknown as { protocole: string }).protocole = "1.8";
+      p.fiche.commandes[0]!.raccourci = r;
+    });
+    expect(jugerImportPaquet(trois("Ctrl+Maj+Espace, Maj+B, Maj+9")).ok).toBe(true);
+    // « Ctrl+Maj+Espace, Maj+I, N » : Nuage de points (cas 4, registre de la Planche).
+    const pris = jugerImportPaquet(trois("Ctrl+Maj+Espace, Maj+I, N"));
+    expect(pris).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
+    if (!pris.ok) expect(pris.detail).toContain("de la Planche");
+    const autre = trois("Ctrl+Maj+Espace, Maj+B, Maj+9", "autre") as PaquetExtension;
+    expect(jugerImportPaquet(trois("Ctrl+Maj+Espace, Maj+B, Maj+9"), [autre])).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
+  });
+
   it("icône : un dessin SVG du paquet, dans un fichier .svg", () => {
     expect(jugerImportPaquet(avec((p) => void (p.pages["poser-boite.svg"] = "<html><script>1</script></html>")))).toMatchObject({ ok: false, erreur: "icone_invalide" });
     expect(jugerImportPaquet(avec((p) => {
