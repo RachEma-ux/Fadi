@@ -255,7 +255,8 @@ describe("extension « Surfaces réglementaires » — surface habitable", () =>
     await p.action("charger-regles", { onglet: "regles" });
     await rattache(p, locaux);
     await p.action("rattacher", { id: locaux["Combles"], logement: "" });
-    const e = await p.action("etat");
+    // Toucher l'onglet revient au calcul.
+    const e = await p.action("retour");
     // (29,75 + 12) × 2,5.
     expect(e.resultats.find((x) => x.libelle === "Volume habitable · Logement A")!.valeur).toBe("104,38 m³");
     await p.action("exporter-shab");
@@ -267,5 +268,42 @@ describe("extension « Surfaces réglementaires » — surface habitable", () =>
     expect(lignes).toContain("Logement A;Balcon;R+1;4,00;0,00;0,00;0;annexe exclue : essai");
     expect(lignes).toContain("Logement B;Bains;R+1;4,00;0,00;non évaluée;non évaluée;hauteur inconnue");
     expect(lignes.some((l) => l.includes("Cave"))).toBe(false);
+  });
+
+  it("revue de #560 : logement créé sans local, le rattachement reste ouvert ; liste trop longue refusée sans pas", async () => {
+    const { modele } = etage();
+    const p = planche(modele);
+    await p.commande("surface-habitable");
+    p.repondre({ nom: "Logement A" });
+    await p.action("nouveau-logement");
+    expect((await p.action("retour")).sousVue).toBe("logements");
+    const pas = p.etat.pas.length;
+    let i = 0;
+    while (p.etat.pas.length === pas + i && i < 60) {
+      p.repondre({ nom: `${String(i).padStart(3, "0")} ${"x".repeat(56)}` });
+      await p.action("nouveau-logement");
+      i++;
+    }
+    // Les noms longs remplissent la valeur avant 60 logements : le suivant est refusé, rien n'est écrit.
+    expect(i).toBeLessThan(60);
+    expect(p.textes().at(-1)).toMatch(/trop longue/);
+    expect(p.etat.pas).toHaveLength(pas + i - 1);
+  });
+
+  it("revue de #560 : un objet à déduire non fermé laisse les déductions « non évaluées », signalé et exporté", async () => {
+    const { modele, locaux } = etage();
+    const f = creerFonctionsPlanche(modele);
+    const plat = f.api.grouper([f.api.rectangle([3, 3, 0.5], [0.5, 0, 0], [0, 0.5, 0]) as Id], "Plaque") as Id;
+    const m = baliserOccurrences(f.modele(), [plat], "b-ga").modele;
+    const p = planche(m);
+    await p.commande("surface-habitable");
+    p.fichier(JSON.stringify(REGLES), "regles.json");
+    await p.action("charger-regles", { onglet: "regles" });
+    await rattache(p, locaux);
+    const e = await p.action("retour");
+    expect(e.lignes[0]!.cellules).toEqual(["Séjour", "30,00 m²", "non évaluée", "non évaluée", "non évaluée"]);
+    expect(e.resultats.find((x) => x.ton === "alerte" && x.valeur.includes("non fermés"))).toBeTruthy();
+    await p.action("exporter-shab");
+    expect(p.etat.enregistres.at(-1)!.texte).toMatch(/Séjour;R\+1;30,00;non évaluée;non évaluée;non évaluée;"?objets à déduire non fermés : déductions non évaluées"?\r\n/);
   });
 });

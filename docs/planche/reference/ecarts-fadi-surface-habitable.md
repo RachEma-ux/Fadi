@@ -21,3 +21,13 @@ Règle (table `fadi-regles-surfaces/1`, entrée `shab`) : `seuilHauteur`, `haute
 7. **Écart au programme.** Il est calculé contre la ligne du programme (CSV « nom ; surface », onglet Programme) qui porte le nom du logement. Sans cette ligne, il est « non évalué ».
 8. **Annexes.** Une annexe cochée est toujours exclue. Elle est dite « annexe listée » si son nom ou son usage contient un genre d'annexe de la règle. Sinon elle est dite « annexe non listée par le jeu de règles ».
 9. **Présentation.** La phrase sur la ligne de hauteur s'affiche dans l'encart gris des autres onglets, et non en texte simple comme sur la maquette.
+
+## Revue de #560 (Codex, 28.11.2026)
+
+10. Un objet balisé à déduire qui n'est pas un volume fermé ne se coupe pas. Les déductions de chaque local coupé à cette
+    hauteur restent alors « non évaluées », jamais comptées à zéro. Le résultat « Objets non comptés » le signale, et
+    l'export l'indique en motif. La position d'un objet non fermé n'est pas évaluée : tous les locaux coupés à cette
+    hauteur sont touchés.
+11. Tant qu'aucun local n'est rattaché à un logement, le rattachement reste ouvert, car le calcul serait vide.
+12. Logements et rattachements sont rangés chacun en une valeur de 4 000 caractères au plus (borne du protocole). Une
+    liste qui la dépasserait est refusée avec son motif, et rien n'est écrit.
