@@ -48,9 +48,17 @@ describe("télémètre : décodage", () => {
     const t = { ...profil, format: "texte" as const, unite: "m" as const };
     const enc = (s: string) => new TextEncoder().encode(s);
     expect(decoderTir(t, enc("3,482"))).toEqual({ ok: true, metres: 3.482 });
-    const r = decoderTir(t, enc("D 3482 mm"));
+    const r = decoderTir({ ...t, decalage: 2 }, enc("D 3482 mm\r\n"));
     expect(r.ok && r.metres).toBeCloseTo(3.482, 9);
     expect(decoderTir(t, enc("ERR"))).toEqual({ ok: false, motif: "trame-illisible" });
+  });
+
+  it("texte : une trame qui n'est pas une valeur entière est refusée, jamais lue en partie", () => {
+    const t = { ...profil, format: "texte" as const, unite: "m" as const };
+    const enc = (s: string) => new TextEncoder().encode(s);
+    for (const trame of ["ERR 201", "3,", ".5 m", "D 3482 mm", "3.482 m 2", "3.482 km"])
+      expect(decoderTir(t, enc(trame))).toEqual({ ok: false, motif: "trame-illisible" });
+    expect(decoderTir(t, enc("3.482 m\0\0"))).toEqual({ ok: true, metres: 3.482 });
     expect(decoderTir(t, enc("0"))).toEqual({ ok: false, motif: "valeur-invalide" });
   });
 });

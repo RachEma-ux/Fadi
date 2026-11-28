@@ -74,7 +74,9 @@ export function decoderTir(profil: ProfilTelemetre, trame: Uint8Array): Resultat
     valeur = new DataView(trame.buffer, trame.byteOffset, trame.byteLength).getFloat32(profil.decalage, true);
   } else {
     const t = new TextDecoder("utf-8", { fatal: false }).decode(trame.subarray(profil.decalage));
-    const r = /([-+]?\d+(?:[.,]\d+)?)\s*(mm|cm|m|ft|in)?\b/.exec(t);
+    // La trame entière doit être une valeur, suivie au plus d'une unité et de fins de ligne ou d'octets nuls : un message
+    // d'erreur (« ERR 201 ») ou une valeur tronquée (« 3, », « .5 m ») n'est jamais pris pour une mesure.
+    const r = /^\s*([-+]?\d+(?:[.,]\d+)?)\s*(mm|cm|m|ft|in)?[\s\0]*$/.exec(t);
     if (!r) return { ok: false, motif: "trame-illisible" };
     valeur = Number(r[1]!.replace(",", "."));
     if (r[2]) unite = r[2] as UniteTrame;

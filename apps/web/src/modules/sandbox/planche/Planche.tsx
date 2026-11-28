@@ -7524,7 +7524,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const liaisonTelemetreRef = useRef<LiaisonTelemetre | null>(null);
   const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>({ connecte: false, appareil: null, dernierTir: null });
   const [messageTelemetre, setMessageTelemetre] = useState<string | null>(null);
-  useEffect(() => () => liaisonTelemetreRef.current?.deconnecter(), []);
+  // Une association peut aboutir après la fermeture de la Planche (revue de #556) : la liaison est alors coupée aussitôt.
+  const plancheMonteeRef = useRef(true);
+  useEffect(() => {
+    plancheMonteeRef.current = true;
+    return () => {
+      plancheMonteeRef.current = false;
+      liaisonTelemetreRef.current?.deconnecter();
+      liaisonTelemetreRef.current = null;
+    };
+  }, []);
   // Les points choisis et le plan ajusté appartiennent à un nuage dans une pose : changer de nuage, d'échelle ou de
   // placement les retire (revue de #536) ; la tranche (altitude, épaisseur) les garde.
   const contexteNuage = nuageCourant ? `${nuageCourant.id}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}` : null;
@@ -7658,6 +7667,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessageTelemetre(null);
     void (async () => {
       const profils = await lireProfilsTelemetre();
+      if (!plancheMonteeRef.current) return;
       if (profils === null) return setMessageTelemetre(t("planche.telemetre.erreur.lecture"));
       const r = await associerTelemetre(
         profils,
@@ -7678,6 +7688,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           setMessage(t("planche.telemetre.fin"));
         },
       );
+      if (!plancheMonteeRef.current) {
+        if (r.ok) r.liaison.deconnecter();
+        return;
+      }
       if (!r.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${r.erreur}`));
       liaisonTelemetreRef.current = r.liaison;
       setEtatTelemetre({ connecte: true, appareil: r.liaison.appareil, dernierTir: null });
