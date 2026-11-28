@@ -170,6 +170,10 @@ check("colonne à plat : 17 outils visibles dans l'ordre d'origine, aucun groupe
 const axeColonne = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-barre-outils]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
 check("colonne à plat : axe-core sans violation (même moderate, D2)", axeColonne.length === 0, axeColonne.join(" ; "));
 await page.evaluate(() => document.activeElement?.blur());
+await page.keyboard.press("Alt+n");
+await page.keyboard.press("Alt+a");
+check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 17);
+await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press("Shift+Slash");
 await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();

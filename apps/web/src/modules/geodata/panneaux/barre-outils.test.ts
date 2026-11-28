@@ -64,4 +64,13 @@ describe("colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées)", () 
     const icones = Object.values(ICONES);
     expect(new Set(icones).size).toBe(icones.length);
   });
+  it("plus de groupe à divulgation : ni icônes de groupe, ni lettres d'accès, ni placement de panneau exportés", async () => {
+    const m = (await import("./BarreOutilsCarte")) as Record<string, unknown>;
+    expect(Object.keys(ICONES)).not.toContain("groupeMesurer");
+    expect(Object.keys(ICONES)).not.toContain("groupeAffichage");
+    expect(m["LETTRES_GROUPES"]).toBeUndefined();
+    expect(m["placementPanneauGroupe"]).toBeUndefined();
+    expect(Object.values(RACCOURCIS_BARRE)).not.toContain("Alt+N");
+    expect(Object.values(RACCOURCIS_BARRE)).not.toContain("Alt+A");
+  });
 });
