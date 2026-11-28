@@ -114,6 +114,8 @@ check("R+1 isolé : l'objet du RDC n'est plus rendu", isolees < toutes && isolee
 check("coupe horizontale à +1,10 m au-dessus de R+1 (+3,95 m)", Math.abs((await coupe()) - 3.95) < 1e-9 && (await page.evaluate(() => window.fadiPlanche.plansRognage())) >= 1, String(await coupe()));
 const ctx = await page.evaluate(() => window.fadiPlanche.contexteTravail().contexte);
 check("R+1 devient le niveau de travail (plan de travail à +2,85 m)", Math.abs(ctx.repere?.origine.z - 2.85) < 1e-9 && ctx.plan === "xy" && (await panneau.locator(`[data-planche-niveau-travail]`).getAttribute("data-planche-niveau")) === r1.id);
+// État observable : le champ reçoit la hauteur de l'étage choisi au rendu suivant (jamais lu avant).
+await page.waitForFunction(() => document.querySelector("[data-planche-etage-coupe]")?.value === "1,10", null, { timeout: 10000 }).catch(() => {});
 check("hauteur de plan affichée : 1,10", (await sel.locator("[data-planche-etage-coupe]").inputValue()) === "1,10");
 await page.screenshot({ path: `${OUT}/1-etage-isole.png` });
 
