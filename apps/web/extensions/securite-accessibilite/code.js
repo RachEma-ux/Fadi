@@ -319,7 +319,18 @@ async function sanitaires() {
       if (!f) return null;
       var ext = plan(f.points), trous = (f.contoursTrous || []).map(plan);
       var z = f.points[0][2];
-      var obstacles = appareils.filter(function (a) { return a.max[2] > z + 0.01 && a.min[0] < o.max[0] && a.max[0] > o.min[0] && a.min[1] < o.max[1] && a.max[1] > o.min[1]; }).map(function (a) { return [[a.min[0], a.min[1]], [a.max[0], a.min[1]], [a.max[0], a.max[1]], [a.min[0], a.max[1]]]; });
+      // Un appareil n'est un obstacle que posé sur ce sol : aucune autre face tournée vers le haut (plancher d'un autre
+      // étage) au-dessus de ce sol et jusqu'à sa base, au droit de son emprise.
+      var surCeSol = function (a) {
+        return !lu.faces.some(function (g) {
+          if (g.normale[2] <= 0.9 || g.chemin.indexOf(a.id) >= 0 || g.chemin.indexOf(o.id) >= 0) return false;
+          var zg = g.points[0][2];
+          if (zg <= z + 0.01 || zg > a.min[2] + 0.01) return false;
+          var xs = g.points.map(function (q) { return q[0]; }), ys = g.points.map(function (q) { return q[1]; });
+          return Math.min.apply(null, xs) < a.max[0] && Math.max.apply(null, xs) > a.min[0] && Math.min.apply(null, ys) < a.max[1] && Math.max.apply(null, ys) > a.min[1];
+        });
+      };
+      var obstacles = appareils.filter(function (a) { return a.max[2] > z + 0.01 && a.min[0] < o.max[0] && a.max[0] > o.min[0] && a.min[1] < o.max[1] && a.max[1] > o.min[1] && surCeSol(a); }).map(function (a) { return [[a.min[0], a.min[1]], [a.max[0], a.min[1]], [a.max[0], a.max[1]], [a.min[0], a.max[1]]]; });
       var mieux = 0;
       for (var x = o.min[0] + PAS_CERCLE / 2; x < o.max[0]; x += PAS_CERCLE) {
         for (var y = o.min[1] + PAS_CERCLE / 2; y < o.max[1]; y += PAS_CERCLE) {

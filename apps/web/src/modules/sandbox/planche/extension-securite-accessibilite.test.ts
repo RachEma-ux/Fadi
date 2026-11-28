@@ -157,6 +157,16 @@ describe("extension « Sécurité et accessibilité » — contrôles", () => {
     expect(e.lignes[0]!.cellules[1]).toMatch(/^Ø 1,[67]\d m$/);
     expect(e.lignes[0]!.cellules[3]).toBe("conforme");
   });
+  it("sanitaire : un appareil d'un autre étage (plancher entre deux) n'est pas un obstacle", async () => {
+    const p = planche(modele([
+      { nom: "WC", balise: "Sanitaire", coin: [0, 0, 0], l: 2, p: 2, h: 0.1 },
+      { nom: "Plancher 1", balise: "Dalle", coin: [-1, -1, 3], l: 4, p: 4, h: 0.2 },
+      { nom: "Cuvette étage", balise: "Appareil", coin: [0, 0, 3.2], l: 0.4, p: 0.7, h: 0.4 },
+    ]));
+    await p.commande("accessibilite");
+    const e = await p.action("etat", { onglet: "sanitaire", valeurs: { sanitaires: "Sanitaire", appareils: "Appareil", diametre: "1,5", sourceSanitaire: "Essai" } });
+    expect(e.lignes[0]!.cellules[1]).toMatch(/^Ø 1,9\d m$/);
+  });
   it("stationnement : dimensions par place, places adaptées comptées contre le nombre saisi", async () => {
     const p = planche(modele([
       { nom: "P1", balise: "Place", coin: [0, 0, 0], l: 2.5, p: 5, h: 0.05 },

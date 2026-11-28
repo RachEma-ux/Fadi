@@ -44,12 +44,12 @@ function creerFaux(): WorkerExtension {
 
 type Etat = { onglet: string; lignes: { cellules: string[]; ton?: string; id?: string }[]; resultats: { libelle: string; valeur: string; ton?: string }[]; vide: string | null };
 
-function planche(modele: Modele, selection: Id[] = []) {
+function planche(modele: Modele, selection: Id[] = [], dans?: Id) {
   const etat = { modele, selection, pas: [] as string[], avis: [] as AvisExtension[], envois: [] as unknown[] };
   const acces: AccesPlanche = {
     modele: () => etat.modele,
     selection: () => etat.selection,
-    dans: () => undefined,
+    dans: () => dans,
     appliquer: (travail, nom) => {
       etat.modele = travail;
       etat.pas.push(nom);
@@ -167,5 +167,32 @@ describe("extension « Coordination et structure » — contrôles", () => {
     expect(avec.lignes.map((l) => l.cellules)).toEqual([["Balcon", "1,20 m", "3,00 m", "au-delà"]]);
     const ok = await p.action("etat", { valeurs: { saillie: "1,5", hauteur: "2,5", sol: "0", sourceSaillie: "Règlement d'essai" } });
     expect(ok.lignes[0]!.cellules[3]).toBe("conforme");
+  });
+  it("saillies : alignement choisi dans un groupe déplacé, relu en coordonnées du modèle", async () => {
+    const f = creerFonctionsPlanche(modele([
+      { nom: "Bâtiment", balise: "Projet", coin: [0, 0, 0], l: 10, p: 8, h: 9 },
+      { nom: "Balcon", balise: "Projet", coin: [2, -1.2, 3], l: 3, p: 1.2, h: 0.2 },
+    ]));
+    const arete = f.api.ligne([-5, 0, 0], [15, 0, 0]) as Id[];
+    const g = f.api.grouper(arete, "Alignement") as Id;
+    f.api.deplacer([g], [0, -1, 0]);
+    const p = planche(f.modele(), [arete[0]!], g);
+    await p.commande("saillies");
+    await p.action("retenir-alignement");
+    expect(p.textes().at(-1)).toBe("Alignement retenu.");
+    const e = await p.action("etat");
+    expect(e.lignes.map((l) => l.cellules.slice(0, 2))).toEqual([["Balcon", "0,20 m"]]);
+  });
+  it("saillies : le côté du domaine public ne dépend pas des balises contrôlées", async () => {
+    const f = creerFonctionsPlanche(modele([
+      { nom: "Bâtiment", balise: "Projet", coin: [0, 0, 0], l: 10, p: 8, h: 9 },
+      { nom: "Balcon", balise: "Saillie", coin: [2, -1.2, 3], l: 3, p: 1.2, h: 0.2 },
+    ]));
+    const arete = f.api.ligne([-5, 0, 0], [15, 0, 0]) as Id[];
+    const p = planche(f.modele(), [arete[0]!]);
+    await p.commande("saillies");
+    await p.action("retenir-alignement");
+    const e = await p.action("etat", { valeurs: { controlees: "Saillie" } });
+    expect(e.lignes.map((l) => l.cellules.slice(0, 2))).toEqual([["Balcon", "1,20 m"]]);
   });
 });

@@ -229,7 +229,12 @@ async function retenirAlignement() {
   var lus = await planche.modele.lire();
   var aretes = lus.aretes.filter(function (a) { return sel.indexOf(a.id) >= 0; });
   if (sel.length !== 1 || aretes.length !== 1) { await alerte(x.alignementRefuse); return; }
-  var a = aretes[0].points[0], b = aretes[0].points[aretes[0].points.length - 1];
+  // L'arête est relue en coordonnées du modèle (celles des saillies) : dans un groupe ouvert, celle dont le chemin finit
+  // par ce groupe ; un composant posé plusieurs fois donnant plusieurs places, l'alignement est alors refusé.
+  var dansCtx = lus.dans || null;
+  var places = (await planche.modele.lire({ portee: "monde" })).aretes.filter(function (m) { return m.id === sel[0] && (dansCtx ? m.chemin[m.chemin.length - 1] === dansCtx : m.chemin.length === 0); });
+  if (places.length !== 1) { await alerte(x.alignementRefuse); return; }
+  var a = places[0].points[0], b = places[0].points[places[0].points.length - 1];
   if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3) { await alerte(x.alignementRefuse); return; }
   await planche.donnees.ecrire("projet", "saillies.alignement", { a: [a[0], a[1]], b: [b[0], b[1]] });
   await info(x.alignementRetenu);
@@ -239,13 +244,19 @@ async function saillies() {
   var al = (await donnees())["saillies.alignement"];
   if (!al) return { vide: "saillies" };
   var C = noms(valeurs.controlees);
-  var objets = (await objetsPlaces()).filter(function (o) { return o.boite && (C.length ? porteBalise(o, C) : o.parent === null); });
+  var tous = await objetsPlaces();
+  var objets = tous.filter(function (o) { return o.boite && (C.length ? porteBalise(o, C) : o.parent === null); });
   var ux = al.b[0] - al.a[0], uy = al.b[1] - al.a[1], l = Math.hypot(ux, uy);
   // Distance signée à l'alignement (côté gauche positif).
   var cote = function (p) { return ((p[0] - al.a[0]) * -uy + (p[1] - al.a[1]) * ux) / l; };
-  // Le projet est du côté où se trouve la plus grande part de ses objets ; le domaine public, de l'autre.
+  // Le projet est du côté où se trouve la plus grande part de l'emprise de tous les objets de premier rang (indépendamment
+  // des balises contrôlées, pour qu'un filtre ne retourne pas le côté) ; le domaine public, de l'autre.
   var somme = 0;
-  objets.forEach(function (o) { somme += cote([(o.boite.min[0] + o.boite.max[0]) / 2, (o.boite.min[1] + o.boite.max[1]) / 2]); });
+  tous.forEach(function (o) {
+    if (!o.boite || o.parent !== null) return;
+    var aire = Math.max((o.boite.max[0] - o.boite.min[0]) * (o.boite.max[1] - o.boite.min[1]), 1e-6);
+    somme += aire * cote([(o.boite.min[0] + o.boite.max[0]) / 2, (o.boite.min[1] + o.boite.max[1]) / 2]);
+  });
   var sens = somme >= 0 ? -1 : 1;
   var admise = lireNombre(valeurs.saillie), hmin = lireNombre(valeurs.hauteur), sol = lireNombre(valeurs.sol);
   var source = valeurs.sourceSaillie.trim();
