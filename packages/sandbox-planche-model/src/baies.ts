@@ -16,7 +16,7 @@
  */
 import type { BaieMur, GenreBaie, Mur } from "./annotations.js";
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
-import { baseDesBaies, decalages, longueurAxe, murIntact, reconstruireMur, segmentDeBaie } from "./murs.js";
+import { baseDesBaies, decalages, longueurAxe, murIntact, mursDuModele, reconstruireMur, segmentDeBaie } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 export type ErreurBaie = "mur-absent" | "mur-modifie" | "baie-absente" | "largeur" | "hauteur" | "allege" | "distance" | "chevauchement" | "trop-haute" | "percement";
@@ -184,4 +184,20 @@ export function traceBaie(m: Modele, w: Mur, b: BaieMur): TraceBaie | null {
     arcs.push(arc);
   }
   return { trou, battants, arcs };
+}
+
+/**
+ * Murs dont au moins une face figure dans la géométrie visible donnée (masquage de l'occurrence, balise masquée, état
+ * des travaux, étage isolé) : seuls ces murs reçoivent une baie à la pose et montrent leurs tracés en plan.
+ */
+export function mursVisibles(m: Modele, geo: { readonly faces: readonly { readonly id: Id }[] }): Set<Id> {
+  const vues = new Set(geo.faces.map((f) => f.id));
+  const r = new Set<Id>();
+  for (const w of mursDuModele(m)) {
+    const oc = m.racine.occurrences[w.occurrence];
+    if (!oc || oc.masquee) continue;
+    const faces = m.definitions[oc.definition]?.contenu.faces ?? {};
+    if (Object.keys(faces).some((id) => vues.has(id))) r.add(w.id);
+  }
+  return r;
 }

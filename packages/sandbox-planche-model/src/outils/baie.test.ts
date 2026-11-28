@@ -41,6 +41,16 @@ describe("outil Baie", () => {
     expect(baies(p)[0]!.main).toBe("droite");
   });
 
+  it("mur masqué : jamais visé, rien n'est posé", () => {
+    const p = avecParametres();
+    const m = p.modele;
+    const o = mursDuModele(m)[0]!.occurrence;
+    p.modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o]: { ...m.racine.occurrences[o]!, masquee: true } } } };
+    p.jouer(survol(2, 0.05), clic(2, 0.05));
+    expect(p.etat.cible).toBeNull();
+    expect(baies(p)).toHaveLength(0);
+  });
+
   it("refus : hors d'un mur, sans paramètres, chevauchement", () => {
     expect(avecParametres().jouer(survol(2, 3), clic(2, 3)).etat.erreur).toBe(ERREUR_BAIE_SANS_MUR);
     expect(partie<EtatBaie>(machineBaie, mur()).jouer(clic(2, 0)).etat.erreur).toBe(ERREUR_BAIE_PARAMETRES);

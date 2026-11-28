@@ -9,7 +9,7 @@
  * part en part, en un pas d'historique (« Baie »).
  */
 import type { Mur } from "../annotations.js";
-import { type ErreurBaie, placementBaie, poserBaie, traceBaie } from "../baies.js";
+import { type ErreurBaie, mursVisibles, placementBaie, poserBaie, traceBaie } from "../baies.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { baseDesBaies, mursDuModele, segmentDeBaie, decalages } from "../murs.js";
 import { analyserSaisie } from "../saisie-vcb.js";
@@ -58,7 +58,10 @@ export function cibleBaie(ctx: ContexteOutil, point: Vec3): CibleBaie | null {
   const p = ctx.parametresBaie;
   if (!p) return null;
   let meilleur: (CibleBaie & { ecart: number }) | null = null;
+  // Un mur masqué, sur une balise masquée, hors de l'état des travaux ou de l'étage affichés n'est jamais visé.
+  const visibles = mursVisibles(ctx.modele, geometrieVisible(ctx.modele, etatOutil(ctx)));
   for (const w of mursDuModele(ctx.modele)) {
+    if (!visibles.has(w.id)) continue;
     const zp = w.axe[0]?.z ?? 0;
     if (point.z < zp - 1e-6 || point.z > zp + w.hauteur + 1e-6) continue;
     const pl = placementBaie(w, point, p.largeur);

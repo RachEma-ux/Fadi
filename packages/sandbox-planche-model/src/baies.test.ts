@@ -167,4 +167,16 @@ describe("baies : plan vectoriel", () => {
     expect(n(avec, "cache") - n(sans, "cache")).toBeGreaterThanOrEqual(12);
     expect(avec.traits.some((t) => t.classe === "vu" && Math.abs(t.a.x - 0.4) < 1e-9 && Math.abs(Math.abs(t.b.y - t.a.y) - 0.9) < 1e-9)).toBe(true);
   });
+
+  it("mur masqué ou hors de l'état des travaux : aucun tracé de baie", async () => {
+    const { projeterPlan } = await import("./plan-vectoriel.js");
+    const { m, id } = murDroit();
+    const x = ok(poserBaie(m, id, porte)).modele;
+    const o = occ(x, id);
+    const avec = (patch: object): Modele => ({ ...x, racine: { ...x.racine, occurrences: { ...x.racine.occurrences, [o]: { ...x.racine.occurrences[o]!, ...patch } } } });
+    const dessus = { direction: v3(0, 0, -1) };
+    expect(projeterPlan(avec({ masquee: true }), dessus, { plan: null }).traits).toHaveLength(0);
+    expect(projeterPlan(avec({ statut: "projete" }), dessus, { plan: null, etat: "existant" }).traits).toHaveLength(0);
+    expect(projeterPlan(avec({ statut: "projete" }), dessus, { plan: null, etat: "projete" }).traits.length).toBeGreaterThan(0);
+  });
 });

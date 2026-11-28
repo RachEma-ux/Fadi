@@ -14,7 +14,7 @@ import type { FamilleHachure, Materiau, MotifHachure, PlanDeCoupe } from "./anno
 import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
 import { mursDuModele } from "./murs.js";
-import { traceBaie } from "./baies.js";
+import { mursVisibles, traceBaie } from "./baies.js";
 import { tiretsDuTrait } from "./balises-l4.js";
 import { ficheDe, lignesFiche, revisionDe, texteRevision } from "./versions-l7.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
@@ -277,8 +277,9 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   // (Cas 4, lot C1, étape 2 : D4-F5-038) Vue de dessus : battants (vus) et arcs d'ouverture (en tirets, classe « caché »)
   // des baies, au niveau fini, du côté conservé par la coupe ; dérivés des baies, hors de la géométrie des murs.
   if (Math.abs(normalize(vue.direction).z) > 0.99) {
+    const visibles = mursVisibles(m, geo);
     for (const w of mursDuModele(m)) {
-      if (!w.baies?.length || m.racine.occurrences[w.occurrence]?.masquee) continue;
+      if (!w.baies?.length || !visibles.has(w.id)) continue;
       for (const b of w.baies) {
         const t = traceBaie(m, w, b);
         if (!t) continue;
