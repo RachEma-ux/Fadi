@@ -1,6 +1,6 @@
 /**
  * Aide « Raccourcis clavier » (feuille de route équipe A, PR P5 ; Q7) : lue dans la table unique des raccourcis, jamais
- * recopiée. Ouverte par « ? » (hors saisie) ou par l'entrée du groupe « Affichage » ; Échap ou « Fermer » la ferment et
+ * recopiée. Ouverte par « ? » (hors saisie) ; Échap ou « Fermer » la ferment et
  * rendent le focus à l'élément d'origine.
  */
 import { useEffect, useRef } from "react";
@@ -29,7 +29,6 @@ export function AideRaccourcis({ onFermer }: { onFermer(): void }) {
           {RACCOURCIS.map((r) => <tr key={r.commande} data-gd-aide-ligne={r.commande}><td>{r.libelle}</td><td><kbd translate="no">{affiche(r.touche)}</kbd></td></tr>)}
         </tbody>
       </table>
-      <p className="gd-discret">Dans un groupe ouvert : flèches pour se déplacer, lettre affichée à droite pour activer, Échap pour fermer.</p>
     </div>
   );
 }

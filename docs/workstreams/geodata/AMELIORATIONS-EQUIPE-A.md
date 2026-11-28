@@ -22,8 +22,12 @@ aucune donnée dans le code (D-GD-29).
 - **D1** : catalogue fermé **à chaque ouverture** de la page (pas seulement la première fois). Le bouton « Données » ou la
   consigne l'ouvrent. Revenir à « première fois seulement » = un repère `geodata.accueil-vu` (une ligne).
 - **D2** : axe-core **« moderate » bloquant** sur les écrans nouveaux (ici la consigne) ; l'existant reste à « serious ».
-- **D3** (P5) : une entrée d'un groupe nommé vaut « barre appropriée » au sens de la règle d'or ; contrôlé par test.
-- **D4** (P5) : raccourci d'un groupe = Alt + lettre du groupe, puis la lettre de l'entrée ; les Alt existants restent inchangés.
+- **D3 et D4 annulées le 28 novembre 2026** (choix du maître d'ouvrage) : la colonne d'outils revient à plat, comme avant
+  P5 (chaque outil son bouton, « Que sait-on d'ici ? » en bas du troisième groupe) ; Alt+N et Alt+A sont libérés ; l'aide
+  des raccourcis reste sur « ? ». Le bouton à part « Plan / satellite » (globe) quitte la mini-barre : Plan et Satellite se
+  choisissent dans la liste « Fond de carte » (Alt+S bascule toujours). Maquette v2 : `analyses/geodata-barre/maquette-colonne-complete-v2.png` (dossier du projet).
+- **D3** (P5, annulée) : une entrée d'un groupe nommé vaut « barre appropriée » au sens de la règle d'or ; contrôlé par test.
+- **D4** (P5, annulée) : raccourci d'un groupe = Alt + lettre du groupe, puis la lettre de l'entrée ; les Alt existants restent inchangés.
 - **D5** (P5) : doublons de la mini-barre et « Enregistrer » dans ☰ gardés en l'état.
 
 ## P1 · Carte d'arrivée (E-01, Q1, Q9)

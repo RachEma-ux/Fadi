@@ -12,8 +12,8 @@ export type CommandeClavier =
   | "imprimer-fiche" | "mini-carte" | "imprimer" | "recherche" | "libelles" | "synthese" | "regrouper" | "lien"
   | "carte-seule" | "couches" | "enregistrer" | "pastilles" | "plan-satellite" | "zone" | "emplacements" | "terrain"
   | "altitude" | "profil" | "remonter" | "descendre"
-  /** P5 (D3, D4) : groupes de la colonne d'outils et aide des raccourcis. */
-  | "groupe-mesurer" | "groupe-affichage" | "aide-raccourcis"
+  /** P5 : aide des raccourcis (les groupes Alt+N / Alt+A de la colonne sont retirés le 28 novembre 2026). */
+  | "aide-raccourcis"
   /** P13 (UX-6) : analyse de site, « Que sait-on d'ici ? ». */
   | "site";
 
@@ -56,8 +56,6 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("profil", "Alt+U", "Profil du terrain"),
   r("remonter", "Alt+ArrowUp", "Remonter d'un niveau"),
   r("descendre", "Alt+ArrowDown", "Descendre d'un niveau"),
-  r("groupe-mesurer", "Alt+N", "Ouvrir le groupe « Mesurer et tracer »"),
-  r("groupe-affichage", "Alt+A", "Ouvrir le groupe « Affichage »"),
   r("aide-raccourcis", "?", "Raccourcis clavier"),
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
 ];
