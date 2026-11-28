@@ -12,6 +12,7 @@ import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
 import { attacherTempsReel } from "./lib/temps-reel-canal.js";
 import { arreterImportAuto, lancerImportAuto } from "./lib/geodata/import-auto.js";
+import { lancerDepotExtensions } from "./lib/extensions-depot-db.js";
 
 const port = Number(process.env["PORT"] ?? 3001);
 const host = process.env["HOST"];
@@ -105,6 +106,8 @@ Promise.resolve()
       // Données GeoData livrées avec le code (D-GD-23, D-GD-29) : au démarrage, fichiers archivés en base, fiches importées et
       // publiées par la livraison (ou au nom de GEODATA_IMPORT_AUTO_PAR), découpage territorial écrit ; GEODATA_IMPORT_AUTO=non coupe.
       lancerImportAuto();
+      // Extensions du dépôt de Fadi (28 novembre 2026) : déposées en base, rien à importer ; EXTENSIONS_DEPOT_AUTO=non coupe.
+      void lancerDepotExtensions();
     });
     // Connexions persistantes gardées plus longtemps que celles des relais et des clients (60 s) : un client qui
     // réutilise une connexion au moment où le serveur la ferme recevrait sinon un ECONNRESET.

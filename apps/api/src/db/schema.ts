@@ -1489,6 +1489,17 @@ export const addonPackages = pgTable("addon_packages", {
 });
 
 /**
+ * Extensions du dépôt retirées par l'administrateur (28 novembre 2026) : le dépôt au démarrage (`lib/extensions-depot-db.ts`)
+ * ne les remet pas d'office ; un import du même paquet efface la ligne.
+ */
+export const addonPackagesRetirees = pgTable("addon_packages_retirees", {
+  addonId: text("addon_id").primaryKey(),
+  version: text("version").notNull(),
+  removedBy: text("removed_by").references(() => users.id, { onDelete: "set null" }),
+  removedAt: timestamp("removed_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
  * Exigences Studio (E.1-02 à E.1-06, lib/studio-exigences.ts) : versions append-only d'un jeu d'exigences par étude
  * (UPDATE refusée par déclencheur, init.sql) et résultats de contrôle liés à la révision et à la version examinées
  * (FK composites et contrôles dans init.sql). Aucune exigence n'est fournie par Fadi.

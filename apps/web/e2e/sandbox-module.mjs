@@ -572,6 +572,8 @@ try {
       await plancheChargee(p3, "étagère dynamique");
       await racine.locator('[data-planche-panneau-icone="dynamique"]').click();
       const dynamique = racine.locator('[data-planche-panneau="dynamique"]');
+      // Panneau chargé à la demande (règle 3 de la proposition du 25 novembre 2026) : on attend son contenu affiché.
+      await dynamique.locator("[data-planche-dynamique-aucun]").waitFor({ timeout: 10000 }).catch(() => undefined);
       check("dynamique : sans sélection, le panneau demande de choisir un composant", (await dynamique.locator("[data-planche-dynamique-aucun]").count()) === 1);
       await racine.locator('[data-planche-outil="selection"]').first().click();
       await p3.keyboard.press("Control+a");

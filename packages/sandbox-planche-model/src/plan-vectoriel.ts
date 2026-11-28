@@ -13,6 +13,8 @@
 import type { FamilleHachure, Materiau, MotifHachure, PlanDeCoupe } from "./annotations.js";
 import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
+import { mursDuModele } from "./murs.js";
+import { mursVisibles, traceBaie } from "./baies.js";
 import { tiretsDuTrait } from "./balises-l4.js";
 import { ficheDe, lignesFiche, revisionDe, texteRevision } from "./versions-l7.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
@@ -271,6 +273,20 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
       }
     }
     if (classe) traits.push({ a: pr(add(a, scale(sub(b, a), debut / n))), b: pr(b), classe, ...st , ...(ar.balise ? { balise: ar.balise } : {}) });
+  }
+  // (Cas 4, lot C1, étape 2 : D4-F5-038) Vue de dessus : battants (vus) et arcs d'ouverture (en tirets, classe « caché »)
+  // des baies, au niveau fini, du côté conservé par la coupe ; dérivés des baies, hors de la géométrie des murs.
+  if (Math.abs(normalize(vue.direction).z) > 0.99) {
+    const visibles = mursVisibles(m, geo);
+    for (const w of mursDuModele(m)) {
+      if (!w.baies?.length || !visibles.has(w.id)) continue;
+      for (const b of w.baies) {
+        const t = traceBaie(m, w, b);
+        if (!t) continue;
+        for (const [p, q] of t.battants) if (garde(p) && garde(q)) traits.push({ a: pr(p), b: pr(q), classe: "vu" });
+        for (const arc of t.arcs) for (let i = 0; i + 1 < arc.length; i++) if (garde(arc[i]!) && garde(arc[i + 1]!)) traits.push({ a: pr(arc[i]!), b: pr(arc[i + 1]!), classe: "cache" });
+      }
+    }
   }
   const poches: PocheProjetee[] = [];
   if (plan) {

@@ -8,3 +8,12 @@
 export function dataFileUrl(relativeName: string): URL {
   return new URL(`./data/${relativeName}`, import.meta.url);
 }
+
+/**
+ * Extensions du dépôt de Fadi (28 novembre 2026) : `dist/extensions-depot/` une fois le bundle construit
+ * (scripts/build.mjs y copie les paquets `apps/web/extensions/<id>/<id>.fadi-addon.json`), sinon les sources
+ * `apps/web/extensions/` (tsx, vitest). Le premier dossier présent est lu (`lib/extensions-depot.ts`).
+ */
+export function extensionsDepotUrls(): readonly URL[] {
+  return [new URL("./extensions-depot/", import.meta.url), new URL("../../web/extensions/", import.meta.url)];
+}

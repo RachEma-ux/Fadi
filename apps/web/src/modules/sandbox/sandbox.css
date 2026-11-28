@@ -6595,3 +6595,33 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+/* Cas 4, lot C1, étape 2 : baies d'un mur dans l'Info entité (maquette c1-etape-2b-baie-plan.png). */
+.sandbox-planche .planche-baies {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-baies th {
+  font-weight: 600;
+  text-align: left;
+  padding: 2px 3px;
+}
+.sandbox-planche .planche-baies td {
+  padding: 2px 3px;
+  border-top: 1px solid var(--atelier-ligne, #dce5df);
+}
+.sandbox-planche .planche-baies input {
+  width: 3.6rem;
+  min-height: 28px;
+  text-align: right;
+  font: inherit;
+}
+.sandbox-planche .planche-baies select {
+  min-height: 28px;
+  font: inherit;
+}
+.sandbox-planche .planche-info-note {
+  margin: 4px 0 0;
+  font-size: 0.75rem;
+  color: var(--atelier-texte-doux, #4b5a52);
+}

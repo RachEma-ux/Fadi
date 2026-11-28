@@ -19,8 +19,8 @@ import { EditeurExtension } from "./EditeurExtension";
 
 export const CLE_ADMIN = ["extensions-admin"] as const;
 
-type MotifAffiche = "forme_invalide" | "hors_bornes" | "version_non_prise_en_charge" | "identifiant_reserve" | "raccourci_refuse" | "icone_invalide" | "illisible";
-const MOTIFS: readonly string[] = ["forme_invalide", "hors_bornes", "version_non_prise_en_charge", "identifiant_reserve", "raccourci_refuse", "icone_invalide"];
+type MotifAffiche = "forme_invalide" | "hors_bornes" | "version_non_prise_en_charge" | "identifiant_reserve" | "raccourci_refuse" | "icone_invalide" | "hors_depot" | "illisible";
+const MOTIFS: readonly string[] = ["forme_invalide", "hors_bornes", "version_non_prise_en_charge", "identifiant_reserve", "raccourci_refuse", "icone_invalide", "hors_depot"];
 
 interface Fichier { readonly nom: string; readonly taille: string }
 type Dialogue =
