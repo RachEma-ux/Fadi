@@ -153,6 +153,8 @@ export interface Occurrence {
    * racine) et contour du trou dans ce contexte. Le trou suit l'occurrence (déplacée, remplacée, effacée).
    */
   readonly ouverture?: { readonly dans?: Id; readonly contour: readonly Vec3[] };
+  /** (Cas 4, lot C1, étape 1c) Copie liée : occurrence de l'étage source dont cet objet est la copie sur un étage lié. */
+  readonly copieDe?: Id;
 }
 
 /** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
@@ -3631,6 +3633,17 @@ export function modifierAnnotations<X>(m: Modele, fn: (a: AnnotationsMutables, i
   return operer(m, undefined, (t) => {
     t.annotationsSales = true;
     return fn(t.annotations, (p) => t.id(p));
+  });
+}
+
+/**
+ * (Cas 4, lot C1, étape 1c) Écrit occurrences de la racine et annotations dans le même pas : réservé aux étages liés, qui
+ * créent, remplacent et retirent des copies en même temps qu'ils changent les niveaux.
+ */
+export function ecrireRacineEtAnnotations<X>(m: Modele, fn: (occurrences: Map<Id, Occurrence>, a: AnnotationsMutables, id: (prefixe: string) => Id) => X): Resultat & { extra: X } {
+  return operer(m, undefined, (t, c) => {
+    t.annotationsSales = true;
+    return fn(c.occurrences, t.annotations, (p) => t.id(p));
   });
 }
 

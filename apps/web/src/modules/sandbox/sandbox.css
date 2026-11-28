@@ -4472,6 +4472,32 @@
   border-color: #1b4d42;
 }
 /* Cas 4, lot C1, étape 1a : colonne Coupe du panneau Niveaux et sélecteur d'étage posé dans la vue. */
+/* Lot C1, étape 1c : colonne Lien (étage lié, exceptions) et formulaire « Répéter l'étage ». */
+.sandbox-planche .planche-niveaux-lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: #1a5fd6;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-niveaux-lien svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.sandbox-planche .planche-niveaux-exception {
+  margin-left: 0.3rem;
+  padding: 0 0.35rem;
+  border-radius: 0.5rem;
+  background: #fff7ed;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-niveaux-repetition > p {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 /* Lot C1, étape 1b : sol fini (même champ que Coupe) et faux plafond du panneau Locaux. */
 .sandbox-planche .planche-niveaux .planche-niveaux-coupe,
 .sandbox-planche .planche-locaux .planche-locaux-faux-plafond {
