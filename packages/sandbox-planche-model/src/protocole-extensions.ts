@@ -15,12 +15,13 @@
  */
 import { CURSEURS_OUTIL, estCurseurOutil, type CurseurOutil } from "./outils/outil-extension.js";
 import { MOTIF_ID_EXTENSION, MOTIF_VERSION_EXTENSION } from "./extensions-sandbox.js";
+import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 // ————————————————————————————————————————————————————————————— Constantes
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.7";
+export const VERSION_PROTOCOLE = "1.8";
 
 /** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -103,6 +104,18 @@ const MOTIF_ID_ENTREE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 const MOTIF_PAGE = /^[a-z0-9][a-z0-9._-]{0,59}$/;
 const MOTIF_RACCOURCI = /^(?:(?:Ctrl|Alt|Maj)\+){0,3}(?:[A-Z0-9]|F(?:[1-9]|1[0-2]))$/;
 const MOTIF_PROTOCOLE = /^(\d{1,3})\.(\d{1,3})$/;
+/**
+ * (1.8) Raccourci en trois temps, par le menu par familles : entrée, porte d'une famille, touche
+ * (« Ctrl+Maj+Espace, Maj+B, C »), écrit sous sa forme canonique.
+ */
+export const estRaccourciTroisTemps = (r: string): boolean => troisTemps(r) !== null && normaliserRaccourci(r) === r && /^(?:Maj\+)?[A-Z0-9]$/.test(troisTemps(r)!.touche);
+/** Première version du protocole qui accepte un raccourci en trois temps. */
+export const PROTOCOLE_TROIS_TEMPS = "1.8";
+const auMoins = (v: string, min: string): boolean => {
+  const a = MOTIF_PROTOCOLE.exec(v);
+  const b = MOTIF_PROTOCOLE.exec(min);
+  return !!a && !!b && (Number(a[1]) > Number(b[1]) || (Number(a[1]) === Number(b[1]) && Number(a[2]) >= Number(b[2])));
+};
 // eslint-disable-next-line no-control-regex
 const CONTROLE = /[\u0000-\u0008\u000b-\u001f\u007f]/;
 
@@ -146,7 +159,7 @@ function sansDoublon(ids: readonly string[], quoi: string): void {
   }
 }
 
-function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>>): EntreeDeclaree {
+function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>>, protocole: string): EntreeDeclaree {
   if (!estObjet(v)) return refuser(`${quoi} : objet attendu`);
   const hors = clesHors(v, quoi === "outil" ? ["id", "libelle", "icone", "raccourci", "curseur"] : ["id", "libelle", "icone", "raccourci"]);
   if (hors) return refuser(`${quoi} : champ inconnu « ${hors} »`);
@@ -155,7 +168,10 @@ function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>
   const icone = v["icone"];
   if (typeof icone !== "string" || !Object.prototype.hasOwnProperty.call(pages, icone)) return refuser(`${quoi} « ${id} » : icône absente du paquet`);
   const raccourci = v["raccourci"];
-  if (typeof raccourci !== "string" || !MOTIF_RACCOURCI.test(raccourci)) return refuser(`${quoi} « ${id} » : raccourci obligatoire, de la forme « Alt+Maj+U »`);
+  if (typeof raccourci === "string" && estRaccourciTroisTemps(raccourci) && !auMoins(protocole, PROTOCOLE_TROIS_TEMPS))
+    return refuser(`${quoi} « ${id} » : un raccourci en trois temps demande le protocole ${PROTOCOLE_TROIS_TEMPS} au moins`);
+  if (typeof raccourci !== "string" || !(MOTIF_RACCOURCI.test(raccourci) || estRaccourciTroisTemps(raccourci)))
+    return refuser(`${quoi} « ${id} » : raccourci obligatoire, de la forme « Alt+Maj+U » ou, en trois temps, « Ctrl+Maj+Espace, Maj+B, C »`);
   const curseur = v["curseur"];
   if (curseur !== undefined && !estCurseurOutil(curseur)) return refuser(`${quoi} « ${id} » : curseur inconnu (${CURSEURS_OUTIL.join(", ")})`);
   return { id, libelle: bilingue(v["libelle"], `${quoi} « ${id} » : libellé`, BORNES_EXTENSION.libelle), icone, raccourci, ...(curseur !== undefined ? { curseur } : {}) };
@@ -228,8 +244,8 @@ export function validerPaquetExtension(v: unknown): ValidationPaquet {
       typeof e === "string" && (EVENEMENTS_EXTENSION as readonly string[]).includes(e) ? (e as EvenementExtension) : refuser(`abonnements : « ${String(e)} » inconnu`),
     );
     sansDoublon(abonnements, "abonnements");
-    const commandes = liste(f["commandes"], "commandes", BORNES_EXTENSION.commandes).map((c) => entree(c, "commande", pages));
-    const outils = liste(f["outils"], "outils", BORNES_EXTENSION.outils).map((o) => entree(o, "outil", pages));
+    const commandes = liste(f["commandes"], "commandes", BORNES_EXTENSION.commandes).map((c) => entree(c, "commande", pages, protocole));
+    const outils = liste(f["outils"], "outils", BORNES_EXTENSION.outils).map((o) => entree(o, "outil", pages, protocole));
     sansDoublon([...commandes, ...outils].map((x) => x.id), "commandes et outils");
     sansDoublon([...commandes, ...outils].map((x) => x.raccourci), "raccourcis");
     // Règle d'or de la Planche : chaque commande et chaque outil a sa propre icône, jamais partagée.

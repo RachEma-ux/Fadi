@@ -511,7 +511,7 @@ import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
 import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
 import { tailleFenetreDetachee } from "./taille-fenetre-detachee";
 import { largeurVueEcranLarge } from "./ecran-large";
-import { COMMANDES_DEUX_TEMPS, FAMILLES_AFFICHEES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { COMMANDES_DEUX_TEMPS, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { useNavigationBarre } from "../navigation-barre";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
@@ -1575,6 +1575,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerVueRef = useRef<(id: IdCommandeVue) => void>(() => {});
   const executerCommandeRef = useRef<(c: EntreeRegistre) => void>(() => {});
   const commandeExtensionDuClavierRef = useRef<(e: KeyboardEvent) => CommandeListe | null>(() => null);
+  /** Protocole 1.8 : commandes d'extensions installées rangées dans le menu par familles (raccourci en trois temps). */
+  const commandesExtTroisTempsRef = useRef<readonly CommandeListe[]>([]);
   /** Chantier Axes (AX-4) : ouverture de l'édition d'origine du composant (menu contextuel, barre, Maj + F4). */
   const ouvrirOrigineRef = useRef<() => void>(() => {});
   const etatVueRef = useRef<() => { entites: number; isole: boolean; dansObjet: boolean }>(() => ({ entites: 0, isole: false, dansObjet: false }));
@@ -2941,9 +2943,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           finirDeuxTempsRef.current();
           const troisieme = e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e);
           if (troisieme) executerCommandeRef.current(troisieme);
+          // Protocole 1.8 : sinon, la commande d'une extension installée rangée dans cette famille.
+          const deLExtension = troisieme || e.key === "Escape" ? null : commandeDuTroisiemeTemps(famille, e, commandesExtTroisTempsRef.current);
+          if (deLExtension && !deLExtension.motif) deLExtension.executer();
           return;
         }
-        const porte = e.key === "Escape" ? null : familleDeLaPorte(e);
+        const porte = e.key === "Escape" ? null : familleDeLaPorte(e, famillesAvec(commandesExtTroisTempsRef.current));
         if (porte) {
           ouvrirFamilleDTRef.current(porte);
           return;
@@ -6401,6 +6406,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ),
     }));
   const commandesInstallees = famillesInstallees.flatMap((f) => f.commandes);
+  const commandesExtTroisTemps = commandesInstallees.filter((c) => troisTemps(c.raccourci) !== null);
+  commandesExtTroisTempsRef.current = commandesExtTroisTemps;
   /** Raccourci d'une commande d'extension : résolu après ceux de la Planche (refusés à l'import s'ils se recouvrent). */
   commandeExtensionDuClavierRef.current = (e) => {
     const r = raccourciClavier(e);
@@ -8111,12 +8118,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           // famille ouverte montre ses commandes ; la recherche filtre par nom et Entrée lance la commande choisie.
           const nomFamille = (f: FamilleDeuxTemps) => t(`planche.deux-temps.famille.${f}` as CleMessage);
           const porteDe = (f: FamilleDeuxTemps) => FAMILLES_DEUX_TEMPS.find((x) => x.id === f)!.porte;
-          const resultats = rechercheDT === null ? [] : rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT);
+          // Protocole 1.8 : les commandes des extensions installées rangées dans une famille s'y listent après celles de
+          // la Planche, et la recherche les trouve aussi ; une commande indisponible (motif) ne se lance pas.
+          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void };
+          const duRegistre = (c: EntreeRegistre): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: t(c.libelle), lancer: () => executerCommandeRef.current(c) });
+          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()) });
+          const nomDe = (c: EntreeMenu) => c.nom;
+          const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
           const choisi = Math.min(choixDT, Math.max(0, resultats.length - 1));
-          const lancer = (c: EntreeRegistre) => {
+          const lancer = (c: EntreeMenu) => {
             finirDeuxTempsRef.current();
-            executerCommandeRef.current(c);
+            c.lancer();
           };
+          const famillesMenu = famillesAvec(commandesExtTroisTemps);
           return (
             <div className="planche-deux-temps" role="status" aria-live="polite" data-planche-deux-temps data-planche-deux-temps-famille={familleDT ?? undefined}>
               <p>
@@ -8159,7 +8173,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     const f = troisTemps(c.raccourci)?.famille;
                     return (
                       <li key={c.id} className={i === choisi ? "est-choisi" : undefined} data-planche-deux-temps-resultat={c.id} aria-selected={i === choisi} onPointerDown={(e) => { e.preventDefault(); lancer(c); }}>
-                        <kbd>{afficherRaccourci(touchesApresEntree(c))}</kbd> {t(c.libelle)}
+                        <kbd>{afficherRaccourci(touchesApresEntree(c))}</kbd> {c.nom}
                         {f && <small> · {nomFamille(f)}</small>}
                       </li>
                     );
@@ -8167,19 +8181,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 </ul>
               ) : familleDT ? (
                 <ul className="planche-deux-temps-une">
-                  {commandesDeLaFamille(familleDT).map((c) => (
+                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
-                      <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {t(c.libelle)}
+                      <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
                     </li>
                   ))}
                 </ul>
               ) : (
                 <>
-                  {FAMILLES_AFFICHEES.length > 0 && (
+                  {famillesMenu.length > 0 && (
                     <>
                       <div className="planche-deux-temps-titre">{t("planche.deux-temps.familles")}</div>
                       <ul>
-                        {FAMILLES_AFFICHEES.map((f) => (
+                        {famillesMenu.map((f) => (
                           <li key={f.id} className="planche-deux-temps-porte" data-planche-deux-temps-porte={f.id}>
                             <kbd>{afficherRaccourci(f.porte)}</kbd> {nomFamille(f.id)} <small>›</small>
                           </li>
