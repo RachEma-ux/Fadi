@@ -18,6 +18,8 @@ import { base32Decode, hotp, stepAt } from "./lib/security/totp.js";
 import { inscrire } from "./test-helpers/inscription.js";
 import { REGISTER_ANSWER } from "./routes/auth.js";
 import { resetMailRuntime } from "./lib/mailer/index.js";
+import { deposerExtensionsDuDepot } from "./lib/extensions-depot-db.js";
+import { extensionsDuDepot } from "./lib/extensions-depot.js";
 
 const app = createApp();
 
@@ -3092,6 +3094,9 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
     });
 
     describe("extensions installées (protocole des extensions, lot 3)", () => {
+      // Extensions d'essai des recettes, hors dépôt : admises par le mode d'essai seulement (28 novembre 2026).
+      beforeAll(() => void (process.env["FADI_EXTENSIONS_HORS_DEPOT"] = "essai"));
+      afterAll(() => void delete process.env["FADI_EXTENSIONS_HORS_DEPOT"]);
       const paquet = (): { fiche: { id: string; version: string; commandes: { raccourci: string }[] }; code: string; pages: Record<string, string> } =>
         JSON.parse(readFileSync(new URL("../../web/e2e/donnees/essai-commandes.fadi-addon.json", import.meta.url), "utf8"));
       const nombre = async () => Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages")).rows[0].n);
@@ -3342,6 +3347,86 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect(await auditCount("admin.addon.package.removed", "essai-commandes")).toBe(1);
         expect((await boss.a.get("/sandbox/preferences/extensions")).body).toEqual({ extensions: [] });
         expect((await boss.a.delete("/admin/addons/paquets/essai-commandes")).status).toBe(404);
+      });
+    });
+
+    describe("extensions du dépôt de Fadi : rien à importer, rien d'autre admis (28 novembre 2026)", () => {
+      const depot = () => extensionsDuDepot().paquets;
+      const ids = () => depot().map((d) => d.paquet.fiche.id).sort();
+      const ligne = async (id: string) => (await pool.query("SELECT version, state, default_active, origin, imported_by, package FROM addon_packages WHERE addon_id = $1", [id])).rows[0] as { version: string; state: string; default_active: boolean; origin: string; imported_by: string | null; package: { code: string } } | undefined;
+      const essai = () => JSON.parse(readFileSync(new URL("../../web/e2e/donnees/essai-commandes.fadi-addon.json", import.meta.url), "utf8")) as Record<string, unknown>;
+
+      it("dépôt : toutes les extensions ajoutées, disponibles et non installées d'origine ; un second dépôt n'écrit rien", async () => {
+        expect(depot().length).toBeGreaterThanOrEqual(15);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect([...bilan.ajoutees].sort()).toEqual(ids());
+        expect(bilan.refusees).toEqual([]);
+        const premiere = await ligne(ids()[0]!);
+        expect(premiere).toMatchObject({ state: "disponible", default_active: false, origin: "importee", imported_by: null });
+        expect(await auditCount("platform.addon.package.deposited", ids()[0]!)).toBe(1);
+        const encore = await deposerExtensionsDuDepot(depot());
+        expect(encore.ajoutees).toEqual([]);
+        expect([...encore.inchangees].sort()).toEqual(ids());
+        expect(await auditCount("platform.addon.package.deposited", ids()[0]!)).toBe(1);
+        // Visibles de tout compte dans « Disponibles », reçues seulement une fois installées.
+        const user = await account("depot-compte");
+        const catalogue = (await user.a.get("/sandbox/preferences/extensions/catalogue")).body.paquets as { id: string; installee: boolean }[];
+        expect(catalogue.map((f) => f.id).sort()).toEqual(ids());
+        expect(catalogue.every((f) => !f.installee)).toBe(true);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
+        expect((await user.a.put(`/sandbox/preferences/extensions/${ids()[0]}`).send({ installee: true })).status).toBe(200);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+      });
+
+      it("nouvelle version : le paquet est remplacé, le réglage de l'administrateur gardé ; une extension retirée n'est pas remise", async () => {
+        const boss = await admin();
+        await deposerExtensionsDuDepot(depot());
+        const [a, b] = ids() as [string, string];
+        expect((await boss.a.patch(`/admin/addons/paquets/${a}`).send({ etat: "experimentale", activeParDefaut: true })).status).toBe(200);
+        await pool.query("UPDATE addon_packages SET version = '0.0.1', package = jsonb_set(package, '{code}', '\"// ancien\"') WHERE addon_id = $1", [a]);
+        expect((await boss.a.delete(`/admin/addons/paquets/${b}`)).status).toBe(204);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect(bilan.remplacees).toEqual([a]);
+        expect(bilan.retirees).toEqual([b]);
+        expect(await ligne(a)).toMatchObject({ state: "experimentale", default_active: true, imported_by: null });
+        expect((await ligne(a))!.package.code).not.toBe("// ancien");
+        expect(await ligne(b)).toBeUndefined();
+        // Importée de nouveau par l'administrateur : rétablie, et le dépôt la suit ensuite.
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${b}/${b}.fadi-addon.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+        expect((await boss.a.post("/admin/addons/paquets").send(fichier)).status).toBe(201);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages_retirees")).rows[0].n)).toBe(0);
+        expect((await deposerExtensionsDuDepot(depot())).inchangees).toContain(b);
+      });
+
+      it("import : un fichier du dépôt passe (même réindenté) ; tout autre paquet est refusé « hors_depot », rien n'est écrit", async () => {
+        delete process.env["FADI_EXTENSIONS_HORS_DEPOT"];
+        const boss = await admin();
+        const id = ids()[0]!;
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+        // Le journal d'audit n'est pas vidé entre les tests : on compare au compte d'avant.
+        const importsAvant = await auditCount("admin.addon.package.imported", "essai-commandes");
+        expect((await boss.a.post("/admin/addons/paquets?essai=1").send(JSON.parse(JSON.stringify(fichier, null, 4)))).status).toBe(200);
+        for (const corps of [essai(), { ...fichier, code: `${String(fichier["code"])}\n// modifié` }]) {
+          for (const q of ["?essai=1", ""]) {
+            const r = await boss.a.post(`/admin/addons/paquets${q}`).send(corps);
+            expect(r.status, q).toBe(400);
+            expect(r.body, q).toMatchObject({ error: "invalid_package", motif: "hors_depot" });
+          }
+        }
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages")).rows[0].n)).toBe(0);
+        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(importsAvant);
+        expect((await boss.a.post("/admin/addons/paquets").send(fichier)).status).toBe(201);
+      });
+
+      it("une extension déjà en base qui tient un raccourci du dépôt fait écarter le paquet du dépôt, nommé au bilan", async () => {
+        const id = ids()[0]!;
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8")) as { fiche: { id: string; commandes: { raccourci: string }[] } };
+        fichier.fiche.id = "occupante";
+        await pool.query("INSERT INTO addon_packages (addon_id, version, package) VALUES ('occupante', '1.0.0', $1::jsonb)", [JSON.stringify(fichier)]);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect(bilan.refusees.map((r) => r.id)).toEqual([id]);
+        expect(bilan.refusees[0]!.detail).toMatch(/raccourci_refuse/);
+        expect(await ligne(id)).toBeUndefined();
       });
     });
   });

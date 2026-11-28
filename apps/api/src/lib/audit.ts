@@ -47,6 +47,8 @@ export type AuditAction =
   | "admin.addon.package.imported"
   | "admin.addon.package.removed"
   | "admin.addon.package.updated"
+  // Extensions du dépôt déposées en base au démarrage (28 novembre 2026) : acteur nul (la livraison) ; version, empreinte.
+  | "platform.addon.package.deposited"
   | "invitation.created"
   | "invitation.resent"
   | "invitation.cancelled"
