@@ -159,7 +159,21 @@ export function synchroniserEtagesLies(avant: Modele, apres: Modele): Modele {
       continue;
     }
     const copies = new Map<Id, Occurrence>();
-    for (const o of Object.values(occ)) if (o.niveau === l.id && o.copieDe !== undefined) copies.set(o.copieDe, o);
+    for (const o of Object.values(occ)) {
+      if (o.niveau !== l.id || o.copieDe === undefined) continue;
+      const deja = copies.get(o.copieDe);
+      if (!deja) {
+        copies.set(o.copieDe, o);
+        continue;
+      }
+      // Doublon (Copier une copie sur l'étage lié) : la copie suivie reste celle qui l'était avant l'opération ; l'autre
+      // devient un objet indépendant, laissé où il a été posé.
+      const suivi = (x: Occurrence) => avant.racine.occurrences[x.id]?.copieDe === o.copieDe;
+      const garde = suivi(deja) ? deja : suivi(o) ? o : deja.id < o.id ? deja : o;
+      copies.set(o.copieDe, garde);
+      orphelines.push(garde === deja ? o : deja);
+      change = true;
+    }
     const objets = new Set(objetsDuNiveau(apres, s.id));
     for (const o of objets) {
       if (ex.has(o)) continue;
@@ -176,10 +190,11 @@ export function synchroniserEtagesLies(avant: Modele, apres: Modele): Modele {
       }
     }
     for (const [o, c] of copies) {
-      if (!objets.has(o) && !ex.has(o)) {
-        plan.retirer.push(c.id);
-        change = true;
-      }
+      if (objets.has(o)) continue;
+      // Objet source disparu : une copie suivie part avec lui ; une exception (travail local) reste, devenue indépendante.
+      if (ex.has(o)) orphelines.push(c);
+      else plan.retirer.push(c.id);
+      change = true;
     }
     // Exceptions dont l'objet source a disparu : plus rien à suivre, elles sortent de la liste.
     const gardees = [...ex].filter((o) => objets.has(o)).sort();

@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { detacherEtage, etagesLies, etatLien, lireSaisieRepetition, nomsProposes, repeterEtage, retablirException, synchroniserEtagesLies } from "./etages-repetes.js";
-import { type Modele, ajouterRectangle, deplacer, effacerEntites, grouper, modeleVide, rattacherOccurrencesNiveau, renommerOccurrence } from "./geometrie-libre.js";
+import { type Modele, ajouterRectangle, copier, deplacer, effacerEntites, grouper, modeleVide, rattacherOccurrencesNiveau, renommerOccurrence } from "./geometrie-libre.js";
 import { ajouterNiveau, estNiveau, modifierNiveau, objetsDuNiveau, supprimerNiveau } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -106,6 +106,44 @@ describe("étages répétés (lot C1, étape 1c)", () => {
     m = ok(retablirException(m, r2!.id, x.objets[1]!)).modele;
     expect(copiesDe(m, r2!.id)[x.objets[1]!]).toBeDefined();
     expect(retablirException(m, r2!.id, x.objets[1]!)).toEqual({ ok: false, erreur: "pas-exception" });
+  });
+
+  it("Copier une copie sur un étage lié : le double reste où il est posé, indépendant ; la copie suivie ne bouge pas", () => {
+    const x = immeuble();
+    let m = ok(repeterEtage(x.m, x.r1, { fois: 1, hauteur: 2.85, noms: ["R+2"] })).modele;
+    const [r2] = etagesLies(m, x.r1);
+    const copie = copiesDe(m, r2!.id)[x.objets[0]!]!;
+    const xCopie = m.racine.occurrences[copie]!.transformation[3]!;
+    const avant = m;
+    const apres = copier(m, [copie], v3(5, 0, 0)).modele;
+    const double = Object.keys(apres.racine.occurrences).find((k) => !avant.racine.occurrences[k])!;
+    m = synchroniserEtagesLies(avant, apres);
+    expect(m.racine.occurrences[double]!.transformation[3]).toBeCloseTo(xCopie + 5, 9);
+    expect(m.racine.occurrences[double]!.copieDe).toBeUndefined();
+    expect(m.racine.occurrences[double]!.niveau).toBe(r2!.id);
+    expect(copiesDe(m, r2!.id)[x.objets[0]!]).toBe(copie);
+    expect(m.racine.occurrences[copie]!.transformation[3]).toBeCloseTo(xCopie, 9);
+    expect(etatLien(m, r2!.id)).toMatchObject({ exceptions: [] });
+    // La source bouge ensuite : la copie suivie suit, le double reste.
+    m = synchroniserEtagesLies(m, deplacer(m, [x.objets[0]!], v3(0, 1, 0)).modele);
+    expect(m.racine.occurrences[double]!.transformation[3]).toBeCloseTo(xCopie + 5, 9);
+    expect(m.racine.occurrences[copie]!.transformation[7]).toBeCloseTo(m.racine.occurrences[x.objets[0]!]!.transformation[7]!, 9);
+  });
+
+  it("une exception dont l'objet source disparaît reste, indépendante, aux suivis suivants", () => {
+    const x = immeuble();
+    let m = ok(repeterEtage(x.m, x.r1, { fois: 1, hauteur: 2.85, noms: ["R+2"] })).modele;
+    const [r2] = etagesLies(m, x.r1);
+    const copie = copiesDe(m, r2!.id)[x.objets[0]!]!;
+    m = synchroniserEtagesLies(m, deplacer(m, [copie], v3(0, 2, 0)).modele);
+    expect(etatLien(m, r2!.id)).toMatchObject({ exceptions: [x.objets[0]] });
+    m = synchroniserEtagesLies(m, effacerEntites(m, [x.objets[0]!]).modele);
+    expect(m.racine.occurrences[copie]).toBeDefined();
+    expect(m.racine.occurrences[copie]!.copieDe).toBeUndefined();
+    expect(etatLien(m, r2!.id)).toMatchObject({ exceptions: [] });
+    // Une modification sans rapport : l'ancienne exception n'est pas effacée.
+    m = synchroniserEtagesLies(m, renommerOccurrence(m, x.objets[1]!, "Mur sud").modele);
+    expect(m.racine.occurrences[copie]).toBeDefined();
   });
 
   it("changer l'altitude d'un étage lié déplace ses copies sans créer d'exception", () => {
