@@ -4,13 +4,14 @@
  * (préférences du compte). Le script s'exécute dans un Web Worker isolé (`scripts-execution.ts`) sur une copie du
  * dessin ; ce panneau n'exécute rien lui-même.
  */
-import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, idScript, normaliserCodeScript, validerScripts, type ErreurExecutionScript, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
+import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, idScript, normaliserCodeScript, validerScripts, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { DELAI_SCRIPT_MS } from "./scripts-execution";
+import { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
 const arreterTouche = (e: { stopPropagation(): void }) => e.stopPropagation();
 const SECONDES = String(DELAI_SCRIPT_MS / 1000);
@@ -39,26 +40,7 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   afficher: "planche.afficher(valeur, ...)",
 };
 
-/** Script affiché dans l'éditeur : un de « Mes scripts », un exemple fourni, ou un nouveau texte. */
-export interface ScriptEdite {
-  readonly source: "personnel" | "exemple" | "nouveau";
-  /** Identifiant du script personnel ou de l'exemple ; `null` pour un nouveau. */
-  readonly id: string | null;
-  readonly nom: string;
-  readonly code: string;
-}
-export const SCRIPT_NOUVEAU: ScriptEdite = { source: "nouveau", id: null, nom: "", code: "" };
-export const scriptExemple = (id: string): ScriptEdite | null => {
-  const e = EXEMPLES_SCRIPTS.find((x) => x.id === id);
-  return e ? { source: "exemple", id: e.id, nom: t(`planche.scripts.exemple.${e.id}` as CleMessage), code: e.code } : null;
-};
-
-/** Issue de la dernière exécution, montrée sous l'éditeur. */
-export interface IssueAffichee {
-  readonly etat: "encours" | "modifie" | "inchange" | "erreur" | "delai" | "arrete" | "panne" | "perime" | "lecture";
-  readonly journal: readonly string[];
-  readonly erreur: ErreurExecutionScript | null;
-}
+export { SCRIPT_NOUVEAU, scriptExemple, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
 
 export type RefusEnregistrement = "nom" | "double" | "nombre" | "long" | "total" | "forme";
 
