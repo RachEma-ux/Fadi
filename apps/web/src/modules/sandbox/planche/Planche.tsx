@@ -327,7 +327,7 @@ import {
   COUCHES_MUR_MAX,
   modifierCouchesMur,
   jonctionsNonResolues,
-  suivreMursDeplaces,
+  suivreMursDeplacesAvecOccurrences,
   lireNombreSaisi,
   type JonctionMur,
   type ReferenceMur,
@@ -825,6 +825,21 @@ function commeElement(x: EventTarget | null): Element | null {
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
+
+/**
+ * Lot C1, étape 7 (D4-F5-027) : un mur suivi après un déplacement change d'occurrence ; les cibles retenues par l'outil
+ * actif (`entites`, `rotation.entites`) suivent la correspondance, le reste de l'état est inchangé.
+ */
+function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): unknown {
+  if (!etat || typeof etat !== "object") return etat;
+  const e = etat as { entites?: unknown; rotation?: { entites?: unknown } | null };
+  const suivre = (ids: unknown) => (Array.isArray(ids) && ids.some((id) => typeof id === "string" && r[id]) ? ids.map((id) => (typeof id === "string" ? (r[id] ?? id) : id)) : ids);
+  const entites = suivre(e.entites);
+  const rotation = e.rotation && typeof e.rotation === "object" ? suivre(e.rotation.entites) : undefined;
+  if (entites === e.entites && (!e.rotation || rotation === e.rotation.entites)) return etat;
+  return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
+}
+
 export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
@@ -1194,7 +1209,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Extensions (protocole, lot 7) : annonces du dessin et de la sélection, branchées plus bas, une fois les hôtes connus. */
   const signalerModeleRef = useRef<(avant: Historique, apres: Historique) => void>(() => {});
   const signalerSelectionRef = useRef<() => void>(() => {});
-  const setSelection = useCallback((s: readonly string[]) => {
+  /** Lot C1, étape 7 : occurrences des murs reconstruits par le dernier suivi (ancienne → nouvelle). */
+  const mursRemplacesRef = useRef<Readonly<Record<string, string>>>({});
+  const setSelection = useCallback((s0: readonly string[]) => {
+    const r = mursRemplacesRef.current;
+    const s = s0.some((id) => r[id]) ? s0.map((id) => r[id] ?? id) : s0;
     const avant = selectionRef.current;
     selectionRef.current = s;
     if (avant !== s && (avant.length !== s.length || avant.some((id, i) => id !== s[i]))) signalerSelectionRef.current();
@@ -1310,8 +1329,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat).
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
       try {
-        const suivi = suivreMursDeplaces(h.present.modele);
-        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+        const suivi = suivreMursDeplacesAvecOccurrences(h.present.modele);
+        if (suivi.modele !== h.present.modele) {
+          h = { ...h, present: { ...h.present, modele: suivi.modele } };
+          // La sélection et les cibles retenues par l'outil suivent les occurrences des murs reconstruits.
+          const r = suivi.occurrences;
+          mursRemplacesRef.current = r;
+          if (Object.keys(r).length) {
+            setSelection(selectionRef.current);
+            etatMachineRef.current = remplacerCibles(etatMachineRef.current, r);
+          }
+        }
       } catch {
         // Un mur qui ne peut pas suivre reste tel quel (modifié à la main) : jamais de perte de l'opération.
       }
@@ -1353,7 +1381,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (description) journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description });
       signalerModeleRef.current(avantHist, h);
     }
-  }, []);
+  }, [setSelection]);
 
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(

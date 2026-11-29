@@ -154,6 +154,8 @@ m = await modele();
 const b2 = m.annotations.murs[b.id];
 const t = m.racine.occurrences[b2.occurrence].transformation;
 check("mur déplacé : son axe a suivi, son groupe reconstruit sans transformation, en un pas", (await pas()) === pas0 + 1 && Math.abs(t[3]) < 1e-9 && Math.abs(t[7]) < 1e-9, JSON.stringify({ pas: (await pas()) - pas0, axe: b2.axe }));
+const sel = await page.evaluate(() => window.fadiPlanche.selection());
+check("la sélection suit le mur reconstruit (nouvelle occurrence, aucune occurrence effacée)", sel.includes(b2.occurrence) && sel.every((id) => !!m.racine.occurrences[id]), JSON.stringify({ sel, occ: b2.occurrence }));
 await page.waitForFunction(() => document.querySelectorAll("[data-planche-marque-jonction]").length === 0);
 check("le nœud défait : la marque est partie, le L restant est raccordé", (await marque.count()) === 0);
 await page.screenshot({ path: `${OUT}/4-mur-deplace.png` });

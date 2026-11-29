@@ -145,6 +145,11 @@ function morceaux(mur: MurLu, voisins: readonly MurLu[]): P2[][] | null {
   }
   if (!coupes.length) return null;
   coupes.sort((x, y) => x.i - y.i || x.t - y.t);
+  // Deux murs plus anciens qui se croisent au même point de cet axe : une seule coupe (sinon un morceau de longueur nulle).
+  for (let k = coupes.length - 1; k > 0; k--) {
+    const a = coupes[k - 1]!, b = coupes[k]!;
+    if (Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) < 1e-6) coupes.splice(k, 1);
+  }
   const pts = mur.axe as readonly P2[];
   if (!mur.ferme) {
     const res: P2[][] = [];
@@ -160,7 +165,7 @@ function morceaux(mur: MurLu, voisins: readonly MurLu[]): P2[][] | null {
       courant.push(pts[i + 1]!);
     }
     res.push(courant);
-    return res;
+    return nonNuls(res);
   }
   // Mur fermé : on part de la première coupe et on fait le tour.
   const n = segs.length;
@@ -181,8 +186,11 @@ function morceaux(mur: MurLu, voisins: readonly MurLu[]): P2[][] | null {
   }
   courant.push(premiere.p);
   res.push(courant);
-  return res;
+  return nonNuls(res);
 }
+
+/** Écarte les morceaux de longueur nulle (jamais extrudés). */
+const nonNuls = (ms: P2[][]): P2[][] => ms.filter((m) => m.slice(1).reduce((l, p, i) => l + Math.hypot(p.x - m[i]!.x, p.y - m[i]!.y), 0) > 1e-6);
 
 /**
  * Empreinte d'un mur (pur) d'après son axe, ses paramètres et les murs voisins : onglets aux angles du tracé et aux
@@ -662,29 +670,51 @@ function deplacementPlan(T: Matrice4): boolean {
  * autrement reste tel quel (jamais régénéré). Rend `apres` inchangé (même objet) s'il n'y a rien à faire.
  */
 export function suivreMursDeplaces(apres: Modele): Modele {
+  return suivreMursDeplacesAvecOccurrences(apres).modele;
+}
+
+/**
+ * Comme `suivreMursDeplaces`, avec la correspondance des occurrences remplacées (ancienne → nouvelle) : un mur reconstruit
+ * change d'occurrence, la sélection et les cibles retenues par un outil doivent la suivre.
+ */
+export function suivreMursDeplacesAvecOccurrences(apres: Modele): { readonly modele: Modele; readonly occurrences: Readonly<Record<Id, Id>> } {
   const murs = mursDuModele(apres);
   const deplaces = murs.filter((w) => {
     const sig = signatureGroupe(apres, w.occurrence);
     const o = apres.racine.occurrences[w.occurrence];
     return sig !== null && o !== undefined && sig !== w.signature && sansTransformation(sig) === sansTransformation(w.signature) && deplacementPlan(o.transformation);
   });
-  if (!deplaces.length) return apres;
-  let modele = apres;
+  if (!deplaces.length) return { modele: apres, occurrences: {} };
+  // Tous les axes déplacés d'abord : chaque mur se raccorde ensuite à la position nouvelle de ses voisins déplacés avec lui.
+  let modele = modifierAnnotations(apres, (a) => {
+    for (const w of deplaces) {
+      const T = apres.racine.occurrences[w.occurrence]!.transformation;
+      a.murs[w.id] = { ...a.murs[w.id]!, axe: w.axe.map((p) => appliquer(T, p)) };
+    }
+  }).modele;
   const faits: Id[] = [];
   for (const w of deplaces) {
-    const T = apres.racine.occurrences[w.occurrence]!.transformation;
-    const axe = w.axe.map((p) => appliquer(T, p));
-    const avecAxe = modifierAnnotations(modele, (a) => {
-      a.murs[w.id] = { ...a.murs[w.id]!, axe };
-    }).modele;
-    const r = reconstruireMur(avecAxe, w.id);
+    const r = reconstruireMur(modele, w.id);
     if (r) {
       modele = r;
       faits.push(w.id);
     }
   }
-  if (!faits.length) return apres;
-  return regenererVoisins(modele, murs, ...faits).modele;
+  if (!faits.length) return { modele: apres, occurrences: {} };
+  // Un mur qui n'a pas pu être reconstruit garde son axe d'origine (son groupe reste déplacé, comme avant).
+  const restes = deplaces.filter((w) => !faits.includes(w.id));
+  if (restes.length) {
+    modele = modifierAnnotations(modele, (a) => {
+      for (const w of restes) a.murs[w.id] = { ...a.murs[w.id]!, axe: w.axe };
+    }).modele;
+  }
+  const fin = regenererVoisins(modele, murs, ...faits).modele;
+  const occurrences: Record<Id, Id> = {};
+  for (const w of murs) {
+    const n = fin.annotations?.murs?.[w.id]?.occurrence;
+    if (n && n !== w.occurrence) occurrences[w.occurrence] = n;
+  }
+  return { modele: fin, occurrences };
 }
 
 /** Jonctions d'un mur posé, recalculées d'après ses voisins actuels (Info entité). */

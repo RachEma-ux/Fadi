@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { poserBaie } from "./baies.js";
 import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { type Modele, contexte, deplacer, modeleVide, volume } from "./geometrie-libre.js";
-import { bordsDesCouches, couchesValides, empreinteMur, estMur, jonctionsNonResolues, modifierCouchesMur, mursDuModele, murIntact, poserMurs, signatureGroupe, suivreMursDeplaces } from "./murs.js";
+import { bordsDesCouches, couchesValides, empreinteMur, estMur, jonctionsNonResolues, modifierCouchesMur, mursDuModele, murIntact, poserMurs, signatureGroupe, suivreMursDeplaces, suivreMursDeplacesAvecOccurrences } from "./murs.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -97,6 +97,20 @@ describe("murs : nœuds (D4-F5-027)", () => {
   });
 });
 
+describe("murs : trois axes qui se croisent au même point", () => {
+  it("une seule coupe par point : aucun morceau de longueur nulle, coordonnées finies", () => {
+    let m = ok(poserMurs(modeleVide(), [[v3(-2, 0, 0), v3(2, 0, 0)]], P)).modele;
+    m = ok(poserMurs(m, [[v3(0, -2, 0), v3(0, 2, 0)]], P)).modele;
+    const r = ok(poserMurs(m, [[v3(-2, -2, 0), v3(2, 2, 0)]], P));
+    const murs = mursDuModele(r.modele);
+    const recent = murs.find((w) => w.id === r.ids[0])!;
+    const e = empreinteMur(recent, murs.filter((w) => w.id !== recent.id));
+    expect(e.boucles).toHaveLength(2);
+    for (const b of e.boucles) for (const p of b) expect(Number.isFinite(p.x) && Number.isFinite(p.y)).toBe(true);
+    for (const w of murs) for (const s of Object.values(contexte(r.modele, w.occurrence).sommets)) expect(Number.isFinite(s.position.x) && Number.isFinite(s.position.y)).toBe(true);
+  });
+});
+
 describe("murs : construction en couches et baies", () => {
   it("un groupe par couche dans le groupe du mur, nommé ; volumes = aire × hauteur ; relu par le delta", () => {
     const r = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], PC));
@@ -158,6 +172,26 @@ describe("murs : recalcul quand un mur bouge (D4-F5-027)", () => {
     const leve = deplacer(m, [w.occurrence], v3(0, 0, 0.5)).modele;
     // Translation verticale : suivie aussi (l'axe monte avec le mur).
     expect(suivreMursDeplaces(leve).annotations!.murs![w.id]!.axe[0]!.z).toBeCloseTo(0.5, 9);
+  });
+
+  it("deux murs d'un angle déplacés ensemble : tous les axes d'abord, l'onglet est gardé ; occurrences remplacées données", () => {
+    const m = coin();
+    const avant = mursDuModele(m);
+    const aires = Object.fromEntries(avant.map((w) => [w.id, aire(empreinteMur(w, avant.filter((x) => x.id !== w.id)).boucles[0]!)]));
+    const deplace = deplacer(m, avant.map((w) => w.occurrence), v3(10, 0, 0)).modele;
+    const r = suivreMursDeplacesAvecOccurrences(deplace);
+    const apres = mursDuModele(r.modele);
+    for (const w of apres) {
+      expect(murIntact(r.modele, w)).toBe(true);
+      // Même empreinte qu'avant le déplacement (onglet gardé des deux côtés) : ni trou, ni recouvrement.
+      const e = empreinteMur(w, apres.filter((x) => x.id !== w.id));
+      expect(aire(e.boucles[0]!)).toBeCloseTo(aires[w.id]!, 9);
+      const xs = Object.values(contexte(r.modele, w.occurrence).sommets).map((s) => s.position.x);
+      expect(Math.max(...xs)).toBeCloseTo(14.1, 9);
+    }
+    // Chaque ancienne occurrence a sa nouvelle.
+    expect(Object.keys(r.occurrences).sort()).toEqual(avant.map((w) => w.occurrence).sort());
+    for (const w of avant) expect(r.occurrences[w.occurrence]).toBe(r.modele.annotations!.murs![w.id]!.occurrence);
   });
 
   it("signature : forme d'origine gardée pour un mur sans couche", () => {
