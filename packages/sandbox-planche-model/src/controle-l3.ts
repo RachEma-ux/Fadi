@@ -316,9 +316,17 @@ function enchainer(m: Modele, etapes: readonly ((m: Modele) => Resultat)[]): Res
 
 export interface OptionsFondDao {
   readonly aplatir: boolean;
+  /** Cote d'aplatissement (m), saisie ou relevée sur un point désigné ; absente = z = 0 (F06, lot 1). */
+  readonly cote?: number;
   /** Tolérance de soudure des extrémités (m) ; null = pas de soudure. */
   readonly souder: number | null;
   readonly faces: boolean;
+  /**
+   * Arêtes choisies dans le contexte (F06, lot 1) : seules elles sont préparées. Un sommet ne bouge que si toutes ses
+   * arêtes sont choisies ; une extrémité choisie peut se souder sur un sommet non choisi, qui lui ne bouge pas. Absent =
+   * tout le contexte.
+   */
+  readonly aretes?: readonly Id[];
 }
 
 export interface BilanFondDao {
@@ -328,26 +336,41 @@ export interface BilanFondDao {
 }
 
 /**
- * Prépare la géométrie d'un contexte (un import ouvert ou désigné par `dans`) : chaque sommet ramené à z = 0, extrémités
- * proches soudées sur la première, puis les traits redessinés pour que les contours fermés deviennent des faces.
+ * Prépare la géométrie d'un contexte (un import ouvert ou désigné par `dans`) : chaque sommet ramené à la cote choisie
+ * (z = 0 par défaut), extrémités proches soudées sur la première, puis les traits redessinés pour que les contours fermés
+ * deviennent des faces. Avec `aretes`, seules les arêtes choisies sont préparées ; les autres restent telles quelles.
  */
 export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Resultat & { bilan: BilanFondDao } {
   const opt = dans !== undefined ? { dans } : {};
   const c0 = contexte(m, dans);
   const faces0 = Object.keys(c0.faces).length;
-  const aplatis = o.aplatir ? Object.values(c0.aretes).filter((a) => Math.abs(pos(c0, a.a).z) > TOL || Math.abs(pos(c0, a.b).z) > TOL).length : 0;
-  // Positions cibles de chaque sommet : aplatie, puis soudée sur le représentant de sa grappe.
-  const cible = new Map<Id, Vec3>(Object.values(c0.sommets).map((s) => [s.id, o.aplatir ? v3(s.position.x, s.position.y, 0) : s.position]));
+  const cote = o.cote ?? 0;
+  if (!Number.isFinite(cote)) throw new RangeError("Cote d'aplatissement : saisissez une valeur en mètres.");
+  // Arêtes préparées : les choisies, sinon toutes. Un sommet n'est mobile que si toutes ses arêtes sont préparées.
+  if (o.aretes !== undefined) {
+    if (o.aretes.length === 0) throw new RangeError("Choisissez au moins une arête de l'import.");
+    for (const id of o.aretes) if (!c0.aretes[id]) throw new RangeError("Choisissez des arêtes de l'import ouvert.");
+  }
+  const choisies = new Set<Id>(o.aretes ?? Object.keys(c0.aretes));
+  const preparees = Object.values(c0.aretes).filter((a) => choisies.has(a.id));
+  const fixes = new Set<Id>();
+  for (const a of Object.values(c0.aretes)) if (!choisies.has(a.id)) fixes.add(a.a).add(a.b);
+  const mobile = (s: Id) => !fixes.has(s);
+  const horsCote = (s: Id) => mobile(s) && Math.abs(pos(c0, s).z - cote) > TOL;
+  const aplatis = o.aplatir ? preparees.filter((a) => horsCote(a.a) || horsCote(a.b)).length : 0;
+  // Positions cibles de chaque sommet : aplatie (s'il est mobile), puis soudée sur le représentant de sa grappe.
+  const cible = new Map<Id, Vec3>(Object.values(c0.sommets).map((s) => [s.id, o.aplatir && mobile(s.id) ? v3(s.position.x, s.position.y, cote) : s.position]));
   let soudures = 0;
   if (o.souder !== null) {
     if (!(o.souder > 0)) throw new RangeError("Tolérance de soudure : saisissez une valeur positive.");
-    const ids = [...cible.keys()].sort();
+    // Les sommets fixes passent d'abord : une extrémité choisie se soude sur eux, eux ne bougent jamais.
+    const ids = [...[...cible.keys()].filter((s) => !mobile(s)).sort(), ...[...cible.keys()].filter(mobile).sort()];
     const rep = new Map<Id, Id>();
     for (const a of ids) {
       if (rep.has(a)) continue;
       rep.set(a, a);
       for (const b of ids) {
-        if (rep.has(b)) continue;
+        if (rep.has(b) || !mobile(b)) continue;
         const l = dist(cible.get(a)!, cible.get(b)!);
         if (l <= o.souder + TOL) {
           rep.set(b, a);
@@ -357,13 +380,11 @@ export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Result
     }
     for (const [b, a] of rep) cible.set(b, cible.get(a)!);
   }
-  const segments = Object.values(c0.aretes)
-    .map((a) => [cible.get(a.a)!, cible.get(a.b)!] as const)
-    .filter(([p, q]) => dist(p, q) > TOL);
+  const segments = preparees.map((a) => [cible.get(a.a)!, cible.get(a.b)!] as const).filter(([p, q]) => dist(p, q) > TOL);
   let suite: Resultat = { modele: m } as Resultat;
   if (o.faces || aplatis > 0 || soudures > 0) {
-    // Redessiner les traits : l'insertion fusionne les extrémités communes et ferme les contours en faces.
-    const ids = Object.keys(c0.aretes);
+    // Redessiner les traits préparés : l'insertion fusionne les extrémités communes et ferme les contours en faces.
+    const ids = preparees.map((a) => a.id);
     const vide = ids.length ? effacerAretes(m, ids, opt) : { modele: m };
     let r: Resultat = segments.length ? ajouterSegments(vide.modele, segments, opt) : (vide as Resultat);
     if (!o.faces) {

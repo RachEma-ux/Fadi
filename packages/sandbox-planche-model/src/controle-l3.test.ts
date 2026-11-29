@@ -168,6 +168,55 @@ describe("Cas 2, lot 3 : fond DAO, faces intérieures", () => {
     expect(faces[0]!.materiauRecto).toBe("beton");
   });
 
+  it("fond DAO (F06, lot 1) : aplatir sur une cote choisie", () => {
+    const m = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 2.98), v3(4, 0, 3.12)],
+      [v3(4, 0, 3.12), v3(4, 3, 3.06)],
+      [v3(4, 3, 3.06), v3(0, 3, 3.0)],
+      [v3(0, 3, 3.0), v3(0, 0, 2.98)],
+    ]).modele;
+    const r = preparerFondDao(m, { aplatir: true, cote: 3.06, souder: null, faces: true });
+    expect(r.bilan).toEqual({ aplatis: 4, soudures: 0, faces: 1 });
+    expect(Object.values(r.modele.racine.sommets).every((s) => Math.abs(s.position.z - 3.06) < 1e-9)).toBe(true);
+    // Sans cote : z = 0, comme avant.
+    expect(Object.values(preparerFondDao(m, { aplatir: true, souder: null, faces: true }).modele.racine.sommets).every((s) => s.position.z === 0)).toBe(true);
+    expect(() => preparerFondDao(m, { aplatir: true, cote: Number.NaN, souder: null, faces: true })).toThrow(RangeError);
+  });
+
+  it("fond DAO (F06, lot 1) : seules les arêtes choisies sont préparées, une extrémité choisie se soude sur un sommet fixe", () => {
+    // Un logement choisi (carré de 4 × 3, un coin à 4 mm et surélevé) et un trait voisin non choisi, surélevé, qui ne bouge pas.
+    const m = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(4, 0, 0)],
+      [v3(4.004, 0, 0.1), v3(4, 3, 0)],
+      [v3(4, 3, 0), v3(0, 3, 0)],
+      [v3(0, 3, 0), v3(0, 0, 0)],
+      [v3(10, 0, 0.5), v3(12, 0, 0.5)],
+    ]).modele;
+    const c = m.racine;
+    const pos = (id: string) => c.sommets[id]!.position;
+    const voisin = Object.values(c.aretes).find((a) => pos(a.a).x >= 10)!;
+    const logement = Object.keys(c.aretes).filter((id) => id !== voisin.id);
+    const r = preparerFondDao(m, { aplatir: true, souder: 0.005, faces: true, aretes: logement });
+    expect(r.bilan).toEqual({ aplatis: 1, soudures: 1, faces: 1 });
+    const zVoisin = Object.values(r.modele.racine.sommets).filter((s) => s.position.x >= 10).map((s) => s.position.z);
+    expect(zVoisin).toEqual([0.5, 0.5]);
+    // Une arête choisie dont une extrémité touche une arête non choisie : ce sommet est fixe, l'autre se soude sur lui.
+    const n = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(2, 0, 0)],
+      [v3(2.003, 0, 0), v3(2.003, 2, 0)],
+    ]).modele;
+    const [a1, a2] = Object.values(n.racine.aretes).sort((x, y) => n.racine.sommets[x.a]!.position.x - n.racine.sommets[y.a]!.position.x);
+    const rn = preparerFondDao(n, { aplatir: false, souder: 0.005, faces: false, aretes: [a2!.id] });
+    expect(rn.bilan.soudures).toBe(1);
+    const xs = Object.values(rn.modele.racine.sommets).map((s) => s.position.x).sort();
+    // Le sommet fixe (2 ; 0) n'a pas bougé et porte désormais les deux arêtes ; l'autre bout choisi reste en place.
+    expect(xs).toEqual([0, 2, 2.003]);
+    expect(Object.keys(rn.modele.racine.aretes)).toHaveLength(2);
+    expect(a1).toBeDefined();
+    expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: [] })).toThrow(RangeError);
+    expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: ["inconnue"] })).toThrow(RangeError);
+  });
+
   it("faces intérieures retirées : deux boîtes accolées deviennent une seule boîte", () => {
     let m = boite(modeleVide(), 0, 4, true, true);
     m = boite(m, 4, 8, false, true);
