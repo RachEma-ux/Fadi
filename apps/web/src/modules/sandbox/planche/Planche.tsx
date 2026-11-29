@@ -331,6 +331,10 @@ import {
   type SaisieBaie,
   modifierBaie,
   retirerBaie,
+  modifierDalle,
+  retirerTremie,
+  type UsageDalle,
+  type SourceContourDalle,
   localDeLaFace,
   numeroSuivant,
   creerLocal,
@@ -593,6 +597,7 @@ import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-e
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
+import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
@@ -992,6 +997,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 4, étape 4 : épaisseur et hauteur de l'outil Mur (barre d'options), relues par la machine dans son contexte.
   const murRef = useRef<{ epaisseur: number; hauteur: number } | null>({ epaisseur: 0.2, hauteur: 2.5 });
   const baieRef = useRef<{ genre: GenreBaie; largeur: number; hauteur: number; allege: number; vantaux: 1 | 2 } | null>({ genre: "fenetre", largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 });
+  // Cas 4, lot C1, étape 4a : épaisseur, usage et décalage du dessus de l'outil Dalle (barre d'options).
+  const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
   /** Pose en cours d'un composant d'agence, lue par les outils de pointage (baie dans un mur plein, garde-corps). */
@@ -1218,6 +1225,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(sectionRef.current ? { sectionCourante: sectionRef.current } : {}),
       ...(murRef.current ? { parametresMur: murRef.current } : {}),
       ...(baieRef.current ? { parametresBaie: baieRef.current } : {}),
+      ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -2348,6 +2356,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             return null;
           }
           const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // Cas 4, lot C1, étape 4a : épaisseur, usage ou trémie retirée d'une dalle, reconstruite en un pas.
+      dalle: (dalle: string, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }) =>
+        operer(t(changement.retirerTremie !== undefined ? "planche.dalle.retirer-tremie.operation" : "planche.dalle.modifier"), (m) => {
+          let r;
+          if (changement.retirerTremie !== undefined) r = retirerTremie(m, dalle, changement.retirerTremie);
+          else if (changement.epaisseur !== undefined) {
+            const e = lireNombreSaisi(changement.epaisseur);
+            if (e === null || e <= 0) {
+              setMessage(t("planche.dalle.erreur.epaisseur"));
+              return null;
+            }
+            r = modifierDalle(m, dalle, { epaisseur: e });
+          } else if (changement.usage !== undefined) r = modifierDalle(m, dalle, { usage: changement.usage });
+          else return null;
+          if (!r.ok) {
+            setMessage(t(`planche.dalle.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       renommerPlan: (id: string, nom: string) => operer(t("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
@@ -5001,6 +5030,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     baieRef.current = parametresBaie;
     rafraichir();
   }, [parametresBaie?.genre, parametresBaie?.largeur, parametresBaie?.hauteur, parametresBaie?.allege, parametresBaie?.vantaux, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Dalles (cas 4, lot C1, étape 4a) : épaisseur, usage et décalage du dessus saisis dans la barre d'options de l'outil
+   * Dalle (valeurs de départ de l'outil, jamais une donnée du projet).
+   */
+  const [saisieDalle, setSaisieDalle] = useState<SaisieDalleBarre>({ epaisseur: "0,22", usage: "plancher", decalage: "0,00" });
+  const parametresDalle = (() => {
+    const e = lireNombreSaisi(saisieDalle.epaisseur);
+    const d = lireNombreSaisi(saisieDalle.decalage);
+    return e !== null && e > 0 && d !== null ? { epaisseur: e, usage: saisieDalle.usage, decalage: d } : null;
+  })();
+  useEffect(() => {
+    dalleRef.current = parametresDalle;
+    rafraichir();
+  }, [parametresDalle?.epaisseur, parametresDalle?.usage, parametresDalle?.decalage, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const aretesDeMur = (): string[] => {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
@@ -10304,7 +10347,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         />
       )}
       {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
-      {outilId !== "mur" && outilId !== "baie" && vue.options && vue.options.length > 0 && (
+      {outilId === "dalle" && (
+        <BarreDalle
+          saisie={saisieDalle}
+          onSaisie={setSaisieDalle}
+          contour={(vue.options?.find((o) => o.id === "contour")?.valeur as SourceContourDalle | undefined) ?? "trace"}
+          onContour={(c) => configurerOutil("contour", c)}
+          valide={parametresDalle !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (

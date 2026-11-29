@@ -403,7 +403,7 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
 }
 
 /** Reporte sur le nouveau groupe les attributs de l'ancien (la géométrie et la transformation restent les nouvelles). */
-function reprendreAttributs(m: Modele, occ: Id, ancienne: Occurrence | undefined, ancienneDef: Definition | undefined): Modele {
+export function reprendreAttributs(m: Modele, occ: Id, ancienne: Occurrence | undefined, ancienneDef: Definition | undefined): Modele {
   const o = m.racine.occurrences[occ];
   const def = o ? m.definitions[o.definition] : undefined;
   if (!o || !def || !ancienne) return m;

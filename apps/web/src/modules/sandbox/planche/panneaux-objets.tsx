@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -214,6 +214,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   renommerPlan(id: Id, nom: string): void;
   /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
+  /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
+  dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -376,6 +378,55 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
   );
 }
 
+/** (Cas 4, lot C1, étape 4a) Dalle reprise de l'Atelier : épaisseur, usage, dessus, surface, trémies (maquette c1-etape-4a). */
+function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const d = dalleDeOccurrence(modele, occurrence);
+  const [epaisseur, setEpaisseur] = useState(d ? d.epaisseur.toFixed(2).replace(".", separateur) : "");
+  useEffect(() => setEpaisseur(d ? d.epaisseur.toFixed(2).replace(".", separateur) : ""), [d?.epaisseur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null;
+  const intacte = dalleIntacte(modele, d);
+  const fige = lecture || !intacte || !actions.dalle;
+  const valider = () => {
+    if (epaisseur !== d.epaisseur.toFixed(2).replace(".", separateur)) actions.dalle?.(d.id, { epaisseur });
+  };
+  return (
+    <>
+      <dt>{t("planche.info.dalle")}</dt>
+      <dd data-planche-info-dalle={intacte ? "intacte" : "modifiee"}>{intacte ? "" : t("planche.info.dalle.modifiee")}</dd>
+      <dt>{t("planche.dalle.epaisseur")}</dt>
+      <dd>
+        <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.dalle.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-dalle-epaisseur={d.epaisseur} /> m
+      </dd>
+      <dt>{t("planche.dalle.usage")}</dt>
+      <dd>
+        <select value={d.usage ?? ""} disabled={fige} aria-label={t("planche.dalle.usage")} onChange={(e) => actions.dalle?.(d.id, { usage: e.target.value === "" ? null : (e.target.value as UsageDalle) })} data-planche-info-dalle-usage>
+          {USAGES_DALLE.map((u) => (
+            <option key={u} value={u}>{t(`planche.dalle.usage.${u}`)}</option>
+          ))}
+          {d.usage === null && <option value="">{t("planche.dalle.usage.aucun")}</option>}
+        </select>
+      </dd>
+      <dt>{t("planche.info.dalle.dessus")}</dt>
+      <dd data-planche-info-dalle-decalage={d.decalage}>{d.decalage === 0 ? t("planche.info.dalle.dessus.brut") : t("planche.info.dalle.dessus.decale", { decalage: `${d.decalage > 0 ? "+" : ""}${d.decalage.toFixed(2).replace(".", separateur)}` })}</dd>
+      <dt>{t("planche.info.dalle.surface")}</dt>
+      <dd data-planche-info-dalle-surface={surfaceDalle(d)}>{`${surfaceDalle(d).toFixed(2).replace(".", separateur)} m²`}</dd>
+      <dt>{t("planche.info.dalle.tremies")}</dt>
+      <dd data-planche-info-dalle-tremies={d.tremies.length}>
+        {d.tremies.length}
+        {d.tremies.map((_, k) => (
+          <button key={k} type="button" className="planche-info-retirer" disabled={fige} aria-label={t("planche.info.dalle.retirer-tremie", { numero: String(k + 1) })} title={t("planche.info.dalle.retirer-tremie", { numero: String(k + 1) })} onClick={() => actions.dalle?.(d.id, { retirerTremie: k })} data-planche-info-dalle-retirer={k}>
+            <IconeSandbox nom="fermer" />
+          </button>
+        ))}
+      </dd>
+      <dd className="planche-info-large">
+        <p className="planche-info-note">{t("planche.dalle.note")}</p>
+        <p className="planche-info-note">{t("planche.dalle.note.niveau")}</p>
+      </dd>
+    </>
+  );
+}
+
 export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
@@ -515,6 +566,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
           </>
         )}
         {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoDalle modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.occurrence")}</dt>
         <dd>
           <input value={occ.nom ?? ""} disabled={lecture} placeholder={occ.id} aria-label={t("planche.info.occurrence")} onChange={(e) => actions.renommerOccurrence(id, e.target.value)} data-planche-info-occurrence />
