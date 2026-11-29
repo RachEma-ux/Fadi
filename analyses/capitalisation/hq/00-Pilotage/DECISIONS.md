@@ -63,3 +63,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 19 h 10 — Roch valide la famille F04 « Solides et booléens » (point 21a et recommandations) : volume composé repris (booléen qui garde ses sources, D2-F1-015) ; retouche directe du résultat refusée avec l'offre de « Finaliser » ; liste des opérations dans Info entité ; option « Garder les volumes modifiables » décochée par défaut ; voisines d'intérêt moyen hors F04 ; commandes sous la porte Maj+Q (Maj+Y en réserve). Feu vert lot par lot ; Ok du coordinateur avant chaque PR.
