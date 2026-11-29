@@ -32,6 +32,8 @@ export interface ParametresMur {
   readonly reference: ReferenceMur;
   /** (D4-F5-027) Couches saisies, de gauche à droite ; leur somme doit être l'épaisseur. */
   readonly couches?: readonly CoucheMur[];
+  /** (Cas 4, suite C1, point 2) Type de mur dont viennent les couches (`types-murs.ts`). */
+  readonly type?: Id;
 }
 
 /** Nombre maximal de couches d'un mur (choix Fadi : borne la saisie et la géométrie). */
@@ -392,6 +394,19 @@ export const murDeOccurrence = (m: Modele, occurrence: Id): Mur | null => mursDu
 /** Le groupe du mur est-il encore celui qui a été posé ? */
 export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.occurrence) === w.signature;
 
+/** Signature réduite à la géométrie : matières et verrou retirés, à chaque niveau de groupe (codex PR #582). */
+const geometrieSeule = (signature: string): string => signature.replace(/\|M[^|]*\|V?/g, "|M|");
+
+/**
+ * La géométrie du groupe du mur est-elle encore celle qui a été posée ? Un mur seulement verrouillé ou peint garde ses
+ * baies percées : le contrôle de la maquette ne le relève pas, contrairement à la régénération qui, elle, effacerait
+ * ces changements.
+ */
+export function geometrieMurIntacte(m: Modele, w: Mur): boolean {
+  const s = signatureGroupe(m, w.occurrence);
+  return s !== null && geometrieSeule(s) === geometrieSeule(w.signature);
+}
+
 function validerParametres(p: ParametresMur): ErreurMur | null {
   if (!(Number.isFinite(p.epaisseur) && p.epaisseur > 0)) return "epaisseur";
   if (!(Number.isFinite(p.hauteur) && p.hauteur > 0)) return "hauteur";
@@ -539,7 +554,7 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
   const toutes: JonctionMur[] = [];
   for (const n of nets as { axe: Vec3[]; ferme: boolean }[]) {
     const existants = mursDuModele(modele);
-    const nouveau = { axe: n.axe, ferme: n.ferme, epaisseur: p.epaisseur, hauteur: p.hauteur, reference: p.reference, ...(p.couches?.length ? { couches: p.couches } : {}) };
+    const nouveau = { axe: n.axe, ferme: n.ferme, epaisseur: p.epaisseur, hauteur: p.hauteur, reference: p.reference, ...(p.couches?.length ? { couches: p.couches } : {}), ...(p.type ? { type: p.type } : {}) };
     const emp = empreinteMur(nouveau, existants);
     if (emp.erreur) return { ok: false, erreur: "aigu" };
     const c = construire(modele, emp, p.hauteur, nouveau.couches);
@@ -650,7 +665,8 @@ export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMu
   if (couches && !couchesValides(couches, epaisseur)) return { ok: false, erreur: "couches" };
   const avant = mursDuModele(m);
   const ecrit = modifierAnnotations(m, (a) => {
-    const { couches: _c, ...reste } = a.murs[id]!;
+    // Couches changées à la main : le mur quitte son type (types-murs.ts le lui remet quand le type les impose).
+    const { couches: _c, type: _t, ...reste } = a.murs[id]!;
     a.murs[id] = couches ? { ...reste, epaisseur, couches: [...couches] } : reste;
   }).modele;
   const r = reconstruireMur(ecrit, id);
@@ -767,6 +783,7 @@ export function estMur(id: Id, v: unknown): v is Mur {
     typeof w["occurrence"] === "string" &&
     typeof w["signature"] === "string" &&
     (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
+    (w["type"] === undefined || (typeof w["type"] === "string" && w["type"].length > 0 && w["type"].length <= 40)) &&
     (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
   );
 }
