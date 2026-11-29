@@ -144,6 +144,17 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   (IndexedDB) ; la première, « Brouillon Sandbox », garde la clé historique (aucune migration). Aucun projet, aucun
   serveur. Au plus 50 Planches. Enregistrer sous copie la Planche et garde le dessin et l'historique à l'écran.
 - **Niveau de référence** : altitude déclarée (m), mémorisée avec la Planche, **non appliquée à la géométrie**.
+- **Bibliothèque d'éléments** (écart 8 de l'audit des extensions, 28 novembre 2026 ; `packages/sandbox-planche-model/src/bibliotheque-elements.ts`,
+  `planche/panneau-bibliotheque.tsx`, `planche/bibliotheque-client.ts`, `apps/api/src/lib/sandbox-bibliotheque.ts`) : murs, portes
+  et fenêtres rangés **en base** (`sandbox_bibliotheque_elements`, clé identifiant + version), chacun avec sa source et le fichier
+  CSV d'où il vient, archivé tel quel (`sandbox_bibliotheque_fichiers`, une fois par empreinte). Interface ≠ base de données :
+  aucun élément n'est écrit dans le code ; sans fichier importé, le panneau le dit. L'administrateur importe un fichier depuis
+  l'onglet Administration des Extensions : le serveur le juge d'abord sans rien écrire (`?essai=1` : nouveaux, déjà rangés,
+  lignes refusées avec leur numéro et leur motif, versions déjà prises avec d'autres valeurs), puis ajoute après accord ; une
+  version rangée ne change jamais. `GET /sandbox/bibliotheque` rend la version la plus haute de chaque identifiant, relue par
+  les règles du modèle. Panneau « Bibliothèque d'éléments » (Ctrl+Maj+Espace, Maj+B, L) : recherche, groupes, « Poser »
+  choisit l'outil Mur ou Baie avec les valeurs de l'élément (rien n'est créé avant la pose dans la vue) ; la barre de l'outil
+  nomme l'élément tant que ses valeurs ne sont pas changées. Recette `apps/web/e2e/planche-bibliotheque.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { ajouterSegments, deplacer, modeleVide } from "./geometrie-libre.js";
-import { decoderTir, estProfilTelemetre, marquerAretesMesurees, provenanceArete, type ProfilTelemetre } from "./telemetre.js";
+import { FORMATS_TRAME, ORIGINES_PROFIL, chercherLectures, choisirLecture, decoderTir, departager, estProfilTelemetre, marquerAretesMesurees, provenanceArete, type ProfilTelemetre } from "./telemetre.js";
 import { v3 } from "./vecteur.js";
 
 // Profil d'essai (valeurs de test, aucun appareil réel).
@@ -93,5 +93,42 @@ describe("télémètre : provenance", () => {
     (Object.values(brut.racine.aretes)[0] as { mesureeTelemetre: number }).mesureeTelemetre = -1;
     expect(lireModelePlanche(brut)).toBeNull();
     expect(appliquerDeltaPlanche(avant, differencePlanche(avant, m)!)).toEqual(m);
+  });
+});
+
+describe("télémètre de toute marque : apprentissage sur deux tirs", () => {
+  const binaire = (n: number, octets: number, ecrire: (v: DataView) => void) => {
+    const t = new Uint8Array(n);
+    ecrire(new DataView(t.buffer));
+    return t.subarray(0, octets);
+  };
+  it("entier 32 bits en mm à l'octet 2 : trouvé au premier tir, confirmé au second ; une autre lecture est écartée", () => {
+    const tir = (mm: number) => binaire(8, 8, (v) => { v.setUint8(0, 0xa5); v.setUint8(1, 0x01); v.setUint32(2, mm, true); });
+    const l1 = chercherLectures(tir(3482), 3.482);
+    expect(l1).toContainEqual({ format: "uint32-le", decalage: 2, unite: "mm" });
+    const l2 = departager(l1, tir(2915), 2.915);
+    // Aux mêmes octets, l'entier 16 bits redonne aussi ces valeurs : le plus large est retenu.
+    expect(l2).toEqual(expect.arrayContaining([{ format: "uint32-le", decalage: 2, unite: "mm" }]));
+    expect(l2.every((l) => l.unite === "mm" && l.decalage === 2)).toBe(true);
+    const retenue = choisirLecture(l2)!;
+    expect(retenue).toEqual({ format: "uint32-le", decalage: 2, unite: "mm" });
+    expect(choisirLecture([])).toBeNull();
+    // Le profil appris décode les tirs suivants.
+    const r = decoderTir({ ...profil, ...retenue }, tir(1234));
+    expect(r.ok && r.metres).toBeCloseTo(1.234, 9);
+  });
+  it("flottant gros-boutiste en mètres, entier 16 bits en cm, texte avec unité : chacun reconnu", () => {
+    expect(chercherLectures(binaire(4, 4, (v) => v.setFloat32(0, 3.482, false)), 3.482)).toContainEqual({ format: "float32-be", decalage: 0, unite: "m" });
+    expect(chercherLectures(binaire(2, 2, (v) => v.setUint16(0, 348, true)), 3.48)).toContainEqual({ format: "uint16-le", decalage: 0, unite: "cm" });
+    const t = chercherLectures(new TextEncoder().encode("3482 mm\r\n"), 3.482).filter((l) => l.format === "texte");
+    expect(t).toHaveLength(1);
+  });
+  it("aucune lecture ne redonne la valeur : format non reconnu ; valeur tapée invalide : rien", () => {
+    expect(chercherLectures(new TextEncoder().encode("ERR 201"), 3.482)).toEqual([]);
+    expect(chercherLectures(new Uint8Array([1, 2, 3]), Number.NaN)).toEqual([]);
+  });
+  it("le profil appris ou saisi est un profil comme un autre : formats binaires acceptés", () => {
+    for (const format of FORMATS_TRAME) expect(estProfilTelemetre({ ...profil, format })).toBe(true);
+    expect(ORIGINES_PROFIL).toEqual(["fabricant", "appris", "saisi"]);
   });
 });

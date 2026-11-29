@@ -8,7 +8,7 @@ le modèle de l'Atelier. SketchUp n'a pas d'outil Dalle : l'outil est **déclar�
 
 ## § 1 — Dalle
 
-- **Raccourci** : Ctrl+Maj+Espace, Maj+B, L (famille Bâtiment du menu par familles). L'outil a aussi une icône et une entrée
+- **Raccourci** : Ctrl+Maj+Espace, Maj+B, F (famille Bâtiment du menu par familles ; la maquette disait L, lettre prise entre-temps par la bibliothèque d'éléments, #566, validée le même jour ; F est la première lettre libre de la famille, extensions comprises). L'outil a aussi une icône et une entrée
   dans Outils (barre Volumes, Créer).
 - **Barre d'options** : épaisseur (m), usage (plancher ou isolée), décalage du dessus (m), contour (tracé, murs, face). Une
   valeur non valable bloque la pose, avec son motif.

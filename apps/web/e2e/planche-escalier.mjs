@@ -75,7 +75,7 @@ check("deux niveaux RDC (0,00) et R+1 (2,85)", !!rdc && !!r1 && rdc.altitude ===
 // --- Une dalle sur R+1 (niveau de travail R+1) -------------------------------------------------------------------------------
 await panneau.locator(`[data-planche-niveau='${r1.id}']`).click();
 await panneau.locator("[data-planche-commande='travailler-niveau']").click();
-await commande("l", "dalle");
+await commande("f", "dalle");
 await page.locator("[data-planche-dalle-barre]").waitFor();
 for (const p of [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }]) await cliquer({ ...p, z: 2.85 });
 await vue.focus();

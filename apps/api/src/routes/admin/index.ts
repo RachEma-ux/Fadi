@@ -20,6 +20,7 @@
  *   GET    /admin/audit                      journal d'activité en lecture seule (routes/admin/journal.ts, phase 3 bis)
  *   GET    /admin/addons                     catalogue des extensions et réglages de la plateforme (routes/admin/addons.ts)
  *   PATCH  /admin/addons/:id                 { etat?, activeParDefaut? } — état et réglage d'origine d'une extension
+ *   POST   /admin/addons/bibliotheque        import d'un fichier sourcé de la bibliothèque d'éléments (routes/admin/bibliotheque.ts)
  *   GET    /admin/surveillance               règles d'alerte et consommation des noyaux (routes/admin/surveillance.ts, R.5-03)
  *   GET    /admin/invitations                filtres `status`, `hideTest` (UM-31) · DELETE /admin/invitations/:id
  *   « Renvoyer » une invitation de compte = POST /admin/users/invitations sur la même adresse : nouveau jeton (seule
@@ -48,6 +49,7 @@ import { RESERVED_ADDRESS_PATTERN } from "../../lib/mailer/quota.js";
 import { adminJournalRouter } from "./journal.js";
 import { adminSurveillanceRouter } from "./surveillance.js";
 import { adminAddonsRouter } from "./addons.js";
+import { adminBibliothequeRouter } from "./bibliotheque.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
@@ -59,6 +61,8 @@ adminRouter.use(adminJournalRouter);
 adminRouter.use(adminSurveillanceRouter);
 // Catalogue des extensions (25 novembre 2026) : GET /admin/addons, PATCH /admin/addons/:id, derrière la même garde.
 adminRouter.use(adminAddonsRouter);
+// Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : import d'un fichier sourcé, derrière la même garde.
+adminRouter.use(adminBibliothequeRouter);
 
 const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
