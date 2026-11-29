@@ -1045,6 +1045,31 @@ CREATE TABLE IF NOT EXISTS sandbox_fichiers_extensions (
   UNIQUE (proprietaire_id, extension_id, empreinte)
 );
 CREATE INDEX IF NOT EXISTS sandbox_fichiers_extensions_compte_idx ON sandbox_fichiers_extensions (proprietaire_id, extension_id, ajoute_le DESC);
+-- Bibliothèque d'éléments de la Planche (écart 8 de l'audit des extensions, décision du maître d'ouvrage du 28.11.2026,
+-- règle « interface ≠ base de données ») : murs, portes, fenêtres, portes-fenêtres et ouvertures prêts à poser. Chaque
+-- fichier sourcé importé par l'administrateur est archivé tel quel (empreinte SHA-256, un seul exemplaire par empreinte) ;
+-- chaque élément garde sa version, sa source et le fichier d'où il vient. Un identifiant peut avoir plusieurs versions ;
+-- la Planche pose la plus haute. Tables livrées vides : sans fichier importé, la bibliothèque le dit. Additive.
+CREATE TABLE IF NOT EXISTS sandbox_bibliotheque_fichiers (
+  id text PRIMARY KEY,
+  nom text NOT NULL CHECK (length(nom) BETWEEN 1 AND 80),
+  taille integer NOT NULL CHECK (taille >= 0),
+  empreinte text NOT NULL UNIQUE CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+  contenu bytea NOT NULL,
+  importe_par text REFERENCES users (id) ON DELETE SET NULL,
+  importe_le timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sandbox_bibliotheque_elements (
+  id text NOT NULL CHECK (id ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
+  version integer NOT NULL CHECK (version BETWEEN 1 AND 1000000),
+  genre text NOT NULL CHECK (genre IN ('mur', 'fenetre', 'porte', 'porte-fenetre', 'ouverture')),
+  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 100),
+  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
+  parametres jsonb NOT NULL CHECK (jsonb_typeof(parametres) = 'object'),
+  fichier_id text NOT NULL REFERENCES sandbox_bibliotheque_fichiers (id) ON DELETE RESTRICT,
+  ajoute_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id, version)
+);
 -- Publications Studio, jamais de suppression (E.4-06) : une DELETE directe d'un évènement du journal est refusée tant
 -- que sa publication existe ; une DELETE directe d'une publication diffusée ou retirée est refusée tant que son projet
 -- existe. Seule la cascade (parent déjà supprimé dans la même instruction, donc invisible) passe ; la route
@@ -4464,6 +4489,18 @@ CREATE TABLE IF NOT EXISTS sandbox_telemetres_profils (
   format text NOT NULL CHECK (format IN ('texte', 'float32-le')),
   decalage integer NOT NULL DEFAULT 0 CHECK (decalage BETWEEN 0 AND 512),
   unite text NOT NULL CHECK (unite IN ('m', 'cm', 'mm', 'ft', 'in')),
+  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
+  ajoute_le timestamptz NOT NULL DEFAULT now()
+);
+-- Toute marque (exigence du maître d'ouvrage, 28.11.2026) : formats binaires étendus, profils appris sur l'appareil ou
+-- saisis depuis sa notice (origine), et liste des services Bluetooth à ouvrir, complétée au fil des appareils.
+ALTER TABLE sandbox_telemetres_profils DROP CONSTRAINT IF EXISTS sandbox_telemetres_profils_format_check;
+ALTER TABLE sandbox_telemetres_profils ADD CONSTRAINT sandbox_telemetres_profils_format_check
+  CHECK (format IN ('texte', 'float32-le', 'float32-be', 'uint16-le', 'uint16-be', 'uint32-le', 'uint32-be'));
+ALTER TABLE sandbox_telemetres_profils ADD COLUMN IF NOT EXISTS origine text NOT NULL DEFAULT 'fabricant'
+  CHECK (origine IN ('fabricant', 'appris', 'saisi'));
+CREATE TABLE IF NOT EXISTS sandbox_telemetres_services (
+  service text PRIMARY KEY CHECK (service ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
   source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
   ajoute_le timestamptz NOT NULL DEFAULT now()
 );

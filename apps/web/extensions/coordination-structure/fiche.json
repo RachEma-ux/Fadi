@@ -2,22 +2,25 @@
   "id": "coordination-structure",
   "nom": { "fr": "Coordination et structure", "en": "Coordination and structure" },
   "description": {
-    "fr": "Collisions et traversées entre familles d'objets désignées par leurs balises, descente des porteurs d'étage en étage, saillies sur le domaine public. Chaque seuil est saisi avec sa source ; rien n'est corrigé.",
-    "en": "Clashes between object families named by their tags, load path of supports from storey to storey, projections over the public domain. Each threshold is entered with its source; nothing is corrected."
+    "fr": "Collisions et traversées entre familles d'objets désignées par leurs balises, descente des porteurs d'étage en étage, saillies sur le domaine public, calage partagé avec le BET. Chaque seuil est saisi avec sa source ; rien n'est corrigé.",
+    "en": "Clashes between object families named by their tags, load path of supports from storey to storey, projections over the public domain, setting-out shared with the engineer. Each threshold is entered with its source; nothing is corrected."
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "auteur": "Fadi",
-  "protocole": "1.8",
-  "permissions": ["modele.lire", "selection", "messages", "panneau", "evenements", "donnees"],
+  "protocole": "1.10",
+  "permissions": ["modele.lire", "selection", "messages", "panneau", "evenements", "donnees", "fichiers"],
   "commandes": [
     { "id": "ouvrir-panneau", "libelle": { "fr": "Coordination et structure", "en": "Coordination and structure" }, "icone": "ouvrir.svg", "raccourci": "Ctrl+Maj+Espace, Maj+B, C" },
     { "id": "collisions", "libelle": { "fr": "Collisions", "en": "Clashes" }, "icone": "collisions.svg", "raccourci": "Ctrl+Maj+Espace, Maj+B, V" },
     { "id": "descente", "libelle": { "fr": "Descente des porteurs", "en": "Load path" }, "icone": "descente.svg", "raccourci": "Ctrl+Maj+Espace, Maj+B, P" },
-    { "id": "saillies", "libelle": { "fr": "Saillies", "en": "Projections" }, "icone": "saillies.svg", "raccourci": "Ctrl+Maj+Espace, Maj+B, S" }
+    { "id": "saillies", "libelle": { "fr": "Saillies", "en": "Projections" }, "icone": "saillies.svg", "raccourci": "Ctrl+Maj+Espace, Maj+B, S" },
+    { "id": "exporter-calage", "libelle": { "fr": "Exporter le calage pour le BET", "en": "Export the setting-out for the engineer" }, "icone": "exporter-calage.svg", "raccourci": "Ctrl+Maj+Espace, Maj+I, K" },
+    { "id": "importer-calage", "libelle": { "fr": "Importer le calage du BET", "en": "Import the engineer's setting-out" }, "icone": "importer-calage.svg", "raccourci": "Ctrl+Maj+Espace, Maj+I, Maj+K" }
   ],
   "outils": [],
   "panneaux": [
-    { "id": "coordination", "titre": { "fr": "Coordination et structure", "en": "Coordination and structure" }, "page": "panneau.html", "icone": "panneau.svg" }
+    { "id": "coordination", "titre": { "fr": "Coordination et structure", "en": "Coordination and structure" }, "page": "panneau.html", "icone": "panneau.svg" },
+    { "id": "calage", "titre": { "fr": "Calage partagé avec le BET", "en": "Setting-out shared with the engineer" }, "page": "calage.html", "icone": "calage.svg" }
   ],
   "abonnements": ["modele.change", "selection.change"]
 }

@@ -3432,6 +3432,76 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect(await ligne(id)).toBeUndefined();
       });
     });
+    describe("bibliothèque d'éléments de la Planche : import d'un fichier sourcé, lecture (écart 8, 28 novembre 2026)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      const ENTETE = "identifiant;genre;nom;version;source;epaisseur;hauteur;reference;largeur;allege;vantaux";
+      // Valeurs d'essai (aucun produit réel).
+      const FICHIER = [ENTETE, "mur-essai;mur;Mur d'essai;1;Catalogue d'essai 2026;0,20;2,50;;;;", "f-essai;fenetre;Fenêtre d'essai;1;Catalogue d'essai 2026;;1,35;;1,20;0,95;2", "x;fenetre;Sans source;1;;;1,35;;1,2;0,9;2"].join("\n");
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_bibliotheque_elements");
+        await pool.query("DELETE FROM sandbox_bibliotheque_fichiers");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la lecture exige un compte ; tables livrées vides", async () => {
+        const plain = await account("bib-simple");
+        expect((await plain.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/bibliotheque/fichiers")).status).toBe(404);
+        expect((await agent().get("/sandbox/bibliotheque")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/bibliotheque")).body).toEqual({ elements: [] });
+      });
+
+      it("essai : rien n'est écrit ; import : fichier archivé tel quel, éléments rangés, lignes refusées rendues, journalisé", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/bibliotheque?essai=1").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(essai.status).toBe(200);
+        expect(essai.body.nouveaux.map((e: { id: string }) => e.id)).toEqual(["mur-essai", "f-essai"]);
+        expect(essai.body.refus).toEqual([{ ligne: 4, motif: "source" }]);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM admin.audit_log WHERE action = 'admin.bibliotheque.imported'")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(r.status).toBe(201);
+        expect(r.body).toMatchObject({ ajoutes: 2, deja: 0, refus: [{ ligne: 4, motif: "source" }], versions: [], fichier: { nom: "essai.csv", elements: 2 } });
+        const archive = await boss.a.get(`/admin/addons/bibliotheque/fichiers/${r.body.fichier.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.bibliotheque.imported", r.body.fichier.id as string)).toBe(1);
+
+        const plain = await account("bib-lecteur");
+        const lu = await plain.a.get("/sandbox/bibliotheque");
+        expect(lu.status).toBe(200);
+        expect(lu.body.elements).toEqual([
+          { id: "mur-essai", genre: "mur", nom: "Mur d'essai", version: 1, source: "Catalogue d'essai 2026", parametres: { epaisseur: 0.2, hauteur: 2.5, reference: "axe" }, fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+          { id: "f-essai", genre: "fenetre", nom: "Fenêtre d'essai", version: 1, source: "Catalogue d'essai 2026", parametres: { largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 }, fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+        ]);
+      });
+
+      it("versions : le même fichier n'ajoute rien ; une version rangée ne change jamais ; la plus haute est lue", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(201);
+        const encore = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(encore.body).toMatchObject({ ajoutes: 0, deja: 2 });
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(1);
+        const change = [ENTETE, "mur-essai;mur;Mur d'essai;1;Catalogue d'essai 2026;0,25;2,50;;;;", "mur-essai;mur;Mur d'essai;2;Catalogue d'essai 2027;0,25;2,50;;;;"].join("\n");
+        const v2 = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai-2.csv", contenu: b64(change) });
+        expect(v2.body).toMatchObject({ ajoutes: 1, versions: [{ id: "mur-essai", version: 1, motif: "version-existante" }] });
+        const lu = (await boss.a.get("/sandbox/bibliotheque")).body.elements as { id: string; version: number; parametres: { epaisseur?: number } }[];
+        expect(lu.find((e) => e.id === "mur-essai")).toMatchObject({ version: 2, parametres: { epaisseur: 0.25 } });
+        expect((await boss.a.get("/admin/addons/bibliotheque/fichiers")).body.fichiers.map((f: { nom: string; elements: number }) => [f.nom, f.elements])).toEqual([["essai-2.csv", 1], ["essai.csv", 2]]);
+      });
+
+      it("fichier illisible ou sans élément valable : 400 invalid_file avec son motif ; corps mal formé : 400", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "vide.csv", contenu: b64("") })).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: b64("nom;couleur") })).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: b64(`${ENTETE}\nx;mur;M;1;;0,2;2,5;;;;`) })).body).toMatchObject({ error: "invalid_file", motif: "aucun-element" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "../a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: "%%%" })).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/bibliotheque?essai=oui").send({ nom: "a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
   });
 
   describe("10. revue Multi-Arena du module comptes (26 novembre 2026)", () => {
