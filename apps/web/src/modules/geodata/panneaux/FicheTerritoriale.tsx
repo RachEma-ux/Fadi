@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
+import { VentilationAvecGraphique } from "./GraphiqueFiche";
 import { SectionPrixFiche } from "./PrixImmobiliers";
 
 type IndicateurFiche = FicheRecue["indicateurs"][number];
@@ -149,10 +150,13 @@ function Famille({ f }: { f: FamilleIndicateurs<IndicateurFiche> }) {
   const plusieursMilieux = new Set(t.colonnes.map((c) => c.milieu)).size > 1;
   // Période de référence de la famille (ex. « CEE 2023/2024 » face au recensement) ; plusieurs périodes sont toutes citées.
   const periodes = [...new Set(f.indicateurs.map((i) => i.periode).filter((x): x is string => !!x))].join(", ");
+  const titre = `${f.famille}${unite}${periodes ? ` — ${periodes}` : ""}`;
+  // Graphique par défaut (pyramide des âges ou barres), bouton « Tableau » pour les chiffres ; le tableau reste dans la page.
   return (
     <div className="gd-ventilation-bloc">
+      <VentilationAvecGraphique t={t} titre={titre} tableau={
       <table className="gd-ventilation" data-gd-ventilation={f.famille}>
-        <caption translate="no">{`${f.famille}${unite}${periodes ? ` — ${periodes}` : ""}`}</caption>
+        <caption translate="no">{titre}</caption>
         <thead><tr>
           <th scope="col"><span className="sr-only">Modalité</span></th>
           {t.colonnes.map((c) => <th key={`${c.milieu}-${c.sexe}`} scope="col">{[plusieursMilieux || c.milieu !== "ensemble" ? LIBELLES_MILIEU[c.milieu] : null, c.sexe !== "ensemble" ? LIBELLES_SEXE[c.sexe] : null].filter(Boolean).join(" · ") || "Ensemble"}</th>)}
@@ -166,6 +170,7 @@ function Famille({ f }: { f: FamilleIndicateurs<IndicateurFiche> }) {
           ))}
         </tbody>
       </table>
+      } />
     </div>
   );
 }

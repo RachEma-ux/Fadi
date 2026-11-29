@@ -485,3 +485,11 @@
 .geodata-page .gd-site-valeurs dt{font-weight:600}
 .geodata-page .gd-site-valeurs dd{margin:0 0 4px}
 .geodata-page .gd-site-provenance{list-style:none;padding:0 !important;margin:4px 0 0}
+/* Vue graphique des tableaux de la fiche (pyramide des âges, barres) et bascule « Tableau » / « Graphique ». */
+.geodata-page .gd-ventilation-outils{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;margin:2px 0 4px}
+.geodata-page .gd-ventilation-outils .gd-graphique-titre{flex:1 1 12rem;margin:0}
+.geodata-page .gd-ventilation-outils .gd-segments{display:flex;gap:4px}
+.geodata-page .gd-ventilation-outils button{min-height:32px;padding:2px 10px;font-size:.82rem}
+.geodata-page .gd-graphique-titre{font-weight:600;font-size:.86rem;margin:0 0 4px}
+.geodata-page .gd-legende-pyramide{justify-content:space-between;margin:0 0 4px}
+.geodata-page .gd-vue-masquee{display:none}
