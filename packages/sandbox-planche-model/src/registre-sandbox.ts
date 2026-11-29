@@ -28,7 +28,7 @@ export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
  * un clic par panneau ; `colonne-bas` bas de la colonne (Info modèle, comme le (i) de SketchUp). Tous les outils et
  * commandes figurent aussi dans « Outils ▾ ».
  */
-export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
+export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
 /** `livree` : l'entrée existe dans l'interface ; `prevue` : déclarée, pas encore offerte (aucune à ce jour). */
 export type DisponibiliteEntree = "livree" | "prevue";
 
@@ -373,6 +373,10 @@ const commandes: EntreeSandbox[] = [
   c("detacher-etage", "niveau", "link-minus", "Ctrl+Maj+Espace, Maj+B, D", "panneau-niveaux", true),
   // Lot C1, étape 1c, deuxième partie (D4-F23-046) : altitude variable (arase relevée par zone, raccord au niveau neuf).
   c("altitude-variable", "niveau", "ripple", "Ctrl+Maj+Espace, Maj+B, A", "panneau-niveaux", true),
+  // Lot C1, étape 5 (D3-F3-027) : variantes nommées de toute la Planche (panneau et sélecteur posé dans la vue) ; recopier un
+  // objet de la base dans la variante active.
+  c("variantes", "niveau", "arrows-split-2", "Ctrl+Maj+Espace, Maj+B, Maj+V", "outils", true),
+  c("recopier-variante", "niveau", "copy-check", "Ctrl+Maj+Espace, Maj+B, Maj+C", "panneau-variantes", true),
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
@@ -616,6 +620,8 @@ const panneaux: EntreeSandbox[] = [
   p("lot-echange", "archive", "outils", true),
   p("nuage", "grain", "outils", true),
   p("telemetre", "bluetooth", "outils", true),
+  // Lot C1, étape 5 : panneau « Variantes » (hors colonne : Outils ▾ et Ctrl+Maj+Espace, Maj+B, Maj+V).
+  p("variantes", "arrows-split-2", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
   // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
@@ -658,6 +664,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:lot-echange", "panneau:lot-echange"],
   ["commande:nuage", "panneau:nuage"],
   ["commande:telemetre", "panneau:telemetre"],
+  ["commande:variantes", "panneau:variantes"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

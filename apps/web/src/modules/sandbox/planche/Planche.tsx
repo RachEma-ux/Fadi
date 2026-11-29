@@ -535,6 +535,7 @@ import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } f
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
+import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, noterPose } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
@@ -605,6 +606,7 @@ import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
+import { ComparerVariantes, PanneauVariantes, SelecteurVariante, csvComparatif, type ApercuRetenir } from "./variantes-planche";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
 import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerotation } from "./panneau-numerotation";
@@ -718,6 +720,7 @@ interface CrochetRecette {
 }
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
+const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
 const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown as { fadiPlanche?: CrochetRecette };
 
 export interface PropsPlanche {
@@ -759,7 +762,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -774,7 +777,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -1315,6 +1318,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       } catch {
         // Une ouverture qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
       }
+    }
+    // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
+    // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      const suivi = suivreVariante(avantHist.present.modele, h.present.modele);
+      if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
     const changeModele = h.present.modele !== avantHist.present.modele;
     histRef.current = h;
@@ -2688,6 +2697,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         isolement: () => isolementRef.current,
         etage: () => etageRef.current,
         coupeEtage: () => (etageRef.current ? coupeDeLEtage(histRef.current.present.modele, etageRef.current) : null),
+        propresVariante: () => {
+          const m = histRef.current.present.modele;
+          return varianteActive(m)?.propres.filter((id) => m.racine.occurrences[id]) ?? [];
+        },
         chemin: () => cheminRef.current,
         boiteNuage: (b) => boiteNuageRef.current(b),
       });
@@ -4052,6 +4065,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [niveauDeTravail?.id, niveauDeTravail?.altitude]); // eslint-disable-line react-hooks/exhaustive-deps
   const [erreurNiveau, setErreurNiveau] = useState<ErreurNiveau | "reference" | null>(null);
   const [noteNiveau, setNoteNiveau] = useState<string | null>(null);
+  // Lot C1, étape 5 (D3-F3-027) : variantes nommées de toute la Planche, lues du modèle ; aperçu de « Retenir » avant
+  // accord ; comparatif base / variantes (mêmes fonctions que les tableaux).
+  const variantes = useMemo(() => variantesDuModele(hist.present.modele), [hist.present.modele]);
+  const varianteCourante = variantes.find((v) => v.active) ?? null;
+  const [erreurVariante, setErreurVariante] = useState<string | null>(null);
+  const [apercuVariante, setApercuVariante] = useState<ApercuRetenir | null>(null);
+  const [comparatifVariantes, setComparatifVariantes] = useState<readonly ColonneComparatif[] | null>(null);
+  const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id]).length])), [variantes, hist.present.modele]);
+  const operationVariante = (nom: string, r: { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: string }) => {
+    if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}` as "planche.variantes.erreur.nom"));
+    setErreurVariante(null);
+    setApercuVariante(null);
+    setComparatifVariantes(null);
+    operer(nom, () => ({ modele: r.modele }));
+  };
+  const choisirVariante = (id: string | null) => {
+    if (id === (varianteCourante?.id ?? null)) return;
+    setSelection([]);
+    operationVariante(t("planche.variantes.operation.activer"), activerVariante(histRef.current.present.modele, id));
+  };
   const referenceNiveaux = plancheDe(indexPlanches).altitudeRef;
   const nomNiveau = (id: string): string => niveaux.find((n) => n.id === id)?.nom ?? "";
   const ajouterUnNiveau = (saisie: SaisieNiveau | null) => {
@@ -5310,7 +5343,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   });
   const disponibiliteCommandeNiveau = (id: IdCommandeNiveau) => {
     const s = etatSelectionObjets();
-    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, ...(() => {
+    const mv = hist.present.modele;
+    const objetsBase = selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null).length;
+    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, varianteActive: varianteActive(mv) !== null, objetsBase, ...(() => {
       const l = niveauChoisi ? liensNiveaux[niveauChoisi] : undefined;
       return l?.genre === "lie" ? { lie: true, exceptions: l.exceptions.length } : { lie: false, exceptions: 0 };
     })() });
@@ -5327,6 +5362,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (id === "niveaux") {
       setPanneau("niveaux");
+      return;
+    }
+    // Lot C1, étape 5 : le panneau des variantes (la commande le ferme s'il est ouvert) ; la recopie des objets de la
+    // base choisis dans la variante active, un pas d'annulation.
+    if (id === "variantes") {
+      setErreurVariante(null);
+      setPanneau(panneau === "variantes" ? null : "variantes");
+      return;
+    }
+    if (id === "recopier-variante") {
+      const mv = hist.present.modele;
+      const r = recopierDansVariante(mv, selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null));
+      if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}`));
+      setErreurVariante(null);
+      operer(t("planche.variantes.operation.recopier"), () => ({ modele: r.modele, ...(r.copies ? { selection: r.copies } : {}) }));
       return;
     }
     if (id === "ajouter-niveau") {
@@ -8789,6 +8839,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               }}
             />
           )}
+          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
+          {comparatifVariantes && (
+            <ComparerVariantes
+              colonnes={comparatifVariantes}
+              picto={COMMANDE_VARIANTES.picto}
+              onExporter={() => telechargerFichier(new Blob([csvComparatif(comparatifVariantes)], { type: "text/csv;charset=utf-8" }), t("planche.variantes.comparer.fichier"))}
+              onFermer={() => {
+                setComparatifVariantes(null);
+                hoteRef.current?.focus();
+              }}
+            />
+          )}
           {cadreImage && (
             <div className="planche-cadre-image" style={{ left: cadreImage.x, top: cadreImage.y, width: cadreImage.l, height: cadreImage.h }} aria-hidden="true" data-planche-cadre-image>
               <span>{t("planche.echange.image.cadre", { largeur: String(tailleImage.largeur), hauteur: String(tailleImage.hauteur) })}{imageTransparente ? t("planche.echange.image.fond") : ""}</span>
@@ -9503,6 +9565,34 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onChoisirFichier={() => importKmlRef.current?.click()}
                 erreur={erreurKml}
                 note={noteKml}
+              />
+            )}
+            {panneau === "variantes" && (
+              <PanneauVariantes
+                variantes={variantes}
+                active={varianteCourante?.id ?? null}
+                propres={propresParVariante}
+                lecture={readOnly}
+                apercu={apercuVariante}
+                erreur={erreurVariante}
+                executer={executerNiveau}
+                disponibilite={disponibiliteCommandeNiveau}
+                onChoisir={choisirVariante}
+                onNouvelle={() => operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)))}
+                onRenommer={(id, nom) => operationVariante(t("planche.variantes.operation.renommer"), renommerVariante(histRef.current.present.modele, id, nom))}
+                onSupprimer={(id) => operationVariante(t("planche.variantes.operation.supprimer"), supprimerVariante(histRef.current.present.modele, id))}
+                onComparer={() => setComparatifVariantes(comparerVariantes(histRef.current.present.modele))}
+                onRetenir={(id) => {
+                  const a = apercuRetenir(histRef.current.present.modele, id);
+                  const v = variantes.find((x) => x.id === id);
+                  if (!a || !v) return setErreurVariante(t("planche.variantes.erreur.absente"));
+                  setErreurVariante(null);
+                  setApercuVariante({ id, nom: v.nom, ...a });
+                }}
+                onConfirmerRetenir={() => {
+                  if (apercuVariante) operationVariante(t("planche.variantes.operation.retenir"), retenirVariante(histRef.current.present.modele, apercuVariante.id));
+                }}
+                onAnnulerRetenir={() => setApercuVariante(null)}
               />
             )}
             {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} />}
