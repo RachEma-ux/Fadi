@@ -159,7 +159,7 @@ export const HAUTEUR_OEIL_DEFAUT = 1.68;
 
 type Point2 = { x: number; y: number };
 type Geste =
-  | { genre: "outil"; id: number; depart: Point2; dernier: Point2; glisse: boolean }
+  | { genre: "outil"; id: number; depart: Point2; dernier: Point2; glisse: boolean; debut?: number }
   | { genre: "fenetre"; id: number; depart: Point2; dernier: Point2 }
   | { genre: "positionner"; id: number; depart: Point2; dernier: Point2; glisse: boolean }
   | { genre: "regarder"; id: number; dernier: Point2 }
@@ -2341,12 +2341,13 @@ export class VuePlanche {
    * machines appliquent leur propre seuil), relâché, puis clic — après un vrai glisser, la machine ignore ce clic.
    * Le clic porte `double` / `triple` quand il suit un ou deux clics rapprochés (temps et position).
    */
-  private emettre(genre: "survol" | "clic" | "appui" | "glisser" | "relache", p: Point2, nombre: 1 | 2 | 3 = 1): void {
+  private emettre(genre: "survol" | "clic" | "appui" | "glisser" | "relache", p: Point2, nombre: 1 | 2 | 3 = 1, toucherDepuis?: number): void {
     const rayon = this.rayon(p);
     const tolerance = this.tolerance(p);
     const ecran = { x: p.x, y: p.y };
     if (genre === "survol") this.rappels.evenement({ genre, rayon, tolerance, ecran });
     else if (genre === "clic") this.rappels.evenement({ genre, rayon, tolerance, ecran, ...(nombre === 2 ? { double: true } : nombre === 3 ? { triple: true } : {}) });
+    else if (genre === "glisser") this.rappels.evenement({ genre, rayon, tolerance, ecran, ...(toucherDepuis !== undefined ? { toucherDepuis } : {}) });
     else this.rappels.evenement({ genre, rayon, tolerance, ecran });
   }
 
@@ -2403,7 +2404,7 @@ export class VuePlanche {
       this.dernierEcran = p;
       this.emettre("survol", p);
     }
-    this.geste = { genre: "outil", id: e.pointerId, depart: p, dernier: p, glisse: false };
+    this.geste = { genre: "outil", id: e.pointerId, depart: p, dernier: p, glisse: false, ...(e.pointerType === "touch" ? { debut: performance.now() } : {}) };
     this.emettre("appui", p);
     if (e.pointerType === "touch") this.majLoupe(p);
   };
@@ -2472,7 +2473,7 @@ export class VuePlanche {
         this.emettre("survol", p);
         this.majLoupe(p);
       }
-      this.emettre("glisser", p);
+      this.emettre("glisser", p, 1, g.debut === undefined ? undefined : performance.now() - g.debut);
       this.majInfobulle();
       return;
     }

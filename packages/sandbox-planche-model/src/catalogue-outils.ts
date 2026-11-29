@@ -724,6 +724,54 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "observe",
   },
   {
+    id: "courbe-bezier",
+    libelle: "Courbe de Bézier",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click a corner point, or press and drag a smooth point. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez un point d'angle, ou appuyez et glissez pour un point lisse. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, ses segments répartis selon la courbure ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "courbe-points",
+    libelle: "Courbe par points",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click the points the curve passes through. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez les points par lesquels passe la courbe. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, passant par chaque point ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 2",
+    statutReleve: "fadi",
+  },
+  {
     id: "texte-3d",
     libelle: "Texte 3D",
     libelleSketchUp: "3D Text",
@@ -2512,8 +2560,10 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
-export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
+export type FamilleDeuxTemps = "modification" | "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
+  // Familles F02 et F03 (règle 21a du 29 novembre 2026) : la porte Modification, créée par le premier lot qui arrive.
+  { id: "modification", porte: "Maj+Q" },
   { id: "echanges", porte: "Maj+I" },
   { id: "batiment", porte: "Maj+B" },
   { id: "site", porte: "Maj+T" },

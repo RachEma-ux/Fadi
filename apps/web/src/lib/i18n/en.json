@@ -15221,5 +15221,20 @@
 "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active.",
 "Graphique": "Chart",
 "Milieu du graphique": "Area of residence (chart)",
-"Pyramide des âges : {0}": "Age pyramid: {0}"
+"Pyramide des âges : {0}": "Age pyramid: {0}",
+"Courbe de Bézier": "Bézier curve",
+"Courbe par points": "Curve through points",
+"Cliquez un point d'angle, ou appuyez et glissez pour un point lisse. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.": "Click a corner point, or press and drag for a smooth point. Backspace removes the last point; Enter or double-click finishes; clicking the first point closes the curve.",
+"Cliquez les points par lesquels passe la courbe. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.": "Click the points the curve passes through. Backspace removes the last point; Enter or double-click finishes; clicking the first point closes the curve.",
+"Une seule courbe est créée en un pas, ses segments répartis selon la courbure ; fermée et plane, elle reçoit sa face. L'outil reste actif.": "A single curve is created in one step, its segments spread according to curvature; closed and flat, it gets its face. The tool stays active.",
+"Une seule courbe est créée en un pas, passant par chaque point ; fermée et plane, elle reçoit sa face. L'outil reste actif.": "A single curve is created in one step, passing through each point; closed and flat, it gets its face. The tool stays active.",
+"Une courbe demande au moins deux points (trois pour une courbe fermée).": "A curve needs at least two points (three for a closed curve).",
+"La courbe se croise : elle n'est pas créée.": "The curve crosses itself: it is not created.",
+"La courbe fermée n'est pas plane : elle n'est pas créée.": "The closed curve is not flat: it is not created.",
+"Le nombre de segments de cette courbe doit être compris entre {0} et {1}.": "The number of segments of this curve must be between {0} and {1}.",
+"Cette courbe n'a plus sa définition (déformée) : ses segments ne se changent plus.": "This curve has lost its definition (deformed): its segments can no longer be changed.",
+"Cette courbe a servi à un volume : ses segments ne se changent plus.": "This curve was used for a volume: its segments can no longer be changed.",
+"Une courbe fermée demande au moins trois points.": "A closed curve needs at least three points.",
+"Tapez un nombre de segments, par exemple « 48s ».": "Type a number of segments, for example “48s”.",
+"Longueur {0} m · {1} points": "Length {0} m · {1} points"
 }
