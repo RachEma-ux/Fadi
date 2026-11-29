@@ -262,3 +262,16 @@ export function estDalle(id: Id, v: unknown): v is Dalle {
     typeof d["signature"] === "string"
   );
 }
+
+/** Dalle dont le groupe est l'occurrence donnée (Info entité), ou `null`. */
+export function dalleDeOccurrence(m: Modele, occurrence: Id): Dalle | null {
+  return Object.values(m.annotations?.dalles ?? {}).find((d) => d.occurrence === occurrence) ?? null;
+}
+
+/** Retire la trémie de rang donné : la dalle est reconstruite sous le même identifiant, en un pas à l'appelant. */
+export function retirerTremie(m: Modele, id: Id, rang: number): ResultatDalle {
+  const d = m.annotations?.dalles?.[id];
+  if (!d) return { ok: false, erreur: "absente" };
+  if (rang < 0 || rang >= d.tremies.length) return { ok: false, erreur: "tremie" };
+  return modifierDalle(m, id, { tremies: d.tremies.filter((_, k) => k !== rang) });
+}
