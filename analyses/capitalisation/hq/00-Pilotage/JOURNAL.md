@@ -21,3 +21,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 28.11 19 h 40 — Cas 3 clos côté livraison : protocole 1.8 et lots 4 et 5 fusionnés (main be72c61), six remarques de Codex corrigées ; la file de fusion passe au fil du cas 4 (#542, #543, #546). Cas 2 clos : 8 lots fusionnés (#530 dernier, 18 h 32).
 
 28.11 22 h 30 — Fichiers de pilotage : le dépôt devient la source (`analyses/capitalisation/hq/00-Pilotage/`, règle 8 de Claude HQ) ; synchronisation Drive en fin de session pour les seuls projets modifiés (outil `diff-hq.sh`) ; grille de contrôle des règles de CLAUDE.md (`CONTROLE-CLAUDE-MD.md`). Fil « Automatiser la mise à jour des fichiers du projet ».
+
+29.11 4 h 51 — Écart 8 de l'audit des extensions : bibliothèque d'éléments en base (tables `sandbox_bibliotheque_*`, import CSV sourcé jugé avant l'ajout, fichiers archivés, `GET /sandbox/bibliotheque`, panneau Maj+B, L, pose par les outils Mur et Baie), maquettes validées par Roch, PR #566. Écart 7 : option A retenue (Planches du compte sur le serveur). Fil « Vérifier côté serveur et cataloguer les éléments ».
