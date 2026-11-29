@@ -27,6 +27,8 @@ affichage (lots 1 à 4, chacun avec sa maquette).
   modifier ses volumes sources, ou finalisez-le pour le retoucher directement ».
 - **Finaliser** (`finaliserVolume`) : le volume devient un groupe ordinaire (son résultat) ; les sources sont retirées.
 - **Imbrication** : un volume composé fermé peut être la source d'un autre. Un volume qui se contiendrait est refusé.
+- **Copies** : un volume posé plusieurs fois (copié) est rendu privé, sources comprises, avant d'être ouvert, fermé,
+  recalculé ou finalisé ; les autres copies ne changent pas. Toute copie reçoit des identifiants neufs (sources comprises).
 
 ## § 2 — Purge, enregistrement, dessin à plusieurs
 
@@ -44,6 +46,6 @@ affichage (lots 1 à 4, chacun avec sa maquette).
 
 ## § 4 — Recette
 
-`apps/web/src/modules/sandbox/planche/volume-compose.test.ts` (vrai moteur, 10 cas) : composer, ouvrir-déplacer-fermer,
+`apps/web/src/modules/sandbox/planche/volume-compose.test.ts` (vrai moteur, 12 cas) : composer, ouvrir-déplacer-fermer,
 désactiver puis réactiver, échec gardant le dernier résultat, retouche refusée, survie des sources à la purge,
-finaliser, imbrication et boucle refusée, relecture et delta, refus motivés.
+finaliser, imbrication et boucle refusée, relecture et delta, refus motivés ; copie d'un volume rendue privée avant de l'ouvrir, finaliser ou recalculer, identifiants neufs pour une copie imbriquée (relecture Codex).

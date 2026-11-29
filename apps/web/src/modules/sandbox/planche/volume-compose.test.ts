@@ -79,10 +79,10 @@ describe("F04 lot 0 — volume composé", () => {
   it("désactiver une opération (liste) : le résultat redevient la base seule ; la réactiver la rétablit", async () => {
     const { moteur, r } = await soustraction();
     const v = volumeDe(r.modele, r.occurrence)!.volume;
-    const off = recalculerVolume(r.modele, moteur, volumeDe(r.modele, r.occurrence)!.definition.id, v.sources.map((s, i) => (i === 1 ? { ...s, active: false } : s)));
+    const off = recalculerVolume(r.modele, moteur, r.occurrence, v.sources.map((s, i) => (i === 1 ? { ...s, active: false } : s)));
     expect(off.ok).toBe(true);
     expect(volume(off.modele, r.occurrence)).toBeCloseTo(6, 9);
-    const on = recalculerVolume(off.modele, moteur, volumeDe(off.modele, r.occurrence)!.definition.id, v.sources);
+    const on = recalculerVolume(off.modele, moteur, r.occurrence, v.sources);
     expect(volume(on.modele, r.occurrence)).toBeCloseTo(3, 9);
   });
 
@@ -90,7 +90,7 @@ describe("F04 lot 0 — volume composé", () => {
     const { moteur, r } = await soustraction();
     const d = volumeDe(r.modele, r.occurrence)!;
     const sources = d.volume.sources.map((s, i) => (i === 1 ? { ...s, operation: "intersection" as const, transformation: [1, 0, 0, 50, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } : s));
-    const k = recalculerVolume(r.modele, moteur, d.definition.id, sources);
+    const k = recalculerVolume(r.modele, moteur, r.occurrence, sources);
     expect(k.ok).toBe(false);
     expect(k.motif).toMatch(/vide/);
     expect(volume(k.modele, r.occurrence)).toBeCloseTo(3, 9);
@@ -143,6 +143,51 @@ describe("F04 lot 0 — volume composé", () => {
     const mal = JSON.parse(JSON.stringify(r.modele)) as Modele;
     (mal.definitions[volumeDe(r.modele, r.occurrence)!.definition.id]!.volumeCompose!.sources[0] as { operation: string }).operation = "fusion";
     expect(lireModelePlanche(mal)).toBeNull();
+  });
+
+  /** Seconde occurrence du même volume (copie posée à 10 m), comme le fait l'outil Copier : définition partagée. */
+  const copie = (m: Modele, occ: string, id: string): Modele => ({
+    ...m,
+    racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [id]: { ...m.racine.occurrences[occ]!, id, transformation: [1, 0, 0, 10, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } } },
+  });
+  const idsOccurrences = (m: Modele): string[] => [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)].flatMap((c) => Object.keys(c.occurrences));
+
+  it("relecture Codex : ouvrir ou finaliser une copie ne touche pas l'autre (volume rendu privé, sources comprises)", async () => {
+    const { moteur, r } = await soustraction();
+    const m = copie(r.modele, r.occurrence, "o9000");
+    const o = ouvrirVolume(m, r.occurrence);
+    expect(volumeDe(o, "o9000")!.volume.ouvert).toBe(false);
+    expect(volume(o, "o9000")).toBeCloseTo(3, 9);
+    expect(volumeDe(o, r.occurrence)!.definition.id).not.toBe(volumeDe(o, "o9000")!.definition.id);
+    const autres = new Set(volumeDe(o, "o9000")!.volume.sources.map((s) => s.definition));
+    for (const s of volumeDe(o, r.occurrence)!.volume.sources) expect(autres.has(s.definition)).toBe(false);
+    const d = deplacer(o, [volumeDe(o, r.occurrence)!.volume.sources[1]!.id], v3(-0.5, 0, 0), { dans: r.occurrence }).modele;
+    const f = fermerVolume(d, moteur, r.occurrence);
+    expect(volume(f.modele, r.occurrence)).toBeCloseTo(4.5, 9);
+    expect(volume(f.modele, "o9000")).toBeCloseTo(3, 9);
+    const fin = finaliserVolume(m, "o9000");
+    expect(volumeDe(fin, r.occurrence)).not.toBeNull();
+    expect(volumeDe(fin, "o9000")).toBeNull();
+    const off = recalculerVolume(m, moteur, "o9000", volumeDe(m, "o9000")!.volume.sources.map((s, i) => (i === 1 ? { ...s, active: false } : s)));
+    expect(volume(off.modele, "o9000")).toBeCloseTo(6, 9);
+    expect(volume(off.modele, r.occurrence)).toBeCloseTo(3, 9);
+  });
+
+  it("relecture Codex : une copie imbriquée reçoit des identifiants neufs ; ouvrir les deux ne duplique aucun identifiant", async () => {
+    const { moteur, r } = await soustraction();
+    const m = copie(r.modele, r.occurrence, "o9000");
+    const c = boite(m, 20);
+    const n = composerVolume(c.modele, moteur, "union", "o9000", c.occurrence);
+    const interne = volumeDe(n.modele, n.occurrence)!.volume.sources[0]!;
+    const imbrique = n.modele.definitions[interne.definition]!.volumeCompose!;
+    const original = volumeDe(n.modele, r.occurrence)!.volume;
+    expect(imbrique.sources.map((s) => s.id)).not.toEqual(original.sources.map((s) => s.id));
+    const o1 = ouvrirVolume(n.modele, r.occurrence);
+    const o2 = ouvrirVolume(o1, n.occurrence);
+    const o3 = ouvrirVolume({ ...o2 }, Object.keys(o2.definitions[volumeDe(o2, n.occurrence)!.definition.id]!.contenu.occurrences)[0]!);
+    const ids = idsOccurrences(o3);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(o3)))).not.toBeNull();
   });
 
   it("refus motivés : même objet, objet non solide", async () => {

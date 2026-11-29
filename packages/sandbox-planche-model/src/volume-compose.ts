@@ -137,12 +137,20 @@ function motifDe(e: unknown): string {
  * Recalcule un volume composé fermé (après un changement de sa liste d'opérations). Échec : le dernier résultat reste et
  * le motif est noté ; `ok` le dit.
  */
-export function recalculerVolume(m: Modele, moteur: AdaptateurBooleens, definition: Id, sources?: readonly SourceVolume[]): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
-  const d = m.definitions[definition];
+export function recalculerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id, sources?: readonly SourceVolume[]): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
+  const m = volumePrive(m0, occ);
+  const definition = volumeDe(m, occ)?.definition.id;
+  const d = definition ? m.definitions[definition] : undefined;
   if (!d?.volumeCompose) throw new ErreurVolume("pas-volume");
   if (d.volumeCompose.ouvert) throw new ErreurVolume("deja-ouvert");
-  const liste = sources ?? d.volumeCompose.sources;
-  verifierSansBoucle(m, definition, liste);
+  // Volume rendu privé : les sources données (lues sur l'ancienne définition partagée) suivent leurs copies, par rang.
+  const avant = volumeDe(m0, occ)?.volume.sources ?? [];
+  const copies = new Map(avant.map((s, i) => [s.id, d.volumeCompose!.sources[i]] as const));
+  const liste = (sources ?? d.volumeCompose.sources).map((s) => {
+    const c = m !== m0 ? copies.get(s.id) : undefined;
+    return c ? { ...s, id: c.id, definition: c.definition } : s;
+  });
+  verifierSansBoucle(m, d.id, liste);
   try {
     const r = calculer(m, moteur, liste, d.nom);
     const { motif: _m, ...vc } = d.volumeCompose;
@@ -194,29 +202,58 @@ function avecContexte(m: Modele, porteur: Id | undefined, c: Contexte): Modele {
 const prefixe = (id: Id): string => id.replace(/\d+$/, "");
 
 /**
- * Copie privée d'une définition source (nouveaux identifiants), en profondeur pour un volume composé : une source n'est
- * jamais partagée avec un autre objet posé.
+ * Copie privée d'une définition (nouveaux identifiants partout), en profondeur pour un volume composé : sources,
+ * résultat rangé et identifiants des sources compris (un volume ouvert garde ses groupes sources alignés sur ses
+ * sources). `memo` : une définition rencontrée deux fois n'est copiée qu'une fois. Une source n'est ainsi jamais
+ * partagée avec un autre objet posé, et aucun identifiant n'est dupliqué dans le modèle.
  */
-function copierDefinition(defs: Record<Id, Definition>, id: Id, prochain: { n: number }): Id {
+function copierDefinition(defs: Record<Id, Definition>, id: Id, prochain: { n: number }, memo: Map<Id, Id> = new Map()): Id {
+  const deja = memo.get(id);
+  if (deja) return deja;
   const d = defs[id]!;
+  const nouvelId = `d${prochain.n++}`;
+  memo.set(id, nouvelId);
   const neuf = (x: Id): Id => `${prefixe(x)}${prochain.n++}`;
   const map = new Map<Id, Id>();
   const nid = (x: Id): Id => map.get(x) ?? (map.set(x, neuf(x)), map.get(x)!);
+  const copie = (x: Id): Id => copierDefinition(defs, x, prochain, memo);
   const c = d.contenu;
   const contenu: Contexte = {
     sommets: Object.fromEntries(Object.values(c.sommets).map((s) => [nid(s.id), { ...s, id: nid(s.id) }])),
     aretes: Object.fromEntries(Object.values(c.aretes).map((a) => [nid(a.id), { ...a, id: nid(a.id), a: nid(a.a), b: nid(a.b), ...(a.courbe ? { courbe: nid(a.courbe) } : {}) }])),
     faces: Object.fromEntries(Object.values(c.faces).map((f) => [nid(f.id), { ...f, id: nid(f.id), exterieur: f.exterieur.map(nid), trous: f.trous.map((b) => b.map(nid)) }])),
     courbes: Object.fromEntries(Object.values(c.courbes).map((k) => [nid(k.id), { ...k, id: nid(k.id), aretes: k.aretes.map(nid) }])),
-    occurrences: Object.fromEntries(Object.values(c.occurrences).map((o) => [nid(o.id), { ...o, id: nid(o.id), definition: copierDefinition(defs, o.definition, prochain) }])),
+    occurrences: Object.fromEntries(Object.values(c.occurrences).map((o) => [nid(o.id), { ...o, id: nid(o.id), definition: copie(o.definition) }])),
   };
-  const nouvelId = `d${prochain.n++}`;
   const vc = d.volumeCompose;
-  const volumeCompose = vc
-    ? { sources: vc.sources.map((s) => ({ ...s, definition: copierDefinition(defs, s.definition, prochain) })), ouvert: false as const, ...(vc.motif ? { motif: vc.motif } : {}) }
+  const volumeCompose: VolumeCompose | undefined = vc
+    ? {
+        sources: vc.sources.map((s) => ({ ...s, id: nid(s.id), definition: copie(s.definition) })),
+        ouvert: vc.ouvert,
+        ...(vc.resultat ? { resultat: copie(vc.resultat) } : {}),
+        ...(vc.motif ? { motif: vc.motif } : {}),
+      }
     : undefined;
   defs[nouvelId] = { ...d, id: nouvelId, genre: "groupe", contenu, ...(volumeCompose ? { volumeCompose } : {}) };
   return nouvelId;
+}
+
+/**
+ * Rend privé le volume composé de `occ` avant de changer son état : un volume posé plusieurs fois (copié) reçoit sa
+ * propre définition, sources comprises, comme un groupe partagé qu'on édite (`Travail.ouvrir`). Les autres copies ne
+ * changent pas.
+ */
+function volumePrive(m: Modele, occ: Id): Modele {
+  const t = trouver(m, occ);
+  if (!t) throw new ErreurVolume("inconnu");
+  const def = t.occurrence.definition;
+  if (nombrePoses(m, def) <= 1) return m;
+  const defs: Record<Id, Definition> = { ...m.definitions };
+  const prochain = { n: m.prochainId };
+  const nouvelle = copierDefinition(defs, def, prochain);
+  const m1: Modele = { ...m, definitions: defs, prochainId: prochain.n };
+  const c = t.porteur === undefined ? m1.racine : m1.definitions[t.porteur]!.contenu;
+  return avecContexte(m1, t.porteur, { ...c, occurrences: { ...c.occurrences, [occ]: { ...t.occurrence, definition: nouvelle } } });
 }
 
 function nombrePoses(m: Modele, def: Id): number {
@@ -308,7 +345,8 @@ function retirerDefinitionsOrphelines(m: Modele, candidates: readonly (Id | unde
  * Ouvre un volume composé : les sources deviennent des groupes ordinaires de son contenu (identifiants des sources),
  * le résultat est rangé dans une définition `resultat`. L'appelant entre ensuite dans l'occurrence pour éditer.
  */
-export function ouvrirVolume(m: Modele, occ: Id): Modele {
+export function ouvrirVolume(m0: Modele, occ: Id): Modele {
+  const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
   if (v.volume.ouvert) throw new ErreurVolume("deja-ouvert");
@@ -332,7 +370,8 @@ export function ouvrirVolume(m: Modele, occ: Id): Modele {
  * source à unir, un groupe effacé n'est plus une source), recalcule et remet le résultat. Refus si de la géométrie libre
  * est restée dans le volume. Échec du calcul : le dernier résultat revient et le motif est noté.
  */
-export function fermerVolume(m: Modele, moteur: AdaptateurBooleens, occ: Id): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
+export function fermerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id): { readonly modele: Modele; readonly ok: boolean; readonly motif?: string } {
+  const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
   if (!v.volume.ouvert) throw new ErreurVolume("ferme");
@@ -367,7 +406,8 @@ export function fermerVolume(m: Modele, moteur: AdaptateurBooleens, occ: Id): { 
 }
 
 /** Finalise un volume composé fermé : il devient un groupe ordinaire (son résultat) ; les sources sont retirées. */
-export function finaliserVolume(m: Modele, occ: Id): Modele {
+export function finaliserVolume(m0: Modele, occ: Id): Modele {
+  const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
   if (v.volume.ouvert) throw new ErreurVolume("ouvert-finaliser");
