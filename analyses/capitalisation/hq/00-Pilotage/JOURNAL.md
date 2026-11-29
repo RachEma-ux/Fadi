@@ -32,5 +32,3 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
-
-29.11 19 h 30 — Famille F04, lot 0 « socle du volume composé » : modèle seul (composer, ouvrir, fermer avec recalcul, recalculer, finaliser ; sources jamais purgées ; lecture et delta contrôlés), recette avec le vrai moteur (10 cas), écarts dans `docs/planche/reference/ecarts-fadi-volume-compose.md`. Maquettes du lot 1 envoyées au coordinateur.
