@@ -4,7 +4,7 @@
  * (fenêtre, porte, porte-fenêtre, ouverture), largeur, hauteur, allège « du niveau fini », vantaux (1 ou 2). Une valeur
  * non valable est signalée et bloque la pose.
  */
-import { GENRES_BAIE, entreeOutil, outilParId, type GenreBaie } from "@parcours/sandbox-planche-model";
+import { GENRES_BAIE, entreeCommande, entreeOutil, outilParId, type GenreBaie } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { afficherRaccourci, nomOutil } from "./outils-planche";
@@ -19,7 +19,21 @@ export interface SaisieBaieBarre {
   readonly vantaux: 1 | 2;
 }
 
-export function BarreBaie({ saisie, onSaisie, valide, lecture }: { saisie: SaisieBaieBarre; onSaisie: (s: SaisieBaieBarre) => void; valide: boolean; lecture: boolean }) {
+/**
+ * Élément de la bibliothèque (écart 8, maquette `maquette-bib-2-poser.png`) nommé dans la barre de l'outil Mur ou Baie,
+ * tant que ses valeurs n'ont pas été changées à la main.
+ */
+export function MentionElement({ texte }: { texte: string | null }) {
+  const entree = entreeCommande("bibliotheque");
+  if (!texte) return null;
+  return (
+    <span className="planche-element-mention" title={t("planche.bibliotheque.bibliotheque")} data-planche-element-mention>
+      <Pictogramme picto={entree.pictogramme} /> <span translate="no">{texte}</span>
+    </span>
+  );
+}
+
+export function BarreBaie({ saisie, onSaisie, valide, lecture, mention = null }: { saisie: SaisieBaieBarre; onSaisie: (s: SaisieBaieBarre) => void; valide: boolean; lecture: boolean; mention?: string | null }) {
   const outil = entreeOutil("baie");
   const champ = (c: "largeur" | "hauteur" | "allege") => (
     <label className="planche-mur-champ">
@@ -52,6 +66,7 @@ export function BarreBaie({ saisie, onSaisie, valide, lecture }: { saisie: Saisi
           </button>
         ))}
       </span>
+      <MentionElement texte={mention} />
     </div>
   );
 }

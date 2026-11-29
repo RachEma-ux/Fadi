@@ -1120,6 +1120,19 @@ export interface CommandeTelemetre {
 }
 export const COMMANDES_TELEMETRE: readonly CommandeTelemetre[] = [{ id: "telemetre", ...depuisRegistre("telemetre"), libelle: "planche.telemetre.telemetre" }];
 
+/**
+ * Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026 ; maquettes
+ * `analyses/conformite-extensions/bibliotheque/maquette-bib-1-panneau.png` et `-2-poser.png`) : une commande, toujours
+ * disponible ; elle ouvre le panneau, qui lit les éléments en base.
+ */
+export interface CommandeBibliotheque {
+  readonly id: "bibliotheque";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_BIBLIOTHEQUE: readonly CommandeBibliotheque[] = [{ id: "bibliotheque", ...depuisRegistre("bibliotheque"), libelle: "planche.bibliotheque.bibliotheque" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };

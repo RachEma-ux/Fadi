@@ -10,6 +10,12 @@
     { id: "emprise", nom: t("Emprise au sol", "Footprint"), boutons: [premier({ action: "etat", nom: t("Calculer", "Calculate") }), regles] },
     { id: "programme", nom: t("Programme", "Brief"), boutons: [premier({ action: "charger-programme", nom: t("Charger le programme (.csv)", "Load the brief (.csv)") })] },
     { id: "ppri", nom: t("PPRI", "Flood plan"), boutons: [premier({ action: "retenir-cote", nom: t("Enregistrer la cote", "Save the level") }), { action: "mesurer-refuge", nom: t("Mesurer la zone refuge (sélection)", "Measure the refuge area (selection)") }] },
+    {
+      id: "habitable", nom: t("Surface habitable", "Living area"),
+      boutons: [premier({ action: "etat", nom: t("Calculer", "Calculate") }), { action: "exporter-shab", nom: t("Exporter le tableau", "Export the table") }],
+      // Rattachement des locaux aux logements (sous-vue de l'onglet).
+      logements: [{ action: "nouveau-logement", nom: t("Nouveau logement", "New dwelling") }],
+    },
     { id: "regles", nom: t("Règles", "Rules"), boutons: [premier(regles), { action: "modele-regles", nom: t("Enregistrer un modèle", "Save a template") }] },
   ];
   var onglet = "niveaux";
@@ -44,7 +50,8 @@
       x.setAttribute("aria-selected", o.id === onglet ? "true" : "false");
       x.textContent = o.nom;
       x.addEventListener("click", function () {
-        if (o.id === onglet) return;
+        // Toucher l'onglet ouvert depuis une sous-vue y revient (Surface habitable : du rattachement au calcul).
+        if (o.id === onglet) { if (dernier && dernier.sousVue) appeler("retour"); return; }
         onglet = o.id;
         choisie = null;
         formulaireDe = null;
@@ -58,7 +65,8 @@
   var dessinerBoutons = function () {
     var barre = el("barre");
     barre.textContent = "";
-    ONGLETS.filter(function (o) { return o.id === onglet; })[0].boutons.forEach(function (b) {
+    var o = ONGLETS.filter(function (x) { return x.id === onglet; })[0];
+    (dernier && dernier.onglet === onglet && dernier.sousVue && o[dernier.sousVue] ? o[dernier.sousVue] : o.boutons).forEach(function (b) {
       var x = document.createElement("button");
       x.type = "button";
       // « Garder la variante B » : la lettre de la ligne choisie complète le libellé.
@@ -110,6 +118,30 @@
     });
     f.hidden = champs.length === 0;
   };
+  // Cellule à choisir (liste ou case) : chaque changement est une action du code, un pas d'annulation.
+  var controle = function (tr, l, c) {
+    var td = document.createElement("td");
+    var i;
+    if (c.genre === "case") {
+      i = document.createElement("input");
+      i.type = "checkbox";
+      i.checked = !!c.valeur;
+      i.addEventListener("change", function () { var d = { id: l.cle }; d[c.champ] = i.checked; appeler("rattacher", d); });
+    } else {
+      i = document.createElement("select");
+      c.choix.forEach(function (o) {
+        var op = document.createElement("option");
+        op.value = o.valeur;
+        op.textContent = o.libelle;
+        i.appendChild(op);
+      });
+      i.value = c.valeur;
+      i.addEventListener("change", function () { var d = { id: l.cle }; d[c.champ] = i.value; appeler("rattacher", d); });
+    }
+    i.setAttribute("aria-label", (dernier && dernier.colonnes[tr.children.length]) || c.champ);
+    td.appendChild(i);
+    tr.appendChild(td);
+  };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
     td.textContent = texte;
@@ -155,6 +187,7 @@
       tr.className = l.genre + (l.choisi ? " choisi" : "") + (l.ton ? " t-" + l.ton : "");
       // La dernière colonne porte le résultat : colorée selon son état.
       l.cellules.forEach(function (c, i) {
+        if (c && typeof c === "object") return controle(tr, l, c);
         var classe = i === n - 1 ? l.ton || "" : "";
         // Les nombres s'alignent à droite.
         if (i > 0 && /^[+−-]?[\d\s,.]+ ?(%|°|m²|m³|m)?$/.test(c)) classe += " n";

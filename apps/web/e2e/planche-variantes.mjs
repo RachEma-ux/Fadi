@@ -49,11 +49,11 @@ const famille = async () => {
   await page.keyboard.press("Control+Shift+Space");
   await page.keyboard.press("Shift+B");
 };
-/** Pose une dalle rectangulaire au plan z = 0 par l'outil Dalle (Maj+B, L), puis revient à Sélectionner. */
+/** Pose une dalle rectangulaire au plan z = 0 par l'outil Dalle (Maj+B, F), puis revient à Sélectionner. */
 const dalle = async (x, y, l, p) => {
   await famille();
   await page.locator("[data-planche-deux-temps-commande='outil:dalle']").waitFor();
-  await page.keyboard.press("l");
+  await page.keyboard.press("f");
   await page.locator("[data-planche-dalle-barre]").waitFor();
   for (const q of [{ x, y }, { x: x + l, y }, { x: x + l, y: y + p }, { x, y: y + p }]) {
     const e = await pointVisiblePlanche(page, { ...q, z: 0 });
