@@ -7200,3 +7200,83 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+/* F22 Fabrication, lot 1 (maquettes f22-lot1a-mettre-a-plat.png, f22-lot1b-exporter.png) : rubrique « Découpe » et fenêtre « Exporter le gabarit ». */
+.sandbox-planche .planche-fab-pastille {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.sandbox-planche .planche-fab-section {
+  display: grid;
+  gap: 0.2rem;
+}
+.sandbox-planche .planche-fab-ligne {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-fab-dialogue {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-fab-dialogue .planche-fab-ligne {
+  display: flex !important;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  text-align: left;
+}
+.sandbox-planche .planche-fab-dialogue input.planche-fab-champ {
+  min-height: 0;
+}
+.sandbox-planche .planche-fab-titre {
+  margin: 0.4rem 0 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-fab-choix {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-fab-case[aria-checked="true"] {
+  border-color: var(--atelier-accent);
+  font-weight: 700;
+}
+.sandbox-planche .planche-fab-champ {
+  flex: 0 0 7rem;
+  width: 7rem !important;
+  padding: 0.15rem 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-fab-option {
+  display: grid !important;
+  gap: 0.15rem;
+}
+.sandbox-planche .planche-fab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-fab-exporter {
+  justify-self: start;
+  margin-top: 0.3rem;
+}
+.sandbox-planche .planche-fab-option input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  margin: 0 0.3rem 0 0;
+  vertical-align: -2px;
+}
+.sandbox-planche .planche-fab-option {
+  text-align: left;
+}

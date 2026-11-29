@@ -610,6 +610,9 @@ import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemet
 import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
 import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { PanneauElevations } from "./panneau-elevations";
+import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
+import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
+import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
@@ -788,6 +791,28 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+/**
+ * F22, lot 1 : contour d'un gabarit de découpe visé par un clic droit — face (son contour extérieur) ou arête, posée
+ * directement dans un gabarit du contexte ouvert (ou dans le gabarit ouvert lui-même).
+ */
+function contourFabrication(m: Modele, el: { readonly genre: "face" | "arete"; readonly id: string; readonly chemin: readonly string[] }, dans: string | undefined): { readonly definition: string; readonly cle: string; readonly classe: ClasseDecoupe } | null {
+  const parent = el.chemin[el.chemin.length - 1];
+  if (parent === undefined) return null;
+  const k = dans === undefined ? 0 : el.chemin.indexOf(dans) + 1;
+  if (dans !== undefined && k === 0) return null;
+  // Élément posé dans l'objet juste sous le contexte ouvert, ou dans le contexte ouvert.
+  if (el.chemin.length !== k + 1 && !(dans !== undefined && parent === dans && el.chemin.length === k)) return null;
+  const chercher = (c: Contexte): string | undefined => c.occurrences[parent]?.definition;
+  let definition = chercher(m.racine);
+  if (!definition) for (const d of Object.values(m.definitions)) if ((definition = chercher(d.contenu))) break;
+  if (!definition || !estGabarit(m, definition)) return null;
+  const x = contourDe(m, definition, { genre: el.genre, id: el.id });
+  return x ? { definition, cle: x.cle, classe: x.classe } : null;
+}
+/** F22, lot 1 : saisie attendue au champ Mesures après « Mettre à plat » (écart) ou le choix « Poche » (profondeur). */
+type AttenteFabrication =
+  | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
+  | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string };
 type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "session-dessin";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
@@ -926,6 +951,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setAttenteNomJalonEtat(v);
   }, []);
   const poserUnJalonRef = useRef<(nom: string) => void>(() => undefined);
+  // F22 Fabrication, lot 1 : après « Mettre à plat », Mesures règle l'écart entre pièces ; une poche attend sa profondeur.
+  const [attenteFab, setAttenteFabEtat] = useState<AttenteFabrication | null>(null);
+  const attenteFabRef = useRef<AttenteFabrication | null>(null);
+  const setAttenteFab = useCallback((v: AttenteFabrication | null) => {
+    attenteFabRef.current = v;
+    setAttenteFabEtat(v);
+  }, []);
+  /** Saisie de Mesures pour la Fabrication : `true` si elle l'a prise (écart, profondeur de poche). */
+  const validerFabRef = useRef<(saisie: string) => boolean>(() => false);
+  const choisirClasseRef = useRef<(definition: string, cle: string, classe: ClasseDecoupe) => void>(() => undefined);
+  const [exportGabarit, setExportGabarit] = useState<{ readonly definition: string; readonly nom: string; readonly occurrence: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
@@ -2324,6 +2360,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         }
         // Objets O-1 : Éclater reste visible, grisé, quand la sélection ne contient aucun objet (comme SketchUp).
         if (occs.length === 0) entrees.push({ id: "eclater", libelle: t("planche.menu.eclater"), separateurAvant: true, grise: true });
+        // F22 Fabrication, lot 1 : clic droit sur un contour d'un gabarit de découpe → sa classe.
+        const fab = el && !masqueesRef.current.has("commande:mettre-a-plat") ? contourFabrication(m, el, dans) : null;
+        if (fab) {
+          entrees.push({
+            id: "classe-decoupe",
+            libelle: t("planche.fabrication.menu.classe"),
+            separateurAvant: true,
+            grise: readOnly,
+            sous: CLASSES_DECOUPE.map((k) => ({ id: `classe-decoupe-${k}`, libelle: t(`planche.fabrication.classe.${k}`), grise: fab.classe === k, action: () => choisirClasseRef.current(fab.definition, fab.cle, k) })),
+          });
+        }
         entrees.push({ id: "zoom-selection", libelle: t("planche.menu.zoom-selection"), separateurAvant: true, action: zoomSelection });
       }
       setMenu({ x, y, entrees });
@@ -2735,6 +2782,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       poserUnJalonRef.current(saisie);
       return;
     }
+    if (validerFabRef.current(saisie)) return;
     if (!saisie) {
       envoyerTouche("Entree", "enfoncee");
       envoyerTouche("Entree", "relachee");
@@ -7418,7 +7466,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
-  const valeurMesures = texte?.texte ?? (vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
+  const attenteFabActive = attenteFab && (attenteFab.genre === "profondeur" || attenteFab.apres === hist.present.modele) ? attenteFab : null;
+  const valeurMesures = texte?.texte ?? (attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
     const raison = raisonDe(o);
@@ -8304,6 +8353,115 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     while (pris.has(`E${n}`)) n++;
     return `E${n}`;
   };
+  // ——— F22 Fabrication, lots 0 et 1 : mettre à plat en gabarit de découpe, classes des contours, export SVG / DXF.
+  /** Gabarit choisi : l'objet choisi seul, ou le gabarit ouvert. */
+  const gabaritDecoupeChoisi = (): { readonly definition: string; readonly nom: string; readonly occurrence: string } | null => {
+    const m = hist.present.modele;
+    if (dans !== undefined) {
+      // Le gabarit ouvert : son occurrence vit dans le contexte parent du chemin.
+      const occ = contexteDe(m, cheminRef.current.length > 1 ? cheminRef.current[cheminRef.current.length - 2] : undefined).occurrences[dans];
+      if (occ && estGabarit(m, occ.definition)) return { definition: occ.definition, nom: m.definitions[occ.definition]!.nom, occurrence: dans };
+    }
+    const c = contexteDe(m, dans);
+    const occs = selectionRef.current.filter((id) => c.occurrences[id]);
+    const o = occs.length === 1 ? c.occurrences[occs[0]!]! : null;
+    return o && estGabarit(m, o.definition) ? { definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: o.id } : null;
+  };
+  const etatFabrication = () => {
+    const c = contexteDe(hist.present.modele, dans);
+    return { lecture: readOnly, entites: selectionRef.current.filter((id) => c.faces[id] || c.occurrences[id]).length, gabarit: gabaritDecoupeChoisi() !== null };
+  };
+  const motifFabrication = (e: unknown): string => (e instanceof ErreurFabrication ? t(`planche.fabrication.motif.${e.motif}` as "planche.fabrication.motif.rien", { nombre: "" }) : e instanceof Error ? e.message : String(e));
+  /** Pose (ou repose, écart changé au champ Mesures) le gabarit : un pas d'historique ; on revient à la racine où il est posé. */
+  const poserGabarit = (avant: Modele, selection: readonly string[], dansF: string | undefined, chemin: readonly string[], ecart: number, remplacer: boolean): boolean => {
+    try {
+      const r = mettreAPlat(avant, selection, { ...(dansF !== undefined ? { dans: dansF, chemin } : {}), ecart });
+      poserHistorique(enregistrer(histRef.current, r.modele, t("planche.fabrication.operation"), remplacer));
+      if (dansRef.current !== undefined) poserDans(undefined);
+      setSelection([r.occurrence]);
+      setAttenteFab({ genre: "ecart", avant, apres: r.modele, selection, dans: dansF, chemin, ecart });
+      setMessage(remplacer ? t("planche.fabrication.ecart-change", { valeur: String(Math.round(ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL) }) : t("planche.fabrication.pose", { nombre: String(r.pieces) }));
+      if (!remplacer) setPanneau("info-entite");
+      rafraichir();
+      return true;
+    } catch (e) {
+      setMessage(motifFabrication(e));
+      return false;
+    }
+  };
+  const choisirClasse = (definition: string, cle: string, classe: ClasseDecoupe, profondeur?: number) => {
+    if (classe === "poche" && profondeur === undefined) {
+      setAttenteFab({ genre: "profondeur", definition, cle });
+      setTexte(null);
+      setMessage(t("planche.fabrication.profondeur-taper"));
+      champMesures.current?.focus();
+      return;
+    }
+    operer(t("planche.fabrication.operation-classe"), (m) => ({ modele: classerContour(m, definition, cle, classe, profondeur).modele, message: t("planche.fabrication.classe-changee", { classe: t(`planche.fabrication.classe.${classe === "poche" ? "poche-court" : classe}` as "planche.fabrication.classe.gravure") }) }));
+  };
+  choisirClasseRef.current = choisirClasse;
+  validerFabRef.current = (saisie: string) => {
+    const af = attenteFabRef.current;
+    if (!af) return false;
+    if (af.genre === "ecart" && histRef.current.present.modele !== af.apres) {
+      setAttenteFab(null);
+      return false;
+    }
+    if (!saisie) {
+      if (af.genre === "profondeur") setMessage(t("planche.fabrication.profondeur-taper"));
+      return af.genre === "profondeur";
+    }
+    const r = analyserSaisie(saisie, { attendu: "longueur", separateurDecimal: SEPARATEUR_DECIMAL });
+    if (af.genre === "profondeur") {
+      if (r.genre !== "longueur" || !(r.valeur > 0)) {
+        setMessage(t("planche.fabrication.motif.profondeur"));
+        return true;
+      }
+      setAttenteFab(null);
+      setTexte(null);
+      choisirClasse(af.definition, af.cle, "poche", r.valeur);
+      return true;
+    }
+    if (r.genre !== "longueur" || r.valeur < 0) {
+      setMessage(t("planche.fabrication.ecart-refuse"));
+      return true;
+    }
+    if (poserGabarit(af.avant, af.selection, af.dans, af.chemin, r.valeur, true)) setTexte(null);
+    return true;
+  };
+  const executerFabrication = (id: IdCommandeFabrication) => {
+    const d = disponibiliteFabrication(id, etatFabrication());
+    if (!d.disponible) return setMessage(t(d.motif ?? "planche.fabrication.motif.rien"));
+    if (id === "mettre-a-plat") {
+      poserGabarit(histRef.current.present.modele, [...selectionRef.current], dansRef.current, [...cheminRef.current], ECART_GABARIT_DEFAUT, false);
+      return;
+    }
+    setExportGabarit(gabaritDecoupeChoisi());
+  };
+  const exporterGabarit = (format: FormatGabarit, options: OptionsExportGabarit) => {
+    const g = exportGabarit;
+    if (!g) return;
+    const m = hist.present.modele;
+    try {
+      const texteFichier = format === "svg" ? svgGabarit(m, g.definition, options) : dxfGabarit(m, g.definition);
+      const fichier = nomFichierGabarit(g.nom, format);
+      telechargerFichier(new Blob([texteFichier], { type: format === "svg" ? "image/svg+xml" : "application/dxf" }), fichier);
+      setExportGabarit(null);
+      setMessage(t("planche.fabrication.export.fait", { fichier }));
+    } catch (e) {
+      setExportGabarit(null);
+      if (e instanceof ErreurFabrication && e.motif === "ouvert") {
+        // Les arêtes du contour ouvert sont choisies dans le gabarit ouvert.
+        const aretes = aretesOuvertesGabarit(m, g.definition);
+        poserDans(g.occurrence, [g.occurrence]);
+        setSelection(aretes);
+        setMessage(t("planche.fabrication.motif.ouvert", { nombre: String(aretes.length) }));
+        rafraichir();
+        return;
+      }
+      setMessage(motifFabrication(e));
+    }
+  };
   const executerElevations = () => {
     if (panneau === "elevations") return setPanneau(null);
     setPanneau("elevations");
@@ -8992,6 +9150,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "telemetre") executerTelemetre();
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
+    else if (c.famille === "fabrication") executerFabrication(c.id as IdCommandeFabrication);
     else if (c.famille === "session") executerSession();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
@@ -9114,6 +9273,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_TELEMETRE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerTelemetre() })),
         ...COMMANDES_BIBLIOTHEQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerBibliotheque() })),
         ...COMMANDES_ELEVATIONS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerElevations() })),
+        ...COMMANDES_FABRICATION.map((c) => {
+          const d = disponibiliteFabrication(c.id, etatFabrication());
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
+        }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
@@ -9695,7 +9858,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 </ul>
               ) : familleDT ? (
                 <ul className="planche-deux-temps-une">
-                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
+                  {[...commandesDeLaFamille(familleDT).filter((c) => !masquees.has(`commande:${c.id}`)).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
                       <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
                     </li>
@@ -10870,6 +11033,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
+              decoupe={(occ) => {
+                const m = hist.present.modele;
+                const o = contexteDe(m, dans).occurrences[occ];
+                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ })} /> : null;
+              }}
               coupe={(planId) => {
                 const plan = hist.present.modele.annotations?.plansDeCoupe[planId];
                 return plan ? (
@@ -11038,6 +11206,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
+      {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer
           cibles={ciblesDeplacement(hist.present.modele, dialogueDeplacer.ids, dialogueDeplacer.dans, (id) => nomOccurrence(hist.present.modele, id), t("planche.contexte.racine"))}
@@ -11404,7 +11573,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             valider();
           }}
         >
-          <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
+          <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : attenteFabActive ? t(attenteFabActive.genre === "ecart" ? "planche.fabrication.ecart" : "planche.fabrication.profondeur") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
           <input
             id="planche-mesures"
             ref={champMesures}
@@ -11421,6 +11590,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               if (tirTelemetreRef.current && texteRef.current?.statut === "frappe" && texteRef.current.texte === tirTelemetreRef.current.texte) valider();
             }}
             onKeyDown={(e) => {
+              if (e.key === "Escape" && attenteFabRef.current?.genre === "profondeur") {
+                setAttenteFab(null);
+                setTexte(null);
+                setMessage(t("planche.fabrication.profondeur-abandon"));
+              }
               if (e.key === "Escape" && attenteNomJalonRef.current) {
                 setAttenteNomJalon(false);
                 setTexte(null);
