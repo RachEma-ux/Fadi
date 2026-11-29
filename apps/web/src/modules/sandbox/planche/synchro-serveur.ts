@@ -40,6 +40,8 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   let versions: Record<string, number> | null = null;
   /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
   const bloquees = new Map<string, "conflit" | "refus">();
+  /** Planches supprimées de ce navigateur : plus rien ne part pour elles (jusqu'à un nouvel enregistrement du même identifiant). */
+  const oubliees = new Set<string>();
   const enAttente = new Map<string, Demande>();
   const derniers = new Map<string, Demande>();
   let file = Promise.resolve();
@@ -47,7 +49,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
 
   const envoyerUne = async (id: string) => {
     const demande = enAttente.get(id);
-    if (!demande || bloquees.has(id)) return;
+    if (!demande || bloquees.has(id) || oubliees.has(id)) return;
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
@@ -92,6 +94,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     /** Dessin que la Planche vient d'écrire dans ce navigateur : il part vers le serveur (un refus est rejugé). */
     enregistre(id: string, nom: string, modele: Modele, operations: readonly OperationDeclaree[] = [], accepte?: () => void) {
       if (bloquees.get(id) === "refus") bloquees.delete(id);
+      oubliees.delete(id);
       const demande: Demande = { nom, modele, operations, ...(accepte ? { accepte } : {}) };
       derniers.set(id, demande);
       enAttente.set(id, demande);
@@ -104,6 +107,11 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     },
     /** Planche supprimée de ce navigateur : plus rien n'est envoyé pour elle ; rend la version connue (0 = aucune). */
     async oublierPlanche(id: string) {
+      // Plus rien ne part ; l'envoi déjà en cours se termine d'abord (revue Codex de #568) : la version rendue est celle
+      // qu'il a laissée sur le serveur, pour que le retrait vise la bonne version.
+      oubliees.add(id);
+      enAttente.delete(id);
+      await file;
       const v = await lesVersions();
       const avant = v[id] ?? 0;
       enAttente.delete(id);

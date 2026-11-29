@@ -71,4 +71,25 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
     await b.s.reprendre();
     expect(b.envois).toHaveLength(1);
   });
+
+  it("Planche supprimée pendant un envoi : l'envoi se termine, sa version est rendue, rien ne repart", async () => {
+    let finir: (i: IssueEnvoi) => void = () => undefined;
+    const envois: string[] = [];
+    let versions: Record<string, number> = {};
+    const s = creerSynchroServeur({
+      envoyer: (id) => { envois.push(id); return new Promise<IssueEnvoi>((r) => { finir = r; }); },
+      lireVersions: async () => versions,
+      ecrireVersions: async (v) => { versions = { ...v }; },
+      annoncer: () => undefined,
+    });
+    void s.enregistre("p", "P", m);
+    await new Promise((r) => setTimeout(r, 0));
+    void s.enregistre("p", "P", m);
+    const oubli = s.oublierPlanche("p");
+    finir({ genre: "enregistre", version: 1, modifieLe: "t" });
+    expect(await oubli).toBe(1);
+    expect(versions).toEqual({});
+    await s.reprendre();
+    expect(envois).toEqual(["p"]);
+  });
 });

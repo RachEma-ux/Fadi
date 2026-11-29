@@ -3034,6 +3034,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           await enregistrerJournal(idx.courante, journalRef.current).catch(() => undefined);
           // Copie : le dessin et son historique restent à l'écran, l'enregistrement suit désormais la nouvelle Planche.
           await poserIndex(idx);
+          // Lot 7 (revue Codex de #568) : la copie part aussi sur le serveur, comme une nouvelle Planche.
+          envoyerServeurRef.current(idx.courante, histRef.current.present.modele);
           setMessage(t("planche.sb.copiee", { nom }));
         } catch (e) {
           if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: "50" }));
