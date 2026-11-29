@@ -35,3 +35,16 @@ Source : rapport de conformité des extensions à la proposition du 25.11 (`anal
 
 - [ ] **Vérification serveur des opérations d'extension** (écart 7). D'abord l'enregistrement des Planches du Sandbox sur le serveur (le dessin est local aujourd'hui), puis une relecture serveur des opérations d'extension, avec les mêmes règles que le navigateur, avant écriture.
 - [ ] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
+
+## Suite du cas 3 (Roch, 28.11 23 h 07)
+
+Source : `analyses/catalogue-extensions/cas-3/regroupement.md`, section « En attente du noyau » (fichiers partagés du projet Planche). Deux extensions selon le protocole existant, maquettes d'abord, après l'étape télémètre du lot C1 du cas 4 ; fil du cas 4.
+
+- [ ] **N° 4 · D9-F15e-002 · Calculer la surface habitable (SHAB)** : s'appuie sur les locaux (C0) et la ligne de 1,80 m (cas 1).
+- [ ] **N° 16 · D4-F22-017 · Partager niveaux, trame et hypothèses de structure avec le BET** : s'appuie sur les niveaux d'étage (#541) et la trame (lot 2 du cas 3).
+
+## Cas 4, lot C1 (28.11)
+
+- [x] D4-F5-053 : la Planche reste indépendante de l'Atelier ; ses objets du bâtiment sont recopiés un à un, maquette d'abord (choix de Roch, 22 h 49).
+- [ ] Étape 2, baies dans les murs (D4-F5-006, D4-F5-038) : PR #553.
+- [ ] Étape 3, télémètre laser (D1-F19-028) : profils d'appareils en base, livrée vide ; l'essai sur un vrai télémètre revient à Roch une fois un profil sourcé rangé.

@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -471,6 +471,8 @@ const commandes: EntreeSandbox[] = [
   // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
   c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
+  // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
+  c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
@@ -604,6 +606,7 @@ const panneaux: EntreeSandbox[] = [
   p("visionneuse", "eye-share", "outils", true),
   p("lot-echange", "archive", "outils", true),
   p("nuage", "grain", "outils", true),
+  p("telemetre", "bluetooth", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
   // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
@@ -645,6 +648,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:visionneuse", "panneau:visionneuse"],
   ["commande:lot-echange", "panneau:lot-echange"],
   ["commande:nuage", "panneau:nuage"],
+  ["commande:telemetre", "panneau:telemetre"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

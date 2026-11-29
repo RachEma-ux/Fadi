@@ -4451,6 +4451,22 @@ ALTER TABLE sandbox_references_fichiers ADD CONSTRAINT sandbox_references_fichie
 -- Fichiers de calage des orthophotos (world file, .prj ; lot C4, étape 2) rangés tels quels avec les originaux.
 ALTER TABLE sandbox_fonds_originaux DROP CONSTRAINT IF EXISTS sandbox_fonds_originaux_type_check;
 ALTER TABLE sandbox_fonds_originaux ADD CONSTRAINT sandbox_fonds_originaux_type_check CHECK (type IN ('image/png', 'image/jpeg', 'text/plain'));
+-- Profils des télémètres laser (cas 4, lot C1, étape 3 : D1-F19-028). Interface ≠ base de données : identifiants
+-- Bluetooth, format de la trame et unité de chaque modèle sont des données, chargées seulement depuis la documentation
+-- publiée par le fabricant (colonne source, exigée). Table livrée vide : sans profil, aucun appareil n'est reconnu.
+CREATE TABLE IF NOT EXISTS sandbox_telemetres_profils (
+  id text PRIMARY KEY,
+  fabricant text NOT NULL CHECK (length(btrim(fabricant)) BETWEEN 1 AND 100),
+  modele text NOT NULL CHECK (length(btrim(modele)) BETWEEN 1 AND 100),
+  prefixe_nom text NOT NULL CHECK (length(btrim(prefixe_nom)) BETWEEN 1 AND 100),
+  service text NOT NULL CHECK (service ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
+  caracteristique text NOT NULL CHECK (caracteristique ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'),
+  format text NOT NULL CHECK (format IN ('texte', 'float32-le')),
+  decalage integer NOT NULL DEFAULT 0 CHECK (decalage BETWEEN 0 AND 512),
+  unite text NOT NULL CHECK (unite IN ('m', 'cm', 'mm', 'ft', 'in')),
+  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
+  ajoute_le timestamptz NOT NULL DEFAULT now()
+);
 DO $$
 DECLARE
   r record;

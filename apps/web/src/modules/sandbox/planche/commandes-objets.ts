@@ -1087,6 +1087,19 @@ export interface CommandeNuage {
 }
 export const COMMANDES_NUAGE: readonly CommandeNuage[] = (["nuage", "ajuster-plan-nuage"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.nuage.${id}` as CleMessage, court: `planche.nuage.court.${id}` as CleMessage }));
 
+/**
+ * Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) : une commande, toujours disponible ; elle associe l'appareil
+ * (fenêtre du navigateur) ou le déconnecte, et ouvre le panneau Télémètre.
+ */
+export type IdCommandeTelemetre = "telemetre";
+export interface CommandeTelemetre {
+  readonly id: IdCommandeTelemetre;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TELEMETRE: readonly CommandeTelemetre[] = [{ id: "telemetre", ...depuisRegistre("telemetre"), libelle: "planche.telemetre.telemetre" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };

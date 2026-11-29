@@ -354,6 +354,7 @@ import {
   type ErreurRepetition,
   type ErreurArase,
   lirePointsMesures,
+  marquerAretesMesurees,
   lireRaccord,
   poserZoneArase,
   modifierRaccord,
@@ -548,7 +549,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -576,6 +577,9 @@ import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
+import { PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
+import { lireProfilsTelemetre } from "./telemetre-client";
+import { associerTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -741,7 +745,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -756,7 +760,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -845,6 +849,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const selectionRef = useRef<readonly string[]>([]);
   const [vue, setVue] = useState<VueOutil>(() => vueParDefaut(outilRef.current, 35, HAUTEUR_OEIL_DEFAUT));
   const texteRef = useRef<TexteMesures>(null);
+  // Cas 4, lot C1, étape 3 : dernier tir du télémètre posé dans Mesures, en attente de validation.
+  const tirTelemetreRef = useRef<{ texte: string; metres: number } | null>(null);
   const [texte, setTexteEtat] = useState<TexteMesures>(null);
   // Cas 2, lot 7 (n° 38) : « Poser un jalon » attend son nom dans Mesures (réglage interactif, pas de champ ajouté).
   const [attenteNomJalon, setAttenteNomJalonEtat] = useState(false);
@@ -1323,7 +1329,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       let change = tr.etat !== avant;
       if (tr.modele && tr.modele !== ctx.modele && !readOnly) {
-        poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
+        // Cas 4, lot C1, étape 3 : la saisie validée telle que le tir l'a remplie donne aux arêtes créées la provenance
+        // « mesurée au télémètre », dans le même pas d'annulation.
+        const tir = tirTelemetreRef.current;
+        const modele = ev.genre === "saisie" && tir && ev.texte === tir.texte ? marquerAretesMesurees(ctx.modele, tr.modele, tir.metres) : tr.modele;
+        if (ev.genre === "saisie") tirTelemetreRef.current = null;
+        poserHistorique(enregistrer(histRef.current, modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
         change = true;
       }
       if (tr.selection) {
@@ -7639,6 +7650,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [choisisNuage, setChoisisNuage] = useState<readonly Vec3[]>([]);
   const [resultatNuage, setResultatNuage] = useState<string | null>(null);
   const [erreurNuage, setErreurNuage] = useState<string | null>(null);
+  const liaisonTelemetreRef = useRef<LiaisonTelemetre | null>(null);
+  const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>({ connecte: false, appareil: null, dernierTir: null });
+  const [messageTelemetre, setMessageTelemetre] = useState<string | null>(null);
+  // Une association peut aboutir après la fermeture de la Planche (revue de #556) : la liaison est alors coupée aussitôt.
+  const plancheMonteeRef = useRef(true);
+  useEffect(() => {
+    plancheMonteeRef.current = true;
+    return () => {
+      plancheMonteeRef.current = false;
+      liaisonTelemetreRef.current?.deconnecter();
+      liaisonTelemetreRef.current = null;
+    };
+  }, []);
   // Les points choisis et le plan ajusté appartiennent à un nuage dans une pose : changer de nuage, d'échelle ou de
   // placement les retire (revue de #536) ; la tranche (altitude, épaisseur) les garde.
   const contexteNuage = nuageCourant ? `${nuageCourant.id}|${nuageCourant.echelle}|${JSON.stringify(nuageCourant.placement)}` : null;
@@ -7762,6 +7786,47 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
   };
   const disponibiliteCommandeNuage = (id: IdCommandeNuage) => disponibiliteNuage(id, { nuage: nuageCourant !== null, choisis: choisisNuage.length });
+  // --- Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) ---------------------------------------------------------
+  const executerTelemetre = () => {
+    setPanneau("telemetre");
+    if (liaisonTelemetreRef.current) {
+      liaisonTelemetreRef.current.deconnecter();
+      return;
+    }
+    setMessageTelemetre(null);
+    void (async () => {
+      const profils = await lireProfilsTelemetre();
+      if (!plancheMonteeRef.current) return;
+      if (profils === null) return setMessageTelemetre(t("planche.telemetre.erreur.lecture"));
+      const r = await associerTelemetre(
+        profils,
+        (tir) => {
+          if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
+          // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
+          const valeur = `${virgule(tir.metres, 3)} m`;
+          tirTelemetreRef.current = { texte: valeur, metres: Number(tir.metres.toFixed(3)) };
+          setTexte({ texte: valeur, statut: "frappe" });
+          setEtatTelemetre((e) => ({ ...e, dernierTir: valeur }));
+          setMessageTelemetre(null);
+          setMessage(t("planche.telemetre.tir-recu", { valeur }));
+        },
+        () => {
+          liaisonTelemetreRef.current = null;
+          tirTelemetreRef.current = null;
+          setEtatTelemetre({ connecte: false, appareil: null, dernierTir: null });
+          setMessage(t("planche.telemetre.fin"));
+        },
+      );
+      if (!plancheMonteeRef.current) {
+        if (r.ok) r.liaison.deconnecter();
+        return;
+      }
+      if (!r.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${r.erreur}`));
+      liaisonTelemetreRef.current = r.liaison;
+      setEtatTelemetre({ connecte: true, appareil: r.liaison.appareil, dernierTir: null });
+      setMessage(t("planche.telemetre.associe", { appareil: r.liaison.appareil }));
+    })();
+  };
   const executerNuage = (id: IdCommandeNuage) => {
     setPanneau("nuage");
     if (id === "nuage" || !disponibiliteCommandeNuage(id).disponible) return;
@@ -7958,6 +8023,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "visionneuse") executerVis(c.id as IdCommandeVisionneuse);
     else if (c.famille === "lot") executerLot(c.id as IdCommandeLot);
     else if (c.famille === "nuage") executerNuage(c.id as IdCommandeNuage);
+    else if (c.famille === "telemetre") executerTelemetre();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -8076,6 +8142,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteCommandeNuage(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.nuage.motif.aucun"), executer: () => executerNuage(c.id) };
         }),
+        ...COMMANDES_TELEMETRE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerTelemetre() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -9269,6 +9336,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 note={noteKml}
               />
             )}
+            {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} />}
             {panneau === "nuage" && (
               <PanneauNuage
                 fiche={ficheNuage}
@@ -10249,6 +10317,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             aria-describedby="planche-mesures-aide"
             data-planche-mesures
             data-planche-mesures-jalon={attenteNomJalon || undefined}
+            onClick={() => {
+              // Cas 4, lot C1, étape 3 : un toucher sur Mesures valide le tir du télémètre qui l'a rempli.
+              if (tirTelemetreRef.current && texteRef.current?.statut === "frappe" && texteRef.current.texte === tirTelemetreRef.current.texte) valider();
+            }}
             onKeyDown={(e) => {
               if (e.key === "Escape" && attenteNomJalonRef.current) {
                 setAttenteNomJalon(false);
@@ -10258,8 +10330,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             }}
             onChange={(e) => setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null)}
           />
+          {tirTelemetreRef.current && texte?.texte === tirTelemetreRef.current.texte && texte.statut === "frappe" && <small className="planche-mesures-source" data-planche-mesures-telemetre>{t("planche.telemetre.source")}</small>}
           <span id="planche-mesures-aide" className="sr-only">{t("planche.mesures.aide")}</span>
           <button type="submit" className="planche-ok">OK</button>
+          {etatTelemetre.connecte && <PastilleTelemetre onOuvrir={() => setPanneau("telemetre")} />}
         </form>
       </div>
       </div>
