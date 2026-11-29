@@ -95,13 +95,14 @@ const TABLES_OBJETS = ["murs", "dalles", "toitures", "escaliers"] as const;
  */
 function copierObjets(m: Modele, occurrences: readonly Id[]): { modele: Modele; copies: Id[] } | null {
   if (occurrences.length === 0) return { modele: m, copies: [] };
-  const r = copier(m, occurrences, { x: 0, y: 0, z: 0 });
+  // Les originaux sont donnés à la copie dans l'ordre de leurs identifiants : les copies naissent dans ce même ordre, ce
+  // qui les apparie sans dépendre de l'ordre de la sélection.
+  const num = (id: Id) => Number(id.replace(/\D/g, "")) || 0;
+  const ordreOriginaux = [...occurrences].sort((a, b) => num(a) - num(b));
+  const r = copier(m, ordreOriginaux, { x: 0, y: 0, z: 0 });
   const nouvelles = r.rapport.crees.filter((id) => r.modele.racine.occurrences[id] && !m.racine.occurrences[id]);
   if (nouvelles.length !== occurrences.length) return null;
-  // Les copies sont créées dans l'ordre des originaux (identifiants croissants).
-  const num = (id: Id) => Number(id.replace(/\D/g, "")) || 0;
   const triees = [...nouvelles].sort((a, b) => num(a) - num(b));
-  const ordreOriginaux = [...occurrences].sort((a, b) => num(a) - num(b));
   const copieDe = new Map(ordreOriginaux.map((o, i) => [o, triees[i]!]));
   let modele = r.modele;
   const an = modele.annotations;
@@ -263,8 +264,29 @@ export function suivreVariante(avant: Modele, apres: Modele): Modele {
     }
     base = { ...apres, definitions };
   }
-  return ecrireRacineEtAnnotations(base, (occurrences, a) => {
+  // Un objet du bâtiment (mur, dalle, toiture, escalier) régénéré par l'opération change d'occurrence et son annotation
+  // suit le remplaçant : la base retrouve son annotation d'avant, le remplaçant (propre à la variante) reçoit la sienne.
+  const restaures = new Set(restaurer.map((o) => o.id));
+  const reprises: { k: (typeof TABLES_OBJETS)[number]; avant: { id: Id; occurrence: Id }; apres: { id: Id; occurrence: Id } | null }[] = [];
+  for (const k of TABLES_OBJETS) {
+    const tAvant = (avant.annotations?.[k] ?? {}) as Readonly<Record<Id, { id: Id; occurrence: Id }>>;
+    const tApres = (apres.annotations?.[k] ?? {}) as Readonly<Record<Id, { id: Id; occurrence: Id }>>;
+    for (const e of Object.values(tAvant)) {
+      if (!restaures.has(e.occurrence)) continue;
+      const e2 = tApres[e.id] ?? null;
+      if (!e2 || e2.occurrence !== e.occurrence) reprises.push({ k, avant: e, apres: e2 });
+    }
+  }
+  return ecrireRacineEtAnnotations(base, (occurrences, a, nouvelId) => {
     for (const o of restaurer) occurrences.set(o.id, o);
+    for (const r of reprises) {
+      const table = a[r.k] as Record<Id, { id: Id; occurrence: Id }>;
+      table[r.avant.id] = r.avant;
+      if (r.apres && ids.has(r.apres.occurrence)) {
+        const id = nouvelId(r.avant.id.charAt(0));
+        table[id] = { ...r.apres, id };
+      }
+    }
     const present = (x: Id) => ids.has(x) || restaurer.some((o) => o.id === x);
     for (const v of Object.values(a.variantes)) {
       const propres = v.propres.filter(present);
@@ -281,7 +303,9 @@ export function suivreVariante(avant: Modele, apres: Modele): Modele {
 /** Modèle vu avec une variante (`null` = la base seule) : les entités qui n'y sont pas vues sont retirées. Lecture seule. */
 export function modeleDeVariante(m: Modele, variante: Id | null): Modele {
   const hors = [...entitesHorsVariante(m, variante)].filter((x) => m.racine.occurrences[x] || m.racine.faces[x] || m.racine.aretes[x]);
-  return hors.length > 0 ? effacerEntites(m, hors).modele : m;
+  const vu = hors.length > 0 ? effacerEntites(m, hors).modele : m;
+  // Les variantes sont retirées de la vue : sans quoi la variante active cacherait encore ce qui reste (tableaux, scène).
+  return variantesDuModele(vu).length > 0 ? modifierAnnotations(vu, (a) => { for (const id of Object.keys(a.variantes)) delete a.variantes[id]; }).modele : vu;
 }
 
 export interface ColonneComparatif {

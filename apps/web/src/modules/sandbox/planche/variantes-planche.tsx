@@ -8,7 +8,7 @@ import { type ColonneComparatif, type Id, type Pictogramme as PictogrammeSandbox
 import { type KeyboardEvent, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
-import type { Disponibilite, IdCommandeNiveau } from "./commandes-objets";
+import { COMMANDES_NIVEAUX, type Disponibilite, type IdCommandeNiveau } from "./commandes-objets";
 
 const arreter = (e: KeyboardEvent) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
@@ -34,6 +34,19 @@ export function SelecteurVariante({ variantes, active, picto, lecture, onChoisir
   );
 }
 
+/** Bouton d'une commande des variantes : son icône, son nom, son raccourci en bulle, sa disponibilité (avec motif). */
+function BoutonCommande({ id, texte, executer, disponibilite, donnees }: { id: IdCommandeNiveau; texte: string; executer: (id: IdCommandeNiveau) => void; disponibilite: (id: IdCommandeNiveau) => Disponibilite; donnees: Record<string, string> }) {
+  const c = COMMANDES_NIVEAUX.find((x) => x.id === id)!;
+  const d = disponibilite(id);
+  const bulle = `${t(c.libelle)} (${c.raccourci})${d.motif ? ` : ${t(d.motif as "planche.variantes.motif.base")}` : ""}`;
+  return (
+    <button type="button" disabled={!d.disponible} title={bulle} aria-label={t(c.libelle)} onClick={() => executer(id)} data-planche-commande={id} {...donnees}>
+      <Pictogramme picto={c.picto} />
+      {texte}
+    </button>
+  );
+}
+
 /** Rang d'une variante en attente de « Retenir » : son aperçu, avant accord. */
 export interface ApercuRetenir {
   readonly id: Id;
@@ -52,11 +65,7 @@ export function PanneauVariantes({
   executer,
   disponibilite,
   onChoisir,
-  onNouvelle,
   onRenommer,
-  onSupprimer,
-  onComparer,
-  onRetenir,
   onConfirmerRetenir,
   onAnnulerRetenir,
 }: {
@@ -70,17 +79,12 @@ export function PanneauVariantes({
   executer: (id: IdCommandeNiveau) => void;
   disponibilite: (id: IdCommandeNiveau) => Disponibilite;
   onChoisir: (id: Id | null) => void;
-  onNouvelle: () => void;
   onRenommer: (id: Id, nom: string) => void;
-  onSupprimer: (id: Id) => void;
-  onComparer: () => void;
-  onRetenir: (id: Id) => void;
   onConfirmerRetenir: () => void;
   onAnnulerRetenir: () => void;
 }) {
   const [edition, setEdition] = useState<{ id: Id; nom: string } | null>(null);
   const courante = variantes.find((v) => v.id === active) ?? null;
-  const recopier = disponibilite("recopier-variante");
   const valider = () => {
     if (!edition) return;
     const v = variantes.find((x) => x.id === edition.id);
@@ -122,17 +126,17 @@ export function PanneauVariantes({
               <td data-planche-variante-propres={propres[v.id] ?? 0}>{propres[v.id] ?? 0}</td>
               <td className="planche-variantes-actions">
                 <button type="button" disabled={lecture} onClick={() => setEdition({ id: v.id, nom: v.nom })} data-planche-variante-renommer={v.id}>{t("planche.variantes.renommer")}</button>
-                {v.id === active && <button type="button" disabled={lecture} onClick={() => onSupprimer(v.id)} data-planche-variante-supprimer={v.id}>{t("planche.variantes.supprimer")}</button>}
+                {v.id === active && <BoutonCommande id="supprimer-variante" texte={t("planche.variantes.supprimer")} executer={executer} disponibilite={disponibilite} donnees={{ "data-planche-variante-supprimer": v.id }} />}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="planche-variantes-boutons">
-        <button type="button" disabled={lecture} onClick={onNouvelle} data-planche-variantes-nouvelle>{t("planche.variantes.nouvelle")}</button>
-        <button type="button" disabled={variantes.length === 0} onClick={onComparer} data-planche-variantes-comparer>{t("planche.variantes.comparer")}</button>
-        {courante && <button type="button" disabled={lecture} onClick={() => onRetenir(courante.id)} data-planche-variantes-retenir>{t("planche.variantes.retenir", { nom: courante.nom })}</button>}
-        <button type="button" disabled={!recopier.disponible} title={recopier.motif ? t(recopier.motif as "planche.variantes.motif.base") : undefined} onClick={() => executer("recopier-variante")} data-planche-variantes-recopier>{t("planche.variantes.court.recopier")}</button>
+        <BoutonCommande id="nouvelle-variante" texte={t("planche.variantes.nouvelle")} executer={executer} disponibilite={disponibilite} donnees={{ "data-planche-variantes-nouvelle": "" }} />
+        <BoutonCommande id="comparer-variantes" texte={t("planche.variantes.comparer")} executer={executer} disponibilite={disponibilite} donnees={{ "data-planche-variantes-comparer": "" }} />
+        {courante && <BoutonCommande id="retenir-variante" texte={t("planche.variantes.retenir", { nom: courante.nom })} executer={executer} disponibilite={disponibilite} donnees={{ "data-planche-variantes-retenir": "" }} />}
+        <BoutonCommande id="recopier-variante" texte={t("planche.variantes.court.recopier")} executer={executer} disponibilite={disponibilite} donnees={{ "data-planche-variantes-recopier": "" }} />
       </div>
       {apercu && (
         <div className="planche-variantes-apercu" role="alert" data-planche-variantes-apercu={apercu.id}>

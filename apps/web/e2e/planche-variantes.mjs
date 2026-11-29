@@ -2,7 +2,7 @@
  * Recette « Variantes nommées » de la Planche (cas 4 du catalogue des extensions, lot C1, étape 5 : D3-F3-027 ; maquettes
  * `analyses/catalogue-extensions/cas-4/maquettes/c1-etape-5a-variantes.png` et `c1-etape-5b-comparer.png`) :
  * - une dalle dans la base ; Ctrl+Maj+Espace, Maj+B, Maj+V ouvre le panneau Variantes (listé dans la famille Bâtiment) ;
- * - « Nouvelle variante depuis l'active » crée la variante A, active, en un pas ; le sélecteur apparaît dans la vue ;
+ * - « Nouvelle variante depuis l'active » (Maj+B, Maj+N) crée la variante A, active, en un pas ; le sélecteur apparaît dans la vue ;
  * - une dalle dessinée pendant que A est active va dans A : cachée depuis la base, visible dans A ;
  * - « Recopier » remplace la dalle de la base par une copie propre à A (l'original masqué) ;
  * - « Comparer » : colonnes base et A, surface habitable « non évaluée », écart en couleur, export CSV ;
@@ -89,7 +89,10 @@ check("Recopier indisponible sans variante active", await panneau.locator("[data
 
 // --- Nouvelle variante -------------------------------------------------------------------------------------------------
 const pas0 = await pas();
-await panneau.locator("[data-planche-variantes-nouvelle]").click();
+check("commandes du panneau : icône et raccourci en bulle", ((await panneau.locator("[data-planche-variantes-nouvelle]").getAttribute("title")) ?? "").includes("Maj+B, Maj+N") && (await panneau.locator("[data-planche-variantes-nouvelle] svg").count()) === 1);
+await famille();
+await page.locator("[data-planche-deux-temps-commande='nouvelle-variante']").waitFor();
+await page.keyboard.press("Shift+N");
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.variantes ?? {}).length === 1);
 let [a] = await variantes();
 check("nouvelle variante A, active, en un pas", a.nom === "A" && a.active === true && (await pas()) === pas0 + 1, JSON.stringify(a));

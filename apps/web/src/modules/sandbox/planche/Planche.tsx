@@ -5345,7 +5345,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const s = etatSelectionObjets();
     const mv = hist.present.modele;
     const objetsBase = selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null).length;
-    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, varianteActive: varianteActive(mv) !== null, objetsBase, ...(() => {
+    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, varianteActive: varianteActive(mv) !== null, objetsBase, variantes: variantesDuModele(mv).length, ...(() => {
       const l = niveauChoisi ? liensNiveaux[niveauChoisi] : undefined;
       return l?.genre === "lie" ? { lie: true, exceptions: l.exceptions.length } : { lie: false, exceptions: 0 };
     })() });
@@ -5369,6 +5369,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "variantes") {
       setErreurVariante(null);
       setPanneau(panneau === "variantes" ? null : "variantes");
+      return;
+    }
+    if (id === "nouvelle-variante") {
+      setPanneau("variantes");
+      return operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)));
+    }
+    if (id === "comparer-variantes") return setComparatifVariantes(comparerVariantes(histRef.current.present.modele));
+    if (id === "supprimer-variante" || id === "retenir-variante") {
+      const v = varianteActive(histRef.current.present.modele);
+      if (!v) return setErreurVariante(t("planche.variantes.erreur.base"));
+      setPanneau("variantes");
+      if (id === "supprimer-variante") return operationVariante(t("planche.variantes.operation.supprimer"), supprimerVariante(histRef.current.present.modele, v.id));
+      // Retenir : l'aperçu d'abord ; la base ne change qu'après « Retenir » dans l'aperçu.
+      const a = apercuRetenir(histRef.current.present.modele, v.id);
+      if (!a) return setErreurVariante(t("planche.variantes.erreur.absente"));
+      setErreurVariante(null);
+      setApercuVariante({ id: v.id, nom: v.nom, ...a });
       return;
     }
     if (id === "recopier-variante") {
@@ -9578,17 +9595,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 executer={executerNiveau}
                 disponibilite={disponibiliteCommandeNiveau}
                 onChoisir={choisirVariante}
-                onNouvelle={() => operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)))}
                 onRenommer={(id, nom) => operationVariante(t("planche.variantes.operation.renommer"), renommerVariante(histRef.current.present.modele, id, nom))}
-                onSupprimer={(id) => operationVariante(t("planche.variantes.operation.supprimer"), supprimerVariante(histRef.current.present.modele, id))}
-                onComparer={() => setComparatifVariantes(comparerVariantes(histRef.current.present.modele))}
-                onRetenir={(id) => {
-                  const a = apercuRetenir(histRef.current.present.modele, id);
-                  const v = variantes.find((x) => x.id === id);
-                  if (!a || !v) return setErreurVariante(t("planche.variantes.erreur.absente"));
-                  setErreurVariante(null);
-                  setApercuVariante({ id, nom: v.nom, ...a });
-                }}
                 onConfirmerRetenir={() => {
                   if (apercuVariante) operationVariante(t("planche.variantes.operation.retenir"), retenirVariante(histRef.current.present.modele, apercuVariante.id));
                 }}

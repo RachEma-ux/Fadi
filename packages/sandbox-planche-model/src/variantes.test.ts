@@ -3,12 +3,13 @@
  * dessin dans la variante active, effacement = masque, recopie, retenir, supprimer, comparatif, document.
  */
 import { describe, expect, it } from "vitest";
-import { poserDalle } from "./dalles.js";
+import { modifierDalle, poserDalle } from "./dalles.js";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { effacerEntites, modeleVide, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
 import { poserMurs } from "./murs.js";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, estVariante, modeleDeVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele } from "./variantes.js";
+import { etendreSelection, scene } from "./outils/selection.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -117,6 +118,43 @@ describe("variantes", () => {
     expect(c[1]!.murs).toBeCloseTo(7, 9);
     expect(c[0]!.locaux).toBe(0);
     expect(modeleDeVariante(m2, null).racine.occurrences).not.toBe(undefined);
+  });
+
+  it("recopier : chaque copie garde l'annotation de son original, quel que soit l'ordre de la sélection", () => {
+    const d1 = ok(poserDalle(modeleVide(), rect(0, 0, 6, 4), [], P, null));
+    const d2 = ok(poserDalle(d1.modele, rect(10, 0, 3, 3), [], { ...P, epaisseur: 0.3 }, null));
+    const o1 = d2.modele.annotations!.dalles![d1.id]!.occurrence;
+    const o2 = d2.modele.annotations!.dalles![d2.id]!.occurrence;
+    const a = ok(creerVariante(d2.modele, "A"));
+    const r = ok(recopierDansVariante(a.modele, [o2, o1]));
+    const epaisseurDe = (occ: string) => Object.values(r.modele.annotations!.dalles!).find((d) => d.occurrence === occ)!.epaisseur;
+    expect(epaisseurDe(r.copies![0]!)).toBe(0.3);
+    expect(epaisseurDe(r.copies![1]!)).toBe(0.22);
+  });
+
+  it("sélection : ni la scène visée ni « Tout sélectionner » n'atteignent ce que la variante active cache", () => {
+    const { m, dalle } = base();
+    const a = ok(creerVariante(m, "A"));
+    const m2 = operer(a.modele, (x) => ok(poserDalle(x, rect(10, 0, 3, 3), [], P, null)).modele);
+    const enBase = ok(activerVariante(m2, null)).modele;
+    const propre = variantesDuModele(enBase)[0]!.propres[0]!;
+    expect(etendreSelection(enBase, [], "tout")).toEqual([dalle]);
+    expect(scene(enBase).some((e) => e.chemin[0] === propre)).toBe(false);
+    expect(etendreSelection(m2, [], "tout").sort()).toEqual([dalle, propre].sort());
+  });
+
+  it("modifier une dalle de la base dans une variante : la base garde sa dalle, la variante reçoit la sienne", () => {
+    const r0 = ok(poserDalle(modeleVide(), rect(0, 0, 6, 4), [], P, null));
+    const dalle = r0.modele.annotations!.dalles![r0.id]!.occurrence;
+    const a = ok(creerVariante(r0.modele, "A"));
+    const m2 = operer(a.modele, (x) => ok(modifierDalle(x, r0.id, { epaisseur: 0.3 })).modele);
+    const dalles = Object.values(m2.annotations!.dalles!);
+    expect(m2.annotations!.dalles![r0.id]).toMatchObject({ occurrence: dalle, epaisseur: 0.22 });
+    const v = variantesDuModele(m2)[0]!;
+    expect(v.masques).toEqual([dalle]);
+    expect(dalles.find((d) => d.occurrence === v.propres[0])).toMatchObject({ epaisseur: 0.3 });
+    const enBase = ok(activerVariante(m2, null)).modele;
+    expect(ok(modifierDalle(enBase, r0.id, { epaisseur: 0.25 })).modele).toBeDefined();
   });
 
   it("document : les variantes passent par un delta ; une variante forgée ou deux actives sont refusées", () => {

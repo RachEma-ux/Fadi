@@ -27,6 +27,12 @@ de variantes nommées : la commande est **déclarée** au catalogue avec le stat
 - **Recopier la sélection dans la variante** : Ctrl+Maj+Espace, Maj+B, Maj+C. Remplace les objets de la base choisis par
   une copie propre à la variante active (l'original est masqué) ; refusée sans variante active ou sans objet de la base
   choisi, avec son motif.
+- **Gestion** (panneau Variantes, chaque commande avec son icône et son raccourci) : Nouvelle variante depuis l'active
+  (Maj+B, Maj+N), Comparer (Maj+B, Maj+Q), Retenir la variante active dans la base (Maj+B, Maj+T : aperçu d'abord),
+  Supprimer la variante active (Maj+B, Maj+X). Renommer se fait dans la ligne (réglage, sans raccourci).
+- **Sélection** : ce que la variante active cache n'est ni visé ni pris par « Tout sélectionner ».
+- **Objet du bâtiment de la base modifié dans une variante** (dalle, mur, toiture, escalier régénérés) : la base garde
+  l'objet et son annotation ; le remplaçant, propre à la variante, reçoit la sienne.
 - **Sélecteur de variante** : posé dans la vue dès qu'une variante existe (réglage, sans raccourci propre) ; un clic
   change de variante.
 - **Retenir dans la base** : aperçu (entités propres qui deviennent communes, objets masqués qui seront effacés), puis

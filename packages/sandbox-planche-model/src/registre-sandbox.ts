@@ -377,6 +377,10 @@ const commandes: EntreeSandbox[] = [
   // objet de la base dans la variante active.
   c("variantes", "niveau", "arrows-split-2", "Ctrl+Maj+Espace, Maj+B, Maj+V", "outils", true),
   c("recopier-variante", "niveau", "copy-check", "Ctrl+Maj+Espace, Maj+B, Maj+C", "panneau-variantes", true),
+  c("nouvelle-variante", "niveau", "circle-plus", "Ctrl+Maj+Espace, Maj+B, Maj+N", "panneau-variantes", true),
+  c("comparer-variantes", "niveau", "layout-columns", "Ctrl+Maj+Espace, Maj+B, Maj+Q", "panneau-variantes", true),
+  c("retenir-variante", "niveau", "arrow-merge", "Ctrl+Maj+Espace, Maj+B, Maj+T", "panneau-variantes", true),
+  c("supprimer-variante", "niveau", "square-x", "Ctrl+Maj+Espace, Maj+B, Maj+X", "panneau-variantes", true),
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
