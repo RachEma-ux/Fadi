@@ -81,10 +81,14 @@ export async function listerJetonsAgentPlanche(proprietaireId: string) {
        FROM sandbox_agents_jetons j
        LEFT JOIN sandbox_planches p ON p.proprietaire_id = j.proprietaire_id AND p.id = j.planche_id
       WHERE j.proprietaire_id = $1
-      ORDER BY j.cree_le DESC, j.id
-      LIMIT 100`,
+        AND (j.revoque_le IS NULL AND j.expire_le > now()
+             OR j.id IN (SELECT id FROM sandbox_agents_jetons WHERE proprietaire_id = $1 AND (revoque_le IS NOT NULL OR expire_le <= now())
+                         ORDER BY cree_le DESC, id LIMIT 100))
+      ORDER BY j.cree_le DESC, j.id`,
     [proprietaireId],
   );
+  // Tous les jetons encore actifs sont rendus (chacun doit rester révocable dans la boîte) ; des jetons révoqués ou
+  // expirés, seuls les 100 plus récents.
   return { jetons: r.rows.map(vueJeton) };
 }
 

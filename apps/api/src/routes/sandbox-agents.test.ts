@@ -70,6 +70,21 @@ describe("Agents de la Planche — jetons de la personne", () => {
     expect((await a.get("/sandbox/agents/jetons")).body.jetons[0].revoqueLe).not.toBeNull();
   });
 
+  it("la liste garde chaque jeton actif, même au-delà de 100 jetons révoqués plus récents", async () => {
+    const a = await compte("agents-l@example.com");
+    const ancien = await creerJeton(a, null, "Ancien actif");
+    const id = (await pool.query("SELECT proprietaire_id FROM sandbox_agents_jetons WHERE id = $1", [ancien.id])).rows[0].proprietaire_id as string;
+    await pool.query("UPDATE sandbox_agents_jetons SET cree_le = now() - interval '1 day' WHERE id = $1", [ancien.id]);
+    await pool.query(
+      `INSERT INTO sandbox_agents_jetons (id, proprietaire_id, nom, empreinte, planche_id, cree_le, expire_le, revoque_le)
+       SELECT 'revoque-' || g, $1, 'r' || g, md5(g::text) || md5((g + 1000)::text), NULL, now(), now() + interval '30 days', now() FROM generate_series(1, 105) g`,
+      [id],
+    );
+    const l = (await a.get("/sandbox/agents/jetons")).body.jetons as { id: string }[];
+    expect(l).toHaveLength(101);
+    expect(l.some((j) => j.id === ancien.id)).toBe(true);
+  });
+
   it("tous les jetons d'un compte sont révoqués avec ceux de Studio (changement de mot de passe, suspension)", async () => {
     const a = await compte("agents-d@example.com");
     const j = await creerJeton(a, null);
