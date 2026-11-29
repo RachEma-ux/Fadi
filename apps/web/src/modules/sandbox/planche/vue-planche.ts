@@ -324,6 +324,7 @@ export class VuePlanche {
   private etiquettesEnveloppe: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
+  private marquesControle: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -1302,6 +1303,28 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Contrôle de la maquette bâtiment (cas 4, suite C1, point 1 : D4-F5-039) : une marque numérotée par point, comme
+   * dans le panneau (rouge : la maquette, orange : le niveau), motif au survol ; le point courant est souligné.
+   */
+  poserMarquesControle(marques: readonly { readonly point: Vec3; readonly numero: number; readonly gravite: "maquette" | "niveau"; readonly courant: boolean; readonly motif: string }[]): void {
+    for (const e of this.marquesControle) e.el.remove();
+    this.marquesControle = [];
+    for (const q of marques) {
+      const el = document.createElement("div");
+      el.className = `planche-marque-controle planche-marque-controle-${q.gravite}${q.courant ? " planche-marque-controle-courant" : ""}`;
+      el.textContent = String(q.numero);
+      el.title = q.motif;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", `${q.numero} · ${q.motif}`);
+      el.dataset["plancheMarqueControle"] = q.gravite;
+      el.dataset["numero"] = String(q.numero);
+      this.etiquettesDom.append(el);
+      this.marquesControle.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1318,7 +1341,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

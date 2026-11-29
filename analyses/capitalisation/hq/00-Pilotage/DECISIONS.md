@@ -58,3 +58,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 29.11 13 h 29 — Roch change son choix pour l'étape 8 « Élévations développées cotées » (D5-F6-032) : option 13b, objets montrés jusqu'à une profondeur saisie dans le panneau, 0,05 m par défaut (« Changement de choix 13b avec 0.05 comme valeur par défaut ») ; maquettes 8a et 8b accordées (« Ok », 13 h 27). Écarts déclarés dans `ecarts-fadi-elevations.md`.
 
 29.11 14 h 05 — Sous délégation (fil du cas 4) : la commande Élévations développées prend Maj+B, N au lieu de Maj+B, V (maquette 8a), V étant pris par « Collisions » de l'extension Coordination et structure (`ecarts-fadi-elevations.md`).
+
+29.11 16 h 10 — « Ok » de Roch (point 15) : contrôle de la maquette bâtiment (suite C1, point 1, D4-F5-039) tel que maquetté ; escaliers contrôlés contre les hauteurs des niveaux finis à 0,02 m ; tolérance des murs non raccordés 0,10 m réglable dans le panneau, gardée avec la Planche. Écarts déclarés : `docs/planche/reference/ecarts-fadi-controle-batiment.md`.

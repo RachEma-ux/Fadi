@@ -1170,6 +1170,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du contrôle de la maquette bâtiment (cas 4, suite C1, point 1) — section absente sur Planche vide, cinq rubriques, dalle hors niveau, tolérance des murs 1,50 en un pas, escalier hors niveau après R+1 relevé, marques numérotées, Sélectionner, parcours, Corriger grisé, rien de modifié (apps/web/e2e/planche-controle-batiment.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-controle-batiment node apps/web/e2e/planche-controle-batiment.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
