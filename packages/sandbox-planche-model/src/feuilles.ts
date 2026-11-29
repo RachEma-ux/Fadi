@@ -14,6 +14,7 @@ import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from ".
 import { dessinerCote } from "./cotes.js";
 import { type ClasseTrait, type P2, type PlanProjete, type VueProjection, planDeCoupeActif, projeterPlan, repereVue } from "./plan-vectoriel.js";
 import { dot } from "./vecteur.js";
+import { chaine, estElevationVue, projeterElevation, texteMillimetres, verifierElevation } from "./elevations.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -47,7 +48,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -55,7 +56,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && fini(w["echelle"]) && (w["echelle"] as number) > 0 && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]);
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && fini(w["echelle"]) && (w["echelle"] as number) > 0 && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"]));
 }
 
 /** Feuille reçue (document, delta) : jamais crue sur parole. */
@@ -135,6 +136,7 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (f.scene !== null && !m.annotations?.scenes?.[f.scene]) return "scene";
   if (f.coupe !== null && f.coupe !== "aucune" && !m.annotations?.plansDeCoupe[f.coupe]) return "coupe";
   if (!fini(f.x) || !fini(f.y) || Math.abs(f.x) > 5000 || Math.abs(f.y) > 5000) return "position";
+  if (f.elevation !== undefined && (!estElevationVue(f.elevation) || verifierElevation(m, f.elevation))) return "elevation";
   return null;
 }
 
@@ -213,7 +215,18 @@ export interface LibellesFeuille {
   readonly vueDessus: string;
   /** Séparateur décimal des cotes (langue de l'interface) ; « , » par défaut. */
   readonly separateur?: "." | ",";
+  /** (D5-F6-032) Élévations développées : textes de la vue (référence des hauteurs, objet sans numéro, vue vide). */
+  readonly elevation?: LibellesElevation;
 }
+export interface LibellesElevation {
+  /** Référence des hauteurs ; `{niveau}` est remplacé par le nom du niveau. */
+  readonly fini: string;
+  readonly brut: string;
+  readonly pied: string;
+  readonly sansNumero: string;
+  readonly introuvable: string;
+}
+const LIBELLES_ELEVATION: LibellesElevation = { fini: "± 0 = sol fini {niveau}", brut: "± 0 = niveau brut {niveau} (sol fini non évalué)", pied: "± 0 = pied du mur (sans niveau)", sansNumero: "sans n°", introuvable: "élévation introuvable (mur effacé ou plus raccordé)" };
 
 const DESSUS: VueProjection = { direction: { x: 0, y: 0, z: -1 }, haut: { x: 0, y: 1, z: 0 } };
 const TIRETS_CACHE = [EPAISSEURS_TRAITS.cache * 8, EPAISSEURS_TRAITS.cache * 6];
@@ -264,6 +277,10 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const motifs = m.annotations?.motifs ?? {};
   const materiaux = m.annotations?.materiaux ?? {};
   f.fenetres.forEach((w, i) => {
+    if (w.elevation) {
+      fenetres.push(composerElevation(m, w, i, prims, cadre, l.elevation ?? LIBELLES_ELEVATION));
+      return;
+    }
     const { scene, plan: p, cotes } = projectionFenetre(m, w, l.separateur ? { separateur: l.separateur } : {});
     const k = 1000 / w.echelle;
     const c = p.cadre ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
@@ -308,6 +325,79 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   champ(x0 + 110, 2, l.numero, f.numero, true);
   champ(x0 + 145, 2, l.indice, f.indice, true);
   return { largeur, hauteur, primitives: prims, fenetres, echelles };
+}
+
+/**
+ * (D5-F6-032) Élévation développée posée dans une fenêtre : nus des murs (trait fort), plis en trait mixte, sol de
+ * référence, objets vus (trait fin, numéro cerclé ; sans numéro : tirets et « sans n° »), cotes en chaîne au millimètre
+ * sous le dessin (chaîne, par mur, totale) et cotes de hauteur à gauche ; tout est recalculé du modèle.
+ */
+function composerElevation(m: Modele, w: FenetreVue, i: number, prims: PrimitiveFeuille[], cadre: { x: number; y: number; largeur: number; hauteur: number }, l: LibellesElevation): FenetreComposee {
+  const e = w.elevation!;
+  const p = projeterElevation(m, e);
+  const k = 1000 / w.echelle;
+  if (!p) {
+    prims.push({ genre: "texte", x: w.x, y: w.y + 4, taille: 3, texte: `${i + 1} — ${e.nom} : ${l.introuvable}`, gras: true });
+    return { id: w.id, x: w.x, y: w.y, largeur: 60, hauteur: 6, echelle: w.echelle, titre: e.nom, depasse: false, vide: true };
+  }
+  const haut = Math.max(...p.pans.map((q) => q.haut), 0);
+  const bas = Math.min(...p.pans.map((q) => q.bas), 0);
+  // Origine papier : marge à gauche pour les cotes de hauteur ; y papier vers le bas.
+  const MARGE_G = 14;
+  const X = (x: number) => w.x + MARGE_G + x * k;
+  const Y = (z: number) => w.y + (haut - z) * k;
+  const trait = (a: P2, b: P2, epaisseur: number, tirets?: readonly number[], classe: ClasseTrait | "cote" = "vu") => prims.push({ genre: "trait", a, b, epaisseur, classe, ...(tirets ? { tirets } : {}) });
+  for (const q of p.pans) {
+    const pts: P2[] = [{ x: X(q.x0), y: Y(q.bas) }, { x: X(q.x1), y: Y(q.bas) }, { x: X(q.x1), y: Y(q.haut) }, { x: X(q.x0), y: Y(q.haut) }];
+    for (let j = 0; j < 4; j++) trait(pts[j]!, pts[(j + 1) % 4]!, EPAISSEURS_TRAITS.coupe, undefined, "coupe");
+  }
+  for (const x of p.plis) trait({ x: X(x), y: Y(haut) - 4 }, { x: X(x), y: Y(bas) + 4 }, 0.25, [7, 1.5, 1, 1.5]);
+  // Sol de référence, dépassant de part et d'autre.
+  trait({ x: X(0) - 4, y: Y(0) }, { x: X(p.longueur) + 4, y: Y(0) }, 0.35);
+  const reference = (p.reference.genre === "fini" ? l.fini : p.reference.genre === "brut" ? l.brut : l.pied).replace("{niveau}", p.reference.niveau ?? "");
+  prims.push({ genre: "texte", x: X(p.longueur) + 5, y: Y(0) + 1, taille: 2.5, texte: reference });
+  for (const o of p.objets) {
+    const pts: P2[] = [{ x: X(o.x0), y: Y(o.bas) }, { x: X(o.x1), y: Y(o.bas) }, { x: X(o.x1), y: Y(o.haut) }, { x: X(o.x0), y: Y(o.haut) }];
+    for (let j = 0; j < 4; j++) trait(pts[j]!, pts[(j + 1) % 4]!, EPAISSEURS_TRAITS.vu * 1.5, o.numero ? undefined : [1.5, 1]);
+    prims.push({ genre: "texte", x: (X(o.x0) + X(o.x1)) / 2, y: (Y(o.bas) + Y(o.haut)) / 2 + 1, taille: 2.5, texte: o.numero ?? l.sansNumero, ancre: "milieu", gras: o.numero !== null });
+  }
+  // Cotes en chaîne sous le dessin : 8 mm, 16 mm et 24 mm sous le sol (ou le pied le plus bas).
+  const yBas = Y(bas);
+  const coteH = (x0: number, x1: number, y: number) => {
+    trait({ x: X(x0), y }, { x: X(x1), y }, 0.18, undefined, "cote");
+    for (const x of [x0, x1]) {
+      trait({ x: X(x), y: y - 1.5 }, { x: X(x), y: y + 1.5 }, 0.18, undefined, "cote");
+      trait({ x: X(x) - 0.8, y: y + 0.8 }, { x: X(x) + 0.8, y: y - 0.8 }, 0.35, undefined, "cote");
+    }
+    prims.push({ genre: "texte", x: (X(x0) + X(x1)) / 2, y: y - 0.8, taille: 2.5, texte: texteMillimetres(x1 - x0), ancre: "milieu", cote: true });
+  };
+  const bornes = chaine([0, p.longueur, ...p.plis, ...p.objets.flatMap((o) => [o.x0, o.x1])]);
+  for (let j = 1; j < bornes.length; j++) coteH(bornes[j - 1]!, bornes[j]!, yBas + 8);
+  let rang = 16;
+  // Cote par pan (un pan par tronçon droit : un mur en L tracé d'un seul tenant en a deux), puis cote totale.
+  if (p.pans.length > 1) {
+    for (const q of p.pans) coteH(q.x0, q.x1, yBas + rang);
+    rang += 8;
+  }
+  coteH(0, p.longueur, yBas + rang);
+  // Cotes de hauteur à gauche, depuis la référence.
+  const hauteurs = chaine([0, bas, haut, ...p.pans.flatMap((q) => [q.bas, q.haut]), ...p.objets.flatMap((o) => [o.bas, o.haut])]);
+  const xv = X(0) - 7;
+  for (let j = 1; j < hauteurs.length; j++) {
+    const [z0, z1] = [hauteurs[j - 1]!, hauteurs[j]!];
+    trait({ x: xv, y: Y(z0) }, { x: xv, y: Y(z1) }, 0.18, undefined, "cote");
+    for (const z of [z0, z1]) {
+      trait({ x: xv - 1.5, y: Y(z) }, { x: xv + 1.5, y: Y(z) }, 0.18, undefined, "cote");
+      trait({ x: xv - 0.8, y: Y(z) + 0.8 }, { x: xv + 0.8, y: Y(z) - 0.8 }, 0.35, undefined, "cote");
+    }
+    prims.push({ genre: "texte", x: xv - 1, y: (Y(z0) + Y(z1)) / 2 + 0.9, taille: 2.5, texte: texteMillimetres(z1 - z0), ancre: "fin", cote: true });
+  }
+  const lw = MARGE_G + p.longueur * k + 40;
+  const hw = (haut - bas) * k + rang + 4;
+  prims.push({ genre: "texte", x: w.x, y: w.y + hw + 5, taille: 3.5, texte: `${i + 1} — ${e.nom}`, gras: true });
+  prims.push({ genre: "texte", x: w.x + Math.max(lw, 30), y: w.y + hw + 5, taille: 3.5, texte: `1:${w.echelle}`, ancre: "fin" });
+  const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || w.y + hw + 6 > cadre.y + cadre.hauteur;
+  return { id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre: e.nom, depasse, vide: p.pans.length === 0 };
 }
 
 // ————————————————————————————————————————————————————————————— SVG (aperçu)

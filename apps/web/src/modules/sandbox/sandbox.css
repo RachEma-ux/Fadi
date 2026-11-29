@@ -6981,3 +6981,70 @@
 .sandbox-planche .planche-mur-barre .planche-mur-champ-couches input {
   width: 19rem;
 }
+/* Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) : panneau de choix des murs et de pose. */
+.sandbox-planche .planche-panneau[data-planche-panneau="elevations"] {
+  width: min(30rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-elevations-murs {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-elevations-murs th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-elevations-murs td {
+  padding: 0.35rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-elevations-murs .n {
+  text-align: right;
+}
+.sandbox-planche .planche-elevations-murs tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-elevations-attente {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-elevations-ligne {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.3rem 0;
+  text-align: left;
+}
+.sandbox-planche .planche-elevations-ligne select,
+.sandbox-planche .planche-elevations-ligne > input,
+.sandbox-planche .planche-elevations-valeur {
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  font: inherit;
+}
+.sandbox-planche .planche-elevations-profondeur {
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  padding: 0.15rem 0.5rem;
+}
+.sandbox-planche .planche-elevations-profondeur input {
+  width: 3.5rem;
+  font: inherit;
+  text-align: right;
+}
+.sandbox-planche .planche-elevations-sans {
+  color: rgba(198, 40, 40, 0.95);
+}
+.sandbox-planche .planche-elevations-boutons {
+  margin: 0.6rem 0 0.3rem;
+}
+.sandbox-planche .planche-elevations-apercu {
+  width: 100%;
+  border: 1px solid var(--atelier-ligne);
+  background: rgba(255, 255, 255, 1);
+}
