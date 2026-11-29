@@ -60,3 +60,10 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 29.11 14 h 05 — Sous délégation (fil du cas 4) : la commande Élévations développées prend Maj+B, N au lieu de Maj+B, V (maquette 8a), V étant pris par « Collisions » de l'extension Coordination et structure (`ecarts-fadi-elevations.md`).
 
 29.11 16 h 10 — « Ok » de Roch (point 15) : contrôle de la maquette bâtiment (suite C1, point 1, D4-F5-039) tel que maquetté ; escaliers contrôlés contre les hauteurs des niveaux finis à 0,02 m ; tolérance des murs non raccordés 0,10 m réglable dans le panneau, gardée avec la Planche. Écarts déclarés : `docs/planche/reference/ecarts-fadi-controle-batiment.md`.
+
+29.11 16 h 10 — « Ok » de Roch (point 14 = 14a) : le temps réel (Studio, sessions de dessin de la Planche) est activé en préproduction seulement, pas en production. `deploy/preprod/compose.yml` pose `FADI_TEMPS_REEL=${PREPROD_FADI_TEMPS_REEL:-1}` sur le service app ; actif au premier déploiement qui contient ce commit, sans commande sur le serveur ; `PREPROD_FADI_TEMPS_REEL=0` dans `.env.preprod` le coupe.
+
+29.11 15 h 55 — Sous délégation (fil du cas 4), étape 6 « Dessiner à plusieurs » : canal séparé `/temps-reel-dessin` sur le socle du temps réel du Studio (drapeau `FADI_TEMPS_REEL`, absent en préproduction et en production : son activation revient à Roch) ; opérations enregistrées par le serveur dans l'ordre d'arrivée, reportées ou refusées en conflit ; annuler = opération inverse de ses propres opérations, rétablir = annuler son annulation ; rattachement au projet enregistré avec la session ; un invité reçoit le dessin dans une Planche à part (`ecarts-fadi-a-plusieurs.md`).
+
+29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
+

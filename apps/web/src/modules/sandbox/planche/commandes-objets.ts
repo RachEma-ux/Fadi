@@ -1145,6 +1145,18 @@ export interface CommandeElevations {
 }
 export const COMMANDES_ELEVATIONS: readonly CommandeElevations[] = [{ id: "elevations", ...depuisRegistre("elevations"), libelle: "planche.elevations.titre" }];
 
+/**
+ * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
+ * `c1-etape-6b-session.png`) : une commande, toujours disponible ; elle ouvre le panneau de la session.
+ */
+export interface CommandeSessionDessin {
+  readonly id: "session-dessin";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };

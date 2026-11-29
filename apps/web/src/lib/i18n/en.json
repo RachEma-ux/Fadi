@@ -15218,5 +15218,8 @@
 "Cliquez d'abord le pied de la volée.": "First click the foot of the flight.",
 "Orientez le curseur pour donner la direction de la volée.": "Point the cursor to give the direction of the flight.",
 "niveaux, largeur, marches et paillasse saisis dans la barre d'options": "levels, width, risers and waist entered in the options bar",
-"L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active."
+"L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active.",
+"Graphique": "Chart",
+"Milieu du graphique": "Area of residence (chart)",
+"Pyramide des âges : {0}": "Age pyramid: {0}"
 }
