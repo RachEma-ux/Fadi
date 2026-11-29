@@ -979,6 +979,12 @@ ALTER TABLE sandbox_tool_preferences ADD COLUMN IF NOT EXISTS scripts jsonb NOT 
 ALTER TABLE sandbox_tool_preferences DROP CONSTRAINT IF EXISTS sandbox_tool_preferences_scripts_check,
   ADD CONSTRAINT sandbox_tool_preferences_scripts_check
   CHECK (jsonb_typeof(scripts) = 'array' AND jsonb_array_length(scripts) <= 20) NOT VALID;
+-- Récentes de la Planche (famille F20, lot 0, 29 novembre 2026) : derniers outils et commandes lancés, ["outil:…",
+-- "commande:…"], la plus récente d'abord, au plus 8 (forme et registre vérifiés par le serveur). Historique, pas un choix.
+ALTER TABLE sandbox_tool_preferences ADD COLUMN IF NOT EXISTS recent jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE sandbox_tool_preferences DROP CONSTRAINT IF EXISTS sandbox_tool_preferences_recent_check,
+  ADD CONSTRAINT sandbox_tool_preferences_recent_check
+  CHECK (jsonb_typeof(recent) = 'array' AND jsonb_array_length(recent) <= 8) NOT VALID;
 -- Catalogue des extensions, réglages de la plateforme (25 novembre 2026) : une ligne par extension que l'administrateur
 -- a réglée — état (disponible, expérimentale, retirée) et réglage d'origine des comptes qui n'ont rien choisi. Sans
 -- ligne, l'extension est disponible avec le réglage livré par Fadi. Le contenu d'une extension (outils, commandes,

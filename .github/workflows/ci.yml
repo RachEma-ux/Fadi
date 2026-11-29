@@ -1175,6 +1175,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Récentes et Répéter » (F20 Interface et productivité, lot 0) — compte neuf sans récentes, outils et commandes notés par compte (8 au plus, sans doublon), groupe « Récentes » en tête de la liste Outils champ vide, gardées au rechargement, 4 récentes dans l'encadré du menu par familles (flèches et Entrée), Maj+L, R répète Déplacer, téléphone 390 px (apps/web/e2e/planche-recentes.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-recentes node apps/web/e2e/planche-recentes.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

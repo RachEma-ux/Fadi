@@ -32,3 +32,4 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
+29.11 20 h 00 — F20 Interface et productivité, lot 0 : récentes par compte (liste Outils, encadré du menu par familles, « Outil récent ») et commande « Répéter la dernière commande » (Maj+L, R) préparées en local selon les maquettes validées (point 38) ; recette `planche-recentes.mjs` ajoutée à la tranche planche ; Ok du coordinateur demandé avant push et PR (règle 7).

@@ -1,0 +1,148 @@
+/**
+ * Recette « Récentes et Répéter » de la Planche (famille F20 Interface et productivité, lot 0, point 38 de Roch ;
+ * maquettes `analyses/familles/F20-Interface/maquettes/f20-lot0-a` à `-d`) :
+ * - compte neuf : pas de groupe « Récentes » ; des outils choisis au clavier puis une commande lancée par le menu par
+ *   familles entrent en tête des récentes, sans doublon, Sélection exclue ;
+ * - liste Outils (loupe), champ vide : groupe « Récentes » en tête, dans l'ordre ; dès qu'on tape, la recherche reprend ;
+ * - récentes enregistrées avec le compte (relues après rechargement, servies par /sandbox/preferences) ;
+ * - Ctrl+Maj+Espace : les 4 plus récentes en tête, flèches puis Entrée lancent la choisie ; famille Maj+L Collaboration
+ *   affichée ; dans la porte, « R Répéter la dernière commande (Déplacer) » reprend l'outil et la barre d'état le dit ;
+ * - téléphone (390 px) : même groupe dans la liste de la loupe ; aucune erreur JavaScript. Captures dans OUT.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-recentes node apps/web/e2e/planche-recentes.mjs
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-recentes";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const page = await context.newPage();
+page.setDefaultTimeout(30000);
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+await inscrireDansLaPage(page, `recentes-${Date.now()}@example.com`, "planche-recentes-ci-123", BASE);
+await page.waitForURL(/\/(accueil|projets)$/);
+const ouvrirPlanche = async () => {
+  await page.goto(`${BASE}/sandbox`);
+  await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForTimeout(600);
+};
+await ouvrirPlanche();
+const vue = page.locator("[data-planche-vue]");
+const outil = () => page.evaluate(() => window.fadiPlanche.outil());
+const recentesListe = () => page.locator("[data-outils-recente]").evaluateAll((l) => l.map((e) => e.getAttribute("data-outils-recente")));
+const ouvrirLoupe = async () => {
+  await page.locator("[data-planche-recherche]").first().click();
+  await page.locator("[data-planche-outils-liste]").waitFor();
+};
+const fermerLoupe = async () => {
+  await page.keyboard.press("Escape");
+  await page.locator("[data-planche-outils-liste]").waitFor({ state: "detached" });
+};
+const recentesServeur = () => page.evaluate(async () => (await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes);
+
+// --- Compte neuf : aucune récente ----------------------------------------------------------------------------------------
+await ouvrirLoupe();
+check("compte neuf : pas de groupe « Récentes »", (await page.locator("[data-outils-groupe='recentes']").count()) === 0);
+await fermerLoupe();
+
+// --- Outils au clavier (Rectangle, Ligne, Rectangle, Pousser/Tirer, Sélection), puis une commande (Versions et jalons) ----
+for (const touche of ["r", "l", "r", "p"]) {
+  await vue.focus();
+  await page.keyboard.press(touche);
+  await page.waitForTimeout(150);
+}
+await page.keyboard.press("Space");
+await page.waitForTimeout(150);
+check("outil Sélection repris", (await outil()) === "selection", await outil());
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("v");
+await page.waitForTimeout(500);
+await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:versions", null, { timeout: 10000 }).catch(() => {});
+const attendues = ["commande:versions", "outil:pousser-tirer", "outil:rectangle", "outil:ligne"];
+check("récentes enregistrées sur le compte, la plus récente d'abord, sans doublon ni Sélection", JSON.stringify(await recentesServeur()) === JSON.stringify(attendues), JSON.stringify(await recentesServeur()));
+await page.keyboard.press("Escape");
+
+// --- Liste Outils (loupe), champ vide ----------------------------------------------------------------------------------
+await ouvrirLoupe();
+const groupe = page.locator("[data-outils-groupe='recentes']");
+check("groupe « Récentes » en tête de la liste", (await page.locator(".planche-outils-arbre > [data-outils-groupe]").first().getAttribute("data-outils-groupe")) === "recentes");
+check("ordre des récentes dans la liste", JSON.stringify(await recentesListe()) === JSON.stringify(attendues), JSON.stringify(await recentesListe()));
+check("titre du groupe", ((await groupe.locator(".planche-outils-famille").textContent()) ?? "").includes("Récentes"));
+await page.screenshot({ path: `${OUT}/1-recentes-ordinateur.png` });
+await page.locator("[data-outils-recherche]").fill("rect");
+await page.waitForTimeout(150);
+check("dès qu'on tape, le groupe s'efface et la recherche reprend", (await groupe.count()) === 0 && (await page.locator("[data-outils-outil='rectangle']").count()) > 0);
+await page.locator("[data-outils-recherche]").fill("");
+await page.locator("[data-outils-recente='outil:ligne']").click();
+await page.waitForTimeout(200);
+check("un clic sur une récente reprend l'outil", (await outil()) === "ligne", await outil());
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
+
+// --- Rechargement : relues depuis le compte ------------------------------------------------------------------------------
+await ouvrirPlanche();
+await ouvrirLoupe();
+check("après rechargement, les récentes reviennent du compte", (await recentesListe())[0] === "outil:ligne", JSON.stringify(await recentesListe()));
+await fermerLoupe();
+
+// --- Menu par familles : Récentes à l'ouverture, flèches et Entrée -------------------------------------------------------
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+const encadre = page.locator("[data-planche-deux-temps]");
+await encadre.waitFor();
+const dt = await page.locator("[data-planche-deux-temps-recente]").evaluateAll((l) => l.map((e) => e.getAttribute("data-planche-deux-temps-recente")));
+check("encadré : 4 récentes en tête", dt.length === 4 && dt[0] === "outil:ligne", JSON.stringify(dt));
+check("encadré : famille Maj+L Collaboration affichée", (await page.locator("[data-planche-deux-temps-porte='collaboration']").count()) === 1);
+await page.screenshot({ path: `${OUT}/2-menu-par-familles.png` });
+await page.keyboard.press("ArrowDown");
+await page.keyboard.press("ArrowDown");
+await page.keyboard.press("ArrowDown");
+check("flèches : la troisième est choisie", (await page.locator("[data-planche-deux-temps-recente].est-choisi").getAttribute("data-planche-deux-temps-recente")) === dt[2]);
+await page.keyboard.press("Enter");
+await page.waitForTimeout(200);
+check("Entrée lance la récente choisie", (await outil()) === dt[2].slice(6), `${await outil()} / ${dt[2]}`);
+
+// --- Répéter : Déplacer, Sélection, puis Ctrl+Maj+Espace, Maj+L, R ------------------------------------------------------
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("m");
+await page.waitForTimeout(150);
+await page.keyboard.press("Space");
+await page.waitForTimeout(150);
+check("retour à Sélection avant de répéter", (await outil()) === "selection");
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+L");
+const repeter = page.locator("[data-planche-deux-temps-commande='repeter-commande']");
+await repeter.waitFor();
+check("porte Collaboration : R Répéter la dernière commande (Déplacer)", /R\s*Répéter la dernière commande\s*\(Déplacer\)/.test((await repeter.textContent()) ?? ""), (await repeter.textContent()) ?? "");
+await page.screenshot({ path: `${OUT}/3-porte-collaboration.png` });
+await page.keyboard.press("r");
+await page.waitForTimeout(250);
+check("Répéter reprend Déplacer", (await outil()) === "deplacer", await outil());
+const message = (await page.locator("[data-planche-message]").textContent().catch(() => "")) ?? "";
+check("la barre d'état dit ce qui a été répété", message.includes("Répété : Déplacer"), message);
+
+// --- Téléphone ----------------------------------------------------------------------------------------------------------
+await page.setViewportSize({ width: 390, height: 844 });
+await ouvrirPlanche();
+await ouvrirLoupe();
+check("téléphone : groupe « Récentes » dans la liste de la loupe", (await recentesListe())[0] === "outil:deplacer", JSON.stringify(await recentesListe()));
+await page.screenshot({ path: `${OUT}/4-recentes-telephone.png` });
+
+check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await browser.close();
+console.log(echecs === 0 ? "Recette « Récentes et Répéter » : tout est vert." : `Recette « Récentes et Répéter » : ${echecs} échec(s).`);
+process.exit(echecs === 0 ? 0 : 1);
