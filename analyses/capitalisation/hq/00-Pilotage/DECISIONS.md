@@ -63,3 +63,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 19 h 10 — Roch valide la feuille de route de la famille F23 « IA et assistants » (« Ok, que tous les threads commence le travail ») : l'assistant de la personne branché par jeton d'abord, l'assistant intégré plus tard sur décision à part ; commandes dans la porte Collaboration Maj+L (A « Agents », P « Propositions », règle des portes 21a) ; toute proposition confirmée par la personne, en un pas d'annulation ; code de l'agent seulement en script lisible exécuté après accord ; lots 0 à 6, le 6 conditionnel. Règle adoptée pour toutes les familles : une commande livrée entre au catalogue de l'agent dans la même PR.
