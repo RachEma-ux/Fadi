@@ -6978,6 +6978,63 @@
 .sandbox-planche .planche-marque-jonction-couches {
   background: rgba(217, 119, 6, 0.95);
 }
+/* Contrôle de la maquette bâtiment (cas 4, suite C1, point 1 : D4-F5-039) : section du panneau et marques numérotées. */
+.sandbox-planche .planche-marque-controle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 18px;
+  font-weight: 800;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 1);
+  border: 2px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: help;
+}
+.sandbox-planche .planche-marque-controle-maquette {
+  background: rgba(198, 40, 40, 0.95);
+}
+.sandbox-planche .planche-marque-controle-niveau {
+  background: rgba(180, 83, 9, 0.95);
+}
+.sandbox-planche .planche-marque-controle-courant {
+  outline: 3px solid rgba(26, 95, 214, 0.9);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-controle-batiment-rubriques {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.sandbox-planche .planche-controle-batiment-rubriques small {
+  display: block;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li > span:nth-child(2) {
+  font-weight: 700;
+}
+.sandbox-planche .planche-controle-batiment-point {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(26, 95, 214, 0.6);
+  border-radius: 6px;
+  background: rgba(26, 95, 214, 0.06);
+}
+.sandbox-planche .planche-controle-batiment-point p {
+  margin: 0 0 4px;
+}
 .sandbox-planche .planche-mur-barre .planche-mur-champ-couches input {
   width: 19rem;
 }

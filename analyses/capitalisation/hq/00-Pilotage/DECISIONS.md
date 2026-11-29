@@ -60,3 +60,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 29.11 14 h 05 — Sous délégation (fil du cas 4) : la commande Élévations développées prend Maj+B, N au lieu de Maj+B, V (maquette 8a), V étant pris par « Collisions » de l'extension Coordination et structure (`ecarts-fadi-elevations.md`).
 
 29.11 16 h 51 — Roch accorde le point 16 « Types de murs en couches et remplacement » (D4-F5-004, D4-F5-123, D4-R-001) tel que maquetté (`c1-suite-2a-types-murs.png`, `c1-suite-2b-remplacer-type.png`), avec les deux propositions : types gardés dans la Planche (copie par la bibliothèque du serveur plus tard) ; types de baies dans un point à part, plus tard. Commande Maj+B, Y. Écarts déclarés dans `ecarts-fadi-types-murs.md`.
+
+29.11 16 h 10 — « Ok » de Roch (point 15) : contrôle de la maquette bâtiment (suite C1, point 1, D4-F5-039) tel que maquetté ; escaliers contrôlés contre les hauteurs des niveaux finis à 0,02 m ; tolérance des murs non raccordés 0,10 m réglable dans le panneau, gardée avec la Planche. Écarts déclarés : `docs/planche/reference/ecarts-fadi-controle-batiment.md`.
