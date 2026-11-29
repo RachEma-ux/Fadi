@@ -566,7 +566,7 @@ import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } f
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
-import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
+import { compter as compterContexte, exporterGltf, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
 import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, noterPose } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
@@ -1043,7 +1043,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 6 : échanges (rapport du dernier import, export préparé, fichier natif et image, collage d'un tracé).
   const [rapportImport, setRapportImport] = useState<{ readonly rapport: RapportEchange; readonly arbre: readonly BrancheEtage[] } | null>(null);
   const [archiveImport, setArchiveImport] = useState<string | null>(null);
-  const [formatExport, setFormatExport] = useState<FormatEchange>("ifc");
+  const [formatExport, setFormatExport] = useState<FormatEchange | "glb">("ifc");
   const [inclureMasques, setInclureMasques] = useState(false);
   const [balisesIncluses, setBalisesIncluses] = useState<ReadonlySet<string>>(new Set());
   const [dernierNatif, setDernierNatif] = useState<{ readonly date: string; readonly empreinte: string } | null>(null);
@@ -6097,7 +6097,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const nonAffiches = objetsNonAffiches(m);
     const choix = ui.coordonneesExport;
     const c = modeleAExporter(m, choix, formatExport, histContexte.courant.repere, referenceNiveaux);
-    if (!c.ok) return { nonAffiches, motif: c.motif, ecrit: null, prevu: null, contenu: null, fichier: "" } as const;
+    if (!c.ok) return { nonAffiches, motif: c.motif, ecrit: null, gltf: null, prevu: null, contenu: null, fichier: "" } as const;
     const p = preparerExport(c.modele, { masques: inclureMasques, balises: [...balisesIncluses] });
     const nom = nomFichierPlanche();
     const o = c.repere?.origine;
@@ -6110,7 +6110,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           : choix === "projete"
             ? t("planche.export.coordonnees.projete", { systeme: [pb?.systeme, pb?.systemeVertical].filter(Boolean).join(" / ") })
             : t("planche.export.coordonnees.modele");
-    const r = formatExport === "ifc" ? exporterIfc(p.modele, nomCourant) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom);
+    // F15, lot 4b : glTF binaire (octets) ; les autres formats sont du texte.
+    const g = formatExport === "glb" ? exporterGltf(p.modele, nom) : null;
+    const r = g ?? (formatExport === "ifc" ? exporterIfc(p.modele, nomCourant) : formatExport === "obj" ? exporterObj(p.modele, nom, choix === "modele" ? undefined : `unités : ${c.unite}, ${coordonnees}`) : exporterStl(p.modele, nom));
+    const contenu: string | Uint8Array = g ? g.octets : (r as { contenu: string }).contenu;
+    const fabricant = COMMANDES_FABRICANT.find((x) => x.id === "import-fabricant");
+    const commandeGltf = COMMANDES_ECHANGE.find((x) => x.id === "exporter-gltf");
+    const gltf = g ? { groupes: g.groupes, composants: g.composants, matieres: g.matieres, versoOmis: g.versoOmis, fabricants: fabricant ? afficherRaccourci(fabricant.raccourci) : "", commande: commandeGltf ? afficherRaccourci(commandeGltf.raccourci) : "" } : null;
     const unite = c.unite === "m" || c.unite === "cm" || c.unite === "mm" ? t(`planche.echange.unite.${c.unite}`) : c.unite;
     const ecrit: EcritExport =
       choix === "projete" && pb
@@ -6119,18 +6125,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           ? { unite, repere: t("planche.echange.repere.travail"), origine: `${texteCoordonnee(o.x)} ; ${texteCoordonnee(o.y)} ; ${texteCoordonnee(o.z)}` }
           : { unite, repere: t(choix === "source" ? "planche.echange.repere.source" : "planche.echange.repere.modele"), origine: null };
     const fichier = `${nom}.${formatExport}`;
-    return { nonAffiches, motif: null, ecrit, prevu: rapportExport(formatExport, fichier, r, p.omis, horodatage(), { unite: ecrit.unite, repere: ecrit.origine ? `${ecrit.repere} (origine ${ecrit.origine})` : ecrit.repere }, pieceEmise(m)), contenu: r.contenu, fichier } as const;
+    const repereRapport = ecrit.origine ? `${ecrit.repere} (origine ${ecrit.origine})` : ecrit.repere;
+    return { nonAffiches, motif: null, ecrit, gltf, prevu: rapportExport(formatExport, fichier, r, p.omis, horodatage(), { unite: ecrit.unite, repere: g ? `${repereRapport}, tourné Y vers le haut (glTF)` : repereRapport }, pieceEmise(m)), contenu, fichier } as const;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, hist.present.modele, formatExport, ui.coordonneesExport, inclureMasques, balisesIncluses, histContexte, referenceNiveaux, nomCourant]);
   const exporterEchange = () => {
     const x = exportPrepare;
     if (!x || !x.contenu || !x.prevu || !x.ecrit) return;
     const base = x.fichier.replace(/\.[^.]+$/, "");
-    telechargerFichier(new Blob([x.contenu], { type: "text/plain;charset=utf-8" }), x.fichier);
+    telechargerFichier(typeof x.contenu === "string" ? new Blob([x.contenu], { type: "text/plain;charset=utf-8" }) : new Blob([x.contenu as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" }), x.fichier);
     telechargerFichier(new Blob([texteRapport(x.prevu)], { type: "text/plain;charset=utf-8" }), `${base}.rapport.txt`);
     noterEmissionRef.current(formatExport.toUpperCase(), x.fichier, "emission");
     const l = x.prevu.lignes[0]!;
-    setMessage(t("planche.echange.export.ok", { format: formatExport.toUpperCase(), objets: String(l.ecrits ?? 0), omis: String(l.omis ?? 0), unite: x.ecrit.unite, repere: x.ecrit.origine ? `${x.ecrit.repere} (${x.ecrit.origine})` : x.ecrit.repere, fichier: `${base}.rapport.txt` }));
+    const verso = x.gltf && x.gltf.versoOmis > 0 ? ` ${t("planche.echange.gltf.verso", { n: String(x.gltf.versoOmis) })}` : "";
+    setMessage(t("planche.echange.export.ok", { format: formatExport.toUpperCase(), objets: String(l.ecrits ?? 0), omis: String(l.omis ?? 0), unite: x.ecrit.unite, repere: x.ecrit.origine ? `${x.ecrit.repere} (${x.ecrit.origine})` : x.ecrit.repere, fichier: `${base}.rapport.txt` }) + verso);
   };
   const exporterNatif = () => {
     const e = enveloppeNatif(serialiserBrouillon(histRef.current.present.modele), nomCourant, new Date());
@@ -6175,6 +6183,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const executerEchange = (id: IdCommandeEchange) => {
     if (id === "natif-image") setPanneau(panneauRef.current === "natif-image" ? null : "natif-image");
+    // F15, lot 4b : Ctrl+Maj+Espace, Maj+I, B = Planche > Exporter > glTF (.glb).
+    else if (id === "exporter-gltf") void actionsMenu.exporter("glb");
   };
   ouvrirCollageRef.current = (l: LectureColle) => {
     if (readOnly) return;
@@ -10875,6 +10885,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 balisesIncluses={balisesIncluses}
                 onBaliseIncluse={(id, v) => setBalisesIncluses((avant) => (v ? new Set([...avant, id]) : new Set([...avant].filter((x) => x !== id))))}
                 prevu={exportPrepare.prevu}
+                gltf={exportPrepare.gltf}
                 onExporter={exporterEchange}
                 onAnnuler={() => setPanneau(null)}
               />
