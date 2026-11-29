@@ -65,5 +65,3 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
-
-29.11 19 h 23 — « Ok pour tout » de Roch (point 36, F14 lots 0 et 1) : seule la liste « Mes scènes » s'organise ; dossiers d'un seul niveau ; supprimer un dossier remet ses scènes hors dossier, à sa place ; l'alerte de suppression d'une scène citée par une feuille est gardée. Maj+M devient « Matières et rendu », partagée entre F12 (M, E, S) et F14 (R Renommer la scène, D Dupliquer la scène, O Nouveau dossier de scènes), rubrique « Matières » puis « Scènes ». Dossiers rangés dans les réglages de la Planche (`reglages.dossiersScenes`), ordre porté par chaque scène et chaque dossier.
