@@ -9,6 +9,10 @@
  */
 import { useState } from "react";
 import {
+  type PointBatiment,
+  type RubriqueBatiment,
+  RUBRIQUES_BATIMENT,
+  graviteBatiment,
   type BilanFondDao,
   type BilanPiece,
   type Defaut,
@@ -121,6 +125,20 @@ export interface ProprietesPanneauControle {
   onRetirerRegles?: () => void;
   onOuvrirEmplacement?: () => void;
   onLocaliserManque?: () => void;
+  // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment ; absente = section masquée.
+  batiment?: ProprietesBatiment | null;
+}
+
+export interface ProprietesBatiment {
+  readonly points: readonly PointBatiment[];
+  readonly compte: Readonly<Record<RubriqueBatiment, number>>;
+  /** Point courant du parcours (−1 : aucun). */
+  readonly indice: number;
+  readonly onParcourir: (i: number) => void;
+  readonly onSelectionnerRubrique: (r: RubriqueBatiment) => void;
+  readonly onSelectionnerPoint: () => void;
+  /** Description du point (motif traduit, objet). */
+  readonly decrire: (p: PointBatiment) => string;
 }
 
 export function PanneauControle(p: ProprietesPanneauControle) {
@@ -136,6 +154,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const inutilises = rapport.objetsVides + rapport.materiauxInutilises + rapport.balisesInutilisees;
   return (
     <div className="planche-controle" data-planche-controle>
+      {p.batiment && p.reglages && p.onReglages && <SectionBatiment b={p.batiment} reglages={p.reglages} onReglages={p.onReglages} sep={sep} lecture={lecture} executer={executer} />}
       {p.compte && p.reglages && p.onReglages && (
         <>
           <h4>{t("planche.controle.releve")}</h4>
@@ -229,6 +248,111 @@ export function PanneauControle(p: ProprietesPanneauControle) {
       )}
       {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
     </div>
+  );
+}
+
+/** Tolérance d'une rubrique du bâtiment, en mètres, saisie dans le texte de la rubrique. */
+function ChampTolerance({ cle, reglages, sep, lecture, onReglages }: { cle: "raccord" | "escalier"; reglages: ReglagesControle; sep: "." | ","; lecture: boolean; onReglages: (r: Partial<ReglagesControle>) => void }) {
+  const [brouillon, setBrouillon] = useState<string | null>(null);
+  const valeur = reglages[cle].toFixed(2).replace(".", sep);
+  const valider = () => {
+    if (brouillon === null) return;
+    const n = lireNombre(brouillon);
+    setBrouillon(null);
+    if (n !== null && n > 0) onReglages({ [cle]: n });
+  };
+  return (
+    <span className="planche-controle-seuil">
+      <input
+        value={brouillon ?? valeur}
+        disabled={lecture}
+        inputMode="decimal"
+        aria-label={t(`planche.controle.batiment.seuil.${cle}`)}
+        onKeyDown={(e) => {
+          arreter(e);
+          if (e.key === "Enter") valider();
+        }}
+        onChange={(e) => setBrouillon(e.target.value)}
+        onBlur={valider}
+        data-planche-controle-batiment-seuil={cle}
+      />
+    </span>
+  );
+}
+
+/** (D4-F5-039) Section « Maquette bâtiment » : cinq rubriques comptées, sélection par rubrique, parcours un à un. */
+function SectionBatiment({ b, reglages, onReglages, sep, lecture, executer }: { b: ProprietesBatiment; reglages: ReglagesControle; onReglages: (r: Partial<ReglagesControle>) => void; sep: "." | ","; lecture: boolean; executer: (id: IdCommandeControle) => void }) {
+  const total = b.points.length;
+  const courant = b.indice >= 0 ? b.points[b.indice] : undefined;
+  const precedent = commande("defaut-precedent");
+  const suivant = commande("defaut-suivant");
+  const aller = (sens: 1 | -1) => b.onParcourir(total === 0 ? -1 : b.indice < 0 ? (sens === 1 ? 0 : total - 1) : (b.indice + sens + total) % total);
+  const aide = (r: RubriqueBatiment) => {
+    if (r === "mursNonRaccordes" || r === "escaliersHorsNiveau") {
+      const cle = r === "mursNonRaccordes" ? "raccord" : "escalier";
+      return (
+        <>
+          {t(`planche.controle.batiment.aide.${r}.avant`)} <ChampTolerance cle={cle} reglages={reglages} sep={sep} lecture={lecture} onReglages={onReglages} /> {t(`planche.controle.batiment.aide.${r}.apres`)}
+        </>
+      );
+    }
+    return t(`planche.controle.batiment.aide.${r}`);
+  };
+  return (
+    <section className="planche-controle-batiment" data-planche-controle-batiment={total}>
+      <h4>{t("planche.controle.batiment")}</h4>
+      <ul className="planche-controle-batiment-rubriques">
+        {RUBRIQUES_BATIMENT.map((r) => (
+          <li key={r} data-planche-controle-batiment-rubrique={r}>
+            <span>
+              {t(`planche.controle.batiment.rubrique.${r}`)}
+              <small>{aide(r)}</small>
+            </span>
+            <span className={b.compte[r] === 0 ? "planche-accrochage-actif" : graviteBatiment(r) === "maquette" ? "planche-info-cote-alerte" : "planche-controle-lim"} data-planche-controle-batiment-compte={r}>
+              {b.compte[r]}
+            </span>
+            <button type="button" disabled={b.compte[r] === 0} onClick={() => b.onSelectionnerRubrique(r)} data-planche-controle-batiment-selectionner={r}>
+              {t("planche.controle.batiment.selectionner")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {courant ? (
+        <div className="planche-controle-batiment-point" data-planche-controle-batiment-point={courant.rubrique} data-motif={courant.motif}>
+          <p>
+            <b data-planche-controle-batiment-position>{t("planche.controle.batiment.position", { n: String(b.indice + 1), total: String(total), rubrique: t(`planche.controle.batiment.point.${courant.rubrique}`) })}</b>
+            <br />
+            {b.decrire(courant)}
+          </p>
+          <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.batiment.parcourir")}>
+            <button type="button" onClick={() => aller(-1)} data-planche-controle-batiment-precedent>
+              <Pictogramme picto={precedent.picto} /> {t("planche.controle.batiment.precedent")}
+            </button>
+            <button type="button" onClick={() => aller(1)} data-planche-controle-batiment-suivant>
+              {t("planche.controle.batiment.suivant")} <Pictogramme picto={suivant.picto} />
+            </button>
+            <button type="button" onClick={b.onSelectionnerPoint} data-planche-controle-batiment-selectionner-point>
+              {t("planche.controle.batiment.selectionner")}
+            </button>
+            <Bouton c={commande("corriger-defaut")} d={{ disponible: false, motif: "planche.controle.batiment.corriger.motif" }} executer={executer} />
+          </div>
+          <p className="inspecteur-aide">{t("planche.controle.batiment.corriger.aide")}</p>
+        </div>
+      ) : (
+        <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.batiment.parcourir")}>
+          <span className="planche-controle-position" data-planche-controle-batiment-position>
+            {total === 0 ? t("planche.controle.batiment.aucun") : t("planche.controle.batiment.points", { n: String(total) })}
+          </span>
+          <button type="button" disabled={total === 0} onClick={() => aller(-1)} data-planche-controle-batiment-precedent>
+            <Pictogramme picto={precedent.picto} /> {t("planche.controle.batiment.precedent")}
+          </button>
+          <button type="button" disabled={total === 0} onClick={() => aller(1)} data-planche-controle-batiment-suivant>
+            {t("planche.controle.batiment.suivant")} <Pictogramme picto={suivant.picto} />
+          </button>
+        </div>
+      )}
+      <p className="inspecteur-aide">{t("planche.controle.batiment.note")}</p>
+    </section>
   );
 }
 
