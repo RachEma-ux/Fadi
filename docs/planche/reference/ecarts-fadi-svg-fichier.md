@@ -29,8 +29,9 @@ Feuille de route : `analyses/familles/F15-Import-export/Feuille de Route - F15 I
 - Le noir implicite du SVG (élément sans `fill`) n'est pas compté comme couleur de remplissage.
 - L'arbre des groupes montre les groupes posés et leurs tracés directs ; il n'est pas repliable.
 - Textes, images, références (`use`) et objets intégrés restent refusés (comptés par genre), comme au collage.
-- La recette n'est pas ajoutée à la liste du déployeur de préproduction (elle demanderait de réinstaller le script) :
-  elle tourne dans la tranche planche de la CI.
+- La recette tourne dans la tranche planche de la CI et figure dans `E2E_DEFAUT` du déployeur de préproduction (les deux
+  listes doivent être identiques, contrôle `deployment-sources`) : le script `fadi-preprod` change d'empreinte et se
+  réinstalle sur le serveur.
 
 ## Raccourcis
 Trois temps après Ctrl+Maj+Espace : Maj+I (famille Échanges), puis S.
