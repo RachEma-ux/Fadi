@@ -1170,6 +1170,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-plan-de-vol node apps/web/e2e/planche-plan-de-vol.mjs 2>&1 | tee -a e2e.log
       - name: Recette des types de murs (cas 4, lot C1, suite point 2) — Maj+B, Y ; type depuis un mur, champ Type de l'outil Mur, une couche changée pour les 2 murs du type en un pas, nouveau / dupliquer / supprimer, Remplacer le type dans Info entité, Annuler (apps/web/e2e/planche-types-murs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

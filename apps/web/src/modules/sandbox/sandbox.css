@@ -7387,3 +7387,217 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+
+/* Plan de vol (cas 4, lot C2, volet P, étape 1 ; maquettes c2-p1a-plan-de-vol.png et c2-p1b-apercu.jpg). */
+.sandbox-planche .planche-station-vol,
+.sandbox-planche .planche-visee-vol {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.sandbox-planche .planche-station-vol {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--surface);
+  background: var(--gold);
+  color: var(--surface);
+  font-weight: 700;
+  font-size: 0.8rem;
+  line-height: 22px;
+  text-align: center;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-station-vol-courante {
+  width: 32px;
+  height: 32px;
+  line-height: 28px;
+  background: var(--danger, #a12626);
+}
+.sandbox-planche .planche-visee-vol {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--gold);
+  background: var(--surface);
+}
+.sandbox-planche .planche-plan-de-vol-entree {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 8px;
+}
+.sandbox-planche .planche-plan-de-vol-liste {
+  list-style: none;
+  max-height: min(34vh, 24rem);
+  overflow-y: auto;
+  margin: 6px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sandbox-planche .planche-plan-de-vol-liste button {
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--atelier-encre);
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-plan-de-vol-liste button:hover,
+.sandbox-planche .planche-plan-de-vol-liste li.est-courant button {
+  background: rgba(179, 135, 47, 0.12);
+}
+.sandbox-planche .planche-plan-de-vol-numero {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: var(--surface);
+  font-weight: 700;
+  font-size: 0.78rem;
+  line-height: 24px;
+  text-align: center;
+}
+.sandbox-planche .planche-plan-de-vol-vignette {
+  display: block;
+  width: 64px;
+  height: 40px;
+  border-radius: 4px;
+  object-fit: cover;
+  background: var(--atelier-ligne);
+}
+.sandbox-planche .planche-plan-de-vol-texte {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sandbox-planche .planche-plan-de-vol-texte small {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-plage {
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-plan-de-vol-avertissement {
+  color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-plan-de-vol-barre {
+  flex-wrap: wrap;
+}
+.sandbox-planche .planche-plan-de-vol .planche-debit-barre button.est-principal:not(:disabled) {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-plan-de-vol kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-left: 6px;
+}
+.sandbox-planche .planche-frise-vol {
+  position: absolute;
+  left: 5rem;
+  right: calc(var(--colonne-l) + min(23rem, 100% - var(--colonne-l) - 5rem) + 2rem);
+  min-width: 12rem;
+  bottom: calc(var(--pied-h, 5.5rem) + 0.5rem);
+  z-index: 4;
+  padding: 10px 14px 6px;
+  border-radius: 12px;
+  background: var(--flottant-fond);
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-frise-vol-barre {
+  position: relative;
+  height: 22px;
+}
+.sandbox-planche .planche-frise-vol-plan {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 22px;
+  min-height: 0;
+  line-height: 20px;
+  border-radius: 0;
+  padding: 0;
+  border: 1px solid var(--atelier-ligne);
+  background: rgba(179, 135, 47, 0.16);
+  color: var(--atelier-encre);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.sandbox-planche .planche-frise-vol-plan.est-courant {
+  background: var(--gold);
+  color: var(--surface);
+}
+.sandbox-planche .planche-frise-vol-separation {
+  position: absolute;
+  top: -3px;
+  width: 6px;
+  height: 28px;
+  margin-left: -3px;
+  border-radius: 3px;
+  background: var(--atelier-doux);
+  cursor: ew-resize;
+  touch-action: none;
+}
+.sandbox-planche .planche-frise-vol-curseur {
+  position: absolute;
+  top: -6px;
+  width: 2px;
+  height: 34px;
+  margin-left: -1px;
+  background: var(--danger, #a12626);
+  pointer-events: none;
+}
+.sandbox-planche .planche-frise-vol-legende {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-bandeau-vol {
+  position: absolute;
+  top: 12px;
+  left: 5rem;
+  right: calc(var(--colonne-l) + min(23rem, 100% - var(--colonne-l) - 5rem) + 2rem);
+  width: fit-content;
+  margin: 0 auto;
+  z-index: 4;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: var(--atelier-encre);
+  color: var(--surface);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sandbox-planche .planche-bandeau-vol button {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-bandeau-vol small {
+  color: inherit;
+  opacity: 0.8;
+}

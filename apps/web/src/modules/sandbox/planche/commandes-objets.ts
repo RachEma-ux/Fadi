@@ -1171,3 +1171,24 @@ export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boo
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
 }
+
+/**
+ * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
+ * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
+ * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
+ */
+export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol";
+export interface CommandePlanDeVol {
+  readonly id: IdCommandePlanDeVol;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+
+export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean }): Disponibilite {
+  if (id === "plan-de-vol") return { disponible: true, motif: null };
+  if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
+  if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  return { disponible: true, motif: null };
+}
