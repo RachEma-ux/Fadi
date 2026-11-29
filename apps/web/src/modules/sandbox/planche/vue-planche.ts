@@ -325,6 +325,9 @@ export class VuePlanche {
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
+  /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
+  private readonly groupeParticipants = new THREE.Group();
+  private curseursParticipants: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -433,7 +436,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1325,6 +1328,72 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; maquette `c1-etape-6a-a-plusieurs.png`) : le curseur de
+   * chaque autre participant, nommé et coloré, avec l'inférence qu'il vise et ce qu'il tape dans Mesures ; son tracé en
+   * cours en tirets à sa couleur, son volume en cours en transparence. Liste vide : rien.
+   */
+  poserParticipants(liste: readonly { readonly userId: string; readonly nom: string; readonly couleur: string; readonly point: Vec3 | null; readonly inference: string | null; readonly saisie: string | null; readonly trace: { readonly genre: "trait" | "volume"; readonly points: readonly Vec3[] } | null }[]): void {
+    vider(this.groupeParticipants);
+    for (const e of this.curseursParticipants) e.el.remove();
+    this.curseursParticipants = [];
+    const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    for (const q of liste) {
+      const t = q.trace;
+      if (t && t.points.length >= 2) {
+        const pts = t.genre === "volume" ? [...t.points, t.points[0]!] : [...t.points];
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(v)), new THREE.LineDashedMaterial({ color: new THREE.Color(q.couleur), dashSize: 0.15, gapSize: 0.1, depthTest: false }));
+        l.computeLineDistances();
+        l.renderOrder = 5;
+        l.name = `participant:${q.userId}`;
+        this.groupeParticipants.add(l);
+        if (t.genre === "volume" && t.points.length >= 3) {
+          const position: number[] = [];
+          for (let i = 1; i + 1 < t.points.length; i++) for (const p of [t.points[0]!, t.points[i]!, t.points[i + 1]!]) position.push(p.x, p.y, p.z);
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+          const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(q.couleur), transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+          f.renderOrder = 5;
+          this.groupeParticipants.add(f);
+        }
+      }
+      if (!q.point) continue;
+      const el = document.createElement("div");
+      el.className = "planche-curseur-participant";
+      el.style.setProperty("--planche-participant", q.couleur);
+      el.dataset["plancheParticipant"] = q.userId;
+      const fleche = document.createElement("span");
+      fleche.className = "planche-curseur-participant-fleche";
+      fleche.setAttribute("aria-hidden", "true");
+      const nom = document.createElement("span");
+      nom.className = "planche-curseur-participant-nom";
+      nom.textContent = q.nom;
+      el.append(fleche, nom);
+      if (q.inference) {
+        const i = document.createElement("span");
+        i.className = "planche-curseur-participant-inference";
+        i.dataset["plancheParticipantInference"] = "";
+        i.textContent = q.inference;
+        el.append(i);
+      }
+      if (q.saisie) {
+        const s = document.createElement("span");
+        s.className = "planche-curseur-participant-saisie";
+        s.dataset["plancheParticipantSaisie"] = "";
+        s.textContent = q.saisie;
+        el.append(s);
+      }
+      this.etiquettesDom.append(el);
+      this.curseursParticipants.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
+  /** Curseurs (texte affiché) et tracés des autres participants (recette). */
+  participantsAffiches(): { readonly curseurs: readonly string[]; readonly traces: number } {
+    return { curseurs: this.curseursParticipants.map((e) => e.el.textContent ?? ""), traces: this.groupeParticipants.children.filter((c) => c instanceof THREE.Line).length };
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1341,7 +1410,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
