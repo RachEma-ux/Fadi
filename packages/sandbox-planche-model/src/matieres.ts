@@ -1,0 +1,216 @@
+/**
+ * Gestion des matières du modèle (famille F12 « Matières, textures », lot 1 ; maquettes
+ * `analyses/familles/F12-Matieres/maquettes/f12-lot1*.png`, validées par Roch le 29.11.2026, point 31).
+ * Pur : ni React, ni DOM.
+ *
+ * - emploi de chaque matière : faces dont le recto ou le verso la porte, objets (groupes, composants) peints de
+ *   l'extérieur ; une définition de composant est comptée une fois, quel que soit le nombre de ses occurrences ;
+ * - recherche et tri des matières (par nom ou par emploi) ;
+ * - modifier une matière (nom, couleur, hachure de coupe, opacité) : les faces la suivent, rien d'autre ne change ;
+ * - remplacer une matière par une autre (ou la matière par défaut) dans toute la Planche ou dans la sélection : rectos,
+ *   versos et objets ; un composant posé plusieurs fois est changé dans sa définition, donc partout (décision de Roch) ;
+ *   la matière remplacée reste dans la liste ;
+ * - supprimer une matière : ses faces et ses objets sont reportés sur la matière choisie (par défaut la matière par
+ *   défaut), puis la matière est retirée ;
+ * - éléments de la matière dans un contexte (faces et objets), pour « Sélectionner ses faces ».
+ *
+ * Chaque opération rend un nouveau modèle : un seul pas d'historique. Aucune matière n'est fournie par Fadi.
+ */
+import type { Materiau } from "./annotations.js";
+import { annotationsDe } from "./annotations.js";
+import type { Contexte, Face, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { texteRecherche } from "./catalogue-outils.js";
+
+/** Longueur maximale d'un nom de matière (même borne que le protocole des extensions). */
+export const NOM_MATIERE_MAX = 80;
+export const OPACITE_MATIERE_MIN = 0.05;
+const COULEUR = /^#[0-9a-fA-F]{6}$/;
+
+export interface EmploiMatiere {
+  /** Faces dont le recto ou le verso porte la matière (une face n'est comptée qu'une fois). */
+  readonly faces: number;
+  /** Objets (occurrences de groupes ou de composants) peints de l'extérieur avec la matière. */
+  readonly objets: number;
+}
+
+const contextes = (m: Modele): { readonly definition: Id | undefined; readonly c: Contexte }[] => [
+  { definition: undefined, c: m.racine },
+  ...Object.values(m.definitions).map((d) => ({ definition: d.id, c: d.contenu })),
+];
+
+/** Emploi de chaque matière du modèle ; la clé `""` compte les faces sans matière (matière par défaut). */
+export function emploiMatieres(m: Modele): Readonly<Record<string, EmploiMatiere>> {
+  const r: Record<string, { faces: number; objets: number }> = {};
+  const de = (id: string) => (r[id] ??= { faces: 0, objets: 0 });
+  for (const id of Object.keys(annotationsDe(m.annotations).materiaux)) de(id);
+  de("");
+  for (const { c } of contextes(m)) {
+    for (const f of Object.values(c.faces)) {
+      if (f.materiauRecto === undefined && f.materiauVerso === undefined) de("").faces++;
+      if (f.materiauRecto !== undefined) de(f.materiauRecto).faces++;
+      if (f.materiauVerso !== undefined && f.materiauVerso !== f.materiauRecto) de(f.materiauVerso).faces++;
+    }
+    for (const o of Object.values(c.occurrences)) if (o.materiau !== undefined) de(o.materiau).objets++;
+  }
+  return r;
+}
+
+export type TriMatieres = "nom" | "emploi";
+
+/** Matières du modèle filtrées par la recherche (nom, sans accents ni casse) et triées ; à égalité, par nom. */
+export function listerMatieres(m: Modele, recherche: string, tri: TriMatieres): readonly Materiau[] {
+  const emploi = emploiMatieres(m);
+  const q = texteRecherche(recherche);
+  const total = (id: string) => (emploi[id]?.faces ?? 0) + (emploi[id]?.objets ?? 0);
+  const parNom = (a: Materiau, b: Materiau) => a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }) || a.id.localeCompare(b.id);
+  return Object.values(annotationsDe(m.annotations).materiaux)
+    .filter((x) => q === "" || texteRecherche(x.nom).includes(q))
+    .sort((a, b) => (tri === "emploi" ? total(b.id) - total(a.id) || parNom(a, b) : parNom(a, b)));
+}
+
+export type ErreurMatiere = "absente" | "nom" | "nom-pris" | "couleur" | "motif" | "opacite" | "meme" | "report";
+
+export interface ChampsMatiere {
+  readonly nom: string;
+  readonly couleur: string;
+  /** Motif de hachure de coupe (`annotations.motifs`) ; `null` = aplat gris. */
+  readonly motif: Id | null;
+  /** Opacité de 0,05 à 1 ; 1 = opaque. */
+  readonly opacite: number;
+}
+
+export type ResultatMatiere = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMatiere };
+
+const avecMateriaux = (m: Modele, materiaux: Record<Id, Materiau>): Modele => ({ ...m, annotations: { ...annotationsDe(m.annotations), materiaux } });
+
+/** Modifie nom, couleur, hachure de coupe et opacité d'une matière ; les faces et objets qui la portent la suivent. */
+export function modifierMatiere(m: Modele, id: Id, v: ChampsMatiere): ResultatMatiere {
+  const a = annotationsDe(m.annotations);
+  const ancienne = a.materiaux[id];
+  if (!ancienne) return { ok: false, erreur: "absente" };
+  const nom = v.nom.trim();
+  if (nom.length === 0 || nom.length > NOM_MATIERE_MAX) return { ok: false, erreur: "nom" };
+  if (Object.values(a.materiaux).some((x) => x.id !== id && x.nom.trim().toLowerCase() === nom.toLowerCase())) return { ok: false, erreur: "nom-pris" };
+  if (!COULEUR.test(v.couleur)) return { ok: false, erreur: "couleur" };
+  if (v.motif !== null && !a.motifs?.[v.motif]) return { ok: false, erreur: "motif" };
+  if (!(Number.isFinite(v.opacite) && v.opacite >= OPACITE_MATIERE_MIN && v.opacite <= 1)) return { ok: false, erreur: "opacite" };
+  const { motif: _m, opacite: _o, ...reste } = ancienne;
+  const nouvelle: Materiau = { ...reste, nom, couleur: v.couleur.toLowerCase(), ...(v.motif !== null ? { motif: v.motif } : {}), ...(v.opacite < 1 ? { opacite: v.opacite } : {}) };
+  return { ok: true, modele: avecMateriaux(m, { ...a.materiaux, [id]: nouvelle }) };
+}
+
+export interface BilanRemplacement {
+  readonly rectos: number;
+  readonly versos: number;
+  readonly objets: number;
+  /** Définitions de composants touchées et posées plusieurs fois (elles changent partout). */
+  readonly definitionsPartagees: number;
+  /** Nombre total d'occurrences de ces définitions. */
+  readonly occurrencesPartagees: number;
+}
+
+/** Portée d'un remplacement : toute la Planche, ou des éléments (faces, objets) d'un contexte. */
+export type PorteeRemplacement = { readonly genre: "planche" } | { readonly genre: "selection"; readonly dans: Id | undefined; readonly ids: readonly Id[] };
+
+function definitionDe(m: Modele, dans: Id | undefined): Id | undefined {
+  if (dans === undefined) return undefined;
+  for (const { c } of contextes(m)) {
+    const o = c.occurrences[dans];
+    if (o) return o.definition;
+  }
+  return undefined;
+}
+
+function occurrencesParDefinition(m: Modele): Map<Id, number> {
+  const n = new Map<Id, number>();
+  for (const { c } of contextes(m)) for (const o of Object.values(c.occurrences)) n.set(o.definition, (n.get(o.definition) ?? 0) + 1);
+  return n;
+}
+
+/** Calcule le remplacement sans l'écrire : nouveau modèle et bilan. `vers` null = matière par défaut. */
+function calculerRemplacement(m: Modele, de: Id, vers: Id | null, portee: PorteeRemplacement): { readonly modele: Modele; readonly bilan: BilanRemplacement } {
+  const cible = portee.genre === "selection" ? { definition: definitionDe(m, portee.dans), ids: new Set(portee.ids) } : null;
+  let rectos = 0;
+  let versos = 0;
+  let objets = 0;
+  const touchees = new Set<Id>();
+  const changer = (c: Contexte, definition: Id | undefined): Contexte => {
+    if (cible && cible.definition !== definition) return c;
+    const dedans = (id: Id) => !cible || cible.ids.has(id);
+    let faces: Record<Id, Face> | null = null;
+    let occs: Record<Id, Occurrence> | null = null;
+    for (const f of Object.values(c.faces)) {
+      if (!dedans(f.id)) continue;
+      const r = f.materiauRecto === de;
+      const v = f.materiauVerso === de;
+      if (!r && !v) continue;
+      if (r) rectos++;
+      if (v) versos++;
+      const { materiauRecto, materiauVerso, ...reste } = f;
+      const recto = r ? vers : materiauRecto ?? null;
+      const verso = v ? vers : materiauVerso ?? null;
+      (faces ??= { ...c.faces })[f.id] = { ...reste, ...(recto ? { materiauRecto: recto } : {}), ...(verso ? { materiauVerso: verso } : {}) };
+      if (definition !== undefined) touchees.add(definition);
+    }
+    for (const o of Object.values(c.occurrences)) {
+      if (!dedans(o.id) || o.materiau !== de) continue;
+      objets++;
+      const { materiau: _ancien, ...reste } = o;
+      (occs ??= { ...c.occurrences })[o.id] = vers ? { ...reste, materiau: vers } : reste;
+      if (definition !== undefined) touchees.add(definition);
+    }
+    return faces || occs ? { ...c, ...(faces ? { faces } : {}), ...(occs ? { occurrences: occs } : {}) } : c;
+  };
+  const racine = changer(m.racine, undefined);
+  let definitions = m.definitions;
+  for (const d of Object.values(m.definitions)) {
+    const contenu = changer(d.contenu, d.id);
+    if (contenu !== d.contenu) definitions = { ...definitions, [d.id]: { ...d, contenu } };
+  }
+  const poses = occurrencesParDefinition(m);
+  let definitionsPartagees = 0;
+  let occurrencesPartagees = 0;
+  for (const d of touchees) {
+    const n = poses.get(d) ?? 0;
+    if (n > 1) {
+      definitionsPartagees++;
+      occurrencesPartagees += n;
+    }
+  }
+  const modele = racine === m.racine && definitions === m.definitions ? m : { ...m, racine, definitions };
+  return { modele, bilan: { rectos, versos, objets, definitionsPartagees, occurrencesPartagees } };
+}
+
+/** Bilan d'un remplacement, montré avant de l'appliquer. */
+export function bilanRemplacement(m: Modele, de: Id, portee: PorteeRemplacement = { genre: "planche" }): BilanRemplacement {
+  return calculerRemplacement(m, de, null, portee).bilan;
+}
+
+/** Remplace la matière `de` par `vers` (null = matière par défaut) ; `de` reste dans la liste des matières. */
+export function remplacerMatiere(m: Modele, de: Id, vers: Id | null, portee: PorteeRemplacement = { genre: "planche" }): (ResultatMatiere & { readonly ok: false }) | { readonly ok: true; readonly modele: Modele; readonly bilan: BilanRemplacement } {
+  const a = annotationsDe(m.annotations);
+  if (!a.materiaux[de] || (vers !== null && !a.materiaux[vers])) return { ok: false, erreur: "absente" };
+  if (vers === de) return { ok: false, erreur: "meme" };
+  return { ok: true, ...calculerRemplacement(m, de, vers, portee) };
+}
+
+/** Supprime une matière ; ses faces et ses objets passent à `report` (null = matière par défaut). Un seul pas. */
+export function supprimerMatiere(m: Modele, id: Id, report: Id | null): ResultatMatiere {
+  const a = annotationsDe(m.annotations);
+  if (!a.materiaux[id]) return { ok: false, erreur: "absente" };
+  if (report === id || (report !== null && !a.materiaux[report])) return { ok: false, erreur: "report" };
+  const { modele } = calculerRemplacement(m, id, report, { genre: "planche" });
+  const { [id]: _retiree, ...materiaux } = annotationsDe(modele.annotations).materiaux;
+  return { ok: true, modele: avecMateriaux(modele, materiaux) };
+}
+
+/** Faces (recto ou verso) et objets du contexte `dans` qui portent la matière ; faces masquées exclues. */
+export function elementsDeMatiere(m: Modele, id: Id, dans?: Id): readonly Id[] {
+  const definition = definitionDe(m, dans);
+  const c = definition === undefined ? m.racine : m.definitions[definition]?.contenu;
+  if (!c) return [];
+  return [
+    ...Object.values(c.faces).filter((f) => !f.masquee && (f.materiauRecto === id || f.materiauVerso === id)).map((f) => f.id),
+    ...Object.values(c.occurrences).filter((o) => !o.masquee && o.materiau === id).map((o) => o.id),
+  ];
+}

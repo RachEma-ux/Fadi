@@ -1170,6 +1170,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Matériaux (famille F12, lot 1) — Maj+M, M / E / S ; emploi, tri, recherche sans accents, Modifier en un pas, Sélectionner ses faces, Remplacer avec bilan et aperçu, Supprimer avec report puis Annuler, clavier (apps/web/e2e/planche-matieres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres node apps/web/e2e/planche-matieres.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Dessiner à plusieurs » (cas 4, lot C1, étape 6) — deux navigateurs, Maj+B, M ; session ouverte sur un projet, membre invité, curseur nommé et saisie relayés, opération enregistrée chez l'autre à son nom, chacun n'annule que les siennes, lecture seule, arrêt (apps/web/e2e/planche-a-plusieurs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
