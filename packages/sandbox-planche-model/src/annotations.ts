@@ -11,6 +11,7 @@
 import type { Reserve } from "./reserves.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
 import type { Escalier } from "./escaliers.js";
 import type { Variante } from "./variantes.js";
 import type { Fond } from "./fonds.js";
@@ -559,6 +560,10 @@ export interface Annotations {
   readonly fonds?: Readonly<Record<Id, Fond>>;
   /** (Cas 4, lot C4, étape 3) Références verrouillées (maquettes reçues, non fusionnées) ; absent = aucune. */
   readonly references?: Readonly<Record<Id, Reference>>;
+  /** (F21, lot 0) Circuits électriques, appareils posés, câbles tracés ; opérations dans `reseaux-electriques.ts`. */
+  readonly circuits?: Readonly<Record<Id, Circuit>>;
+  readonly appareils?: Readonly<Record<Id, AppareilElectrique>>;
+  readonly cables?: Readonly<Record<Id, CableElectrique>>;
   /** (Cas 4, étape 7c) Enveloppe désignée, contrôle actif, règles de hauteur saisies ; absent = aucune. */
   readonly enveloppe?: ReglagesEnveloppe;
 }
@@ -597,6 +602,9 @@ export interface AnnotationsMutables {
   motifs: Record<Id, MotifHachure>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
+  circuits: Record<Id, Circuit>;
+  appareils: Record<Id, AppareilElectrique>;
+  cables: Record<Id, CableElectrique>;
   fonds: Record<Id, Fond>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;

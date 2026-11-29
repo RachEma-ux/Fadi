@@ -1146,6 +1146,18 @@ export interface CommandeElevations {
 export const COMMANDES_ELEVATIONS: readonly CommandeElevations[] = [{ id: "elevations", ...depuisRegistre("elevations"), libelle: "planche.elevations.titre" }];
 
 /**
+ * Réseaux électriques (famille F21, lot 0 ; maquettes `analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, point 42) :
+ * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
+ */
+export interface CommandeReseaux {
+  readonly id: "reseaux-electriques";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+
+/**
  * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
  * `c1-etape-6b-session.png`) : une commande, toujours disponible ; elle ouvre le panneau de la session.
  */
