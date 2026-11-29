@@ -63,3 +63,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 19 h 17 — Roch valide le point 24, famille F06 Réparation et nettoyage, lot 1 (« Ok pour tout ») : maquettes `analyses/familles/F06-Reparation/maquettes/f06-lot1a-cote.png` et `f06-lot1b-aretes-choisies.png` ; cote d'aplatissement retenue pour la séance (comme la tolérance de soudure) ; avec des arêtes choisies, une extrémité choisie peut se souder sur une arête non choisie, qui ne bouge pas. Aucune commande nouvelle, donc aucun raccourci (réglages du panneau).

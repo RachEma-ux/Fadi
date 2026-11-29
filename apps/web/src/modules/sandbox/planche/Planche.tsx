@@ -125,6 +125,7 @@ import {
   ID_POSER_GARDE_CORPS,
   IDS_POINTAGE_L8,
   ID_COURSE_SOLAIRE,
+  ID_COTE_FOND_DAO,
   genreBaie,
   type Pose,
   type ParEclatement,
@@ -218,6 +219,7 @@ import {
   reglagesControle,
   changerReglagesControle,
   preparerFondDao,
+  coteDuPoint,
   fusionnerVolumes,
   lireReglesPieces,
   poserReglesPieces,
@@ -933,6 +935,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const surReservePoseeRef = useRef<(id: string) => void>(() => {});
   const surPointCalagePoseRef = useRef<(fond: string, point: string) => void>(() => {});
   const surPointObserveRef = useRef<(point: Vec3) => void>(() => {});
+  // F06, lot 1 : point désigné pour la cote d'aplatissement du fond DAO.
+  const surPointDesigneRef = useRef<(point: Vec3) => void>(() => {});
   const importActif = importCours !== null;
   useEffect(() => {
     if (!importActif) return;
@@ -1510,6 +1514,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (outilRef.current === ID_CALAGE && pose && pose !== (avant as { pose?: unknown } | null)?.pose) surPointCalagePoseRef.current(pose.fond, pose.point);
       // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
       if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
+      if (tr.pointDesigne) surPointDesigneRef.current(tr.pointDesigne);
       if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
         change = true;
@@ -1635,7 +1640,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return;
       }
       // Cas 2, lot 8 : outils de pointage (Caler par deux points, Boîte 3D), lancés par leur commande, hors catalogue.
-      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE) {
+      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE || id === ID_COTE_FOND_DAO) {
         if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE) return;
         setGrille(false);
         setEdition(null);
@@ -3901,14 +3906,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const defautCourant = indiceControle >= 0 ? defautsControle[indiceControle] : undefined;
   const objetsSelectionnes = dans === undefined ? (vue.selection ?? []).filter((id) => hist.present.modele.racine.occurrences[id]) : [];
   const cibleFondDao: string | undefined = dans ?? (objetsSelectionnes.length === 1 ? objetsSelectionnes[0] : undefined);
+  // F06, lot 1 : arêtes choisies dans l'import ouvert (la préparation ne touche qu'elles) et total de ses arêtes.
+  const aretesImport = cibleFondDao !== undefined ? contexteDe(hist.present.modele, cibleFondDao).aretes : null;
+  const aretesChoisiesDao = useMemo(() => (dans !== undefined && aretesImport ? (vue.selection ?? []).filter((id) => aretesImport[id] !== undefined) : []), [dans, aretesImport, vue.selection]);
+  const optionsDao = useMemo<OptionsFondDao>(() => (aretesChoisiesDao.length ? { ...optionsFondDao, aretes: aretesChoisiesDao } : optionsFondDao), [optionsFondDao, aretesChoisiesDao]);
   const apercuFondDao = useMemo(() => {
     if (panneau !== "controle" || vueControle !== "fond-dao" || cibleFondDao === undefined) return null;
     try {
-      return preparerFondDao(hist.present.modele, optionsFondDao, cibleFondDao).bilan;
+      return preparerFondDao(hist.present.modele, optionsDao, cibleFondDao).bilan;
     } catch {
       return null;
     }
-  }, [panneau, vueControle, cibleFondDao, optionsFondDao, hist.present.modele]);
+  }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele]);
+  surPointDesigneRef.current = (point) => {
+    try {
+      const cote = Math.round(coteDuPoint(histRef.current.present.modele, point, cibleFondDao) * 1e4) / 1e4;
+      setOptionsFondDao((o) => ({ ...o, aplatir: true, cote }));
+      setNoteControle(t("planche.fond-dao.cote.relevee", { cote: String(cote).replace(".", SEPARATEUR_DECIMAL) }));
+    } catch (e) {
+      setNoteControle(e instanceof Error ? e.message : String(e));
+    }
+  };
   const apercuVolumes = useMemo(() => {
     if (panneau !== "controle" || vueControle !== "fond-dao") return null;
     if (objetsSelectionnes.length < 2) return { selectionnes: objetsSelectionnes.length, interieures: 0, cloisons: 0 };
@@ -3988,7 +4006,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (id === "preparer-fond-dao") {
         const cible = cibleFondDao;
         operer(t("planche.controle.preparer-fond-dao"), (m) => {
-          const r = preparerFondDao(m, optionsFondDao, cible);
+          const r = preparerFondDao(m, optionsDao, cible);
           const message = t("planche.fond-dao.note", { aplatis: String(r.bilan.aplatis), soudures: String(r.bilan.soudures), faces: String(r.bilan.faces) });
           setNoteControle(message);
           return { modele: r.modele, message };
@@ -9570,7 +9588,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           aria-label={t("planche.vue")}
           aria-roledescription="zone de dessin"
           // Lot 4 : curseur propre à l'outil actif (pictogramme et croix au point actif).
-          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
+          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE || outilId === ID_COTE_FOND_DAO ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
           data-planche-vue
           data-planche-curseur={outilId}
         >
@@ -10856,6 +10874,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 optionsFondDao={optionsFondDao}
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
+                aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
+                onDesignerCote={cibleFondDao !== undefined && !readOnly ? () => choisirOutil(ID_COTE_FOND_DAO) : undefined}
                 volumes={apercuVolumes}
                 regles={reglesPieces}
                 pieces={bilanPieces}

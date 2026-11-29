@@ -28,6 +28,8 @@ import {
   estSolide,
   facesDeLArete,
   grouper,
+  inverserMatrice,
+  matriceMonde,
   modifierAnnotations,
   ajouterSegments,
   reporterAttributs,
@@ -398,6 +400,19 @@ export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Result
   }
   const faces = Math.max(0, Object.keys(contexte(suite.modele, dans).faces).length - faces0);
   return { ...suite, bilan: { aplatis, soudures, faces } };
+}
+
+/**
+ * Cote d'aplatissement relevée sur un point désigné dans la vue (F06, lot 1) : le point est pointé dans le monde, la
+ * cote est celle du repère du fond DAO (import ouvert ou désigné par `dans`), comme le z = 0 d'origine.
+ */
+export function coteDuPoint(m: Modele, point: Vec3, dans?: Id): number {
+  if (dans === undefined) return point.z;
+  const W = matriceMonde(m, dans);
+  const Wi = W ? inverserMatrice(W) : null;
+  if (!Wi) throw new RangeError("Cote : le repère de l'import est illisible.");
+  const z = (Wi[8] ?? 0) * point.x + (Wi[9] ?? 0) * point.y + (Wi[10] ?? 0) * point.z + (Wi[11] ?? 0);
+  return Math.abs(z) < 1e-9 ? 0 : z;
 }
 
 /** Clé de position d'un point (au dixième de millimètre) pour retrouver une face ou une arête après le redessin. */

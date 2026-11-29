@@ -12,6 +12,7 @@ import {
   indiceDefaut,
   lireReglesPieces,
   poserReglesPieces,
+  coteDuPoint,
   preparerFondDao,
   releverDefauts,
   reglagesControle,
@@ -215,6 +216,16 @@ describe("Cas 2, lot 3 : fond DAO, faces intérieures", () => {
     expect(a1).toBeDefined();
     expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: [] })).toThrow(RangeError);
     expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: ["inconnue"] })).toThrow(RangeError);
+  });
+
+  it("fond DAO (F06, lot 1) : la cote d'un point désigné se lit dans le repère de l'import", () => {
+    const m = ajouterSegments(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]]).modele;
+    expect(coteDuPoint(m, v3(1, 2, 3.06))).toBe(3.06);
+    const g = grouper(m, Object.keys(m.racine.aretes));
+    const occ = g.modele.racine.occurrences[g.occurrence]!;
+    // Import posé 2 m plus haut : un point du monde à 3,06 m est à 1,06 m dans son repère.
+    const haut = { ...g.modele, racine: { ...g.modele.racine, occurrences: { ...g.modele.racine.occurrences, [g.occurrence]: { ...occ, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1] } } } } as Modele;
+    expect(coteDuPoint(haut, v3(1, 2, 3.06), g.occurrence)).toBeCloseTo(1.06, 9);
   });
 
   it("faces intérieures retirées : deux boîtes accolées deviennent une seule boîte", () => {

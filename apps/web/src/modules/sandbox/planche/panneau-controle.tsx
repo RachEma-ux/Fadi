@@ -111,6 +111,10 @@ export interface ProprietesPanneauControle {
   optionsFondDao?: OptionsFondDao;
   onOptionsFondDao?: (o: OptionsFondDao) => void;
   apercuFondDao?: BilanFondDao | null;
+  /** (F06, lot 1) Arêtes de l'import : choisies (0 = tout l'import) et total ; absent hors d'un import. */
+  aretesFondDao?: { readonly choisies: number; readonly total: number } | null;
+  /** (F06, lot 1) Désigner un point dans la vue pour relever la cote d'aplatissement ; absent = indisponible. */
+  onDesignerCote?: () => void;
   volumes?: { readonly selectionnes: number; readonly interieures: number; readonly cloisons: number } | null;
   regles?: ReglesPieces | null;
   pieces?: readonly BilanPiece[] | null;
@@ -241,6 +245,8 @@ export function valeurDefaut(d: Defaut, sep: "." | ","): string {
 function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
   const o = p.optionsFondDao ?? { aplatir: true, souder: 0.005, faces: true };
   const [tolerance, setTolerance] = useState<string | null>(null);
+  const [cote, setCote] = useState<string | null>(null);
+  const choisies = p.aretesFondDao?.choisies ?? 0;
   const changer = (x: Partial<OptionsFondDao>) => p.onOptionsFondDao?.({ ...o, ...x });
   const a = p.apercuFondDao;
   const v = p.volumes;
@@ -253,6 +259,15 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
   return (
     <div className="planche-controle" data-planche-controle-vue="fond-dao">
       <h4>{t("planche.fond-dao.titre")}</h4>
+      {p.aretesFondDao && (
+        <dl>
+          {ligne(
+            "planche.fond-dao.agit",
+            choisies > 0 ? t("planche.fond-dao.agit.choisies", { n: String(choisies), total: String(p.aretesFondDao.total) }) : t("planche.fond-dao.agit.tout", { total: String(p.aretesFondDao.total) }),
+            "data-planche-fond-dao-agit",
+          )}
+        </dl>
+      )}
       {a ? (
         <dl>
           {ligne("planche.fond-dao.aplatir.nombre", a.aplatis, "data-planche-fond-dao-aplatis")}
@@ -261,6 +276,27 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
       ) : (
         <p className="inspecteur-aide" data-planche-fond-dao-sans-import>{t("planche.controle.motif.import")}</p>
       )}
+      <label className="planche-controle-champ">
+        {t("planche.fond-dao.cote")}
+        <input
+          value={cote ?? `${nombre(o.cote ?? 0, p.sep)} m`}
+          disabled={p.lecture}
+          onKeyDown={arreter}
+          onChange={(e) => setCote(e.target.value)}
+          onBlur={() => {
+            if (cote === null) return;
+            const n = lireNombre(cote.replace(/\s*m$/, ""));
+            setCote(null);
+            if (n !== null) changer({ cote: n });
+          }}
+          data-planche-fond-dao-cote
+        />
+      </label>
+      <div className="planche-debit-barre">
+        <button type="button" disabled={p.lecture || !p.onDesignerCote} onClick={() => p.onDesignerCote?.()} data-planche-fond-dao-designer>
+          <Pictogramme picto={{ source: "tabler", nom: "current-location", teinte: "mesure" }} /> {t("planche.fond-dao.designer")}
+        </button>
+      </div>
       <label className="planche-controle-champ">
         {t("planche.fond-dao.tolerance")}
         <input
@@ -296,7 +332,9 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
       <div className="planche-debit-barre">
         <Bouton c={commande("preparer-fond-dao")} d={p.disponibilite("preparer-fond-dao")} executer={p.executer} principal />
       </div>
-      <p className="inspecteur-aide">{t("planche.fond-dao.aide")}</p>
+      <p className="inspecteur-aide" data-planche-fond-dao-aide>
+        {t(choisies > 0 ? "planche.fond-dao.aide.choisies" : "planche.fond-dao.aide.cote")} {t("planche.fond-dao.aide")}
+      </p>
       <h4>{t("planche.volumes.titre")}</h4>
       <dl>
         <div className="planche-accrochage-ligne">
