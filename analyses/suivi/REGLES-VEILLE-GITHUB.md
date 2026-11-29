@@ -83,6 +83,12 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   plus de 20 min. Un push de relecture compte comme une nouvelle CI : les corrections se groupent en un seul push.
   Ordre fixé le 29.11 : #582, #584, #588 (F23), #589 (F04), les quatre PR de la suite C1 du cas 4 (points 3, 4, 5a, 5b,
   une à une), #590 (F06), puis les branches de famille dans leur ordre d'arrivée au registre (F10 la première).
+- **Recette e2e ajoutée = E2E_DEFAUT** (coordinateur, 29.11 19 h 51) : toute recette e2e ajoutée à la CI (`ci.yml`) est
+  aussi ajoutée à `E2E_DEFAUT` de `deploy/preprod/fadi-preprod` ; le job `deployment-sources` compare les deux listes
+  (#590 rouge pour cette raison, corrigé en eeeb7bf6). La veille le rappelle à chaque fil au signal d'ouverture.
+  Chaque PR qui touche `fadi-preprod` change l'empreinte du script : la veille tient la liste de ces PR fusionnées et
+  annonce au coordinateur **une seule réinstallation groupée** par Roch (empreinte de la tête de main, commandes de
+  RB-04) quand la série est fusionnée.
 - Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
   la base est déjà dans main avant une branche empilée ; puis l'ordre « prête à » ; au plus **2 PR en CI en même temps**
   hors file, pour garder des runners à la CI de main.
