@@ -216,6 +216,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   murCouches?(mur: Id, texte: string): void;
   /** (Cas 4, suite C1, point 2 : D4-F5-123) Remplace le type d'un ou plusieurs murs, en un pas ; `false` si refusé. */
   murType?(murs: readonly Id[], type: Id): boolean;
+  /** (Suite C1, point 3 : D4-F5-073) Ouvre « Scinder le mur » sur ce mur. */
+  murScinder?(mur: Id): void;
   /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
@@ -460,7 +462,14 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dt>{t("planche.mur.reference")}</dt>
       <dd>{t(`planche.option.mur.reference.${w.reference}`)}</dd>
       <dt>{t("planche.info.mur.longueur")}</dt>
-      <dd data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</dd>
+      <dd data-planche-info-mur-longueur={longueurAxe(w)}>
+        {m(longueurAxe(w))}{" "}
+        {actions.murScinder && !w.ferme && (
+          <button type="button" disabled={lecture} onClick={() => actions.murScinder?.(w.id)} data-planche-info-mur-scinder>
+            {t("planche.scinder-mur.info")}
+          </button>
+        )}
+      </dd>
       <dt>{t("planche.info.mur.jonctions")}</dt>
       <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croix}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croix: String(j.croix) })}</dd>
       {j.nonResolues.length > 0 && (

@@ -12,11 +12,15 @@
  *   à plus de la tolérance `escalier` du niveau fini de leurs niveaux, ou niveau fini non évalué) : seulement quand la
  *   Planche a au moins un niveau, sans quoi aucun rattachement n'est attendu.
  *
+ * - cotes à réparer (suite C1, point 3, point 17c) : cote associée dont un sommet a disparu (mur scindé, joint, déplacé ou
+ *   reconstruit) ; elle reste dessinée à sa dernière position connue, jamais déplacée en silence.
+ *
  * Rien n'est corrigé : chaque point se compte, se parcourt et se sélectionne. Les tolérances sont des réglages de dessin
  * gardés avec la Planche (`reglages.controle`), jamais une règle.
  */
 import type { BaieMur, Mur } from "./annotations.js";
 import { controlerBaie, type ErreurBaie } from "./baies.js";
+import { controlerCotes, pointsCote } from "./cotes.js";
 import { reglagesControle, type ReglagesControle } from "./controle-l3.js";
 import { dallesDuModele } from "./dalles.js";
 import { escaliersDuModele, niveauFini } from "./escaliers.js";
@@ -25,7 +29,7 @@ import { geometrieMurIntacte, jonctionsNonResolues, mursDuModele, segmentDeBaie 
 import type { Vec3 } from "./vecteur.js";
 
 /** Rubriques du contrôle bâtiment, dans l'ordre du panneau. */
-export const RUBRIQUES_BATIMENT = ["mursNonRaccordes", "baiesSansHote", "dallesSansNiveau", "objetsHorsNiveau", "escaliersHorsNiveau"] as const;
+export const RUBRIQUES_BATIMENT = ["mursNonRaccordes", "baiesSansHote", "dallesSansNiveau", "objetsHorsNiveau", "escaliersHorsNiveau", "cotesAReparer"] as const;
 export type RubriqueBatiment = (typeof RUBRIQUES_BATIMENT)[number];
 
 /** Motif d'un point : il dit pourquoi le point est relevé (traduit par l'interface). */
@@ -39,11 +43,12 @@ export type MotifBatiment =
   | "niveau-absent"
   | "non-evaluee"
   | "depart"
-  | "arrivee";
+  | "arrivee"
+  | "orpheline";
 
 /** Gravité affichée : ce qui casse la maquette (raccord, baie) ou un rattachement manquant (niveau). */
 export type GraviteBatiment = "maquette" | "niveau";
-export const graviteBatiment = (r: RubriqueBatiment): GraviteBatiment => (r === "mursNonRaccordes" || r === "baiesSansHote" ? "maquette" : "niveau");
+export const graviteBatiment = (r: RubriqueBatiment): GraviteBatiment => (r === "mursNonRaccordes" || r === "baiesSansHote" || r === "cotesAReparer" ? "maquette" : "niveau");
 
 export interface PointBatiment {
   readonly rubrique: RubriqueBatiment;
@@ -54,9 +59,10 @@ export interface PointBatiment {
   readonly position: Vec3;
   /** Écart mesuré (m) quand le motif en a un, sinon 0. */
   readonly valeur: number;
-  /** Mur en cause (raccord, baie), baie en cause (repère). */
+  /** Mur en cause (raccord, baie), baie en cause (repère), cote à réparer. */
   readonly mur?: Id;
   readonly baie?: Id;
+  readonly cote?: Id;
 }
 
 type P2 = { readonly x: number; readonly y: number };
@@ -199,10 +205,20 @@ function horsNiveau(m: Modele, r: ReglagesControle): PointBatiment[] {
   return points;
 }
 
+/** Cotes orphelines : un sommet coté a disparu ; la marque est au milieu de la dernière position connue. */
+function cotesAReparer(m: Modele): PointBatiment[] {
+  return controlerCotes(m).orphelines.flatMap((id) => {
+    const c = m.annotations?.cotes?.[id];
+    if (!c) return [];
+    const { a, b } = pointsCote(m, c);
+    return [{ rubrique: "cotesAReparer" as const, motif: "orpheline" as const, ids: [id], position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 }, valeur: 0, cote: id }];
+  });
+}
+
 /** Relevé du bâtiment, dans l'ordre des rubriques ; vide si la Planche n'a aucun objet du bâtiment. Rien n'est modifié. */
 export function releverBatiment(m: Modele, r: ReglagesControle = reglagesControle(m)): PointBatiment[] {
   if (!batimentPresent(m)) return [];
-  const tous = [...mursNonRaccordes(m, r), ...baiesSansHote(m), ...horsNiveau(m, r)];
+  const tous = [...mursNonRaccordes(m, r), ...baiesSansHote(m), ...horsNiveau(m, r), ...cotesAReparer(m)];
   return RUBRIQUES_BATIMENT.flatMap((rub) => tous.filter((p) => p.rubrique === rub));
 }
 

@@ -1154,6 +1154,26 @@ export interface CommandeTypesMurs {
 }
 export const COMMANDES_TYPES_MURS: readonly CommandeTypesMurs[] = [{ id: "types-murs", ...depuisRegistre("types-murs"), libelle: "planche.types-murs.titre" }];
 
+/** Scinder et joindre des murs (cas 4, lot C1, suite point 3 : D4-F5-073) : chaque commande ouvre son panneau. */
+export type IdCommandeEditionMur = "scinder-mur" | "joindre-murs";
+export interface CommandeEditionMur {
+  readonly id: IdCommandeEditionMur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_EDITION_MUR: readonly CommandeEditionMur[] = [
+  { id: "scinder-mur", ...depuisRegistre("scinder-mur"), libelle: "planche.scinder-mur.titre" },
+  { id: "joindre-murs", ...depuisRegistre("joindre-murs"), libelle: "planche.joindre-murs.titre" },
+];
+
+/** Disponibilité : hors lecture ; Scinder sur un mur sélectionné, Joindre sur deux murs sélectionnés. */
+export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly murs: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "scinder-mur") return s.murs === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scinder-mur.motif.selection" };
+  return s.murs === 2 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.joindre-murs.motif.selection" };
+}
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
