@@ -335,6 +335,7 @@ import {
   retirerTremie,
   modifierToiture,
   modifierEscalier,
+  escalierIntact,
   dalleDArrivee,
   empreinteEscalier,
   type TypeToiture,
@@ -2397,6 +2398,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const e = m.annotations?.escaliers?.[escalier];
           if (!e) return null;
           if (changement.percer) {
+            // Un escalier modifié à la main (déplacé, tourné…) n'est plus à la place de son annotation : pas de trémie.
+            if (!escalierIntact(m, e)) {
+              setMessage(t("planche.escalier.erreur.construction"));
+              return null;
+            }
             const d = dalleDArrivee(m, e);
             if (!d) return null;
             const z = d.contour[0]?.z ?? 0;

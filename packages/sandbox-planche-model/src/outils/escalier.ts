@@ -9,7 +9,7 @@
 import { poserEscalier, type ErreurEscalier } from "../escaliers.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
-import { type Vec3, add, dist, len, normalize, scale, sub } from "../vecteur.js";
+import { type Vec3, add, len, normalize, scale } from "../vecteur.js";
 import { axesDeSaisie } from "./commun-formes.js";
 import { saisieDe, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
@@ -52,6 +52,16 @@ function poser(e: EtatEscalier, ctx: ContexteOutil, b: Vec3): Transition<EtatEsc
   return { etat: { ...e, pied: null, erreur: null }, modele: r.modele, ...(occ ? { selection: [occ] } : {}), operation: "Escalier" };
 }
 
+/**
+ * Arrivée d'une volée dont la longueur est tapée : la direction du curseur est ramenée en plan (la volée se construit sur sa
+ * seule longueur en plan, l'altitude des extrémités est celle des niveaux), ou `null` sans direction en plan.
+ */
+export function arriveeTapee(pied: Vec3, curseur: Vec3, longueur: number): Vec3 | null {
+  const vers = { x: curseur.x - pied.x, y: curseur.y - pied.y, z: 0 };
+  if (len(vers) < 1e-9) return null;
+  return add(pied, scale(normalize(vers), longueur));
+}
+
 export const machineEscalier: MachineOutil<EtatEscalier> = {
   id: ID_ESCALIER,
   initial: () => ({ pied: null, inference: null, rayon: null, erreur: null }),
@@ -74,9 +84,9 @@ export const machineEscalier: MachineOutil<EtatEscalier> = {
         const res = analyserSaisie(ev.texte, saisieDe("longueur", ctx));
         if (res.genre === "erreur") return { etat: { ...etat, erreur: res.message } };
         if (res.genre !== "longueur" || res.valeur <= 0) return { etat: { ...etat, erreur: "Tapez une longueur positive (ex. 3)." } };
-        const vers = etat.inference ? sub(etat.inference.point, etat.pied) : null;
-        if (!vers || len(vers) < 1e-9) return { etat: { ...etat, erreur: "Orientez le curseur pour donner la direction de la volée." } };
-        return poser(etat, ctx, add(etat.pied, scale(normalize(vers), res.valeur)));
+        const b = etat.inference ? arriveeTapee(etat.pied, etat.inference.point, res.valeur) : null;
+        if (!b) return { etat: { ...etat, erreur: "Orientez le curseur pour donner la direction de la volée." } };
+        return poser(etat, ctx, b);
       }
       case "echap":
         return { etat: { ...etat, pied: null, erreur: null } };
@@ -86,7 +96,7 @@ export const machineEscalier: MachineOutil<EtatEscalier> = {
   },
 
   vue(etat, ctx): VueOutil {
-    const longueur = etat.pied && etat.inference ? dist(etat.pied, etat.inference.point) : null;
+    const longueur = etat.pied && etat.inference ? Math.hypot(etat.inference.point.x - etat.pied.x, etat.inference.point.y - etat.pied.y) : null;
     const base = etat.pied ? CONSIGNE_ESCALIER_ARRIVEE : CONSIGNE_ESCALIER;
     const v = vueModif({
       consigne: ctx.parametresEscalier ? base : `${base} ${ERREUR_ESCALIER_PARAMETRES}`,

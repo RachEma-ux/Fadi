@@ -549,7 +549,7 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
           <dd data-planche-info-escalier-tremie={percee ? "percee" : "proposee"}>
             {percee ? t("planche.info.escalier.tremie.percee") : t("planche.info.escalier.tremie.proposee")}
             {!percee && (
-              <button type="button" disabled={lecture || !actions.escalier} onClick={() => actions.escalier?.(es.id, { percer: true })} data-planche-info-escalier-percer>
+              <button type="button" disabled={fige} onClick={() => actions.escalier?.(es.id, { percer: true })} data-planche-info-escalier-percer>
                 {t("planche.escalier.percer")}
               </button>
             )}

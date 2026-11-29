@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { escaliersDuModele } from "../escaliers.js";
 import { modeleVide, type Modele } from "../geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "../niveaux.js";
-import { ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
+import { ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, arriveeTapee, machineEscalier, type EtatEscalier } from "./escalier.js";
 import { clic, partie, saisie, survol } from "./essais-formes.js";
 
 function niveaux(solFini: boolean): { m: Modele; r1: string; r2: string } {
@@ -34,6 +34,12 @@ describe("outil Escalier", () => {
     const p = avec(m, r1, r2).jouer(clic(0, 0), survol(1, 0), saisie("4.5"));
     const [e] = escaliersDuModele(p.modele);
     expect(Math.hypot(e!.b.x - e!.a.x, e!.b.y - e!.a.y)).toBeCloseTo(4.5, 9);
+  });
+
+  it("longueur tapée : la direction du curseur est ramenée en plan (curseur accroché plus haut que le pied)", () => {
+    const b = arriveeTapee({ x: 0, y: 0, z: 0 }, { x: 4, y: 0, z: 3 }, 5)!;
+    expect(Math.hypot(b.x, b.y)).toBeCloseTo(5, 9);
+    expect(arriveeTapee({ x: 1, y: 1, z: 0 }, { x: 1, y: 1, z: 2 }, 3)).toBeNull();
   });
 
   it("niveaux sans sol fini : non évaluée, rien de posé ; sans paramètres : refus ; Échap", () => {
