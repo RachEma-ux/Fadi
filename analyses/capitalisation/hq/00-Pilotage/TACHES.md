@@ -33,8 +33,8 @@ n'ont pas été consultées en direct (accès à l'API GitHub non disponible dan
 
 Source : rapport de conformité des extensions à la proposition du 25.11 (`analyses/conformite-extensions/rapport-conformite-proposition.md`, fichiers partagés du projet Planche).
 
-- [ ] **Vérification serveur des opérations d'extension** (écart 7). D'abord l'enregistrement des Planches du Sandbox sur le serveur (le dessin est local aujourd'hui), puis une relecture serveur des opérations d'extension, avec les mêmes règles que le navigateur, avant écriture.
-- [ ] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
+- [ ] **Vérification serveur des opérations d'extension** (écart 7 ; option A retenue le 29.11 4 h 51 : Planches du compte sur le serveur). D'abord l'enregistrement des Planches du Sandbox sur le serveur (le dessin est local aujourd'hui), puis une relecture serveur des opérations d'extension, avec les mêmes règles que le navigateur, avant écriture.
+- [x] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8 ; maquettes validées le 29.11 4 h 51, PR #566). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
 
 ## Suite du cas 3 (Roch, 28.11 23 h 07)
 

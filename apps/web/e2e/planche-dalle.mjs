@@ -1,7 +1,7 @@
 /**
  * Recette « Dalle » de la Planche (cas 4 du catalogue des extensions, lot C1, étape 4a : D4-F5-053 ; maquette
  * `analyses/catalogue-extensions/cas-4/maquettes/c1-etape-4a-dalle.png`) :
- * - Ctrl+Maj+Espace, Maj+B, L choisit l'outil Dalle ; la famille Bâtiment et la recherche de l'encadré le listent ;
+ * - Ctrl+Maj+Espace, Maj+B, F choisit l'outil Dalle ; la famille Bâtiment et la recherche de l'encadré le listent ;
  * - barre d'options : nom et raccourci, épaisseur, usage (Plancher, Isolée), décalage du dessus, contour (Tracé, Murs,
  *   Face) ; valeur invalide signalée ;
  * - contour tracé fermé par Entrée : dalle posée en un pas, épaisseur vers le bas ; Maj seul puis contour fermé : trémie ;
@@ -62,15 +62,15 @@ await vue.focus();
 await page.keyboard.press("Control+Shift+Space");
 await page.keyboard.press("Shift+B");
 await page.locator("[data-planche-deux-temps-commande='outil:dalle']").waitFor();
-check("famille Bâtiment : l'outil Dalle est listé avec sa touche L", ((await page.locator("[data-planche-deux-temps-commande='outil:dalle']").textContent()) ?? "").includes("Dalle"));
-await page.keyboard.press("l");
+check("famille Bâtiment : l'outil Dalle est listé avec sa touche F", ((await page.locator("[data-planche-deux-temps-commande='outil:dalle']").textContent()) ?? "").includes("Dalle"));
+await page.keyboard.press("f");
 const barre = page.locator("[data-planche-dalle-barre]");
 await barre.waitFor();
-check("Ctrl+Maj+Espace, Maj+B, L choisit l'outil Dalle", (await page.evaluate(() => window.fadiPlanche.outil())) === "dalle");
+check("Ctrl+Maj+Espace, Maj+B, F choisit l'outil Dalle", (await page.evaluate(() => window.fadiPlanche.outil())) === "dalle");
 const texteBarre = (await barre.textContent()) ?? "";
 check(
   "barre d'options : nom et raccourci, 0,22, Plancher, décalage 0,00, contour Tracé",
-  texteBarre.includes("Dalle (Ctrl+Maj+Espace, Maj+B, L)") &&
+  texteBarre.includes("Dalle (Ctrl+Maj+Espace, Maj+B, F)") &&
     (await barre.locator("[data-planche-dalle-champ='epaisseur']").inputValue()) === "0,22" &&
     (await barre.locator("[data-planche-option-valeur='usage:plancher']").getAttribute("aria-pressed")) === "true" &&
     (await barre.locator("[data-planche-option-valeur^='usage:']").count()) === 2 &&
