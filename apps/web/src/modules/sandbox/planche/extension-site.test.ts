@@ -164,14 +164,16 @@ describe("extension « Site et terrain » — paquet", () => {
     const icones = [...PAQUET.fiche.commandes.map((c) => c.icone), ...PAQUET.fiche.panneaux.map((p) => p.icone)];
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y"]);
+    // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(10);
+    expect(new Set(actions).size).toBe(11);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -468,5 +470,73 @@ describe("extension « Site et terrain » — commandes et langue", () => {
       expect(p.etat.envois.at(-1)).toMatchObject({ onglet: o });
     }
     expect(p.etat.envois.at(-1)).toMatchObject({ colonnes: ["Surface type", "Area", "Factor", "Weighted"], vide: "No horizontal surface painted with a material in this context." });
+  });
+});
+
+describe("extension « Site et terrain » — terrain fini (famille F09, lot 0)", () => {
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;4;-1;11,5", "3;8;0;10", "4;4;1;11,5", "# ruptures", "1;3"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+
+  it("sans terrain naturel : refus motivé, bouton grisé, rien n'est modifié", async () => {
+    const p = planche(modeleVide());
+    const e = (await p.action("terrain-fini", { onglet: "terrain" })) as Etat & { inactifs: Record<string, string | null> };
+    expect(p.derniereAlerte()).toBe("Aucun terrain naturel : tracez d'abord le terrain depuis les points.");
+    expect(p.etat.pas).toEqual([]);
+    expect(e.inactifs["terrain-fini"]).toBe("Aucun terrain naturel : tracez d'abord le terrain depuis les points.");
+  });
+
+  it("copie séparée en un pas : même géométrie, balise « Terrain fini » ; terrain naturel verrouillé, balise masquée", async () => {
+    const p = await tracer();
+    const avant = p.etat.pas.length;
+    const naturel = occurrences(p.etat.modele)[0]!;
+    const geoNaturel = monde(p.etat.modele, naturel.id);
+    const r = await p.h.appeler("demande", "commande.terrain-fini", { langue: "fr" });
+    expect(r.genre).toBe("fini");
+    expect(p.derniereAlerte()).toBe("");
+    expect(p.etat.avis.at(-1)?.texte).toBe("Terrain fini créé : copie du terrain naturel (2 triangles). Le terrain naturel est verrouillé et sa balise masquée ; les outils de terrassement agiront sur le terrain fini.");
+    expect(p.etat.pas.slice(avant)).toEqual(["Créer le terrain fini"]);
+    expect(p.etat.ouverts.at(-1)).toBe("site");
+    const m = p.etat.modele;
+    const occs = occurrences(m);
+    expect(occs).toHaveLength(2);
+    const fini = occs.find((o) => o.id !== naturel.id)!;
+    expect(nomDefinition(m, fini.id)).toBe("Terrain fini");
+    // Deux définitions distinctes : modifier le terrain fini ne touche jamais le terrain naturel.
+    expect(fini.definition).not.toBe(naturel.definition);
+    const cle = (f: [number, number, number][]) => f.map((q) => q.map(arrondi).join(",")).sort().join("|");
+    expect(monde(m, fini.id).faces.map(cle).sort()).toEqual(geoNaturel.faces.map(cle).sort());
+    const balises = Object.values(m.annotations?.balises ?? {});
+    const bn = balises.find((b) => b.nom === "Terrain naturel")!;
+    const bf = balises.find((b) => b.nom === "Terrain fini")!;
+    expect(bn.visible).toBe(false);
+    expect(bf.visible).toBe(true);
+    const placeN = contexte(m, undefined).occurrences[naturel.id]!;
+    const placeF = contexte(m, undefined).occurrences[fini.id]!;
+    expect(placeN).toMatchObject({ balise: bn.id, verrouille: true });
+    expect(placeF.balise).toBe(bf.id);
+    expect(placeF.verrouille).not.toBe(true);
+    // Résultats du panneau et bouton grisé (maquette b).
+    const e = p.etat.envois.at(-1) as Etat & { inactifs: Record<string, string | null> };
+    expect(e.resultats.slice(-2)).toEqual([
+      { libelle: "Terrain naturel", valeur: "verrouillé, balise « Terrain naturel » masquée" },
+      { libelle: "Terrain fini", valeur: "2 triangles, balise « Terrain fini »" },
+    ]);
+    expect(e.inactifs["terrain-fini"]).toBe("Le terrain fini existe déjà.");
+  });
+
+  it("une seconde demande est refusée ; un seul pas d'annulation par création", async () => {
+    const p = await tracer();
+    await p.action("terrain-fini", { onglet: "terrain" });
+    const n = p.etat.pas.length;
+    await p.action("terrain-fini", { onglet: "terrain" });
+    expect(p.derniereAlerte()).toBe("Le terrain fini existe déjà.");
+    expect(p.etat.pas.length).toBe(n);
+    expect(occurrences(p.etat.modele)).toHaveLength(2);
   });
 });
