@@ -1,0 +1,31 @@
+<link rel="stylesheet" href="panneau.css">
+<link rel="stylesheet" href="calage.css">
+<div id="export" hidden>
+  <table class="calage">
+    <tbody id="tete"></tbody>
+    <tbody id="niveaux"></tbody>
+    <tbody id="axes"></tbody>
+    <tbody>
+      <tr><td><label id="libelle-hypotheses" for="hypotheses"></label></td><td class="n"><input id="hypotheses" type="text" autocomplete="off"></td></tr>
+    </tbody>
+  </table>
+  <div class="barre" role="toolbar"><button id="exporter" type="button" class="principal"></button></div>
+  <p id="note-rotation" class="note" hidden></p>
+</div>
+<div id="import" hidden>
+  <table class="calage">
+    <tbody>
+      <tr><td id="libelle-fichier"></td><td class="n" id="fichier"></td></tr>
+      <tr><td><label id="libelle-tolerance" for="tolerance"></label></td><td class="n"><input id="tolerance" type="text" inputmode="decimal" autocomplete="off"> mm</td></tr>
+    </tbody>
+  </table>
+  <p id="vide" class="aide" hidden></p>
+  <table id="ecarts" hidden>
+    <thead><tr id="entete"></tr></thead>
+    <tbody id="lignes"></tbody>
+  </table>
+  <p id="resume" class="resume"></p>
+</div>
+<p id="note" class="note"></p>
+<p id="erreur" role="alert" hidden></p>
+<script src="calage.js"></script>

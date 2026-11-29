@@ -1,5 +1,5 @@
 /**
- * Extension « Coordination et structure » (catalogue des extensions, cas 3, lot 5 ; protocole 1.8) : le paquet livré
+ * Extension « Coordination et structure » (catalogue des extensions, cas 3, lot 5 ; protocole 1.10 depuis le calage BET) : le paquet livré
  * passe l'import de l'administrateur, puis tourne dans le vrai exécutant, servi par les vrais services de la Planche.
  * Balises, niveaux et seuils sont des données d'essai, pas des valeurs réglementaires.
  */
@@ -92,21 +92,22 @@ function modele(boites: { nom: string; balise: string; coin: [number, number, nu
 }
 
 describe("extension « Coordination et structure » — paquet", () => {
-  it("le paquet livré est celui du dossier source et passe l'import de l'administrateur ; protocole 1.8", () => {
+  it("le paquet livré est celui du dossier source et passe l'import de l'administrateur ; protocole 1.10", () => {
     expect(PAQUET).toEqual(assembler());
     expect(jugerImportPaquet(PAQUET).ok).toBe(true);
-    expect(PAQUET.fiche.protocole).toBe("1.8");
+    expect(PAQUET.fiche.protocole).toBe("1.10");
   });
-  it("règle d'or : chaque commande a son icône et un raccourci que la Planche ne prend pas ; un panneau", () => {
+  it("règle d'or : chaque commande a son icône et un raccourci que la Planche ne prend pas ; deux panneaux", () => {
     const pris = new Set(REGISTRE_SANDBOX.flatMap((e) => (e.raccourci ? [normaliserRaccourci(e.raccourci)] : [])));
-    expect(PAQUET.fiche.commandes.map((c) => c.id)).toEqual(["ouvrir-panneau", "collisions", "descente", "saillies"]);
+    expect(PAQUET.fiche.commandes.map((c) => c.id)).toEqual(["ouvrir-panneau", "collisions", "descente", "saillies", "exporter-calage", "importer-calage"]);
     for (const c of PAQUET.fiche.commandes) {
       expect(PAQUET.pages[c.icone!]).toMatch(/^<svg/);
       expect(pris.has(normaliserRaccourci(c.raccourci!)), c.id).toBe(false);
     }
     // Décision du 28.11 (option A) : aucun nouveau Ctrl+Alt, les commandes passent par le menu par familles (Bâtiment).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["C, V, P, S".split(", ").map((t) => `Ctrl+Maj+Espace, Maj+B, ${t}`)].flat());
-    expect(PAQUET.fiche.panneaux.map((p) => p.id)).toEqual(["coordination"]);
+    // Calage BET (maquette 16a) : famille Échanges, K et Maj+K.
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual([..."C, V, P, S".split(", ").map((t) => `Ctrl+Maj+Espace, Maj+B, ${t}`), "Ctrl+Maj+Espace, Maj+I, K", "Ctrl+Maj+Espace, Maj+I, Maj+K"]);
+    expect(PAQUET.fiche.panneaux.map((p) => p.id)).toEqual(["coordination", "calage"]);
   });
   it("aucun seuil dans le code ; « SketchUp » n'y figure pas", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
