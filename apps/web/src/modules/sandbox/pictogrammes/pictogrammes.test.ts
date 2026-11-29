@@ -49,9 +49,9 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
     expect(licence).toBe(readFileSync(join(tabler, "LICENSE"), "utf8"));
   });
 
-  it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères »), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
+  it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères » et les Métrés F11), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
     expect(Object.keys(surMesure).sort()).toEqual([
-      "aligner", "allonger", "axes-affichage", "coupe-profil", "debit", "decalage", "eclater", "epaissir", "onglet", "origine-composant", "plan-travail", "plan-verrou", "pousser", "profile", "rapporteur",
+      "aligner", "allonger", "axes-affichage", "coupe-profil", "debit", "decalage", "eclater", "epaissir", "metres", "onglet", "origine-composant", "plan-travail", "plan-verrou", "pousser", "profile", "rapporteur",
       "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "suivez", "vue-normale",
     ]);
     for (const [nom, svg] of Object.entries(surMesure)) {

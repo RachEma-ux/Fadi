@@ -17,7 +17,6 @@ import {
   adoucirLisser,
   afficherTout,
   appliquerDeltaPlanche,
-  aire,
   analyserSaisie,
   appliquer as appliquerMatrice,
   baliserOccurrences,
@@ -276,6 +275,10 @@ import {
   niveauSuivant,
   niveauxTries,
   tableauLocaux,
+  metre as metreDe,
+  csvMetre,
+  texteCopieMetre,
+  aireMetree,
   ajouterMotifs,
   associerMotif,
   familleSimple,
@@ -591,6 +594,7 @@ import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
+import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauFeuilles } from "./panneau-feuilles";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
@@ -788,7 +792,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "session-dessin";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "session-dessin";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -803,7 +807,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "session-dessin"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "session-dessin"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -2165,24 +2169,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [faceMonde, changerContexte]);
   const aireDe = useCallback(
     (quoi: "selection" | "balise" | "materiau") => {
-      const m = histRef.current.present.modele;
-      const c = contexteDe(m, dansRef.current);
-      let faces = selectionDe("faces", m);
-      if (quoi !== "selection") {
-        const occ = dansRef.current ? Object.values(m.definitions).flatMap((d) => Object.values(d.contenu.occurrences)).find((x) => x.id === dansRef.current) ?? m.racine.occurrences[dansRef.current] : undefined;
-        const ref = faces[0] ? (quoi === "materiau" ? c.faces[faces[0]]?.materiauRecto ?? occ?.materiau : occ?.balise) : undefined;
-        faces = Object.values(c.faces)
-          .filter((f) => (quoi === "materiau" ? (f.materiauRecto ?? occ?.materiau) === ref : (occ?.balise ?? undefined) === ref))
-          .map((f) => f.id);
-      }
-      if (faces.length === 0) {
+      // Famille F11 (point 41) : même calcul que le panneau Métrés — coordonnées du monde, groupes et composants
+      // imbriqués compris, échelle comprise ; matière et balise cherchées dans tout le modèle.
+      const r = aireMetree(histRef.current.present.modele, quoi, selectionRef.current, dansRef.current);
+      if (!r || r.nombre === 0) {
         setMessage(t("planche.aire.aucune"));
         return;
       }
-      const total = faces.reduce((acc, id) => acc + aire(m, id, o()), 0);
-      setMessage(t("planche.aire.resultat", { valeur: `${total.toFixed(precision).replace(".", SEPARATEUR_DECIMAL)} m²`, nombre: String(faces.length) }));
+      setMessage(t("planche.aire.resultat", { valeur: `${r.aire.toFixed(precision).replace(".", SEPARATEUR_DECIMAL)} m²`, nombre: String(r.nombre) }));
     },
-    [o, precision, selectionDe],
+    [precision],
   );
   const copierSelection = useCallback(
     (couper: boolean) => {
@@ -4396,6 +4392,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const localChoisi = tableLocaux.lignes.some((l) => l.local.id === localChoisiEtat) ? localChoisiEtat : (tableLocaux.lignes[0]?.local.id ?? null);
   const [erreurLocal, setErreurLocal] = useState<ErreurLocal | null>(null);
   const [noteLocal, setNoteLocal] = useState<string | null>(null);
+  /**
+   * Métrés (famille F11, lots 0 et 1, point 41) : métré de la sélection (contexte ouvert) ou de tout le modèle, recalculé
+   * à chaque rendu par le modèle (coordonnées du monde, imbrications et échelle comprises).
+   */
+  const [porteeMetres, setPorteeMetres] = useState<PorteePanneauMetres>("selection");
+  const [noteMetres, setNoteMetres] = useState<string | null>(null);
+  // Cliquer une ligne choisit ses objets : la portée « Sélection » garde alors l'ensemble mesuré, sans se réduire à la ligne.
+  const metresMesuresRef = useRef<readonly string[]>([]);
+  const metresLigneRef = useRef<readonly string[] | null>(null);
+  const memes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!(metresLigneRef.current && memes(metresLigneRef.current, selectionRef.current))) {
+    metresLigneRef.current = null;
+    metresMesuresRef.current = selectionRef.current;
+  }
+  const metreCourant = panneau === "metres" ? metreDe(hist.present.modele, porteeMetres === "tout" ? { portee: "tout" } : { portee: "selection", ids: metresMesuresRef.current, ...(dans !== undefined ? { dans } : {}) }) : null;
+  const executerMetres = () => {
+    if (panneau === "metres") return setPanneau(null);
+    setNoteMetres(null);
+    setPanneau("metres");
+  };
+  const libellesCsvMetres = () => ({
+    entetes: [t("planche.metres.csv.objet"), t("planche.metres.csv.genre"), t("planche.metres.csv.nombre"), t("planche.metres.csv.aretes"), t("planche.metres.csv.faces"), t("planche.metres.csv.volume")] as const,
+    genre: { groupe: t("planche.metres.genre.groupe"), composant: t("planche.metres.genre.composant"), geometrie: t("planche.metres.genre.geometrie") },
+    geometrie: t("planche.metres.geometrie"),
+    total: t("planche.metres.total"),
+    nonEvalue: t("planche.metres.non-evalue"),
+  });
+  const copierMetres = () => {
+    if (!metreCourant) return;
+    const texte = texteCopieMetre(metreCourant, { nombre: t("planche.metres.copie.objets"), aretes: t("planche.metres.colonne.aretes"), faces: t("planche.metres.colonne.faces"), volume: t("planche.metres.colonne.volume"), encombrement: t("planche.metres.encombrement"), nonEvalue: t("planche.metres.non-evalue") });
+    if (!navigator.clipboard) return setNoteMetres(t("planche.metres.copie-impossible"));
+    void navigator.clipboard.writeText(texte).then(
+      () => setNoteMetres(t("planche.metres.copie")),
+      () => setNoteMetres(t("planche.metres.copie-impossible")),
+    );
+  };
+  const csvMetres = () => {
+    if (!metreCourant) return;
+    telechargerFichier(new Blob([csvMetre(metreCourant, libellesCsvMetres())], { type: "text/csv;charset=utf-8" }), t("planche.metres.csv.fichier"));
+  };
   const faceDeLocal = (): { face: string | null; etat: "aucune" | "horizontale" | "inclinee" | "prise" } => {
     const faces = selectionRef.current.filter((x) => hist.present.modele.racine.faces[x]);
     if (faces.length !== 1) return { face: null, etat: "aucune" };
@@ -8993,6 +9029,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
     else if (c.famille === "session") executerSession();
+    else if (c.famille === "metre") executerMetres();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -10673,6 +10710,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   })()}
                 />
               </>
+            )}
+            {panneau === "metres" && metreCourant && (
+              <PanneauMetres
+                metre={metreCourant}
+                portee={porteeMetres}
+                nombreChoisis={metresMesuresRef.current.length}
+                onPortee={(p) => { setPorteeMetres(p); setNoteMetres(null); }}
+                onChoisirLigne={(ids) => { if (ids.length > 0) { metresLigneRef.current = ids; setSelection(ids); rafraichir(); } }}
+                onCopier={copierMetres}
+                onCsv={csvMetres}
+                note={noteMetres}
+              />
             )}
             {panneau === "locaux" && (
               <PanneauLocaux

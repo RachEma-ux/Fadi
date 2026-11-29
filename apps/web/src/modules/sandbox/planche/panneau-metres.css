@@ -1,0 +1,66 @@
+/* Panneau « Métrés » (famille F11, lots 0 et 1, point 41) : tableau sur ordinateur, totaux puis cartes au téléphone
+   (maquettes f11-lots-0-1-a et -c). Fichier propre au panneau, pour ne pas toucher sandbox.css partagé. */
+.sandbox-planche .planche-metres-table tbody tr[data-planche-metres-ligne] {
+  cursor: pointer;
+}
+.sandbox-planche .planche-metres-cartes {
+  display: none;
+}
+.sandbox-planche .planche-metres-totaux {
+  margin: 0.4rem 0 0.6rem;
+}
+.sandbox-planche .planche-metres-totaux > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid #e6ebe7;
+}
+.sandbox-planche .planche-metres-totaux dt {
+  font-weight: 400;
+}
+.sandbox-planche .planche-metres-totaux dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+.sandbox-planche .planche-metres-carte {
+  display: block;
+  width: 100%;
+  padding: 0.4rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid #e6ebe7;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-metres-carte.est-ouvert {
+  color: rgba(138, 75, 18, 1);
+}
+.sandbox-planche .planche-metres-carte-tete {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-metres-carte .inspecteur-aide {
+  display: block;
+  margin: 0.15rem 0 0;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-metres-table,
+  .sandbox-planche .planche-metres-encombrement,
+  .sandbox-planche .planche-metres-aide {
+    display: none;
+  }
+  .sandbox-planche .planche-metres-cartes {
+    display: block;
+  }
+}
+/* Cinq colonnes : panneau plus large sur grand écran, comme le panneau Locaux (maquette f11-lots-0-1-a). */
+@media (min-width: 64rem) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="metres"] {
+    width: min(32rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
