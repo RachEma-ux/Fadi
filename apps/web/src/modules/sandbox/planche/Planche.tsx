@@ -333,6 +333,9 @@ import {
   retirerBaie,
   modifierDalle,
   retirerTremie,
+  modifierToiture,
+  type TypeToiture,
+  type SourceContourToiture,
   type UsageDalle,
   type SourceContourDalle,
   localDeLaFace,
@@ -598,6 +601,7 @@ import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMot
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
+import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
@@ -999,6 +1003,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const baieRef = useRef<{ genre: GenreBaie; largeur: number; hauteur: number; allege: number; vantaux: 1 | 2 } | null>({ genre: "fenetre", largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 });
   // Cas 4, lot C1, étape 4a : épaisseur, usage et décalage du dessus de l'outil Dalle (barre d'options).
   const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
+  // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
+  const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
+  /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
+  const penteBarreToitureRef = useRef<number | null>(35);
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
   /** Pose en cours d'un composant d'agence, lue par les outils de pointage (baie dans un mur plein, garde-corps). */
@@ -1226,6 +1234,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(murRef.current ? { parametresMur: murRef.current } : {}),
       ...(baieRef.current ? { parametresBaie: baieRef.current } : {}),
       ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
+      ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -2377,6 +2386,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             return null;
           }
           const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // Cas 4, lot C1, étape 4b : type, pente ou épaisseur d'une toiture, reconstruite en un pas.
+      toiture: (toiture: string, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }) =>
+        operer(t("planche.toiture.modifier"), (m) => {
+          const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
+          const pente = lire(changement.pente);
+          const epaisseur = lire(changement.epaisseur);
+          if (pente === null) {
+            setMessage(t("planche.toiture.erreur.pente"));
+            return null;
+          }
+          if (epaisseur === null) {
+            setMessage(t("planche.toiture.erreur.epaisseur"));
+            return null;
+          }
+          const actuelle = m.annotations?.toitures?.[toiture];
+          // Une toiture plate passée en pente reprend la pente de la barre d'options.
+          const penteType = changement.type && changement.type !== "plate" && actuelle?.pente === null ? penteBarreToitureRef.current : undefined;
+          const r = modifierToiture(m, toiture, {
+            ...(changement.type ? { type: changement.type } : {}),
+            ...(changement.type === "plate" ? { pente: null } : pente !== undefined ? { pente } : penteType !== undefined ? { pente: penteType } : {}),
+            ...(epaisseur !== undefined ? { epaisseur } : {}),
+          });
+          if (!r.ok) {
+            setMessage(t(`planche.toiture.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.toitures?.[toiture]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       renommerPlan: (id: string, nom: string) => operer(t("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
@@ -5044,6 +5082,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     dalleRef.current = parametresDalle;
     rafraichir();
   }, [parametresDalle?.epaisseur, parametresDalle?.usage, parametresDalle?.decalage, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Toitures (cas 4, lot C1, étape 4b) : type, pente, épaisseur et base saisis dans la barre d'options de l'outil Toiture
+   * (valeurs de départ de l'outil, jamais une donnée du projet).
+   */
+  const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
+  const parametresToiture = (() => {
+    const p = lireNombreSaisi(saisieToiture.pente);
+    const e = lireNombreSaisi(saisieToiture.epaisseur);
+    const b = lireNombreSaisi(saisieToiture.base);
+    const pente = saisieToiture.type === "plate" ? null : p;
+    if (saisieToiture.type !== "plate" && (pente === null || pente <= 0 || pente >= 89)) return null;
+    return e !== null && e > 0 && b !== null ? { type: saisieToiture.type, pente, epaisseur: e, decalage: b } : null;
+  })();
+  useEffect(() => {
+    toitureRef.current = parametresToiture;
+    const pb = lireNombreSaisi(saisieToiture.pente);
+    penteBarreToitureRef.current = pb !== null && pb > 0 && pb < 89 ? pb : null;
+    rafraichir();
+  }, [parametresToiture?.type, parametresToiture?.pente, parametresToiture?.epaisseur, parametresToiture?.decalage, saisieToiture.pente, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const aretesDeMur = (): string[] => {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
@@ -10357,7 +10414,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && vue.options && vue.options.length > 0 && (
+      {outilId === "toiture" && (
+        <BarreToiture
+          saisie={saisieToiture}
+          onSaisie={setSaisieToiture}
+          contour={(vue.options?.find((o) => o.id === "contour")?.valeur as SourceContourToiture | undefined) ?? "trace"}
+          onContour={(c) => configurerOutil("contour", c)}
+          valide={parametresToiture !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (

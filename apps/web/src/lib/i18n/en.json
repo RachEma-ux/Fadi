@@ -15183,5 +15183,22 @@
 "Orientez le curseur pour donner la direction du côté.": "Point the cursor to give the direction of the side.",
 "épaisseur et décalage saisis dans la barre d'options": "thickness and offset entered in the options bar",
 "Passe du contour de dalle au contour de trémie, et retour.": "Switches from the slab outline to the floor opening outline, and back.",
-"La dalle est posée en un pas, dessus au plan de travail plus le décalage, épaisseur vers le bas ; elle est sélectionnée et l'outil reste actif.": "The slab is placed in one step, its top at the work plane plus the offset, thickness downward; it is selected and the tool stays active."
+"La dalle est posée en un pas, dessus au plan de travail plus le décalage, épaisseur vers le bas ; elle est sélectionnée et l'outil reste actif.": "The slab is placed in one step, its top at the work plane plus the offset, thickness downward; it is selected and the tool stays active.",
+"Cliquez le point suivant du contour ; Entrée ferme le contour.": "Click the next point of the outline; Enter closes the outline.",
+"Cliquez à l'intérieur d'un mur fermé : la toiture prend son nu intérieur.": "Click inside a closed wall: the roof takes its inner face.",
+"Cliquez l'arête du faîtage, ou Entrée pour le côté le plus long.": "Click the ridge edge, or Enter for the longest side.",
+"Cliquez le point suivant du contour ; Entrée ferme le contour. Tapez d'abord une pente, une épaisseur et une base valables dans la barre d'options.": "Click the next point of the outline; Enter closes the outline. First type a valid pitch, thickness and base in the options bar.",
+"Cliquez à l'intérieur d'un mur fermé : la toiture prend son nu intérieur. Tapez d'abord une pente, une épaisseur et une base valables dans la barre d'options.": "Click inside a closed wall: the roof takes its inner face. First type a valid pitch, thickness and base in the options bar.",
+"Cliquez l'arête du faîtage, ou Entrée pour le côté le plus long. Tapez d'abord une pente, une épaisseur et une base valables dans la barre d'options.": "Click the ridge edge, or Enter for the longest side. First type a valid pitch, thickness and base in the options bar.",
+"Tapez d'abord une pente, une épaisseur et une base valables dans la barre d'options.": "First type a valid pitch, thickness and base in the options bar.",
+"Une toiture se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.": "A roof is placed in the model: first leave the open group or component.",
+"Une toiture en pente demande un contour convexe (sans angle rentrant).": "A pitched roof needs a convex outline (no re-entrant corner).",
+"Pente : tapez un angle entre 0 et 89 degrés.": "Pitch: type an angle between 0 and 89 degrees.",
+"Base : tapez une valeur.": "Base: type a value.",
+"Côté d'égout introuvable dans le contour.": "Eaves side not found in the outline.",
+"La toiture ne peut pas être construite (toiture modifiée à la main, ou contour qu'elle ne sait pas fermer).": "The roof cannot be built (roof edited by hand, or an outline it cannot close).",
+"Toiture introuvable.": "Roof not found.",
+"type, pente, épaisseur et base saisis dans la barre d'options": "type, pitch, thickness and base entered in the options bar",
+"toiture monopente ou à deux pans": "mono-pitch or gable roof",
+"La toiture est posée en un pas, base au plan de travail plus le décalage, épaisseur vers le haut ; elle est sélectionnée et l'outil reste actif.": "The roof is placed in one step, its base at the work plane plus the offset, thickness upward; it is selected and the tool stays active."
 }
