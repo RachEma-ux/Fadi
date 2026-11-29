@@ -4520,6 +4520,44 @@ CREATE TABLE IF NOT EXISTS sandbox_telemetres_services (
   source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
   ajoute_le timestamptz NOT NULL DEFAULT now()
 );
+-- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a accordée par le maître d'ouvrage le
+-- 29 novembre 2026) : session de dessin ouverte par l'hôte sur une de ses Planches, rattachée à un projet dont seuls
+-- les membres rejoignent ; le dessin de départ, les participants (droit : dessine ou lecture) et les opérations dans
+-- l'ordre d'arrivée (numérotées, chacune au nom de son auteur ; une annulation cite l'opération annulée). Additive.
+CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin (
+  id text PRIMARY KEY CHECK (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  projet_id text NOT NULL REFERENCES projects (id) ON DELETE CASCADE,
+  planche_id text NOT NULL CHECK (planche_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  nom text NOT NULL CHECK (length(nom) <= 120),
+  hote_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  modele_base jsonb NOT NULL,
+  seq integer NOT NULL DEFAULT 0 CHECK (seq >= 0),
+  statut text NOT NULL DEFAULT 'ouverte' CHECK (statut IN ('ouverte', 'close')),
+  request_id text NOT NULL CHECK (length(request_id) BETWEEN 1 AND 200),
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  close_le timestamptz,
+  UNIQUE (hote_id, request_id)
+);
+CREATE INDEX IF NOT EXISTS sandbox_sessions_dessin_projet_idx ON sandbox_sessions_dessin (projet_id, statut);
+CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_participants (
+  session_id text NOT NULL REFERENCES sandbox_sessions_dessin (id) ON DELETE CASCADE,
+  user_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  droit text NOT NULL CHECK (droit IN ('dessine', 'lecture')),
+  ajoute_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (session_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_operations (
+  session_id text NOT NULL REFERENCES sandbox_sessions_dessin (id) ON DELETE CASCADE,
+  seq integer NOT NULL CHECK (seq >= 1),
+  auteur_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  libelle text NOT NULL CHECK (length(libelle) <= 120),
+  delta jsonb NOT NULL,
+  annule integer CHECK (annule IS NULL OR annule >= 1),
+  request_id text NOT NULL CHECK (length(request_id) BETWEEN 1 AND 200),
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (session_id, seq),
+  UNIQUE (session_id, auteur_id, request_id)
+);
 DO $$
 DECLARE
   r record;
