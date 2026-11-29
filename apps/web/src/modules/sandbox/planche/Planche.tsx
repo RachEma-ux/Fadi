@@ -521,6 +521,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
+import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
@@ -577,9 +578,9 @@ import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
-import { PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
-import { lireProfilsTelemetre } from "./telemetre-client";
-import { associerTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
+import { ETAT_TELEMETRE_INITIAL, PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
+import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemetre, lireServicesTelemetre, oublierProfilTelemetre } from "./telemetre-client";
+import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -7651,7 +7652,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [resultatNuage, setResultatNuage] = useState<string | null>(null);
   const [erreurNuage, setErreurNuage] = useState<string | null>(null);
   const liaisonTelemetreRef = useRef<LiaisonTelemetre | null>(null);
-  const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>({ connecte: false, appareil: null, dernierTir: null });
+  const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>(ETAT_TELEMETRE_INITIAL);
+  // Profil en usage (reconnu à la connexion, appris ou saisi ensuite) : lu par chaque trame reçue.
+  const profilTelemetreRef = useRef<ProfilTelemetre | null>(null);
+  const numeroTrameRef = useRef(0);
   const [messageTelemetre, setMessageTelemetre] = useState<string | null>(null);
   // Une association peut aboutir après la fermeture de la Planche (revue de #556) : la liaison est alors coupée aussitôt.
   const plancheMonteeRef = useRef(true);
@@ -7795,12 +7799,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     setMessageTelemetre(null);
     void (async () => {
-      const profils = await lireProfilsTelemetre();
+      const [profils, services] = await Promise.all([lireProfilsTelemetre(), lireServicesTelemetre()]);
       if (!plancheMonteeRef.current) return;
       if (profils === null) return setMessageTelemetre(t("planche.telemetre.erreur.lecture"));
       const r = await associerTelemetre(
         profils,
-        (tir) => {
+        services,
+        (canal, trame) => {
+          const profil = profilTelemetreRef.current;
+          if (!profil || profil.service !== canal.service || profil.caracteristique !== canal.caracteristique) {
+            // Appareil sans profil (ou autre caractéristique) : la trame sert à l'apprentissage, jamais à Mesures.
+            const numero = ++numeroTrameRef.current;
+            setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
+            return;
+          }
+          // La trame sert aussi à vérifier un format saisi pendant que le profil est en usage (revue de #563).
+          const numero = ++numeroTrameRef.current;
+          setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
+          const tir = decoderTir(profil, trame);
           if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
           // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
           const valeur = `${virgule(tir.metres, 3)} m`;
@@ -7812,8 +7828,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         },
         () => {
           liaisonTelemetreRef.current = null;
+          profilTelemetreRef.current = null;
           tirTelemetreRef.current = null;
-          setEtatTelemetre({ connecte: false, appareil: null, dernierTir: null });
+          setEtatTelemetre(ETAT_TELEMETRE_INITIAL);
           setMessage(t("planche.telemetre.fin"));
         },
       );
@@ -7823,8 +7840,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       if (!r.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${r.erreur}`));
       liaisonTelemetreRef.current = r.liaison;
-      setEtatTelemetre({ connecte: true, appareil: r.liaison.appareil, dernierTir: null });
-      setMessage(t("planche.telemetre.associe", { appareil: r.liaison.appareil }));
+      profilTelemetreRef.current = r.liaison.profil;
+      numeroTrameRef.current = 0;
+      const appareil = r.liaison.appareil || t("planche.telemetre.sans-nom");
+      setEtatTelemetre({ ...ETAT_TELEMETRE_INITIAL, connecte: true, appareil, profil: r.liaison.profil, canaux: r.liaison.canaux });
+      setMessage(t(r.liaison.profil ? "planche.telemetre.associe" : "planche.telemetre.associe-inconnu", { appareil }));
+    })();
+  };
+  // Profil appris sur deux tirs ou saisi depuis la notice : rangé en base (la source est écrite par le serveur), puis en
+  // usage aussitôt. Appareil sans nom : le profil ne pourrait pas le reconnaître ensuite, il sert à cette connexion.
+  const enregistrerTelemetre = (lecture: LectureTrame, canal: CanalTelemetre, origine: "appris" | "saisi") => {
+    const liaison = liaisonTelemetreRef.current;
+    if (!liaison) return;
+    void (async () => {
+      const profil = liaison.nom
+        ? await enregistrerProfilTelemetre({ nom: liaison.nom, service: canal.service, caracteristique: canal.caracteristique, lecture, origine })
+        : { id: "", fabricant: "", modele: "", prefixeNom: "", ...canal, ...lecture, source: t("planche.telemetre.profil-local") };
+      if (!plancheMonteeRef.current || liaisonTelemetreRef.current !== liaison) return;
+      if (!profil) return setMessageTelemetre(t("planche.telemetre.erreur.enregistrement"));
+      profilTelemetreRef.current = profil;
+      setMessageTelemetre(null);
+      setEtatTelemetre((e) => ({ ...e, profil, canaux: e.canaux, trame: null }));
+      setMessage(t("planche.telemetre.profil-enregistre"));
+    })();
+  };
+  const oublierTelemetre = () => {
+    const profil = profilTelemetreRef.current;
+    if (!profil) return;
+    void (async () => {
+      const ok = profil.id ? await oublierProfilTelemetre(profil.id) : true;
+      if (!plancheMonteeRef.current) return;
+      if (!ok) return setMessageTelemetre(t("planche.telemetre.erreur.oubli"));
+      liaisonTelemetreRef.current?.deconnecter();
+      setMessage(t("planche.telemetre.profil-oublie"));
+    })();
+  };
+  const ajouterServiceTelemetreUi = (service: string) => {
+    void (async () => {
+      const ok = await ajouterServiceTelemetre(service);
+      if (!plancheMonteeRef.current) return;
+      setMessageTelemetre(t(ok ? "planche.telemetre.service-ajoute" : "planche.telemetre.erreur.service"));
     })();
   };
   const executerNuage = (id: IdCommandeNuage) => {
@@ -9213,6 +9268,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               {panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
+              {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
               {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
@@ -9336,7 +9392,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 note={noteKml}
               />
             )}
-            {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} />}
+            {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} onEnregistrer={enregistrerTelemetre} onOublier={oublierTelemetre} onAjouterService={ajouterServiceTelemetreUi} onAnnuler={() => liaisonTelemetreRef.current?.deconnecter()} />}
             {panneau === "nuage" && (
               <PanneauNuage
                 fiche={ficheNuage}

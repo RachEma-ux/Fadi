@@ -6602,6 +6602,114 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+/* Télémètre de toute marque (cas 4, lot C1, étape 3 ; maquettes c1-etape-3c et 3d). */
+.sandbox-planche .planche-telemetre-etapes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.sandbox-planche .planche-telemetre-etapes li {
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: #e3efe8;
+  color: #4b5a52;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.sandbox-planche .planche-telemetre-etapes li.actif {
+  background: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-telemetre-fiche {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 4px 0;
+}
+.sandbox-planche .planche-telemetre-fiche dt,
+.sandbox-planche .planche-telemetre-fiche dd {
+  margin: 0;
+  padding: 6px;
+  border-bottom: 1px solid #dce5df;
+}
+.sandbox-planche .planche-telemetre-fiche dd {
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-formulaire dd {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.sandbox-planche .planche-telemetre-formulaire dd {
+  min-width: 0;
+}
+.sandbox-planche .planche-telemetre-formulaire input,
+.sandbox-planche .planche-telemetre-formulaire select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-formulaire input[type="number"] {
+  width: 5em;
+}
+.sandbox-planche .planche-telemetre-titre {
+  margin: 10px 0 4px;
+  color: #1b4d42;
+}
+.sandbox-planche .planche-telemetre-valeur {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  text-align: left;
+}
+.sandbox-planche .planche-telemetre-valeur input,
+.sandbox-planche .planche-telemetre-valeur select {
+  width: auto;
+  min-height: 0;
+}
+.sandbox-planche .planche-telemetre-valeur input {
+  width: 6em;
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-lectures {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 0.9em;
+}
+.sandbox-planche .planche-telemetre-lectures th {
+  font-weight: 600;
+  font-size: 0.85em;
+  color: #4b5a52;
+  text-align: left;
+}
+.sandbox-planche .planche-telemetre-lectures th:last-child,
+.sandbox-planche .planche-telemetre-lectures td:last-child {
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-lectures th,
+.sandbox-planche .planche-telemetre-lectures td {
+  padding: 6px;
+  border-bottom: 1px solid #dce5df;
+}
+.sandbox-planche .planche-telemetre-lectures tr.retenue td {
+  background: #e3efe8;
+  font-weight: 600;
+}
+.sandbox-planche .planche-telemetre-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 /* Écart 5 (maquette validée le 28 novembre 2026) : nord vrai dans Ombres, champ court centré. */
 .sandbox-planche [data-planche-ombres-nord] input {
   width: 8rem;
