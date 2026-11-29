@@ -331,6 +331,17 @@ import {
   type SaisieBaie,
   modifierBaie,
   retirerBaie,
+  modifierDalle,
+  retirerTremie,
+  modifierToiture,
+  modifierEscalier,
+  escalierIntact,
+  dalleDArrivee,
+  empreinteEscalier,
+  type TypeToiture,
+  type SourceContourToiture,
+  type UsageDalle,
+  type SourceContourDalle,
   localDeLaFace,
   numeroSuivant,
   creerLocal,
@@ -521,9 +532,11 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
+import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
+import { activerVariante, apercuRetenir, comparerVariantes, creerVariante, nomSuivant, recopierDansVariante, renommerVariante, retenirVariante, suivreVariante, supprimerVariante, varianteActive, varianteDe, variantesDuModele, type ColonneComparatif } from "@parcours/sandbox-planche-model";
 import { type EtatImport, lancerImport, noterPose } from "./import-hors-fil";
 import { ajouterEntree, chargerJournal, dernieresEntrees, enregistrerJournal, supprimerJournal, type EntreeJournal } from "./journal-planche";
 import { avecCourante, avecInfo, avecNouvelle, chargerIndex, enVariante, enregistrerIndex, indexInitial, nouvelId, planche as plancheDe, sansPlanche, supprimerDocument, variantesDe, type IndexPlanches, type InfoPlanche } from "./registre-planches";
@@ -549,7 +562,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -577,9 +590,12 @@ import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
-import { PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
-import { lireProfilsTelemetre } from "./telemetre-client";
-import { associerTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
+import { ETAT_TELEMETRE_INITIAL, PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
+import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemetre, lireServicesTelemetre, oublierProfilTelemetre } from "./telemetre-client";
+import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
+import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { poseDeElement } from "@parcours/sandbox-planche-model";
+import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -589,8 +605,12 @@ import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-e
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
+import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
+import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
+import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
+import { ComparerVariantes, PanneauVariantes, SelecteurVariante, csvComparatif, type ApercuRetenir } from "./variantes-planche";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
 import { ErreurEmplacementsGeoData, lireEmplacementGeoDataParId, listerEmplacementsGeoData, PARAMETRE_EMPLACEMENT_GEODATA, type EmplacementGeoDataLu } from "./emplacements-geodata";
 import { PanneauNumerotation, REGLAGES_NUMEROTATION_DEFAUT, type ReglagesNumerotation } from "./panneau-numerotation";
@@ -704,6 +724,7 @@ interface CrochetRecette {
 }
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
+const COMMANDE_VARIANTES = COMMANDES_NIVEAUX.find((c) => c.id === "variantes")!;
 const fenetreRecette = (): { fadiPlanche?: CrochetRecette } => window as unknown as { fadiPlanche?: CrochetRecette };
 
 export interface PropsPlanche {
@@ -745,7 +766,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -760,7 +781,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -988,6 +1009,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 4, étape 4 : épaisseur et hauteur de l'outil Mur (barre d'options), relues par la machine dans son contexte.
   const murRef = useRef<{ epaisseur: number; hauteur: number } | null>({ epaisseur: 0.2, hauteur: 2.5 });
   const baieRef = useRef<{ genre: GenreBaie; largeur: number; hauteur: number; allege: number; vantaux: 1 | 2 } | null>({ genre: "fenetre", largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 });
+  // Cas 4, lot C1, étape 4a : épaisseur, usage et décalage du dessus de l'outil Dalle (barre d'options).
+  const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
+  // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
+  // Cas 4, lot C1, étape 4c : niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options).
+  const escalierRef = useRef<{ depart: string; arrivee: string; largeur: number; contremarches: number; paillasse: number } | null>(null);
+  const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
+  /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
+  const penteBarreToitureRef = useRef<number | null>(35);
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
   /** Pose en cours d'un composant d'agence, lue par les outils de pointage (baie dans un mur plein, garde-corps). */
@@ -1214,6 +1243,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(sectionRef.current ? { sectionCourante: sectionRef.current } : {}),
       ...(murRef.current ? { parametresMur: murRef.current } : {}),
       ...(baieRef.current ? { parametresBaie: baieRef.current } : {}),
+      ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
+      ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
+      ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1290,6 +1322,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       } catch {
         // Une ouverture qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
       }
+    }
+    // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
+    // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      const suivi = suivreVariante(avantHist.present.modele, h.present.modele);
+      if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
     const changeModele = h.present.modele !== avantHist.present.modele;
     histRef.current = h;
@@ -2346,6 +2384,93 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
+      // Cas 4, lot C1, étape 4a : épaisseur, usage ou trémie retirée d'une dalle, reconstruite en un pas.
+      dalle: (dalle: string, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }) =>
+        operer(t(changement.retirerTremie !== undefined ? "planche.dalle.retirer-tremie.operation" : "planche.dalle.modifier"), (m) => {
+          let r;
+          if (changement.retirerTremie !== undefined) r = retirerTremie(m, dalle, changement.retirerTremie);
+          else if (changement.epaisseur !== undefined) {
+            const e = lireNombreSaisi(changement.epaisseur);
+            if (e === null || e <= 0) {
+              setMessage(t("planche.dalle.erreur.epaisseur"));
+              return null;
+            }
+            r = modifierDalle(m, dalle, { epaisseur: e });
+          } else if (changement.usage !== undefined) r = modifierDalle(m, dalle, { usage: changement.usage });
+          else return null;
+          if (!r.ok) {
+            setMessage(t(`planche.dalle.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, reconstruit en un pas ; trémie percée sur accord.
+      escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }) =>
+        operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m) => {
+          const e = m.annotations?.escaliers?.[escalier];
+          if (!e) return null;
+          if (changement.percer) {
+            // Un escalier modifié à la main (déplacé, tourné…) n'est plus à la place de son annotation : pas de trémie.
+            if (!escalierIntact(m, e)) {
+              setMessage(t("planche.escalier.erreur.construction"));
+              return null;
+            }
+            const d = dalleDArrivee(m, e);
+            if (!d) return null;
+            const z = d.contour[0]?.z ?? 0;
+            const r = modifierDalle(m, d.id, { tremies: [...d.tremies, empreinteEscalier(e, z)] });
+            if (!r.ok) {
+              setMessage(t(`planche.dalle.erreur.${r.erreur}`));
+              return null;
+            }
+            return { modele: r.modele, selection: [e.occurrence] };
+          }
+          const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
+          const largeur = lire(changement.largeur);
+          const contremarches = lire(changement.contremarches);
+          const paillasse = lire(changement.paillasse);
+          if (largeur === null || paillasse === null || contremarches === null) {
+            setMessage(t(`planche.escalier.erreur.${largeur === null ? "largeur" : paillasse === null ? "paillasse" : "contremarches"}`));
+            return null;
+          }
+          const r = modifierEscalier(m, escalier, { ...(largeur !== undefined ? { largeur } : {}), ...(contremarches !== undefined ? { contremarches } : {}), ...(paillasse !== undefined ? { paillasse } : {}) });
+          if (!r.ok) {
+            setMessage(t(`planche.escalier.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.escaliers?.[escalier]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // Cas 4, lot C1, étape 4b : type, pente ou épaisseur d'une toiture, reconstruite en un pas.
+      toiture: (toiture: string, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }) =>
+        operer(t("planche.toiture.modifier"), (m) => {
+          const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
+          const pente = lire(changement.pente);
+          const epaisseur = lire(changement.epaisseur);
+          if (pente === null) {
+            setMessage(t("planche.toiture.erreur.pente"));
+            return null;
+          }
+          if (epaisseur === null) {
+            setMessage(t("planche.toiture.erreur.epaisseur"));
+            return null;
+          }
+          const actuelle = m.annotations?.toitures?.[toiture];
+          // Une toiture plate passée en pente reprend la pente de la barre d'options.
+          const penteType = changement.type && changement.type !== "plate" && actuelle?.pente === null ? penteBarreToitureRef.current : undefined;
+          const r = modifierToiture(m, toiture, {
+            ...(changement.type ? { type: changement.type } : {}),
+            ...(changement.type === "plate" ? { pente: null } : pente !== undefined ? { pente } : penteType !== undefined ? { pente: penteType } : {}),
+            ...(epaisseur !== undefined ? { epaisseur } : {}),
+          });
+          if (!r.ok) {
+            setMessage(t(`planche.toiture.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.toitures?.[toiture]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
       renommerPlan: (id: string, nom: string) => operer(t("planche.info.nom"), () => ({ modele: modifierPlanDeCoupe(contexte(), id, { nom }).modele ?? histRef.current.present.modele })),
       // Cas 2, lot 1 : texte forcé, style, direction, plage gardée d'une cote ; cote pilotante ; cotes orphelines.
       modifierCote: (id: string, patch: { texteForce?: string | null; style?: string | null; direction?: DirectionCote; plage?: { min?: number; max?: number } | null }) =>
@@ -2576,6 +2701,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         isolement: () => isolementRef.current,
         etage: () => etageRef.current,
         coupeEtage: () => (etageRef.current ? coupeDeLEtage(histRef.current.present.modele, etageRef.current) : null),
+        propresVariante: () => {
+          const m = histRef.current.present.modele;
+          return varianteActive(m)?.propres.filter((id) => m.racine.occurrences[id]) ?? [];
+        },
         chemin: () => cheminRef.current,
         boiteNuage: (b) => boiteNuageRef.current(b),
       });
@@ -3940,6 +4069,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [niveauDeTravail?.id, niveauDeTravail?.altitude]); // eslint-disable-line react-hooks/exhaustive-deps
   const [erreurNiveau, setErreurNiveau] = useState<ErreurNiveau | "reference" | null>(null);
   const [noteNiveau, setNoteNiveau] = useState<string | null>(null);
+  // Lot C1, étape 5 (D3-F3-027) : variantes nommées de toute la Planche, lues du modèle ; aperçu de « Retenir » avant
+  // accord ; comparatif base / variantes (mêmes fonctions que les tableaux).
+  const variantes = useMemo(() => variantesDuModele(hist.present.modele), [hist.present.modele]);
+  const varianteCourante = variantes.find((v) => v.active) ?? null;
+  const [erreurVariante, setErreurVariante] = useState<string | null>(null);
+  const [apercuVariante, setApercuVariante] = useState<ApercuRetenir | null>(null);
+  const [comparatifVariantes, setComparatifVariantes] = useState<readonly ColonneComparatif[] | null>(null);
+  const propresParVariante = useMemo(() => Object.fromEntries(variantes.map((v) => [v.id, v.propres.filter((id) => hist.present.modele.racine.occurrences[id]).length])), [variantes, hist.present.modele]);
+  const operationVariante = (nom: string, r: { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: string }) => {
+    if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}` as "planche.variantes.erreur.nom"));
+    setErreurVariante(null);
+    setApercuVariante(null);
+    setComparatifVariantes(null);
+    operer(nom, () => ({ modele: r.modele }));
+  };
+  const choisirVariante = (id: string | null) => {
+    if (id === (varianteCourante?.id ?? null)) return;
+    setSelection([]);
+    operationVariante(t("planche.variantes.operation.activer"), activerVariante(histRef.current.present.modele, id));
+  };
   const referenceNiveaux = plancheDe(indexPlanches).altitudeRef;
   const nomNiveau = (id: string): string => niveaux.find((n) => n.id === id)?.nom ?? "";
   const ajouterUnNiveau = (saisie: SaisieNiveau | null) => {
@@ -4997,6 +5146,63 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     baieRef.current = parametresBaie;
     rafraichir();
   }, [parametresBaie?.genre, parametresBaie?.largeur, parametresBaie?.hauteur, parametresBaie?.allege, parametresBaie?.vantaux, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Dalles (cas 4, lot C1, étape 4a) : épaisseur, usage et décalage du dessus saisis dans la barre d'options de l'outil
+   * Dalle (valeurs de départ de l'outil, jamais une donnée du projet).
+   */
+  const [saisieDalle, setSaisieDalle] = useState<SaisieDalleBarre>({ epaisseur: "0,22", usage: "plancher", decalage: "0,00" });
+  const parametresDalle = (() => {
+    const e = lireNombreSaisi(saisieDalle.epaisseur);
+    const d = lireNombreSaisi(saisieDalle.decalage);
+    return e !== null && e > 0 && d !== null ? { epaisseur: e, usage: saisieDalle.usage, decalage: d } : null;
+  })();
+  useEffect(() => {
+    dalleRef.current = parametresDalle;
+    rafraichir();
+  }, [parametresDalle?.epaisseur, parametresDalle?.usage, parametresDalle?.decalage, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Toitures (cas 4, lot C1, étape 4b) : type, pente, épaisseur et base saisis dans la barre d'options de l'outil Toiture
+   * (valeurs de départ de l'outil, jamais une donnée du projet).
+   */
+  /**
+   * Escaliers (cas 4, lot C1, étape 4c) : niveaux, largeur, contremarches et paillasse saisis dans la barre d'options de
+   * l'outil Escalier (valeurs de départ de l'outil, jamais une donnée du projet). Sans choix : départ = niveau de travail
+   * (ou le plus bas), arrivée = le niveau suivant.
+   */
+  const [saisieEscalier, setSaisieEscalier] = useState<SaisieEscalierBarre>({ depart: null, arrivee: null, largeur: "1,00", marches: "16", paillasse: "0,18" });
+  const departEscalier = niveaux.some((n) => n.id === saisieEscalier.depart) ? saisieEscalier.depart : (niveauTravailValide ?? niveaux[0]?.id ?? null);
+  // Arrivée par défaut : le niveau le plus bas au-dessus du départ (l'ordre d'affichage des niveaux n'y joue pas).
+  const altitudeDepart = niveaux.find((n) => n.id === departEscalier)?.altitude;
+  const arriveeEscalier = niveaux.some((n) => n.id === saisieEscalier.arrivee)
+    ? saisieEscalier.arrivee
+    : altitudeDepart === undefined
+      ? null
+      : ([...niveaux].filter((n) => n.altitude > altitudeDepart).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
+  const parametresEscalier = (() => {
+    const l = lireNombreSaisi(saisieEscalier.largeur);
+    const c = lireNombreSaisi(saisieEscalier.marches);
+    const p = lireNombreSaisi(saisieEscalier.paillasse);
+    return departEscalier && arriveeEscalier && departEscalier !== arriveeEscalier && l !== null && l > 0 && c !== null && Number.isInteger(c) && c >= 2 && p !== null && p > 0 ? { depart: departEscalier, arrivee: arriveeEscalier, largeur: l, contremarches: c, paillasse: p } : null;
+  })();
+  useEffect(() => {
+    escalierRef.current = parametresEscalier;
+    rafraichir();
+  }, [parametresEscalier?.depart, parametresEscalier?.arrivee, parametresEscalier?.largeur, parametresEscalier?.contremarches, parametresEscalier?.paillasse, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
+  const parametresToiture = (() => {
+    const p = lireNombreSaisi(saisieToiture.pente);
+    const e = lireNombreSaisi(saisieToiture.epaisseur);
+    const b = lireNombreSaisi(saisieToiture.base);
+    const pente = saisieToiture.type === "plate" ? null : p;
+    if (saisieToiture.type !== "plate" && (pente === null || pente <= 0 || pente >= 89)) return null;
+    return e !== null && e > 0 && b !== null ? { type: saisieToiture.type, pente, epaisseur: e, decalage: b } : null;
+  })();
+  useEffect(() => {
+    toitureRef.current = parametresToiture;
+    const pb = lireNombreSaisi(saisieToiture.pente);
+    penteBarreToitureRef.current = pb !== null && pb > 0 && pb < 89 ? pb : null;
+    rafraichir();
+  }, [parametresToiture?.type, parametresToiture?.pente, parametresToiture?.epaisseur, parametresToiture?.decalage, saisieToiture.pente, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const aretesDeMur = (): string[] => {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
@@ -5141,7 +5347,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   });
   const disponibiliteCommandeNiveau = (id: IdCommandeNiveau) => {
     const s = etatSelectionObjets();
-    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, ...(() => {
+    const mv = hist.present.modele;
+    const objetsBase = selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null).length;
+    return disponibiliteNiveau(id, { choisi: niveauChoisi !== null, objets: s.objets, dansObjet: dans !== undefined, lecture: readOnly, niveaux: niveaux.length, varianteActive: varianteActive(mv) !== null, objetsBase, variantes: variantesDuModele(mv).length, ...(() => {
       const l = niveauChoisi ? liensNiveaux[niveauChoisi] : undefined;
       return l?.genre === "lie" ? { lie: true, exceptions: l.exceptions.length } : { lie: false, exceptions: 0 };
     })() });
@@ -5158,6 +5366,38 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (id === "niveaux") {
       setPanneau("niveaux");
+      return;
+    }
+    // Lot C1, étape 5 : le panneau des variantes (la commande le ferme s'il est ouvert) ; la recopie des objets de la
+    // base choisis dans la variante active, un pas d'annulation.
+    if (id === "variantes") {
+      setErreurVariante(null);
+      setPanneau(panneau === "variantes" ? null : "variantes");
+      return;
+    }
+    if (id === "nouvelle-variante") {
+      setPanneau("variantes");
+      return operationVariante(t("planche.variantes.operation.creer"), creerVariante(histRef.current.present.modele, nomSuivant(histRef.current.present.modele)));
+    }
+    if (id === "comparer-variantes") return setComparatifVariantes(comparerVariantes(histRef.current.present.modele));
+    if (id === "supprimer-variante" || id === "retenir-variante") {
+      const v = varianteActive(histRef.current.present.modele);
+      if (!v) return setErreurVariante(t("planche.variantes.erreur.base"));
+      setPanneau("variantes");
+      if (id === "supprimer-variante") return operationVariante(t("planche.variantes.operation.supprimer"), supprimerVariante(histRef.current.present.modele, v.id));
+      // Retenir : l'aperçu d'abord ; la base ne change qu'après « Retenir » dans l'aperçu.
+      const a = apercuRetenir(histRef.current.present.modele, v.id);
+      if (!a) return setErreurVariante(t("planche.variantes.erreur.absente"));
+      setErreurVariante(null);
+      setApercuVariante({ id: v.id, nom: v.nom, ...a });
+      return;
+    }
+    if (id === "recopier-variante") {
+      const mv = hist.present.modele;
+      const r = recopierDansVariante(mv, selectionRef.current.filter((x) => mv.racine.occurrences[x] && varianteDe(mv, x) === null));
+      if (!r.ok) return setErreurVariante(t(`planche.variantes.erreur.${r.erreur}`));
+      setErreurVariante(null);
+      operer(t("planche.variantes.operation.recopier"), () => ({ modele: r.modele, ...(r.copies ? { selection: r.copies } : {}) }));
       return;
     }
     if (id === "ajouter-niveau") {
@@ -7651,7 +7891,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [resultatNuage, setResultatNuage] = useState<string | null>(null);
   const [erreurNuage, setErreurNuage] = useState<string | null>(null);
   const liaisonTelemetreRef = useRef<LiaisonTelemetre | null>(null);
-  const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>({ connecte: false, appareil: null, dernierTir: null });
+  const [etatTelemetre, setEtatTelemetre] = useState<EtatTelemetre>(ETAT_TELEMETRE_INITIAL);
+  // Profil en usage (reconnu à la connexion, appris ou saisi ensuite) : lu par chaque trame reçue.
+  const profilTelemetreRef = useRef<ProfilTelemetre | null>(null);
+  const numeroTrameRef = useRef(0);
   const [messageTelemetre, setMessageTelemetre] = useState<string | null>(null);
   // Une association peut aboutir après la fermeture de la Planche (revue de #556) : la liaison est alors coupée aussitôt.
   const plancheMonteeRef = useRef(true);
@@ -7786,6 +8029,42 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
   };
   const disponibiliteCommandeNuage = (id: IdCommandeNuage) => disponibiliteNuage(id, { nuage: nuageCourant !== null, choisis: choisisNuage.length });
+  // --- Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026) -------------------------------------------
+  // Les éléments sont lus en base à chaque ouverture du panneau ; « Poser » remplit l'outil Mur ou Baie et le choisit.
+  // L'élément reste nommé dans la barre de l'outil tant que ses valeurs n'ont pas été changées à la main.
+  const [etatBibliotheque, setEtatBibliotheque] = useState<EtatBibliotheque>({ genre: "chargement" });
+  const [elementPose, setElementPose] = useState<{ readonly outil: "mur" | "baie"; readonly nom: string; readonly version: number; readonly cle: string } | null>(null);
+  const executerBibliotheque = () => {
+    setPanneau("bibliotheque");
+    setEtatBibliotheque({ genre: "chargement" });
+    void lireBibliothequeElements().then((l) => setEtatBibliotheque(l === null ? { genre: "erreur" } : { genre: "lu", elements: l }));
+  };
+  const cleMur = (m: { epaisseur: string; hauteur: string }, reference: string) => `${m.epaisseur}|${m.hauteur}|${reference}`;
+  const cleBaie = (b: SaisieBaieBarre) => `${b.genre}|${b.largeur}|${b.hauteur}|${b.allege}|${b.vantaux}`;
+  const poserElement = (e: ElementLu) => {
+    if (readOnly) return;
+    const pose = poseDeElement(e);
+    const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
+    if (pose.outil === "mur") {
+      const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur) };
+      setSaisieMur(saisie);
+      choisirOutil("mur");
+      configurerOutil("reference", pose.reference);
+      setElementPose({ outil: "mur", nom: e.nom, version: e.version, cle: cleMur(saisie, pose.reference) });
+    } else {
+      const saisie: SaisieBaieBarre = { genre: pose.genre, largeur: m(pose.largeur), hauteur: m(pose.hauteur), allege: m(pose.allege), vantaux: pose.vantaux };
+      setSaisieBaie(saisie);
+      choisirOutil("baie");
+      setElementPose({ outil: "baie", nom: e.nom, version: e.version, cle: cleBaie(saisie) });
+    }
+    setMessage(t("planche.bibliotheque.pret", { nom: e.nom }));
+  };
+  /** Mention de l'élément dans la barre de l'outil : seulement si les valeurs sont encore celles de l'élément. */
+  const mentionElement = (outil: "mur" | "baie"): string | null => {
+    if (!elementPose || elementPose.outil !== outil || outilId !== outil) return null;
+    const cle = outil === "mur" ? cleMur(saisieMur, referenceMur()) : cleBaie(saisieBaie);
+    return cle === elementPose.cle ? `${elementPose.nom} · v${elementPose.version}` : null;
+  };
   // --- Télémètre laser (cas 4, lot C1, étape 3 : D1-F19-028) ---------------------------------------------------------
   const executerTelemetre = () => {
     setPanneau("telemetre");
@@ -7795,12 +8074,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     setMessageTelemetre(null);
     void (async () => {
-      const profils = await lireProfilsTelemetre();
+      const [profils, services] = await Promise.all([lireProfilsTelemetre(), lireServicesTelemetre()]);
       if (!plancheMonteeRef.current) return;
       if (profils === null) return setMessageTelemetre(t("planche.telemetre.erreur.lecture"));
       const r = await associerTelemetre(
         profils,
-        (tir) => {
+        services,
+        (canal, trame) => {
+          const profil = profilTelemetreRef.current;
+          if (!profil || profil.service !== canal.service || profil.caracteristique !== canal.caracteristique) {
+            // Appareil sans profil (ou autre caractéristique) : la trame sert à l'apprentissage, jamais à Mesures.
+            const numero = ++numeroTrameRef.current;
+            setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
+            return;
+          }
+          // La trame sert aussi à vérifier un format saisi pendant que le profil est en usage (revue de #563).
+          const numero = ++numeroTrameRef.current;
+          setEtatTelemetre((e) => ({ ...e, trame: { canal, octets: trame.slice(), numero } }));
+          const tir = decoderTir(profil, trame);
           if (!tir.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${tir.motif}`));
           // Valeur montrée au millimètre ; la longueur relevée est celle que Mesures transmet.
           const valeur = `${virgule(tir.metres, 3)} m`;
@@ -7812,8 +8103,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         },
         () => {
           liaisonTelemetreRef.current = null;
+          profilTelemetreRef.current = null;
           tirTelemetreRef.current = null;
-          setEtatTelemetre({ connecte: false, appareil: null, dernierTir: null });
+          setEtatTelemetre(ETAT_TELEMETRE_INITIAL);
           setMessage(t("planche.telemetre.fin"));
         },
       );
@@ -7823,8 +8115,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       if (!r.ok) return setMessageTelemetre(t(`planche.telemetre.erreur.${r.erreur}`));
       liaisonTelemetreRef.current = r.liaison;
-      setEtatTelemetre({ connecte: true, appareil: r.liaison.appareil, dernierTir: null });
-      setMessage(t("planche.telemetre.associe", { appareil: r.liaison.appareil }));
+      profilTelemetreRef.current = r.liaison.profil;
+      numeroTrameRef.current = 0;
+      const appareil = r.liaison.appareil || t("planche.telemetre.sans-nom");
+      setEtatTelemetre({ ...ETAT_TELEMETRE_INITIAL, connecte: true, appareil, profil: r.liaison.profil, canaux: r.liaison.canaux });
+      setMessage(t(r.liaison.profil ? "planche.telemetre.associe" : "planche.telemetre.associe-inconnu", { appareil }));
+    })();
+  };
+  // Profil appris sur deux tirs ou saisi depuis la notice : rangé en base (la source est écrite par le serveur), puis en
+  // usage aussitôt. Appareil sans nom : le profil ne pourrait pas le reconnaître ensuite, il sert à cette connexion.
+  const enregistrerTelemetre = (lecture: LectureTrame, canal: CanalTelemetre, origine: "appris" | "saisi") => {
+    const liaison = liaisonTelemetreRef.current;
+    if (!liaison) return;
+    void (async () => {
+      const profil = liaison.nom
+        ? await enregistrerProfilTelemetre({ nom: liaison.nom, service: canal.service, caracteristique: canal.caracteristique, lecture, origine })
+        : { id: "", fabricant: "", modele: "", prefixeNom: "", ...canal, ...lecture, source: t("planche.telemetre.profil-local") };
+      if (!plancheMonteeRef.current || liaisonTelemetreRef.current !== liaison) return;
+      if (!profil) return setMessageTelemetre(t("planche.telemetre.erreur.enregistrement"));
+      profilTelemetreRef.current = profil;
+      setMessageTelemetre(null);
+      setEtatTelemetre((e) => ({ ...e, profil, canaux: e.canaux, trame: null }));
+      setMessage(t("planche.telemetre.profil-enregistre"));
+    })();
+  };
+  const oublierTelemetre = () => {
+    const profil = profilTelemetreRef.current;
+    if (!profil) return;
+    void (async () => {
+      const ok = profil.id ? await oublierProfilTelemetre(profil.id) : true;
+      if (!plancheMonteeRef.current) return;
+      if (!ok) return setMessageTelemetre(t("planche.telemetre.erreur.oubli"));
+      liaisonTelemetreRef.current?.deconnecter();
+      setMessage(t("planche.telemetre.profil-oublie"));
+    })();
+  };
+  const ajouterServiceTelemetreUi = (service: string) => {
+    void (async () => {
+      const ok = await ajouterServiceTelemetre(service);
+      if (!plancheMonteeRef.current) return;
+      setMessageTelemetre(t(ok ? "planche.telemetre.service-ajoute" : "planche.telemetre.erreur.service"));
     })();
   };
   const executerNuage = (id: IdCommandeNuage) => {
@@ -8024,6 +8354,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "lot") executerLot(c.id as IdCommandeLot);
     else if (c.famille === "nuage") executerNuage(c.id as IdCommandeNuage);
     else if (c.famille === "telemetre") executerTelemetre();
+    else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -8143,6 +8474,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.nuage.motif.aucun"), executer: () => executerNuage(c.id) };
         }),
         ...COMMANDES_TELEMETRE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerTelemetre() })),
+        ...COMMANDES_BIBLIOTHEQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerBibliotheque() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -8616,6 +8948,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               onFermer={() => {
                 setSelecteurEtage(false);
                 if (etageRef.current !== null) choisirEtage(null);
+                hoteRef.current?.focus();
+              }}
+            />
+          )}
+          {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
+          {comparatifVariantes && (
+            <ComparerVariantes
+              colonnes={comparatifVariantes}
+              picto={COMMANDE_VARIANTES.picto}
+              onExporter={() => telechargerFichier(new Blob([csvComparatif(comparatifVariantes)], { type: "text/csv;charset=utf-8" }), t("planche.variantes.comparer.fichier"))}
+              onFermer={() => {
+                setComparatifVariantes(null);
                 hoteRef.current?.focus();
               }}
             />
@@ -9213,6 +9557,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               {panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
+              {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
               {RACCOURCI_PANNEAU_L7[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L7[panneau]!)}</small>}
               {RACCOURCI_PANNEAU_L8[panneau] && <small className="planche-versions-raccourci"> {afficherRaccourci(RACCOURCI_PANNEAU_L8[panneau]!)}</small>}
             </h3>
@@ -9336,7 +9681,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 note={noteKml}
               />
             )}
-            {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} />}
+            {panneau === "variantes" && (
+              <PanneauVariantes
+                variantes={variantes}
+                active={varianteCourante?.id ?? null}
+                propres={propresParVariante}
+                lecture={readOnly}
+                apercu={apercuVariante}
+                erreur={erreurVariante}
+                executer={executerNiveau}
+                disponibilite={disponibiliteCommandeNiveau}
+                onChoisir={choisirVariante}
+                onRenommer={(id, nom) => operationVariante(t("planche.variantes.operation.renommer"), renommerVariante(histRef.current.present.modele, id, nom))}
+                onConfirmerRetenir={() => {
+                  if (apercuVariante) operationVariante(t("planche.variantes.operation.retenir"), retenirVariante(histRef.current.present.modele, apercuVariante.id));
+                }}
+                onAnnulerRetenir={() => setApercuVariante(null)}
+              />
+            )}
+            {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} onEnregistrer={enregistrerTelemetre} onOublier={oublierTelemetre} onAjouterService={ajouterServiceTelemetreUi} onAnnuler={() => liaisonTelemetreRef.current?.deconnecter()} />}
+            {panneau === "bibliotheque" && <PanneauBibliotheque etat={etatBibliotheque} lecture={readOnly} onPoser={poserElement} />}
             {panneau === "nuage" && (
               <PanneauNuage
                 fiche={ficheNuage}
@@ -10202,10 +10566,40 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           disponibilite={disponibiliteCommandeMur}
           executer={executerMur}
           note={noteMur}
+          mention={mentionElement("mur")}
         />
       )}
-      {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} />}
-      {outilId !== "mur" && outilId !== "baie" && vue.options && vue.options.length > 0 && (
+      {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
+      {outilId === "dalle" && (
+        <BarreDalle
+          saisie={saisieDalle}
+          onSaisie={setSaisieDalle}
+          contour={(vue.options?.find((o) => o.id === "contour")?.valeur as SourceContourDalle | undefined) ?? "trace"}
+          onContour={(c) => configurerOutil("contour", c)}
+          valide={parametresDalle !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId === "toiture" && (
+        <BarreToiture
+          saisie={saisieToiture}
+          onSaisie={setSaisieToiture}
+          contour={(vue.options?.find((o) => o.id === "contour")?.valeur as SourceContourToiture | undefined) ?? "trace"}
+          onContour={(c) => configurerOutil("contour", c)}
+          valide={parametresToiture !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId === "escalier" && (
+        <BarreEscalier
+          saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
+          onSaisie={setSaisieEscalier}
+          niveaux={niveaux}
+          valide={parametresEscalier !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (

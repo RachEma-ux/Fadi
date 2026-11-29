@@ -1915,7 +1915,7 @@
 }
 .sandbox-planche .planche-option-nom {
   font-size: 0.8rem;
-  color: var(--atelier-texte-doux, #4b5a52);
+  color: var(--atelier-doux);
   margin-right: 2px;
 }
 .sandbox-planche .planche-option button {
@@ -1972,7 +1972,7 @@
 .sandbox-planche .planche-fil li + li::before {
   content: "›";
   margin: 0 0.3rem;
-  color: var(--atelier-texte-doux, #4b5a52);
+  color: var(--atelier-doux);
 }
 .sandbox-planche .planche-fil li button {
   min-height: 36px;
@@ -4744,7 +4744,72 @@
 }
 .sandbox-planche .planche-mur-note {
   font-size: 0.8rem;
-  color: var(--atelier-texte-doux, #4b5a52);
+  color: var(--atelier-doux);
+}
+/* Bibliothèque d'éléments (écart 8, 28.11.2026) : panneau de pose et mention de l'élément dans la barre Mur ou Baie. */
+.sandbox-planche .planche-panneau[data-planche-panneau="bibliotheque"] {
+  width: min(30rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-bibliotheque-recherche {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.45rem;
+  font: inherit;
+}
+.sandbox-planche .planche-bibliotheque-groupe {
+  margin: 0.75rem 0 0.15rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-bibliotheque-groupe span {
+  font-weight: 400;
+}
+.sandbox-planche .planche-bibliotheque-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-bibliotheque-liste li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr auto;
+  gap: 0.1rem 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-bibliotheque-picto,
+.sandbox-planche .planche-bibliotheque-liste li > button {
+  grid-row: span 2;
+}
+.sandbox-planche .planche-bibliotheque-version {
+  margin-left: 0.25rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.6rem;
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-bibliotheque-detail {
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-bibliotheque-detail small {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-element-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.35rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.9rem;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+  font-size: 0.82rem;
+  white-space: nowrap;
 }
 /* Cas 4, étape 5 : plan vectoriel (réglages, traits, aperçu, motifs de hachure). */
 @media (min-width: 64rem) {
@@ -6602,6 +6667,114 @@
   font-size: 0.8rem;
   white-space: nowrap;
 }
+/* Télémètre de toute marque (cas 4, lot C1, étape 3 ; maquettes c1-etape-3c et 3d). */
+.sandbox-planche .planche-telemetre-etapes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.sandbox-planche .planche-telemetre-etapes li {
+  padding: 3px 4px;
+  border-radius: 4px;
+  background: #e3efe8;
+  color: #4b5a52;
+  font-size: 0.78rem;
+  text-align: center;
+}
+.sandbox-planche .planche-telemetre-etapes li.actif {
+  background: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-telemetre-fiche {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 4px 0;
+}
+.sandbox-planche .planche-telemetre-fiche dt,
+.sandbox-planche .planche-telemetre-fiche dd {
+  margin: 0;
+  padding: 6px;
+  border-bottom: 1px solid #dce5df;
+}
+.sandbox-planche .planche-telemetre-fiche dd {
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-formulaire dd {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.sandbox-planche .planche-telemetre-formulaire dd {
+  min-width: 0;
+}
+.sandbox-planche .planche-telemetre-formulaire input,
+.sandbox-planche .planche-telemetre-formulaire select {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 0;
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-formulaire input[type="number"] {
+  width: 5em;
+}
+.sandbox-planche .planche-telemetre-titre {
+  margin: 10px 0 4px;
+  color: #1b4d42;
+}
+.sandbox-planche .planche-telemetre-valeur {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+  text-align: left;
+}
+.sandbox-planche .planche-telemetre-valeur input,
+.sandbox-planche .planche-telemetre-valeur select {
+  width: auto;
+  min-height: 0;
+}
+.sandbox-planche .planche-telemetre-valeur input {
+  width: 6em;
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-lectures {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0;
+  font-size: 0.9em;
+}
+.sandbox-planche .planche-telemetre-lectures th {
+  font-weight: 600;
+  font-size: 0.85em;
+  color: #4b5a52;
+  text-align: left;
+}
+.sandbox-planche .planche-telemetre-lectures th:last-child,
+.sandbox-planche .planche-telemetre-lectures td:last-child {
+  text-align: right;
+}
+.sandbox-planche .planche-telemetre-lectures th,
+.sandbox-planche .planche-telemetre-lectures td {
+  padding: 6px;
+  border-bottom: 1px solid #dce5df;
+}
+.sandbox-planche .planche-telemetre-lectures tr.retenue td {
+  background: #e3efe8;
+  font-weight: 600;
+}
+.sandbox-planche .planche-telemetre-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
 /* Écart 5 (maquette validée le 28 novembre 2026) : nord vrai dans Ombres, champ court centré. */
 .sandbox-planche [data-planche-ombres-nord] input {
   width: 8rem;
@@ -6635,5 +6808,99 @@
 .sandbox-planche .planche-info-note {
   margin: 4px 0 0;
   font-size: 0.75rem;
-  color: var(--atelier-texte-doux, #4b5a52);
+  color: var(--atelier-doux);
+}
+/* Cas 4, lot C1, étape 5 : variantes nommées (sélecteur dans la vue, panneau, comparatif ; maquettes c1-etape-5a et 5b). */
+.sandbox-planche .planche-variante {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.8rem;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  max-width: calc(100% - 1.6rem);
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  background: var(--flottant-fond);
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.8rem;
+  cursor: default;
+}
+.sandbox-planche .planche-variante-choix {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-variante-choix button {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 999px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-variante-choix button.est-choisi {
+  border-color: var(--atelier-accent);
+  background: rgba(26, 95, 214, 0.14);
+  font-weight: 700;
+}
+.sandbox-planche .planche-variantes-table tr.est-choisi td {
+  background: rgba(26, 95, 214, 0.14);
+  font-weight: 700;
+}
+.sandbox-planche .planche-variantes-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-variantes-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-variantes-apercu {
+  margin: 0.4rem 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--atelier-accent);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-variantes-comparer {
+  position: absolute;
+  left: 4.6rem;
+  top: 0.8rem;
+  z-index: 5;
+  width: min(36rem, calc(100% - 5.4rem));
+  padding: 0 0.8rem 0.7rem;
+  border-radius: 10px;
+  background: var(--flottant-fond);
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.82rem;
+  cursor: default;
+}
+.sandbox-planche .planche-variantes-ecart {
+  color: var(--atelier-accent);
+  font-weight: 700;
+}
+.sandbox-planche .planche-variante-active {
+  margin: 0;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+.sandbox-planche .planche-variantes-comparer .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-variantes-comparer .canevas-panneau-tete h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+  font-size: 0.95rem;
+}
+.sandbox-planche .planche-variantes-actions button {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.75rem;
 }

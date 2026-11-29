@@ -9,6 +9,10 @@
  * `baliserOccurrences`, `redimensionner`) : elles passent par le chantier `Travail`, donc par un pas d'annulation.
  */
 import type { Reserve } from "./reserves.js";
+import type { Dalle } from "./dalles.js";
+import type { Toiture } from "./toitures.js";
+import type { Escalier } from "./escaliers.js";
+import type { Variante } from "./variantes.js";
 import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
@@ -512,6 +516,14 @@ export interface Annotations {
   readonly locaux?: Readonly<Record<Id, Local>>;
   /** (Cas 4, étape 4) Murs à épaisseur : tracé d'axe et paramètres, géométrie dans un groupe de la racine. */
   readonly murs?: Readonly<Record<Id, Mur>>;
+  /** (Cas 4, lot C1, étape 4a, D4-F5-053) Dalles reprises de l'Atelier ; opérations dans `dalles.ts`. */
+  readonly dalles?: Readonly<Record<Id, Dalle>>;
+  /** (Cas 4, lot C1, étape 4b, D4-F5-053) Toitures reprises de l'Atelier ; opérations dans `toitures.ts`. */
+  readonly toitures?: Readonly<Record<Id, Toiture>>;
+  /** (Cas 4, lot C1, étape 4c, D4-F5-053) Escaliers droits repris de l'Atelier ; opérations dans `escaliers.ts`. */
+  readonly escaliers?: Readonly<Record<Id, Escalier>>;
+  /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
+  readonly variantes?: Readonly<Record<Id, Variante>>;
   readonly motifs?: Readonly<Record<Id, MotifHachure>>;
   readonly feuilles?: Readonly<Record<Id, Feuille>>;
   /** (Cas 4, étape 7b) Réserves de chantier épinglées ; absent = aucune. */
@@ -551,6 +563,10 @@ export interface AnnotationsMutables {
   niveaux: Record<Id, Niveau>;
   locaux: Record<Id, Local>;
   murs: Record<Id, Mur>;
+  dalles: Record<Id, Dalle>;
+  toitures: Record<Id, Toiture>;
+  escaliers: Record<Id, Escalier>;
+  variantes: Record<Id, Variante>;
   motifs: Record<Id, MotifHachure>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;

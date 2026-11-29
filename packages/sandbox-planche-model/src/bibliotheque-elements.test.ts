@@ -1,0 +1,105 @@
+/** Bibliothèque d'éléments (écart 8 de l'audit des extensions) : lecture du fichier sourcé, relecture, versions, pose. */
+import { describe, expect, it } from "vitest";
+import { BORNES_BIBLIOTHEQUE, elementsAJour, lireElementBibliotheque, lireFichierBibliotheque, poseDeElement, type ElementBibliotheque } from "./bibliotheque-elements.js";
+
+// Valeurs d'essai (aucun produit réel).
+const ENTETE = "Identifiant;Genre;Nom;Version;Source;Épaisseur;Hauteur;Référence;Largeur;Allège;Vantaux";
+const fichier = (...lignes: string[]) => [ENTETE, ...lignes].join("\n");
+
+describe("Bibliothèque d'éléments — lecture du fichier", () => {
+  it("lit murs et baies, virgule décimale, accents et casse indifférents", () => {
+    const r = lireFichierBibliotheque(
+      fichier(
+        "mur-essai-20;Mur;Mur d'essai 20;1;Catalogue d'essai, 2026;0,20;2,50;Intérieur;;;",
+        "f-essai;Fenêtre;Fenêtre d'essai;3;Catalogue d'essai;;1,35;;1,20;0,95;2",
+        "pf-essai;porte fenetre;Porte-fenêtre d'essai;1;Catalogue d'essai;;2,15;;0,90;0;1",
+      ),
+    );
+    expect(r).toEqual({
+      ok: true,
+      refus: [],
+      elements: [
+        { id: "mur-essai-20", genre: "mur", nom: "Mur d'essai 20", version: 1, source: "Catalogue d'essai, 2026", parametres: { epaisseur: 0.2, hauteur: 2.5, reference: "interieur" } },
+        { id: "f-essai", genre: "fenetre", nom: "Fenêtre d'essai", version: 3, source: "Catalogue d'essai", parametres: { largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 } },
+        { id: "pf-essai", genre: "porte-fenetre", nom: "Porte-fenêtre d'essai", version: 1, source: "Catalogue d'essai", parametres: { largeur: 0.9, hauteur: 2.15, allege: 0, vantaux: 1 } },
+      ],
+    });
+  });
+
+  it("séparateur virgule et champs entre guillemets", () => {
+    const r = lireFichierBibliotheque('identifiant,genre,nom,version,source,largeur,hauteur,allege,vantaux\np1,porte,"Porte ""essai"", 1 vantail",2,"Doc, page 4",0.9,2.1,0,1\n');
+    expect(r.ok && r.elements[0]).toMatchObject({ id: "p1", nom: 'Porte "essai", 1 vantail', source: "Doc, page 4", parametres: { largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1 } });
+  });
+
+  it("aucune valeur inventée : source, dimension ou vantaux absents → ligne refusée avec son motif", () => {
+    const r = lireFichierBibliotheque(
+      fichier(
+        "m1;mur;Sans source;1; ;0,2;2,5;;;;",
+        "m2;mur;Sans épaisseur;1;Doc;;2,5;;;;",
+        "m3;mur;Épaisseur nulle;1;Doc;0;2,5;;;;",
+        "f1;fenetre;Sans allège;1;Doc;;1,35;;1,2;;2",
+        "f2;fenetre;Trois vantaux;1;Doc;;1,35;;1,2;0,9;3",
+        "f3;fenetre;Épaisseur de mur;1;Doc;0,2;1,35;;1,2;0,9;2",
+        "x1;escalier;Genre inconnu;1;Doc;;;;;;",
+        "M 1;mur;Identifiant;1;Doc;0,2;2,5;;;;",
+        "m4;mur;Version;1,5;Doc;0,2;2,5;;;;",
+        "m5;mur;Référence;1;Doc;0,2;2,5;milieu;;;",
+        "m6;mur;Bon;1;Doc;0,2;2,5;;;;",
+        "m6;mur;Doublon;1;Doc;0,2;2,5;;;;",
+        "m7;mur;Trop;1;Doc;0,2;2,5;;;;;;",
+      ),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.refus).toEqual([
+      { ligne: 2, motif: "source" },
+      { ligne: 3, motif: "epaisseur" },
+      { ligne: 4, motif: "epaisseur" },
+      { ligne: 5, motif: "allege" },
+      { ligne: 6, motif: "vantaux" },
+      { ligne: 7, motif: "champ-hors-genre" },
+      { ligne: 8, motif: "genre" },
+      { ligne: 9, motif: "identifiant" },
+      { ligne: 10, motif: "version" },
+      { ligne: 11, motif: "reference" },
+      { ligne: 13, motif: "doublon" },
+      { ligne: 14, motif: "colonnes" },
+    ]);
+    // Référence absente : le mur est posé sur son axe, comme l'outil Mur par défaut (convention de tracé, pas une donnée).
+    expect(r.elements).toEqual([{ id: "m6", genre: "mur", nom: "Bon", version: 1, source: "Doc", parametres: { epaisseur: 0.2, hauteur: 2.5, reference: "axe" } }]);
+  });
+
+  it("en-tête : colonne inconnue, répétée ou obligatoire manquante → fichier refusé ; fichier vide ou trop long refusé", () => {
+    expect(lireFichierBibliotheque("")).toMatchObject({ ok: false, erreur: "vide" });
+    expect(lireFichierBibliotheque("identifiant;genre;nom;version;source;couleur")).toMatchObject({ ok: false, erreur: "en-tete" });
+    expect(lireFichierBibliotheque("identifiant;genre;nom;version;nom")).toMatchObject({ ok: false, erreur: "en-tete" });
+    expect(lireFichierBibliotheque("identifiant;genre;nom;version;largeur")).toMatchObject({ ok: false, erreur: "en-tete", detail: "colonnes manquantes : source" });
+    const long = fichier(...Array.from({ length: BORNES_BIBLIOTHEQUE.lignes + 1 }, (_, i) => `m${i};mur;M;1;Doc;0,2;2,5;;;;`));
+    expect(lireFichierBibliotheque(long)).toMatchObject({ ok: false, erreur: "trop-de-lignes" });
+  });
+});
+
+describe("Bibliothèque d'éléments — relecture, versions, pose", () => {
+  const mur: ElementBibliotheque = { id: "m", genre: "mur", nom: "Mur", version: 1, source: "Doc", parametres: { epaisseur: 0.2, hauteur: 2.5, reference: "axe" } };
+  const porte: ElementBibliotheque = { id: "p", genre: "porte", nom: "Porte", version: 2, source: "Doc", parametres: { largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1 } };
+
+  it("relit un élément valable tel quel ; refuse un élément mal formé ou au paramètre étranger", () => {
+    expect(lireElementBibliotheque(JSON.parse(JSON.stringify(mur)))).toEqual(mur);
+    expect(lireElementBibliotheque(porte)).toEqual(porte);
+    expect(lireElementBibliotheque({ ...mur, source: "" })).toBeNull();
+    expect(lireElementBibliotheque({ ...mur, parametres: { ...mur.parametres, largeur: 1 } })).toBeNull();
+    expect(lireElementBibliotheque({ ...porte, parametres: { ...porte.parametres, vantaux: 3 } })).toBeNull();
+    expect(lireElementBibliotheque({ ...porte, version: 0 })).toBeNull();
+    expect(lireElementBibliotheque(null)).toBeNull();
+  });
+
+  it("à jour : la version la plus haute de chaque identifiant, murs d'abord", () => {
+    const ancienne = { ...porte, version: 1, nom: "Porte ancienne" };
+    expect(elementsAJour([porte, ancienne, mur]).map((e) => `${e.id}@${e.version}`)).toEqual(["m@1", "p@2"]);
+  });
+
+  it("pose : remplit l'outil Mur ou Baie avec les valeurs de l'élément", () => {
+    expect(poseDeElement(mur)).toEqual({ outil: "mur", epaisseur: 0.2, hauteur: 2.5, reference: "axe" });
+    expect(poseDeElement(porte)).toEqual({ outil: "baie", genre: "porte", largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1 });
+  });
+});

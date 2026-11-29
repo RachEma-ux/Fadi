@@ -49,7 +49,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -60,10 +60,16 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
     expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
     expect(references).not.toMatch(/https?:\/\//);
-    // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé.
+    // Bibliothèque d'éléments (écart 8, 28.11.2026) : murs, portes, fenêtres lus sous /sandbox/bibliotheque seulement, aucun codé.
+    const bibliotheque = code(join(RACINE, "planche/bibliotheque-client.ts"));
+    expect(bibliotheque).toContain('export const ADRESSE_BIBLIOTHEQUE = "/sandbox/bibliotheque";');
+    expect([...bibliotheque.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_BIBLIOTHEQUE"]);
+    expect(bibliotheque).not.toMatch(/https?:\/\//);
+    // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé ; toute
+    // marque : profils appris ou saisis rangés et oubliés, services Bluetooth lus et complétés, toujours sous cette adresse.
     const telemetres = code(join(RACINE, "planche/telemetre-client.ts"));
     expect(telemetres).toContain('export const ADRESSE_TELEMETRES = "/sandbox/telemetres";');
-    expect([...telemetres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TELEMETRES}/profils`"]);
+    expect([...telemetres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/services`", "`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/profils/${encodeURIComponent(id", "`${ADRESSE_TELEMETRES}/services`"]);
     expect(telemetres).not.toMatch(/https?:\/\//);
     // Projection des fichiers KML / KMZ (cas 4, lot C4, étape 7b) : coordonnées envoyées à /sandbox/projections seulement.
     const projections = code(join(RACINE, "planche/projections-client.ts"));

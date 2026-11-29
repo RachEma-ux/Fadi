@@ -76,6 +76,8 @@ export interface RappelsVuePlanche {
   dans?(): string | undefined;
   /** Isolement (Objets O-5) : contexte et entités isolés ; rien d'autre n'est rendu ni accroché. */
   isolement?(): { readonly chemin: readonly string[]; readonly ids: readonly string[] } | null;
+  /** (Cas 4, lot C1, étape 5) Objets propres à la variante active : cernés de pointillés. */
+  propresVariante?(): readonly string[];
   /** (Cas 4, lot C1, étape 1a) Étage isolé par le sélecteur d'étage : les objets des autres niveaux ne sont pas rendus. */
   etage?(): string | null;
   /** (Cas 4, lot C1, étape 1a) Coupe horizontale de l'étage choisi (réglage de la vue) ; elle prime sur les plans du modèle. */
@@ -749,6 +751,17 @@ export class VuePlanche {
         pointilles.renderOrder = 3;
         this.groupeModele.add(pointilles);
       }
+    }
+    // Cas 4, lot C1, étape 5 : les objets propres à la variante active sont cernés (maquette c1-etape-5a).
+    for (const id of this.rappels.propresVariante?.() ?? []) {
+      const b = boiteOccurrence(modele, id);
+      if (!b) continue;
+      const cerne = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.max.x - b.min.x || 1e-3, b.max.y - b.min.y || 1e-3, b.max.z - b.min.z || 1e-3)), new THREE.LineDashedMaterial({ color: COULEUR_POINT_CHOISI, dashSize: 0.1, gapSize: 0.07, depthTest: false }));
+      cerne.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+      cerne.computeLineDistances();
+      cerne.renderOrder = 3;
+      cerne.userData["variante"] = id;
+      this.groupeModele.add(cerne);
     }
     if (o.aretes || o.modeFace === "filaire" || o.modeFace === "lignes-cachees") this.groupeModele.add(new THREE.LineSegments(geometrieSegments(segments), new THREE.LineBasicMaterial({ color: COULEUR_ARETE })));
     for (const statut of STATUTS_TRAVAUX) {
