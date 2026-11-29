@@ -2,8 +2,8 @@
  * Menu de la Planche de Sandbox (pictogramme ☰ Tabler « menu-2 », MIT) : Ouvrir, Nouvelle, Enregistrer, Enregistrer
  * sous, Renommer / niveau de référence, Supprimer, Partager, Exporter et Importer (IFC, OBJ, STL), Informations
  * (page dans le style d'Excel), PNG de la vue et Extensions (25 novembre 2026 : la fenêtre à interrupteurs s'ouvre à la
- * place de la liste, sous ☰). Les Planches de Sandbox sont nommées mais locales à ce navigateur :
- * aucun projet, aucun serveur. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
+ * place de la liste, sous ☰). Les Planches de Sandbox sont nommées, écrites dans ce navigateur puis sur le compte (lot 7) :
+ * aucun projet ; l'état du serveur lui est donné. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
  */
 import { useEffect, useRef, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -13,6 +13,7 @@ import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecri
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
+import type { EtatServeur } from "./synchro-serveur";
 
 export type FormatEchange = "ifc" | "obj" | "stl";
 export const FORMATS_ECHANGE: readonly FormatEchange[] = ["ifc", "obj", "stl"];
@@ -88,7 +89,7 @@ export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t(
  * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
  * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
  */
-export function MenuPlanche({ planches, courante, etat, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -489,6 +490,7 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, for
           total={planches.length}
           stats={infos}
           etat={etat}
+          {...(serveur ? { serveur } : {})}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}

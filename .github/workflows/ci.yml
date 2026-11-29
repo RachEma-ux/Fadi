@@ -1350,6 +1350,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-bibliotheque node apps/web/e2e/planche-bibliotheque.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
       - name: Recette Axes et repères du Sandbox — repère de travail hors historique, origine saisie, points alignés refusés, aligner sur une face, plan de travail et verrou, vue normale, Précédent ≠ Annuler, inspecteur, clavier et téléphone (apps/web/e2e/sandbox-axes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
