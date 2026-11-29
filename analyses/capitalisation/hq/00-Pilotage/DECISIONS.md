@@ -69,5 +69,3 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 
 29.11 16 h 51 — Roch accorde le point 16 « Types de murs en couches et remplacement » (D4-F5-004, D4-F5-123, D4-R-001) tel que maquetté (`c1-suite-2a-types-murs.png`, `c1-suite-2b-remplacer-type.png`), avec les deux propositions : types gardés dans la Planche (copie par la bibliothèque du serveur plus tard) ; types de baies dans un point à part, plus tard. Commande Maj+B, Y. Écarts déclarés dans `ecarts-fadi-types-murs.md`.
-
-29.11 17 h 09 — « Ok » de Roch (point 17) : scinder et joindre des murs (suite C1, point 3, D4-F5-073) tel que maquetté (`c1-suite-3a-scinder.png`, `c1-suite-3b-joindre.png`) ; 17a : un point de coupe dans une baie est refusé ; 17c : les cotes qui ne suivent pas sont listées dans une rubrique « Cotes à réparer » de Contrôle et nettoyage (Maj+F8). Commandes Maj+B, K et Maj+B, J. Écarts déclarés dans `ecarts-fadi-scinder-joindre.md`.
