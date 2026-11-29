@@ -1133,7 +1133,7 @@ export function PageGeoData() {
     const vus = t.couches.filter((c) => nombresVus.has(c.id));
     return { cle: t.cle, libelle: t.libelle, etat, couches: t.couches.length, objets: vus.length ? vus.reduce((s, c) => s + (nombresVus.get(c.id) ?? 0), 0) : null };
   }), [themes, composition, nombresVus]);
-  const basculerPastilles = () => setPastillesOuvertes((v) => { ecrireLocal("geodata.pastilles", v ? "0" : null); setAnnonce(v ? "Thèmes repliés" : "Thèmes affichés"); return !v; });
+  const basculerPastilles = () => setPastillesOuvertes((v) => { setAnnonce(v ? "Thèmes repliés" : "Thèmes affichés"); return !v; });
   const basculerThemeCarte = (cle: string) => {
     const t = themes.find((x) => x.cle === cle);
     if (!t) return;
