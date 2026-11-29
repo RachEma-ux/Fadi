@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "reduction-maillage" | "volume-batiment";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "reduction-maillage" | "volume-batiment" | "murs-scan";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -507,8 +507,11 @@ const commandes: EntreeSandbox[] = [
   // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
   c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
   // Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023), famille Bâtiment (Maj+B) : un volume d'esquisse devient
-  // niveaux, dalles et murs ; surface brute indicative. U comme « volUme » (V est pris).
+  // niveaux, dalles et murs ; surface brute indicative. W (U et V sont pris).
   c("volume-batiment", "volume-batiment", "building-plus", "Ctrl+Maj+Espace, Maj+B, W", "outils", true),
+  // Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036), famille Bâtiment (Maj+B) : murs et baies relevés
+  // sur un fond calé, proposés un par un. Q (P est pris par l'extension Coordination et structure).
+  c("murs-scan", "murs-scan", "line-scan", "Ctrl+Maj+Espace, Maj+B, Q", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
@@ -652,6 +655,7 @@ const panneaux: EntreeSandbox[] = [
   p("joindre-murs", "arrows-join", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
   p("volume-batiment", "building-plus", "outils", true),
+  p("murs-scan", "line-scan", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
   // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
@@ -702,6 +706,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:joindre-murs", "panneau:joindre-murs"],
   ["commande:reduire-maillage", "panneau:reduire-maillage"],
   ["commande:volume-batiment", "panneau:volume-batiment"],
+  ["commande:murs-scan", "panneau:murs-scan"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

@@ -1199,6 +1199,21 @@ export interface CommandeVolumeBatiment {
 export const COMMANDES_VOLUME_BATIMENT: readonly CommandeVolumeBatiment[] = [{ id: "volume-batiment", ...depuisRegistre("volume-batiment"), libelle: "planche.volume-batiment.titre" }];
 
 /** Disponibilité : hors lecture, un seul objet de la racine sélectionné. */
+/** Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036) : la commande ouvre son panneau. */
+export interface CommandeMursScan {
+  readonly id: "murs-scan";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MURS_SCAN: readonly CommandeMursScan[] = [{ id: "murs-scan", ...depuisRegistre("murs-scan"), libelle: "planche.murs-scan.titre" }];
+
+/** Disponibilité : hors lecture, un fond présent (calé : dit dans le panneau). */
+export function disponibiliteMursScan(s: { readonly fond: boolean; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.fond ? { disponible: true, motif: null } : { disponible: false, motif: "planche.murs-scan.motif.fond" };
+}
+
 export function disponibiliteVolumeBatiment(s: { readonly objets: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.volume-batiment.motif.selection" };

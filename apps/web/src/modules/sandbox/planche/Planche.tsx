@@ -354,6 +354,11 @@ import {
   appliquerReductionMaillage,
   type ResultatApercuReduction,
   apercuVolumeBatiment,
+  poserPropositionScan,
+  fondPourScan,
+  axePropositionScan,
+  type PropositionScan,
+  type ImageGrise,
   creerBatimentDepuisVolume,
   lireVolume,
   joindreMurs,
@@ -605,7 +610,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -642,6 +647,8 @@ import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
+import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, type IssueReduction } from "./reduction-hors-fil";
 import { poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
@@ -765,6 +772,7 @@ interface CrochetRecette {
       /** Chantier Axes (AX-1) : contexte de travail courant (repère, plan, verrou) et nombre de contextes précédents. */
       contexteTravail: () => { contexte: ContexteTravail; precedents: number };
       differences: () => { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } | null;
+      propositionsMurs: () => Readonly<Record<string, number>> | null;
       consultation: () => string | null;
       /** Cas 2, lot 8 : choisir des entités (recette), projection rendue (caméra) et modèle affiché par la vue. */
       choisir: (ids: readonly string[]) => void;
@@ -815,7 +823,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "reduire-maillage" | "volume-batiment";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "reduire-maillage" | "volume-batiment" | "murs-scan";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -830,7 +838,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "reduire-maillage", "volume-batiment"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "reduire-maillage", "volume-batiment", "murs-scan"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -2916,6 +2924,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
       differences: () => vueRef.current?.differencesAffichees() ?? null,
+      propositionsMurs: () => vueRef.current?.propositionsMursAffichees() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
@@ -8633,6 +8642,141 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(t("planche.joindre-murs.operation"), () => ({ modele: r.modele, selection: [r.modele.annotations!.murs![r.mur]!.occurrence], message }));
     setPanneau(null);
   };
+  // --- Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette c1-suite-5b-scan.png) -------
+  const [scanReglages, setScanReglages] = useState({ epaisseurMin: "0,08", epaisseurMax: "0,50", longueur: "0,50" });
+  const [imageScan, setImageScan] = useState<{ cle: string; image: ImageGrise | null } | null>(null);
+  const [issueScan, setIssueScan] = useState<{ cle: string; issue: IssueScan | null } | null>(null);
+  const [decisionsScan, setDecisionsScan] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; curseur: string | null } | null>(null);
+  const fondScan = panneau === "murs-scan" ? fondChoisi : null;
+  const fondScanLu = fondScan ? fondPourScan(hist.present.modele, fondScan.id) : null;
+  const cleImageScan = fondScan && fondScanLu && !("erreur" in fondScanLu) ? `${fondScan.id}|${fondScan.image.length}|${fondScan.largeurPx}|${fondScan.hauteurPx}` : null;
+  useEffect(() => {
+    if (!cleImageScan || !fondScan || imageScan?.cle === cleImageScan) return;
+    let vivant = true;
+    void imageGriseDuFond(fondScan.image, fondScan.largeurPx, fondScan.hauteurPx).then((image) => {
+      if (vivant) setImageScan({ cle: cleImageScan, image });
+    });
+    return () => {
+      vivant = false;
+    };
+  }, [cleImageScan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reglagesScan = (() => {
+    const a = lireNombreSaisi(scanReglages.epaisseurMin);
+    const b = lireNombreSaisi(scanReglages.epaisseurMax);
+    const l = lireNombreSaisi(scanReglages.longueur);
+    return { epaisseurMin: a ?? NaN, epaisseurMax: b ?? NaN, longueurMin: l ?? NaN };
+  })();
+  const imageScanPrete = imageScan && imageScan.cle === cleImageScan ? imageScan.image : null;
+  const echelleScan = fondScanLu && !("erreur" in fondScanLu) ? fondScanLu.pose.echelle : null;
+  const cleScan = imageScanPrete && echelleScan ? `${cleImageScan}|${echelleScan}|${reglagesScan.epaisseurMin}|${reglagesScan.epaisseurMax}|${reglagesScan.longueurMin}` : null;
+  useEffect(() => {
+    if (!cleScan || !imageScanPrete || !echelleScan) return;
+    const calcul = calculerMursScan(imageScanPrete, echelleScan, reglagesScan);
+    setIssueScan({ cle: cleScan, issue: null });
+    void calcul.issue.then((issue) => {
+      if (issue) setIssueScan({ cle: cleScan, issue });
+    });
+    return () => calcul.annuler();
+  }, [cleScan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const issueScanCourante = issueScan && issueScan.cle === cleScan ? issueScan.issue : null;
+  const propositionsScan: readonly PropositionScan[] | null = issueScanCourante?.genre === "fini" && issueScanCourante.resultat.ok ? issueScanCourante.resultat.propositions : null;
+  const decisionsCourantes = decisionsScan && decisionsScan.cle === cleScan ? decisionsScan : { cle: cleScan ?? "", decisions: {}, curseur: null };
+  /** Proposition en cours : celle du curseur si elle attend, sinon la première qui attend. */
+  const propositionCourante = (() => {
+    if (!propositionsScan) return null;
+    const attend = (p: PropositionScan) => !decisionsCourantes.decisions[p.id];
+    const c = propositionsScan.find((p) => p.id === decisionsCourantes.curseur);
+    return c && attend(c) ? c : (propositionsScan.find(attend) ?? null);
+  })();
+  const etatScan = (p: PropositionScan): EtatPropositionScan => decisionsCourantes.decisions[p.id] ?? (p === propositionCourante ? "en-cours" : "a-venir");
+  const erreurScan = (() => {
+    if (!fondScan) return null;
+    if (fondScanLu && "erreur" in fondScanLu) return t(`planche.murs-scan.erreur.${fondScanLu.erreur}`);
+    if (imageScan && imageScan.cle === cleImageScan && !imageScan.image) return t("planche.murs-scan.erreur.image");
+    if (issueScanCourante?.genre === "trop-long") return t("planche.murs-scan.erreur.trop-long");
+    if (issueScanCourante?.genre === "erreur") return t("planche.murs-scan.erreur.calcul", { message: issueScanCourante.message });
+    if (issueScanCourante?.genre === "fini" && !issueScanCourante.resultat.ok) return t(`planche.murs-scan.erreur.${issueScanCourante.resultat.erreur}`);
+    return null;
+  })();
+  const numeroScan = (p: PropositionScan) => Number(p.id.slice(1));
+  const texteScan = (x: number, d = 2) => x.toFixed(d).replace(".", SEPARATEUR_DECIMAL);
+  const suiteScan = (decisions: Readonly<Record<string, "accepte" | "rejete">>, apres: PropositionScan): PropositionScan | null => {
+    if (!propositionsScan) return null;
+    const i = propositionsScan.indexOf(apres);
+    const ordre = [...propositionsScan.slice(i + 1), ...propositionsScan.slice(0, i + 1)];
+    return ordre.find((p) => !decisions[p.id]) ?? null;
+  };
+  const texteSuite = (p: PropositionScan | null) => (p ? t(p.baies.length ? "planche.murs-scan.suivant-baies" : "planche.murs-scan.suivant", { n: String(numeroScan(p)) }) : t("planche.murs-scan.fini"));
+  const deciderScan = (genre: "accepte" | "rejete") => {
+    const p = propositionCourante;
+    if (!p || !cleScan || !fondScan || readOnly) return;
+    if (genre === "accepte") {
+      if (!parametresMur) return setMessage(t("planche.mur.erreur.hauteur"));
+      const baie = parametresBaie ?? { hauteur: 0, allege: 0, vantaux: 1 as const };
+      const r = poserPropositionScan(hist.present.modele, fondScan.id, p, { hauteur: parametresMur.hauteur, baie: { hauteur: baie.hauteur, allege: baie.allege, vantaux: baie.vantaux }, niveau: niveauTravail });
+      if (!r.ok) {
+        const cle = `planche.${r.erreur === "baie" ? "baie" : "mur"}.erreur.${r.detail ?? ""}`;
+        const motif = r.detail ? (cle in CATALOGUE.fr ? t(cle as CleMessage) : r.detail) : "";
+        return setMessage(r.erreur === "mur" || r.erreur === "baie" ? t(`planche.murs-scan.erreur.${r.erreur}`, { motif }) : t(`planche.murs-scan.erreur.${r.erreur}`));
+      }
+      const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
+      const suivante = suiteScan(decisions, p);
+      const message = `${t("planche.murs-scan.accepte", { n: String(numeroScan(p)), e: texteScan(p.epaisseur), l: texteScan(p.longueur), ecart: String(Math.round(p.ecart * 1000)) })} · ${texteSuite(suivante)}.`;
+      operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, message }));
+      setDecisionsScan({ cle: cleScan, decisions, curseur: suivante?.id ?? null });
+      return;
+    }
+    const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
+    const suivante = suiteScan(decisions, p);
+    setDecisionsScan({ cle: cleScan, decisions, curseur: suivante?.id ?? null });
+    setMessage(`${t("planche.murs-scan.rejete", { n: String(numeroScan(p)) })} · ${texteSuite(suivante)}.`);
+  };
+  const passerScan = () => {
+    const p = propositionCourante;
+    if (!p || !cleScan) return;
+    const suivante = suiteScan({ ...decisionsCourantes.decisions, [p.id]: "rejete" }, p) ?? p;
+    setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, curseur: suivante.id });
+    setMessage(texteSuite(suivante));
+  };
+  const executerMursScan = () => {
+    if (panneau === "murs-scan") return setPanneau(null);
+    setPanneau("murs-scan");
+    const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
+    setMessage(d.disponible ? t("planche.murs-scan.intro") : t(d.motif ?? "planche.murs-scan.motif.fond"));
+  };
+  // Propositions dessinées sur le fond : contour de chaque mur, baies de la proposition en cours.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (panneau !== "murs-scan" || !propositionsScan || !fondScanLu || "erreur" in fondScanLu) return v.poserPropositionsMurs(null);
+    const f = fondScanLu;
+    const z = f.altitude + 0.005;
+    const rectangle = (a: { x: number; y: number }, b: { x: number; y: number }, e: number, d0: number, d1: number): Vec3[] => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const ux = (b.x - a.x) / L;
+      const uy = (b.y - a.y) / L;
+      const nx = -uy * (e / 2);
+      const ny = ux * (e / 2);
+      const p = (d: number, s: number) => ({ x: a.x + ux * d + nx * s, y: a.y + uy * d + ny * s, z });
+      return [p(d0, -1), p(d1, -1), p(d1, 1), p(d0, 1)];
+    };
+    const acceptees: Vec3[][] = [];
+    const courante: Vec3[][] = [];
+    const baies: Vec3[][] = [];
+    const aVenir: Vec3[][] = [];
+    for (const p of propositionsScan) {
+      const [a, b] = axePropositionScan(f, p);
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      const r = rectangle(a, b, p.epaisseur, 0, L);
+      const e = etatScan(p);
+      if (e === "accepte") acceptees.push(r);
+      else if (e === "en-cours") {
+        courante.push(r);
+        for (const x of p.baies) baies.push(rectangle(a, b, p.epaisseur * 1.4, x.distance, x.distance + x.largeur));
+      } else if (e === "a-venir") aVenir.push(r);
+    }
+    v.poserPropositionsMurs({ acceptees, courante, baies, aVenir });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   // --- Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023 ; maquette c1-suite-5a-volume.png) -----------
   const [saisieVolume, setSaisieVolume] = useState<SaisieVolumeBatiment>({ hauteur: "2,80", murs: "0,20", cote: "interieur", dalles: "0,20", nom: "R", altitude: "0,00" });
   /** Objet seul choisi à la racine (les niveaux sont ceux du dessin entier). */
@@ -9065,6 +9209,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "edition-mur") executerEditionMur(c.id as IdCommandeEditionMur);
     else if (c.famille === "reduction-maillage") executerReductionMaillage();
     else if (c.famille === "volume-batiment") executerVolumeBatiment();
+    else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -9198,6 +9343,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_VOLUME_BATIMENT.map((c) => {
           const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.volume-batiment.motif.selection"), executer: () => executerVolumeBatiment() };
+        }),
+        ...COMMANDES_MURS_SCAN.map((c) => {
+          const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.murs-scan.motif.fond"), executer: () => executerMursScan() };
         }),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
@@ -10448,6 +10597,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onDistance={setScinderDistance}
                 onScinder={validerScinder}
                 onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "murs-scan" && (
+              <PanneauMursScan
+                fond={fondChoisi ? fondChoisi.nom : null}
+                epaisseurMin={scanReglages.epaisseurMin}
+                epaisseurMax={scanReglages.epaisseurMax}
+                longueur={scanReglages.longueur}
+                lignes={propositionsScan ? propositionsScan.map((p) => ({ id: p.id, numero: numeroScan(p), epaisseur: p.epaisseur, longueur: p.longueur, ecartMm: p.ecart * 1000, baies: p.baies, etat: etatScan(p) })) : null}
+                calcul={!erreurScan && !!fondScan && !issueScanCourante}
+                erreur={erreurScan}
+                lecture={readOnly}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                onReglage={(cle, valeur) => setScanReglages((r) => ({ ...r, [cle]: valeur }))}
+                onAccepter={() => deciderScan("accepte")}
+                onRejeter={() => deciderScan("rejete")}
+                onSuivante={passerScan}
+                onFermer={() => setPanneau(null)}
               />
             )}
             {panneau === "volume-batiment" && (
