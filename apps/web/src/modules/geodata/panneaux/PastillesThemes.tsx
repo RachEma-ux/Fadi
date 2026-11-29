@@ -2,7 +2,8 @@
  * Pastilles de thème (D-GD-48) : un raccourci par catégorie gérée du catalogue (D-GD-14, lue en base), sur la carte. Une
  * pastille affiche ou masque toutes les couches de son thème ; son badge dit combien d'objets du thème sont dessinés dans
  * la vue (thème affiché) ou combien de couches il compte (thème absent). Les limites administratives n'ont pas de pastille :
- * on y navigue par la barre territoriale. Bande repliable par son bouton « Thèmes » ou Alt+T.
+ * on y navigue par la barre territoriale. Liste verticale déroulée sous son bouton « Thèmes » (29 novembre 2026, à la demande
+ * du maître d'ouvrage : la bande horizontale était coupée sur mobile), repliable par ce bouton ou Alt+T.
  */
 import type { ReactNode } from "react";
 import { formatNombre } from "@parcours/geodata-model";
@@ -23,18 +24,23 @@ export function PastillesThemes(p: { pastilles: readonly PastilleTheme[]; ouvert
   if (!p.pastilles.length && !p.apres) return null;
   return (
     <div className={`gd-pastilles${p.decalee ? " gd-pastilles-decalee" : ""}`} role="group" aria-label="Thèmes" data-gd-pastilles={p.ouverte ? "ouvertes" : "repliees"}>
-      {p.pastilles.length > 0 && <button type="button" className="gd-pastilles-bascule" aria-expanded={p.ouverte} aria-keyshortcuts="Alt+T" title={p.ouverte ? "Replier les thèmes (Alt+T)" : "Afficher les thèmes (Alt+T)"} onClick={p.onBasculer} data-gd-pastilles-bascule>
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false"><path d={THEMES} /></svg>
-        <span>Thèmes</span>
-      </button>}
-      {p.apres}
-      {p.ouverte && p.pastilles.map((t) => (
-        <button key={t.cle} type="button" className={`gd-pastille-theme gd-theme-${t.etat}`} aria-pressed={t.etat === "affiche" ? true : t.etat === "partiel" ? "mixed" : false}
-          title={t.etat === "absent" ? `Afficher le thème « ${t.libelle} » (${t.couches} couche(s))` : `Masquer le thème « ${t.libelle} »`} onClick={() => p.onTheme(t.cle)} data-gd-pastille-theme={t.cle}>
-          <span translate="no">{t.libelle}</span>
-          <span className="gd-pastille-badge" data-gd-pastille-badge>{t.etat !== "absent" && t.objets !== null ? formatNombre(t.objets, 0) : `${t.couches}`}</span>
+      {p.pastilles.length > 0 && <div className="gd-themes">
+        <button type="button" className={`gd-pastilles-bascule${p.ouverte ? " gd-themes-ouverts" : ""}`} aria-expanded={p.ouverte} aria-controls="gd-themes-liste" aria-keyshortcuts="Alt+T" title={p.ouverte ? "Replier les thèmes (Alt+T)" : "Afficher les thèmes (Alt+T)"} onClick={p.onBasculer} data-gd-pastilles-bascule>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true" focusable="false"><path d={THEMES} /></svg>
+          <span>Thèmes</span>
+          <span aria-hidden="true" className="gd-sites-chevron">{p.ouverte ? "▴" : "▾"}</span>
         </button>
-      ))}
+        {p.ouverte && <div id="gd-themes-liste" className="gd-themes-liste" data-gd-themes-liste>
+          {p.pastilles.map((t) => (
+            <button key={t.cle} type="button" className={`gd-pastille-theme gd-theme-${t.etat}`} aria-pressed={t.etat === "affiche" ? true : t.etat === "partiel" ? "mixed" : false}
+              title={t.etat === "absent" ? `Afficher le thème « ${t.libelle} » (${t.couches} couche(s))` : `Masquer le thème « ${t.libelle} »`} onClick={() => p.onTheme(t.cle)} data-gd-pastille-theme={t.cle}>
+              <span translate="no">{t.libelle}</span>
+              <span className="gd-pastille-badge" data-gd-pastille-badge>{t.etat !== "absent" && t.objets !== null ? formatNombre(t.objets, 0) : `${t.couches}`}</span>
+            </button>
+          ))}
+        </div>}
+      </div>}
+      {p.apres}
     </div>
   );
 }
