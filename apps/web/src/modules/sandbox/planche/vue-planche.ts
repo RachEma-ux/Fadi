@@ -322,6 +322,8 @@ export class VuePlanche {
   private nuage: NuageVue | null = null;
   private geometriesReferences = new Map<string, { cle: string; geometrie: THREE.BufferGeometry }>();
   private etiquettesEnveloppe: Etiquette[] = [];
+  /** (D4-F5-027) Marques des jonctions de murs non résolues. */
+  private marquesJonctions: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -1279,6 +1281,27 @@ export class VuePlanche {
     }
   }
 
+  /**
+   * Raccord des murs (cas 4, lot C1, étape 7 : D4-F5-027) : une marque par jonction non résolue, posée à son lieu, avec
+   * son motif au survol (nœud : rouge ; couches incompatibles : orange). Vide : aucune marque.
+   */
+  poserMarquesJonctions(marques: readonly { readonly point: Vec3; readonly genre: "noeud" | "couches"; readonly motif: string }[]): void {
+    for (const e of this.marquesJonctions) e.el.remove();
+    this.marquesJonctions = [];
+    for (const q of marques) {
+      const el = document.createElement("div");
+      el.className = `planche-marque-jonction planche-marque-jonction-${q.genre}`;
+      el.textContent = "!";
+      el.title = q.motif;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", q.motif);
+      el.dataset["plancheMarqueJonction"] = q.genre;
+      this.etiquettesDom.append(el);
+      this.marquesJonctions.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1295,7 +1318,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

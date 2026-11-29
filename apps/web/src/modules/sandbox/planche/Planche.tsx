@@ -324,6 +324,10 @@ import {
   type ResultatFeuille,
   poserMurs,
   chainesDAretes,
+  COUCHES_MUR_MAX,
+  modifierCouchesMur,
+  jonctionsNonResolues,
+  suivreMursDeplaces,
   lireNombreSaisi,
   type JonctionMur,
   type ReferenceMur,
@@ -1301,6 +1305,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (niveau && h0.present.operation !== null && h0.futur.length === 0 && h0.present !== avantHist.futur[0] && h0.present.modele !== avantHist.present.modele) {
       const rattache = rattacherNouveauxObjets(avantHist.present.modele, h0.present.modele, niveau);
       if (rattache !== h0.present.modele) h = { ...h0, present: { ...h0.present, modele: rattache } };
+    }
+    // Lot C1, étape 7 (D4-F5-027) : un mur déplacé ou tourné dans le plan reprend son axe ; ses jonctions et celles de ses
+    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat).
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreMursDeplaces(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Un mur qui ne peut pas suivre reste tel quel (modifié à la main) : jamais de perte de l'opération.
+      }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
     // copie modifiée ou effacée par l'opération devient une exception locale.
@@ -2373,6 +2387,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         operer(t("planche.info.niveau"), (m) => {
           const r = rattacherAuNiveau(m, [id], niveau);
           return "erreur" in r ? null : { modele: r.modele };
+        }),
+      // Cas 4, lot C1, étape 7 (D4-F5-027) : couches d'un mur changées dans Info entité, reconstruit avec ses voisins.
+      murCouches: (mur: string, texte: string) =>
+        operer(t("planche.mur.couches.modifier"), (m) => {
+          const couches = texte.trim() === "" ? null : lireCouches(texte);
+          if (texte.trim() !== "" && couches === null) {
+            setMessage(t("planche.mur.motif.couches"));
+            return null;
+          }
+          const r = modifierCouchesMur(m, mur, couches);
+          if (!r.ok) {
+            setMessage(t(`planche.mur.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       baie: (mur: string, baie: string, changement: Partial<SaisieBaie> | null) =>
         operer(t(changement ? "planche.baie.modifier" : "planche.baie.retirer.operation"), (m) => {
@@ -5120,17 +5150,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * (valeurs de départ de l'outil, jamais une donnée du projet) ; « Murs depuis les arêtes » pose un mur par chaîne
    * d'arêtes horizontales choisies, en un pas. Jonctions non raccordées signalées, jamais corrigées.
    */
-  const [saisieMur, setSaisieMur] = useState({ epaisseur: "0,20", hauteur: "2,50" });
+  const [saisieMur, setSaisieMur] = useState({ epaisseur: "0,20", hauteur: "2,50", couches: "" });
   const [noteMur, setNoteMur] = useState<string | null>(null);
+  // Lot C1, étape 7 (D4-F5-027) : couches saisies (nom facultatif et épaisseur) ; saisies, l'épaisseur est leur somme.
+  const couchesMur = saisieMur.couches.trim() === "" ? null : lireCouches(saisieMur.couches);
+  const couchesMurInvalides = saisieMur.couches.trim() !== "" && couchesMur === null;
+  const sommeCouchesMur = couchesMur ? couchesMur.reduce((t, c) => t + c.epaisseur, 0) : null;
   const parametresMur = (() => {
-    const e = lireNombreSaisi(saisieMur.epaisseur);
+    if (couchesMurInvalides || (couchesMur && couchesMur.length > COUCHES_MUR_MAX)) return null;
+    const e = sommeCouchesMur ?? lireNombreSaisi(saisieMur.epaisseur);
     const h = lireNombreSaisi(saisieMur.hauteur);
-    return e !== null && e > 0 && h !== null && h > 0 ? { epaisseur: e, hauteur: h } : null;
+    return e !== null && e > 0 && h !== null && h > 0 ? { epaisseur: e, hauteur: h, ...(couchesMur ? { couches: couchesMur } : {}) } : null;
   })();
   useEffect(() => {
     murRef.current = parametresMur;
     rafraichir();
-  }, [parametresMur?.epaisseur, parametresMur?.hauteur, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parametresMur?.epaisseur, parametresMur?.hauteur, saisieMur.couches, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * Baies hébergées (cas 4, lot C1, étape 2) : genre, largeur, hauteur, allège et vantaux saisis dans la barre d'options de
    * l'outil Baie (valeurs de départ de l'outil, jamais une donnée du projet).
@@ -5207,10 +5242,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
   };
+  // Lot C1, étape 7 (D4-F5-027) : jonctions de murs non résolues marquées sur le dessin, motif au survol.
+  useEffect(() => {
+    try {
+      vueRef.current?.poserMarquesJonctions(
+        jonctionsNonResolues(hist.present.modele).map((j) => ({ point: { x: j.lieu.x, y: j.lieu.y, z: j.z }, genre: j.lieu.jonction === "noeud" ? "noeud" : "couches", motif: t(`planche.mur.marque.${j.lieu.jonction === "noeud" ? "noeud" : "couches"}`) })),
+      );
+    } catch {
+      vueRef.current?.poserMarquesJonctions([]);
+    }
+  }, [hist.present.modele]);
   const referenceMur = (): ReferenceMur => (outilRef.current === "mur" ? ((etatMachineRef.current as { reference?: ReferenceMur } | null)?.reference ?? "axe") : "axe");
   const disponibiliteCommandeMur = (id: IdCommandeMur) => disponibiliteMur(id, { aretes: aretesDeMur().length, parametres: parametresMur !== null, dansObjet: dans !== undefined, lecture: readOnly });
   const noteJonctions = (n: number, j: readonly JonctionMur[]): string =>
-    [t("planche.mur.note.poses", { nombre: String(n) }), ...(j.includes("croisement") ? [t("planche.mur.note.croisement")] : []), ...(j.includes("voisin-modifie") ? [t("planche.mur.note.voisin-modifie")] : [])].join(" ");
+    [t("planche.mur.note.poses", { nombre: String(n) }), ...(["croix", "noeud", "couches", "voisin-modifie"] as const).filter((k) => j.includes(k)).map((k) => t(`planche.mur.note.${k}`))].join(" ");
   const executerMur = (id: IdCommandeMur) => {
     if (!disponibiliteCommandeMur(id).disponible || !parametresMur) return;
     const reference = referenceMur();
@@ -8046,7 +8091,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const pose = poseDeElement(e);
     const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
     if (pose.outil === "mur") {
-      const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur) };
+      const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur), couches: "" };
       setSaisieMur(saisie);
       choisirOutil("mur");
       configurerOutil("reference", pose.reference);
@@ -10560,6 +10605,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           saisie={saisieMur}
           onSaisie={setSaisieMur}
           valide={parametresMur !== null}
+          somme={sommeCouchesMur}
+          couchesInvalides={couchesMurInvalides || (couchesMur !== null && couchesMur.length > COUCHES_MUR_MAX)}
           reference={referenceMur()}
           onReference={(v) => configurerOutil("reference", v)}
           lecture={readOnly}

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { poserBaie } from "./baies.js";
 import { appliquerDeltaPlanche, differencePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { type Modele, contexte, deplacer, modeleVide, volume } from "./geometrie-libre.js";
-import { bordsDesCouches, couchesValides, empreinteMur, estMur, jonctionsNonResolues, mursDuModele, murIntact, poserMurs, signatureGroupe, suivreMursDeplaces } from "./murs.js";
+import { bordsDesCouches, couchesValides, empreinteMur, estMur, jonctionsNonResolues, modifierCouchesMur, mursDuModele, murIntact, poserMurs, signatureGroupe, suivreMursDeplaces } from "./murs.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -164,5 +164,22 @@ describe("murs : recalcul quand un mur bouge (D4-F5-027)", () => {
     const m = coin();
     const w = mursDuModele(m)[0]!;
     expect(signatureGroupe(m, w.occurrence)).not.toContain("|S");
+  });
+});
+
+describe("murs : couches modifiées dans Info entité", () => {
+  it("couches posées sur un mur existant : épaisseur = somme, voisins recalculés ; retirées : épaisseur gardée", () => {
+    const m = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], P)).modele;
+    const w = mursDuModele(m)[0]!;
+    const r = modifierCouchesMur(m, w.id, [{ nom: "a", epaisseur: 0.1 }, { nom: null, epaisseur: 0.15 }]);
+    if (!r.ok) throw new Error(r.erreur);
+    const w2 = r.modele.annotations!.murs![w.id]!;
+    expect(w2.epaisseur).toBeCloseTo(0.25, 12);
+    expect(Object.keys(contexte(r.modele, w2.occurrence).occurrences)).toHaveLength(2);
+    const s = modifierCouchesMur(r.modele, w.id, null);
+    if (!s.ok) throw new Error(s.erreur);
+    expect(s.modele.annotations!.murs![w.id]!.couches).toBeUndefined();
+    expect(s.modele.annotations!.murs![w.id]!.epaisseur).toBeCloseTo(0.25, 12);
+    expect(modifierCouchesMur(deplacer(m, [w.occurrence], v3(0, 0, 1e-3)).modele, w.id, null)).toEqual({ ok: false, erreur: "modifie" });
   });
 });

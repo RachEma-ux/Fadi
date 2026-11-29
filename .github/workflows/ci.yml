@@ -1160,6 +1160,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-variantes node apps/web/e2e/planche-variantes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du raccord des murs (cas 4, lot C1, étape 7) — couches saisies (épaisseur = somme), mur en couches (un groupe par couche), Info entité, nœud de trois murs marqué sur le dessin, mur déplacé suivi en un pas, Annuler (apps/web/e2e/planche-raccords.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-raccords node apps/web/e2e/planche-raccords.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

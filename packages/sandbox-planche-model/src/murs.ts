@@ -630,6 +630,26 @@ export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: re
   return { modele, signales };
 }
 
+/**
+ * (D4-F5-027) Change les couches d'un mur posé (Info entité) : l'épaisseur devient leur somme ; `null` retire les couches
+ * et garde l'épaisseur. Le mur et ses voisins sont reconstruits en un pas ; un mur modifié à la main est refusé.
+ */
+export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } {
+  const w = m.annotations?.murs?.[id];
+  if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "absent" };
+  if (!murIntact(m, w)) return { ok: false, erreur: "modifie" };
+  const epaisseur = couches ? couches.reduce((t, c) => t + c.epaisseur, 0) : w.epaisseur;
+  if (couches && !couchesValides(couches, epaisseur)) return { ok: false, erreur: "couches" };
+  const avant = mursDuModele(m);
+  const ecrit = modifierAnnotations(m, (a) => {
+    const { couches: _c, ...reste } = a.murs[id]!;
+    a.murs[id] = couches ? { ...reste, epaisseur, couches: [...couches] } : reste;
+  }).modele;
+  const r = reconstruireMur(ecrit, id);
+  if (!r) return { ok: false, erreur: "percement" };
+  return { ok: true, modele: regenererVoisins(r, avant, id).modele };
+}
+
 /** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */
 function deplacementPlan(T: Matrice4): boolean {
   const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;

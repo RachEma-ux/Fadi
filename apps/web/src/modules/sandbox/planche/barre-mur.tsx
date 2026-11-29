@@ -2,7 +2,8 @@
  * Barre d'options de l'outil Mur (cas 4 du catalogue des extensions, étape 4 : D4-F5-003 ; maquette
  * `analyses/catalogue-extensions/cas-4/maquettes/etape-4-murs.png`) : nom de l'outil et son raccourci, épaisseur,
  * hauteur, côté de référence (axe, nu intérieur, nu extérieur) et « Murs depuis les arêtes ». Une épaisseur ou une
- * hauteur non positive est signalée et bloque la pose.
+ * hauteur non positive est signalée et bloque la pose. Lot C1, étape 7 (D4-F5-027, maquette `c1-etape-7b-couches.png`) :
+ * champ « Couches » (nom facultatif et épaisseur, de gauche à droite) ; saisies, l'épaisseur est leur somme, lue.
  */
 import { REFERENCES_MUR, entreeOutil, outilParId, type ReferenceMur } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
@@ -12,6 +13,8 @@ import { afficherRaccourci, nomOutil } from "./outils-planche";
 import { MentionElement } from "./barre-baie";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
+/** Somme des couches, au centième de millimètre, virgule décimale. */
+const formaterSomme = (v: number): string => String(Math.round(v * 1e5) / 1e5).replace(".", ",");
 
 export function BarreMur({
   saisie,
@@ -24,10 +27,16 @@ export function BarreMur({
   executer,
   note,
   mention = null,
+  somme = null,
+  couchesInvalides = false,
 }: {
-  saisie: { readonly epaisseur: string; readonly hauteur: string };
-  onSaisie: (s: { epaisseur: string; hauteur: string }) => void;
+  saisie: { readonly epaisseur: string; readonly hauteur: string; readonly couches: string };
+  onSaisie: (s: { epaisseur: string; hauteur: string; couches: string }) => void;
   valide: boolean;
+  /** Somme des couches saisies (m), affichée à la place de l'épaisseur ; `null` sans couche. */
+  somme?: number | null;
+  /** Couches saisies illisibles. */
+  couchesInvalides?: boolean;
   reference: ReferenceMur;
   onReference: (r: ReferenceMur) => void;
   lecture: boolean;
@@ -38,13 +47,17 @@ export function BarreMur({
   mention?: string | null;
 }) {
   const outil = entreeOutil("mur");
-  const champ = (c: "epaisseur" | "hauteur") => (
-    <label className="planche-mur-champ">
-      <span>{t(`planche.mur.${c}`)}</span>
-      <input value={saisie[c]} inputMode="decimal" disabled={lecture} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-mur-champ={c} />
-      <span aria-hidden="true">m</span>
-    </label>
-  );
+  const champ = (c: "epaisseur" | "hauteur") => {
+    const lue = c === "epaisseur" && somme !== null;
+    return (
+      <label className="planche-mur-champ">
+        <span>{t(`planche.mur.${c}`)}</span>
+        <input value={lue ? formaterSomme(somme) : saisie[c]} inputMode="decimal" disabled={lecture || lue} readOnly={lue} aria-invalid={!valide} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, [c]: e.target.value })} data-planche-mur-champ={c} />
+        <span aria-hidden="true">m</span>
+        {lue && <span className="planche-mur-somme" data-planche-mur-somme>{t("planche.mur.somme")}</span>}
+      </label>
+    );
+  };
   return (
     <div className="planche-options-outil planche-mur-barre" role="toolbar" aria-label={t("planche.mur.barre")} data-planche-options data-planche-mur-barre>
       <b className="planche-mur-nom">
@@ -60,6 +73,10 @@ export function BarreMur({
           </button>
         ))}
       </span>
+      <label className="planche-mur-champ planche-mur-champ-couches">
+        <span>{t("planche.mur.couches")}</span>
+        <input value={saisie.couches} placeholder={t("planche.mur.couches.aide")} disabled={lecture} aria-invalid={couchesInvalides} onKeyDown={arreter} onChange={(e) => onSaisie({ ...saisie, couches: e.target.value })} data-planche-mur-champ="couches" />
+      </label>
       {COMMANDES_MUR.map((c) => {
         const d = disponibilite(c.id);
         return (
@@ -68,7 +85,7 @@ export function BarreMur({
           </button>
         );
       })}
-      {!valide && <span className="planche-mur-erreur" role="alert" data-planche-mur-erreur>{t("planche.mur.motif.parametres")}</span>}
+      {!valide && <span className="planche-mur-erreur" role="alert" data-planche-mur-erreur>{t(couchesInvalides ? "planche.mur.motif.couches" : "planche.mur.motif.parametres")}</span>}
       <MentionElement texte={mention} />
       {note && <span className="planche-mur-note" role="status" data-planche-mur-note>{note}</span>}
     </div>
