@@ -1,6 +1,7 @@
 /** Planche (mode de l'Atelier) — noyau pur : géométrie libre, champ Mesures, inférences, catalogue des outils. */
 export { type Vec3, EPS, TOL, v3, ORIGINE, AXE_X, AXE_Y, AXE_Z, add, sub, scale, dot, cross, len, dist, normalize, lerp, egal, colineaires, tourner as tournerPoint } from "./vecteur.js";
 export * from "./geometrie-libre.js";
+export * from "./courbes-libres.js";
 export * from "./annotations.js";
 export * from "./cotes.js";
 export * from "./numerotation.js";

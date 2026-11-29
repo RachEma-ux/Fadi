@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -222,6 +222,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
   escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
+  /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
+  segmentsCourbe?(courbe: Id, texte: string): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -605,6 +607,58 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
   );
 }
 
+/** Info entité d'une courbe libre (F03, lot 0 ; maquette `f03-lot0-info-entite.png`). */
+function InfoCourbeLibre({ modele, courbe, dans, separateur, lecture, actions }: { modele: Modele; courbe: Id; dans: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const info = infoCourbeLibre(modele, courbe, dans !== undefined ? { dans } : {});
+  const [segments, setSegments] = useState(info ? String(info.segments) : "");
+  useEffect(() => setSegments(info ? String(info.segments) : ""), [info?.segments, courbe]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!info) return null;
+  const ecrire = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || info.segmentsMin === null || !actions.segmentsCourbe;
+  const valider = () => {
+    if (segments.trim() !== String(info.segments)) actions.segmentsCourbe?.(courbe, segments.trim());
+  };
+  const balise = info.balise === "multiple" ? t("planche.info.multiple") : info.balise === null ? t("planche.info.sans-balise") : (modele.annotations?.balises?.[info.balise]?.nom ?? info.balise);
+  return (
+    <dl className="planche-info" data-planche-info="courbe-libre" data-planche-info-courbe-genre={info.genre}>
+      <dt>{t("planche.info.courbe-libre.genre")}</dt>
+      <dd>{t(`planche.info.courbe-libre.genre.${info.genre}`)}</dd>
+      {info.points && (
+        <>
+          <dt>{t("planche.info.courbe-libre.points")}</dt>
+          <dd data-planche-info-courbe-points={info.points.total}>{t("planche.info.courbe-libre.points.valeur", { total: String(info.points.total), angles: String(info.points.angles), lisses: String(info.points.lisses) })}</dd>
+        </>
+      )}
+      <dt>{t("planche.info.segments")}</dt>
+      <dd>
+        <input
+          value={segments}
+          inputMode="numeric"
+          size={4}
+          disabled={fige}
+          aria-label={t("planche.info.segments")}
+          onChange={(e) => setSegments(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-info-courbe-segments={info.segments}
+        />
+        {info.segmentsMin !== null && <span className="planche-info-note">{` ${t("planche.info.courbe-libre.bornes", { min: String(info.segmentsMin) })}`}</span>}
+      </dd>
+      <dt>{t("planche.info.longueur")}</dt>
+      <dd data-planche-info-courbe-longueur={info.longueur}>{`${ecrire(info.longueur)} m`}</dd>
+      <dt>{t("planche.info.courbe-libre.plan")}</dt>
+      <dd>{info.plan.altitude === null ? t(`planche.info.courbe-libre.plan.${info.plan.orientation}`) : t("planche.info.courbe-libre.plan.horizontal-altitude", { altitude: ecrire(info.plan.altitude) })}</dd>
+      <dt>{t("planche.info.courbe-libre.fermee")}</dt>
+      <dd data-planche-info-courbe-fermee={info.fermee}>{info.fermee ? t("planche.info.courbe-libre.oui") : t("planche.info.courbe-libre.non")}</dd>
+      <dt>{t("planche.info.balise")}</dt>
+      <dd>{balise}</dd>
+    </dl>
+  );
+}
+
 export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
@@ -631,6 +685,9 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
     </select>
   );
   if (ids.length === 0) return <p className="inspecteur-aide" data-planche-info="aucune">{t("planche.info.aucune")}</p>;
+  // F03, lot 0 : une courbe libre sélectionnée (toutes ses arêtes) a sa propre Info entité.
+  const courbeLibre = courbeLibreDeLaSelection(modele, ids, dans !== undefined ? { dans } : {});
+  if (courbeLibre) return <InfoCourbeLibre key={courbeLibre} modele={modele} courbe={courbeLibre} dans={dans} separateur={separateur} lecture={lecture} actions={actions} />;
   if (ids.length > 1) {
     const faces = ids.filter((id) => c.faces[id]);
     const recto = new Set(faces.map((id) => c.faces[id]!.materiauRecto ?? ""));

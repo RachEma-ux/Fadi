@@ -54,6 +54,8 @@ export const ICONES_INTERFACE = {
   // Constats du contrôle avant émission (IFC structuré, cas 4, lot C4, étape 6).
   constatOk: "circle-check",
   constatAttention: "alert-triangle",
+  // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
+  retirerPoint: "arrow-back-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

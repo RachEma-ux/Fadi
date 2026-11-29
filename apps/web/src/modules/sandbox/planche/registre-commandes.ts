@@ -68,8 +68,8 @@ function toucheDuTemps(c: Cle): string | null {
 
 /** Menu par familles (28 novembre 2026) : commandes en trois temps (« Ctrl+Maj+Espace, Maj+I, N »), dans l'ordre du registre. */
 export const COMMANDES_TROIS_TEMPS: readonly EntreeRegistre[] = REGISTRE_COMMANDES.filter((e) => troisTemps(e.raccourci) !== null);
-/** Familles qui ont au moins une commande : seules elles s'affichent dans l'encadré. */
-export const FAMILLES_AFFICHEES = FAMILLES_DEUX_TEMPS.filter((f) => COMMANDES_TROIS_TEMPS.some((e) => troisTemps(e.raccourci)!.famille === f.id));
+/** Familles qui ont au moins une commande ou un outil (F03 : la porte Modification ne range que des outils) : seules elles s'affichent dans l'encadré. */
+export const FAMILLES_AFFICHEES = FAMILLES_DEUX_TEMPS.filter((f) => [...COMMANDES_TROIS_TEMPS, ...OUTILS_TROIS_TEMPS].some((e) => troisTemps(e.raccourci)!.famille === f.id));
 /** Famille dont la porte (Maj + lettre) correspond à l'événement au second temps, sinon `null`. */
 /**
  * Familles affichées quand des commandes d'extensions installées passent aussi par le menu (protocole 1.8) : celles du
