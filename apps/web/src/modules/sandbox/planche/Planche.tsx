@@ -138,6 +138,7 @@ import {
   MACHINE_OUTIL_EXTENSION,
   avecDescription,
   cleOutilExtension,
+  raccourcisAffiches,
   lireCleOutilExtension,
   lireDescriptionOutil,
   nomAppelOutil,
@@ -7264,7 +7265,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           picto: PICTO_EXTENSION_INSTALLEE,
           ...(image ? { image } : {}),
           nom: texteFiche(c.libelle),
-          raccourci: c.raccourci,
+          ...raccourcisAffiches(c),
           motif: extensionsEnCours.has(p.fiche.id) ? t("extensions.installee.encours") : null,
           executer: () => lancerCommandeExtension(p, c),
         };
@@ -7272,7 +7273,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // Outils interactifs (lot 6) : dans la même famille, ils s'activent comme un outil de la Planche.
         p.fiche.outils.map((o): CommandeListe => {
           const image = imageIcone(p, o.icone);
-          return { id: cleOutilExtension(p.fiche.id, o.id), picto: PICTO_EXTENSION_INSTALLEE, ...(image ? { image } : {}), nom: texteFiche(o.libelle), raccourci: o.raccourci, motif: null, executer: () => choisirOutil(cleOutilExtension(p.fiche.id, o.id)) };
+          return { id: cleOutilExtension(p.fiche.id, o.id), picto: PICTO_EXTENSION_INSTALLEE, ...(image ? { image } : {}), nom: texteFiche(o.libelle), ...raccourcisAffiches(o), motif: null, executer: () => choisirOutil(cleOutilExtension(p.fiche.id, o.id)) };
         }),
       ),
     }));
@@ -7346,7 +7347,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Raccourci d'une commande d'extension : résolu après ceux de la Planche (refusés à l'import s'ils se recouvrent). */
   commandeExtensionDuClavierRef.current = (e) => {
     const r = raccourciClavier(e);
-    return (r && commandesInstallees.find((c) => normaliserRaccourci(c.raccourci) === r)) || null;
+    return (r && commandesInstallees.find((c) => normaliserRaccourci(c.raccourci) === r || (c.raccourciSecond !== undefined && normaliserRaccourci(c.raccourciSecond) === r))) || null;
   };
 
   /** Extension « Composants dynamiques » : définition du composant sélectionné seul dans le contexte ouvert, ou `null`. */
@@ -9633,9 +9634,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const porteDe = (f: FamilleDeuxTemps) => FAMILLES_DEUX_TEMPS.find((x) => x.id === f)!.porte;
           // Protocole 1.8 : les commandes des extensions installées rangées dans une famille s'y listent après celles de
           // la Planche, et la recherche les trouve aussi ; une commande indisponible (motif) ne se lance pas.
-          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void };
+          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void; readonly aussi?: string };
           const duRegistre = (c: EntreeRegistre): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: t(c.libelle), lancer: () => executerCommandeRef.current(c) });
-          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()) });
+          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()), ...(c.raccourciSecond !== undefined ? { aussi: c.raccourciSecond } : {}) });
           const duCatalogue = (o: { readonly id: string; readonly raccourci: string }): EntreeMenu => ({ id: `outil:${o.id}`, raccourci: o.raccourci, nom: nomOutil(outilParId(o.id)!), lancer: () => choisirOutil(o.id) });
           const nomDe = (c: EntreeMenu) => c.nom;
           const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, OUTILS_TROIS_TEMPS.map(duCatalogue)), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
@@ -9698,6 +9699,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
                       <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
+                      {c.aussi && <small className="planche-deux-temps-aussi" data-planche-deux-temps-aussi> · {t("planche.deux-temps.aussi", { raccourci: afficherRaccourci(c.aussi) })}</small>}
                     </li>
                   ))}
                 </ul>

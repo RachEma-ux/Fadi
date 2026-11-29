@@ -52,6 +52,8 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.11 (famille F09) :
+ *   planche.balises.afficher(id, visible)       montre (vrai) ou masque (faux) une balise, dans l'opération
  * Protocole 1.3 (précision et trame) :
  *   planche.unites.lire()                       rend aussi la précision réelle du projet (`decimales`), les pas
  *                                               d'accrochage (`pasLongueur` en m, `pasAngle` en degrés, ou null) et
@@ -184,6 +186,7 @@ export function creerExecutantExtension(
       lire: () => demander("balises.lire"),
       appliquer: (ids: unknown, balise: unknown = null) => demander("balises.appliquer", { ids: typeof ids === "string" ? [ids] : ids, balise }),
       creer: (nom: unknown, couleur?: unknown) => demander("balises.creer", couleur === undefined ? { nom } : { nom, couleur }),
+      afficher: (id: unknown, visible: unknown = true) => demander("balises.afficher", { id, visible }),
     }),
     cotes: Object.freeze({
       creer: (a: unknown, b: unknown, position: unknown, direction?: unknown, balise?: unknown) =>

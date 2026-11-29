@@ -32,3 +32,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
+
+29.11 19 h 50 — Famille F09 « Terrain, site, géolocalisation, urbanisme », lot 0 (point 35 validé par Roch) : protocole des extensions 1.11 (second raccourci facultatif par commande, « aussi … » dans la liste de la porte ; demande `balises.afficher`) ; commandes de « Site et terrain » rangées sous la porte Site (Maj+T : Maj+T panneau, T, C, U, B, X) en gardant leurs anciens raccourcis ; « Créer le terrain fini » (Maj+T, Maj+F) : copie séparée refaite en triangles, terrain naturel verrouillé et balise masquée, un seul pas d'annulation. Tests et recette locale verts.

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   BORNES_EXTENSION, BORNES_FICHIER, FORMAT_PAQUET_EXTENSION, VERSION_PROTOCOLE, creerExecutantExtension, demandeProtocole, evenementProtocole, jugerDemandeExtension,
-  jugerVersionProtocole, lireMessageProtocole, refusProtocole, reponseProtocole, validerPaquetExtension, type MessageProtocole,
+  jugerVersionProtocole, lireMessageProtocole, raccourcisAffiches, raccourcisEntree, refusProtocole, reponseProtocole, validerPaquetExtension, type MessageProtocole,
 } from "./index.js";
 
 const ICONE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
@@ -96,8 +96,36 @@ describe("paquet d'extension fadi-addon/1", () => {
       expect(refuse(avec(faux)), faux).toMatch(/^forme_invalide — commande « saluer » : raccourci obligatoire/);
   });
 
+  it("(1.11) second raccourci facultatif : même forme, différent du premier, unique dans la fiche, protocole 1.11 au moins", () => {
+    const avec = (raccourciSecond: unknown, protocole = "1.11", raccourci = "Ctrl+Maj+Espace, Maj+T, C") =>
+      paquet({}, { protocole, commandes: [{ id: "saluer", libelle: { fr: "Saluer", en: "Greet" }, icone: "saluer.svg", raccourci, raccourciSecond }] });
+    expect(refuse(avec("Ctrl+Alt+Maj+E"))).toBe("accepté");
+    expect(refuse(avec("Ctrl+Maj+Espace, Maj+B, C", "1.11", "Alt+Maj+U"))).toBe("accepté");
+    const lu = validerPaquetExtension(avec("Ctrl+Alt+Maj+E"));
+    expect(lu.ok && lu.paquet.fiche.commandes[0]!.raccourciSecond).toBe("Ctrl+Alt+Maj+E");
+    expect(lu.ok && raccourcisEntree(lu.paquet.fiche.commandes[0]!)).toEqual(["Ctrl+Maj+Espace, Maj+T, C", "Ctrl+Alt+Maj+E"]);
+    // Affichage : celui en trois temps d'abord, quel que soit l'ordre de la fiche.
+    expect(raccourcisAffiches({ raccourci: "Ctrl+Alt+Maj+E", raccourciSecond: "Ctrl+Maj+Espace, Maj+T, C" })).toEqual({ raccourci: "Ctrl+Maj+Espace, Maj+T, C", raccourciSecond: "Ctrl+Alt+Maj+E" });
+    expect(raccourcisAffiches({ raccourci: "Ctrl+Maj+Espace, Maj+T, C", raccourciSecond: "Ctrl+Alt+Maj+E" })).toEqual({ raccourci: "Ctrl+Maj+Espace, Maj+T, C", raccourciSecond: "Ctrl+Alt+Maj+E" });
+    expect(raccourcisAffiches({ raccourci: "Alt+Maj+U" })).toEqual({ raccourci: "Alt+Maj+U" });
+    // Absent : la fiche reste celle d'avant, sans champ ajouté.
+    const sans = validerPaquetExtension(paquet({}, { protocole: "1.11" }));
+    expect(sans.ok && "raccourciSecond" in sans.paquet.fiche.commandes[0]!).toBe(false);
+    expect(refuse(avec("Ctrl+Alt+Maj+E", "1.10"))).toMatch(/^forme_invalide — commande « saluer » : un second raccourci demande le protocole 1\.11/);
+    expect(refuse(avec("Ctrl+Alt+machin"))).toMatch(/second raccourci de la forme/);
+    expect(refuse(avec(12))).toMatch(/second raccourci de la forme/);
+    expect(refuse(avec("Ctrl+Maj+Espace, Maj+T, C"))).toMatch(/le second raccourci répète le premier/);
+    // Unique dans toute la fiche : le second d'une commande ne reprend pas le premier d'une autre.
+    const deux = paquet({ pages: { "saluer.svg": ICONE, "autre.svg": ICONE } }, { protocole: "1.11", commandes: [
+      { id: "saluer", libelle: { fr: "Saluer", en: "Greet" }, icone: "saluer.svg", raccourci: "Ctrl+Maj+Espace, Maj+T, C", raccourciSecond: "Alt+Maj+T" },
+      { id: "autre", libelle: { fr: "Autre", en: "Other" }, icone: "autre.svg", raccourci: "Alt+Maj+T" },
+    ] });
+    expect(refuse(deux)).toMatch(/raccourcis : « Alt\+Maj\+T » déclaré deux fois/);
+  });
+
   it("versions : la version courante est acceptée, une plus récente ou une trop ancienne est refusée avec son motif", () => {
-    expect(VERSION_PROTOCOLE).toBe("1.10");
+    expect(VERSION_PROTOCOLE).toBe("1.11");
+    expect(jugerVersionProtocole("1.11")).toBe("acceptee");
     expect(jugerVersionProtocole("1.9")).toBe("acceptee");
     expect(jugerVersionProtocole("1.10")).toBe("acceptee");
     expect(jugerVersionProtocole("1.8")).toBe("acceptee");
@@ -105,12 +133,12 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(jugerVersionProtocole("1.4")).toBe("acceptee");
     expect(jugerVersionProtocole("1.5")).toBe("acceptee");
     expect(jugerVersionProtocole("1.6")).toBe("acceptee");
-    // 1.1 à 1.10 ne font qu'ajouter : une extension écrite pour 1.0 à 1.9 reste acceptée.
+    // 1.1 à 1.11 ne font qu'ajouter : une extension écrite pour 1.0 à 1.10 reste acceptée.
     expect(jugerVersionProtocole("1.3")).toBe("acceptee");
     expect(jugerVersionProtocole("1.2")).toBe("acceptee");
     expect(jugerVersionProtocole("1.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.0")).toBe("acceptee");
-    expect(jugerVersionProtocole("1.11")).toBe("trop_recente");
+    expect(jugerVersionProtocole("1.12")).toBe("trop_recente");
     expect(jugerVersionProtocole("2.0")).toBe("trop_recente");
     expect(jugerVersionProtocole("0.9")).toBe("trop_ancienne");
     expect(jugerVersionProtocole("un")).toBe("mal_formee");
@@ -118,7 +146,8 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(jugerVersionProtocole("2.3", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("3.0", "3.1")).toBe("acceptee");
     expect(jugerVersionProtocole("1.9", "3.1")).toBe("trop_ancienne");
-    expect(refuse(paquet({}, { protocole: "1.11" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.11/);
+    expect(refuse(paquet({}, { protocole: "1.12" }))).toMatch(/^version_non_prise_en_charge — fiche : protocole 1\.12/);
+    expect(refuse(paquet({}, { protocole: "1.11" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.10" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.8" }))).toBe("accepté");
     expect(refuse(paquet({}, { protocole: "1.7" }))).toBe("accepté");
@@ -167,7 +196,7 @@ describe("espace d'exécution d'une extension", () => {
     expect(x.demarrer()).toBeNull();
     x.recevoir(demandeProtocole(10, "commande.compter"));
     x.recevoir(demandeProtocole(11, "commande.compter"));
-    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.10" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
+    expect(recus).toEqual([demandeProtocole(1, "journal.afficher", { ligne: "prête essai-socle 1.11" }), reponseProtocole(10, 1), reponseProtocole(11, 2)]);
   });
 
   it("demande sans traitement → erreur nommée ; événement sans traitement → simple accusé", () => {
