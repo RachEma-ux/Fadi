@@ -83,12 +83,12 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   plus de 20 min. Un push de relecture compte comme une nouvelle CI : les corrections se groupent en un seul push.
   Ordre fixé le 29.11 : #582, #584, #588 (F23), #589 (F04), les quatre PR de la suite C1 du cas 4 (points 3, 4, 5a, 5b,
   une à une), #590 (F06), puis les branches de famille dans leur ordre d'arrivée au registre (F10 la première).
-- **Recette e2e ajoutée = E2E_DEFAUT** (coordinateur, 29.11 19 h 51) : toute recette e2e ajoutée à la CI (`ci.yml`) est
-  aussi ajoutée à `E2E_DEFAUT` de `deploy/preprod/fadi-preprod` ; le job `deployment-sources` compare les deux listes
-  (#590 rouge pour cette raison, corrigé en eeeb7bf6). La veille le rappelle à chaque fil au signal d'ouverture.
-  Chaque PR qui touche `fadi-preprod` change l'empreinte du script : la veille tient la liste de ces PR fusionnées et
-  annonce au coordinateur **une seule réinstallation groupée** par Roch (empreinte de la tête de main, commandes de
-  RB-04) quand la série est fusionnée.
+- **E2E_DEFAUT calculé depuis ci.yml** (coordinateur, 29.11 20 h 10) : `fadi-preprod` lit la recette complète dans
+  le `ci.yml` du commit approuvé. Une recette e2e ajoutée à la CI n'oblige plus à toucher `deploy/preprod/fadi-preprod`
+  (au report, garder la version de main) ; le job `deployment-sources` vérifie toujours l'égalité. La préprod
+  automatique ne joue que `E2E_COURT` (`fadi-preprod-auto`). Après la fusion de cette PR, **une seule réinstallation**
+  du script par Roch (empreinte de la tête de main, commandes de RB-04), annoncée par la veille au coordinateur ;
+  liste : `analyses/suivi/outils/reinstallation-preprod.txt`.
 - **Ouverture à deux places de la fusion** (coordinateur, 29.11 20 h 40) : une PR de famille n'est ouverte que lorsqu'elle
   est à deux places de sa fusion ; une PR ouverte plus tôt referait report et CI à son tour.
 - Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
