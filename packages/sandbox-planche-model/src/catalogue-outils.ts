@@ -2512,7 +2512,11 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
-export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
+/**
+ * Règle des portes 21a (maître d'ouvrage, 29 novembre 2026) : aucune nouvelle porte hors « Modification » (Maj+Q), qui
+ * reçoit les commandes des familles d'extensions F02, F03, F04, F05 et F18 ; Maj+Y reste en réserve.
+ */
+export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
   { id: "echanges", porte: "Maj+I" },
   { id: "batiment", porte: "Maj+B" },
@@ -2520,6 +2524,7 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "rendu", porte: "Maj+M" },
   { id: "mise-en-page", porte: "Maj+S" },
   { id: "collaboration", porte: "Maj+L" },
+  { id: "modification", porte: "Maj+Q" },
 ]);
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {

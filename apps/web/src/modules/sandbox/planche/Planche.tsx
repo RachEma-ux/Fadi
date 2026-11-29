@@ -545,6 +545,8 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
+import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
+import { DialogueFiltre } from "./dialogue-filtre";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
 import { compter as compterContexte, exporterIfc, maillagesPlanche, nonEtanchesDe, omisExport, poserImport } from "@parcours/sandbox-planche-model";
@@ -1000,6 +1002,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etageRef = useRef<string | null>(null);
   const [etageChoisi, setEtageChoisiEtat] = useState<string | null>(null);
   const [selecteurEtage, setSelecteurEtage] = useState(false);
+  // F05, lot 1 (point 37) : encadré « Filtrer la sélection ».
+  const [filtreOuvert, setFiltreOuvert] = useState(false);
   /** Ferme le sélecteur d'étage s'il est ouvert (Échap dans le dessin) ; `true` s'il l'était. Réassigné à chaque rendu. */
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
@@ -2278,6 +2282,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             { id: "sel-materiau", libelle: t("planche.menu.sel.materiau"), action: () => etendre("meme-materiau") },
             { id: "sel-deselectionner", libelle: t("planche.menu.sel.deselectionner"), grise: faces.length === 0, action: () => etendre("deselectionner-faces") },
             { id: "sel-inverser", libelle: t("planche.menu.sel.inverser"), action: () => etendre("inverser") },
+            // F05, lot 1 (point 37) : Filtrer la sélection…, offert dès que la sélection mêle deux types.
+            { id: "sel-filtrer", libelle: t("planche.menu.sel.filtrer"), grise: typesDeLaSelection(m, sel, dans) < 2, action: () => setFiltreOuvert(true) },
           ],
         });
         entrees.push({
@@ -7526,6 +7532,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       partages: objets.filter((id) => nombreOccurrences(m, c.occurrences[id]!.definition) > 1).length,
       aretes: aretes.length,
       courbes: new Set(aretes.map((id) => c.aretes[id]!.courbe).filter(Boolean)).size,
+      types: typesDeLaSelection(m, selectionRef.current, dans),
     };
   };
   const executerObjet = (id: IdCommandeObjet) => {
@@ -7533,7 +7540,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (id === "composant") ouvrirDialogueComposant();
     else if (id === "eclater") eclaterSelection();
     else if (id === "rendre-unique") rendreUniqueSelection();
-    else diviserCourbeSelection();
+    else if (id === "filtrer-selection") {
+      if (typesDeLaSelection(hist.present.modele, selectionRef.current, dans) >= 2) setFiltreOuvert(true);
+    } else diviserCourbeSelection();
   };
   const executerNavigateur = (id: IdCommandeNavigateur) => (id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage());
   /** Commandes du Navigateur avec leur disponibilité : barre du Navigateur et « Outils ▾ ». */
@@ -9493,7 +9502,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const barreActions = etroit ? (
     <BarreActions
       // Téléphone : même barre flottante, même ordre qu'avant.
-      autres={[actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
+      // F05, lot 1 (maquette validée) : Filtrer vient après Isoler.
+      autres={[actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.filter((c) => c.id !== "filtrer-selection").flatMap(commandeObjet), ...actionIsoler, ...COMMANDES_OBJETS.filter((c) => c.id === "filtrer-selection").flatMap(commandeObjet), actionDetacher]}
       reference={racineRef}
       reserve={{ bas: ".planche-volet, [data-planche-pied], [data-barre-outils-docquee]", droite: ".planche-colonne", gauche: ".planche-outils, .planche-recherche-carte, [data-planche-menu-principal]" }}
       fenetreCle={`${detache}|${hautDocquee ?? ""}`}
@@ -11038,6 +11048,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
+      {filtreOuvert && (
+        <DialogueFiltre
+          modele={hist.present.modele}
+          selection={vue.selection ?? selectionRef.current}
+          dans={dans}
+          onSelection={(ids) => {
+            setSelection([...ids]);
+            rafraichir();
+          }}
+          onFermer={() => setFiltreOuvert(false)}
+        />
+      )}
       {dialogueDeplacer && (
         <DialogueDeplacer
           cibles={ciblesDeplacement(hist.present.modele, dialogueDeplacer.ids, dialogueDeplacer.dans, (id) => nomOccurrence(hist.present.modele, id), t("planche.contexte.racine"))}

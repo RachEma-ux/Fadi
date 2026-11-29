@@ -65,3 +65,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 19 h 23 — « Ok pour tout » de Roch (point 37, F05 lots 0 et 1) : règle des portes 21a appliquée, porte « Modification » Maj+Q au menu par familles (Maj+Y en réserve) ; « Filtrer la sélection » (Ctrl+Maj+Espace, Maj+Q, N) en encadré sur la vue, lignes à zéro masquées, effet immédiat (Ctrl+Z dans l'encadré revient au geste précédent), icône filtre dans la barre d'actions seulement quand la sélection mêle deux types, entrée au clic droit sous « Sélectionner ». Maquettes : `analyses/familles/F05-Selection-composants/maquettes-lot-1/` (dossier partagé du projet).

@@ -288,6 +288,9 @@ const commandes: EntreeSandbox[] = [
   // Lot 6 : la commande Diviser, doublon de l'outil Diviser, a disparu ; la barre d'actions et le clic droit lancent
   // l'outil (Maj+D), qui prend l'arête sélectionnée et demande le nombre de segments, comme SketchUp.
   c("diviser-courbe", "objet", "line-dashed", "Alt+Maj+C", "actions"),
+  // Famille F05, lot 1 (point 37, 29 novembre 2026) : Filtrer la sélection, porte « Modification » (Maj+Q), touche N ;
+  // dans la barre d'actions seulement quand la sélection mêle au moins deux types.
+  c("filtrer-selection", "objet", "filter", "Ctrl+Maj+Espace, Maj+Q, N", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
   c("fermer", "contexte", "arrow-back-up", "Maj+Échap", "fil-ariane"),
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),
