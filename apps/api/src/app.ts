@@ -60,10 +60,11 @@ export function createApp() {
   // jointes des étapes, les exports de l'Atelier, l'import IFC, l'import d'archive et la réception d'un modèle externe Studio
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'archivage d'un fichier d'extension (1,2 Mo,
   // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts) et l'original d'un fond calé (25 Mo, brut,
-  // routes/sandbox-fonds.ts), le fichier d'une référence (60 Mo, brut, routes/sandbox-references.ts) ont leur propre
+  // routes/sandbox-fonds.ts), le fichier d'une référence (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
+  // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());
