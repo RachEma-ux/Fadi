@@ -252,7 +252,7 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -268,6 +268,8 @@ export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
   { id: "defaut-suivant", ...depuisRegistre("defaut-suivant"), libelle: "planche.controle.defaut-suivant", court: "planche.controle.court.defaut-suivant" },
   { id: "corriger-defaut", ...depuisRegistre("corriger-defaut"), libelle: "planche.controle.corriger-defaut", court: "planche.controle.court.corriger-defaut" },
   { id: "preparer-fond-dao", ...depuisRegistre("preparer-fond-dao"), libelle: "planche.controle.preparer-fond-dao", court: "planche.controle.court.preparer-fond-dao" },
+  // F06, lot 1 : cote d'aplatissement relevée sur un point désigné dans la vue.
+  { id: "designer-cote-fond-dao", ...depuisRegistre("designer-cote-fond-dao"), libelle: "planche.controle.designer-cote-fond-dao", court: "planche.controle.court.designer-cote-fond-dao" },
   { id: "fusionner-volumes", ...depuisRegistre("fusionner-volumes"), libelle: "planche.controle.fusionner-volumes", court: "planche.controle.court.fusionner-volumes" },
   { id: "pieces-permis", ...depuisRegistre("pieces-permis"), libelle: "planche.controle.pieces-permis", court: "planche.controle.court.pieces-permis" },
 ];
@@ -282,7 +284,7 @@ export function disponibiliteControle(
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
   // Le fond DAO se prépare dans l'objet ouvert (l'import) ou dans l'import sélectionné à la racine.
-  if (id === "preparer-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
+  if (id === "preparer-fond-dao" || id === "designer-cote-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
   if (s.dansObjet) return { disponible: false, motif: "planche.controle.motif.objet" };
   if (id === "fusionner-volumes") return (s.objetsSelectionnes ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.volumes" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };

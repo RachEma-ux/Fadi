@@ -87,7 +87,7 @@ const coin = await page.evaluate((g) => {
   const t = occ.transformation;
   return { x: t[0] * s.x + t[1] * s.y + t[2] * s.z + t[3], y: t[4] * s.x + t[5] * s.y + t[6] * s.z + t[7], z: t[8] * s.x + t[9] * s.y + t[10] * s.z + t[11] };
 }, groupe);
-await vueDao.locator("[data-planche-fond-dao-designer]").click();
+await vueDao.locator("[data-planche-commande='designer-cote-fond-dao']").click();
 check("« Désigner un point » active l'outil de pointage de la cote", (await page.evaluate(() => window.fadiPlanche.outil())) === "pointage-cote-fond-dao");
 const cible = await pointVisiblePlanche(page, coin);
 await page.mouse.move(cible.x, cible.y, { steps: 4 });
@@ -95,6 +95,16 @@ await page.mouse.click(cible.x, cible.y);
 await page.waitForFunction(() => window.fadiPlanche.outil() !== "pointage-cote-fond-dao");
 await panneau.locator("[data-planche-controle-note]").waitFor();
 check("le clic relève la cote du coin (0 m) et rend l'outil précédent", ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").includes("0 m") && (await vueDao.locator("[data-planche-fond-dao-cote]").inputValue()) === "0 m");
+
+// --- Règle d'or : la commande a aussi son raccourci (menu par familles, Échanges : Ctrl+Maj+Espace, Maj+I, H) ----------
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+I");
+await page.keyboard.press("h");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "pointage-cote-fond-dao");
+check("Ctrl+Maj+Espace, Maj+I, H active aussi la désignation de la cote", true);
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => window.fadiPlanche.outil() !== "pointage-cote-fond-dao");
 
 // --- Cote saisie : 0,5 m, puis Préparer en un pas -------------------------------------------------------------------------
 await vueDao.locator("[data-planche-fond-dao-cote]").fill("0,5");

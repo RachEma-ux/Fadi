@@ -214,6 +214,18 @@ describe("Cas 2, lot 3 : fond DAO, faces intérieures", () => {
     expect(xs).toEqual([0, 2, 2.003]);
     expect(Object.keys(rn.modele.racine.aretes)).toHaveLength(2);
     expect(a1).toBeDefined();
+    // Une extrémité choisie à 3 mm de l'intérieur d'une arête non choisie s'y soude ; l'arête non choisie est coupée, pas déplacée.
+    const t = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(4, 0, 0)],
+      [v3(2, 0.003, 0), v3(2, 2, 0)],
+    ]).modele;
+    const montant = Object.values(t.racine.aretes).find((a) => t.racine.sommets[a.b]!.position.y > 1 || t.racine.sommets[a.a]!.position.y > 1)!;
+    const rt = preparerFondDao(t, { aplatir: false, souder: 0.005, faces: false, aretes: [montant.id] });
+    expect(rt.bilan.soudures).toBe(1);
+    const ps = Object.values(rt.modele.racine.sommets).map((s) => s.position);
+    expect(ps.some((p) => p.x === 2 && Math.abs(p.y) < 1e-12)).toBe(true);
+    expect(ps.filter((p) => Math.abs(p.y) < 1e-12).map((p) => p.x).sort((a, b) => a - b)).toEqual([0, 2, 4]);
+    expect(Object.keys(rt.modele.racine.aretes)).toHaveLength(3);
     expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: [] })).toThrow(RangeError);
     expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: ["inconnue"] })).toThrow(RangeError);
   });
@@ -226,6 +238,13 @@ describe("Cas 2, lot 3 : fond DAO, faces intérieures", () => {
     // Import posé 2 m plus haut : un point du monde à 3,06 m est à 1,06 m dans son repère.
     const haut = { ...g.modele, racine: { ...g.modele.racine, occurrences: { ...g.modele.racine.occurrences, [g.occurrence]: { ...occ, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1] } } } } as Modele;
     expect(coteDuPoint(haut, v3(1, 2, 3.06), g.occurrence)).toBeCloseTo(1.06, 9);
+    // Import dans un composant posé deux fois, la seconde 10 m plus haut : la cote suit l'instance éditée (chemin).
+    const n = grouper(haut, [g.occurrence]);
+    const parent = n.modele.racine.occurrences[n.occurrence]!;
+    const autre = { ...parent, id: "autre", transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 10, 0, 0, 0, 1] };
+    const deux = { ...n.modele, racine: { ...n.modele.racine, occurrences: { ...n.modele.racine.occurrences, autre } } } as Modele;
+    expect(coteDuPoint(deux, v3(1, 2, 13.06), g.occurrence, ["autre", g.occurrence])).toBeCloseTo(1.06, 9);
+    expect(coteDuPoint(deux, v3(1, 2, 3.06), g.occurrence, [n.occurrence, g.occurrence])).toBeCloseTo(1.06, 9);
   });
 
   it("faces intérieures retirées : deux boîtes accolées deviennent une seule boîte", () => {

@@ -34,3 +34,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 
 29.11 19 h 40 — Famille F06 Réparation et nettoyage, lot 1 « Préparer un fond DAO : cote choisie, arêtes choisies » : `preparerFondDao` prend une cote (z = 0 par défaut) et un sous-ensemble d'arêtes ; `coteDuPoint` lit la cote d'un point désigné dans le repère de l'import ; outil de pointage `pointage-cote-fond-dao` (hors catalogue, comme la course solaire) ; panneau : ligne « Agit sur », champ de cote, bouton « Désigner un point », case « Aplatir sur la cote ». Recette `planche-fond-dao-cote.mjs` ajoutée à la tranche planche de la CI (pas au déployeur, qui demanderait une réinstallation). Fil « F06 Réparation et nettoyage ».
+
+29.11 19 h 50 — F06 lot 1, remarques Codex sur #590 traitées : « Désigner un point » devient une commande enregistrée (`designer-cote-fond-dao`, icône propre, panneau Contrôle, raccourci Ctrl+Maj+Espace, Maj+I, H — règle d'or) ; la cote suit le chemin de l'occurrence ouverte (`matriceChemin`) ; une extrémité choisie se soude aussi sur l'intérieur d'une arête non choisie, qui ne bouge pas (point 24). Fil « F06 Réparation et nettoyage ».

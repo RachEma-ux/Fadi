@@ -113,8 +113,6 @@ export interface ProprietesPanneauControle {
   apercuFondDao?: BilanFondDao | null;
   /** (F06, lot 1) Arêtes de l'import : choisies (0 = tout l'import) et total ; absent hors d'un import. */
   aretesFondDao?: { readonly choisies: number; readonly total: number } | null;
-  /** (F06, lot 1) Désigner un point dans la vue pour relever la cote d'aplatissement ; absent = indisponible. */
-  onDesignerCote?: () => void;
   volumes?: { readonly selectionnes: number; readonly interieures: number; readonly cloisons: number } | null;
   regles?: ReglesPieces | null;
   pieces?: readonly BilanPiece[] | null;
@@ -293,9 +291,7 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
         />
       </label>
       <div className="planche-debit-barre">
-        <button type="button" disabled={p.lecture || !p.onDesignerCote} onClick={() => p.onDesignerCote?.()} data-planche-fond-dao-designer>
-          <Pictogramme picto={{ source: "tabler", nom: "current-location", teinte: "mesure" }} /> {t("planche.fond-dao.designer")}
-        </button>
+        <Bouton c={commande("designer-cote-fond-dao")} d={p.disponibilite("designer-cote-fond-dao")} executer={p.executer} />
       </div>
       <label className="planche-controle-champ">
         {t("planche.fond-dao.tolerance")}

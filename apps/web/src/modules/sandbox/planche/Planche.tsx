@@ -3920,7 +3920,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele]);
   surPointDesigneRef.current = (point) => {
     try {
-      const cote = Math.round(coteDuPoint(histRef.current.present.modele, point, cibleFondDao) * 1e4) / 1e4;
+      const cote = Math.round(coteDuPoint(histRef.current.present.modele, point, cibleFondDao, dans !== undefined ? cheminRef.current : cibleFondDao !== undefined ? [cibleFondDao] : undefined) * 1e4) / 1e4;
       setOptionsFondDao((o) => ({ ...o, aplatir: true, cote }));
       setNoteControle(t("planche.fond-dao.cote.relevee", { cote: String(cote).replace(".", SEPARATEUR_DECIMAL) }));
     } catch (e) {
@@ -3994,6 +3994,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setNoteControle(null);
       setVueControle("pieces");
       setPanneau("controle");
+      return;
+    }
+    // F06, lot 1 : la cote d'aplatissement se relève d'un clic dans la vue (outil de pointage), panneau ouvert.
+    if (id === "designer-cote-fond-dao") {
+      if (panneau !== "controle" || vueControle !== "fond-dao") {
+        setVueControle("fond-dao");
+        setPanneau("controle");
+      }
+      choisirOutil(ID_COTE_FOND_DAO);
       return;
     }
     if (id === "preparer-fond-dao" || id === "fusionner-volumes") {
@@ -10875,7 +10884,6 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
-                onDesignerCote={cibleFondDao !== undefined && !readOnly ? () => choisirOutil(ID_COTE_FOND_DAO) : undefined}
                 volumes={apercuVolumes}
                 regles={reglesPieces}
                 pieces={bilanPieces}

@@ -29,6 +29,7 @@ import {
   facesDeLArete,
   grouper,
   inverserMatrice,
+  matriceChemin,
   matriceMonde,
   modifierAnnotations,
   ajouterSegments,
@@ -381,6 +382,31 @@ export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Result
       }
     }
     for (const [b, a] of rep) cible.set(b, cible.get(a)!);
+    // Arêtes choisies : une extrémité restée seule se soude aussi sur l'intérieur d'une arête non choisie, projetée sur
+    // elle ; l'arête non choisie ne bouge pas, elle est seulement coupée au point de raccord par le redessin.
+    if (o.aretes !== undefined) {
+      const fixesSeg = Object.values(c0.aretes).filter((a) => !choisies.has(a.id)).map((a) => [pos(c0, a.a), pos(c0, a.b)] as const);
+      const seules = [...rep].filter(([b, a]) => a === b && mobile(b)).map(([b]) => b);
+      for (const s of seules) {
+        const p = cible.get(s)!;
+        let mieux: { q: Vec3; d: number } | null = null;
+        for (const [u, w] of fixesSeg) {
+          const uw = sub(w, u);
+          const l2 = dot(uw, uw);
+          if (l2 <= TOL * TOL) continue;
+          const t = dot(sub(p, u), uw) / l2;
+          if (t <= 0 || t >= 1) continue;
+          const q = add(u, scale(uw, t));
+          const d = dist(p, q);
+          if (d <= o.souder + TOL && (mieux === null || d < mieux.d)) mieux = { q, d };
+        }
+        if (mieux) {
+          // Le représentant et les extrémités déjà soudées sur lui rejoignent ensemble le point de raccord.
+          for (const [b, r] of rep) if (r === s) cible.set(b, mieux.q);
+          if (mieux.d > TOL) soudures++;
+        }
+      }
+    }
   }
   const segments = preparees.map((a) => [cible.get(a.a)!, cible.get(a.b)!] as const).filter(([p, q]) => dist(p, q) > TOL);
   let suite: Resultat = { modele: m } as Resultat;
@@ -404,11 +430,12 @@ export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Result
 
 /**
  * Cote d'aplatissement relevée sur un point désigné dans la vue (F06, lot 1) : le point est pointé dans le monde, la
- * cote est celle du repère du fond DAO (import ouvert ou désigné par `dans`), comme le z = 0 d'origine.
+ * cote est celle du repère du fond DAO (import ouvert ou désigné par `dans`), comme le z = 0 d'origine. `chemin` (racine →
+ * `dans`) désigne l'instance éditée quand l'import est dans un composant posé plusieurs fois.
  */
-export function coteDuPoint(m: Modele, point: Vec3, dans?: Id): number {
+export function coteDuPoint(m: Modele, point: Vec3, dans?: Id, chemin?: readonly Id[]): number {
   if (dans === undefined) return point.z;
-  const W = matriceMonde(m, dans);
+  const W = chemin && chemin.length > 0 && chemin[chemin.length - 1] === dans ? matriceChemin(m, chemin) : matriceMonde(m, dans);
   const Wi = W ? inverserMatrice(W) : null;
   if (!Wi) throw new RangeError("Cote : le repère de l'import est illisible.");
   const z = (Wi[8] ?? 0) * point.x + (Wi[9] ?? 0) * point.y + (Wi[10] ?? 0) * point.z + (Wi[11] ?? 0);
