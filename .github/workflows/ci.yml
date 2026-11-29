@@ -1495,6 +1495,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-barre-outils.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 1, composants dynamiques — unités, Projet!module, édition groupée, paramètre du projet qui redessine ses lecteurs (apps/web/e2e/planche-f18-dynamiques.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
       - name: Sauvegarde puis restauration vérifiées (scripts/verify-restore.sh) sur la base du scénario
         if: ${{ matrix.shard == 'parcours' }}
         env:

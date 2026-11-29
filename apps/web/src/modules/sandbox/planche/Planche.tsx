@@ -5839,10 +5839,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    */
   const [avisParametre, setAvisParametre] = useState<string | null>(null);
   const avisLecteurs = (nom: string, changement: string, r: ReturnType<typeof redessinerLecteursDuProjet>, m: Modele): string | null => {
-    const n = r.redessines.length + r.enErreur.length;
+    // `redessines` : tous les lecteurs du paramètre ; `enErreur` : ceux d'entre eux restés en erreur.
+    const n = r.redessines.length;
     if (n === 0) return null;
     const nomDe = (d: string) => m.definitions[d]?.nom ?? d;
-    const noms = [...r.redessines, ...r.enErreur].map(nomDe).join(", ");
+    const noms = r.redessines.map(nomDe).join(", ");
     const erreurs = r.enErreur.length ? t("planche.parametres.avis.erreurs", { noms: r.enErreur.map(nomDe).join(", ") }) : t("planche.parametres.avis.sans-erreur");
     return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs });
   };
