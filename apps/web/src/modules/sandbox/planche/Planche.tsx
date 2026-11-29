@@ -1001,6 +1001,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
   // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
+  /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
+  const penteBarreToitureRef = useRef<number | null>(35);
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
   /** Pose en cours d'un composant d'agence, lue par les outils de pointage (baie dans un mur plein, garde-corps). */
@@ -2398,7 +2400,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           }
           const actuelle = m.annotations?.toitures?.[toiture];
           // Une toiture plate passée en pente reprend la pente de la barre d'options.
-          const penteType = changement.type && changement.type !== "plate" && actuelle?.pente === null ? (toitureRef.current?.pente ?? null) : undefined;
+          const penteType = changement.type && changement.type !== "plate" && actuelle?.pente === null ? penteBarreToitureRef.current : undefined;
           const r = modifierToiture(m, toiture, {
             ...(changement.type ? { type: changement.type } : {}),
             ...(changement.type === "plate" ? { pente: null } : pente !== undefined ? { pente } : penteType !== undefined ? { pente: penteType } : {}),
@@ -5091,8 +5093,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   useEffect(() => {
     toitureRef.current = parametresToiture;
+    const pb = lireNombreSaisi(saisieToiture.pente);
+    penteBarreToitureRef.current = pb !== null && pb > 0 && pb < 89 ? pb : null;
     rafraichir();
-  }, [parametresToiture?.type, parametresToiture?.pente, parametresToiture?.epaisseur, parametresToiture?.decalage, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parametresToiture?.type, parametresToiture?.pente, parametresToiture?.epaisseur, parametresToiture?.decalage, saisieToiture.pente, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const aretesDeMur = (): string[] => {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);

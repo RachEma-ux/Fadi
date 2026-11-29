@@ -130,6 +130,11 @@ const pas2 = await pas();
 await boucle([{ x: 14, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 3 }, { x: 14, y: 3 }]);
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.toitures ?? {}).length === 2);
 check("toiture plate posée en un pas", (await pas()) === pas2 + 1 && (await toitures()).some((x) => x.type === "plate" && x.pente === null));
+// Une plate passée en Monopente dans Info entité reprend la pente saisie dans la barre (35°), même barre sur « Plate ».
+await page.waitForFunction(() => document.querySelector("[data-planche-info-toiture-type]")?.value === "plate");
+await info.locator("[data-planche-info-toiture-type]").selectOption("monopente");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.toitures).some((x) => x.type === "monopente"));
+check("plate passée en Monopente dans Info entité : pente 35° de la barre", (await toitures()).some((x) => x.type === "monopente" && x.pente === 35));
 
 // --- Recherche de l'encadré ------------------------------------------------------------------------------------------------
 await vue.focus();

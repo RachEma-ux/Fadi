@@ -88,7 +88,11 @@ function couperDemiPlan(poly: readonly P2[], d: (p: P2) => number, c: number, ga
     }
     if (ci) out.push(cur);
   }
-  return out;
+  // Un sommet posé sur la ligne de coupe donne aussi un point d'intersection confondu avec lui : un seul est gardé.
+  const meme = (a: P2, b: P2) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-9;
+  const net = out.filter((p, k) => k === 0 || !meme(p, out[k - 1]!));
+  while (net.length > 1 && meme(net[0]!, net[net.length - 1]!)) net.pop();
+  return net;
 }
 
 /** Contour convexe (les pans d'un toit en pente sont coupés par demi-plans, comme dans l'Atelier). */
@@ -209,10 +213,35 @@ function construire(m: Modele, g: GeometrieToiture, z0: number, ep: number): { m
         const b = pan[(i + 1) % pan.length]!;
         segments.push([bas(a), bas(b)], [haut(a), haut(b)]);
       }
-    // Arêtes verticales aux sommets du contour ; pas au droit du faîtage (le pignon reste une seule face).
+    // Arêtes verticales aux sommets du contour ; pas au droit du faîtage quand il tombe au milieu d'un côté droit (le
+    // pignon reste une seule face) ; un faîtage posé sur un vrai sommet du contour garde son arête.
     const surFaitage = (p: P2) => g.faitage !== null && g.faitage.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-9);
-    for (const p of g.contour) if (!surFaitage(p)) segments.push([bas(p), haut(p)]);
+    const n = g.contour.length;
+    const aligne = (k: number) => {
+      const a = g.contour[(k + n - 1) % n]!;
+      const p = g.contour[k]!;
+      const b = g.contour[(k + 1) % n]!;
+      return Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) < 1e-9 * Math.max(1, Math.hypot(b.x - a.x, b.y - a.y) ** 2);
+    };
+    g.contour.forEach((p, k) => {
+      if (!(surFaitage(p) && aligne(k))) segments.push([bas(p), haut(p)]);
+    });
     let modele = ajouterSegments(gr.modele, segments, { dans: occ }).modele;
+    // Une face verticale fermée le long du faîtage (ses deux bouts sont de vrais sommets) est intérieure : retirée, ses
+    // arêtes restent celles des pans.
+    {
+      const c0 = contexte(modele, occ);
+      const e = 1e-4;
+      const interieures = Object.values(c0.faces)
+        .filter((f) => Math.abs(f.normale.z) <= 1e-6)
+        .filter((f) => {
+          const pts = positionsFace(c0, f).exterieur;
+          const g0 = pts.reduce((a, q) => ({ x: a.x + q.x / pts.length, y: a.y + q.y / pts.length }), { x: 0, y: 0 });
+          return interieur({ x: g0.x + f.normale.x * e, y: g0.y + f.normale.y * e }, g.contour) && interieur({ x: g0.x - f.normale.x * e, y: g0.y - f.normale.y * e }, g.contour);
+        })
+        .map((f) => f.id);
+      if (interieures.length > 0) modele = effacerEntites(modele, interieures, { dans: occ }).modele;
+    }
     // Faces tournées vers l'extérieur : dessus vers le haut, dessous vers le bas, côtés hors du contour.
     const c = contexte(modele, occ);
     for (const f of Object.values(c.faces)) {
