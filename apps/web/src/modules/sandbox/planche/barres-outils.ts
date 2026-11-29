@@ -48,7 +48,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
     mesurer: ["metre", "cotation", "rapporteur", "texte"],
   },
   volumes: {
-    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle"],
+    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture"],
     modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face"],
     mesurer: ["metre", "cotation", "plan-de-coupe", "texte"],
   },
@@ -119,6 +119,7 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   mur: "volumes",
   baie: "volumes",
   dalle: "volumes",
+  toiture: "volumes",
   reserve: "annotations",
   calage: "annotations",
   "enveloppe-exterieure": "solides",
