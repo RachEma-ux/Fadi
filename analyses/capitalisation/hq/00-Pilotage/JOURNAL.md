@@ -34,3 +34,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
+
+29.11 17 h 15 — Suite du lot C1 du cas 4, point 2 « Types de murs en couches » : types dans la Planche (`annotations.typesMurs`), une couche changée reconstruit tous les murs du type en un pas (murs modifiés à la main listés, non reconstruits), remplacement du type d'un ou plusieurs murs dans Info entité (axe, côté de référence, baies, niveau gardés), champ Type dans la barre de l'outil Mur, export IFC en IfcWall + IfcWallType + IfcMaterialLayerSet ; recette `planche-types-murs.mjs` ajoutée à la tranche planche de la CI et à la liste du déployeur.

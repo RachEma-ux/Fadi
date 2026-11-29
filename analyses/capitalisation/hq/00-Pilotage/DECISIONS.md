@@ -67,3 +67,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 16 h 51 — Roch accorde le point 16 « Types de murs en couches et remplacement » (D4-F5-004, D4-F5-123, D4-R-001) tel que maquetté (`c1-suite-2a-types-murs.png`, `c1-suite-2b-remplacer-type.png`), avec les deux propositions : types gardés dans la Planche (copie par la bibliothèque du serveur plus tard) ; types de baies dans un point à part, plus tard. Commande Maj+B, Y. Écarts déclarés dans `ecarts-fadi-types-murs.md`.
