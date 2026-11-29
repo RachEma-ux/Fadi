@@ -14,13 +14,17 @@
  * simple précision, loin de l'origine les sommets dérivaient) et les faces du résultat sont recalées sur les plans des
  * faces d'origine (n° 72 : les cotes d'origine sont gardées).
  */
-import { type FacesPolygonales, type Id, type Modele, contexte, creerGroupeDepuisFaces, effacerEntites, matriceMonde, appliquer, positionsFace, transformerNormale } from "../geometrie-libre.js";
+import { type Id, type Modele, creerGroupeDepuisFaces, effacerEntites } from "../geometrie-libre.js";
 import { type Maillage, PasUnSolide, facesDuMaillage, maillageDuSolide, motifNonSolide, volumeDuMaillage } from "../maillage.js";
-import { type Vec3, add, cross, dot, len, normalize, scale, sub, v3 } from "../vecteur.js";
 import { booleenRecentre, plansOrigine, recalerFaces, type PlanOrigine } from "../modelisation-l8.js";
 import { contexteSaisie, mesures, messageErreur } from "./commun-formes.js";
 import { consigneDe, viseeElement, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
+import { facesOrigine, materiauxDuResultat } from "./report-matieres.js";
+import { composerVolume, ErreurVolume } from "../volume-compose.js";
+import type { OperationVolume } from "../volume-compose-refs.js";
+
+export { facesOrigine, materiauxDuResultat } from "./report-matieres.js";
 
 export type OperationSolide = "enveloppe-exterieure" | "union" | "soustraction" | "ajuster" | "intersection" | "scinder";
 
@@ -40,54 +44,6 @@ const NOMS: Readonly<Record<OperationSolide, string>> = {
   intersection: "Intersection",
   scinder: "Scission",
 };
-
-/** Faces monde (avec matière) des solides d'origine, pour reporter les matières sur le résultat (aussi lu par le volume composé, F04). */
-export function facesOrigine(m: Modele, occs: readonly Id[]): { exterieur: Vec3[]; normale: Vec3; materiau: string }[] {
-  const r: { exterieur: Vec3[]; normale: Vec3; materiau: string }[] = [];
-  for (const occ of occs) {
-    const c = contexte(m, occ);
-    const M = matriceMonde(m, occ);
-    for (const f of Object.values(c.faces)) {
-      if (!f.materiauRecto) continue;
-      const p = positionsFace(c, f);
-      r.push({ exterieur: p.exterieur.map((q) => (M ? appliquer(M, q) : q)), normale: normalize(M ? transformerNormale(M, f.normale) : f.normale), materiau: f.materiauRecto });
-    }
-  }
-  return r;
-}
-
-function dansPolygone3D(p: Vec3, poly: readonly Vec3[], n: Vec3): boolean {
-  // Projection sur le plan : somme des angles / parité par un axe dominant.
-  const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-  const p2 = (q: Vec3): { x: number; y: number } => (az >= ax && az >= ay ? { x: q.x, y: q.y } : ax >= ay ? { x: q.y, y: q.z } : { x: q.x, y: q.z });
-  const P = p2(p);
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const a = p2(poly[i] as Vec3), b = p2(poly[j] as Vec3);
-    if (a.y > P.y !== b.y > P.y && P.x < ((b.x - a.x) * (P.y - a.y)) / (b.y - a.y) + a.x) c = !c;
-  }
-  return c;
-}
-
-/** Matière de chaque face du résultat : face d'origine coplanaire (même sens) contenant son centre. */
-export function materiauxDuResultat(faces: FacesPolygonales, origines: ReturnType<typeof facesOrigine>): (string | undefined)[] {
-  return faces.map((f) => {
-    const ext = f[0] as readonly Vec3[];
-    let centre = v3(0, 0, 0);
-    for (const p of ext) centre = add(centre, p);
-    centre = scale(centre, 1 / ext.length);
-    let n = v3(0, 0, 0);
-    for (let i = 0; i < ext.length; i++) n = add(n, cross(ext[i] as Vec3, ext[(i + 1) % ext.length] as Vec3));
-    if (len(n) < 1e-12) return undefined;
-    n = normalize(n);
-    for (const o of origines) {
-      if (dot(o.normale, n) < 0.999) continue;
-      if (Math.abs(dot(o.normale, sub(centre, o.exterieur[0] as Vec3))) > 1e-6) continue;
-      if (dansPolygone3D(centre, o.exterieur, o.normale)) return o.materiau;
-    }
-    return undefined;
-  });
-}
 
 function groupeDepuisMaillage(m: Modele, mesh: Maillage, nom: string, origines: ReturnType<typeof facesOrigine>, plans: readonly PlanOrigine[]): { modele: Modele; occurrence: Id } | null {
   if (mesh.triangles.length === 0 || Math.abs(volumeDuMaillage(mesh)) < 1e-12) return null;
@@ -148,9 +104,16 @@ export function opererSolides(ctx: ContexteOutil, op: OperationSolide, a: Id, b:
   return { modele: m, crees };
 }
 
+/** (F04, lot 1) Outils qui offrent la case « Garder les volumes modifiables ». */
+export const OUTILS_VOLUME_MODIFIABLE: readonly OperationSolide[] = ["union", "soustraction", "intersection"];
+export const estOperationVolume = (op: string): op is OperationVolume => (OUTILS_VOLUME_MODIFIABLE as readonly string[]).includes(op);
+
 export function creerMachineSolide(op: OperationSolide): MachineOutil<EtatSolide> {
   const id = op;
-  const consigne = (i: 0 | 1): string => consigneDe("enveloppe-exterieure", i);
+  const consigne = (i: 0 | 1, ctx: ContexteOutil): string => {
+    const c = consigneDe("enveloppe-exterieure", i);
+    return ctx.volumesModifiables && estOperationVolume(op) ? `${c} Les volumes resteront modifiables.` : c;
+  };
   return {
     id,
     initial,
@@ -168,10 +131,16 @@ export function creerMachineSolide(op: OperationSolide): MachineOutil<EtatSolide
           if (!etat.premier) return { etat: { ...etat, premier: cible.id, erreur: null } };
           if (etat.premier === cible.id) return { etat: { ...etat, erreur: "Choisissez un second solide différent du premier." } };
           try {
+            if (ctx.volumesModifiables && estOperationVolume(op)) {
+              if (!ctx.booleens) throw new Error("Le moteur booléen (manifold-3d) n'est pas chargé : les outils de solides sont indisponibles.");
+              const o = ctx.dans !== undefined ? { dans: ctx.dans } : {};
+              const r = composerVolume(ctx.modele, ctx.booleens, op, etat.premier, cible.id, o);
+              return { etat: initial(), modele: r.modele, selection: [r.occurrence], operation: NOMS[op] };
+            }
             const r = opererSolides(ctx, op, etat.premier, cible.id);
             return { etat: initial(), modele: r.modele, selection: r.crees, operation: NOMS[op] };
           } catch (err) {
-            return { etat: { ...etat, premier: null, erreur: err instanceof PasUnSolide ? err.message : messageErreur(err) } };
+            return { etat: { ...etat, premier: null, erreur: err instanceof PasUnSolide || err instanceof ErreurVolume ? err.message : messageErreur(err) } };
           }
         }
         case "echap":
@@ -187,7 +156,7 @@ export function creerMachineSolide(op: OperationSolide): MachineOutil<EtatSolide
     },
     vue(etat, ctx): VueOutil {
       const sansMoteur = ctx.booleens ? null : "Moteur booléen non chargé : les outils de solides sont indisponibles.";
-      return vueModif({ consigne: consigne(etat.premier ? 1 : 0), mesures: mesures("Mesures", "", contexteSaisie("aucune", ctx)), survol: etat.survol ? [etat.survol] : [], selection: etat.premier ? [etat.premier, ...ctx.selection.filter((x) => x !== etat.premier)] : ctx.selection, ctx, erreur: etat.erreur ?? sansMoteur });
+      return vueModif({ consigne: consigne(etat.premier ? 1 : 0, ctx), mesures: mesures("Mesures", "", contexteSaisie("aucune", ctx)), survol: etat.survol ? [etat.survol] : [], selection: etat.premier ? [etat.premier, ...ctx.selection.filter((x) => x !== etat.premier)] : ctx.selection, ctx, erreur: etat.erreur ?? sansMoteur });
     },
   };
 }

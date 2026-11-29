@@ -35,6 +35,7 @@ import {
 import { axeDeToucheFleche, consigneDe, distanceLocale, distancesLocales, echelleDansPlan, enLocal, idsSelectionnables, libelleMesuresDe, normaleMonde, selectionValide, type VerrouFleche, VECTEUR_AXE, vecteurLocal, viseeElement, vueModif } from "./commun-modif.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, OptionOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { type Cible, idsDuClic, optionsDans, scene } from "./selection.js";
+import { MOTIF_RETOUCHE_VOLUME } from "../volume-compose-refs.js";
 
 export const ID_POUSSER_TIRER = "pousser-tirer";
 
@@ -770,6 +771,10 @@ export const machinePousserTirer: MachineOutil<EtatPousserTirer> = {
         }
         if (!el || el.genre !== "face" || !cible) return { etat: { ...etat, erreur: null, texte: null }, selection: [] };
         if (cible.genre !== "face") {
+          // F04, lot 1 (maquette f04-lot1c) : le résultat d'un volume composé fermé ne se retouche pas ; il est choisi pour
+          // que la barre d'état offre « Ouvrir le volume » et « Finaliser ».
+          const def = cible.genre === "occurrence" ? ctx.modele.definitions[contexte(ctx.modele, ctx.dans).occurrences[cible.id]?.definition ?? ""] : undefined;
+          if (def?.volumeCompose && !def.volumeCompose.ouvert) return { etat: { ...etat, erreur: MOTIF_RETOUCHE_VOLUME }, selection: [cible.id] };
           return { etat: { ...etat, erreur: "Double-cliquez sur le groupe pour y entrer, puis poussez ou tirez une de ses faces." } };
         }
         if (ev.double && etat.derniere?.params.genre === "face") return appliquer(etat, ctx, cible.id, etat.derniere.params.distance, null, null);

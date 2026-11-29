@@ -1,6 +1,10 @@
 /** Famille F04, lot 0 — volume composé (booléen qui garde ses sources) avec le vrai moteur manifold-3d (Node, WASM). */
 import { describe, expect, it } from "vitest";
 import {
+  aretesDernierResultat,
+  cheminVolumeOuvert,
+  machineParId,
+  sourcesAffichees,
   ajouterRectangle,
   appliquerDeltaPlanche,
   composerVolume,
@@ -196,5 +200,77 @@ describe("F04 lot 0 — volume composé", () => {
     expect(() => composerVolume(a.modele, moteur, "union", a.occurrence, a.occurrence)).toThrow(ErreurVolume);
     const plat = grouper(ajouterRectangle(a.modele, v3(5, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele, [], { nom: "vide" });
     expect(() => composerVolume(plat.modele, moteur, "union", a.occurrence, plat.occurrence)).toThrow(/pas un solide/);
+  });
+});
+
+describe("F04 lot 1 — volumes modifiables (case dans la vue, ouverture, sortie)", () => {
+  const clic = (x: number) => ({ genre: "clic" as const, rayon: { origine: v3(x, 1, 10), direction: v3(0, 0, -1) }, tolerance: 0.01 });
+  async function deuxBoites() {
+    const moteur = await chargerBooleens();
+    const a = boite(modeleVide(), 0);
+    const b = boite(a.modele, 1);
+    return { moteur, m: b.modele };
+  }
+  const ctx = (m: Modele, moteur: Awaited<ReturnType<typeof chargerBooleens>>, volumesModifiables: boolean) => ({ modele: m, selection: [], separateurDecimal: "," as const, booleens: moteur, ...(volumesModifiables ? { volumesModifiables } : {}) });
+
+  it("case cochée : la Soustraction pose un volume composé (sources gardées) ; la consigne le dit", async () => {
+    const { moteur, m } = await deuxBoites();
+    const machine = machineParId("soustraction")!;
+    const c = ctx(m, moteur, true);
+    expect(machine.vue(machine.initial(), c).consigne).toBe("Sélectionnez le premier solide. Les volumes resteront modifiables.");
+    const t1 = machine.traiter(machine.initial(), clic(0.5), c);
+    expect(machine.vue(t1.etat, c).consigne).toBe("Sélectionnez le deuxième solide. Les volumes resteront modifiables.");
+    const t2 = machine.traiter(t1.etat, clic(2.5), c);
+    const occ = t2.selection![0]!;
+    expect(Object.keys(t2.modele!.racine.occurrences)).toEqual([occ]);
+    expect(volume(t2.modele!, occ)).toBeCloseTo(3, 9);
+    expect(sourcesAffichees(t2.modele!, occ).map((s) => s.role)).toEqual(["base", "soustraction"]);
+    expect(sourcesAffichees(t2.modele!, occ).map((s) => s.nom)).toEqual(["Boîte 1", "Boîte 0"]);
+  });
+
+  it("case décochée (par défaut) : la Soustraction agit comme avant, rien ne change", async () => {
+    const { moteur, m } = await deuxBoites();
+    const machine = machineParId("soustraction")!;
+    const c = ctx(m, moteur, false);
+    expect(machine.vue(machine.initial(), c).consigne).toBe("Sélectionnez le premier solide.");
+    const t2 = machine.traiter(machine.traiter(machine.initial(), clic(0.5), c).etat, clic(2.5), c);
+    const occ = t2.selection![0]!;
+    expect(volume(t2.modele!, occ)).toBeCloseTo(3, 9);
+    expect(volumeDe(t2.modele!, occ)).toBeNull();
+  });
+
+  it("Union et Intersection offrent la case ; Découpe et Scission l'ignorent", async () => {
+    const { moteur, m } = await deuxBoites();
+    for (const [id, attendu] of [["union", 9], ["intersection", 3]] as const) {
+      const machine = machineParId(id)!;
+      const c = ctx(m, moteur, true);
+      const t2 = machine.traiter(machine.traiter(machine.initial(), clic(0.5), c).etat, clic(2.5), c);
+      expect(volume(t2.modele!, t2.selection![0]!)).toBeCloseTo(attendu, 9);
+      expect(volumeDe(t2.modele!, t2.selection![0]!)).not.toBeNull();
+    }
+    const decoupe = machineParId("ajuster")!;
+    expect(decoupe.vue(decoupe.initial(), ctx(m, moteur, true)).consigne).toBe("Sélectionnez le premier solide.");
+  });
+
+  it("Pousser/Tirer sur une face du résultat (volume fermé) : refus motivé, le volume est choisi pour Ouvrir ou Finaliser", async () => {
+    const { r } = await soustraction();
+    const machine = machineParId("pousser-tirer")!;
+    const c = { modele: r.modele, selection: [], separateurDecimal: "," as const };
+    const t1 = machine.traiter(machine.initial(), { genre: "clic", rayon: { origine: v3(2.5, 1, 10), direction: v3(0, 0, -1) }, tolerance: 0.01 }, c);
+    expect(machine.vue(t1.etat, c).erreur).toBe(MOTIF_RETOUCHE_VOLUME);
+    expect(t1.selection).toEqual([r.occurrence]);
+    expect(t1.modele).toBeUndefined();
+  });
+
+  it("ouvert : chemin retrouvé après annulation, dernier résultat tracé estompé (arêtes monde), sources listées", async () => {
+    const { r } = await soustraction();
+    expect(cheminVolumeOuvert(r.modele)).toBeNull();
+    expect(aretesDernierResultat(r.modele, [r.occurrence])).toEqual([]);
+    const ouvert = ouvrirVolume(r.modele, r.occurrence);
+    expect(cheminVolumeOuvert(ouvert)).toEqual([r.occurrence]);
+    const fantome = aretesDernierResultat(ouvert, [r.occurrence]);
+    expect(fantome.length).toBeGreaterThanOrEqual(12);
+    // Le résultat (2 × 2 × 1,5 privé du recouvrement) tient dans la boîte de la base, x ∈ [2 ; 3].
+    for (const [a, b] of fantome) for (const p of [a, b]) expect(p.x).toBeGreaterThan(2 - 1e-6);
   });
 });

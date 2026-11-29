@@ -9,7 +9,7 @@
  */
 import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../navigation";
@@ -43,6 +43,8 @@ const COULEUR_ARETE = "#000000";
 const COULEUR_HORS_CONTEXTE = "#c3c9c5";
 const COULEUR_ARETE_HORS_CONTEXTE = "#a9b2ac";
 const COULEUR_CONTEXTE = "#5b6b63";
+/** (F04, lot 1) Dernier résultat d'un volume composé ouvert : pointillé gris estompé (maquette f04-lot1b). */
+const COULEUR_DERNIER_RESULTAT = "#9aa5b5";
 const COULEUR_SELECTION = "#1a5fd6";
 /** Plans de niveau (cas 4, niveaux d'étage) : même bleu que les étiquettes de niveau. */
 const COULEUR_NIVEAU = "#1a5fd6";
@@ -793,6 +795,14 @@ export class VuePlanche {
         pointilles.computeLineDistances();
         pointilles.renderOrder = 3;
         this.groupeModele.add(pointilles);
+      }
+      // F04, lot 1 (maquette f04-lot1b) : volume composé ouvert, dernier résultat en pointillé gris estompé.
+      const fantome = aretesDernierResultat(modele, chemin);
+      if (fantome.length) {
+        const l = new THREE.LineSegments(geometrieSegments(fantome), new THREE.LineDashedMaterial({ color: COULEUR_DERNIER_RESULTAT, dashSize: 0.06, gapSize: 0.06, transparent: true, opacity: 0.7 }));
+        l.computeLineDistances();
+        l.userData["dernierResultat"] = true;
+        this.groupeModele.add(l);
       }
     }
     // Cas 4, lot C1, étape 5 : les objets propres à la variante active sont cernés (maquette c1-etape-5a).

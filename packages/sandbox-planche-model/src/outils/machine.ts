@@ -182,6 +182,11 @@ export interface ContexteOutil {
   readonly planDeTravail?: PlanDeTravail;
   /** (Lot 6) Moteur booléen injecté par l'interface (manifold-3d) ; absent = outils de solides indisponibles. */
   readonly booleens?: AdaptateurBooleens;
+  /**
+   * (F04, lot 1) Case « Garder les volumes modifiables » cochée dans la vue (Union, Soustraction, Intersection) : le
+   * résultat est un volume composé qui garde ses volumes sources. Absent ou faux = booléen ordinaire.
+   */
+  readonly volumesModifiables?: boolean;
   /** (Lot 4) Hauteur d'œil courante (m) pour les outils caméra, lue par la vue. */
   readonly hauteurOeil?: number;
   /** Lecteur (droit `read`, C25) : mesure sans rien créer (CA-MET-4). */

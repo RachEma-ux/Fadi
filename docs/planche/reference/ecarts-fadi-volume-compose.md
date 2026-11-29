@@ -3,8 +3,8 @@
 Référence du socle du **volume composé**, le booléen qui garde ses volumes sources (fiche D2-F1-015 du catalogue des
 extensions ; feuille de route `analyses/familles/F04-Solides/` du dossier du projet, validée par le maître d'ouvrage le
 29 novembre 2026 : volume composé repris, retouche directe du résultat refusée avec l'offre de « Finaliser », liste des
-opérations dans Info entité, option décochée par défaut). Le lot 0 ne pose que le modèle : aucune commande, aucun
-affichage (lots 1 à 4, chacun avec sa maquette).
+opérations dans Info entité, option décochée par défaut). Le lot 0 pose le modèle ; le lot 1 (§ 5) l'interface des volumes
+modifiables ; les lots 2 à 4 suivent, chacun avec sa maquette.
 
 ## § 1 — Modèle (`packages/sandbox-planche-model/src/volume-compose.ts`)
 
@@ -49,3 +49,26 @@ affichage (lots 1 à 4, chacun avec sa maquette).
 `apps/web/src/modules/sandbox/planche/volume-compose.test.ts` (vrai moteur, 12 cas) : composer, ouvrir-déplacer-fermer,
 désactiver puis réactiver, échec gardant le dernier résultat, retouche refusée, survie des sources à la purge,
 finaliser, imbrication et boucle refusée, relecture et delta, refus motivés ; copie d'un volume rendue privée avant de l'ouvrir, finaliser ou recalculer, identifiants neufs pour une copie imbriquée (relecture Codex).
+
+## § 5 — Lot 1 : volumes modifiables (maquettes f04-lot1a, f04-lot1b, f04-lot1c ; point 40 validé le 29.11.2026)
+
+- **Case dans la vue** « Garder les volumes modifiables » pendant Union, Soustraction et Intersection, décochée par défaut,
+  sans raccourci (réglage, état d'interface hors modèle). Cochée, la consigne ajoute « Les volumes resteront modifiables. »
+  et le second clic appelle `composerVolume` (`ContexteOutil.volumesModifiables`, `outils/solides.ts`). Décochée, rien
+  ne change.
+- **Entrée** : double-clic sur le volume, comme pour tout groupe (et fil d'Ariane, Navigateur) : le changement de contexte
+  ouvre le volume (`ouvrirVolume`, un pas d'historique). L'encart « Volume composé ouvert » liste les sources numérotées
+  et leur rôle (base, unie, retirée, intersectée) ; le fil d'Ariane dit « (ouvert) » et offre « Fermer le volume » ; la
+  barre d'état dit « Volume composé ouvert : les volumes sources sont modifiables. » ; le dernier résultat est tracé en
+  pointillé gris estompé (`aretesDernierResultat`, `vue-planche.ts`).
+- **Sortie** : Fermer le volume, Échap, clic hors du volume, fil d'Ariane : `fermerVolume` recalcule, un pas
+  d'historique, « Volume composé recalculé. » ; un recalcul impossible garde le dernier résultat et le dit ; un refus
+  (géométrie libre restée dans le volume) laisse le volume ouvert. Le moteur booléen est chargé dès l'entrée.
+- **Annuler / rétablir / recharger** : si le modèle restauré a un volume ouvert, le contexte revient sur ce volume
+  (`cheminVolumeOuvert`), jamais un volume ouvert vu de la racine.
+- **Retouche refusée** : Pousser/Tirer sur le résultat d'un volume fermé choisit le volume et affiche seul, dans la barre
+  d'état, le motif avec « Ouvrir le volume » et « Finaliser » (`finaliserVolume`, un pas).
+- Écarts de placement déclarés : l'encart est posé à gauche (sous la case quand elle est là) et non à droite comme dans la
+  maquette, où il cacherait les onglets des panneaux ; « Fermer le volume » est la commande Fermer existante (icône,
+  raccourci et barre du fil d'Ariane inchangés), écrite en toutes lettres.
+- Recette : `apps/web/e2e/planche-volume-compose.mjs` (tranche planche de la CI) ; tests `volume-compose.test.ts` (17 cas).
