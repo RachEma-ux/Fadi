@@ -322,6 +322,9 @@ export class VuePlanche {
   private nuage: NuageVue | null = null;
   private geometriesReferences = new Map<string, { cle: string; geometrie: THREE.BufferGeometry }>();
   private etiquettesEnveloppe: Etiquette[] = [];
+  /** (F17, lot 2) Diagramme solaire 3D : affichage seul autour du point de base, jamais une donnée du dessin. */
+  private readonly groupeDiagrammeSolaire = new THREE.Group();
+  private etiquettesDiagrammeSolaire: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
@@ -435,7 +438,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -516,6 +519,11 @@ export class VuePlanche {
    * cible hors écran de `largeur` × `hauteur` pixels, puis relu ; fond transparent en option (alpha gardé), sinon PNG opaque. La vue à
    * l'écran n'est pas touchée. `null` si le navigateur refuse une cible de cette taille.
    */
+  /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
+  tailleVue(): { largeur: number; hauteur: number } {
+    return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
   async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {
     const max = this.moteur.capabilities.maxTextureSize;
     if (!(largeur > 0 && hauteur > 0) || largeur > max || hauteur > max) return null;
@@ -1112,6 +1120,68 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Diagramme solaire 3D (F17, lot 2) : courses (la journée choisie en pointillé), lignes des heures et cercle d'horizon
+   * en pointillé fin, points cardinaux, soleil du moment relié au centre, poignée bleue du rayon. Les textes sont
+   * traduits par l'interface. `null` efface. Affichage seul : rien n'entre dans le modèle.
+   */
+  poserDiagrammeSolaire(d: {
+    readonly centre: Vec3;
+    readonly horizon: readonly Vec3[];
+    readonly courses: readonly { readonly points: readonly Vec3[]; readonly couleur: string; readonly pointille: boolean; readonly texte: string }[];
+    readonly heures: readonly { readonly points: readonly Vec3[]; readonly texte: string; readonly etiquette: Vec3 }[];
+    readonly cardinaux: readonly { readonly texte: string; readonly point: Vec3 }[];
+    readonly soleil: { readonly point: Vec3; readonly texte: string } | null;
+    readonly poignee: { readonly point: Vec3; readonly texte: string };
+  } | null): void {
+    vider(this.groupeDiagrammeSolaire);
+    for (const e of this.etiquettesDiagrammeSolaire) e.el.remove();
+    this.etiquettesDiagrammeSolaire = [];
+    if (d) {
+      const etiquette = (texte: string, point: Vec3, classe: string, couleur?: string): void => {
+        const el = document.createElement("div");
+        el.className = `planche-etiquette ${classe}`;
+        el.textContent = texte;
+        if (couleur) el.style.color = couleur;
+        this.etiquettesDom.append(el);
+        this.etiquettesDiagrammeSolaire.push({ el, point });
+      };
+      const pas = this.metresParPixel(v3(d.centre));
+      const ligne = (pts: readonly Vec3[], couleur: string, pointille: boolean, largeur = 1): void => {
+        if (pts.length < 2) return;
+        const g = new THREE.BufferGeometry().setFromPoints(pts.map(v3));
+        const l = new THREE.Line(g, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: pas * 7, gapSize: pas * 5, linewidth: largeur }) : new THREE.LineBasicMaterial({ color: couleur, linewidth: largeur }));
+        if (pointille) l.computeLineDistances();
+        l.frustumCulled = false;
+        this.groupeDiagrammeSolaire.add(l);
+      };
+      ligne(d.horizon, "#8a8f8c", false);
+      for (const h of d.heures) {
+        ligne(h.points, "#8a8f8c", true);
+        etiquette(h.texte, h.etiquette, "planche-etiquette-diagramme-heure");
+      }
+      for (const c of d.courses) {
+        ligne(c.points, c.couleur, c.pointille, 2);
+        const haut = c.points.reduce<Vec3 | null>((a, b) => (!a || b.z > a.z ? b : a), null);
+        if (haut) etiquette(c.texte, haut, "planche-etiquette-diagramme-course", c.couleur);
+      }
+      for (const k of d.cardinaux) etiquette(k.texte, k.point, "planche-etiquette-diagramme-cardinal");
+      if (d.soleil) {
+        ligne([d.centre, d.soleil.point], "#e0a800", true);
+        const s = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.soleil.point)]), new THREE.PointsMaterial({ color: "#f5c518", size: 18, sizeAttenuation: false, depthTest: false }));
+        s.renderOrder = 3;
+        this.groupeDiagrammeSolaire.add(s);
+        etiquette(d.soleil.texte, d.soleil.point, "planche-etiquette-diagramme-soleil");
+      }
+      const p = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.poignee.point)]), new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 14, sizeAttenuation: false, depthTest: false }));
+      p.renderOrder = 3;
+      p.name = "poignee-diagramme-solaire";
+      this.groupeDiagrammeSolaire.add(p);
+      etiquette(d.poignee.texte, d.poignee.point, "planche-etiquette-diagramme-rayon");
+    }
+    this.rendre();
+  }
+
   /** Texture d'une hachure : une ligne noire par période, répétée. */
   private textureHachure(): THREE.Texture {
     const deja = this.texturesHachure.get("ligne");
@@ -1387,7 +1457,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.curseursParticipants]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.marquesJonctions, ...this.curseursParticipants]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

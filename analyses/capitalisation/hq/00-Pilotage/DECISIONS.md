@@ -65,3 +65,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+
+29.11 19 h 23 — Roch valide le point 34 (« Ok pour tout ») : lots 1 et 2 de F17 tels que les maquettes, avec les recommandations du fil (21 mars, 21 juin, 21 décembre par défaut ; un seul .zip ; scène du même nom gardée ; diagramme centré au point de base ; journée choisie = date du champ Date des Ombres, avec une case à cocher). Écart déclaré à l'implémentation : « Poser dans le modèle » reçoit le raccourci Maj+T, Maj+D (règle d'or ; lettre réservée à F17 par F09).

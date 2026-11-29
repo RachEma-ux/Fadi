@@ -1050,7 +1050,12 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, exclues, onCocher, serie }: {
+  /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
+  exclues?: ReadonlySet<Id>;
+  onCocher?: (id: Id, coche: boolean) => void;
+  /** F17, lot 1 : section « Série d'images », sous la liste. */
+  serie?: ReactNode;
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -1103,6 +1108,9 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       <ul className="planche-liste-panneau">
         {scenes.map((s) => (
           <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
+            {onCocher && (
+              <input type="checkbox" checked={!exclues?.has(s.id)} onChange={(e) => onCocher(s.id, e.target.checked)} aria-label={t("planche.f17.serie.cocher", { nom: s.nom })} data-planche-scene-cochee={s.id} />
+            )}
             <button
               type="button"
               className="planche-ligne-choix"
@@ -1111,7 +1119,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
                 onAppliquer(s);
               }}
             >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
+              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}{onCocher && s.soleil ? ` · ${t("planche.f17.serie.soleil-garde")}` : ""}</span>
             </button>
             {!lecture && (
               <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
@@ -1119,6 +1127,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
           </li>
         ))}
       </ul>
+      {serie}
     </div>
   );
 }

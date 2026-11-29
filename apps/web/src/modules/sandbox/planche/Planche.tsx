@@ -125,6 +125,7 @@ import {
   ID_POSER_GARDE_CORPS,
   IDS_POINTAGE_L8,
   ID_COURSE_SOLAIRE,
+  ID_DIAGRAMME_SOLAIRE,
   genreBaie,
   type Pose,
   type ParEclatement,
@@ -544,6 +545,8 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
+import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, positionSoleil, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { CaseJourneeChoisie, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -577,7 +580,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_SESSION_DESSIN, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, disponibiliteSoleil, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_SESSION_DESSIN, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -933,6 +936,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const surReservePoseeRef = useRef<(id: string) => void>(() => {});
   const surPointCalagePoseRef = useRef<(fond: string, point: string) => void>(() => {});
   const surPointObserveRef = useRef<(point: Vec3) => void>(() => {});
+  /** F17, lot 2 : rayon du diagramme solaire 3D réglé par la poignée, un clic ou Mesures. */
+  const surRayonDiagrammeRef = useRef<(rayon: number) => void>(() => {});
   const importActif = importCours !== null;
   useEffect(() => {
     if (!importActif) return;
@@ -1510,6 +1515,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (outilRef.current === ID_CALAGE && pose && pose !== (avant as { pose?: unknown } | null)?.pose) surPointCalagePoseRef.current(pose.fond, pose.point);
       // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
       if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
+      if (tr.rayonDiagrammeSolaire !== undefined) surRayonDiagrammeRef.current(tr.rayonDiagrammeSolaire);
       if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
         change = true;
@@ -1635,8 +1641,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return;
       }
       // Cas 2, lot 8 : outils de pointage (Caler par deux points, Boîte 3D), lancés par leur commande, hors catalogue.
-      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE) {
-        if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE) return;
+      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE || id === ID_DIAGRAMME_SOLAIRE) {
+        if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE && id !== ID_DIAGRAMME_SOLAIRE) return;
         setGrille(false);
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
@@ -4058,12 +4064,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     poserEmplacement({ ...emplacement, nord }, t("planche.emplacement.note.enregistre"));
   };
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
-  const executerSoleil = (_id: IdCommandeSoleil) => {
-    setPanneau("ombres");
-    choisirOutil(ID_COURSE_SOLAIRE);
+  // Famille F17, lots 1 et 2 (point 34, 29 novembre 2026) : étude solaire, série d'images, diagramme solaire 3D.
+  const executerSoleil = (id: IdCommandeSoleil) => {
+    if (id === "course-solaire") {
+      setPanneau("ombres");
+      choisirOutil(ID_COURSE_SOLAIRE);
+      return;
+    }
+    const d = disponibiliteSoleil(id, etatSoleil());
+    if (!d.disponible) {
+      if (d.motif) setMessage(t(d.motif));
+      return;
+    }
+    if (id === "etude-solaire") {
+      setPanneau("ombres");
+      creerEtudeSolaire();
+    } else if (id === "exporter-serie-soleil") {
+      setPanneau("scenes");
+      void exporterSerieSoleil();
+    } else if (id === "diagramme-solaire-3d") {
+      setPanneau("ombres");
+      setDiagrammeAffiche(true);
+      choisirOutil(ID_DIAGRAMME_SOLAIRE);
+    } else poserDiagramme();
   };
   const [courseSolaireCalc, setCourseSolaireCalc] = useState<ResultatCourseSolaire | null>(null);
+  const [courseJournee, setCourseJournee] = useState(true);
+  const dernierPointObserve = useRef<Vec3 | null>(null);
   surPointObserveRef.current = (point) => {
+    dernierPointObserve.current = point;
     const o = vueRef.current?.lireOptions() ?? options;
     const fuseau = emplacementActif?.fuseau ?? null;
     setCourseSolaireCalc(
@@ -4075,8 +4104,199 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         longitude: emplacementActif ? emplacementActif.longitude : null,
         nord: o.nord,
         decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, o.annee, mois, jour, 12) : null,
+        journee: courseJournee ? dateDuRang(o.annee, o.jour) : null,
       }),
     );
+  };
+  // La course ouverte suit la case « Ajouter la date des Ombres » et la date des Ombres.
+  useEffect(() => {
+    if (courseSolaireCalc && dernierPointObserve.current) surPointObserveRef.current(dernierPointObserve.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseJournee, options.jour, options.annee]);
+
+  // — Étude solaire (lot 1) : dates et heures, puis une scène par date et par heure depuis la vue courante, en un pas.
+  const [etude, setEtude] = useState<{ dates: readonly DateEtude[]; de: number; a: number; pas: number }>({ dates: DATES_ETUDE_DEFAUT, de: 9, a: 17, pas: 2 });
+  const [noteEtude, setNoteEtude] = useState<string | null>(null);
+  const planEtude = planEtudeSolaire({ ...etude, annee: options.annee });
+  const refusEtude = (r: { refus: "dates" | "heures" | "pas" | "trop" }) => t(`planche.f17.refus.${r.refus}`, { max: String(MAX_SCENES_ETUDE) });
+  const creerEtudeSolaire = () => {
+    const o = vueRef.current?.lireOptions() ?? options;
+    const plan = planEtudeSolaire({ ...etude, annee: o.annee });
+    if (!plan.ok) {
+      setNoteEtude(refusEtude(plan));
+      return;
+    }
+    operer(t("planche.f17.etude-solaire"), (m) => {
+      const v = vueRef.current;
+      if (!v) return null;
+      const cam = v.etatCamera();
+      // Une scène déjà présente du même nom est gardée, pas remplacée.
+      const existants = new Set(Object.values(m.annotations?.scenes ?? {}).map((s) => s.nom));
+      const nouvelles = plan.entrees.filter((e) => !existants.has(nomSceneEtude(e.mois, e.jour, e.heure)));
+      const gardees = plan.entrees.length - nouvelles.length;
+      if (nouvelles.length === 0) {
+        const note = t("planche.f17.etude.toutes-gardees", { g: String(gardees) });
+        setNoteEtude(note);
+        setMessage(note);
+        return null;
+      }
+      const etat = capturerEtatScene(m, o.modeFace);
+      const r = ajouterScenes(
+        m,
+        nouvelles.map((e) => ({ nom: nomSceneEtude(e.mois, e.jour, e.heure), position: cam.position, cible: cam.cible, champDeVision: cam.champDeVision, projection: cam.projection, ombres: true, etat, soleil: { jour: e.rang, heure: e.heure, annee: o.annee } })),
+      );
+      const note = t("planche.f17.etude.creees", { n: String(nouvelles.length), g: String(gardees) });
+      setNoteEtude(note);
+      return { modele: r.modele, message: note };
+    });
+  };
+
+  // — Série d'images (lot 1) : scènes cochées (toutes par défaut), une image PNG par scène dans un seul .zip.
+  const [scenesExclues, setScenesExclues] = useState<ReadonlySet<string>>(() => new Set());
+  const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
+  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif });
+  /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
+  const piedImage = (s: Scene): [string, string] => {
+    const o = vueRef.current?.lireOptions() ?? options;
+    const annee = s.soleil?.annee ?? o.annee;
+    const jour = s.soleil?.jour ?? o.jour;
+    const heure = s.soleil?.heure ?? o.heure;
+    const { mois, jour: j } = dateDuRang(annee, jour);
+    const fuseau = emplacementActif?.fuseau ?? null;
+    const decalage = fuseau ? decalageLegal(fuseau, annee, mois, j, heure) : null;
+    const date = nomDateCompleteF17(annee, mois, j);
+    const h = texteHeureEtude(heure);
+    const signe = (m: number) => `${m < 0 ? "−" : "+"}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? `:${String(Math.abs(m) % 60).padStart(2, "0")}` : ""}`;
+    const l1 = fuseau && decalage !== null ? t("planche.f17.pied.legale", { date, heure: h, fuseau, decalage: signe(decalage) }) : t("planche.f17.pied.solaire", { date, heure: h });
+    const sol = positionSoleil({ annee, mois, jour: j, heure, decalageMinutes: decalage, latitude: o.latitude, longitude: emplacementActif ? emplacementActif.longitude : null });
+    const lieu = emplacementActif?.lieu?.trim() || t("planche.f17.pied.lieu-inconnu");
+    const position = emplacementActif
+      ? `${nombreF17(Math.abs(emplacementActif.latitude), 2)}° ${emplacementActif.latitude >= 0 ? "N" : "S"}, ${nombreF17(Math.abs(emplacementActif.longitude), 2)}° ${emplacementActif.longitude >= 0 ? "E" : (LANGUE_INTERFACE === "en" ? "W" : "O")}`
+      : t("planche.f17.pied.position-inconnue");
+    const nord = nombreF17(o.nord, o.nord % 1 === 0 ? 0 : 1);
+    const l2 = sol.hauteur > 0 ? t("planche.f17.pied.lieu", { lieu, position, nord, azimut: nombreF17(sol.azimut, 0), hauteur: nombreF17(sol.hauteur, 0) }) : t("planche.f17.pied.nuit", { lieu, position, nord });
+    return [l1, l2];
+  };
+  const avecPied = async (image: Blob, lignes: [string, string]): Promise<Blob | null> => {
+    const bmp = await createImageBitmap(image);
+    const echelle = Math.max(1, bmp.width / 1200);
+    const bande = Math.round(64 * echelle);
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height + bande;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    g.drawImage(bmp, 0, 0);
+    g.fillStyle = "#1f2a26";
+    g.fillRect(0, bmp.height, c.width, bande);
+    g.fillStyle = "#ffffff";
+    g.font = `600 ${Math.round(17 * echelle)}px system-ui, sans-serif`;
+    g.fillText(lignes[0], Math.round(20 * echelle), bmp.height + Math.round(26 * echelle));
+    g.font = `400 ${Math.round(15 * echelle)}px system-ui, sans-serif`;
+    g.fillStyle = "#d8e0dc";
+    g.fillText(lignes[1], Math.round(20 * echelle), bmp.height + Math.round(50 * echelle));
+    return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+  };
+  const nomImageScene = (nom: string) => `${nom.replace(/,\s*/g, "_").replace(/:/g, "h").replace(/[^\p{L}\p{N}_.-]+/gu, "-").replace(/^-+|-+$/g, "") || "scene"}.png`;
+  const exporterSerieSoleil = async () => {
+    const v = vueRef.current;
+    if (!v || scenesCochees.length === 0) return;
+    const cam = v.etatCamera();
+    const o0 = v.lireOptions();
+    const entrees: { nom: string; donnees: Uint8Array }[] = [];
+    const pris = new Set<string>();
+    let echec: string | null = null;
+    try {
+      for (const s of scenesCochees) {
+        v.appliquerScene(s);
+        majOptions({ ...(s.ombres !== undefined ? { ombres: s.ombres } : {}), ...(s.soleil ? { jour: s.soleil.jour, heure: s.soleil.heure, ...(s.soleil.annee !== undefined ? { annee: s.soleil.annee } : {}) } : {}) });
+        // Rendu hors écran à la taille de la vue (la lecture de la toile affichée peut être vide après le rendu).
+        const { largeur, hauteur } = v.tailleVue();
+        const brute = await v.captureDefinition(largeur, hauteur, false);
+        const image = brute ? await avecPied(brute, piedImage(s)) : null;
+        if (!image) {
+          echec = s.nom;
+          break;
+        }
+        // Deux scènes du même nom : la seconde reçoit un numéro, aucune image n'en écrase une autre.
+        let nom = nomImageScene(s.nom);
+        for (let k = 2; pris.has(nom); k++) nom = nomImageScene(`${s.nom}-${k}`);
+        pris.add(nom);
+        entrees.push({ nom, donnees: new Uint8Array(await image.arrayBuffer()) });
+      }
+    } finally {
+      // La vue revient à la caméra et au soleil d'avant : le modèle n'est pas modifié.
+      v.appliquerScene(cam);
+      majOptions({ jour: o0.jour, heure: o0.heure, annee: o0.annee, ombres: o0.ombres });
+    }
+    if (echec !== null) {
+      setMessage(t("planche.f17.serie.echec", { nom: echec }));
+      return;
+    }
+    const fichier = `${nomFichierPlanche()}-etude-solaire.zip`;
+    telechargerFichier(new Blob([ecrireZip(entrees, new Date()) as BlobPart], { type: "application/zip" }), fichier);
+    setMessage(t("planche.f17.serie.exportee", { n: String(entrees.length), fichier }));
+  };
+
+  // — Diagramme solaire 3D (lot 2) : affichage seul autour du point de base ; rayon par la poignée ou Mesures.
+  const [diagrammeAffiche, setDiagrammeAffiche] = useState(false);
+  const [rayonDiagramme, setRayonDiagramme] = useState(RAYON_DIAGRAMME_DEFAUT);
+  surRayonDiagrammeRef.current = (r) => setRayonDiagramme(Math.min(RAYON_DIAGRAMME_MAX, Math.max(RAYON_DIAGRAMME_MIN, r)));
+  const diagramme = (() => {
+    const fuseau = emplacementActif?.fuseau ?? null;
+    return diagrammeSolaire3D({
+      rayon: rayonDiagramme,
+      annee: options.annee,
+      latitude: options.latitude,
+      longitude: emplacementActif ? emplacementActif.longitude : null,
+      nord: options.nord,
+      decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, options.annee, mois, jour, 12) : null,
+      moment: { jour: options.jour, heure: options.heure },
+      journeeChoisie: courseJournee,
+    });
+  })();
+  const journeeDiagramme = diagramme.courses.find((c) => c.choisie) ?? null;
+  const cleDiagramme = diagrammeAffiche ? JSON.stringify([rayonDiagramme, options.annee, options.jour, options.heure, options.latitude, options.nord, emplacementActif?.longitude ?? null, emplacementActif?.fuseau ?? null, courseJournee, LANGUE_INTERFACE]) : null;
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!cleDiagramme) {
+      v.poserDiagrammeSolaire(null);
+      return;
+    }
+    const d = diagramme;
+    const n = 96;
+    const horizon = Array.from({ length: n + 1 }, (_, i) => ({ x: d.centre.x + d.rayon * Math.cos((2 * Math.PI * i) / n), y: d.centre.y + d.rayon * Math.sin((2 * Math.PI * i) / n), z: d.centre.z }));
+    const { mois, jour } = dateDuRang(options.annee, options.jour);
+    const cardinal = { N: "N", E: "E", S: "S", O: LANGUE_INTERFACE === "en" ? "W" : "O" } as const;
+    const est = d.cardinaux.find((c) => c.nom === "E")?.point ?? { x: d.centre.x + d.rayon, y: d.centre.y, z: d.centre.z };
+    v.poserDiagrammeSolaire({
+      centre: d.centre,
+      horizon,
+      courses: d.courses.map((c) => ({ points: c.points, couleur: couleurCourse(c), pointille: !!c.choisie, texte: c.choisie ? t("planche.f17.diagramme.choisie", { date: nomDateF17(c.mois, c.jour) }) : nomDateF17(c.mois, c.jour) })),
+      heures: d.heures.map((h) => ({ points: h.points, etiquette: h.etiquette, texte: `${h.heure} h` })),
+      cardinaux: d.cardinaux.map((c) => ({ texte: cardinal[c.nom], point: c.point })),
+      soleil: d.soleil ? { point: d.soleil, texte: t("planche.f17.diagramme.soleil", { date: nomDateF17(mois, jour), heure: texteHeureEtude(options.heure) }) } : null,
+      poignee: { point: est, texte: t("planche.f17.diagramme.rayon", { r: nombreF17(d.rayon, d.rayon % 1 === 0 ? 0 : 2) }) },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDiagramme]);
+  /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
+  const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
+    const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
+    const d = disponibiliteSoleil(id, etatSoleil());
+    return (
+      <button key={id} type="button" className={principal ? "est-principal" : undefined} aria-pressed={actif} disabled={!d.disponible} title={d.disponible ? `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})` : t(d.motif ?? "planche.debit.motif.lecture")} aria-label={t(c.libelle)} onClick={() => executerSoleil(id)} data-planche-commande={id}>
+        <Pictogramme picto={c.picto} /> {t(c.court)} <span className="planche-f17-raccourci">{afficherRaccourci(c.raccourci)}</span>
+      </button>
+    );
+  };
+  // L'outil du rayon rendu (Échap, autre outil) : le diagramme reste affiché tant que la case est cochée.
+  const poserDiagramme = () => {
+    operer(t("planche.f17.poser-diagramme-solaire"), (m) => {
+      const r = poserDiagrammeSolaire(m, diagramme);
+      return { modele: r.modele, selection: [r.occurrence], message: t("planche.f17.diagramme.pose") };
+    });
   };
   // Point de base du projet (cas 4 du catalogue, étape 2) : coordonnées projetées déclarées de l'origine, un pas d'historique.
   const pointDeBase = annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase ?? null;
@@ -8966,7 +9186,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "piece") executerPiece(c.id as IdCommandePiece);
     else if (c.famille === "controle") executerControle(c.id as IdCommandeControle);
     else if (c.famille === "dynamique") executerDynamique(c.id as IdCommandeDynamique);
-    else if (c.famille === "emplacement" && c.id === "course-solaire") executerSoleil(c.id);
+    else if (c.famille === "emplacement" && COMMANDES_SOLEIL.some((x) => x.id === c.id)) executerSoleil(c.id as IdCommandeSoleil);
     else if (c.famille === "emplacement") executerEmplacement(c.id as IdCommandeEmplacement);
     else if (c.famille === "scripts") executerScripts(c.id as IdCommandeScripts);
     else if (c.famille === "numerotation") executerNumerotation(c.id as IdCommandeNumerotation);
@@ -9102,7 +9322,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteCommandeKml(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.kml.motif.fichier"), executer: () => executerKml(c.id) };
         }),
-        ...COMMANDES_SOLEIL.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSoleil(c.id) })),
+        ...COMMANDES_SOLEIL.map((c) => {
+          const d = disponibiliteSoleil(c.id, etatSoleil());
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.debit.motif.lecture"), executer: () => executerSoleil(c.id) };
+        }),
         ...COMMANDES_LOT.map((c) => {
           const d = disponibiliteCommandeLot(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lot.motif.jeu"), executer: () => executerLot(c.id) };
@@ -9570,7 +9793,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           aria-label={t("planche.vue")}
           aria-roledescription="zone de dessin"
           // Lot 4 : curseur propre à l'outil actif (pictogramme et croix au point actif).
-          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
+          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE || outilId === ID_DIAGRAMME_SOLAIRE ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
           data-planche-vue
           data-planche-curseur={outilId}
         >
@@ -10916,14 +11139,49 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onFuseau={poserFuseau}
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
-                  <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
-                    {COMMANDES_SOLEIL.map((c) => (
-                      <button key={c.id} type="button" aria-pressed={outilId === ID_COURSE_SOLAIRE} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`} aria-label={t(c.libelle)} onClick={() => executerSoleil(c.id)} data-planche-commande={c.id}>
-                        <Pictogramme picto={c.picto} /> {t(c.court)}
-                      </button>
-                    ))}
-                    <p className="inspecteur-aide">{t("planche.l5.course.masques-note")}</p>
-                  </div>
+                  <>
+                    <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
+                      <CaseJourneeChoisie coche={courseJournee} {...dateDuRang(options.annee, options.jour)} onCoche={setCourseJournee} />
+                      {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
+                      <p className="inspecteur-aide">{t("planche.l5.course.masques-note")}</p>
+                    </div>
+                    {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
+                    <SectionEtudeSolaire
+                      dates={etude.dates}
+                      de={etude.de}
+                      a={etude.a}
+                      pas={etude.pas}
+                      legale={!!emplacementActif?.fuseau}
+                      nombre={planEtude.ok ? planEtude.entrees.length : null}
+                      refus={noteEtude ?? (planEtude.ok ? null : refusEtude(planEtude))}
+                      commande={boutonSoleil("etude-solaire", false, true)}
+                      onDates={(dates) => {
+                        setNoteEtude(null);
+                        setEtude({ ...etude, dates });
+                      }}
+                      onHeures={(h) => {
+                        setNoteEtude(null);
+                        setEtude({ ...etude, ...h });
+                      }}
+                    />
+                    <SectionDiagrammeSolaire
+                      affiche={diagrammeAffiche}
+                      lecture={readOnly}
+                      journee={journeeDiagramme ? { mois: journeeDiagramme.mois, jour: journeeDiagramme.jour } : null}
+                      nord={options.nord}
+                      emplacement={!!emplacementActif}
+                      onAfficher={(v) => {
+                        setDiagrammeAffiche(v);
+                        if (!v && outilRef.current === ID_DIAGRAMME_SOLAIRE) choisirOutil("selection");
+                      }}
+                      commandes={
+                        <>
+                          {boutonSoleil("diagramme-solaire-3d", outilId === ID_DIAGRAMME_SOLAIRE, true)}
+                          {boutonSoleil("poser-diagramme-solaire", false)}
+                        </>
+                      }
+                    />
+                  </>
                 }
               />
             )}
@@ -10950,7 +11208,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "scenes" && (
-              <PanneauScenes modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} onAppliquer={appliquerScene} onSupprimer={supprimerScene} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
+              <PanneauScenes
+                exclues={scenesExclues}
+                onCocher={(id, coche) => {
+                  const e = new Set(scenesExclues);
+                  if (coche) e.delete(id);
+                  else e.add(id);
+                  setScenesExclues(e);
+                }}
+                serie={<SectionSerieImages cochees={scenesCochees.length} commande={boutonSoleil("exporter-serie-soleil", false, true)} />}
+                modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} onAppliquer={appliquerScene} onSupprimer={supprimerScene} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
             )}
             {panneau === "reperes" && (
               <PanneauReperes

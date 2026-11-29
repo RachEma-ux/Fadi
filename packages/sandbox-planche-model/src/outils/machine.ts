@@ -267,6 +267,8 @@ export interface Transition<E> {
   readonly editerTexte?: { readonly id: string; readonly texte: string };
   /** (Cas 2, lot 5, n° 110) Point d'observation cliqué (monde) : l'interface trace la course solaire et les masques. */
   readonly pointObserve?: Vec3;
+  /** (F17, lot 2) Rayon du diagramme solaire 3D réglé par la poignée, un clic ou une saisie (m). */
+  readonly rayonDiagrammeSolaire?: number;
 }
 
 /** (Lot Planche 9, EX-CMD-04) Touche de modification enfoncée puis relâchée seule (sans autre touche ni geste). */

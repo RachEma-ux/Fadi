@@ -6686,6 +6686,103 @@
   align-items: center;
   gap: 0.5rem;
 }
+/* Famille F17, lots 1 et 2 (maquettes validées le 29 novembre 2026) : étude solaire, série d'images, diagramme 3D. */
+.sandbox-planche .planche-f17 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-f17-sous-titre {
+  color: #4b5a52;
+}
+.sandbox-planche .planche-f17-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sandbox-planche .planche-f17-dates button {
+  font: inherit;
+  font-weight: 600;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 2px solid #1b4d42;
+  background: #ffffff;
+  color: #1b4d42;
+  cursor: pointer;
+}
+.sandbox-planche .planche-f17-ajouter {
+  align-self: flex-start;
+  font: inherit;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1px dashed #5b7468;
+  background: transparent;
+  color: #4b5a52;
+  cursor: pointer;
+}
+.sandbox-planche .planche-f17-heures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-f17-heures label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sandbox-planche .planche-f17-ligne {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-f17-ligne b {
+  text-align: right;
+}
+.sandbox-planche .planche-f17-choisie,
+.sandbox-planche .planche-f17-choisie b {
+  color: #1a5fd6;
+}
+.sandbox-planche .planche-f17 button.est-principal {
+  align-self: flex-start;
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-f17-refus {
+  color: #a1260d;
+}
+.sandbox-planche .planche-etiquette-diagramme-heure {
+  transform: translate(4px, -100%);
+  font-size: 11px;
+  color: #4b5a52;
+}
+.sandbox-planche .planche-etiquette-diagramme-course {
+  transform: translate(6px, -100%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sandbox-planche .planche-etiquette-diagramme-cardinal {
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f1f1f;
+}
+.sandbox-planche .planche-etiquette-diagramme-soleil {
+  transform: translate(12px, -50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #ffffff;
+  background: #9a6700;
+}
+.sandbox-planche .planche-etiquette-diagramme-rayon {
+  transform: translate(12px, -50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #ffffff;
+  background: #1a5fd6;
+}
 /* Cas 2, lot 5 (n° 18) : altitude du point visé, au pied de la vue. */
 .sandbox-planche .planche-vise {
   position: absolute;
@@ -7199,4 +7296,9 @@
   display: block;
   width: max-content;
   margin-top: 0.15rem;
+}
+.sandbox-planche .planche-f17-raccourci {
+  font-size: 0.75em;
+  font-weight: 400;
+  opacity: 0.7;
 }
