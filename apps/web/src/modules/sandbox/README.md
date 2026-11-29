@@ -155,6 +155,16 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   les règles du modèle. Panneau « Bibliothèque d'éléments » (Ctrl+Maj+Espace, Maj+B, L) : recherche, groupes, « Poser »
   choisit l'outil Mur ou Baie avec les valeurs de l'élément (rien n'est créé avant la pose dans la vue) ; la barre de l'outil
   nomme l'élément tant que ses valeurs ne sont pas changées. Recette `apps/web/e2e/planche-bibliotheque.mjs`.
+- **Planches enregistrées sur le serveur** (lot 7, écart 7 de l'audit des extensions ; option A du 29 novembre 2026, maquettes
+  validées le même jour ; `planche/planches-client.ts`, `planche/synchro-serveur.ts`, `planche/serveur-planche.tsx`,
+  `apps/api/src/routes/sandbox-planches.ts`) : chaque Planche écrite dans ce navigateur part aussi sur le serveur, dans le compte,
+  privée (`sandbox_planches`, clé compte + identifiant, version). La copie du navigateur reste la première écrite. Le serveur
+  relit le dessin avec les règles du navigateur (`lireEnregistrementPlanche`) et juge chaque opération d'extension déclarée
+  (`jugerOperationsDeclarees` : extension installée pour le compte, permission « modifier le modèle ») ; refus = rien n'est
+  écrit, bandeau qui nomme l'opération, « Détails ». Une opération annulée n'est plus déclarée. Version périmée = conflit :
+  dialogue à trois choix (garder les deux, garder la mienne, prendre celle du serveur), rien n'est perdu. Hors ligne : envoi en
+  attente, repris au retour de la connexion ; le même dessin renvoyé ne change pas la version. Informations › Gérer dit la
+  version et la date. Recette `apps/web/e2e/planche-serveur.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

@@ -54,7 +54,7 @@ sandboxPreferencesRouter.get("/", async (req, res) => {
 });
 
 /** Choix du compte parmi les extensions ajoutées à la plateforme (colonne `packages`), relu avec tolérance. */
-async function choixPaquetsDe(userId: string): Promise<ChoixPaquets> {
+export async function choixPaquetsDe(userId: string): Promise<ChoixPaquets> {
   const [ligne] = await db.select({ packages: sandboxToolPreferences.packages }).from(sandboxToolPreferences).where(eq(sandboxToolPreferences.userId, userId)).limit(1);
   return lireChoixPaquets(ligne?.packages);
 }

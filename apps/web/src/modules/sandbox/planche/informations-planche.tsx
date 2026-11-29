@@ -9,6 +9,36 @@ import { IconeSandbox } from "../pictogrammes/Pictogramme";
 import { formaterDateJournal, type EntreeJournal } from "./journal-planche";
 import type { InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
+import type { EtatServeur } from "./synchro-serveur";
+import { BORNES_PLANCHE_SERVEUR } from "@parcours/sandbox-planche-model";
+
+/** Date et heure locales d'un instant du serveur (« 29.11.2026 », « 05:12 ») ; `null` si illisible. */
+export function dateHeureServeur(iso: string): { readonly date: string; readonly heure: string } | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const p = (x: number) => String(x).padStart(2, "0");
+  return { date: `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`, heure: `${p(d.getHours())}:${p(d.getMinutes())}` };
+}
+
+/**
+ * État d'enregistrement de la carte « Gérer » (lot 7, maquette validée le 29.11.2026) : celui du navigateur, et, une
+ * fois le dessin écrit ici, celui du serveur (version et date, ou envoi en attente hors ligne).
+ */
+export function texteEnregistrement(etat: EtatSauvegarde, serveur: EtatServeur): string {
+  if (etat !== "enregistre") return t(`planche.sauvegarde.${etat}`);
+  switch (serveur.genre) {
+    case "inconnu":
+      return t("planche.sauvegarde.enregistre");
+    case "enregistre": {
+      const q = dateHeureServeur(serveur.modifieLe);
+      return q ? t("planche.serveur.enregistre", { version: String(serveur.version), ...q }) : t("planche.sauvegarde.enregistre");
+    }
+    case "limite":
+      return t("planche.serveur.limite", { max: String(BORNES_PLANCHE_SERVEUR.planches) });
+    default:
+      return t(`planche.serveur.${serveur.genre}`);
+  }
+}
 
 export interface InformationsPlanche {
   /** Taille du document enregistré (octets, UTF-8). */
@@ -56,11 +86,12 @@ interface Carte {
   readonly danger?: boolean;
 }
 
-export function InformationsPlancheVue({ info, total, stats, etat, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
+export function InformationsPlancheVue({ info, total, stats, etat, serveur = { genre: "inconnu" }, nomAffiche, onFermer, onRenommer, onInspecter, onHistorique, onEnregistrer, onPartager, onSupprimer }: {
   info: InfoPlanche;
   total: number;
   stats: InformationsPlanche;
   etat: EtatSauvegarde;
+  serveur?: EtatServeur;
   nomAffiche: string;
   onFermer(): void;
   onRenommer(): void;
@@ -107,7 +138,7 @@ export function InformationsPlancheVue({ info, total, stats, etat, nomAffiche, o
         ),
       action: onHistorique,
     },
-    { cle: "gerer", icone: "menuEnregistrer", bouton: t("planche.sb.info.gerer.bouton"), titre: t("planche.sb.info.gerer.titre"), corps: <p>{t(`planche.sauvegarde.${etat}`)}</p>, action: onEnregistrer },
+    { cle: "gerer", icone: "menuEnregistrer", bouton: t("planche.sb.info.gerer.bouton"), titre: t("planche.sb.info.gerer.titre"), corps: <p data-planche-info-enregistrement data-serveur={serveur.genre}>{texteEnregistrement(etat, serveur)}</p>, action: onEnregistrer },
     { cle: "partager", icone: "menuPartager", bouton: t("planche.sb.info.partager.bouton"), titre: t("planche.sb.info.partager.titre"), corps: <p>{t("planche.sb.info.partager.texte")}</p>, action: onPartager },
     { cle: "supprimer", icone: "menuSupprimer", bouton: t("planche.sb.info.supprimer.titre"), titre: t("planche.sb.info.supprimer.titre"), corps: <p>{t("planche.sb.info.supprimer.texte")}</p>, action: onSupprimer, danger: true },
   ];

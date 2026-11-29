@@ -1,0 +1,176 @@
+/**
+ * Recette « Planches enregistrées sur le serveur » (lot 7, écart 7 de l'audit des extensions ; option A du 29.11.2026 ;
+ * maquettes `analyses/conformite-extensions/enregistrement-serveur/maquette-srv-1-etat.png`, `-2-conflit.png`,
+ * `-3-refus.png`, validées le 29.11.2026) :
+ * - un dessin écrit dans ce navigateur part sur le serveur ; Informations › Gérer dit la version et la date ; Stockage
+ *   dit « Ce navigateur et votre compte (serveur), privé » ;
+ * - hors ligne : « envoi au serveur en attente », repris au retour de la connexion ;
+ * - une version plus récente enregistrée ailleurs : le dialogue de conflit s'ouvre ; « Garder les deux » garde la vôtre
+ *   en copie (envoyée comme nouvelle Planche) et ouvre celle du serveur ;
+ * - un refus du serveur (opération d'extension non installée) : bandeau qui nomme l'opération, « Détails » ; le dessin
+ *   suivant accepté retire le bandeau ; aucune erreur JavaScript. Captures dans OUT.
+ *
+ * Écrit dans la base (Planches du compte de la recette) :
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-serveur";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const erreurs = [];
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(page, `serveur-${Date.now()}@example.com`, "planche-serveur-ci-123", BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  await page.goto(`${BASE}/sandbox`);
+  await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForTimeout(800);
+
+  const vue = page.locator("[data-planche-vue]");
+  const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  /** Planches du compte sur le serveur (même session que la page). */
+  const serveur = () => page.evaluate(async () => (await (await fetch("/sandbox/planches", { credentials: "include" })).json()).planches);
+  const attendreServeur = async (condition, nom) => {
+    const fin = Date.now() + 20000;
+    for (;;) {
+      const l = await serveur();
+      if (condition(l)) return l;
+      if (Date.now() > fin) throw new Error(`serveur : ${nom} — ${JSON.stringify(l)}`);
+      await page.waitForTimeout(250);
+    }
+  };
+  /** Rectangle de 2 × 1 m posé au point (fx, fy) de la vue. */
+  const rectangle = async (fx, fy) => {
+    const n = await faces();
+    await vue.focus();
+    await page.keyboard.press("r");
+    const cadre = await page.locator("[data-planche-vue] canvas").boundingBox();
+    const x = cadre.x + cadre.width * fx;
+    const y = cadre.y + cadre.height * fy;
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.click(x, y);
+    await page.mouse.move(x + 40, y + 20, { steps: 4 });
+    await page.keyboard.type("2;1");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Escape");
+  };
+  const ouvrirInformations = async () => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator("[data-planche-menu-item='informations']").click();
+    await page.locator("[data-planche-info-enregistrement]").waitFor();
+  };
+  const fermerMenu = async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.locator("[data-planche-info-enregistrement]").waitFor({ state: "detached" }).catch(() => undefined);
+  };
+
+  // ——— 1. Enregistré dans ce navigateur et sur le serveur.
+  await rectangle(0.35, 0.55);
+  await attendreServeur((l) => l.some((p) => p.id === "brouillon" && p.version >= 1), "brouillon envoyé");
+  await ouvrirInformations();
+  // Les enregistrements se suivent (fin du tracé) : attendre que la carte et le serveur disent la même version.
+  let carte = "";
+  let v1 = 0;
+  for (const fin = Date.now() + 20000; Date.now() < fin; await page.waitForTimeout(250)) {
+    carte = (await page.locator("[data-planche-info-enregistrement]").textContent()) ?? "";
+    v1 = (await serveur()).find((p) => p.id === "brouillon").version;
+    if (carte.includes(`version ${v1},`)) break;
+  }
+  check("Informations › Gérer : version et date du serveur", new RegExp(`^Enregistré dans ce navigateur et sur le serveur · version ${v1}, le \\d\\d\\.\\d\\d\\.\\d{4} à \\d\\d:\\d\\d\\.$`).test(carte), carte);
+  const stockage = await page.evaluate(() => [...document.querySelectorAll("dt")].find((d) => d.textContent.trim() === "Stockage")?.nextElementSibling?.textContent ?? "");
+  check("Stockage : ce navigateur et votre compte (serveur), privé", stockage === "Ce navigateur et votre compte (serveur), privé", stockage);
+  await page.screenshot({ path: `${OUT}/1-informations-serveur.png` });
+  await fermerMenu();
+
+  // ——— 2. Hors ligne : en attente, repris au retour de la connexion.
+  await context.setOffline(true);
+  await rectangle(0.55, 0.35);
+  await ouvrirInformations();
+  await page.waitForFunction(() => document.querySelector("[data-planche-info-enregistrement]")?.getAttribute("data-serveur") === "attente");
+  check("hors ligne : envoi au serveur en attente", ((await page.locator("[data-planche-info-enregistrement]").textContent()) ?? "") === "Enregistré dans ce navigateur · envoi au serveur en attente");
+  await page.screenshot({ path: `${OUT}/2-hors-ligne.png` });
+  await context.setOffline(false);
+  await page.waitForFunction(() => document.querySelector("[data-planche-info-enregistrement]")?.getAttribute("data-serveur") === "enregistre");
+  const l2 = await serveur();
+  const v2 = l2.find((p) => p.id === "brouillon").version;
+  check("retour de la connexion : l'envoi reprend seul, version suivante", v2 > v1, `${v1} → ${v2}`);
+  await fermerMenu();
+
+  // ——— 3. Conflit : une version plus récente enregistrée ailleurs (autre onglet).
+  const ailleurs = await page.evaluate(async (v) => {
+    const g = await (await fetch("/sandbox/planches/brouillon", { credentials: "include" })).json();
+    const r = await fetch("/sandbox/planches/brouillon", { method: "PUT", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom: "Version d'ailleurs", modele: g.modele, versionBase: v, operations: [] }) });
+    return { status: r.status, corps: await r.json() };
+  }, v2);
+  check("autre onglet : version suivante écrite sur le serveur", ailleurs.status === 200 && ailleurs.corps.version === v2 + 1, JSON.stringify(ailleurs));
+  const facesServeur = await faces();
+  await rectangle(0.25, 0.3);
+  const dialogue = page.locator("[data-planche-serveur-conflit] [role=alertdialog]");
+  await dialogue.waitFor();
+  const texte = ((await dialogue.textContent()) ?? "").replace(/\s+/g, " ");
+  check("dialogue : « Cette Planche a changé sur le serveur », version et date d'ailleurs, version de départ", texte.includes("Cette Planche a changé sur le serveur") && new RegExp(`a été enregistrée ailleurs \\(autre onglet ou autre appareil\\) : version ${v2 + 1}, le \\d\\d\\.\\d\\d\\.\\d{4} à \\d\\d:\\d\\d\\.`).test(texte) && texte.includes(`depuis la version ${v2}. Rien n'est perdu`), texte);
+  const choix = await dialogue.locator("[data-planche-serveur-choix]").allTextContents();
+  check("trois choix, « Garder les deux » en premier", choix.length === 3 && choix[0] === "Garder les deux — la vôtre devient « Brouillon Sandbox (copie de ce navigateur) », celle du serveur s'ouvre" && choix[1] === `Garder la mienne — elle devient la version ${v2 + 2} sur le serveur` && choix[2] === "Prendre celle du serveur — la vôtre est remplacée dans ce navigateur", JSON.stringify(choix));
+  check("le premier choix a le focus", await dialogue.locator("[data-planche-serveur-choix='deux']").evaluate((b) => b === document.activeElement));
+  await page.screenshot({ path: `${OUT}/3-conflit.png` });
+  const facesLocales = await faces();
+  await dialogue.locator("[data-planche-serveur-choix='deux']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, facesServeur);
+  check("garder les deux : la version du serveur s'ouvre", (await faces()) === facesServeur, `${await faces()} faces`);
+  const l3 = await attendreServeur((l) => l.length === 2, "copie envoyée comme nouvelle Planche");
+  const copie = l3.find((p) => p.id !== "brouillon");
+  check("garder les deux : la vôtre est une nouvelle Planche, envoyée au serveur", copie?.nom === "Brouillon Sandbox (copie de ce navigateur)" && l3.find((p) => p.id === "brouillon")?.version === v2 + 1, JSON.stringify(l3));
+  const dessinCopie = await page.evaluate(async (id) => (await (await fetch(`/sandbox/planches/${id}`, { credentials: "include" })).json()).modele, copie.id);
+  check("la copie garde votre dessin", Object.keys(dessinCopie.racine.faces).length === facesLocales, `${Object.keys(dessinCopie.racine.faces).length} faces`);
+  check("la Planche ouverte prend le nom du serveur", ((await page.locator("body").textContent()) ?? "").includes("Version d'ailleurs"));
+
+  // ——— 4. Refus du serveur : opération d'une extension non installée.
+  await page.route("**/sandbox/planches/*", (route) =>
+    route.request().method() === "PUT"
+      ? route.fulfill({ status: 422, contentType: "application/json", body: JSON.stringify({ error: "operation_refusee", message: "Opération d'extension refusée.", operation: { extension: "escaliers", nom: "Escalier droit", motif: "extension-non-installee" } }) })
+      : route.continue(),
+  );
+  await rectangle(0.6, 0.6);
+  const bandeau = page.locator("[data-planche-serveur-refus]");
+  await bandeau.waitFor();
+  const tb = ((await bandeau.textContent()) ?? "").replace(/\s+/g, " ");
+  check("bandeau : l'opération et le motif sont nommés", (await bandeau.getAttribute("role")) === "alert" && tb.includes("Le serveur a refusé ce dessin : l'opération « Escalier droit » vient d'une extension qui n'est pas installée pour votre compte. Il reste enregistré dans ce navigateur ; annulez cette opération ou exportez le dessin."), tb);
+  await bandeau.locator("[data-planche-serveur-details]").click();
+  const detail = (await bandeau.locator("[data-planche-serveur-detail]").textContent()) ?? "";
+  check("Détails : extension, opération, règle de relecture", detail.includes("Extension « escaliers », opération « Escalier droit ».") && detail.includes("Rien n'a été écrit sur le serveur."), detail);
+  await page.screenshot({ path: `${OUT}/4-refus.png` });
+  await page.unroute("**/sandbox/planches/*");
+  await rectangle(0.4, 0.25);
+  await bandeau.waitFor({ state: "detached" });
+  check("le dessin suivant accepté retire le bandeau", (await bandeau.count()) === 0);
+
+  check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+} catch (e) {
+  echecs++;
+  console.error(e);
+} finally {
+  await browser.close();
+}
+if (echecs) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("recette planche-serveur : tout est vert");

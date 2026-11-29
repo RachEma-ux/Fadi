@@ -4440,6 +4440,22 @@ CREATE TABLE IF NOT EXISTS sandbox_consultations (
   revoque_le timestamptz
 );
 CREATE INDEX IF NOT EXISTS sandbox_consultations_proprietaire_idx ON sandbox_consultations (proprietaire_id, cree_le DESC);
+-- Planches du Sandbox enregistrées sur le serveur (écart 7 de l'audit des extensions ; option A du maître d'ouvrage,
+-- 29 novembre 2026) : les Planches d'un compte, privées, chacune avec sa version (+1 à chaque enregistrement accepté).
+-- Le dessin est relu par les règles du navigateur avant d'être écrit ; `operations` garde les opérations d'extension
+-- déclarées par le dernier enregistrement, jugées contre les extensions installées du compte. Additive.
+CREATE TABLE IF NOT EXISTS sandbox_planches (
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  id text NOT NULL CHECK (id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  nom text NOT NULL CHECK (length(nom) <= 120),
+  modele jsonb NOT NULL,
+  version integer NOT NULL CHECK (version >= 1),
+  taille integer NOT NULL CHECK (taille >= 0),
+  operations jsonb NOT NULL DEFAULT '[]'::jsonb,
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  modifie_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (proprietaire_id, id)
+);
 -- Originaux des fonds calés de la Planche (cas 4, lot C4, étape 1 ; décision du maître d'ouvrage du 27 novembre 2026) :
 -- l'image reçue (PNG ou JPEG) rangée telle quelle avec son empreinte SHA-256, au nom du compte ; le même fichier n'est
 -- rangé qu'une fois par compte. Jamais effacé par l'application. Additive.
