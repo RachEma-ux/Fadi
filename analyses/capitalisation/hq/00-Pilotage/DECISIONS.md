@@ -54,3 +54,7 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 29.11 12 h 27 — Roch valide les maquettes du point 10 (« Ok », option 10a telle quelle) : Planches enregistrées sur le serveur, état et version dans Informations › Gérer, dialogue de conflit « Garder les deux / Garder la mienne / Prendre celle du serveur », bandeau de refus avec « Détails ». Choix du fil sous délégation : le même dessin renvoyé ne change pas la version du serveur ; une Planche retirée du serveur ailleurs y repart comme nouvelle ; les Planches présentes seulement sur le serveur ne sont pas encore ajoutées à la liste de ce navigateur (hors maquette).
 
 29.11 12 h 44 — « Ok » de Roch : étape 6 « Dessiner à plusieurs », option 11a (le projet se choisit à l'ouverture de la session, seuls ses membres rejoignent, rattachement enregistré avec la Planche sur le serveur ; code après #568) ; étape 7 « Raccord des murs » (D4-F5-027) telle que les maquettes 7a et 7b.
+
+29.11 13 h 29 — Roch change son choix pour l'étape 8 « Élévations développées cotées » (D5-F6-032) : option 13b, objets montrés jusqu'à une profondeur saisie dans le panneau, 0,05 m par défaut (« Changement de choix 13b avec 0.05 comme valeur par défaut ») ; maquettes 8a et 8b accordées (« Ok », 13 h 27). Écarts déclarés dans `ecarts-fadi-elevations.md`.
+
+29.11 14 h 05 — Sous délégation (fil du cas 4) : la commande Élévations développées prend Maj+B, N au lieu de Maj+B, V (maquette 8a), V étant pris par « Collisions » de l'extension Coordination et structure (`ecarts-fadi-elevations.md`).

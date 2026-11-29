@@ -472,6 +472,22 @@ export interface FenetreVue {
   readonly coupe: Id | "aucune" | null;
   readonly x: number;
   readonly y: number;
+  /**
+   * (Cas 4, lot C1, étape 8 : D5-F6-032) Élévation développée : la fenêtre ne montre pas une scène mais les murs choisis,
+   * déroulés côte à côte (scène et coupe ignorées).
+   */
+  readonly elevation?: ElevationVue;
+}
+/** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
+export interface ElevationVue {
+  /** Nom saisi (« E1 »), titre de la vue. */
+  readonly nom: string;
+  /** Murs dans l'ordre du déroulé, raccordés bout à bout. */
+  readonly murs: readonly Id[];
+  /** Côté vu, par rapport au sens du tracé (du premier mur vers le dernier). */
+  readonly cote: "gauche" | "droite";
+  /** Objets montrés : ceux dont le dos est à cette distance au plus du nu du mur (m). */
+  readonly profondeur: number;
 }
 /**
  * (Cas 4, étape 6 : D7-F11-013, D7-F11-012) Feuille de dessin : format ISO 216 (A0 à A4), sens, cartouche saisi (un champ

@@ -199,7 +199,8 @@ export function dxfFeuille(c: CompositionFeuille): string {
  */
 export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly separateur?: "." | "," } = {}): string | null {
   const w = f.fenetres.find((x) => x.id === fenetre);
-  if (!w) return null;
+  // (D5-F6-032) Une élévation développée sort avec la feuille entière, pas en vue seule.
+  if (!w || w.elevation) return null;
   const { plan, cotes } = projectionFenetre(m, w, o.separateur ? { separateur: o.separateur } : {});
   if (plan.traits.length === 0) return null;
   const k = w.echelle / 1000;

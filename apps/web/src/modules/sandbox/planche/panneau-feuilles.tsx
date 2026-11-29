@@ -154,6 +154,9 @@ export function PanneauFeuilles({
             {w && wc ? (
               <fieldset className="est-fenetre" data-planche-fenetre={w.id}>
                 <legend>{t("planche.feuilles.fenetre", { numero: String(choisie.fenetres.indexOf(w) + 1) })}</legend>
+                {w.elevation ? (
+                  <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>
+                ) : (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.scene")}</span>
                   <select value={w.scene ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ scene: e.target.value || null })} onKeyDown={arreter} data-planche-fenetre-champ="scene">
@@ -161,12 +164,14 @@ export function PanneauFeuilles({
                     {scenes.map((s) => <option key={s.id} value={s.id}>{s.projection === "parallele" ? t("planche.feuilles.scene.parallele", { nom: s.nom }) : s.nom}</option>)}
                   </select>
                 </label>
+                )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.echelle")}</span>
                   <select value={w.echelle} disabled={lecture} onChange={(e) => onModifierFenetre({ echelle: Number(e.target.value) })} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
                     {ECHELLES_SERIE.map((x) => <option key={x} value={x}>{`1:${x}`}</option>)}
                   </select>
                 </label>
+                {!w.elevation && (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.coupe")}</span>
                   <select value={w.coupe ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ coupe: (e.target.value || null) as FenetreVue["coupe"] })} onKeyDown={arreter} data-planche-fenetre-champ="coupe">
@@ -175,6 +180,7 @@ export function PanneauFeuilles({
                     {plans.map((p) => <option key={p.id} value={p.id}>{t("planche.plan.coupe.plan", { nom: p.nom })}</option>)}
                   </select>
                 </label>
+                )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.position")}</span>
                   <input value={position} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") onModifierFenetre({ position }); }} onBlur={() => position !== positionDe(w) && onModifierFenetre({ position })} onChange={(e) => setPosition(e.target.value)} data-planche-fenetre-champ="position" />

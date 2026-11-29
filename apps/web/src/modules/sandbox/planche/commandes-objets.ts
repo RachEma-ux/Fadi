@@ -1133,6 +1133,18 @@ export interface CommandeBibliotheque {
 }
 export const COMMANDES_BIBLIOTHEQUE: readonly CommandeBibliotheque[] = [{ id: "bibliotheque", ...depuisRegistre("bibliotheque"), libelle: "planche.bibliotheque.bibliotheque" }];
 
+/**
+ * Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032 ; maquettes `cas-4/maquettes/c1-etape-8a-*.png` et
+ * `c1-etape-8b-*.png`) : une commande, toujours disponible ; elle ouvre le panneau, où l'on choisit les murs.
+ */
+export interface CommandeElevations {
+  readonly id: "elevations";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_ELEVATIONS: readonly CommandeElevations[] = [{ id: "elevations", ...depuisRegistre("elevations"), libelle: "planche.elevations.titre" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
