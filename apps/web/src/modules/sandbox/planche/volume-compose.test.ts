@@ -1,0 +1,155 @@
+/** Famille F04, lot 0 — volume composé (booléen qui garde ses sources) avec le vrai moteur manifold-3d (Node, WASM). */
+import { describe, expect, it } from "vitest";
+import {
+  ajouterRectangle,
+  appliquerDeltaPlanche,
+  composerVolume,
+  deplacer,
+  differencePlanche,
+  ErreurVolume,
+  estSolide,
+  fermerVolume,
+  finaliserVolume,
+  grouper,
+  lireModelePlanche,
+  modeleVide,
+  MOTIF_RETOUCHE_VOLUME,
+  ouvrirVolume,
+  pousserTirer,
+  recalculerVolume,
+  volume,
+  volumeDe,
+  type Modele,
+} from "@parcours/sandbox-planche-model";
+import { chargerBooleens } from "./booleens-manifold";
+
+const v3 = (x: number, y: number, z: number) => ({ x, y, z });
+/** Boîte 2 × 2 × 1,5 dont le coin est en (dx ; 0 ; 0), groupée seule. */
+function boite(m: Modele, dx: number) {
+  const r = ajouterRectangle(m, v3(dx, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+  const face = Object.values(r.racine.faces).find((f) => f.exterieur.every((s) => r.racine.sommets[s]!.position.x >= dx - 1e-9 && r.racine.sommets[s]!.position.x <= dx + 2 + 1e-9))!;
+  const b = pousserTirer(r, face.id, 1.5).modele;
+  const dedans = (s: string) => b.racine.sommets[s]!.position.x >= dx - 1e-9 && b.racine.sommets[s]!.position.x <= dx + 2 + 1e-9;
+  const faces = Object.values(b.racine.faces).filter((f) => f.exterieur.every(dedans)).map((f) => f.id);
+  const aretes = Object.values(b.racine.aretes).filter((a) => dedans(a.a) && dedans(a.b)).map((a) => a.id);
+  return grouper(b, [...faces, ...aretes], { nom: `Boîte ${dx}` });
+}
+
+/** Deux boîtes chevauchées de 1 m ; `a` (outil) retiré de `b` (existant) : 6 − 3 = 3 m³. */
+async function soustraction() {
+  const moteur = await chargerBooleens();
+  const a = boite(modeleVide(), 0);
+  const b = boite(a.modele, 1);
+  const r = composerVolume(b.modele, moteur, "soustraction", a.occurrence, b.occurrence);
+  return { moteur, r, a: a.occurrence, b: b.occurrence };
+}
+
+describe("F04 lot 0 — volume composé", () => {
+  it("composer : même résultat que l'outil Soustraction, sources gardées, base = solide existant, un seul objet posé", async () => {
+    const { r, a, b } = await soustraction();
+    expect(Object.keys(r.modele.racine.occurrences)).toEqual([r.occurrence]);
+    expect(estSolide(r.modele, r.occurrence)).toBe(true);
+    expect(volume(r.modele, r.occurrence)).toBeCloseTo(3, 9);
+    const v = volumeDe(r.modele, r.occurrence)!.volume;
+    expect(v.ouvert).toBe(false);
+    expect(v.sources.map((s) => [s.operation, s.active])).toEqual([["union", true], ["soustraction", true]]);
+    // Les deux définitions sources sont gardées, bien que plus posées nulle part.
+    for (const s of v.sources) expect(r.modele.definitions[s.definition]).toBeDefined();
+    expect(r.modele.racine.occurrences[a]).toBeUndefined();
+    expect(r.modele.racine.occurrences[b]).toBeUndefined();
+  });
+
+  it("ouvrir, déplacer le volume retiré, fermer : le résultat est recalculé (le trou a bougé)", async () => {
+    const { moteur, r } = await soustraction();
+    const o = ouvrirVolume(r.modele, r.occurrence);
+    const v = volumeDe(o, r.occurrence)!.volume;
+    expect(v.ouvert).toBe(true);
+    const retire = v.sources[1]!.id;
+    // Volume retiré poussé de 0,5 m vers −x : il ne recoupe plus que 0,5 m de la base → 6 − 1,5 = 4,5 m³.
+    const d = deplacer(o, [retire], v3(-0.5, 0, 0), { dans: r.occurrence }).modele;
+    const f = fermerVolume(d, moteur, r.occurrence);
+    expect(f.ok).toBe(true);
+    expect(volume(f.modele, r.occurrence)).toBeCloseTo(4.5, 9);
+    const apres = volumeDe(f.modele, r.occurrence)!.volume;
+    expect(apres.ouvert).toBe(false);
+    expect(apres.resultat).toBeUndefined();
+    expect(Object.keys(f.modele.definitions)).not.toContain(v.resultat);
+  });
+
+  it("désactiver une opération (liste) : le résultat redevient la base seule ; la réactiver la rétablit", async () => {
+    const { moteur, r } = await soustraction();
+    const v = volumeDe(r.modele, r.occurrence)!.volume;
+    const off = recalculerVolume(r.modele, moteur, volumeDe(r.modele, r.occurrence)!.definition.id, v.sources.map((s, i) => (i === 1 ? { ...s, active: false } : s)));
+    expect(off.ok).toBe(true);
+    expect(volume(off.modele, r.occurrence)).toBeCloseTo(6, 9);
+    const on = recalculerVolume(off.modele, moteur, volumeDe(off.modele, r.occurrence)!.definition.id, v.sources);
+    expect(volume(on.modele, r.occurrence)).toBeCloseTo(3, 9);
+  });
+
+  it("recalcul qui échoue (volumes disjoints en intersection) : dernier résultat gardé, motif noté, rien d'autre ne change", async () => {
+    const { moteur, r } = await soustraction();
+    const d = volumeDe(r.modele, r.occurrence)!;
+    const sources = d.volume.sources.map((s, i) => (i === 1 ? { ...s, operation: "intersection" as const, transformation: [1, 0, 0, 50, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] } : s));
+    const k = recalculerVolume(r.modele, moteur, d.definition.id, sources);
+    expect(k.ok).toBe(false);
+    expect(k.motif).toMatch(/vide/);
+    expect(volume(k.modele, r.occurrence)).toBeCloseTo(3, 9);
+    expect(volumeDe(k.modele, r.occurrence)!.volume.motif).toBe(k.motif);
+  });
+
+  it("retouche directe du résultat refusée (décision de Roch) ; une fois ouvert, les sources se modifient", async () => {
+    const { r } = await soustraction();
+    const faceResultat = Object.keys(volumeDe(r.modele, r.occurrence)!.definition.contenu.faces)[0]!;
+    expect(() => pousserTirer(r.modele, faceResultat, 0.2, { dans: r.occurrence })).toThrow(MOTIF_RETOUCHE_VOLUME);
+    const o = ouvrirVolume(r.modele, r.occurrence);
+    expect(() => deplacer(o, [volumeDe(o, r.occurrence)!.volume.sources[0]!.id], v3(0, 0, 1), { dans: r.occurrence })).not.toThrow();
+  });
+
+  it("les sources survivent aux opérations ordinaires du modèle (purge des définitions non posées)", async () => {
+    const { r } = await soustraction();
+    const m = ajouterRectangle(r.modele, v3(10, 10, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    for (const s of volumeDe(m, r.occurrence)!.volume.sources) expect(m.definitions[s.definition]).toBeDefined();
+  });
+
+  it("finaliser : groupe ordinaire du même volume, sources retirées du modèle", async () => {
+    const { r } = await soustraction();
+    const sources = volumeDe(r.modele, r.occurrence)!.volume.sources.map((s) => s.definition);
+    const f = finaliserVolume(r.modele, r.occurrence);
+    expect(volumeDe(f, r.occurrence)).toBeNull();
+    expect(volume(f, r.occurrence)).toBeCloseTo(3, 9);
+    for (const s of sources) expect(f.definitions[s]).toBeUndefined();
+    expect(() => pousserTirer(f, Object.keys(f.definitions[f.racine.occurrences[r.occurrence]!.definition]!.contenu.faces)[0]!, 0.1, { dans: r.occurrence })).not.toThrow();
+  });
+
+  it("imbrication : un volume composé est la source d'un autre ; un volume qui se contient est refusé à la lecture", async () => {
+    const { moteur, r } = await soustraction();
+    const c = boite(r.modele, 5);
+    const n = composerVolume(c.modele, moteur, "union", r.occurrence, c.occurrence);
+    expect(volume(n.modele, n.occurrence)).toBeCloseTo(3 + 6, 9);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(n.modele)))).not.toBeNull();
+    const d = volumeDe(n.modele, n.occurrence)!.definition;
+    const boucle = JSON.parse(JSON.stringify(n.modele)) as Modele;
+    (boucle.definitions[d.id]!.volumeCompose!.sources[0] as { definition: string }).definition = d.id;
+    expect(lireModelePlanche(boucle)).toBeNull();
+  });
+
+  it("enregistrement et dessin à plusieurs : relu à l'identique, transmis par delta ; forme reçue jugée", async () => {
+    const { r } = await soustraction();
+    const lu = lireModelePlanche(JSON.parse(JSON.stringify(r.modele)));
+    expect(lu).not.toBeNull();
+    expect(volumeDe(lu!, r.occurrence)!.volume.sources).toHaveLength(2);
+    const delta = differencePlanche(modeleVide(), r.modele)!;
+    expect(JSON.stringify(appliquerDeltaPlanche(modeleVide(), delta))).toBe(JSON.stringify(r.modele));
+    const mal = JSON.parse(JSON.stringify(r.modele)) as Modele;
+    (mal.definitions[volumeDe(r.modele, r.occurrence)!.definition.id]!.volumeCompose!.sources[0] as { operation: string }).operation = "fusion";
+    expect(lireModelePlanche(mal)).toBeNull();
+  });
+
+  it("refus motivés : même objet, objet non solide", async () => {
+    const moteur = await chargerBooleens();
+    const a = boite(modeleVide(), 0);
+    expect(() => composerVolume(a.modele, moteur, "union", a.occurrence, a.occurrence)).toThrow(ErreurVolume);
+    const plat = grouper(ajouterRectangle(a.modele, v3(5, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele, [], { nom: "vide" });
+    expect(() => composerVolume(plat.modele, moteur, "union", a.occurrence, plat.occurrence)).toThrow(/pas un solide/);
+  });
+});

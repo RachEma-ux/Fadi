@@ -20,6 +20,7 @@ import { estEscalier, type Escalier } from "./escaliers.js";
 import { estVariante, variantesCoherentes, type Variante } from "./variantes.js";
 import { estMotif } from "./plan-vectoriel.js";
 import { estFeuille } from "./feuilles.js";
+import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
 import { estFond, type Fond } from "./fonds.js";
 import { estReference, type Reference } from "./references.js";
@@ -327,7 +328,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"]));
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"]));
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {
@@ -336,6 +337,8 @@ export function lireModelePlanche(brut: unknown): Modele | null {
   for (const [id, d] of Object.entries(definitions)) if (!estDefinition(id, d)) return null;
   const occurrences = (c: Contexte) => Object.values(c.occurrences);
   for (const o of [...occurrences(brut["racine"]), ...Object.values(definitions).flatMap((d) => occurrences((d as Definition).contenu))]) if (!definitions[o.definition]) return null;
+  // (F04) Volumes composés : définitions citées présentes, aucun volume qui se contient.
+  if (!volumesCoherents(definitions as Readonly<Record<Id, Definition>>)) return null;
   const an = brut["annotations"];
   if (an !== undefined && !estObjet(an)) return null;
   if (an) {
