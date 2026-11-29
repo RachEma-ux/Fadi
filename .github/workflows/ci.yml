@@ -1145,6 +1145,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-dalle node apps/web/e2e/planche-dalle.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lots 0 et 1) — porte Maj+Q, Lire la pente, Ligne à pente et longueur (Tab), Rendre coplanaire (apps/web/e2e/planche-f02-lots-0-1.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lots-0-1 node apps/web/e2e/planche-f02-lots-0-1.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la toiture (cas 4, lot C1, étape 4b) — Maj+B, O ; deux pans (côté d'égout le plus long), Info entité (faîtage et surface rampante calculés, pente modifiée, type plate), toiture plate, recherche de l'encadré (apps/web/e2e/planche-toiture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

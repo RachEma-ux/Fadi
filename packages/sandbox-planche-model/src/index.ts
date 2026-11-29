@@ -24,6 +24,7 @@ export * from "./point-de-base.js";
 export * from "./locaux.js";
 export * from "./murs.js";
 export * from "./dalles.js";
+export * from "./modification-f02.js";
 export * from "./toitures.js";
 export * from "./escaliers.js";
 export * from "./variantes.js";

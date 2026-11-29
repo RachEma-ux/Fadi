@@ -10,6 +10,7 @@ import { MACHINES_INTERACTION } from "./interagir.js";
 import { MACHINE_OUTIL_EXTENSION, PREFIXE_OUTIL_EXTENSION } from "./outil-extension.js";
 import { MACHINES_POINTAGE_L8 } from "./pointage-l8.js";
 import { MACHINE_COURSE_SOLAIRE } from "./pointage-l5.js";
+import { MACHINES_F02 } from "./registre-f02.js";
 
 export * from "./machine.js";
 export { poignees, type Poignee } from "./echelle.js";
@@ -26,7 +27,7 @@ export { viser, viserAnnotation, cibleDans, cheminOccurrence, cheminContexte, et
 export { formaterAire as _formaterAire } from "./metre.js";
 
 export const MACHINES: ReadonlyMap<string, MachineOutil<any>> = new Map(
-  [...MACHINES_TRACE, ...MACHINES_FORMES, ...MACHINES_MODIFICATION, ...MACHINES_MESURE, ...MACHINES_MATERIAU, ...MACHINES_PROFILES, ...MACHINES_INTERACTION, ...MACHINES_POINTAGE_L8, MACHINE_COURSE_SOLAIRE].map((m) => [m.id, m] as const),
+  [...MACHINES_TRACE, ...MACHINES_FORMES, ...MACHINES_MODIFICATION, ...MACHINES_MESURE, ...MACHINES_MATERIAU, ...MACHINES_PROFILES, ...MACHINES_INTERACTION, ...MACHINES_POINTAGE_L8, MACHINE_COURSE_SOLAIRE, ...MACHINES_F02].map((m) => [m.id, m] as const),
 );
 
 export function machineParId(id: string): MachineOutil<any> | undefined {
@@ -50,3 +51,6 @@ export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
 export { ID_CALAGE, CONSIGNE_CALAGE, type EtatCalage, fondVise } from "./calage.js";
 export { ERREUR_SANS_SECTION, CONSIGNE_PROFILE_1, CONSIGNE_PROFILE_2, type EtatProfile } from "./profile.js";
 export { ERREUR_SANS_ARETES, CONSIGNE_PROFILES_ARETES, type EtatProfilesAretes } from "./profiles-aretes.js";
+export { MACHINES_F02 } from "./registre-f02.js";
+export { ID_LIRE_PENTE, CONSIGNE_LIRE_PENTE, LIBELLES_GENRE, texteBulle, consigneLecture, type EtatLirePente } from "./lire-pente.js";
+export { ID_RENDRE_COPLANAIRE, MESSAGES_COPLANAIRE, lireAltitude as lireAltitudeCoplanaire, type EtatRendreCoplanaire } from "./rendre-coplanaire.js";
