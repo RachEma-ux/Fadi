@@ -104,7 +104,7 @@ cas rouge; en_ligne "$P"
 controles validate:completed:success e2e:completed:success image:completed:failure > "$C/checks.json"; auto
 verifie "CI rouge (image) : refus (code 0), rien déployé" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
 verifie "CI rouge : état refus nommant le contrôle" bash -c "[ '$(etat resultat)' = refus ] && grep -q 'image=failure' '$C/base/etat.json'"
-verifie "CI rouge : aucune comparaison demandée (3 appels)" test "$(appels_api)" = 3
+verifie "CI rouge : aucune comparaison demandée (4 appels : main, exécutions, jobs, recherche d'un repli)" test "$(appels_api)" = 4
 : > "$C/mock/curl.trace"; auto
 verifie "refus récent : revu plus tard, 1 seul appel (main)" \
   bash -c "[ $RC = 0 ] && [ $(appels_api) = 1 ] && [ '$(etat resultat)' = refus ] && grep -q 'revue au plus tous les 15 min' '$C/sortie'"
@@ -130,7 +130,7 @@ PY
 }
 cas pr; en_ligne "$P"; executions "9:.github/workflows/ci.yml:pull_request:feat/x:$S" > "$C/runs.json"; auto MOCK_RUNS="$C/runs.json"
 verifie "contrôles verts d'une PR seulement (aucune exécution du push sur main) : attente, rien déployé" \
-  bash -c "[ $RC = 0 ] && [ '$(etat resultat)' = attente ] && [ ! -s '$C/mock/fp.trace' ] && [ $(appels_api) = 2 ]"
+  bash -c "[ $RC = 0 ] && [ '$(etat resultat)' = attente ] && [ ! -s '$C/mock/fp.trace' ] && [ $(appels_api) = 3 ]"
 executions "9:.github/workflows/autre.yml:push:main:$S" "10:.github/workflows/ci.yml:push:main:$P" > "$C/runs.json"; auto MOCK_RUNS="$C/runs.json"
 verifie "autre workflow, ou CI d'un autre commit : ignorés, rien déployé" bash -c "[ '$(etat resultat)' = attente ] && [ ! -s '$C/mock/fp.trace' ]"
 executions "9:.github/workflows/ci.yml:pull_request:feat/x:$S" "8:.github/workflows/ci.yml:push:main:$S" > "$C/runs.json"; : > "$C/mock/curl.trace"; auto MOCK_RUNS="$C/runs.json"
@@ -154,6 +154,49 @@ for st in behind diverged ""; do
   verifie "commit hors de l'historique de main (${st:-statut illisible}) : code 4, rien déployé" \
     bash -c "[ $RC = 4 ] && [ ! -s '$C/mock/fp.trace' ] && [ '$(etat resultat)' = refus ] && [ '$(etat en_ligne)' = $P ]"
 done
+
+echo "== Repli sur le dernier commit entièrement vert de main"
+V=$(printf 'c%.0s' {1..40})   # commit vert, entre la version en ligne et la tête
+verts() {  # exécutions réussies : « id:sha » …
+  python3 -I - "$@" <<'PY'
+import json, sys
+print(json.dumps({"workflow_runs": [{"id": int(a.split(":")[0]), "path": ".github/workflows/ci.yml", "event": "push",
+  "head_branch": "main", "head_sha": a.split(":")[1], "conclusion": "success"} for a in sys.argv[1:]]}))
+PY
+}
+cas repli; en_ligne "$P"; verts "8:$V" "6:$P" > "$C/verts.json"; controles "${VERTS[@]}" > "$C/checks-repli.json"
+controles validate:completed:success e2e:queued: image:queued: > "$C/checks.json"
+auto MOCK_VERTS="$C/verts.json" MOCK_CHECKS_REPLI="$C/checks-repli.json"
+verifie "tête en cours : le dernier commit vert $V est déployé à sa place" \
+  bash -c "[ $RC = 0 ] && grep -q '^sync $V' '$C/mock/fp.trace' && [ '$(etat en_ligne)' = $V ] && [ '$(etat dernier_essai)' = $V ]"
+verifie "repli : version en ligne comparée au commit vert, puis le commit vert à main" \
+  bash -c "grep -q 'compare/$P...$V' '$C/mock/curl.trace' && grep -q 'compare/$V...main' '$C/mock/curl.trace'"
+: > "$C/mock/fp.trace"; : > "$C/mock/curl.trace"; auto MOCK_VERTS="$C/verts.json" MOCK_CHECKS_REPLI="$C/checks-repli.json"
+verifie "passage suivant : repli revu au plus toutes les 30 min, tête attendue (2 appels)" \
+  bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ] && [ $(appels_api) = 2 ] && [ '$(etat resultat)' = attente ]"
+python3 -I -c 'import json, sys; e = json.load(open(sys.argv[1])); e["repli_epoch"] = "0"; json.dump(e, open(sys.argv[1], "w"))' "$C/base/etat.json"
+: > "$C/mock/fp.trace"; auto MOCK_VERTS="$C/verts.json" MOCK_CHECKS_REPLI="$C/checks-repli.json"
+verifie "repli revu : commit vert déjà en ligne, rien de redéployé" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
+controles "${VERTS[@]}" > "$C/checks.json"; : > "$C/mock/fp.trace"; auto MOCK_VERTS="$C/verts.json"
+verifie "tête devenue verte : la tête est déployée (précédent $V gardé)" \
+  bash -c "[ $RC = 0 ] && grep -q '^sync $S' '$C/mock/fp.trace' && grep -q '^nettoyer $V' '$C/mock/fp.trace'"
+
+cas repli-ancien; en_ligne "$P"; verts "8:$V" > "$C/verts.json"; controles "${VERTS[@]}" > "$C/checks-repli.json"
+controles validate:completed:success e2e:completed:failure image:completed:success > "$C/checks.json"
+auto MOCK_VERTS="$C/verts.json" MOCK_CHECKS_REPLI="$C/checks-repli.json" MOCK_COMPARE_REPLI=behind
+verifie "tête rouge, commit vert plus ancien que la version en ligne : rien déployé (jamais de retour en arrière)" \
+  bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ] && [ '$(etat en_ligne)' = $P ] && [ '$(etat resultat)' = refus ]"
+
+cas repli-jobs; en_ligne "$P"; verts "8:$V" > "$C/verts.json"
+controles validate:completed:success e2e:completed:skipped image:completed:success > "$C/checks-repli.json"
+controles validate:completed:success e2e:in_progress: image:completed:success > "$C/checks.json"
+auto MOCK_VERTS="$C/verts.json" MOCK_CHECKS_REPLI="$C/checks-repli.json"
+verifie "repli : exécution réussie mais contrôle requis sauté (e2e) : rien déployé" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
+
+cas repli-sans-ligne; verts "8:$V" > "$C/verts.json"
+controles validate:completed:success e2e:in_progress: image:completed:success > "$C/checks.json"
+auto MOCK_VERTS="$C/verts.json"
+verifie "repli : sans version en ligne connue, pas de repli" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
 
 echo "== API GitHub"
 cas injoignable; en_ligne "$P"; auto MOCK_API_DOWN=1
@@ -217,13 +260,20 @@ interrompu() {  # $1 = étape
 }
 for e in build migrate retour; do
   cas "interrompu-$e"; interrompu "$e"; auto
-  verifie "passage interrompu à l'étape $e : retour à $P (sync, up, smoke, /version), code 1, sans nouvel appel CI" \
-    bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ \"\$(cat '$C/mock/en-ligne')\" = $P ] && [ $(appels_api) = 1 ]"
+  verifie "passage interrompu à l'étape $e : retour à $P (sync, up, smoke, /version), code 1, avant toute lecture de main" \
+    bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ \"\$(cat '$C/mock/en-ligne')\" = $P ] && [ $(appels_api) = 0 ]"
   verifie "passage interrompu à l'étape $e : état échec, en ligne = $P, notification /fail" \
     bash -c "[ '$(etat resultat):$(etat etape):$(etat en_ligne)' = 'echec:interrompu-$e:$P' ] && grep -q '^$HC/fail | ' '$C/mock/notifications'"
   : > "$C/mock/fp.trace"; auto
   verifie "après reprise ($e) : commit non rejoué" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
 done
+
+cas interrompu-repli; interrompu up
+python3 -I -c 'import json, sys; e = json.load(open(sys.argv[1])); e["dernier_essai"] = sys.argv[2]; json.dump(e, open(sys.argv[1], "w"))' "$C/base/etat.json" "$V"
+echo "$V" > "$C/mock/en-ligne"
+controles validate:completed:success e2e:in_progress: image:completed:success > "$C/checks.json"; auto
+verifie "repli interrompu (commit plus ancien que la tête) : repris, retour à $P avant de lire main" \
+  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ '$(etat resultat):$(etat en_ligne)' = 'echec:$P' ] && [ $(appels_api) = 0 ]"
 
 echo "== Verrou, disposition et notification"
 cas verrou; en_ligne "$P"
