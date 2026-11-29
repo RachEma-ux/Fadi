@@ -37,6 +37,8 @@ const DOUBLE_PX = 6;
 export const CHAMP_DE_VISION_INITIAL = 35;
 
 /** Couleurs d'affichage (choix Fadi d'après SketchUp : recto blanc — `apparence-faces.ts` —, verso bleu-gris). */
+const COULEUR_FIL_PANNEAU = "#c2410c";
+const COULEUR_CHANT_PANNEAU = "#7c3aed";
 const COULEUR_VERSO = "#a7b4c6";
 const COULEUR_ARETE = "#000000";
 /** Objets O-2 : géométrie hors du contexte ouvert (délavée) et boîte pointillée de l'objet ouvert. */
@@ -326,6 +328,8 @@ export class VuePlanche {
   private marquesJonctions: Etiquette[] = [];
   /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
   private readonly groupeParticipants = new THREE.Group();
+  /** F08, lot 0 : repères du panneau sélectionné (fil en tirets orange, chants en violet). */
+  private readonly groupePanneau = new THREE.Group();
   private curseursParticipants: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
@@ -435,7 +439,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1364,6 +1368,41 @@ export class VuePlanche {
       this.curseursParticipants.push({ el, point: q.point });
     }
     this.rendre();
+  }
+
+  /**
+   * F08, lot 0 (maquette `f08-lot0b-info-entite.png`) : sur le panneau sélectionné seul, le sens du fil en tirets orange
+   * au milieu de la face du dessus et chaque chant posé en violet. `null` : rien.
+   */
+  poserReperesPanneau(r: { readonly fil: readonly [Vec3, Vec3]; readonly chants: readonly { readonly cote: string; readonly face: readonly Vec3[] }[] } | null): void {
+    vider(this.groupePanneau);
+    if (r) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const longueur = r.fil[0] && r.fil[1] ? v(r.fil[0]).distanceTo(v(r.fil[1])) : 1;
+      const fil = new THREE.Line(new THREE.BufferGeometry().setFromPoints(r.fil.map(v)), new THREE.LineDashedMaterial({ color: COULEUR_FIL_PANNEAU, dashSize: longueur / 14, gapSize: longueur / 22, depthTest: false }));
+      fil.computeLineDistances();
+      fil.renderOrder = 6;
+      fil.name = "panneau:fil";
+      this.groupePanneau.add(fil);
+      for (const c of r.chants) {
+        if (c.face.length < 3) continue;
+        const position: number[] = [];
+        for (let i = 1; i + 1 < c.face.length; i++) for (const p of [c.face[0]!, c.face[i]!, c.face[i + 1]!]) position.push(p.x, p.y, p.z);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+        const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COULEUR_CHANT_PANNEAU, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+        f.renderOrder = 6;
+        f.name = `panneau:chant:${c.cote}`;
+        this.groupePanneau.add(f);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Repères du panneau affichés (recette) : fil présent, côtés des chants marqués. */
+  reperesPanneauAffiches(): { readonly fil: boolean; readonly chants: readonly string[] } {
+    const noms = this.groupePanneau.children.map((c) => c.name);
+    return { fil: noms.includes("panneau:fil"), chants: noms.filter((n) => n.startsWith("panneau:chant:")).map((n) => n.slice("panneau:chant:".length)) };
   }
 
   /** Curseurs (texte affiché) et tracés des autres participants (recette). */

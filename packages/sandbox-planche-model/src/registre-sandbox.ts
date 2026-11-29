@@ -107,6 +107,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "coupe-profil": "fadi:coupe-profil",
   "allonger-piece": "fadi:allonger",
   "aligner-face": "fadi:aligner",
+  // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
+  panneau: "fadi:panneau",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -204,6 +206,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "coupe-profil": "Alt+Maj+B",
   "allonger-piece": "Alt+Maj+A",
   "aligner-face": "Alt+Maj+F",
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
+  panneau: "Ctrl+Maj+Espace, Maj+B, 1",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
@@ -499,6 +503,9 @@ const commandes: EntreeSandbox[] = [
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026), famille Bâtiment (Maj+B, règle 21a) : une boîte déjà dessinée
+  // devient une pièce panneau (plus petite cote = épaisseur, plus grande = longueur et sens du fil).
+  c("declarer-panneau", "piece", "fadi:declarer-panneau", "Ctrl+Maj+Espace, Maj+B, 2", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.

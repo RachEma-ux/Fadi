@@ -50,3 +50,4 @@ export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
 export { ID_CALAGE, CONSIGNE_CALAGE, type EtatCalage, fondVise } from "./calage.js";
 export { ERREUR_SANS_SECTION, CONSIGNE_PROFILE_1, CONSIGNE_PROFILE_2, type EtatProfile } from "./profile.js";
 export { ERREUR_SANS_ARETES, CONSIGNE_PROFILES_ARETES, type EtatProfilesAretes } from "./profiles-aretes.js";
+export { ID_PANNEAU, CONSIGNE_PANNEAU_1, CONSIGNE_PANNEAU_2, CONSIGNE_PANNEAU_3, ERREUR_PANNEAU_EPAISSEUR, ERREUR_PANNEAU_ORIGINE, ERREUR_PANNEAU_COTES, ERREUR_PANNEAU_SAISIE, epaisseurPanneau, type EtatPanneau } from "./panneau.js";

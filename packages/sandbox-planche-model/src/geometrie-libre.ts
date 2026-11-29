@@ -70,6 +70,7 @@ import {
   validerSection,
   versLocal,
 } from "./profiles.js";
+import type { MetadonneesPanneau } from "./panneaux-bois.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -208,6 +209,8 @@ export interface MetadonneesDefinition {
   readonly dynamique?: ComposantDynamique;
   /** (Cas 2, lot 8) Composant d'agence (fichier `fadi-composant/1` archivé en base) : de quoi le régénérer à la demande. */
   readonly composantAgence?: ComposantAgenceDefinition;
+  /** (F08, lot 0) Pièce panneau : cotes finies, sens du fil, chants ; la géométrie reste celle de la définition. */
+  readonly panneau?: MetadonneesPanneau;
 }
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
@@ -694,7 +697,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "panneau"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -5287,6 +5290,82 @@ export function poserPiece(m: Modele, segment: SegmentPiece, section: SectionPro
     return res;
   });
   return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
+}
+
+/**
+ * (F08, lot 0) Contenu d'une boîte L × l × e en repère local : coin à l'origine, arêtes le long de x, y, z ; six faces
+ * dont la normale sort de la boîte.
+ */
+function contenuBoite(t: Travail, L: number, l: number, e: number): Ctx {
+  const c: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
+  const S = [v3(0, 0, 0), v3(L, 0, 0), v3(L, l, 0), v3(0, l, 0), v3(0, 0, e), v3(L, 0, e), v3(L, l, e), v3(0, l, e)].map((p) => {
+    const id = t.id("s");
+    c.sommets.set(id, { id, position: p });
+    return id;
+  });
+  const vu = new Set<string>();
+  const face = (k: readonly number[], n: Vec3): void => {
+    const ids = k.map((i) => S[i] as Id);
+    for (let j = 0; j < 4; j++) {
+      const a = ids[j] as Id;
+      const b = ids[(j + 1) % 4] as Id;
+      if (vu.has(cle(a, b))) continue;
+      vu.add(cle(a, b));
+      const id = t.id("a");
+      c.aretes.set(id, { id, a, b });
+    }
+    const id = t.id("f");
+    c.faces.set(id, { id, exterieur: ids, trous: [], normale: n });
+  };
+  face([0, 3, 2, 1], v3(0, 0, -1));
+  face([4, 5, 6, 7], v3(0, 0, 1));
+  face([0, 1, 5, 4], v3(0, -1, 0));
+  face([2, 3, 7, 6], v3(0, 1, 0));
+  face([1, 2, 6, 5], v3(1, 0, 0));
+  face([3, 0, 4, 7], v3(-1, 0, 0));
+  return t.salir(c);
+}
+
+/**
+ * (F08, lot 0) Pose un panneau : une boîte longueur × largeur × épaisseur dans son propre groupe, posée par `repere`
+ * (colonnes x = longueur, y = largeur, z = épaisseur ; orthonormé direct), avec ses métadonnées de panneau.
+ */
+export function poserBoitePanneau(m: Modele, repere: Matrice4, panneau: MetadonneesPanneau, o: OptionsContexte & { readonly nom: string; readonly materiau?: Id }): ResultatGroupe {
+  const r = operer(m, o.dans, (t, c) => {
+    const contenu = contenuBoite(t, panneau.longueur, panneau.largeur, panneau.epaisseur);
+    const def = t.id("d");
+    t.definitions.set(def, { id: def, nom: o.nom, genre: "groupe", contenu, panneau });
+    const occ = t.id("o");
+    c.occurrences.set(occ, { id: occ, definition: def, transformation: repere, ...(o.materiau ? { materiau: o.materiau } : {}) });
+    return { occ, def };
+  });
+  return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
+}
+
+/**
+ * (F08, lot 0) Métadonnées de panneau d'une définition (`undefined` : n'est plus un panneau). `regenerer` : la géométrie est
+ * refaite en boîte aux cotes données, dans le repère du panneau (son coin d'origine et ses axes ne bougent pas).
+ */
+export function definirPanneau(m: Modele, definition: Id, panneau: MetadonneesPanneau | undefined, regenerer = false): Resultat {
+  const t = new Travail(m);
+  const d = t.definitions.get(definition);
+  if (!d) throw new Error(`Définition inconnue : ${definition}`);
+  const { panneau: _ancien, ...reste } = d;
+  let contenu = d.contenu;
+  if (regenerer && panneau) {
+    const R = panneau.repere ?? IDENTITE;
+    const boite = contenuBoite(t, panneau.longueur, panneau.largeur, panneau.epaisseur);
+    for (const s of boite.sommets.values()) boite.sommets.set(s.id, { ...s, position: appliquer(R, s.position) });
+    for (const f of boite.faces.values()) {
+      const p = appliquer(R, v3(0, 0, 0));
+      boite.faces.set(f.id, { ...f, normale: normalize(sub(appliquer(R, f.normale), p)) });
+    }
+    contenu = boite;
+  }
+  t.definitions.set(definition, { ...reste, contenu, ...(panneau ? { panneau } : {}) });
+  actualiserPieces(t);
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
 }
 
 /**

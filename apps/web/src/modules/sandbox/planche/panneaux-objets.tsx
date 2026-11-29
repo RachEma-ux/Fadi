@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete, COTES_PANNEAU, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -218,6 +218,10 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
   dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
+  /** (F08, lot 0) Modifie un panneau (cotes en mm, sens du fil, chants) : un pas d'historique par changement. */
+  panneau?(definition: Id, changement: ChangementPanneauSaisi): void;
+  /** (F08, lot 0) Épaisseur (mm) et source de la matière d'un panneau ; vide : effacée. */
+  matierePanneau?(materiau: Id, valeurs: { readonly epaisseur?: string; readonly source?: string }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
@@ -467,6 +471,127 @@ function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { model
       <dd className="planche-info-large">
         <p className="planche-info-note">{t("planche.dalle.note")}</p>
         <p className="planche-info-note">{t("planche.dalle.note.niveau")}</p>
+      </dd>
+    </>
+  );
+}
+
+/** (F08, lot 0) Changement d'un panneau tel que saisi dans l'Info entité (textes en mm, relus par l'action). */
+export type ChangementPanneauSaisi =
+  | { readonly genre: "cotes"; readonly cote: "longueur" | "largeur" | "epaisseur"; readonly valeur: string }
+  | { readonly genre: "tourner-fil" }
+  | { readonly genre: "verrouiller-fil"; readonly verrouille: boolean }
+  | { readonly genre: "chant"; readonly cote: CotePanneau; readonly epaisseur: string; readonly matiere?: string };
+
+/** Champ texte validé à la sortie ou par Entrée (valeur de départ resynchronisée quand le modèle change). */
+function ChampValide({ valeur, fige, libelle, onValider, ...data }: { valeur: string; fige: boolean; libelle: string; onValider: (v: string) => void; [k: `data-${string}`]: unknown }) {
+  const [texte, setTexte] = useState(valeur);
+  useEffect(() => setTexte(valeur), [valeur]);
+  const valider = () => {
+    if (texte !== valeur) onValider(texte);
+  };
+  return <input value={texte} disabled={fige} aria-label={libelle} onChange={(e) => setTexte(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} {...data} />;
+}
+
+/**
+ * (F08, lot 0 ; maquette f08-lot0b) Pièce panneau : dimensions propres en mm, matière et sa source, sens du fil (tourner
+ * de 90°, verrouiller), chants par côté, cote finie et cote de débit avec la formule affichée.
+ */
+function InfoPanneau({ modele, definition, materiau, separateur, lecture, actions }: { modele: Modele; definition: Id; materiau: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const p = modele.definitions[definition]?.panneau;
+  if (!p) return null;
+  const fige = lecture || !actions.panneau;
+  const mm = (x: number) => (x * 1000).toFixed(1).replace(".", separateur);
+  const mat = materiau ? modele.annotations?.materiaux[materiau] : undefined;
+  const debit = coteDebit(p);
+  const formule = formuleDebit(p, separateur);
+  const changer = (c: ChangementPanneauSaisi) => actions.panneau?.(definition, c);
+  const cote = (cle: "longueur" | "largeur" | "epaisseur", libelle: string) => (
+    <>
+      <dt>{libelle}</dt>
+      <dd>
+        <ChampValide valeur={mm(p[cle])} fige={fige} libelle={libelle} onValider={(v) => changer({ genre: "cotes", cote: cle, valeur: v })} data-planche-info-panneau-cote={cle} /> mm
+      </dd>
+    </>
+  );
+  return (
+    <>
+      <dt>{t("planche.info.panneau")}</dt>
+      <dd data-planche-info-panneau={definition}>{t("planche.info.panneau.note")}</dd>
+      <dt className="planche-info-titre planche-info-large">{t("planche.panneau.dimensions")}</dt>
+      {cote("longueur", p.fil === "longueur" ? t("planche.panneau.longueur.fil") : t("planche.panneau.longueur"))}
+      {cote("largeur", p.fil === "largeur" ? t("planche.panneau.largeur.fil") : t("planche.panneau.largeur"))}
+      {cote("epaisseur", t("planche.panneau.epaisseur"))}
+      <dt>{t("planche.panneau.matiere")}</dt>
+      <dd data-planche-info-panneau-matiere={materiau ?? ""}>
+        {mat ? (
+          <>
+            <span translate="no">{mat.nom}</span> · {t("planche.panneau.matiere.epaisseur")}{" "}
+            <ChampValide valeur={mat.epaisseur !== undefined ? mm(mat.epaisseur) : ""} fige={lecture || !actions.matierePanneau} libelle={t("planche.panneau.matiere.epaisseur")} onValider={(v) => actions.matierePanneau?.(mat.id, { epaisseur: v })} data-planche-info-panneau-matiere-epaisseur /> mm · {t("planche.panneau.source")}{" "}
+            <ChampValide valeur={mat.source ?? ""} fige={lecture || !actions.matierePanneau} libelle={t("planche.panneau.source")} onValider={(v) => actions.matierePanneau?.(mat.id, { source: v })} data-planche-info-panneau-source />
+          </>
+        ) : (
+          t("planche.panneau.matiere.aucune")
+        )}
+      </dd>
+      <dt>{t("planche.panneau.fil")}</dt>
+      <dd data-planche-info-panneau-fil={p.fil} data-planche-info-panneau-fil-verrouille={p.filVerrouille}>
+        {p.fil === "longueur" ? t("planche.panneau.fil.longueur") : t("planche.panneau.fil.largeur")}{" "}
+        <button type="button" disabled={fige} onClick={() => changer({ genre: "tourner-fil" })} data-planche-info-panneau-tourner>
+          {t("planche.panneau.fil.tourner")}
+        </button>{" "}
+        <button type="button" disabled={fige} aria-pressed={p.filVerrouille} onClick={() => changer({ genre: "verrouiller-fil", verrouille: !p.filVerrouille })} data-planche-info-panneau-verrou>
+          {p.filVerrouille && <IconeSandbox nom="verrou" />} {p.filVerrouille ? t("planche.panneau.fil.verrouille") : t("planche.panneau.fil.deverrouille")}
+        </button>
+      </dd>
+      <dd className="planche-info-large">
+        <table className="planche-info-table" data-planche-info-panneau-chants>
+          <thead>
+            <tr>
+              <th>{t("planche.panneau.chants")}</th>
+              <th>{t("planche.panneau.chants.epaisseur")}</th>
+              <th>{t("planche.panneau.chants.matiere")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COTES_PANNEAU.map((c) => {
+              const ch = p.chants[c];
+              const libelle = t(`planche.panneau.chant.${c}` as Parameters<typeof t>[0]);
+              return (
+                <tr key={c} data-planche-info-panneau-chant={c}>
+                  <td>{libelle}</td>
+                  <td>
+                    <ChampValide valeur={ch ? mm(ch.epaisseur) : ""} fige={fige} libelle={`${libelle} · ${t("planche.panneau.chants.epaisseur")}`} onValider={(v) => changer({ genre: "chant", cote: c, epaisseur: v, ...(ch?.matiere ? { matiere: ch.matiere } : {}) })} data-planche-info-panneau-chant-epaisseur={c} /> {ch ? "mm" : t("planche.panneau.chant.aucun")}
+                  </td>
+                  <td>{ch ? <ChampValide valeur={ch.matiere ?? ""} fige={fige} libelle={`${libelle} · ${t("planche.panneau.chants.matiere")}`} onValider={(v) => changer({ genre: "chant", cote: c, epaisseur: mm(ch.epaisseur), matiere: v })} data-planche-info-panneau-chant-matiere={c} /> : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <table className="planche-info-table" data-planche-info-panneau-cotes>
+          <thead>
+            <tr>
+              <th>{t("planche.panneau.cotes")}</th>
+              <th>{t("planche.panneau.cote.longueur")}</th>
+              <th>{t("planche.panneau.cote.largeur")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.panneau.cote.finie")}</td>
+              <td>{mm(p.longueur)}</td>
+              <td>{mm(p.largeur)}</td>
+            </tr>
+            <tr>
+              <td>{t("planche.panneau.cote.debit")}</td>
+              <td><strong data-planche-info-panneau-debit-longueur={debit.longueur}>{mm(debit.longueur)}</strong></td>
+              <td><strong data-planche-info-panneau-debit-largeur={debit.largeur}>{mm(debit.largeur)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="planche-info-encart" data-planche-info-panneau-formule>{t("planche.panneau.formule", { longueur: formule.longueur, largeur: formule.largeur })}</p>
+        <p className="planche-info-note">{t("planche.panneau.note")}</p>
       </dd>
     </>
   );
@@ -743,6 +868,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <dd data-planche-info-source {...(d.piece.source.genre === "saisie" ? {} : { translate: "no" as const })}>{d.piece.source.genre === "saisie" ? t("planche.info.piece.saisie") : texteSource(d.piece.source)}</dd>
           </>
         )}
+        {d?.panneau && <InfoPanneau modele={modele} definition={occ.definition} materiau={occ.materiau} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoDalle modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoToiture modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}

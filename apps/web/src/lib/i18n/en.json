@@ -15221,5 +15221,22 @@
 "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active.",
 "Graphique": "Chart",
 "Milieu du graphique": "Area of residence (chart)",
-"Pyramide des âges : {0}": "Age pyramid: {0}"
+"Pyramide des âges : {0}": "Age pyramid: {0}",
+"Panneau": "Panel",
+"Déclarer en panneau": "Declare as panel",
+"Cliquez l'origine du panneau, ou tapez son épaisseur.": "Click the panel's origin, or type its thickness.",
+"Cliquez la direction de la longueur, ou tapez « longueur ; largeur ; épaisseur ».": "Click the length direction, or type “length; width; thickness”.",
+"Cliquez la largeur (3ᵉ point) ou tapez les cotes · Tab inverse l'épaisseur · Échap annule.": "Click the width (3rd point) or type the dimensions · Tab flips the thickness · Esc cancels.",
+"Tapez d'abord l'épaisseur du panneau (une valeur seule, ou « longueur ; largeur ; épaisseur »).": "First type the panel thickness (a single value, or “length; width; thickness”).",
+"Cliquez d'abord l'origine du panneau.": "First click the panel's origin.",
+"Les cotes d'un panneau doivent être des longueurs positives.": "A panel's dimensions must be positive lengths.",
+"Tapez « longueur ; largeur ; épaisseur », une seule valeur, ou « retrait x ».": "Type “length; width; thickness”, a single value, or “retrait x” (inset).",
+"Longueur ; largeur ; épaisseur": "Length; width; thickness",
+"Sélectionnez un seul groupe ou composant.": "Select a single group or component.",
+"Cet objet est déjà un panneau.": "This object is already a panel.",
+"Une pièce de profilé ne peut pas devenir un panneau.": "A profile member cannot become a panel.",
+"Cet objet n'est pas une boîte (six faces rectangulaires, angles droits) : il ne peut pas devenir un panneau.": "This object is not a box (six rectangular faces, right angles): it cannot become a panel.",
+"Cet objet est mis à l'échelle : ses cotes ne sont plus celles de sa géométrie. Rendez-le unique et appliquez l'échelle d'abord.": "This object is scaled: its dimensions no longer match its geometry. Make it unique and apply the scale first.",
+"Ce n'est pas un panneau.": "This is not a panel.",
+"L'épaisseur d'un chant doit être positive et plus petite que la cote qu'elle réduit.": "An edge band's thickness must be positive and smaller than the dimension it reduces."
 }
