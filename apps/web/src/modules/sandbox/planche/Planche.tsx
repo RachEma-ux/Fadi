@@ -353,6 +353,9 @@ import {
   cibleReductionMaillage,
   appliquerReductionMaillage,
   type ResultatApercuReduction,
+  apercuVolumeBatiment,
+  creerBatimentDepuisVolume,
+  lireVolume,
   joindreMurs,
   longueurAxe as longueurAxeMur,
   mursDuType,
@@ -602,7 +605,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -638,6 +641,7 @@ import { PanneauElevations } from "./panneau-elevations";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
+import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
 import { calculerReduction, type IssueReduction } from "./reduction-hors-fil";
 import { poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
@@ -811,7 +815,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "reduire-maillage";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "reduire-maillage" | "volume-batiment";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -826,7 +830,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "reduire-maillage"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "reduire-maillage", "volume-batiment"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -8629,6 +8633,47 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(t("planche.joindre-murs.operation"), () => ({ modele: r.modele, selection: [r.modele.annotations!.murs![r.mur]!.occurrence], message }));
     setPanneau(null);
   };
+  // --- Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023 ; maquette c1-suite-5a-volume.png) -----------
+  const [saisieVolume, setSaisieVolume] = useState<SaisieVolumeBatiment>({ hauteur: "2,80", murs: "0,20", cote: "interieur", dalles: "0,20", nom: "R", altitude: "0,00" });
+  /** Objet seul choisi à la racine (les niveaux sont ceux du dessin entier). */
+  const objetVolume = (() => {
+    const s = vue.selection ?? [];
+    return s.length === 1 && hist.present.modele.racine.occurrences[s[0]!] ? s[0]! : null;
+  })();
+  const parametresVolume = (() => {
+    const h = lireNombreSaisi(saisieVolume.hauteur);
+    const w = lireNombreSaisi(saisieVolume.murs);
+    const d = lireNombreSaisi(saisieVolume.dalles);
+    const z = lireNombreSaisi(saisieVolume.altitude);
+    return { hauteurEtage: h ?? NaN, epaisseurMurs: w ?? NaN, coteMurs: saisieVolume.cote, epaisseurDalles: d ?? NaN, premierNom: saisieVolume.nom, premiereAltitude: z ?? NaN };
+  })();
+  const volumeLu = useMemo(() => (panneau === "volume-batiment" && objetVolume ? lireVolume(hist.present.modele, objetVolume) : null), [panneau, objetVolume, hist.present.modele]);
+  const apercuVolume = useMemo(
+    () => (panneau === "volume-batiment" && objetVolume ? apercuVolumeBatiment(hist.present.modele, objetVolume, parametresVolume) : null),
+    [panneau, objetVolume, hist.present.modele, saisieVolume], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const executerVolumeBatiment = () => {
+    if (panneau === "volume-batiment") return setPanneau(null);
+    setPanneau("volume-batiment");
+    const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
+    // L'altitude du premier niveau part du pied du volume.
+    const v = objetVolume ? lireVolume(hist.present.modele, objetVolume) : null;
+    if (v && !("erreur" in v)) setSaisieVolume((s) => ({ ...s, altitude: (Math.round(v.bas * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL) }));
+    setMessage(d.disponible ? t("planche.volume-batiment.intro") : t(d.motif ?? "planche.volume-batiment.motif.selection"));
+  };
+  const creerVolumeBatiment = () => {
+    if (!objetVolume || !apercuVolume?.ok) return;
+    const occ = objetVolume;
+    const p = parametresVolume;
+    operer(t("planche.volume-batiment.operation"), (m) => {
+      const r = creerBatimentDepuisVolume(m, occ, p);
+      if (!r.ok) return { modele: m, message: t(`planche.volume-batiment.erreur.${r.erreur}`) };
+      const surface = r.etages.reduce((a, e) => a + e.surface, 0);
+      const message = t("planche.volume-batiment.fait", { niveaux: String(r.niveaux.length), de: r.etages[0]!.nom, a: r.etages[r.etages.length - 1]!.nom, dalles: String(r.dalles.length), murs: String(r.murs.length), surface: (Math.round(surface * 10) / 10).toFixed(1).replace(".", SEPARATEUR_DECIMAL) });
+      return { modele: r.modele, selection: [], message };
+    });
+    setPanneau(null);
+  };
   // --- Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001 ; « Ok » de Roch sur 18a et 18c) -------------
   const [reduirePart, setReduirePart] = useState("20");
   const [reduireEcart, setReduireEcart] = useState("5");
@@ -9019,6 +9064,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "type-mur") executerTypesMurs();
     else if (c.famille === "edition-mur") executerEditionMur(c.id as IdCommandeEditionMur);
     else if (c.famille === "reduction-maillage") executerReductionMaillage();
+    else if (c.famille === "volume-batiment") executerVolumeBatiment();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -9148,6 +9194,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_REDUCTION_MAILLAGE.map((c) => {
           const d = disponibiliteReductionMaillage({ objets: objetAReduire ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetAReduire ? 1 : 0), lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reduire-maillage.motif.selection"), executer: () => executerReductionMaillage() };
+        }),
+        ...COMMANDES_VOLUME_BATIMENT.map((c) => {
+          const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.volume-batiment.motif.selection"), executer: () => executerVolumeBatiment() };
         }),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
@@ -10397,6 +10447,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onDistance={setScinderDistance}
                 onScinder={validerScinder}
+                onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "volume-batiment" && (
+              <PanneauVolumeBatiment
+                volume={!!objetVolume}
+                saisie={saisieVolume}
+                hauteurVolume={volumeLu && !("erreur" in volumeLu) ? volumeLu.haut - volumeLu.bas : null}
+                etages={apercuVolume?.ok ? apercuVolume.etages : null}
+                erreur={apercuVolume && !apercuVolume.ok ? t(`planche.volume-batiment.erreur.${apercuVolume.erreur}`) : null}
+                lecture={readOnly}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                onSaisie={setSaisieVolume}
+                onCreer={creerVolumeBatiment}
                 onAnnuler={() => setPanneau(null)}
               />
             )}

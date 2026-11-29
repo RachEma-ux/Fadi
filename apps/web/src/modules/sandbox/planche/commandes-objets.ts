@@ -1189,6 +1189,21 @@ export function disponibiliteReductionMaillage(s: { readonly objets: number; rea
   return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.reduire-maillage.motif.selection" };
 }
 
+/** Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023) : la commande ouvre son panneau. */
+export interface CommandeVolumeBatiment {
+  readonly id: "volume-batiment";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_VOLUME_BATIMENT: readonly CommandeVolumeBatiment[] = [{ id: "volume-batiment", ...depuisRegistre("volume-batiment"), libelle: "planche.volume-batiment.titre" }];
+
+/** Disponibilité : hors lecture, un seul objet de la racine sélectionné. */
+export function disponibiliteVolumeBatiment(s: { readonly objets: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.volume-batiment.motif.selection" };
+}
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };

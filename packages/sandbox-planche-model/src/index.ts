@@ -26,6 +26,7 @@ export * from "./locaux.js";
 export * from "./murs.js";
 export * from "./types-murs.js";
 export * from "./murs-scinder.js";
+export * from "./volume-batiment.js";
 export * from "./dalles.js";
 export * from "./toitures.js";
 export * from "./escaliers.js";

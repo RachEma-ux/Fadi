@@ -1190,6 +1190,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-reduire-maillage node apps/web/e2e/planche-reduire-maillage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette volume vers bâtiment (cas 4, lot C1, suite point 5a) — Maj+B, W sur un volume OBJ importé, aperçu des étages sans rien modifier, refus d'un réglage illisible, Créer en un pas (niveaux, dalles, murs rattachés, volume masqué), Annuler (apps/web/e2e/planche-volume-batiment.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-batiment node apps/web/e2e/planche-volume-batiment.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
