@@ -10,3 +10,4 @@ Ces notes retracent l'évolution des spécifications de Fadi : chaque note résu
 |---|---|---|
 | [Blender Note 1](Blender%20Note%201.md) | 29.11.2026 | Assistant de la Planche, bouton « Agents », panneau Blender ; but suivant : Blender sur serveur |
 | [Assistant Note 1](Assistant%20Note%201.md) | 29.11.2026 | Assistant qui voit la vue ; objectif présentation 3D du niveau d'igloo.inc ; six capacités ; OpenJarvis et deux vidéos de référence |
+| [Igloo Note 1](Igloo%20Note%201.md) | 29.11.2026 | Étude d'igloo.inc avec REA (Three.js, GSAP, défilement virtuel, Draco/KTX2) et leçons pour C2 |
