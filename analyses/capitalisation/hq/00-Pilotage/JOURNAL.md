@@ -39,3 +39,6 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 
 29.11 21 h 20 — Famille F23 « IA et assistants », lot 1 (points 44 et 47) : jetons d'agent de la Planche (mot de passe redemandé, montrés une fois, portée une Planche ou toutes, 1 à 90 jours, révocables, révoqués avec ceux de Studio), serveur MCP `/mcp/planche` en lecture seule (`planche_lister`, `planche_lire` sur la version enregistrée), journal ; bouton « Agents » en bas à droite (Maj+L, A gardé), boîte plein écran au téléphone ; recette `planche-agents.mjs` verte en local et ajoutée à la CI (hors préproduction : lit les courriels d'inscription). Prêt en local, Ok de push demandé au coordinateur.
+
+
+29.11 21 h 27 — F23 lot 1b, sans écran : la Planche se branche directement comme connecteur personnalisé de claude.ai (décision de Roch « connecte-le directement ») ; jeton fadi_pl_ en en-tête fixe, sans OAuth ni relais ; origines de Claude admises par /mcp/planche ; modèle Caddy de la préprod : /mcp/planche hors du basic_auth (procédure root pour Roch dans analyses/familles/F23-IA/preprod-connecteur-claude.txt, intervention groupée).

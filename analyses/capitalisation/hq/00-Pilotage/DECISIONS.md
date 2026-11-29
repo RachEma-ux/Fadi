@@ -72,3 +72,6 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 
 29.11 21 h 20 — F23 lot 1 : un jeton de la Planche (`fadi_pl_`) n'ouvre que `/mcp/planche`, jamais une session ; une Planche hors de la portée est « introuvable » pour l'agent, et le journal ne la nomme que si la lecture a réussi ; le relais local de Studio sert aussi à la Planche (deux préfixes). Écarts déclarés à la maquette : croix de fermeture dans l'en-tête de la boîte (nécessaire au téléphone) et libellé « relais local, mode d'emploi ».
+
+
+29.11 21 h 27 — F23 lot 1b : le connecteur de claude.ai utilise le jeton d'agent de la Planche en en-tête fixe (le connecteur personnalisé accepte des en-têtes, OAuth non nécessaire) ; /mcp/planche sort du basic_auth de la préprod, sa propre authentification par jeton suffisant ; OAuth reste une option ultérieure.
