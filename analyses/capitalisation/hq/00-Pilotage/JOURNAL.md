@@ -32,3 +32,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
+29.11 19 h 45 — Famille F16 BIM, lot 0 « Classes IFC des objets » : `classeurIfc` (seule lecture de la classe pour l'export, l'aperçu et le contrôle), `baiesIfc`, baies écrites sans corps et relues à part (`sansForme`), constat « objets génériques », panneau IFC structuré et note de relecture selon la maquette `f16-lot-0-classes-ifc.png` ; recette `planche-ifc-classes.mjs` ajoutée à la tranche planche de la CI et à la liste du déployeur. Fil « F16 BIM, attributs, données ».
+

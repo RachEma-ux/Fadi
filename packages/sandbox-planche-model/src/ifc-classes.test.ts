@@ -1,0 +1,126 @@
+/**
+ * F16 BIM, lot 0 (point 27 validé par Roch le 29.11.2026) : chaque objet d'architecture part avec sa classe IFC ; les baies
+ * deviennent des IfcDoor (porte, porte-fenêtre) ou IfcWindow sans géométrie propre ; une ouverture n'est que le trou du
+ * mur ; un objet sans classe reste générique, compté et nommé.
+ */
+import { describe, expect, it } from "vitest";
+import { poserBaie, type SaisieBaie } from "./baies.js";
+import { poserDalle } from "./dalles.js";
+import { poserEscalier } from "./escaliers.js";
+import { type Id, type Modele, ajouterRectangle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { lireStep, texteDe } from "./ifc-step.js";
+import { SCHEMAS_IFC, baiesIfc, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { poserMurs } from "./murs.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
+import { poserToiture } from "./toitures.js";
+import { v3 } from "./vecteur.js";
+
+const DATE = new Date("2026-11-29T18:00:00Z");
+const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r as Extract<T, { ok: true }>;
+};
+const rect = (x: number, y: number, l: number, p: number, z = 0) => [v3(x, y, z), v3(x + l, y, z), v3(x + l, y + p, z), v3(x, y + p, z)];
+const baie = (genre: SaisieBaie["genre"], distance: number, largeur: number, hauteur: number, allege: number): SaisieBaie => ({ genre, distance, largeur, hauteur, allege, vantaux: 1, main: "gauche", cote: "gauche" });
+
+/** Deux niveaux ; au rez un mur et ses quatre baies, une dalle, un escalier, une armoire sans classe ; une toiture en haut. */
+function maison(): { m: Modele; armoire: Id; mur: Id; rez: Id } {
+  const a = ok(ajouterNiveau(modeleVide(), { nom: "Rez", altitude: 0, hauteur: 3 }));
+  const b = ok(ajouterNiveau(a.modele, { nom: "Étage", altitude: 3, hauteur: 3 }));
+  let m = ok(modifierSolFini(b.modele, a.id, 0)).modele;
+  m = ok(modifierSolFini(m, b.id, 0)).modele;
+  const w = ok(poserMurs(m, [[v3(0, 0, 0), v3(8, 0, 0)]], { epaisseur: 0.2, hauteur: 2.6, reference: "axe" }));
+  const murId = w.ids[0]!;
+  m = w.modele;
+  const occMur = m.annotations!.murs![murId]!.occurrence;
+  m = rattacherOccurrencesNiveau(m, [occMur], a.id).modele;
+  m = ok(poserBaie(m, murId, baie("porte", 0.4, 0.9, 2.1, 0))).modele;
+  m = ok(poserBaie(m, murId, baie("fenetre", 2, 1.2, 1.35, 0.95))).modele;
+  m = ok(poserBaie(m, murId, baie("porte-fenetre", 4, 1.4, 2.2, 0))).modele;
+  m = ok(poserBaie(m, murId, baie("ouverture", 6.2, 0.8, 2, 0))).modele;
+  m = ok(poserDalle(m, rect(0, 0.5, 8, 6), [], { epaisseur: 0.2, usage: null, decalage: 0 }, m.annotations!.niveaux![a.id]!)).modele;
+  m = ok(poserEscalier(m, v3(1, 2, 0), v3(5, 2, 0), { depart: a.id, arrivee: b.id, largeur: 1, contremarches: 16, paillasse: 0.18 })).modele;
+  m = ok(poserToiture(m, rect(0, 0.5, 8, 6, 3), { type: "plate", pente: null, epaisseur: 0.3, decalage: 0 }, m.annotations!.niveaux![b.id]!)).modele;
+  // Une armoire : un groupe sans classe.
+  const sol = ajouterRectangle(m, v3(10, 0, 0), v3(1.2, 0, 0), v3(0, 0.6, 0)).modele;
+  const f = Object.keys(sol.racine.faces).find((id) => !m.racine.faces[id]) as Id;
+  const avant = new Set([...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]);
+  const p = pousserTirer(sol, f, sol.racine.faces[f]!.normale.z > 0 ? 2 : -2).modele;
+  const g = grouper(p, [...Object.keys(p.racine.faces), ...Object.keys(p.racine.aretes)].filter((id) => !avant.has(id)) as Id[]);
+  m = renommerOccurrence(g.modele, g.occurrence, "Armoire").modele;
+  m = rattacherOccurrencesNiveau(m, [g.occurrence], a.id).modele;
+  // Chaque baie reconstruit le mur : son occurrence se relit à la fin.
+  return { m, armoire: g.occurrence, mur: m.annotations!.murs![murId]!.occurrence, rez: a.id };
+}
+
+describe("F16 lot 0 : classe IFC de chaque objet", () => {
+  it("mur, dalle, toiture et escalier gardent leur classe ; l'armoire reste générique, rien n'est deviné", () => {
+    const { m, armoire, mur } = maison();
+    const classe = classeurIfc(m);
+    expect(classe(mur)).toEqual({ classe: "IfcWall", origine: "mur", ramenee: false });
+    expect(classe(armoire)).toEqual({ classe: "IfcBuildingElementProxy", origine: "generique", ramenee: false });
+    const origines = Object.keys(m.racine.occurrences).map((id) => classe(id).origine).sort();
+    expect(origines).toEqual(["dalle", "escalier", "generique", "mur", "toiture"]);
+  });
+
+  it("baies : porte et porte-fenêtre en IfcDoor, fenêtre en IfcWindow, l'ouverture n'est que le trou du mur", () => {
+    const { m, mur, rez } = maison();
+    const b = baiesIfc(m);
+    expect(b.map((x) => [x.repere, x.classe, x.genre])).toEqual([
+      ["P1", "IfcDoor", "porte"],
+      ["F1", "IfcWindow", "fenetre"],
+      ["PF1", "IfcDoor", "porte-fenetre"],
+    ]);
+    expect(b.every((x) => x.mur === mur && x.niveau === rez)).toBe(true);
+    const f = b[1]!;
+    expect([f.largeur, f.hauteur]).toEqual([1.2, 1.35]);
+    expect(f.origine.x).toBeCloseTo(2, 9);
+    expect(f.origine.z).toBeCloseTo(0.95, 9);
+    expect(f.direction).toEqual({ x: 1, y: 0 });
+  });
+
+  it.each(SCHEMAS_IFC)("%s : classes écrites, baies sans corps avec repère et dimensions, relu à l'identique", (schema) => {
+    const { m } = maison();
+    const x = exporterIfcStructure(m, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(x.classes).toEqual({ IfcWall: 1, IfcSlab: 1, IfcStair: 1, IfcRoof: 1, IfcBuildingElementProxy: 1, IfcDoor: 2, IfcWindow: 1 });
+    expect([x.objets, x.baies, x.generiques]).toEqual([5, 3, 1]);
+    const f = lireStep(x.contenu);
+    const fenetre = [...f.entites.values()].find((e) => e.type === "IFCWINDOW")!;
+    // Nom et Tag = repère ; pas de géométrie propre ; hauteur puis largeur.
+    expect(texteDe(fenetre.args[2])).toBe("F1");
+    expect(fenetre.args[6]).toBeNull();
+    expect(texteDe(fenetre.args[7])).toBe("F1");
+    expect([fenetre.args[8], fenetre.args[9]]).toEqual([1.35, 1.2]);
+    expect(fenetre.args.length).toBe(schema === "IFC2X3" ? 10 : 13);
+    // Rangées dans l'étage de leur mur.
+    const rez = [...f.entites.values()].find((e) => e.type === "IFCBUILDINGSTOREY" && texteDe(e.args[2]) === "Rez")!;
+    const contenu = [...f.entites.values()].find((e) => e.type === "IFCRELCONTAINEDINSPATIALSTRUCTURE" && (e.args[5] as { ref: number }).ref === rez.id)!;
+    const ranges = new Set((contenu.args[4] as { ref: number }[]).map((r) => f.entites.get(r.ref)!.type));
+    expect(ranges).toEqual(new Set(["IFCWALL", "IFCSLAB", "IFCSTAIR", "IFCBUILDINGELEMENTPROXY", "IFCDOOR", "IFCWINDOW"]));
+    const r = relireIfcStructure(x, schema, x.contenu);
+    expect(r.ecarts).toEqual([]);
+    expect([r.objets, r.baies]).toEqual([5, 3]);
+    // Les baies ne sont pas posées à la relecture comme objets : elles sont lues à part.
+    expect(lireIfcStructure(x.contenu).sansForme.map((s) => s.classe).sort()).toEqual(["IfcDoor", "IfcDoor", "IfcWindow"]);
+  });
+
+  it("une baie perdue dans le fichier est relevée à la relecture", () => {
+    const { m } = maison();
+    const x = exporterIfcStructure(m, { schema: "IFC4", georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    const tronque = x.contenu.replace(/#\d+=IFCWINDOW\([^;]*;\n/, "");
+    expect(relireIfcStructure(x, "IFC4", tronque).ecarts).toEqual([{ cle: "baies", attendu: "3", lu: "2" }]);
+  });
+
+  it("aperçu du panneau et contrôle : génériques comptés et nommés, jamais classés d'office", () => {
+    const { m } = maison();
+    expect(classesAExporter(m)).toEqual({
+      classes: { IfcWall: 1, IfcSlab: 1, IfcStair: 1, IfcRoof: 1, IfcBuildingElementProxy: 1, IfcDoor: 2, IfcWindow: 1 },
+      importes: 0,
+      etages: 2,
+      locaux: 0,
+      total: 8,
+      generiques: 1,
+    });
+    expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "generiques")).toEqual({ cle: "generiques", niveau: "attention", nombre: 1, noms: "Armoire" });
+  });
+});

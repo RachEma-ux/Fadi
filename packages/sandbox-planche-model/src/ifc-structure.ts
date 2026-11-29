@@ -25,6 +25,12 @@ import { axesQuadrillage, type PointDeBase } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { mursDuModele } from "./murs.js";
+import { traceBaie } from "./baies.js";
+import { dallesDuModele } from "./dalles.js";
+import { toituresDuModele } from "./toitures.js";
+import { escaliersDuModele } from "./escaliers.js";
+import type { GenreBaie } from "./annotations.js";
 
 export type SchemaIfc = "IFC2X3" | "IFC4" | "IFC4X3_ADD2";
 export const SCHEMAS_IFC: readonly SchemaIfc[] = ["IFC2X3", "IFC4", "IFC4X3_ADD2"];
@@ -82,6 +88,8 @@ export interface LectureIfcStructure {
   readonly partiels: Readonly<Record<string, number>>;
   /** Locaux (IfcSpace) lus : nom, nom long ; ils ne sont pas posés comme objets. */
   readonly espaces: number;
+  /** (F16, lot 0) Éléments d'une classe connue sans géométrie (baies écrites sans corps) : ils ne sont pas posés. */
+  readonly sansForme: readonly { readonly globalId: string; readonly classe: string }[];
 }
 
 /** Classes IFC (en capitales STEP) d'éléments et leur casse d'origine. */
@@ -356,11 +364,15 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
   const objets: ObjetIfcStructure[] = [];
   const nonLus: Record<string, number> = {};
   const partiels: Record<string, number> = {};
+  const sansForme: { globalId: string; classe: string }[] = [];
   for (const e of E.values()) {
     const classe = CASSE.get(e.type);
     if (!classe || e.type === "IFCOPENINGELEMENT") continue;
     const forme = get(refDe(e.args[6]));
-    if (!forme) continue;
+    if (!forme) {
+      sansForme.push({ globalId: texteDe(e.args[0]) ?? "", classe: SANS_STANDARD(classe) });
+      continue;
+    }
     pts.length = 0;
     tris.length = 0;
     illisible = false;
@@ -441,7 +453,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
   }
 
-  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length };
+  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, sansForme };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -577,6 +589,96 @@ export interface ExportIfcStructure {
   readonly ramenees: number;
   /** GlobalId en double (objet importé copié) : un nouveau GlobalId est écrit. */
   readonly renouveles: number;
+  /** (F16, lot 0) Baies écrites en IfcDoor ou IfcWindow, sans géométrie propre (comptées à part des objets). */
+  readonly baies: number;
+  /** (F16, lot 0) Objets écrits en IfcBuildingElementProxy (sans classe, ou classe importée ramenée). */
+  readonly generiques: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// (F16 BIM, lot 0) Classe IFC de chaque objet
+// ---------------------------------------------------------------------------------------------------------------
+
+/** D'où vient la classe IFC d'un objet : rien n'est deviné, un objet sans classe reste générique. */
+export type OrigineClasseIfc = "importee" | "mur" | "dalle" | "toiture" | "escalier" | "generique";
+
+export interface ClasseObjetIfc {
+  /** Classe écrite (casse IFC, sans « StandardCase ») ; IfcBuildingElementProxy pour un objet générique. */
+  readonly classe: string;
+  readonly origine: OrigineClasseIfc;
+  /** Classe importée inconnue du schéma d'écriture, ramenée à IfcBuildingElementProxy. */
+  readonly ramenee: boolean;
+}
+
+/**
+ * Seule lecture de la classe IFC d'un objet de la racine, pour l'export, l'aperçu du panneau et le contrôle : la classe
+ * importée d'abord (classe et GlobalId gardés), puis l'objet d'architecture (mur → IfcWall, dalle → IfcSlab, toiture →
+ * IfcRoof, escalier → IfcStair), sinon générique.
+ */
+export function classeurIfc(m: Modele): (id: Id) => ClasseObjetIfc {
+  const archi = new Map<Id, OrigineClasseIfc>();
+  for (const w of mursDuModele(m)) archi.set(w.occurrence, "mur");
+  for (const d of dallesDuModele(m)) archi.set(d.occurrence, "dalle");
+  for (const t of toituresDuModele(m)) archi.set(t.occurrence, "toiture");
+  for (const x of escaliersDuModele(m)) archi.set(x.occurrence, "escalier");
+  const PAR_ORIGINE: Readonly<Record<string, string>> = { mur: "IfcWall", dalle: "IfcSlab", toiture: "IfcRoof", escalier: "IfcStair" };
+  return (id) => {
+    const occ = id === "racine" ? undefined : m.racine.occurrences[id];
+    if (occ?.ifc) {
+      const c = SANS_STANDARD(occ.ifc.classe);
+      return FINS[c] ? { classe: c, origine: "importee", ramenee: false } : { classe: "IfcBuildingElementProxy", origine: "importee", ramenee: true };
+    }
+    const o = archi.get(id);
+    return o ? { classe: PAR_ORIGINE[o]!, origine: o, ramenee: false } : { classe: "IfcBuildingElementProxy", origine: "generique", ramenee: false };
+  };
+}
+
+/** Baie écrite dans l'IFC : IfcDoor (porte, porte-fenêtre) ou IfcWindow, sans géométrie propre (le trou reste au mur). */
+export interface BaieIfc {
+  /** Repère de la baie (P1, F1, PF1). */
+  readonly repere: Id;
+  readonly classe: "IfcDoor" | "IfcWindow";
+  readonly genre: Exclude<GenreBaie, "ouverture">;
+  /** Occurrence du mur hôte. */
+  readonly mur: Id;
+  readonly niveau: Id | undefined;
+  readonly largeur: number;
+  readonly hauteur: number;
+  /** Coin bas du trou, côté gauche du mur, au début de la baie (coordonnées monde). */
+  readonly origine: { readonly x: number; readonly y: number; readonly z: number };
+  /** Direction de l'axe du mur le long de la baie (unitaire, en plan). */
+  readonly direction: { readonly x: number; readonly y: number };
+  readonly globalId: string;
+}
+
+/** Baies des murs exportés, dans l'ordre des murs puis des baies ; une « ouverture » n'est que le trou du mur. */
+export function baiesIfc(m: Modele, murs: ReadonlySet<Id> | null = null): BaieIfc[] {
+  const r: BaieIfc[] = [];
+  for (const w of [...mursDuModele(m)].sort((a, b) => a.occurrence.localeCompare(b.occurrence))) {
+    const occ = m.racine.occurrences[w.occurrence];
+    if (!occ || occ.masquee || (murs && !murs.has(w.occurrence))) continue;
+    for (const b of w.baies ?? []) {
+      if (b.genre === "ouverture") continue;
+      const t = traceBaie(m, w, b);
+      if (!t) continue;
+      const [p0, p1] = [t.trou[0]!, t.trou[1]!];
+      const lg = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+      if (!(lg > 0)) continue;
+      r.push({
+        repere: b.id,
+        classe: b.genre === "fenetre" ? "IfcWindow" : "IfcDoor",
+        genre: b.genre,
+        mur: w.occurrence,
+        niveau: occ.niveau,
+        largeur: b.largeur,
+        hauteur: b.hauteur,
+        origine: { x: p0.x, y: p0.y, z: p0.z },
+        direction: { x: (p1.x - p0.x) / lg, y: (p1.y - p0.y) / lg },
+        globalId: guidIfc(`baie|${w.id}|${b.id}`),
+      });
+    }
+  }
+  return r;
 }
 
 /** Fin des arguments après `Tag`, par classe et par schéma (PredefinedType et attributs propres). */
@@ -688,8 +790,8 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   }
   if (etage.size > 0) e(`IFCRELAGGREGATES('${guidIfc("agrege-batiment")}',${hist},$,$,#${batiment},(${[...etage.values()].map((x) => `#${x}`).join(",")}))`);
 
-  // Objets.
-  const murs = new Set(Object.values(m.annotations?.murs ?? {}).map((x) => x.occurrence));
+  // Objets : classe lue par `classeurIfc` (F16, lot 0).
+  const classeDe = classeurIfc(m);
   const contenus = new Map<number, number[]>(); // structure → produits
   const classes: Record<string, number> = {};
   const globalIds: string[] = [];
@@ -700,11 +802,9 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   const maillages = maillagesPlanche(m).filter((x) => x.triangles.length > 0);
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
-    let classe = occ?.ifc ? SANS_STANDARD(occ.ifc.classe) : murs.has(mesh.id) ? "IfcWall" : "IfcBuildingElementProxy";
-    if (!FINS[classe]) {
-      classe = "IfcBuildingElementProxy";
-      ramenees++;
-    }
+    const cl = classeDe(mesh.id);
+    const classe = cl.classe;
+    if (cl.ramenee) ramenees++;
     let gid = occ?.ifc?.globalId ?? guidIfc(`objet|${mesh.id}`);
     if (vus.has(gid)) {
       gid = guidIfc(`objet|${mesh.id}|copie`);
@@ -743,6 +843,25 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     const s = st ?? batiment;
     contenus.set(s, [...(contenus.get(s) ?? []), produit]);
   }
+  // Baies (F16, lot 0) : IfcDoor (porte, porte-fenêtre) ou IfcWindow, repère, hauteur et largeur, sans géométrie propre
+  // (le trou reste dans le mur), placées au coin bas du trou dans l'axe du mur, rangées dans l'étage du mur.
+  const baies = baiesIfc(m, new Set(maillages.map((x) => x.id)));
+  const zAxe = baies.length > 0 ? e("IFCDIRECTION((0.,0.,1.))") : 0;
+  const gidsBaies: string[] = [];
+  for (const b of baies) {
+    const pt = e(`IFCCARTESIANPOINT((${reel(b.origine.x)},${reel(b.origine.y)},${reel(b.origine.z)}))`);
+    const dir = e(`IFCDIRECTION((${reel(b.direction.x, 12)},${reel(b.direction.y, 12)},0.))`);
+    const pl = e(`IFCLOCALPLACEMENT($,#${e(`IFCAXIS2PLACEMENT3D(#${pt},#${zAxe},#${dir})`)})`);
+    // Après la largeur : IFC4 et IFC4X3 ajoutent PredefinedType, OperationType (porte) ou PartitioningType (fenêtre),
+    // et leur forme libre ; IFC2X3 s'arrête à la largeur.
+    const fin = ifc2x3 ? "" : ",.NOTDEFINED.,.NOTDEFINED.,$";
+    const produit = e(`${b.classe.toUpperCase()}('${b.globalId}',${hist},${chaineIfc(b.repere)},$,$,#${pl},$,${chaineIfc(b.repere)},${reel(b.hauteur)},${reel(b.largeur)}${fin})`);
+    classes[b.classe] = (classes[b.classe] ?? 0) + 1;
+    gidsBaies.push(b.globalId);
+    const st = b.niveau !== undefined ? etage.get(b.niveau) : undefined;
+    const s = st ?? batiment;
+    contenus.set(s, [...(contenus.get(s) ?? []), produit]);
+  }
   for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
 
   // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
@@ -759,10 +878,11 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     parStructure.set(s, [...(parStructure.get(s) ?? []), sp]);
     globalIds.push(guidIfc(`local|${lc.id}`));
   }
+  globalIds.push(...gidsBaies);
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
 
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles };
+  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0 };
 }
 
 /** `.ifczip` : l'IFC dans une archive compressée (« deflate-raw » des navigateurs, décision « 3 A » du 28.11.2026). */
@@ -777,9 +897,11 @@ export function ifczip(x: ExportIfcStructure, maintenant: Date): Promise<Uint8Ar
 export interface RelectureIfc {
   readonly identique: boolean;
   /** Écarts constatés, en clés de message et valeurs (vide si identique). */
-  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
+  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
   readonly etages: number;
   readonly objets: number;
+  /** (F16, lot 0) Baies relues (IfcDoor, IfcWindow sans géométrie). */
+  readonly baies: number;
   readonly triangles: number;
 }
 
@@ -790,7 +912,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   try {
     l = lireIfcStructure(donnees);
   } catch (err) {
-    return { identique: false, ecarts: [{ cle: "schema", attendu: schema, lu: err instanceof Error ? err.message : "illisible" }], etages: 0, objets: 0, triangles: 0 };
+    return { identique: false, ecarts: [{ cle: "schema", attendu: schema, lu: err instanceof Error ? err.message : "illisible" }], etages: 0, objets: 0, baies: 0, triangles: 0 };
   }
   const tri = l.objets.reduce((s, o) => s + o.triangles.length / 3, 0);
   if (l.schema !== schema) ecarts.push({ cle: "schema", attendu: schema, lu: l.schema ?? "" });
@@ -800,15 +922,21 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   const lus = new Set(l.objets.map((o) => o.globalId));
   const manquants = x.globalIds.slice(0, x.objets).filter((g) => !lus.has(g)).length;
   if (manquants > 0) ecarts.push({ cle: "globalIds", attendu: String(x.objets), lu: String(x.objets - manquants) });
+  // Baies (F16, lot 0) : écrites sans géométrie, relues à part, GlobalId compris (rangées après les locaux).
+  const baiesLues = l.sansForme.filter((b) => b.classe === "IfcDoor" || b.classe === "IfcWindow");
+  const xb = x.baies ?? 0;
+  const gidsBaies = new Set(baiesLues.map((b) => b.globalId));
+  const baiesRetrouvees = x.globalIds.slice(x.globalIds.length - xb).filter((g) => gidsBaies.has(g)).length;
+  if (baiesLues.length !== xb || baiesRetrouvees !== xb) ecarts.push({ cle: "baies", attendu: String(xb), lu: String(Math.min(baiesLues.length, baiesRetrouvees)) });
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee)) : l.georef !== null) {
     ecarts.push({ cle: "georef", attendu: g ? `${g.systeme} ${g.e} ${g.n} ${g.h}` : "-", lu: l.georef ? `${l.georef.systeme} ${l.georef.e} ${l.georef.n} ${l.georef.h}` : "-" });
   }
-  return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, triangles: tri };
+  return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -838,22 +966,40 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   if (vides.length > 0) r.push({ cle: "niveaux-vides", niveau: "attention", nombre: vides.length, noms: vides.map((x) => x.nom).join(", ") });
   const ramenees = occs.filter((x) => x?.ifc && !FINS[SANS_STANDARD(x.ifc.classe)]).length;
   if (ramenees > 0) r.push({ cle: "classes-ramenees", niveau: "attention", nombre: ramenees });
+  // (F16, lot 0) Objets sans classe, écrits en IfcBuildingElementProxy : comptés et nommés, jamais classés d'office.
+  const classeDe = classeurIfc(m);
+  const generiques = maillages.filter((x) => classeDe(x.id).origine === "generique");
+  if (generiques.length > 0) r.push({ cle: "generiques", niveau: "attention", nombre: generiques.length, noms: nomsCourts(generiques.map((x) => x.nom)) });
   return r;
 }
 
-/** Compte des classes qu'écrirait l'export (aperçu du panneau). */
-export function classesAExporter(m: Modele): { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number } {
-  const murs = new Set(Object.values(m.annotations?.murs ?? {}).map((x) => x.occurrence));
+/** Trois noms au plus, puis « … » : assez pour retrouver les objets, sans allonger le constat. */
+const nomsCourts = (noms: readonly string[]): string => (noms.length > 3 ? `${noms.slice(0, 3).join(", ")}, …` : noms.join(", "));
+
+/** Compte des classes qu'écrirait l'export (aperçu du panneau) : objets, baies (F16, lot 0) et objets génériques. */
+export function classesAExporter(m: Modele): {
+  readonly classes: Readonly<Record<string, number>>;
+  readonly importes: number;
+  readonly etages: number;
+  readonly locaux: number;
+  /** Objets et baies écrits (hors étages et locaux). */
+  readonly total: number;
+  /** Objets écrits en IfcBuildingElementProxy. */
+  readonly generiques: number;
+} {
+  const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
   let importes = 0;
+  const ecrits = new Set<Id>();
   for (const mesh of maillagesPlanche(m)) {
     if (mesh.triangles.length === 0) continue;
-    const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
-    let c = occ?.ifc ? SANS_STANDARD(occ.ifc.classe) : murs.has(mesh.id) ? "IfcWall" : "IfcBuildingElementProxy";
-    if (!FINS[c]) c = "IfcBuildingElementProxy";
-    if (occ?.ifc) importes++;
-    classes[c] = (classes[c] ?? 0) + 1;
+    ecrits.add(mesh.id);
+    const c = classeDe(mesh.id);
+    if (c.origine === "importee") importes++;
+    classes[c.classe] = (classes[c.classe] ?? 0) + 1;
   }
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length };
+  for (const b of baiesIfc(m, ecrits)) classes[b.classe] = (classes[b.classe] ?? 0) + 1;
+  const total = Object.values(classes).reduce((a, b) => a + b, 0);
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0 };
 }
 

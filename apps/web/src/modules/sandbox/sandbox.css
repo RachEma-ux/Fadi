@@ -6068,7 +6068,8 @@
   background: rgba(46, 125, 50, 0.08);
 }
 .sandbox-planche .planche-ifc .planche-dxf-calques div {
-  grid-template-columns: 13em minmax(0, 1fr);
+  /* (F16, lot 0) La colonne tient « IfcBuildingElementProxy » (23 caractères à chasse fixe) sans chevaucher le compte. */
+  grid-template-columns: 14.5em minmax(0, 1fr);
 }
 /* Cas 2, lot 3 : relevé du Contrôle (tolérances, parcours, correction), fond DAO, pièces du permis. */
 .sandbox-planche .planche-controle-releve {
