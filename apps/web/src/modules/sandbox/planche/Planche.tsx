@@ -213,6 +213,13 @@ import {
   controlerModele,
   releverDefauts,
   compterDefauts,
+  batimentPresent,
+  releverBatiment,
+  compterBatiment,
+  idsDeRubrique,
+  graviteBatiment,
+  type PointBatiment,
+  type RubriqueBatiment,
   corrigerDefaut,
   indiceDefaut,
   reglagesControle,
@@ -1078,6 +1085,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
   const [indiceControle, setIndiceControle] = useState(-1);
+  // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
+  const [indiceBatiment, setIndiceBatiment] = useState(-1);
   const [optionsFondDao, setOptionsFondDao] = useState<OptionsFondDao>({ aplatir: true, souder: 0.005, faces: true });
   // Le panneau rouvert (colonne) montre le relevé ; la vue choisie par une commande ne survit pas à sa fermeture.
   useEffect(() => {
@@ -3899,6 +3908,44 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const defautsControle = useMemo(() => (panneau === "controle" ? releverDefauts(hist.present.modele) : []), [panneau, hist.present.modele]);
   const compteControle = useMemo(() => compterDefauts(defautsControle), [defautsControle]);
   const defautCourant = indiceControle >= 0 ? defautsControle[indiceControle] : undefined;
+  // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment, relevée panneau ouvert ; masquée sans objet du bâtiment.
+  const pointsBatiment = useMemo<readonly PointBatiment[] | null>(() => (panneau === "controle" && batimentPresent(hist.present.modele) ? releverBatiment(hist.present.modele) : null), [panneau, hist.present.modele]);
+  const compteBatiment = useMemo(() => (pointsBatiment ? compterBatiment(pointsBatiment) : null), [pointsBatiment]);
+  const decrirePointBatiment = (p: PointBatiment): string => {
+    const m = hist.present.modele;
+    const motif = t(`planche.controle.batiment.motif.${p.motif}`, { valeur: (Math.round(p.valeur * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL), baie: p.baie ?? "" });
+    const objet = p.ids[0] !== undefined ? m.racine.occurrences[p.ids[0]]?.nom : undefined;
+    return objet ? `${motif} · ${objet}` : motif;
+  };
+  /** Cadre la vue sur un point du bâtiment et sélectionne ce qui le porte ; rien n'est modifié. */
+  const montrerPointBatiment = (i: number) => {
+    const liste = pointsBatiment ?? [];
+    const p = liste[i];
+    setIndiceBatiment(p ? i : -1);
+    if (!p) return;
+    setSelection([...p.ids]);
+    const r = 1.5;
+    vueRef.current?.cadrer({ min: { x: p.position.x - r, y: p.position.y - r, z: p.position.z - r }, max: { x: p.position.x + r, y: p.position.y + r, z: p.position.z + r } }, margesVue(racineRef.current));
+    setNoteControle(null);
+    setMessage(t("planche.controle.batiment.note.point", { n: String(i + 1), total: String(liste.length), description: decrirePointBatiment(p) }));
+    rafraichir();
+  };
+  const selectionnerRubriqueBatiment = (r: RubriqueBatiment) => {
+    const ids = idsDeRubrique(pointsBatiment ?? [], r);
+    if (!ids.length) return;
+    setSelection(ids);
+    rafraichir();
+  };
+  // Le relevé change (dessin modifié) : le point courant garde sa place s'il existe encore.
+  useEffect(() => {
+    setIndiceBatiment((i) => (pointsBatiment && i < pointsBatiment.length ? i : -1));
+  }, [pointsBatiment]);
+  // Points du bâtiment numérotés sur le dessin, panneau ouvert sur le relevé : rouge (maquette) ou orange (niveau).
+  useEffect(() => {
+    const points = panneau === "controle" && vueControle === "releve" ? (pointsBatiment ?? []) : [];
+    vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsBatiment, panneau, vueControle, indiceBatiment]);
   const objetsSelectionnes = dans === undefined ? (vue.selection ?? []).filter((id) => hist.present.modele.racine.occurrences[id]) : [];
   const cibleFondDao: string | undefined = dans ?? (objetsSelectionnes.length === 1 ? objetsSelectionnes[0] : undefined);
   const apercuFondDao = useMemo(() => {
@@ -3948,6 +3995,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setNoteControle(null);
       setVueControle("releve");
       setPanneau("controle");
+      const m = histRef.current.present.modele;
+      if (batimentPresent(m)) setMessage(t("planche.controle.batiment.note.releve", { batiment: String(releverBatiment(m).length), dessin: String(releverDefauts(m).length) }));
       return;
     }
     if (id === "defaut-suivant" || id === "defaut-precedent") {
@@ -10870,6 +10919,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setPanneau("emplacement");
                 }}
                 onLocaliserManque={localiserManqueSite}
+                batiment={
+                  pointsBatiment && compteBatiment
+                    ? { points: pointsBatiment, compte: compteBatiment, indice: indiceBatiment, onParcourir: montrerPointBatiment, onSelectionnerRubrique: selectionnerRubriqueBatiment, onSelectionnerPoint: () => montrerPointBatiment(indiceBatiment), decrire: decrirePointBatiment }
+                    : null
+                }
               />
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}
