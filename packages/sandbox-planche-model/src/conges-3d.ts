@@ -32,6 +32,8 @@ export interface Arete3D {
   readonly b: Vec3;
   /** Arête rentrante (le congé ajoute de la matière). */
   readonly rentrante: boolean;
+  /** L'une de ses deux faces a des trous. */
+  readonly faceTrouee: boolean;
   readonly recul: readonly [number, number];
   readonly etat: EtatArete3D;
 }
@@ -44,6 +46,10 @@ export type ApercuConge3D =
       readonly aretes: readonly Arete3D[];
       /** Coins à deux ou trois arêtes traités. */
       readonly coins: number;
+      /** Dont coins où les trois arêtes sont choisies. */
+      readonly coinsTrois: number;
+      /** Facettes des bandes (les autres nouvelles faces sont celles des coins). */
+      readonly facettesBandes: number;
       readonly retirer: readonly Id[];
       readonly faces: readonly FaceExplicite[];
       readonly nouvellesFaces: number;
@@ -269,6 +275,8 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
   const ajouts: FaceExplicite[] = [];
   const adoucir: [Vec3, Vec3][] = [];
   let coins = 0;
+  let coins3 = 0;
+  let facettesBandes = 0;
   const traites = new Set<Id>();
   const estOk = (e: Id) => infos.get(e)?.etat === "ok";
   for (const s of sommets) {
@@ -340,6 +348,7 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
       for (const x of xs) bouts.set(`${x.id}|${s}`, [coinDe(x.f[0])!, coinDe(x.f[1])!]);
       ajouts.push(orientee(cs as Vec3[], vers, c.faces[fs[0]!]!));
       coins++;
+      coins3++;
       continue;
     }
     // Centre à r des trois faces : intersection des trois plans décalés (même côté que les centres des profils).
@@ -377,6 +386,7 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
       }
       if (!bon3) for (const e of S) marquer(e, "coin");
       coins++;
+      coins3++;
       continue;
     }
     let bon = true;
@@ -408,6 +418,7 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
       if (r1.length > 1) for (let j = 0; j < r1.length - 1; j++) adoucir.push([r1[j]!, r1[j + 1]!], [r0[j + 1]!, r1[j + 1]!]);
     }
     coins++;
+    coins3++;
     traites.add(s);
   }
 
@@ -425,18 +436,15 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
     for (let k = 0; k < debut.length; k++) if (dot(sub(fin[k]!, debut[k]!), x.u) <= EPS) marquer(x.id, "ne-tient-pas");
     if (infos.get(x.id)!.etat !== "ok") continue;
     for (let k = 0; k + 1 < debut.length; k++) ajouts.push(orientee([debut[k]!, debut[k + 1]!, fin[k + 1]!, fin[k]!], vers, F1));
+    facettesBandes += debut.length - 1;
     if (p.genre === "conge") for (let k = 0; k < debut.length; k++) adoucir.push([debut[k]!, fin[k]!]);
   }
 
-  const aretes: Arete3D[] = selection.map((id) => {
-    const x = infos.get(id)!;
-    return { id, a: pos(x.A), b: pos(x.B), rentrante: x.rentrante, recul: x.t, etat: x.etat };
-  });
   const gardees: FaceExplicite[] = [...nouvelles].map(([f, bs]) => {
     const F = c.faces[f]!;
     return { boucles: bs, normale: F.normale, materiauRecto: F.materiauRecto, materiauVerso: F.materiauVerso, balise: F.balise, masquee: F.masquee };
   });
-  const faitesAvant = aretes.some((a) => a.etat !== "ok");
+  const faitesAvant = [...infos.values()].some((x) => x.etat !== "ok");
   // Contrôle : la forme reste fermée là où elle l'était (chaque côté des faces nouvelles bordé deux fois).
   if (!faitesAvant) {
     const cleP = (q: Vec3) => `${q.x.toFixed(5)},${q.y.toFixed(5)},${q.z.toFixed(5)}`;
@@ -460,10 +468,10 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
   }
   const finales: Arete3D[] = selection.map((id) => {
     const x = infos.get(id)!;
-    return { id, a: pos(x.A), b: pos(x.B), rentrante: x.rentrante, recul: x.t, etat: x.etat };
+    return { id, a: pos(x.A), b: pos(x.B), rentrante: x.rentrante, faceTrouee: x.f.some((f) => (c.faces[f]?.trous.length ?? 0) > 0), recul: x.t, etat: x.etat };
   });
   if (finales.some((a) => a.etat !== "ok")) return { ok: false, erreur: "refuse", aretes: finales };
-  return { ok: true, aretes: finales, coins, retirer: [...nouvelles.keys()], faces: [...gardees, ...ajouts], nouvellesFaces: ajouts.length, adoucir };
+  return { ok: true, aretes: finales, coins, coinsTrois: coins3, facettesBandes, retirer: [...nouvelles.keys()], faces: [...gardees, ...ajouts], nouvellesFaces: ajouts.length, adoucir };
 }
 
 /** Applique le congé (ou le chanfrein) ; rien n'est modifié si une arête est refusée. */
@@ -471,4 +479,28 @@ export function appliquerConge3D(m: Modele, selection: readonly Id[], p: Paramet
   const a = apercuConge3D(m, selection, p, dans);
   if (!a.ok) return a;
   return { ok: true, modele: remplacerFaces(m, a.retirer, a.faces, a.adoucir, dans !== undefined ? { dans } : {}).modele, apercu: a };
+}
+
+/** Forme du choix d'arêtes : une chaîne fermée, une chaîne ouverte, ou des arêtes sans chaîne unique. */
+export function chaineAretes(m: Modele, aretes: readonly Id[], dans?: Id): "fermee" | "ouverte" | "aucune" {
+  const c = contexte(m, dans);
+  const degre = new Map<Id, number>();
+  const voisins = new Map<Id, Id[]>();
+  for (const id of aretes) {
+    const a = c.aretes[id];
+    if (!a) return "aucune";
+    for (const [s, t] of [[a.a, a.b], [a.b, a.a]] as const) {
+      degre.set(s, (degre.get(s) ?? 0) + 1);
+      voisins.set(s, [...(voisins.get(s) ?? []), t]);
+    }
+  }
+  if (aretes.length === 0 || [...degre.values()].some((d) => d > 2)) return "aucune";
+  // Connexe ?
+  const depart = degre.keys().next().value as Id;
+  const vus = new Set<Id>([depart]);
+  const pile = [depart];
+  while (pile.length) for (const t of voisins.get(pile.pop()!) ?? []) if (!vus.has(t)) vus.add(t), pile.push(t);
+  if (vus.size !== degre.size) return "aucune";
+  const bouts = [...degre.values()].filter((d) => d === 1).length;
+  return bouts === 0 ? "fermee" : bouts === 2 && aretes.length > 1 ? "ouverte" : "aucune";
 }

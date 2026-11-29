@@ -7350,3 +7350,31 @@
 .sandbox-planche .planche-murs-scan-a-venir {
   opacity: 0.65;
 }
+/* Congé et chanfrein (cas 4, lot C1, suite point 6) */
+.sandbox-planche .planche-conge-bascule {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-conge-bascule button {
+  border: 1px solid #1f4d3a;
+  border-radius: 0.3rem;
+  background: #fff;
+  color: #1f4d3a;
+  padding: 0.1rem 0.55rem;
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-conge-bascule button.est-principal {
+  background: #1f4d3a;
+  color: #fff;
+}
+.sandbox-planche .planche-conge-inactif {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.sandbox-planche .planche-conge-refuse {
+  color: #b91c1c;
+}
+.sandbox-planche .planche-conge-erreur {
+  border-color: rgba(185, 28, 28, 0.6);
+}

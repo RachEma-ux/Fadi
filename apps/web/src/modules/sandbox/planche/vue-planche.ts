@@ -314,6 +314,7 @@ export class VuePlanche {
   private readonly groupeDifferences = new THREE.Group();
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
+  private readonly groupeConge = new THREE.Group();
   /** Contrôle de l'enveloppe (cas 4, étape 7c) : faces hors enveloppe hachurées et colorées, point le plus défavorable. */
   private readonly groupeEnveloppe = new THREE.Group();
   /** Références verrouillées (cas 4, lot C4, étape 3) : maquettes reçues dessinées d'un bloc, jamais fusionnées au dessin. */
@@ -435,7 +436,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeSelection, this.groupeApercu);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSelection, this.groupeApercu);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -612,6 +613,38 @@ export class VuePlanche {
       contours(d.baies, "#e8590c", true, "baies");
     }
     this.rendre();
+  }
+
+  /**
+   * (Cas 4, lot C1, suite point 6) Aperçu du congé ou du chanfrein : lignes ouvertes en bleu (nouvelles arêtes), en rouge
+   * les arêtes ou angles refusés. `null` efface.
+   */
+  poserApercuConge(d: { readonly bleu: readonly (readonly Vec3[])[]; readonly rouge: readonly (readonly Vec3[])[] } | null): void {
+    vider(this.groupeConge);
+    if (d) {
+      const lignes = (liste: readonly (readonly Vec3[])[], couleur: string, nom: string) => {
+        const pts = liste.flatMap((c) => c.slice(1).flatMap((b, i) => {
+          const a = c[i]!;
+          return [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)];
+        }));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        l.renderOrder = 4;
+        l.name = nom;
+        l.userData["polylignes"] = liste.length;
+        this.groupeConge.add(l);
+      };
+      lignes(d.bleu, "#2f6fed", "bleu");
+      lignes(d.rouge, "#d6336c", "rouge");
+    }
+    this.rendre();
+  }
+
+  /** Nombre de lignes de l'aperçu du congé, par couleur (recette). */
+  apercuCongeAffiche(): Readonly<Record<string, number>> {
+    const r: Record<string, number> = {};
+    for (const x of this.groupeConge.children) r[x.name] = Number(x.userData["polylignes"] ?? 0);
+    return r;
   }
 
   /** Nombre de contours de propositions dessinés par genre (recette). */

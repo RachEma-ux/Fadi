@@ -1208,6 +1208,21 @@ export interface CommandeMursScan {
 }
 export const COMMANDES_MURS_SCAN: readonly CommandeMursScan[] = [{ id: "murs-scan", ...depuisRegistre("murs-scan"), libelle: "planche.murs-scan.titre" }];
 
+/** Congé et chanfrein (cas 4, lot C1, suite point 6 : D2-F1-001, D1-F2-035) : la commande ouvre son panneau. */
+export interface CommandeConge {
+  readonly id: "conge";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_CONGE: readonly CommandeConge[] = [{ id: "conge", ...depuisRegistre("conge"), libelle: "planche.conge.titre" }];
+
+/** Disponibilité : hors lecture, des arêtes ou une face choisies (la nature du choix est dite dans le panneau). */
+export function disponibiliteConge(s: { readonly entites: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.conge.motif.selection" };
+}
+
 /** Disponibilité : hors lecture, un fond présent (calé : dit dans le panneau). */
 export function disponibiliteMursScan(s: { readonly fond: boolean; readonly lecture: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
