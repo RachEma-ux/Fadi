@@ -13,7 +13,7 @@
  */
 import type { Niveau } from "./annotations.js";
 import { type Id, type Modele, ajouterSegment, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { signatureGroupe } from "./murs.js";
+import { reprendreAttributs, signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Usage déclaré, repris de l'Atelier (D-059) : plancher ou dalle isolée ; `null` = non renseigné. */
@@ -208,17 +208,21 @@ export function modifierDalle(m: Modele, id: Id, changement: Partial<ParametresD
   const base = niveau ? niveau.altitude : (d.contour[0]?.z ?? 0) - d.decalage;
   const contour = d.contour.map((q) => ({ x: q.x, y: q.y, z: base }));
   const tremies = (changement.tremies ?? d.tremies).map((t) => t.map((q) => ({ x: q.x, y: q.y, z: base })));
+  const ancienne = m.racine.occurrences[d.occurrence];
+  const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
   const sans = effacerEntites(m, [d.occurrence]).modele;
   const r = poserDalle(sans, contour, tremies, p, niveau);
   if (!r.ok) return r;
-  // Même identifiant : la nouvelle entrée remplace l'ancienne.
+  // Même identifiant : la nouvelle entrée remplace l'ancienne ; nom, matière, balise et données du groupe sont repris.
   const nouvelle = r.modele.annotations!.dalles![r.id]!;
+  const repris = reprendreAttributs(r.modele, nouvelle.occurrence, ancienne, ancienneDef);
+  const signature = signatureGroupe(repris, nouvelle.occurrence) ?? "";
   return {
     ok: true,
     id,
-    modele: modifierAnnotations(r.modele, (a) => {
+    modele: modifierAnnotations(repris, (a) => {
       delete a.dalles[r.id];
-      a.dalles[id] = { ...nouvelle, id };
+      a.dalles[id] = { ...nouvelle, id, signature };
     }).modele,
   };
 }

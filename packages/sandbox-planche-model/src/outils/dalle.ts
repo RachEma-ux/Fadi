@@ -31,7 +31,8 @@ export const ERREUR_DALLE_PARAMETRES = "Tapez d'abord une épaisseur positive et
 export const ERREUR_DALLE_DANS_OBJET = "Une dalle se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.";
 export const ERREUR_DALLE_SANS_MUR = "Aucun mur fermé autour de ce point.";
 export const ERREUR_DALLE_SANS_FACE = "Visez une face horizontale du modèle.";
-export const ERREUR_DALLE_SANS_DALLE = "La trémie doit être tracée à l'intérieur d'une dalle.";
+export const ERREUR_DALLE_SANS_DALLE = "La trémie doit être tracée à l'intérieur d'une dalle, à l'altitude de son dessus.";
+export const ERREUR_DALLE_AMBIGUE = "Plusieurs dalles se superposent à cet endroit : la trémie n'est pas posée.";
 export const MOTIFS_ERREUR_DALLE: Readonly<Record<ErreurDalle, string>> = {
   contour: "Contour non valable : au moins trois points, sans côtés qui se croisent.",
   tremie: "Trémie non valable : elle doit être entièrement dans la dalle, sans toucher une autre trémie.",
@@ -99,8 +100,12 @@ function fermer(e: EtatDalle, ctx: ContexteOutil, contour: readonly Vec3[], trem
   const p = ctx.parametresDalle;
   if (!p) return { etat: { ...e, erreur: ERREUR_DALLE_PARAMETRES } };
   if (e.tremie) {
-    const hote = dallesDuModele(ctx.modele).find((d) => contour.every((q) => interieur(q, d.contour)));
-    if (!hote) return { etat: { ...e, erreur: ERREUR_DALLE_SANS_DALLE } };
+    // La dalle hôte contient la trémie en plan et a son dessus à l'altitude du contour tracé (étages superposés).
+    const z = contour[0]?.z ?? 0;
+    const hotes = dallesDuModele(ctx.modele).filter((d) => Math.abs((d.contour[0]?.z ?? 0) - z) < 1e-3 && contour.every((q) => interieur(q, d.contour)));
+    if (hotes.length === 0) return { etat: { ...e, erreur: ERREUR_DALLE_SANS_DALLE } };
+    if (hotes.length > 1) return { etat: { ...e, erreur: ERREUR_DALLE_AMBIGUE } };
+    const hote = hotes[0]!;
     const r = modifierDalle(ctx.modele, hote.id, { tremies: [...hote.tremies, contour] });
     if (!r.ok) return { etat: { ...e, erreur: MOTIFS_ERREUR_DALLE[r.erreur] } };
     const occ = r.modele.annotations?.dalles?.[r.id]?.occurrence;

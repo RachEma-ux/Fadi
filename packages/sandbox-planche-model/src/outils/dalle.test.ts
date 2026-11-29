@@ -1,10 +1,10 @@
 /** Outil Dalle (cas 4, lot C1, étape 4a) : contour tracé, Entrée, trémie par Maj, depuis un mur fermé, depuis une face. */
 import { describe, expect, it } from "vitest";
-import { dallesDuModele, surfaceDalle } from "../dalles.js";
+import { dallesDuModele, poserDalle, surfaceDalle } from "../dalles.js";
 import { ajouterRectangle, boiteOccurrence, modeleVide, type Modele } from "../geometrie-libre.js";
 import { poserMurs } from "../murs.js";
 import { v3 } from "../vecteur.js";
-import { ERREUR_DALLE_PARAMETRES, ERREUR_DALLE_SANS_DALLE, ERREUR_DALLE_SANS_MUR, machineDalle, type EtatDalle } from "./dalle.js";
+import { ERREUR_DALLE_AMBIGUE, ERREUR_DALLE_PARAMETRES, ERREUR_DALLE_SANS_DALLE, ERREUR_DALLE_SANS_MUR, machineDalle, type EtatDalle } from "./dalle.js";
 import { clic, partie, saisie, survol, touche } from "./essais-formes.js";
 
 const P = { epaisseur: 0.2, usage: "plancher" as const, decalage: 0 };
@@ -40,6 +40,30 @@ describe("outil Dalle", () => {
     // Hors de toute dalle : refusée.
     rect(p, 10, 10, 1, 1).jouer(touche("Entree"));
     expect(p.etat.erreur).toBe(ERREUR_DALLE_SANS_DALLE);
+  });
+
+  it("trémie : la dalle hôte est celle dont le dessus est à l'altitude du contour (étages superposés)", () => {
+    const carre = (z: number) => [v3(0, 0, z), v3(6, 0, z), v3(6, 5, z), v3(0, 5, z)];
+    const bas = poserDalle(modeleVide(), carre(0), [], P, null);
+    if (!bas.ok) throw new Error("bas");
+    const haut = poserDalle(bas.modele, carre(3), [], P, null);
+    if (!haut.ok) throw new Error("haut");
+    const p = avec(haut.modele);
+    p.etat = machineDalle.modificateurSeul!(p.etat, "Maj", p.ctx()).etat;
+    rect(p, 1, 1, 1, 1).jouer(touche("Entree"));
+    // Le contour est tracé sur le dessus visé (dalle du haut, posée la seconde) : elle seule est percée.
+    expect(p.operations).toEqual(["Trémie"]);
+    expect(p.modele.annotations!.dalles![haut.id]!.tremies).toHaveLength(1);
+    expect(p.modele.annotations!.dalles![bas.id]!.tremies).toHaveLength(0);
+    // Deux dalles au même dessus, superposées : refus nommé.
+    const seule = poserDalle(modeleVide(), carre(0), [], P, null);
+    if (!seule.ok) throw new Error("seule");
+    const double = poserDalle(seule.modele, carre(0), [], P, null);
+    if (!double.ok) throw new Error("double");
+    const q = avec(double.modele);
+    q.etat = machineDalle.modificateurSeul!(q.etat, "Maj", q.ctx()).etat;
+    rect(q, 1, 1, 1, 1).jouer(touche("Entree"));
+    expect(q.etat.erreur).toBe(ERREUR_DALLE_AMBIGUE);
   });
 
   it("contour depuis les murs : nu intérieur du mur fermé", () => {

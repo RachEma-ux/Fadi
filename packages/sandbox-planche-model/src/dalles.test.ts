@@ -77,6 +77,16 @@ describe("dalles", () => {
     expect(oublierDalle(main, r.id).annotations?.dalles).toBeUndefined();
   });
 
+  it("une modification garde le nom et les attributs du groupe de la dalle", () => {
+    const r = ok(poserDalle(modeleVide(), rect(0, 0, 4, 3), [], P, null));
+    const occ = r.modele.annotations!.dalles![r.id]!.occurrence;
+    const nomme: Modele = { ...r.modele, racine: { ...r.modele.racine, occurrences: { ...r.modele.racine.occurrences, [occ]: { ...r.modele.racine.occurrences[occ]!, nom: "Plancher R+1" } } } };
+    const e = ok(modifierDalle(nomme, r.id, { epaisseur: 0.3 }));
+    const d = e.modele.annotations!.dalles![r.id]!;
+    expect(e.modele.racine.occurrences[d.occurrence]!.nom).toBe("Plancher R+1");
+    expect(dalleIntacte(e.modele, d)).toBe(true);
+  });
+
   it("document : la dalle passe par un delta, une dalle forgée est refusée", () => {
     const r = ok(poserDalle(modeleVide(), rect(0, 0, 3, 3), [], P, null));
     const delta = differencePlanche(modeleVide(), r.modele)!;
