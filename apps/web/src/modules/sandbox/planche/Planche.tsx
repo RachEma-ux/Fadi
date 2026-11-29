@@ -25,6 +25,7 @@ import {
   cibleDans,
   configurerTexte3D,
   lireAlignementTexte3D,
+  lireAxesMesure,
   contexte as contexteDe,
   famillesNumerotation,
   lirePrefixes,
@@ -401,6 +402,8 @@ import {
   choisirMethode,
   fondsDe,
   importerFond,
+  resolutionDeclaree,
+  saisirResolution,
   appliquerFiche,
   ENTREE_DEUX_TEMPS,
   FAMILLES_DEUX_TEMPS,
@@ -1584,6 +1587,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (!m?.configurer) return;
       etatMachineRef.current = m.configurer(etatMachineRef.current, option, valeur, contexte()).etat;
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
+      // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
+      if (outilRef.current === "metre" && option === "axes") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, axesMesureMetre: lireAxesMesure(valeur) } }));
       rafraichir();
       hoteRef.current?.focus({ preventScroll: true });
     },
@@ -1699,6 +1704,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const m = machineParId(id);
         const alignement = lireAlignementTexte3D(etatUi.get().parametresOutil["alignementTexte3D"]);
         if (m?.configurer && etatMachineRef.current) etatMachineRef.current = m.configurer(etatMachineRef.current, "alignement", alignement, contexte()).etat;
+      }
+      // (F10, lot 1) Les axes de la boîte hors-tout du Mètre survivent à la réactivation (préférence de l'appareil).
+      if (id === "metre") {
+        const m = machineParId(id);
+        const axes = lireAxesMesure(etatUi.get().parametresOutil["axesMesureMetre"]);
+        if (m?.configurer && etatMachineRef.current) etatMachineRef.current = m.configurer(etatMachineRef.current, "axes", axes, contexte()).etat;
       }
       setOutilId(id);
       setTexte(null);
@@ -4690,12 +4701,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setErreurFond(t(`planche.fonds.erreur.archive-${e instanceof ErreurArchiveFond ? e.code : "serveur"}`));
     }
     if (indexRef.current.courante !== planche) return;
+    // (F10, lot 1) Résolution déclarée par le fichier d'origine (PNG pHYs, JPEG JFIF), lue telle quelle ; rien n'est deviné.
+    let pppLu: number | null = null;
+    try {
+      pppLu = resolutionDeclaree(new Uint8Array(await f.slice(0, 256 * 1024).arrayBuffer()));
+    } catch {
+      pppLu = null;
+    }
     const n = niveauxTries(hist.present.modele).find((x) => x.id === niveauChoisi);
     let pose2: string | null = null;
     let erreur: string | null = null;
     const message = pdf ? pdf.message : calage ? t("planche.fonds.note.ortho-posee", { nom: f.name, calage: calage.fichier, systeme: calage.systeme }) : t("planche.fonds.note.importe", { nom: f.name });
     operer(t(pdf ? "planche.pdf.poser-fond-pdf" : calage ? "planche.fonds.importer-orthophoto" : "planche.fonds.importer-fond"), (m) => {
-      const r = importerFond(m, { nom: f.name, image: image.image, largeurPx: image.largeur, hauteurPx: image.hauteur, altitude: pdf ? pdf.altitude : (n?.altitude ?? 0), original, ...(pose ?? {}), ...(posePdf ? { pose: posePdf } : {}) });
+      const r = importerFond(m, { nom: f.name, image: image.image, largeurPx: image.largeur, hauteurPx: image.hauteur, altitude: pdf ? pdf.altitude : (n?.altitude ?? 0), original, pppLu, ...(pose ?? {}), ...(posePdf ? { pose: posePdf } : {}) });
       if (!r.ok) {
         erreur = r.erreur;
         return null;
@@ -10549,6 +10567,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onChoisirPoint={setPointChoisi}
                 onMethode={(v) => fondChoisi && operationFond(choisirMethode(hist.present.modele, fondChoisi.id, v), t("planche.fonds.methode"), null)}
                 onLongueur={(v) => fondChoisi && operationFond(saisirLongueur(hist.present.modele, fondChoisi.id, v), t("planche.fonds.longueur"), null)}
+                onResolution={(v) => fondChoisi && operationFond(saisirResolution(hist.present.modele, fondChoisi.id, v), t("planche.fonds.resolution"), null)}
                 onCible={(p, v) => fondChoisi && operationFond(saisirCible(hist.present.modele, fondChoisi.id, p, v), t("planche.fonds.position-de", { point: p }), null)}
                 onOpacite={(v) => fondChoisi && operationFond(reglerOpacite(hist.present.modele, fondChoisi.id, v), t("planche.fonds.opacite"), null)}
                 executer={executerFond}

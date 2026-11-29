@@ -7,7 +7,7 @@
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
@@ -1551,7 +1551,10 @@ export class VuePlanche {
       for (const q of vue.references ?? []) this.ajouterPastille(q);
       for (const e of vue.apercu.etiquettes ?? []) {
         const el = document.createElement("div");
-        el.className = `planche-etiquette planche-etiquette-apercu${vue.apercu.teinte ? " planche-etiquette-extension" : ""}`;
+        const extension = vue.apercu.teinte === TEINTE_APERCU_EXTENSION;
+        el.className = `planche-etiquette planche-etiquette-apercu${extension ? " planche-etiquette-extension" : ""}`;
+        // (F10, lot 1) Teinte propre d'un outil du cœur (boîte hors-tout du Mètre en bleu, arête en rouge) : cadre plein.
+        if (vue.apercu.teinte && !extension) Object.assign(el.style, { color: vue.apercu.teinte, border: `1px solid ${vue.apercu.teinte}`, borderRadius: "5px", padding: "0.1rem 0.45rem", background: "#ffffff", opacity: "1", fontWeight: "700" });
         el.textContent = e.texte;
         this.etiquettesDom.append(el);
         this.etiquettesApercu.push({ el, point: e.point });
