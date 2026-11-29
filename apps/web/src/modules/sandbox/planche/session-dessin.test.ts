@@ -78,6 +78,49 @@ describe("dessiner à plusieurs — suivi de la session", () => {
     expect(s.ops).toHaveLength(1);
   });
 
+  it("création renumérotée par le serveur : l'édition en file suit les nouveaux numéros (codex PR #578)", async () => {
+    const base = json(modeleVide());
+    const s = serveur(base);
+    const { sv, dessins, refus } = suivi(base, s);
+    const liberer = s.retenir();
+    // Léa crée d'abord ; ici, un rectangle puis le déplacement d'un de ses sommets, en file.
+    s.autre(differencePlanche(base, rectangle(base, 9))!);
+    const m1 = rectangle(base, 0);
+    sv.operer("Rectangle", base, m1);
+    const { deplacer } = await import("@parcours/sandbox-planche-model");
+    const arete = Object.keys(m1.racine.aretes)[0]!;
+    const m2 = deplacer(m1, [arete], v3(0, 0, 1)).modele;
+    sv.operer("Déplacer", m1, m2);
+    liberer();
+    await attendre(() => sv.enAttente === 0 && dessins.length > 0);
+    expect(refus).toEqual([]);
+    expect(s.ops.map((o) => o.auteurId)).toEqual(["lea", "moi", "moi"]);
+    // Le rectangle de Léa est intact ; l'arête déplacée est la sienne (renumérotée), montée de 1.
+    const zs = Object.values(sv.dessin.racine.sommets).map((x) => x.position.z);
+    expect(zs.filter((z) => Math.abs(z - 1) < 1e-9)).toHaveLength(2);
+    expect(Object.values(sv.dessin.racine.sommets).filter((x) => x.position.x >= 9 && x.position.z !== 0)).toHaveLength(0);
+  });
+
+  it("Annuler → Rétablir → Annuler, seul : chaque pas est accepté (codex PR #578)", async () => {
+    const base = json(modeleVide());
+    const s = serveur(base);
+    const { sv, refus } = suivi(base, s);
+    sv.operer("Rectangle", base, rectangle(base, 0));
+    await attendre(() => s.ops.length === 1 && sv.enAttente === 0);
+    const pas = async (o: OperationSession | null, n: number) => {
+      expect(o).not.toBeNull();
+      await attendre(() => sv.annuler(o!, "Annuler"));
+      await attendre(() => s.ops.length === n && sv.seq === n && sv.enAttente === 0);
+    };
+    await pas(operationAAnnulerSession(sv.operations, "moi"), 2);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(0);
+    await pas(operationARetablirSession(sv.operations, "moi"), 3);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(1);
+    await pas(operationAAnnulerSession(sv.operations, "moi"), 4);
+    expect(refus).toEqual([]);
+    expect(Object.keys(sv.dessin.racine.faces)).toHaveLength(0);
+  });
+
   it("annuler et rétablir ne visent que ses propres opérations", () => {
     const o = (seq: number, auteurId: string, annule: number | null = null): OperationSession => ({ seq, auteurId, auteur: auteurId, libelle: `op${seq}`, delta: {}, annule });
     const ops = [o(1, "moi"), o(2, "lea"), o(3, "moi"), o(4, "lea")];

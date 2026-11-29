@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, operationsAnnulees, reporterOperation, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -282,7 +282,13 @@ export class SuiviSession {
     if (!apres || !avant) return false;
     const delta = differencePlanche(apres, avant);
     if (!delta) return false;
-    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule: { baseSeq: o.seq, delta, annule: o.seq } });
+    // Si les entrées que l'inverse remet sont aujourd'hui telles que l'opération les a laissées (rien depuis, ou une
+    // annulation suivie d'un rétablissement), l'inverse vaut sur le dessin courant : il part sur le dernier numéro, sans
+    // report sur des opérations qui s'annulent entre elles (Annuler → Rétablir → Annuler, codex PR #578).
+    const depuis = differencePlanche(apres, this.dessin);
+    const touchees = entreesTouchees(delta);
+    const intactes = !depuis || ![...entreesTouchees(depuis)].some((e) => touchees.has(e));
+    this.file.push({ libelle, requestId: nouvelIdRequete("annule"), calcule: { baseSeq: intactes ? this.seq : o.seq, delta, annule: o.seq } });
     this.rappels.etat();
     void this.vider();
     return true;
@@ -336,6 +342,19 @@ export class SuiviSession {
         if (r.genre === "hors-ligne") break; // reprise au retour de la connexion (`reprendre`)
         if (r.genre === "refus") { this.refuser(r, e.libelle); break; }
         this.file.shift();
+        // Création renumérotée (d'autres ont créé avant elle) : les opérations locales encore en file ont été faites sur
+        // les anciens numéros ; elles sont renumérotées de même avant leur report (codex PR #578).
+        if (e.local) {
+          const fin = e.local.apres.prochainId;
+          const decalage = (r.valeur.delta.prochainId ?? fin) - fin;
+          if (decalage !== 0 && fin > e.local.avant.prochainId) {
+            const de = e.local.avant.prochainId;
+            for (let i = 0; i < this.file.length; i++) {
+              const suite = this.file[i]!;
+              if (suite.local) this.file[i] = { ...suite, local: { avant: renumeroterModele(suite.local.avant, de, decalage), apres: renumeroterModele(suite.local.apres, de, decalage) } };
+            }
+          }
+        }
         nouvelles.push(...(await this.relire()));
       }
       if (this.relectureDemandee) { this.relectureDemandee = false; nouvelles.push(...(await this.relire())); }

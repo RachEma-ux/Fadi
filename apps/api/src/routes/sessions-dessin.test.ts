@@ -47,6 +47,14 @@ async function decor() {
 }
 
 describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
+  it("dessin de départ de plus de 256 ko : lu par la limite dédiée de 8 Mo, pas refusé par la limite générale (codex PR #578)", async () => {
+    const d = await decor();
+    let gros = modeleVide();
+    for (let i = 0; JSON.stringify(gros).length < 300_000; i++) gros = rectangle(gros, i * 2);
+    const r = await d.hote.client.post(`/projects/${d.projet}/sessions-dessin`).send({ plancheId: "grande", nom: "Grande", modele: json(gros), requestId: "req-gros" });
+    expect(r.status).toBe(201);
+  });
+
   it("ouverture idempotente ; membres seuls invités ; un lecteur du projet suit en lecture ; tiers : 404", async () => {
     const d = await decor();
     const url = `/projects/${d.projet}/sessions-dessin`;

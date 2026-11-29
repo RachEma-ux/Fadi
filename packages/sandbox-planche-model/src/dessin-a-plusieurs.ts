@@ -82,6 +82,17 @@ export function reporterOperation(base: Modele, enregistrees: readonly DeltaPlan
 }
 
 /**
+ * Renumérote un modèle local comme le serveur a renuméroté une de ses opérations (codex, PR #578) : les identifiants
+ * de numéro au moins `de` sont décalés de `decalage`, et `prochainId` aussi. Sert aux opérations encore en file, faites
+ * sur le modèle local après une création que le serveur a renumérotée.
+ */
+export function renumeroterModele(m: Modele, de: number, decalage: number): Modele {
+  if (decalage === 0) return m;
+  const r = renumeroter(m, de, Number.POSITIVE_INFINITY, decalage) as Modele;
+  return { ...r, prochainId: m.prochainId >= de ? m.prochainId + decalage : m.prochainId };
+}
+
+/**
  * Opérations annulées d'une session : une annulation (`annule` = numéro visé) n'agit que si elle n'est pas elle-même
  * annulée ; annuler une annulation rétablit. Lues du plus récent au plus ancien.
  */
