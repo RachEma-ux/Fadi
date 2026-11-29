@@ -1,0 +1,126 @@
+# Règles de la veille GitHub et préprod
+
+Mis à jour : 29.11.2026 (heure de Zurich). Responsable : le fil « Suivre la file GitHub et la préprod », par la tâche planifiée
+« Veille GitHub et préprod » (toutes les 30 min). Demande de Roch, 29.11 19 h 02 : anticiper les encombrements et gagner du
+temps pour un déploiement rapide en préprod ; la veille fixe ses propres règles (ci-dessous). Accord : celui de Roch, ou du
+coordinateur par délégation (Roch 28.11 2 h 26) ; jamais celui d'un autre fil.
+
+Fiches liées : [RB-01](../capitalisation/docs/continuity/runbooks/RB-01-fusionner-la-pr-suivante.md) (fusion),
+[RB-05](../capitalisation/docs/continuity/runbooks/RB-05-job-ci-en-echec.md) (job rouge),
+[RB-06](../capitalisation/docs/continuity/runbooks/RB-06-desengorger-les-runners.md) (runners),
+[RB-10](../capitalisation/docs/continuity/runbooks/RB-10-enchainer-la-file-avec-le-fil-auteur.md) (signal et report unique).
+Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisation/docs/continuity/runbooks/`).
+
+## 1. Règles de la file (rappel, elles priment)
+
+1. **Une fusion à la fois, après le vert de main.** Une PR ne fusionne que lorsque la CI du dernier commit de main est
+   entièrement verte (workflow « CI » : validate, image, toutes les tranches e2e). Piège du 29.11 : des fusions toutes les
+   20 à 30 min avec une CI de main de 45 à 60 min ont laissé le déployeur sans tête verte ; préprod gelée de 22 h 06 à 1 h 31.
+2. **Aucune PR rouge ne fusionne.** La CI doit être verte sur la tête même de la PR (`head.sha`), relue juste avant.
+3. **Jamais annuler une CI**, jamais sauter ou mettre en quarantaine un test, jamais de commit vide pour relancer. Un rouge
+   se résout ([RB-05](../capitalisation/docs/continuity/runbooks/RB-05-job-ci-en-echec.md)).
+4. **Merge commit** avec le trailer `Fil: <titre exact du fil auteur>`.
+5. **Remarques Codex traitées avant fusion** (E-27) : chaque fil de relecture Codex a une réponse du fil auteur et est
+   résolu, ou la remarque est expliquée.
+6. **Pas de report de main dans les piles**, sauf la tête de file en conflit : un seul report, préparé en local, poussé au
+   signal (E-24, RB-10).
+7. **Le fil auteur fusionne sa PR**, ou le fil qui tient la file. La veille ne fusionne jamais à leur place, sauf consigne
+   écrite du coordinateur pour une PR nommée.
+8. **GeoData** (autre projet, injoignable d'ici) fusionne aussi sur main : la tête de main se relit avant chaque fusion, et
+   une PR GeoData compte dans la file comme les autres.
+9. **Ok avant toute PR** (Roch, 29.11 19 h 05, point 5) : chaque fil prépare son travail en local et demande l'Ok du
+   coordinateur avant de pousser une branche et d'ouvrir une PR. La veille tient la liste des branches prêtes (§ 4 bis),
+   propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, et signale toute PR ouverte sans Ok.
+   Un correctif de rouge de main ou de test intermittent demande aussi l'Ok, mais passe en premier.
+
+## 2. Ordre de priorité de la file
+
+1. Correctif de test intermittent ou de rouge de main (petite PR basée sur main), en tête, sans suspendre la file (E-16).
+2. Puis les PR vertes, dans l'ordre d'ouverture.
+3. **Passe-devant (E-28)** : une PR verte et sans conflit peut passer devant une tête encore en CI. Contrôle avant :
+   `git merge-tree --write-tree origin/main <tête>` sans conflit, CI verte sur la tête, main vert.
+4. Une PR en conflit ne bloque pas la file : elle reçoit le signal de report (RB-10) et repasse quand sa nouvelle tête est verte.
+5. Une PR empilée (base ≠ main) passe après sa base ; elle est reciblée sur main au moment de sa fusion.
+
+## 3. Ce que relève chaque passage
+
+| Élément | Source | Note |
+|---|---|---|
+| CI du dernier commit de main | runs `push` de main, workflow « CI » | verte / rouge / en cours, depuis quand |
+| Dernière CI de main verte | idem | commit que le déployeur peut prendre |
+| PR ouvertes | liste des PR, check-runs de la tête | verte / rouge / en cours ; job relancé (tentative 2) |
+| Remarques Codex | fils de relecture de chaque PR | non résolus ou sans réponse |
+| Conflits et piles | `analyses/suivi/outils/veille-github.sh` (git local) | retard sur main, conflit, branche empilée |
+| Runners | runs `queued` | attente la plus longue |
+| Préprod | règle du déployeur (§ 6) | heure attendue ; seule la capture de Roch fait foi |
+
+## 4. Seuils d'alerte (encombrement)
+
+| Signe | Seuil | Réponse |
+|---|---|---|
+| CI de main rouge | dès le premier rouge | signal au coordinateur dans la minute (E-26), analyse, correctif |
+| CI de main en cours trop longtemps | > 75 min | vérifier runners et job bloqué ; signaler |
+| PR vertes en attente de fusion | > 3 | proposer l'ordre au fil de la file ; **porte fermée** aux nouvelles PR |
+| Job en file d'attente | > 20 min | RB-06 : proposer au coordinateur de retenir les pushs |
+| Fusions rapprochées | 2 fusions sans CI de main verte entre elles | signaler aussitôt (règle 1) |
+| Pile dont la base a bougé | base fusionnée ou en conflit | prévenir le fil auteur, report préparé en local |
+| Test intermittent | même recette rouge 2 fois en 24 h sans lien avec le diff | petite PR de correctif en tête (E-16) |
+| Préprod en retard | main vert depuis > 30 min sans tête déployable ou refus du déployeur | signaler, demander la capture |
+
+**Porte des nouvelles PR** (règle 9) : *ouverte* si main est vert ou en cours sans rouge, 3 PR vertes en attente au plus,
+aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d'un rouge de main passe toujours.
+
+## 4 bis. Branches prêtes et ordre d'ouverture des PR
+
+- Registre : `analyses/suivi/outils/branches-pretes.txt` (dossier partagé), une ligne par branche :
+  `branche | fil | objet | prête à (heure Zurich) | dépend de | Ok (heure, ou vide) | PR`.
+  Le fil y inscrit sa branche quand il demande l'Ok ; le coordinateur (ou la veille, sur son Ok écrit) remplit « Ok » ;
+  le fil remplit « PR » à l'ouverture.
+- Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
+  la base est déjà dans main avant une branche empilée ; puis l'ordre « prête à » ; au plus **2 PR en CI en même temps**
+  hors file, pour garder des runners à la CI de main.
+- **PR ouverte sans Ok** : toute PR ouverte après le 29.11 19 h 05 dont la branche n'a pas d'« Ok » au registre est
+  signalée au coordinateur au passage suivant (numéro, fil, heure). La veille ne la ferme pas.
+- Les PR ouvertes avant cette règle (#579, #582, #584, #586, #559, #385) restent dans la file sans nouvel Ok.
+
+## 5. Ce que la veille fait seule, et ce qu'elle remonte
+
+**Sans demander à personne :**
+- lire GitHub (PR, CI, relectures, runs) et la branche locale (conflits, piles) ;
+- relancer **une fois** les seuls jobs en échec d'un run quand l'échec est intermittent (catégorie C ou D de RB-05 : sans
+  lien avec le diff, déjà vu ou d'infrastructure), sur une PR ou sur main ;
+- prévenir le fil auteur d'une remarque Codex sans réponse, d'un conflit, d'une base de pile qui a bougé ;
+- proposer l'ordre de fusion au fil qui tient la file, et l'ordre d'ouverture des PR au coordinateur (§ 4 bis) ;
+- tenir le journal `analyses/suivi/outils/veille-journal.txt` (dossier partagé).
+
+**Ce qu'elle remonte au coordinateur (règle 7 de CLAUDE.md : signaler, investiguer, rendre l'analyse et la proposition) :**
+- tout rouge de main, tout rouge qui revient après une relance, tout seuil du § 4 franchi ;
+- toute fusion faite hors règle 1 ;
+- l'état de la porte quand il change ;
+- toute PR ouverte sans Ok (§ 4 bis) ;
+- toute action qui sort du cadre ci-dessus (gel, report, fusion, annulation — cette dernière jamais).
+
+**Jamais :** annuler une CI, fusionner, pousser sur la branche d'un autre fil, modifier `ci.yml` ou le déployeur.
+
+## 6. Préprod
+
+Le serveur n'est pas joignable du cloud ; **seule la capture de Roch** (`sudo fadi-preprod status`, champ `en_ligne`)
+fait foi. Le déployeur `fadi-preprod-auto` passe toutes les 3 min : il prend la tête de main si sa CI est verte, sinon la
+dernière exécution CI réussie plus récente que la version en ligne. Heure attendue = fin de la CI verte + environ 20 min
+(synchronisation, image, recettes du jeu court). Un refus sur tête rouge est normal.
+
+## 7. Compte rendu
+
+- Rien à signaler : une ligne « RAS, main vert sur `<sha>`, préprod attendue vers `<heure>` ».
+- Sinon, court : ce qui bloque, l'analyse, la proposition, et l'ordre de la file.
+
+## 8. Rappel pour les fils (à transmettre par le coordinateur)
+
+> Rappel des règles GitHub (Roch, 29.11) : 1) préparez votre travail en local, inscrivez la branche dans
+> `analyses/suivi/outils/branches-pretes.txt` et demandez l'Ok du coordinateur avant de pousser la branche et d'ouvrir la PR ; 2) une fusion à la fois, après la CI de main verte ; 3) aucune PR rouge ne fusionne, aucune CI ne
+> s'annule ; 4) remarques Codex traitées avant fusion ; 5) trailer `Fil:` ; 6) pas de report de main dans une pile, sauf
+> au signal ; 7) tout problème se signale tout de suite au coordinateur avec son analyse (règle 7).
+
+## Historique
+
+- 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06).
