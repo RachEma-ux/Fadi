@@ -260,13 +260,20 @@ interrompu() {  # $1 = étape
 }
 for e in build migrate retour; do
   cas "interrompu-$e"; interrompu "$e"; auto
-  verifie "passage interrompu à l'étape $e : retour à $P (sync, up, smoke, /version), code 1, sans nouvel appel CI" \
-    bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ \"\$(cat '$C/mock/en-ligne')\" = $P ] && [ $(appels_api) = 1 ]"
+  verifie "passage interrompu à l'étape $e : retour à $P (sync, up, smoke, /version), code 1, avant toute lecture de main" \
+    bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ \"\$(cat '$C/mock/en-ligne')\" = $P ] && [ $(appels_api) = 0 ]"
   verifie "passage interrompu à l'étape $e : état échec, en ligne = $P, notification /fail" \
     bash -c "[ '$(etat resultat):$(etat etape):$(etat en_ligne)' = 'echec:interrompu-$e:$P' ] && grep -q '^$HC/fail | ' '$C/mock/notifications'"
   : > "$C/mock/fp.trace"; auto
   verifie "après reprise ($e) : commit non rejoué" bash -c "[ $RC = 0 ] && [ ! -s '$C/mock/fp.trace' ]"
 done
+
+cas interrompu-repli; interrompu up
+python3 -I -c 'import json, sys; e = json.load(open(sys.argv[1])); e["dernier_essai"] = sys.argv[2]; json.dump(e, open(sys.argv[1], "w"))' "$C/base/etat.json" "$V"
+echo "$V" > "$C/mock/en-ligne"
+controles validate:completed:success e2e:in_progress: image:completed:success > "$C/checks.json"; auto
+verifie "repli interrompu (commit plus ancien que la tête) : repris, retour à $P avant de lire main" \
+  bash -c "[ $RC = 1 ] && [ '$(trace)' = 'sync $P;up;smoke' ] && [ '$(etat resultat):$(etat en_ligne)' = 'echec:$P' ] && [ $(appels_api) = 0 ]"
 
 echo "== Verrou, disposition et notification"
 cas verrou; en_ligne "$P"

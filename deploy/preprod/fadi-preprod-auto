@@ -341,13 +341,19 @@ case "${1:-}" in
   *) die "usage : fadi-preprod-auto [relancer]" ;;
 esac
 
+# Un passage interrompu (délai systemd, redémarrage, arrêt) laisse « en-cours » sans verrou tenu : la version en ligne
+# est rétablie, comme pour un échec, avant toute lecture de main — le commit interrompu peut être un repli, plus ancien
+# que la tête de main, dont l'état ne doit pas être écrasé par l'attente de la CI de la tête.
+if [ "$(etat_lire resultat)" = en-cours ]; then
+  interrompu=$(etat_lire dernier_essai)
+  [[ $interrompu =~ ^[0-9a-f]{40}$ ]] && reprendre_interrompu "$interrompu"
+fi
+
 api "commits/main" application/vnd.github.sha "$TMP/main"
 sha=$(tr -d '[:space:]' < "$TMP/main")
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { etat_ecrire etape=api resultat=erreur "message=commit de main illisible"; die "commit de main illisible" 3; }
 if [ "$sha" = "$(etat_lire dernier_essai)" ]; then
-  # Un passage interrompu (délai systemd, redémarrage, arrêt) laisse « en-cours » sans verrou tenu : la version en ligne
-  # est rétablie, comme pour un échec ; un état terminal (succès, échec) n'est pas rejoué.
-  [ "$(etat_lire resultat)" = en-cours ] && reprendre_interrompu "$sha"
+  # Un état terminal (succès, échec) n'est pas rejoué ; un passage interrompu a été repris plus haut.
   log "main = $sha, déjà essayé ($(etat_lire resultat)) : rien à faire"; exit 0
 fi
 
