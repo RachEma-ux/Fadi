@@ -56,19 +56,23 @@ export const CLE_SERVEUR = "sandbox-planche-brouillon:serveur";
 export interface SuiviServeur {
   readonly versions: Readonly<Record<string, number>>;
   readonly envois: Readonly<Record<string, string>>;
+  /** (F19, lot 1) Empreinte du dernier dessin accepté par le serveur, par Planche. */
+  readonly empreintes?: Readonly<Record<string, string>>;
 }
 export function lireSuiviServeur(texte: string | null): SuiviServeur {
   const versions: Record<string, number> = {};
   const envois: Record<string, string> = {};
+  const empreintes: Record<string, string> = {};
   try {
     const brut: unknown = texte === null ? null : JSON.parse(texte);
     const o = typeof brut === "object" && brut !== null ? (brut as Record<string, unknown>) : {};
     for (const [k, v] of Object.entries(typeof o["versions"] === "object" && o["versions"] !== null ? (o["versions"] as Record<string, unknown>) : {})) if (typeof v === "number" && Number.isInteger(v) && v >= 1) versions[k] = v;
     for (const [k, v] of Object.entries(typeof o["envois"] === "object" && o["envois"] !== null ? (o["envois"] as Record<string, unknown>) : {})) if (typeof v === "string") envois[k] = v;
+    for (const [k, v] of Object.entries(typeof o["empreintes"] === "object" && o["empreintes"] !== null ? (o["empreintes"] as Record<string, unknown>) : {})) if (typeof v === "string" && /^[0-9a-f]{64}$/.test(v)) empreintes[k] = v;
   } catch {
     // Illisible : comme jamais envoyé (le serveur refusera d'écraser, c'est un conflit, rien n'est perdu).
   }
-  return { versions, envois };
+  return { versions, envois, empreintes };
 }
 export async function chargerSuiviServeur(): Promise<SuiviServeur> {
   return lireSuiviServeur(await localStore.getValueChecked(CLE_SERVEUR));

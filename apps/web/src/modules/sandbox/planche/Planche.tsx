@@ -559,7 +559,10 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { envoyerPlanche, listerPlanchesServeur, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
+import { empreinteDessin } from "./empreinte-dessin";
+import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from "./serveur-planche";
 import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
@@ -1234,6 +1237,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
+      // F19, lot 1 : empreinte du dessin accepté, pour reconnaître à l'ouverture une copie restée telle quelle ici.
+      envoye: (id, modele) => void empreinteDessin(modele).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
     });
     synchroRef.current = s;
     return s;
@@ -3034,6 +3039,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setConflitOccupe(false);
     }
   };
+  /** (F19, lot 1) Dernière liste réunie lue pour « Ouvrir une Planche » (versions plus récentes sur le serveur). */
+  const listeCompteRef = useRef<ListePlanches | null>(null);
   const actionsMenu = useMemo<ActionsMenuPlanche>(() => {
     const courante = () => plancheDe(indexRef.current);
     const poserIndex = async (idx: IndexPlanches) => {
@@ -3073,16 +3080,71 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       await poserIndex(idx);
       setChargeId((n) => n + 1);
     };
+    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
+    const adopterServeur = async (id: string, s: { readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
+      await enregistrerBrouillon(s.modele, id);
+      await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      const e = await empreinteDessin(s.modele);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
+      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
+    };
+    const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
         try {
           if (id === indexRef.current.courante) return;
           await ecrireCourante();
+          // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
+          // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence.
+          if (listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null)) {
+            const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
+            if (s && local) {
+              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              if (choix === "serveur") {
+                await adopterServeur(id, s);
+                journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
+                await enregistrerJournal(id, journalRef.current).catch(() => undefined);
+                const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
+                await basculerVers(idx);
+                return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+              }
+              if (choix === "conflit") {
+                const idx = avecCourante(indexRef.current, id);
+                await basculerVers(idx);
+                setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
+                // Le dessin d'ici part sur sa version connue : le serveur répond « conflit », le dialogue à trois choix s'ouvre.
+                return void synchro.enregistre(id, nomAffiche(plancheDe(idx)).slice(0, BORNES_PLANCHE_SERVEUR.nom), local);
+              }
+            }
+          }
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        }
+      },
+      listerCompte: async () => {
+        const l = reunirPlanches(indexRef.current.planches, await listerPlanchesServeur(), (await lireSuivi()).versions);
+        listeCompteRef.current = l;
+        return l;
+      },
+      ouvrirDuCompte: async (id) => {
+        try {
+          // Déjà dans ce navigateur (liste périmée) : rien n'est copié, la Planche d'ici est montrée.
+          if (indexRef.current.planches.some((p) => p.id === id)) return void (await ecrireCourante(), await basculerVers(avecCourante(indexRef.current, id)));
+          const s = await lirePlancheServeur(id);
+          if (!s) return setMessage(t("planche.sb.ouvrir-compte.echec"));
+          await ecrireCourante();
+          const maintenant = new Date().toISOString();
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: null, creeA: maintenant, modifieA: maintenant });
+          await adopterServeur(id, s);
+          await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
+          await basculerVers(idx);
+          setMessage(t("planche.sb.ouverte-compte", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+        } catch (e) {
+          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
+          else echec(e);
         }
       },
       creer: async (nom, altitude, modele) => {
