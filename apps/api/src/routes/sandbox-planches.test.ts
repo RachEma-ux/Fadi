@@ -34,8 +34,13 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect(c.status).toBe(200);
     expect(c.body).toMatchObject({ id: "brouillon", nom: "Maison", version: 1 });
     expect(c.headers["cache-control"]).toContain("no-store");
-    const m = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: dessin(5), versionBase: 1, operations: [] });
+    const d5 = dessin(5);
+    const m = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: d5, versionBase: 1, operations: [] });
     expect(m.body.version).toBe(2);
+    // Même dessin, même nom (réouverture) : rien n'est écrit, la version reste.
+    const r = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: d5, versionBase: 2, operations: [] });
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(2);
     // Un autre onglet resté sur la version 1 : refusé, la version du serveur est rendue.
     const k = await a.put("/sandbox/planches/brouillon").send({ nom: "Maison", modele: dessin(9), versionBase: 1, operations: [] });
     expect(k.status).toBe(409);

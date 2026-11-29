@@ -6,7 +6,8 @@
  *  - un envoi à la fois ; seul le dernier dessin demandé part (les précédents sont dépassés) ;
  *  - la version connue du serveur est mémorisée par Planche dans ce navigateur ; 0 = jamais envoyée (première
  *    synchronisation : le serveur refuse d'écraser une Planche du même identifiant, c'est un conflit, rien n'est perdu) ;
- *  - les opérations d'extension s'accumulent jusqu'au prochain envoi accepté ;
+ *  - la Planche donne avec chaque dessin les opérations d'extension qu'il contient et que le serveur n'a pas encore
+ *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
  *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
  */
 import type { Modele, OperationDeclaree, OperationRefusee } from "@parcours/sandbox-planche-model";
@@ -28,13 +29,19 @@ export interface DependancesSynchro {
   readonly annoncer: (id: string, etat: EtatServeur) => void;
 }
 
+interface Demande {
+  readonly nom: string;
+  readonly modele: Modele;
+  readonly operations: readonly OperationDeclaree[];
+  readonly accepte?: () => void;
+}
+
 export function creerSynchroServeur(d: DependancesSynchro) {
   let versions: Record<string, number> | null = null;
-  const operations = new Map<string, OperationDeclaree[]>();
   /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
   const bloquees = new Map<string, "conflit" | "refus">();
-  const enAttente = new Map<string, { nom: string; modele: Modele }>();
-  const derniers = new Map<string, { nom: string; modele: Modele }>();
+  const enAttente = new Map<string, Demande>();
+  const derniers = new Map<string, Demande>();
   let file = Promise.resolve();
   const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
 
@@ -44,13 +51,12 @@ export function creerSynchroServeur(d: DependancesSynchro) {
     enAttente.delete(id);
     const v = await lesVersions();
     const base = v[id] ?? 0;
-    const ops = [...(operations.get(id) ?? [])];
     d.annoncer(id, { genre: "envoi" });
-    const issue = await d.envoyer(id, demande.nom, demande.modele, base, ops);
+    const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
     switch (issue.genre) {
       case "enregistre":
         v[id] = issue.version;
-        operations.set(id, (operations.get(id) ?? []).slice(ops.length));
+        demande.accepte?.();
         await d.ecrireVersions(v).catch(() => undefined);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
         if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe });
@@ -83,27 +89,29 @@ export function creerSynchroServeur(d: DependancesSynchro) {
   };
 
   return {
-    /** Opération d'une extension appliquée à la Planche `id` (déclarée au prochain envoi). */
-    noterOperation(id: string, op: OperationDeclaree) {
-      operations.set(id, [...(operations.get(id) ?? []), op]);
-    },
-    /** Opération annulée dans la Planche : elle n'est plus déclarée (la dernière du même nom). */
-    retirerOperation(id: string, op: OperationDeclaree) {
-      const l = operations.get(id) ?? [];
-      const i = l.map((o) => `${o.extension}\u0000${o.nom}`).lastIndexOf(`${op.extension}\u0000${op.nom}`);
-      if (i >= 0) operations.set(id, [...l.slice(0, i), ...l.slice(i + 1)]);
-    },
     /** Dessin que la Planche vient d'écrire dans ce navigateur : il part vers le serveur (un refus est rejugé). */
-    enregistre(id: string, nom: string, modele: Modele) {
+    enregistre(id: string, nom: string, modele: Modele, operations: readonly OperationDeclaree[] = [], accepte?: () => void) {
       if (bloquees.get(id) === "refus") bloquees.delete(id);
-      derniers.set(id, { nom, modele });
-      enAttente.set(id, { nom, modele });
+      const demande: Demande = { nom, modele, operations, ...(accepte ? { accepte } : {}) };
+      derniers.set(id, demande);
+      enAttente.set(id, demande);
       return planifier(id);
     },
     /** Reprend les envois en attente (retour de la connexion). */
     reprendre() {
       for (const id of [...enAttente.keys()]) void planifier(id);
       return file;
+    },
+    /** Planche supprimée de ce navigateur : plus rien n'est envoyé pour elle ; rend la version connue (0 = aucune). */
+    async oublierPlanche(id: string) {
+      const v = await lesVersions();
+      const avant = v[id] ?? 0;
+      enAttente.delete(id);
+      derniers.delete(id);
+      bloquees.delete(id);
+      delete v[id];
+      await d.ecrireVersions(v).catch(() => undefined);
+      return avant;
     },
     /** Version du serveur connue pour `id` (0 = jamais envoyée). */
     async version(id: string) {
@@ -119,7 +127,6 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       bloquees.delete(id);
       if (choix.genre === "oublier") delete v[id];
       else v[id] = choix.version;
-      if (choix.genre !== "garderLaMienne") operations.delete(id);
       await d.ecrireVersions(v).catch(() => undefined);
       if (choix.genre === "garderLaMienne") {
         const dernier = derniers.get(id);

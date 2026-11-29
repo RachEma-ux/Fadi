@@ -23,9 +23,10 @@ const m = modeleVide();
 describe("Envoi des Planches au serveur (écart 7)", () => {
   it("première fois sur la version 0, puis sur la version rendue ; opérations déclarées une seule fois", async () => {
     const b = banc([{ genre: "enregistre", version: 1, modifieLe: "t1" }, { genre: "enregistre", version: 2, modifieLe: "t2" }]);
-    b.s.noterOperation("p", { extension: "escalier", nom: "Escalier" });
+    let acceptees = 0;
+    await b.s.enregistre("p", "P", m, [{ extension: "escalier", nom: "Escalier" }], () => { acceptees += 1; });
     await b.s.enregistre("p", "P", m);
-    await b.s.enregistre("p", "P", m);
+    expect(acceptees).toBe(1);
     expect(b.envois.map((e) => [e.base, e.ops.length])).toEqual([[0, 1], [1, 0]]);
     expect(b.versions()).toEqual({ p: 2 });
     expect(b.annonces.at(-1)).toEqual(["p", { genre: "enregistre", version: 2, modifieLe: "t2" }]);
@@ -55,12 +56,19 @@ describe("Envoi des Planches au serveur (écart 7)", () => {
   it("refus d'une opération : arrêté jusqu'au prochain dessin ; l'opération annulée n'est plus déclarée", async () => {
     const op = { extension: "x", nom: "Escalier" };
     const b = banc([{ genre: "refus", champ: null, operation: { ...op, motif: "extension-non-installee" } }, { genre: "enregistre", version: 1, modifieLe: "t" }]);
-    b.s.noterOperation("p", op);
-    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m, [op]);
     expect(b.annonces.at(-1)?.[1].genre).toBe("refus");
-    b.s.retirerOperation("p", op);
-    await b.s.enregistre("p", "P", m);
+    await b.s.enregistre("p", "P", m, []);
     expect(b.envois.map((e) => e.ops.length)).toEqual([1, 0]);
     expect(b.versions()).toEqual({ p: 1 });
+  });
+
+  it("Planche supprimée : plus d'envoi, sa version est rendue pour la retirer du serveur", async () => {
+    const b = banc([{ genre: "enregistre", version: 3, modifieLe: "t" }]);
+    await b.s.enregistre("p", "P", m);
+    expect(await b.s.oublierPlanche("p")).toBe(3);
+    expect(b.versions()).toEqual({});
+    await b.s.reprendre();
+    expect(b.envois).toHaveLength(1);
   });
 });

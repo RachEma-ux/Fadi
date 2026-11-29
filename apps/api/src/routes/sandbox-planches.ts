@@ -89,6 +89,14 @@ sandboxPlanchesRouter.put("/:id", async (req, res) => {
       await client.query("ROLLBACK");
       return void res.status(409).json({ error: "conflit", message: "La Planche a changé sur le serveur.", serveur: avant ? fiche(avant) : null });
     }
+    // Même nom et même dessin que la version du serveur (réouverture de la Planche) : rien n'est écrit, la version reste.
+    if (avant) {
+      const meme = (await client.query<{ meme: boolean }>("SELECT (nom = $3 AND modele = $4::jsonb) AS meme FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id, e.nom, texte])).rows[0]?.meme === true;
+      if (meme) {
+        await client.query("ROLLBACK");
+        return void res.json(fiche(avant));
+      }
+    }
     if (!avant) {
       const n = (await client.query<{ n: number }>("SELECT count(*)::int AS n FROM sandbox_planches WHERE proprietaire_id = $1", [req.user!.id])).rows[0]?.n ?? 0;
       if (n >= BORNES_PLANCHE_SERVEUR.planches) {

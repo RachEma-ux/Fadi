@@ -295,6 +295,56 @@
   padding: 0 0.6rem;
   font: inherit;
 }
+/* Lot 7 (maquettes validées le 29.11.2026) : refus du serveur avec « Détails », dialogue de conflit à trois choix. */
+.sandbox-planche .planche-serveur-refus {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sandbox-planche .planche-serveur-refus p {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+}
+.sandbox-planche .planche-serveur-doux {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-serveur-fond {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(20, 30, 28, 0.18);
+}
+.sandbox-planche .planche-serveur-dialogue {
+  width: min(35rem, 100%);
+  box-sizing: border-box;
+  padding: 1.4rem 1.5rem;
+  color: var(--atelier-encre);
+  background: var(--flottant-fond);
+  border-radius: 10px;
+  box-shadow: var(--flottant-ombre);
+}
+.sandbox-planche .planche-serveur-dialogue h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.25rem;
+}
+.sandbox-planche .planche-serveur-dialogue p {
+  margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-serveur-choix {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+}
+.sandbox-planche .planche-serveur-choix button {
+  min-height: 44px;
+  padding: 0.55rem 0.9rem;
+  text-align: left;
+}
 .sandbox-planche .planche-recherche-carte {
   justify-self: start;
   align-self: start;
