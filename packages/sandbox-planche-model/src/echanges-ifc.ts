@@ -2,9 +2,11 @@
  * Menu de la Planche — export IFC (IFC4, maillage triangulé) : un `IfcBuildingElementProxy` par maillage de la Planche
  * (`maillagesPlanche`), en `IfcTriangulatedFaceSet`, mètres, Z vers le haut, sans dépendance. Géométrie seulement :
  * aucune classe IFC, aucun jeu de propriétés ni quantité n'est inventé (les objets sont « NOTDEFINED »). Texte
- * reproductible : même modèle et même date, mêmes octets. Pur : ni DOM, ni React.
+ * reproductible : même modèle et même date, mêmes octets. Pur : ni DOM, ni React. Seule exception, déclarée : un mur
+ * d'un type de mur saisi devient un `IfcWall` typé (`IfcWallType`, couches en `IfcMaterialLayerSet`).
  */
-import type { Modele } from "./geometrie-libre.js";
+import type { Id, Modele } from "./geometrie-libre.js";
+import { mursDuModele } from "./murs.js";
 import { maillagesPlanche } from "./representation.js";
 import { nonEtanchesDe, omisExport, type ExportMaillage } from "./echanges.js";
 
@@ -96,6 +98,11 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   const site = e(`IFCSITE('${guidIfc("site")}',$,${fiche.parcelle ? chaineIfc(fiche.parcelle) : "'Sandbox'"},${ou(fiche.adresse)},$,#${placementSite},$,$,.ELEMENT.,$,$,$,$,$)`);
   e(`IFCRELAGGREGATES('${guidIfc("agrege")}',$,$,$,#${projet},(#${site}))`);
   const produits: number[] = [];
+  // (Cas 4, suite C1, point 2 : D4-F5-004) Mur d'un type : IfcWall rattaché à son IfcWallType, dont les couches sont un
+  // IfcMaterialLayerSet ; un mur sans type reste un objet générique. Une couche sans nom n'a pas de matière (rien inventé).
+  const typeDe = new Map<Id, Id>();
+  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type]) typeDe.set(w.occurrence, w.type);
+  const mursParType = new Map<Id, number[]>();
   let triangles = 0;
   for (const mesh of maillages) {
     const pts = e(`IFCCARTESIANPOINTLIST3D((${Array.from({ length: mesh.positions.length / 3 }, (_, i) => `(${reel(mesh.positions[i * 3]!)},${reel(mesh.positions[i * 3 + 1]!)},${reel(mesh.positions[i * 3 + 2]!)})`).join(",")}))`);
@@ -105,7 +112,23 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
     const repr = e(`IFCSHAPEREPRESENTATION(#${corps},'Body','Tessellation',(#${faces}))`);
     const defForme = e(`IFCPRODUCTDEFINITIONSHAPE($,$,(#${repr}))`);
     const placement = e(`IFCLOCALPLACEMENT(#${placementSite},#${axes})`);
-    produits.push(e(`IFCBUILDINGELEMENTPROXY('${guidIfc(`objet|${mesh.id}`)}',$,${chaineIfc(mesh.nom)},$,$,#${placement},#${defForme},$,.NOTDEFINED.)`));
+    const type = typeDe.get(mesh.id);
+    if (type) {
+      const mur = e(`IFCWALL('${guidIfc(`objet|${mesh.id}`)}',$,${chaineIfc(mesh.nom)},$,$,#${placement},#${defForme},$,.STANDARD.)`);
+      produits.push(mur);
+      mursParType.set(type, [...(mursParType.get(type) ?? []), mur]);
+    } else produits.push(e(`IFCBUILDINGELEMENTPROXY('${guidIfc(`objet|${mesh.id}`)}',$,${chaineIfc(mesh.nom)},$,$,#${placement},#${defForme},$,.NOTDEFINED.)`));
+  }
+  for (const [id, murs] of [...mursParType].sort(([a], [b]) => a.localeCompare(b))) {
+    const t = m.annotations!.typesMurs![id]!;
+    const couches = t.couches.map((c) => {
+      const matiere = c.nom ? `#${e(`IFCMATERIAL(${chaineIfc(c.nom)},$,$)`)}` : "$";
+      return e(`IFCMATERIALLAYER(${matiere},${reel(c.epaisseur)},$,${c.nom ? chaineIfc(c.nom) : "$"},$,$,$)`);
+    });
+    const jeu = e(`IFCMATERIALLAYERSET((${couches.map((c) => `#${c}`).join(",")}),${chaineIfc(t.nom)},$)`);
+    const typeIfc = e(`IFCWALLTYPE('${guidIfc(`type-mur|${id}`)}',$,${chaineIfc(t.nom)},$,$,$,$,$,$,.STANDARD.)`);
+    e(`IFCRELASSOCIATESMATERIAL('${guidIfc(`matiere-type|${id}`)}',$,$,$,(#${typeIfc}),#${jeu})`);
+    e(`IFCRELDEFINESBYTYPE('${guidIfc(`definit-type|${id}`)}',$,$,$,(${murs.map((x) => `#${x}`).join(",")}),#${typeIfc})`);
   }
   if (produits.length > 0) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc("contient")}',$,$,$,(${produits.map((p) => `#${p}`).join(",")}),#${site})`);
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");

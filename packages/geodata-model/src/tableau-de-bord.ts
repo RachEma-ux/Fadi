@@ -315,7 +315,6 @@ export const ONGLETS_GEODATA = [
   { cle: "tableaux", chemin: "tableaux", libelle: "Tableaux RGPH 2024" },
   { cle: "cee", chemin: "cee", libelle: "CEE 2024" },
   { cle: "concepts", chemin: "concepts", libelle: "Concepts et définitions" },
-  { cle: "fiche", chemin: "fiche", libelle: "Fiche d'information" },
 ] as const;
 export type OngletGeoData = (typeof ONGLETS_GEODATA)[number]["cle"];
 

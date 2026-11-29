@@ -58,3 +58,5 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 29.11 13 h 29 — Roch change son choix pour l'étape 8 « Élévations développées cotées » (D5-F6-032) : option 13b, objets montrés jusqu'à une profondeur saisie dans le panneau, 0,05 m par défaut (« Changement de choix 13b avec 0.05 comme valeur par défaut ») ; maquettes 8a et 8b accordées (« Ok », 13 h 27). Écarts déclarés dans `ecarts-fadi-elevations.md`.
 
 29.11 14 h 05 — Sous délégation (fil du cas 4) : la commande Élévations développées prend Maj+B, N au lieu de Maj+B, V (maquette 8a), V étant pris par « Collisions » de l'extension Coordination et structure (`ecarts-fadi-elevations.md`).
+
+29.11 16 h 51 — Roch accorde le point 16 « Types de murs en couches et remplacement » (D4-F5-004, D4-F5-123, D4-R-001) tel que maquetté (`c1-suite-2a-types-murs.png`, `c1-suite-2b-remplacer-type.png`), avec les deux propositions : types gardés dans la Planche (copie par la bibliothèque du serveur plus tard) ; types de baies dans un point à part, plus tard. Commande Maj+B, Y. Écarts déclarés dans `ecarts-fadi-types-murs.md`.

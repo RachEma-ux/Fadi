@@ -13,6 +13,7 @@ import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
 import type { Escalier } from "./escaliers.js";
 import type { Variante } from "./variantes.js";
+import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
@@ -416,6 +417,8 @@ export interface Mur {
    * l'épaisseur. Absentes : le mur n'a que son épaisseur. Aucune couche n'est fournie par Fadi.
    */
   readonly couches?: readonly CoucheMur[];
+  /** (Cas 4, suite C1, point 2 : D4-F5-004) Type de mur (`annotations.typesMurs`) dont le mur reprend les couches. */
+  readonly type?: Id;
 }
 
 /** (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). */
@@ -551,6 +554,8 @@ export interface Annotations {
   readonly escaliers?: Readonly<Record<Id, Escalier>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
+  /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
+  readonly typesMurs?: Readonly<Record<Id, TypeMur>>;
   readonly motifs?: Readonly<Record<Id, MotifHachure>>;
   readonly feuilles?: Readonly<Record<Id, Feuille>>;
   /** (Cas 4, étape 7b) Réserves de chantier épinglées ; absent = aucune. */
@@ -594,6 +599,7 @@ export interface AnnotationsMutables {
   toitures: Record<Id, Toiture>;
   escaliers: Record<Id, Escalier>;
   variantes: Record<Id, Variante>;
+  typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
