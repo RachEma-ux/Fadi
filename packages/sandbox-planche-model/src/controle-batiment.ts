@@ -21,7 +21,7 @@ import { reglagesControle, type ReglagesControle } from "./controle-l3.js";
 import { dallesDuModele } from "./dalles.js";
 import { escaliersDuModele, niveauFini } from "./escaliers.js";
 import { type Id, type Modele, boiteOccurrence } from "./geometrie-libre.js";
-import { jonctionsNonResolues, mursDuModele, murIntact, segmentDeBaie } from "./murs.js";
+import { geometrieMurIntacte, jonctionsNonResolues, mursDuModele, segmentDeBaie } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 /** Rubriques du contrôle bâtiment, dans l'ordre du panneau. */
@@ -127,7 +127,7 @@ function mursNonRaccordes(m: Modele, r: ReglagesControle): PointBatiment[] {
 function baiesSansHote(m: Modele): PointBatiment[] {
   const points: PointBatiment[] = [];
   for (const w of mursDuModele(m)) {
-    const intact = murIntact(m, w);
+    const intact = geometrieMurIntacte(m, w);
     for (const b of w.baies ?? []) {
       const erreur = intact ? controlerBaie(m, w, b, b.id) : null;
       if (intact && erreur === null) continue;

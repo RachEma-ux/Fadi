@@ -8,7 +8,7 @@ import { batimentPresent, compterBatiment, graviteBatiment, idsDeRubrique, relev
 import { changerReglagesControle, reglagesControle } from "./controle-l3.js";
 import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
-import { type Modele, contexte, grouperVide, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { type Modele, contexte, grouperVide, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, rattacherOccurrencesNiveau, verrouillerOccurrences } from "./geometrie-libre.js";
 import { mursDuModele, poserMurs } from "./murs.js";
 import { ajouterNiveau, modifierNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
@@ -88,6 +88,11 @@ describe("contrôle de la maquette bâtiment", () => {
     const dessus = Object.values(contexte(b.modele, w.occurrence).faces).find((f) => f.normale.z > 0.5)!;
     const modifie = pousserTirer(b.modele, dessus.id, 0.5, { dans: w.occurrence }).modele;
     expect(releverBatiment(modifie).find((x) => x.rubrique === "baiesSansHote")?.motif).toBe("mur-modifie");
+    // Mur seulement verrouillé ou peint : ses baies restent percées, rien n'est relevé (codex PR #582).
+    const verrouille = verrouillerOccurrences(b.modele, [w.occurrence], true).modele;
+    expect(releverBatiment(verrouille).filter((x) => x.rubrique === "baiesSansHote")).toEqual([]);
+    const peint = peindreFaces(b.modele, [Object.values(contexte(b.modele, w.occurrence).faces)[0]!.id], "brique", { dans: w.occurrence }).modele;
+    expect(releverBatiment(peint).filter((x) => x.rubrique === "baiesSansHote")).toEqual([]);
   });
 
   it("niveaux : dalle, objet et escalier hors niveau ; sans niveau dans la Planche, rien n'est attendu", () => {
