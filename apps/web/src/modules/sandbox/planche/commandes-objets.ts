@@ -1212,3 +1212,22 @@ export function disponibiliteScenePresentation(id: IdCommandeScenePresentation, 
   if (id === "telecharger-scene" && !s.preparee) return { disponible: false, motif: "planche.presentation.motif.preparer" };
   return { disponible: true, motif: null };
 }
+
+/**
+ * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `C2-Presentation/maquettes/p3/`, point 59 validé
+ * le 29.11.2026) : exige un dessin non vide et un plan de vol accepté ; ne modifie pas la Planche.
+ */
+export type IdCommandeLecteur = "lire-presentation";
+export interface CommandeLecteur {
+  readonly id: IdCommandeLecteur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_LECTEUR: readonly CommandeLecteur[] = [{ id: "lire-presentation", ...depuisRegistre("lire-presentation"), libelle: "planche.lecteur.lire-presentation" }];
+
+export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planAccepte: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.lecteur.motif.vide" };
+  if (!s.planAccepte) return { disponible: false, motif: "planche.lecteur.motif.plan" };
+  return { disponible: true, motif: null };
+}
