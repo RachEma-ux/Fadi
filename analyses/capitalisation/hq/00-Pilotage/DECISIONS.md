@@ -69,3 +69,6 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 
 29.11 19 h 10 — Roch valide la feuille de route de la famille F23 « IA et assistants » (« Ok, que tous les threads commence le travail ») : l'assistant de la personne branché par jeton d'abord, l'assistant intégré plus tard sur décision à part ; commandes dans la porte Collaboration Maj+L (A « Agents », P « Propositions », règle des portes 21a) ; toute proposition confirmée par la personne, en un pas d'annulation ; code de l'agent seulement en script lisible exécuté après accord ; lots 0 à 6, le 6 conditionnel. Règle adoptée pour toutes les familles : une commande livrée entre au catalogue de l'agent dans la même PR.
+
+
+29.11 21 h 20 — F23 lot 1 : un jeton de la Planche (`fadi_pl_`) n'ouvre que `/mcp/planche`, jamais une session ; une Planche hors de la portée est « introuvable » pour l'agent, et le journal ne la nomme que si la lecture a réussi ; le relais local de Studio sert aussi à la Planche (deux préfixes). Écarts déclarés à la maquette : croix de fermeture dans l'en-tête de la boîte (nécessaire au téléphone) et libellé « relais local, mode d'emploi ».

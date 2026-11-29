@@ -1,0 +1,168 @@
+/**
+ * Agents de la Planche, lot 1 (famille F23 ; point 44 accordé par le maître d'ouvrage le 29 novembre 2026) — partie
+ * serveur. Même règles que l'adaptateur de Studio (`lib/studio-agents.ts`) :
+ *  - **jetons d'agent** créés par la personne (session humaine, mot de passe redemandé par la route), liés à son compte,
+ *    montrés une seule fois (seule l'empreinte SHA-256 est gardée), expirants (1 à 90 jours) et révocables ; portée :
+ *    une Planche ou toutes les Planches du compte. Un jeton n'ouvre que `/mcp/planche` ; il n'est jamais une session ;
+ *  - l'agent lit la **version enregistrée sur le serveur** (`sandbox_planches`), jamais plus que sa portée ; une Planche
+ *    hors de la portée est introuvable pour lui ;
+ *  - **journal** `sandbox_agents_journal` : chaque appel d'outil (acteur `agent`) et chaque geste sur les jetons (acteur
+ *    `humain`), relu par la personne dans la boîte « Agents ».
+ */
+import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
+import {
+  dansPorteeJeton, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
+  type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
+} from "@parcours/sandbox-planche-model";
+import { pool } from "../db/client.js";
+import { newId } from "./ids.js";
+
+const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+const iso = (d: Date | null) => (d ? d.toISOString() : null);
+
+/** Création d'un jeton : nom, mot de passe du compte, portée (une Planche ou `null` = toutes), validité en jours. */
+export const jetonAgentPlancheSchema = z.object({
+  nom: z.string().trim().min(1).max(MAX_NOM_JETON_AGENT),
+  motDePasse: z.string().min(1).max(1024),
+  plancheId: z.string().regex(IDENTIFIANT_PLANCHE).nullable(),
+  joursValidite: z.number().int().min(JOURS_JETON_AGENT.min).max(JOURS_JETON_AGENT.max).optional(),
+}).strict();
+
+export interface ContexteAgentPlanche {
+  readonly proprietaireId: string;
+  readonly jetonId: string;
+  readonly portee: PorteeJetonAgent;
+}
+
+type Acteur = "agent" | "humain";
+type Action = "jeton.creer" | "jeton.revoquer" | "outil.appeler";
+async function journal(proprietaireId: string, acteur: Acteur, action: Action, x: { jetonId?: string | null; outil?: string | null; plancheId?: string | null } = {}): Promise<void> {
+  await pool.query(
+    "INSERT INTO sandbox_agents_journal (id, proprietaire_id, jeton_id, acteur, action, outil, planche_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    [newId("sandbox_agent_evenement"), proprietaireId, x.jetonId ?? null, acteur, action, x.outil ?? null, x.plancheId ?? null],
+  );
+}
+
+// ——— Jetons ———
+
+interface LigneJeton {
+  id: string;
+  nom: string;
+  planche_id: string | null;
+  cree_le: Date;
+  expire_le: Date;
+  revoque_le: Date | null;
+  dernier_usage_le: Date | null;
+  nom_planche: string | null;
+}
+const vueJeton = (l: LigneJeton) => ({
+  id: l.id, nom: l.nom, plancheId: l.planche_id, nomPlanche: l.nom_planche, creeLe: l.cree_le.toISOString(), expireLe: l.expire_le.toISOString(),
+  revoqueLe: iso(l.revoque_le), dernierUsageLe: iso(l.dernier_usage_le),
+});
+export type VueJetonAgentPlanche = ReturnType<typeof vueJeton>;
+
+export async function creerJetonAgentPlanche(proprietaireId: string, nom: string, plancheId: string | null, jours: number = JOURS_JETON_AGENT.defaut, maintenant = new Date()) {
+  const jeton = `${PREFIXE_JETON_AGENT_PLANCHE}${randomBytes(32).toString("base64url")}`;
+  const id = newId("sandbox_agent_jeton");
+  const expire = new Date(maintenant.getTime() + jours * 86_400_000);
+  await pool.query(
+    "INSERT INTO sandbox_agents_jetons (id, proprietaire_id, nom, empreinte, planche_id, cree_le, expire_le) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+    [id, proprietaireId, nom, sha(jeton), plancheId, maintenant, expire],
+  );
+  await journal(proprietaireId, "humain", "jeton.creer", { jetonId: id, plancheId });
+  // Le jeton n'est rendu qu'ici, une fois.
+  return { id, nom, plancheId, jeton, expireLe: expire.toISOString() };
+}
+
+export async function listerJetonsAgentPlanche(proprietaireId: string) {
+  const r = await pool.query<LigneJeton>(
+    `SELECT j.id, j.nom, j.planche_id, j.cree_le, j.expire_le, j.revoque_le, j.dernier_usage_le, p.nom AS nom_planche
+       FROM sandbox_agents_jetons j
+       LEFT JOIN sandbox_planches p ON p.proprietaire_id = j.proprietaire_id AND p.id = j.planche_id
+      WHERE j.proprietaire_id = $1
+      ORDER BY j.cree_le DESC, j.id
+      LIMIT 100`,
+    [proprietaireId],
+  );
+  return { jetons: r.rows.map(vueJeton) };
+}
+
+/** Révocation par la personne ; `null` si le jeton n'est pas le sien (rien n'est divulgué). */
+export async function revoquerJetonAgentPlanche(proprietaireId: string, id: string): Promise<{ id: string; revoque: true } | null> {
+  const r = await pool.query<{ revoque_le: Date | null }>("SELECT revoque_le FROM sandbox_agents_jetons WHERE proprietaire_id = $1 AND id = $2", [proprietaireId, id]);
+  const l = r.rows[0];
+  if (!l) return null;
+  if (!l.revoque_le) {
+    await pool.query("UPDATE sandbox_agents_jetons SET revoque_le = now() WHERE proprietaire_id = $1 AND id = $2 AND revoque_le IS NULL", [proprietaireId, id]);
+    await journal(proprietaireId, "humain", "jeton.revoquer", { jetonId: id });
+  }
+  return { id, revoque: true };
+}
+
+/** Jeton présenté (`Authorization: Bearer …`) → contexte ; null : absent, inconnu, expiré, révoqué ou compte inactif. */
+export async function resoudreJetonAgentPlanche(entete: string | undefined, maintenant = new Date()): Promise<ContexteAgentPlanche | null> {
+  const m = /^Bearer\s+(\S+)$/.exec(entete ?? "");
+  if (!m || !m[1]!.startsWith(PREFIXE_JETON_AGENT_PLANCHE)) return null;
+  const r = await pool.query<{ id: string; proprietaire_id: string; planche_id: string | null }>(
+    `SELECT j.id, j.proprietaire_id, j.planche_id
+       FROM sandbox_agents_jetons j JOIN users u ON u.id = j.proprietaire_id
+      WHERE j.empreinte = $1 AND j.revoque_le IS NULL AND j.expire_le > $2 AND u.status = 'active'`,
+    [sha(m[1]!), maintenant],
+  );
+  const l = r.rows[0];
+  if (!l) return null;
+  await pool.query("UPDATE sandbox_agents_jetons SET dernier_usage_le = $2 WHERE id = $1", [l.id, maintenant]);
+  return { proprietaireId: l.proprietaire_id, jetonId: l.id, portee: l.planche_id };
+}
+
+// ——— Journal ———
+
+export async function journalAgentsPlanche(proprietaireId: string) {
+  const r = await pool.query<{ id: string; jeton_id: string | null; nom_jeton: string | null; acteur: Acteur; action: Action; outil: string | null; planche_id: string | null; nom_planche: string | null; le: Date }>(
+    `SELECT e.id, e.jeton_id, j.nom AS nom_jeton, e.acteur, e.action, e.outil, e.planche_id, p.nom AS nom_planche, e.le
+       FROM sandbox_agents_journal e
+       LEFT JOIN sandbox_agents_jetons j ON j.id = e.jeton_id
+       LEFT JOIN sandbox_planches p ON p.proprietaire_id = e.proprietaire_id AND p.id = e.planche_id
+      WHERE e.proprietaire_id = $1
+      ORDER BY e.le DESC, e.id
+      LIMIT 200`,
+    [proprietaireId],
+  );
+  return {
+    evenements: r.rows.map((e) => ({ id: e.id, jetonId: e.jeton_id, nomJeton: e.nom_jeton, acteur: e.acteur, action: e.action, outil: e.outil, plancheId: e.planche_id, nomPlanche: e.nom_planche, le: e.le.toISOString() })),
+  };
+}
+
+// ——— Outils MCP ———
+
+interface LignePlanche { id: string; nom: string; version: number; modifie_le: Date }
+const fiche = (l: LignePlanche) => ({ id: l.id, nom: l.nom, version: l.version, modifieLe: l.modifie_le.toISOString() });
+
+async function listerPlanches(ctx: ContexteAgentPlanche) {
+  const r = ctx.portee === null
+    ? await pool.query<LignePlanche>("SELECT id, nom, version, modifie_le FROM sandbox_planches WHERE proprietaire_id = $1 ORDER BY modifie_le DESC, id", [ctx.proprietaireId])
+    : await pool.query<LignePlanche>("SELECT id, nom, version, modifie_le FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [ctx.proprietaireId, ctx.portee]);
+  return { portee: ctx.portee === null ? "toutes" : "une", planches: r.rows.map(fiche) };
+}
+
+async function lirePlanche(ctx: ContexteAgentPlanche, plancheId: string): Promise<ResultatOutilMcpPlanche> {
+  const introuvable = { contenu: { error: "not_found", message: "Planche introuvable dans la portée du jeton, ou pas encore enregistrée sur le serveur." }, erreur: true };
+  if (!dansPorteeJeton(ctx.portee, plancheId)) return introuvable;
+  const r = await pool.query<LignePlanche & { modele: unknown }>("SELECT id, nom, version, modifie_le, modele FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [ctx.proprietaireId, plancheId]);
+  const l = r.rows[0];
+  if (!l) return introuvable;
+  return { contenu: { ...fiche(l), unite: "m", modele: l.modele }, erreur: false };
+}
+
+export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): GestionnairesMcpPlanche {
+  return {
+    appelerOutil: async (nom: NomOutilMcpPlanche, args) => {
+      // Chaque appel est noté au journal ; une Planche n'y est nommée que si l'agent l'a effectivement lue (une demande
+      // hors de la portée ou d'une Planche absente est notée sans Planche).
+      const r: ResultatOutilMcpPlanche = nom === "planche_lire" ? await lirePlanche(ctx, String(args["plancheId"])) : { contenu: await listerPlanches(ctx), erreur: false };
+      await journal(ctx.proprietaireId, "agent", "outil.appeler", { jetonId: ctx.jetonId, outil: nom, plancheId: nom === "planche_lire" && !r.erreur ? String(args["plancheId"]) : null });
+      return r;
+    },
+  };
+}
