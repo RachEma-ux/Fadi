@@ -7331,3 +7331,39 @@
   background: rgba(37, 99, 235, 0.05);
   padding: 0.4rem 0.6rem;
 }
+
+/* F15, lot 2 : « Alléger à l'import » dans Formats des fabricants. */
+.sandbox-planche .planche-alleger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.sandbox-planche .planche-alleger .planche-alleger-case,
+.sandbox-planche .planche-alleger .planche-alleger-ligne {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-alleger-case {
+  font-weight: 600;
+}
+.sandbox-planche .planche-alleger-case input {
+  width: 16px;
+  height: 16px;
+}
+.sandbox-planche .planche-alleger-ligne input[type="range"] {
+  flex: 1;
+}
+.sandbox-planche .planche-alleger dl {
+  margin: 0;
+}
+.sandbox-planche .planche-alleger-ligne input[type="text"] {
+  flex: none;
+  width: 56px;
+}
+.sandbox-planche .planche-alleger-ligne {
+  white-space: nowrap;
+  margin: 0;
+}

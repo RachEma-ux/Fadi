@@ -451,6 +451,10 @@ import {
   resumerScene,
   maillagesDeScene,
   poserScene,
+  ANGLE_VIF_ALLEGEMENT,
+  type BilanAllegement,
+  type OptionsAllegement,
+  type SceneConstruite,
   type AxeHaut,
   type FormatFabricant,
   lireKml,
@@ -7748,6 +7752,36 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteFabricant, setNoteFabricant] = useState<string | null>(null);
   const [progressionFabricant, setProgressionFabricant] = useState<string | null>(null);
   const importFabricantRef = useRef<HTMLInputElement | null>(null);
+  // F15, lot 2 (point 46) : alléger à l'import ; aperçu calculé hors du fil principal, repris tel quel à l'import.
+  const [allegerCoche, setAllegerCoche] = useState(false);
+  const [allegerPart, setAllegerPart] = useState(25);
+  const [allegerEcart, setAllegerEcart] = useState("5");
+  const [apercuAllegement, setApercuAllegement] = useState<{ readonly cle: string; readonly scene: SceneConstruite; readonly bilan: BilanAllegement } | null>(null);
+  const allegerMm = lireNombreSaisi(allegerEcart);
+  const optionsAllegement: OptionsAllegement | null = allegerCoche && allegerMm !== null && allegerMm > 0 ? { part: allegerPart / 100, ecartMax: allegerMm / 1000, angleVif: ANGLE_VIF_ALLEGEMENT } : null;
+  const cleAllegement = luFabricant && optionsAllegement ? `${luFabricant.nom}|${luFabricant.octets.byteLength}|${uniteFabricant}|${axeFabricant}|${optionsAllegement.part}|${optionsAllegement.ecartMax}` : null;
+  useEffect(() => {
+    if (!cleAllegement || !luFabricant || !optionsAllegement || apercuAllegement?.cle === cleAllegement) return;
+    let arrete = false;
+    let enCours: { annuler(): void } | null = null;
+    const minuterie = setTimeout(() => {
+      const c = lancerImport({ genre: "scene", format: luFabricant.format, donnees: luFabricant.octets, echelle: uniteFabricant, axe: axeFabricant, alleger: optionsAllegement }, () => {});
+      enCours = c;
+      void c.issue.then((issue) => {
+        if (!arrete && issue.genre === "fini-scene" && issue.bilan) setApercuAllegement({ cle: cleAllegement, scene: issue.scene, bilan: issue.bilan });
+      });
+    }, 250);
+    return () => {
+      arrete = true;
+      clearTimeout(minuterie);
+      enCours?.annuler();
+    };
+  }, [cleAllegement]); // eslint-disable-line react-hooks/exhaustive-deps
+  const textesAllegement = (b: BilanAllegement, max: number) => ({
+    triangles: t("planche.fabricant.alleger.triangles.valeur", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE) }),
+    ecart: t("planche.fabricant.alleger.ecart-mesure.valeur", { ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }), max: max.toLocaleString(LOCALE, { maximumFractionDigits: 3 }) }),
+    vives: t("planche.fabricant.alleger.vives.gardes"),
+  });
   const disponibiliteCommandeFabricant = (id: IdCommandeFabricant) => disponibiliteFabricant(id, { lu: luFabricant !== null, lecture: readOnly });
   const lireFichierFabricant = async (f: File) => {
     setErreurFabricant(null);
@@ -7784,7 +7818,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!lu || readOnly || annulerImportRef.current) return;
     if (!(await archiverFabricant())) return;
     const echelle = uniteFabricant;
-    const enCours = lancerImport({ genre: "scene", format: lu.format, donnees: lu.octets, echelle, axe: axeFabricant }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(LOCALE), total: e.total.toLocaleString(LOCALE) }) : null));
+    // F15, lot 2 : l'aperçu de l'allègement déjà calculé pour ces réglages est posé tel quel.
+    const pret = optionsAllegement && apercuAllegement && apercuAllegement.cle === cleAllegement ? apercuAllegement : null;
+    const enCours = pret
+      ? { issue: Promise.resolve({ genre: "fini-scene" as const, scene: pret.scene, echelle, triangles: pret.bilan.trianglesAvant, bilan: pret.bilan }), annuler: () => {} }
+      : lancerImport({ genre: "scene", format: lu.format, donnees: lu.octets, echelle, axe: axeFabricant, ...(optionsAllegement ? { alleger: optionsAllegement } : {}) }, (e) => setProgressionFabricant(e.phase === "insertion" && e.total > 0 ? t("planche.fabricant.progression", { fait: e.fait.toLocaleString(LOCALE), total: e.total.toLocaleString(LOCALE) }) : null));
     annulerImportRef.current = enCours.annuler;
     const issue = await enCours.issue;
     annulerImportRef.current = null;
@@ -7799,7 +7837,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     poserHistorique(enregistrer(histRef.current, r.modele, t("planche.fabricant.import.nom", { format: lu.format.toUpperCase() }), false));
     rafraichir();
     setErreurFabricant(null);
-    const note = t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(LOCALE), composants: String(r.composants), matieres: String(r.matieresCreees) });
+    const b = issue.bilan;
+    const note = [
+      t("planche.fabricant.note.importe", { objets: String(r.occurrences.length), triangles: r.triangles.toLocaleString(LOCALE), composants: String(r.composants), matieres: String(r.matieresCreees) }),
+      ...(b ? [t("planche.fabricant.note.allege", { avant: b.trianglesAvant.toLocaleString(LOCALE), apres: b.trianglesApres.toLocaleString(LOCALE), ecart: (b.ecart * 1000).toLocaleString(LOCALE, { maximumFractionDigits: b.ecart < 0.001 ? 3 : 1 }) })] : []),
+      ...(b && b.limites > 0 ? [t("planche.fabricant.alleger.limite", { n: String(b.limites) })] : []),
+      ...(b && b.gardes > 0 ? [t("planche.fabricant.alleger.gardes", { n: String(b.gardes) })] : []),
+    ].join(" ");
     setNoteFabricant(note);
     setMessage(note);
   };
@@ -10353,6 +10397,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 erreur={erreurFabricant}
                 note={noteFabricant}
                 progression={progressionFabricant}
+                alleger={{
+                  coche: allegerCoche,
+                  part: allegerPart,
+                  ecart: allegerEcart,
+                  ecartValide: allegerMm !== null && allegerMm > 0,
+                  bilan: apercuAllegement && apercuAllegement.cle === cleAllegement && allegerMm !== null ? textesAllegement(apercuAllegement.bilan, allegerMm) : null,
+                  calcul: cleAllegement !== null && apercuAllegement?.cle !== cleAllegement,
+                  reduire: afficherRaccourci(COMMANDES_REDUCTION_MAILLAGE[0]!.raccourci),
+                }}
+                onAlleger={(x) => {
+                  if (x.coche !== undefined) setAllegerCoche(x.coche);
+                  if (x.part !== undefined) setAllegerPart(x.part);
+                  if (x.ecart !== undefined) setAllegerEcart(x.ecart);
+                }}
               />
             )}
             {panneau === "import-kml" && (
