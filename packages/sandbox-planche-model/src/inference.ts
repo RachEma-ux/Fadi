@@ -1098,6 +1098,15 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
   };
   // (Cas 2, lot 4) Balise masquée : rien de ce qu'elle porte n'est rendu ; verrouillée : rendu, marqué.
   const cachee = (b: Id | undefined) => !!b && balises?.[b]?.visible === false;
+  // (Cas 4, lot C1, étape 5) Variantes : les entités de la racine propres aux autres variantes et les objets de la base
+  // masqués par la variante active ne sont ni rendus, ni accrochés, ni sélectionnables (même règle que `entitesCachees`).
+  const horsVariante = new Set<Id>();
+  {
+    const vs = Object.values(m.annotations?.variantes ?? {});
+    const active = vs.find((v) => v.active)?.id ?? null;
+    for (const v of vs) for (const id of v.id === active ? v.masques : v.propres) horsVariante.add(id);
+  }
+  const variante = (pile: readonly Id[], id: Id) => pile.length === 0 && horsVariante.has(id);
   const verrou = (b: Id | undefined) => !!b && balises?.[b]?.verrouillee === true;
   const parcourir = (c: Contexte, M: Matrice4, dansObjet: boolean, profondeur: number, materiau: Id | undefined, balise: Id | undefined, pile: readonly Id[] = [], exclu = false, statut?: StatutTravaux, verrouille = false): void => {
     if (profondeur > 32) return;
@@ -1112,12 +1121,12 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     // explicite différent est jugé à son tour (le parcours continue).
     const rendre = !(o.masquerReste && hors) && montreDansEtat(statut, o.etat);
     for (const a of Object.values(c.aretes)) {
-      if (a.masquee || !rendre || !montrer(a.id) || cachee(a.balise)) continue;
+      if (a.masquee || !rendre || !montrer(a.id) || cachee(a.balise) || variante(pile, a.id)) continue;
       const bal = a.balise ?? balise;
       aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
     }
     for (const f of Object.values(c.faces)) {
-      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise)) continue;
+      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id)) continue;
       const mat = f.materiauRecto ?? materiau;
       const balF = f.balise ?? balise;
       faces.push({
@@ -1133,6 +1142,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     }
     for (const k of Object.values(c.courbes)) {
       if (!(rendre && (isolement === "libre" || k.aretes.some((a) => retenues.has(a))))) continue;
+      if (pile.length === 0 && k.aretes.length > 0 && k.aretes.every((a) => horsVariante.has(a))) continue;
       // (Cas 2, lot 2) Rayon et normale monde, pour les quadrants.
       const nm = normalize(transformerNormale(M, k.normale));
       const base = baseDuPlan(k.normale).u;
@@ -1147,7 +1157,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     }
     for (const oc of Object.values(c.occurrences)) {
       // Objet masqué (lot 5) ou balise masquée (calque invisible, P-9) : l'objet n'est ni affiché ni accroché.
-      if (oc.masquee) continue;
+      if (oc.masquee || variante(pile, oc.id)) continue;
       if (o.etage && pile.length === 0 && oc.niveau !== undefined && oc.niveau !== o.etage) continue;
       if (defOuverte !== undefined && oc.definition === defOuverte && !estOuvert([...pile, oc.id])) continue;
       if (oc.balise && balises && balises[oc.balise] && !balises[oc.balise]!.visible) continue;

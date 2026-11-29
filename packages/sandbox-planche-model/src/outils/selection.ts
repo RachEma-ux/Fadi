@@ -95,6 +95,19 @@ const caches = new WeakMap<Modele, Map<string, readonly ElementScene[]>>();
  * (Cas 4, C4 étape 5) Avec un état des travaux, la géométrie des contextes que cet état masque est écartée (leurs
  * enfants au statut explicite différent restent jugés à leur tour).
  */
+/**
+ * Entités de la racine cachées par la variante active (cas 4, lot C1, étape 5) : propres aux autres variantes et objets de
+ * la base qu'elle masque (même règle que `entitesCachees` des variantes, lue ici sans dépendance).
+ */
+function cacheesParVariante(m: Modele): Set<Id> {
+  const vs = Object.values(m.annotations?.variantes ?? {});
+  const r = new Set<Id>();
+  if (vs.length === 0) return r;
+  const active = vs.find((v) => v.active)?.id;
+  for (const v of vs) for (const id of v.id === active ? v.masques : v.propres) r.add(id);
+  return r;
+}
+
 export function scene(m: Modele, etat?: "existant" | "projete"): readonly ElementScene[] {
   const cle = etat ?? "";
   const parEtat = caches.get(m) ?? new Map<string, readonly ElementScene[]>();
@@ -105,17 +118,20 @@ export function scene(m: Modele, etat?: "existant" | "projete"): readonly Elemen
   // (Cas 2, lot 4) Ce que porte une balise masquée ou verrouillée n'est pas visé : ni sélection, ni modification.
   const balises = m.annotations?.balises;
   const horsVisee = (b: Id | undefined) => !!b && (balises?.[b]?.visible === false || balises?.[b]?.verrouillee === true);
+  // Cas 4, lot C1, étape 5 : ce que la variante active cache (à la racine) n'est pas visé.
+  const cachees = cacheesParVariante(m);
   const parcourir = (c: Contexte, M: Matrice4, chemin: readonly Id[], statut?: StatutTravaux): void => {
     if (chemin.length > 32) return;
+    const hors = (id: Id) => chemin.length === 0 && cachees.has(id);
     const p = (s: Id): Vec3 => appliquer(M, (c.sommets[s] as { position: Vec3 }).position);
     const montre = montreDansEtat(statut, etat);
     if (montre) {
       for (const a of Object.values(c.aretes)) {
-        if (horsVisee(a.balise)) continue;
+        if (horsVisee(a.balise) || hors(a.id)) continue;
         r.push({ genre: "arete", id: a.id, chemin, a: p(a.a), b: p(a.b), masquee: a.masquee === true, adoucie: a.adoucie === true });
       }
       for (const f of Object.values(c.faces)) {
-        if (f.masquee || horsVisee(f.balise)) continue;
+        if (f.masquee || horsVisee(f.balise) || hors(f.id)) continue;
         r.push({
           genre: "face",
           id: f.id,
@@ -127,7 +143,7 @@ export function scene(m: Modele, etat?: "existant" | "projete"): readonly Elemen
       }
     }
     for (const o of Object.values(c.occurrences)) {
-      if (o.masquee) continue;
+      if (o.masquee || hors(o.id)) continue;
       if (horsVisee(o.balise)) continue;
       const d = m.definitions[o.definition];
       if (d) parcourir(d.contenu, composer(M, o.transformation), [...chemin, o.id], o.statut ?? statut);
@@ -637,8 +653,9 @@ export function etendreSelection(m: Modele, selection: readonly Id[], mode: Mode
   const c = contexte(m, dans);
   // Cas 2, lot 4 (n° 82) : ni les entités masquées, ni celles d'une balise masquée ou verrouillée.
   const horsBalise = (b: Id | undefined) => b !== undefined && (m.annotations?.balises[b]?.visible === false || m.annotations?.balises[b]?.verrouillee === true);
+  const cachees = dans === undefined ? cacheesParVariante(m) : new Set<Id>();
   const visibles = (ids: Iterable<Id>): Id[] =>
-    [...ids].filter((id) => !(c.faces[id]?.masquee || c.aretes[id]?.masquee || c.occurrences[id]?.masquee) && !horsBalise((c.faces[id] ?? c.aretes[id] ?? c.occurrences[id])?.balise));
+    [...ids].filter((id) => !cachees.has(id) && !(c.faces[id]?.masquee || c.aretes[id]?.masquee || c.occurrences[id]?.masquee) && !horsBalise((c.faces[id] ?? c.aretes[id] ?? c.occurrences[id])?.balise));
   const tout = visibles([...Object.keys(c.faces), ...Object.keys(c.aretes), ...Object.keys(c.occurrences)]);
   const sel = new Set(selection.filter((id) => c.faces[id] || c.aretes[id] || c.occurrences[id]));
   switch (mode) {

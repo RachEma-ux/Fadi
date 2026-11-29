@@ -364,7 +364,7 @@ export function disponibiliteScripts(id: IdCommandeScripts, s: { readonly vide: 
  * Niveaux d'étage (cas 4 du catalogue, étape 1) : ouvrir le panneau, ajouter un niveau, travailler sur le niveau
  * choisi (plan de travail à son altitude), rattacher la sélection au niveau choisi (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage" | "repeter-etage" | "retablir-exceptions" | "detacher-etage" | "altitude-variable";
+export type IdCommandeNiveau = "niveaux" | "ajouter-niveau" | "travailler-niveau" | "rattacher-niveau" | "supprimer-niveau" | "etage" | "repeter-etage" | "retablir-exceptions" | "detacher-etage" | "altitude-variable" | "variantes" | "recopier-variante" | "nouvelle-variante" | "comparer-variantes" | "retenir-variante" | "supprimer-variante";
 export interface CommandeNiveau {
   readonly id: IdCommandeNiveau;
   readonly picto: Pictogramme;
@@ -386,6 +386,15 @@ export const COMMANDES_NIVEAUX: readonly CommandeNiveau[] = [
   { id: "detacher-etage", ...depuisRegistre("detacher-etage"), libelle: "planche.etages.detacher", court: "planche.etages.court.detacher" },
   // Lot C1, étape 1c, deuxième partie : altitude variable (Maj+B, A).
   { id: "altitude-variable", ...depuisRegistre("altitude-variable"), libelle: "planche.arase.ouvrir", court: "planche.arase.court" },
+  // Lot C1, étape 5 : variantes nommées (Maj+B, Maj+V) ; recopier un objet de la base dans la variante active (Maj+B, Maj+C).
+  { id: "variantes", ...depuisRegistre("variantes"), libelle: "planche.variantes.ouvrir", court: "planche.variantes.court" },
+  { id: "recopier-variante", ...depuisRegistre("recopier-variante"), libelle: "planche.variantes.recopier", court: "planche.variantes.court.recopier" },
+  // Gestion des variantes (panneau Variantes) : nouvelle depuis l'active (Maj+N), comparer (Maj+Q), retenir l'active dans la
+  // base après aperçu (Maj+T), supprimer l'active (Maj+X).
+  { id: "nouvelle-variante", ...depuisRegistre("nouvelle-variante"), libelle: "planche.variantes.nouvelle", court: "planche.variantes.court.nouvelle" },
+  { id: "comparer-variantes", ...depuisRegistre("comparer-variantes"), libelle: "planche.variantes.comparer.titre", court: "planche.variantes.comparer" },
+  { id: "retenir-variante", ...depuisRegistre("retenir-variante"), libelle: "planche.variantes.commande.retenir", court: "planche.variantes.court.retenir" },
+  { id: "supprimer-variante", ...depuisRegistre("supprimer-variante"), libelle: "planche.variantes.commande.supprimer", court: "planche.variantes.supprimer" },
 ];
 
 /**
@@ -393,8 +402,19 @@ export const COMMANDES_NIVEAUX: readonly CommandeNiveau[] = [
  * un état d'interface, permis en lecture) ; rattacher hors lecture, à la racine, avec un niveau choisi et au moins un
  * objet (groupe ou composant) sélectionné.
  */
-export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: boolean; readonly objets: number; readonly dansObjet: boolean; readonly lecture: boolean; readonly niveaux?: number; readonly lie?: boolean; readonly exceptions?: number }): Disponibilite {
-  if (id === "niveaux") return { disponible: true, motif: null };
+export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: boolean; readonly objets: number; readonly dansObjet: boolean; readonly lecture: boolean; readonly niveaux?: number; readonly lie?: boolean; readonly exceptions?: number; readonly varianteActive?: boolean; readonly objetsBase?: number; readonly variantes?: number }): Disponibilite {
+  if (id === "niveaux" || id === "variantes") return { disponible: true, motif: null };
+  if (id === "comparer-variantes") return (s.variantes ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.variantes.motif.aucune" };
+  if (id === "nouvelle-variante") return s.lecture ? { disponible: false, motif: "planche.debit.motif.lecture" } : { disponible: true, motif: null };
+  if (id === "retenir-variante" || id === "supprimer-variante") {
+    if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+    return s.varianteActive ? { disponible: true, motif: null } : { disponible: false, motif: "planche.variantes.motif.base" };
+  }
+  if (id === "recopier-variante") {
+    if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+    if (!s.varianteActive) return { disponible: false, motif: "planche.variantes.motif.base" };
+    return (s.objetsBase ?? 0) > 0 && !s.dansObjet ? { disponible: true, motif: null } : { disponible: false, motif: "planche.variantes.motif.objets" };
+  }
   // Le sélecteur d'étage est un réglage de la vue (permis en lecture) ; il lui faut au moins un niveau déclaré.
   if (id === "etage") return (s.niveaux ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.etage.motif.aucun" };
   if (id === "travailler-niveau") return s.choisi ? { disponible: true, motif: null } : { disponible: false, motif: "planche.niveaux.motif.choisi" };
