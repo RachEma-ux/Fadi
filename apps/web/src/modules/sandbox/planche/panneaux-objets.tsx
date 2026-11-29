@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -214,6 +214,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   renommerPlan(id: Id, nom: string): void;
   /** (Cas 4, lot C1, étape 7) Change les couches d'un mur (texte saisi ; vide : retirées) : reconstruit en un pas. */
   murCouches?(mur: Id, texte: string): void;
+  /** (Cas 4, suite C1, point 2 : D4-F5-123) Remplace le type d'un ou plusieurs murs, en un pas ; `false` si refusé. */
+  murType?(murs: readonly Id[], type: Id): boolean;
   /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
@@ -354,6 +356,67 @@ const texteCouches = (couches: readonly { readonly nom: string | null; readonly 
   (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
 
 /**
+ * (Cas 4, suite C1, point 2 : D4-F5-123, maquette `c1-suite-2b-remplacer-type.png`) Type d'un ou plusieurs murs et
+ * « Remplacer le type… » : nouveau type choisi, ce qui est gardé, épaisseur avant → après, puis Remplacer en un pas.
+ */
+export function TypeDesMurs({ modele, murs, separateur, lecture, actions }: { modele: Modele; murs: readonly Mur[]; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const types = typesMursTries(modele);
+  const [ouvert, setOuvert] = useState(false);
+  const [choix, setChoix] = useState("");
+  if (murs.length === 0) return null;
+  const m = (v: number) => v.toFixed(2).replace(".", separateur);
+  const nomType = (id: Id | undefined) => (id ? modele.annotations?.typesMurs?.[id]?.nom : undefined);
+  const actuels = new Set(murs.map((w) => nomType(w.type) ?? ""));
+  const actuel = actuels.size > 1 ? t("planche.info.multiple") : [...actuels][0] || t("planche.types-murs.sans-type");
+  const cible = types.find((x) => x.id === choix) ?? types.find((x) => murs.some((w) => w.type !== x.id)) ?? null;
+  const baies = murs.flatMap((w) => (w.baies ?? []).map((b) => b.id));
+  const references = new Set(murs.map((w) => w.reference));
+  const fige = lecture || !actions.murType || types.length === 0;
+  const remplacer = () => {
+    if (!cible || !actions.murType) return;
+    if (actions.murType(murs.map((w) => w.id), cible.id)) setOuvert(false);
+  };
+  const epaisseursAvant = [...new Set(murs.map((w) => m(w.epaisseur)))].join(" / ");
+  return (
+    <>
+      <dt>{t("planche.types-murs.type")}</dt>
+      <dd className="planche-info-large">
+        <span className="planche-type-mur-actuel" data-planche-info-mur-type={murs.length === 1 ? (murs[0]!.type ?? "") : ""}>{actuel}</span>{" "}
+        <button type="button" disabled={fige} title={types.length === 0 ? t("planche.types-murs.motif.aucun") : undefined} aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} data-planche-info-mur-remplacer>
+          {t("planche.types-murs.remplacer")}
+        </button>
+        {ouvert && cible && (
+          <div className="planche-remplacer-type" data-planche-remplacer-type={murs.length}>
+            <b>{murs.length === 1 ? t("planche.types-murs.remplacer.titre.un") : t("planche.types-murs.remplacer.titre", { nombre: String(murs.length) })}</b>
+            <label className="planche-elevations-ligne">
+              <span>{t("planche.types-murs.nouveau-type")}</span>
+              <select value={cible.id} disabled={lecture} onChange={(e) => setChoix(e.target.value)} data-planche-remplacer-type-choix>
+                {types.map((x) => (
+                  <option key={x.id} value={x.id}>{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
+                ))}
+              </select>
+            </label>
+            <table className="planche-info-tableau">
+              <thead><tr><th>{t("planche.types-murs.garde")}</th><th /></tr></thead>
+              <tbody>
+                <tr><td>{t("planche.types-murs.garde.axe", { reference: references.size === 1 ? t(`planche.option.mur.reference.${[...references][0]!}`) : t("planche.info.multiple") })}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{baies.length ? t("planche.types-murs.garde.baies", { baies: baies.join(", ") }) : t("planche.types-murs.garde.baies.aucune")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.raccords")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.recalcules")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.niveau")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+              </tbody>
+            </table>
+            <p data-planche-remplacer-type-epaisseur={epaisseurType(cible)}>{t("planche.types-murs.apercu", { avant: epaisseursAvant, apres: m(epaisseurType(cible)) })}</p>
+            <button type="button" className="est-principal" disabled={lecture} onClick={remplacer} data-planche-remplacer-type-valider>{t("planche.types-murs.remplacer.valider")}</button>{" "}
+            <button type="button" onClick={() => setOuvert(false)} data-planche-remplacer-type-annuler>{t("planche.types-murs.annuler")}</button>
+            <p className="planche-info-note">{t("planche.types-murs.remplacer.note")}</p>
+          </div>
+        )}
+      </dd>
+    </>
+  );
+}
+
+/**
  * (Cas 4, étape 4 ; lot C1, étape 7 : D4-F5-027, maquette `c1-etape-7b-couches.png`) Mur à épaisseur : paramètres, couches
  * (modifiables), longueur d'axe, jonctions recalculées et jonctions non résolues avec leur lieu.
  */
@@ -374,6 +437,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
     <>
       <dt>{t("planche.info.mur")}</dt>
       <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
+      <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
       <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>
       <dt>{t("planche.mur.couches")}</dt>
@@ -646,6 +710,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
           </>
         )}
         {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} />}
+        {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
       </dl>
     );
   }

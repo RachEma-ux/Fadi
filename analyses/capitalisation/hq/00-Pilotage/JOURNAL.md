@@ -30,7 +30,12 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 14 h 00 — Lot C1 du cas 4, étape 8 « Élévations développées cotées » : modèle (déroulé, côté intérieur, objets jusqu'à la profondeur saisie, numéros de la numérotation en série, sans-numéro signalé, hauteurs depuis le sol fini), panneau et commande Maj+B, V, fenêtre d'élévation sur une feuille cotée au mm ; recette `planche-elevations.mjs` ajoutée à la tranche planche de la CI et à la liste du déployeur. PR après la fusion de #574. Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
+29.11 16 h 45 — Suite C1, point 1 « Contrôle de la maquette bâtiment » : modèle `controle-batiment.ts` (cinq rubriques, relevé sans modification, tolérances `raccord` et `escalier`), section du panneau Contrôle et nettoyage, marques numérotées sur le dessin, parcours, recette `planche-controle-batiment.mjs` (18 contrôles verts en local) ajoutée à la CI et à la liste de la préproduction.
+
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
+
+
+29.11 17 h 15 — Suite du lot C1 du cas 4, point 2 « Types de murs en couches » : types dans la Planche (`annotations.typesMurs`), une couche changée reconstruit tous les murs du type en un pas (murs modifiés à la main listés, non reconstruits), remplacement du type d'un ou plusieurs murs dans Info entité (axe, côté de référence, baies, niveau gardés), champ Type dans la barre de l'outil Mur, export IFC en IfcWall + IfcWallType + IfcMaterialLayerSet ; recette `planche-types-murs.mjs` ajoutée à la tranche planche de la CI et à la liste du déployeur.
 
 
 29.11 19 h 20 — Famille F23 « IA et assistants », lot 0 : catalogue fermé des actions qu'un assistant peut proposer (contrat `planche-actions/1`, dix fonctions de dessin des scripts, schémas typés en mètres et degrés), validation d'une proposition (références « $n », hypothèses), exécution à blanc sans toucher au modèle reçu, bilan créés / modifiés / effacés et portée (`packages/sandbox-planche-model/src/agents-planche.ts`). Modèle pur, aucune interface. Fil « F23 IA et assistants ».

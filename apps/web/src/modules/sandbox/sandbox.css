@@ -6978,6 +6978,63 @@
 .sandbox-planche .planche-marque-jonction-couches {
   background: rgba(217, 119, 6, 0.95);
 }
+/* Contrôle de la maquette bâtiment (cas 4, suite C1, point 1 : D4-F5-039) : section du panneau et marques numérotées. */
+.sandbox-planche .planche-marque-controle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 18px;
+  font-weight: 800;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 1);
+  border: 2px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: help;
+}
+.sandbox-planche .planche-marque-controle-maquette {
+  background: rgba(198, 40, 40, 0.95);
+}
+.sandbox-planche .planche-marque-controle-niveau {
+  background: rgba(180, 83, 9, 0.95);
+}
+.sandbox-planche .planche-marque-controle-courant {
+  outline: 3px solid rgba(26, 95, 214, 0.9);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-controle-batiment-rubriques {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.sandbox-planche .planche-controle-batiment-rubriques small {
+  display: block;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li > span:nth-child(2) {
+  font-weight: 700;
+}
+.sandbox-planche .planche-controle-batiment-point {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(26, 95, 214, 0.6);
+  border-radius: 6px;
+  background: rgba(26, 95, 214, 0.06);
+}
+.sandbox-planche .planche-controle-batiment-point p {
+  margin: 0 0 4px;
+}
 .sandbox-planche .planche-mur-barre .planche-mur-champ-couches input {
   width: 19rem;
 }
@@ -7047,6 +7104,136 @@
   width: 100%;
   border: 1px solid var(--atelier-ligne);
   background: rgba(255, 255, 255, 1);
+}
+/* Types de murs en couches (cas 4, lot C1, suite point 2 ; maquettes c1-suite-2a-types-murs.png et c1-suite-2b-remplacer-type.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="types-murs"] {
+  width: min(36rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-types-murs button,
+.sandbox-planche .planche-remplacer-type button,
+.sandbox-planche button[data-planche-info-mur-remplacer] {
+  min-height: 0;
+  min-width: 0;
+  padding: 0.15rem 0.5rem;
+  line-height: 1.4;
+}
+.sandbox-planche .planche-types-murs label.planche-types-murs-nom,
+.sandbox-planche .planche-remplacer-type label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-types-murs-nom input {
+  flex: 1;
+}
+.sandbox-planche .planche-types-murs-gestes {
+  white-space: nowrap;
+}
+.sandbox-planche .planche-types-murs-couches td input:not(.planche-types-murs-epaisseur) {
+  width: 9rem;
+}
+.sandbox-planche .planche-remplacer-type th,
+.sandbox-planche .planche-remplacer-type td {
+  text-align: left;
+}
+.sandbox-planche .planche-types-murs-liste,
+.sandbox-planche .planche-types-murs-couches {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-types-murs-liste th,
+.sandbox-planche .planche-types-murs-couches th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-types-murs-liste td,
+.sandbox-planche .planche-types-murs-couches td {
+  padding: 0.3rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-types-murs-liste tbody tr {
+  cursor: pointer;
+}
+.sandbox-planche .planche-types-murs-liste .n,
+.sandbox-planche .planche-types-murs-couches .n {
+  text-align: right;
+}
+.sandbox-planche .planche-types-murs-liste tr.sel td,
+.sandbox-planche .planche-types-murs-couches tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-types-murs-boutons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-types-murs-boutons button,
+.sandbox-planche .planche-types-murs-somme button,
+.sandbox-planche .planche-remplacer-type button,
+.sandbox-planche [data-planche-info-mur-remplacer] {
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  font: inherit;
+  background: transparent;
+}
+.sandbox-planche .planche-types-murs button.est-principal:not(:disabled),
+.sandbox-planche .planche-remplacer-type button.est-principal:not(:disabled) {
+  background: rgba(27, 77, 66, 1);
+  color: rgba(255, 255, 255, 1);
+}
+.sandbox-planche .planche-types-murs-editeur,
+.sandbox-planche .planche-remplacer-type {
+  border: 1px solid rgba(37, 99, 235, 0.45);
+  border-radius: 0.4rem;
+  background: rgba(37, 99, 235, 0.04);
+  padding: 0.5rem 0.6rem;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-types-murs-nom {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+.sandbox-planche .planche-types-murs-editeur input,
+.sandbox-planche .planche-remplacer-type select {
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  font: inherit;
+}
+.sandbox-planche .planche-types-murs-epaisseur {
+  width: 4rem;
+  text-align: right;
+}
+.sandbox-planche .planche-types-murs-etait {
+  margin-left: 0.3rem;
+  color: rgba(194, 65, 12, 1);
+  font-weight: 600;
+}
+.sandbox-planche .planche-types-murs-gestes button {
+  border: 0;
+  background: transparent;
+  color: var(--atelier-doux);
+  font-size: 0.8rem;
+  padding: 0 0.2rem;
+}
+.sandbox-planche .planche-types-murs-alerte {
+  color: rgba(194, 65, 12, 1);
+  font-weight: 600;
+}
+.sandbox-planche .planche-remplacer-oui {
+  color: rgba(21, 128, 61, 1);
+  font-weight: 600;
 }
 
 /* Dessiner à plusieurs (cas 4, lot C1, étape 6 ; maquettes c1-etape-6a-a-plusieurs.png et c1-etape-6b-session.png). */
