@@ -51,10 +51,14 @@ export interface ReglagesControle {
   readonly planeite: number;
   /** Géométrie éloignée de l'origine au-delà de cette distance. */
   readonly eloignement: number;
+  /** (Cas 4, suite C1, point 1 : D4-F5-039) Extrémité de mur non raccordée à moins de cette distance d'un autre mur (m). */
+  readonly raccord: number;
+  /** (D4-F5-039) Départ ou arrivée d'escalier à plus de cette distance du niveau fini attendu (m). */
+  readonly escalier: number;
 }
 
-/** Tolérances d'origine du panneau (outil de dessin, pas une exigence) : 1 mm, 1 mm, 0,5°, 2°, 1 km. */
-export const REGLAGES_CONTROLE_DEFAUT: ReglagesControle = Object.freeze({ superposition: 0.001, confondus: 0.001, angleDroit: 0.5, planeite: 2, eloignement: 1000 });
+/** Tolérances d'origine du panneau (outil de dessin, pas une exigence) : 1 mm, 1 mm, 0,5°, 2°, 1 km, 0,10 m, 0,02 m. */
+export const REGLAGES_CONTROLE_DEFAUT: ReglagesControle = Object.freeze({ superposition: 0.001, confondus: 0.001, angleDroit: 0.5, planeite: 2, eloignement: 1000, raccord: 0.1, escalier: 0.02 });
 
 const reglages = (m: Modele): ReglagesPlanche => annotationsDe(m.annotations).reglages ?? REGLAGES_DEFAUT;
 

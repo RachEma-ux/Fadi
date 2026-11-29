@@ -6978,6 +6978,63 @@
 .sandbox-planche .planche-marque-jonction-couches {
   background: rgba(217, 119, 6, 0.95);
 }
+/* Contrôle de la maquette bâtiment (cas 4, suite C1, point 1 : D4-F5-039) : section du panneau et marques numérotées. */
+.sandbox-planche .planche-marque-controle {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  text-align: center;
+  line-height: 18px;
+  font-weight: 800;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 1);
+  border: 2px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: help;
+}
+.sandbox-planche .planche-marque-controle-maquette {
+  background: rgba(198, 40, 40, 0.95);
+}
+.sandbox-planche .planche-marque-controle-niveau {
+  background: rgba(180, 83, 9, 0.95);
+}
+.sandbox-planche .planche-marque-controle-courant {
+  outline: 3px solid rgba(26, 95, 214, 0.9);
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-controle-batiment-rubriques {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+.sandbox-planche .planche-controle-batiment-rubriques small {
+  display: block;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-controle-batiment-rubriques li > span:nth-child(2) {
+  font-weight: 700;
+}
+.sandbox-planche .planche-controle-batiment-point {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border: 1px solid rgba(26, 95, 214, 0.6);
+  border-radius: 6px;
+  background: rgba(26, 95, 214, 0.06);
+}
+.sandbox-planche .planche-controle-batiment-point p {
+  margin: 0 0 4px;
+}
 .sandbox-planche .planche-mur-barre .planche-mur-champ-couches input {
   width: 19rem;
 }
@@ -7177,4 +7234,156 @@
 .sandbox-planche .planche-remplacer-oui {
   color: rgba(21, 128, 61, 1);
   font-weight: 600;
+}
+
+/* Dessiner à plusieurs (cas 4, lot C1, étape 6 ; maquettes c1-etape-6a-a-plusieurs.png et c1-etape-6b-session.png). */
+.sandbox-planche .planche-session-bandeau {
+  position: absolute;
+  top: 0.6rem;
+  left: 4.6rem;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: calc(100% - 5.2rem);
+  padding: 0.35rem 0.6rem;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.4rem;
+  box-shadow: var(--flottant-ombre);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-session-bandeau-titre {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--atelier-encre);
+  cursor: pointer;
+}
+.sandbox-planche .planche-session-bandeau-etat {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-session-pastille {
+  display: inline-block;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--planche-participant, var(--atelier-doux));
+  color: rgba(255, 255, 255, 1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-session-pastille-moi {
+  background: var(--atelier-encre);
+}
+.sandbox-planche .planche-session-hote {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-session-participants {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0 0.5rem;
+}
+.sandbox-planche .planche-session-participants th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-session-participants td {
+  padding: 0.35rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+  vertical-align: middle;
+}
+.sandbox-planche .planche-session-participants tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-session-gestes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-session-champ {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+.sandbox-planche .planche-session-sous-titre {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-session-invitations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-session-invitations li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-session-note {
+  color: var(--atelier-doux);
+  font-size: 0.8rem;
+  margin: 0.3rem 0;
+}
+.sandbox-planche .planche-session-erreur {
+  color: rgba(185, 28, 28, 1);
+  font-size: 0.85rem;
+  margin: 0.3rem 0;
+}
+/* Curseur nommé d'un autre participant : flèche, nom, inférence visée, saisie de Mesures, à sa couleur. */
+.sandbox-planche .planche-curseur-participant {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.15rem;
+  pointer-events: none;
+  transform: translate(2px, 2px);
+  font-size: 0.75rem;
+  z-index: 3;
+}
+.sandbox-planche .planche-curseur-participant-fleche {
+  width: 0;
+  height: 0;
+  border-left: 0.45rem solid var(--planche-participant);
+  border-bottom: 0.45rem solid transparent;
+  transform: translate(-2px, -2px) rotate(-15deg);
+}
+.sandbox-planche .planche-curseur-participant-nom {
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.25rem;
+  background: var(--planche-participant);
+  color: rgba(255, 255, 255, 1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-curseur-participant-inference,
+.sandbox-planche .planche-curseur-participant-saisie {
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.25rem;
+  border: 1px solid var(--planche-participant);
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--atelier-encre);
+  white-space: nowrap;
+}
+/* La projection des étiquettes pose `display: block` : chaque ligne du curseur est un bloc, empilé. */
+.sandbox-planche .planche-curseur-participant > span {
+  display: block;
+  width: max-content;
+  margin-top: 0.15rem;
 }

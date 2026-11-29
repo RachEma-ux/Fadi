@@ -213,6 +213,13 @@ import {
   controlerModele,
   releverDefauts,
   compterDefauts,
+  batimentPresent,
+  releverBatiment,
+  compterBatiment,
+  idsDeRubrique,
+  graviteBatiment,
+  type PointBatiment,
+  type RubriqueBatiment,
   corrigerDefaut,
   indiceDefaut,
   reglagesControle,
@@ -589,7 +596,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_SESSION_DESSIN, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -623,6 +630,9 @@ import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from ".
 import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauTypesMurs } from "./panneau-types-murs";
+import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
@@ -750,6 +760,9 @@ interface CrochetRecette {
       choisir: (ids: readonly string[]) => void;
       projectionRendue: () => string | null;
       modeleAffiche: () => Modele | null;
+      /** Cas 4, lot C1, étape 6 : curseurs nommés et tracés des autres participants dessinés, dernière opération. */
+      participants: () => { readonly curseurs: readonly string[]; readonly traces: number };
+      derniereOperation: () => string | null;
 }
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
 const COMMANDE_ETAGE = COMMANDES_NIVEAUX.find((c) => c.id === "etage")!;
@@ -795,7 +808,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "session-dessin";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -810,7 +823,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "session-dessin"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -873,7 +886,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   consultationRef.current = consultation;
   // Cas 2, lot 8 (n° 19) : axonométrie éclatée — un modèle d'affichage dérivé (le modèle ne bouge pas) ; lecture seule.
   const [eclatement, setEclatement] = useState<{ readonly par: ParEclatement; readonly ecart: number } | null>(null);
-  const readOnly = lectureProp || consultation !== null || eclatement !== null;
+  // Dessiner à plusieurs (cas 4, lot C1, étape 6) : session suivie ; lecture seule sans le droit de dessiner ou hors
+  // connexion (rien n'est fusionné en silence au retour du réseau).
+  const [sessionUi, setSessionUi] = useState<SessionEnCours | null>(null);
+  const lectureSession = sessionUi !== null && (sessionUi.droit !== "dessine" || sessionUi.canal !== "connecte");
+  const readOnly = lectureProp || consultation !== null || eclatement !== null || lectureSession;
   const ui = useEtatUi();
   const navigationRef = useRef(ui.navigation);
   navigationRef.current = ui.navigation;
@@ -914,6 +931,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const selectionRef = useRef<readonly string[]>([]);
   const [vue, setVue] = useState<VueOutil>(() => vueParDefaut(outilRef.current, 35, HAUTEUR_OEIL_DEFAUT));
   const texteRef = useRef<TexteMesures>(null);
+  /** Dessiner à plusieurs : opération faite ici (envoyée à la session), annuler / rétablir en session, vue de l'outil. */
+  const operationSessionRef = useRef<(avant: Modele, apres: Modele, libelle: string) => void>(() => {});
+  const annulerSessionRef = useRef<(retablir: boolean) => boolean>(() => false);
+  const vueOutilSessionRef = useRef<(v: VueOutil) => void>(() => {});
   // Cas 4, lot C1, étape 3 : dernier tir du télémètre posé dans Mesures, en attente de validation.
   const tirTelemetreRef = useRef<{ texte: string; metres: number } | null>(null);
   const [texte, setTexteEtat] = useState<TexteMesures>(null);
@@ -1077,6 +1098,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
   const [indiceControle, setIndiceControle] = useState(-1);
+  // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
+  const [indiceBatiment, setIndiceBatiment] = useState(-1);
   const [optionsFondDao, setOptionsFondDao] = useState<OptionsFondDao>({ aplatir: true, souder: 0.005, faces: true });
   // Le panneau rouvert (colonne) montre le relevé ; la vue choisie par une commande ne survit pas à sa fermeture.
   useEffect(() => {
@@ -1372,6 +1395,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     setVue(v);
     vueRef.current?.majSurcouche(m ? v : null, selectionRef.current);
+    vueOutilSessionRef.current(v);
   }, [contexte]);
 
   const poserDans = useCallback((id: string | undefined, ch?: readonly string[]) => {
@@ -1388,11 +1412,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
   const niveauTravailRef = useRef<string | null>(null);
-  const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean } = {}) => {
+  const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean } = {}) => {
     const avantHist = histRef.current;
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
     // qu'elle crée à la racine au niveau de travail, dans le même pas d'historique.
     let h = h0;
+    // Dessiner à plusieurs : le dessin enregistré par la session (`distant`) est posé tel quel, sans aucun suivi local.
+    if (!_options.distant) {
     const niveau = niveauTravailRef.current;
     if (niveau && h0.present.operation !== null && h0.futur.length === 0 && h0.present !== avantHist.futur[0] && h0.present.modele !== avantHist.present.modele) {
       const rattache = rattacherNouveauxObjets(avantHist.present.modele, h0.present.modele, niveau);
@@ -1444,6 +1470,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const suivi = suivreVariante(avantHist.present.modele, h.present.modele);
       if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
     }
+    }
     const changeModele = h.present.modele !== avantHist.present.modele;
     histRef.current = h;
     setHist(h);
@@ -1451,8 +1478,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       vueRef.current?.majModele(h.present.modele);
       // Journal : opération faite, annulée ou rétablie (jamais le chargement du dessin, qui n'a pas d'opération).
       const description = _options.libelle ?? h.present.operation;
-      if (description) journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description });
+      if (description && !_options.sansJournal) journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: _options.auteur ?? t("planche.sb.auteur"), description });
       signalerModeleRef.current(avantHist, h);
+      // Dessiner à plusieurs : une opération nouvelle faite ici part à la session (jamais un annuler / rétablir local,
+      // redirigé en session, ni un chargement).
+      if (!_options.distant && h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0]) operationSessionRef.current(avantHist.present.modele, h.present.modele, h.present.operation);
     }
   }, [setSelection]);
 
@@ -1717,6 +1747,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   const annulerPas = useCallback(() => {
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
+    if (annulerSessionRef.current(false)) return;
     const op = operationAAnnuler(histRef.current);
     const h = annuler(histRef.current);
     if (!h) {
@@ -1733,6 +1764,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   const retablirPas = useCallback(() => {
     if (consultationRef.current) return setMessage(t("planche.lecture.message"));
+    if (annulerSessionRef.current(true)) return;
     const op = operationARetablir(histRef.current);
     const h = retablir(histRef.current);
     if (!h) {
@@ -2896,6 +2928,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       },
       projectionRendue: () => vueRef.current?.cameraRendueType() ?? null,
       modeleAffiche: () => vueRef.current?.modeleAffiche() ?? null,
+      participants: () => vueRef.current?.participantsAffiches() ?? { curseurs: [], traces: 0 },
+      derniereOperation: () => histRef.current.present.operation,
     };
     return () => {
       v.detruire();
@@ -3899,6 +3933,44 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const defautsControle = useMemo(() => (panneau === "controle" ? releverDefauts(hist.present.modele) : []), [panneau, hist.present.modele]);
   const compteControle = useMemo(() => compterDefauts(defautsControle), [defautsControle]);
   const defautCourant = indiceControle >= 0 ? defautsControle[indiceControle] : undefined;
+  // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment, relevée panneau ouvert ; masquée sans objet du bâtiment.
+  const pointsBatiment = useMemo<readonly PointBatiment[] | null>(() => (panneau === "controle" && batimentPresent(hist.present.modele) ? releverBatiment(hist.present.modele) : null), [panneau, hist.present.modele]);
+  const compteBatiment = useMemo(() => (pointsBatiment ? compterBatiment(pointsBatiment) : null), [pointsBatiment]);
+  const decrirePointBatiment = (p: PointBatiment): string => {
+    const m = hist.present.modele;
+    const motif = t(`planche.controle.batiment.motif.${p.motif}`, { valeur: (Math.round(p.valeur * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL), baie: p.baie ?? "" });
+    const objet = p.ids[0] !== undefined ? m.racine.occurrences[p.ids[0]]?.nom : undefined;
+    return objet ? `${motif} · ${objet}` : motif;
+  };
+  /** Cadre la vue sur un point du bâtiment et sélectionne ce qui le porte ; rien n'est modifié. */
+  const montrerPointBatiment = (i: number) => {
+    const liste = pointsBatiment ?? [];
+    const p = liste[i];
+    setIndiceBatiment(p ? i : -1);
+    if (!p) return;
+    setSelection([...p.ids]);
+    const r = 1.5;
+    vueRef.current?.cadrer({ min: { x: p.position.x - r, y: p.position.y - r, z: p.position.z - r }, max: { x: p.position.x + r, y: p.position.y + r, z: p.position.z + r } }, margesVue(racineRef.current));
+    setNoteControle(null);
+    setMessage(t("planche.controle.batiment.note.point", { n: String(i + 1), total: String(liste.length), description: decrirePointBatiment(p) }));
+    rafraichir();
+  };
+  const selectionnerRubriqueBatiment = (r: RubriqueBatiment) => {
+    const ids = idsDeRubrique(pointsBatiment ?? [], r);
+    if (!ids.length) return;
+    setSelection(ids);
+    rafraichir();
+  };
+  // Le relevé change (dessin modifié) : le point courant garde sa place s'il existe encore.
+  useEffect(() => {
+    setIndiceBatiment((i) => (pointsBatiment && i < pointsBatiment.length ? i : -1));
+  }, [pointsBatiment]);
+  // Points du bâtiment numérotés sur le dessin, panneau ouvert sur le relevé : rouge (maquette) ou orange (niveau).
+  useEffect(() => {
+    const points = panneau === "controle" && vueControle === "releve" ? (pointsBatiment ?? []) : [];
+    vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsBatiment, panneau, vueControle, indiceBatiment]);
   const objetsSelectionnes = dans === undefined ? (vue.selection ?? []).filter((id) => hist.present.modele.racine.occurrences[id]) : [];
   const cibleFondDao: string | undefined = dans ?? (objetsSelectionnes.length === 1 ? objetsSelectionnes[0] : undefined);
   const apercuFondDao = useMemo(() => {
@@ -3948,6 +4020,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setNoteControle(null);
       setVueControle("releve");
       setPanneau("controle");
+      const m = histRef.current.present.modele;
+      if (batimentPresent(m)) setMessage(t("planche.controle.batiment.note.releve", { batiment: String(releverBatiment(m).length), dessin: String(releverDefauts(m).length) }));
       return;
     }
     if (id === "defaut-suivant" || id === "defaut-precedent") {
@@ -8448,6 +8522,294 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const nom = hist.present.modele.annotations?.typesMurs?.[id]?.nom ?? "";
     return gesteTypeMur(t("planche.types-murs.supprimer.operation"), supprimerTypeMur(hist.present.modele, id), t("planche.types-murs.supprime", { type: nom })) !== null;
   };
+  // --- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) -------------------------------------------
+  // Session ouverte sur la Planche et rattachée à un projet ; membres du projet seuls. Chaque opération terminée part au
+  // serveur (`SuiviSession`), qui l'enregistre dans l'ordre d'arrivée ; le dessin enregistré devient celui de tous, un
+  // pas d'historique au nom de son auteur. Annuler / Rétablir ne touchent que ses propres opérations. Curseur, inférence,
+  // saisie de Mesures et tracé en cours passent par le canal (`CanalDessin`), jamais enregistrés.
+  const apiSession = useMemo(() => new ApiSessionsDessin(), []);
+  const suiviSessionRef = useRef<SuiviSession | null>(null);
+  const canalSessionRef = useRef<CanalDessin | null>(null);
+  const sessionUiRef = useRef(sessionUi);
+  sessionUiRef.current = sessionUi;
+  const [etatHorsSession, setEtatHorsSession] = useState<EtatPanneauSession>({ genre: "chargement" });
+  const [sesProjet, setSesProjet] = useState("");
+  const [sesInvite, setSesInvite] = useState("");
+  const [sesErreur, setSesErreur] = useState<string | null>(null);
+  const [sesNote, setSesNote] = useState<string | null>(null);
+  const [sesOccupe, setSesOccupe] = useState(false);
+  const [distants, setDistants] = useState<Readonly<Record<string, { readonly curseur?: CurseurDistant; readonly trace?: TraceDistant }>>>({});
+  const couleursSession = useMemo(() => couleursParticipants(sessionUi?.participants ?? [], sessionUi?.moi ?? null), [sessionUi?.participants, sessionUi?.moi]);
+  const majSession = (f: (s: SessionEnCours) => SessionEnCours) => setSessionUi((s) => (s ? f(s) : s));
+  const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
+
+  /** Le dessin enregistré par la session devient le dessin affiché (un pas, au nom de chaque auteur dans le journal). */
+  const poserDessinSession = (modele: Modele, nouvelles: readonly OperationSession[]) => {
+    const moi = sessionUiRef.current?.moi;
+    for (const o of nouvelles) {
+      if (o.auteurId === moi) continue;
+      journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: o.auteur || o.auteurId, description: o.libelle });
+    }
+    if (!differencePlanche(histRef.current.present.modele, modele)) return;
+    const autres = nouvelles.filter((o) => o.auteurId !== moi);
+    const derniere = autres[autres.length - 1] ?? nouvelles[nouvelles.length - 1];
+    const libelle = derniere ? t("planche.session.journal", { auteur: derniere.auteur || derniere.auteurId, operation: derniere.libelle }) : t("planche.session.titre");
+    poserHistorique(enregistrer(histRef.current, modele, libelle, false), { distant: true, sansJournal: true });
+    rafraichir();
+  };
+
+  /** Quitte la session ici (la Planche reste dans ce navigateur) ; `message` dit pourquoi. */
+  const sortirSession = (message: string | null) => {
+    suiviSessionRef.current?.arreter();
+    suiviSessionRef.current = null;
+    canalSessionRef.current?.quitter();
+    canalSessionRef.current = null;
+    setSessionUi(null);
+    setDistants({});
+    vueRef.current?.poserParticipants([]);
+    if (message) {
+      setMessage(message);
+      setSesNote(message);
+    }
+  };
+
+  const recevoirCanal = (m: MessageCanalDessin) => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    if (m.type === "bienvenue") return majSession((x) => ({ ...x, moi: m.userId }));
+    if (m.type === "etat" || m.type === "participants") {
+      const moi = s.moi;
+      if (moi && !m.participants.some((p) => p.userId === moi)) return sortirSession(t("planche.session.retire"));
+      const mien = moi ? m.participants.find((p) => p.userId === moi) : undefined;
+      majSession((x) => ({ ...x, participants: m.participants, droit: mien?.droit ?? x.droit }));
+      // Les curseurs de ceux qui sont partis s'effacent.
+      const presents = new Set(m.participants.filter((p) => p.connecte).map((p) => p.userId));
+      setDistants((d) => Object.fromEntries(Object.entries(d).filter(([u]) => presents.has(u))));
+      if (m.type === "etat") {
+        // Retour de la connexion : ce qui a été manqué est relu, ce qui attendait repart.
+        void suiviSessionRef.current?.reprendre().then(() => {
+          const sv = suiviSessionRef.current;
+          if (sv && !sv.enAttente) poserDessinSession(sv.dessin, []);
+        });
+        setMessage(t("planche.session.statut", { nombre: String(presents.size) }));
+      }
+      return;
+    }
+    if (m.type === "operation") return suiviSessionRef.current?.annonce(m.seq);
+    if (m.type === "session-close") return sortirSession(t("planche.session.close"));
+    if (m.type === "curseur") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: { point: m.point, ...(m.inference ? { inference: m.inference } : {}), ...(m.saisie ? { saisie: m.saisie } : {}), ...(m.outil ? { outil: m.outil } : {}) } } }));
+    if (m.type === "trace") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], trace: { genre: m.genre, points: m.points } } }));
+    if (m.type === "curseur-masque") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: undefined } }));
+    if (m.type === "trace-masque") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], trace: undefined } }));
+  };
+  const recevoirCanalRef = useRef(recevoirCanal);
+  recevoirCanalRef.current = recevoirCanal;
+
+  /** Entre dans une session : dessin enregistré relu, canal ouvert. `nouvellePlanche` : le dessin s'ouvre dans une Planche à part. */
+  const entrerSession = async (projet: ProjetDessin, sessionId: string, nouvellePlanche: boolean) => {
+    const r = await apiSession.lire(projet.id, sessionId);
+    if (r.genre !== "ok") return setSesErreur(motifRefus(r));
+    const base = lireDessinDeDepart(r.valeur.modeleBase);
+    if (!base) return setSesErreur(t("planche.session.hors-ligne"));
+    const suivi = new SuiviSession(apiSession, projet.id, sessionId, base, r.valeur.operations, {
+      dessin: (modele, nouvelles) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles); },
+      refus: (x, libelle) => {
+        if (suiviSessionRef.current !== suivi) return;
+        const message = x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
+        setMessage(message);
+        poserDessinSession(suivi.dessin, []);
+        if (x.genre === "refus" && x.code === "session_close") sortirSession(t("planche.session.close"));
+      },
+      etat: () => {},
+    });
+    if (nouvellePlanche) await actionsMenu.creer(t("planche.session.planche", { nom: r.valeur.session.nom }), null, suivi.dessin);
+    suiviSessionRef.current?.arreter();
+    suiviSessionRef.current = suivi;
+    const plancheLocale = indexRef.current.courante;
+    setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale });
+    canalSessionRef.current?.quitter();
+    const canal = new CanalDessin((m) => recevoirCanalRef.current(m), (e) => {
+      if (canalSessionRef.current !== canal) return;
+      if (e === "ferme") return sortirSession(t("planche.session.retire"));
+      majSession((x) => ({ ...x, canal: e }));
+      if (e === "reconnexion") setMessage(t("planche.session.hors-connexion"));
+    });
+    canalSessionRef.current = canal;
+    canal.rejoindre(sessionId);
+    if (r.valeur.session.hoteId !== undefined) void chargerMembresSession(projet.id);
+    if (!nouvellePlanche) poserDessinSession(suivi.dessin, []);
+    return true;
+  };
+  const chargerMembresSession = async (projet: string) => {
+    const r = await apiSession.membres(projet);
+    majSession((x) => (x.projet.id === projet ? { ...x, membres: r.genre === "ok" ? r.valeur : [] } : x));
+  };
+
+  /** Hors session : projets où l'on peut ouvrir une session, sessions où l'on est invité. */
+  const chargerHorsSession = async () => {
+    setEtatHorsSession({ genre: "chargement" });
+    const p = await apiSession.projets();
+    if (p.genre !== "ok") {
+      setSesErreur(motifRefus(p));
+      return setEtatHorsSession({ genre: "hors-session", projets: [], invitations: [] });
+    }
+    const invitations: SessionInvitee[] = [];
+    for (const projet of p.valeur) {
+      const r = await apiSession.sessions(projet.id);
+      if (r.genre !== "ok") continue;
+      if (!r.valeur.actif) return setEtatHorsSession({ genre: "inactif" });
+      for (const session of r.valeur.sessions) invitations.push({ projet, session });
+    }
+    setEtatHorsSession({ genre: "hors-session", projets: p.valeur, invitations });
+    if (!sesProjet) setSesProjet(p.valeur.find((x) => x.ecrit)?.id ?? "");
+  };
+  const executerSession = () => {
+    if (panneau === "session-dessin") return setPanneau(null);
+    setPanneau("session-dessin");
+    setSesErreur(null);
+    setSesNote(null);
+    if (!sessionUiRef.current) void chargerHorsSession();
+    else void chargerMembresSession(sessionUiRef.current.projet.id);
+  };
+  const ouvrirSession = async () => {
+    const projet = etatHorsSession.genre === "hors-session" ? etatHorsSession.projets.find((x) => x.id === sesProjet) : undefined;
+    if (!projet || sesOccupe) return;
+    setSesOccupe(true);
+    setSesErreur(null);
+    try {
+      const nom = nomAffiche(plancheDe(indexRef.current));
+      const r = await apiSession.ouvrir(projet.id, { plancheId: indexRef.current.courante, nom: nom.slice(0, 120), modele: histRef.current.present.modele, requestId: nouvelIdRequete("ouvrir") });
+      if (r.genre !== "ok") return setSesErreur(motifRefus(r));
+      if (await entrerSession(projet, r.valeur.session.id, false)) {
+        const note = t("planche.session.ouverte", { nom: r.valeur.session.nom });
+        setSesNote(note);
+        setMessage(note);
+      }
+    } finally {
+      setSesOccupe(false);
+    }
+  };
+  const rejoindreSession = async (x: SessionInvitee) => {
+    if (sesOccupe) return;
+    setSesOccupe(true);
+    setSesErreur(null);
+    try {
+      if (await entrerSession(x.projet, x.session.id, true)) {
+        const note = t("planche.session.rejointe", { nom: x.session.nom, planche: t("planche.session.planche", { nom: x.session.nom }) });
+        setSesNote(note);
+        setMessage(note);
+      }
+    } finally {
+      setSesOccupe(false);
+    }
+  };
+  /** Geste de l'hôte sur la liste des participants ; la liste revient aussi par le canal. */
+  const geste = async (f: () => Promise<{ genre: string } & ({ genre: "ok"; valeur: unknown } | RefusSession)>) => {
+    if (sesOccupe) return;
+    setSesOccupe(true);
+    setSesErreur(null);
+    try {
+      const r = await f();
+      if (r.genre !== "ok") return setSesErreur(motifRefus(r as RefusSession));
+      const participants = (r as { valeur?: { participants?: SessionEnCours["participants"] } }).valeur?.participants;
+      if (participants) majSession((s) => ({ ...s, participants: participants.map((p) => ({ ...p, connecte: s.participants.find((q) => q.userId === p.userId)?.connecte ?? false })) }));
+    } finally {
+      setSesOccupe(false);
+    }
+  };
+  const inviterSession = async () => {
+    const s = sessionUiRef.current;
+    if (!s || !sesInvite) return;
+    await geste(() => apiSession.inviter(s.projet.id, s.session.id, sesInvite));
+    setSesInvite("");
+    setSesNote(t("planche.session.invite"));
+  };
+  const arreterSession = async () => {
+    const s = sessionUiRef.current;
+    if (!s || sesOccupe) return;
+    setSesOccupe(true);
+    try {
+      const r = await apiSession.clore(s.projet.id, s.session.id);
+      if (r.genre !== "ok") return setSesErreur(motifRefus(r));
+      sortirSession(t("planche.session.close"));
+      void chargerHorsSession();
+    } finally {
+      setSesOccupe(false);
+    }
+  };
+  const quitterSessionUi = async () => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    if (s.moi && s.moi !== s.session.hoteId) await apiSession.retirer(s.projet.id, s.session.id, s.moi);
+    sortirSession(t("planche.session.quittee"));
+    void chargerHorsSession();
+  };
+  // Une autre Planche ouverte ici : la session est quittée (la Planche de la session reste dans ce navigateur).
+  useEffect(() => {
+    const s = sessionUiRef.current;
+    if (s && indexPlanches.courante !== s.plancheLocale) sortirSession(t("planche.session.quittee"));
+  }, [indexPlanches.courante]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Départ de la page : canal fermé.
+  useEffect(() => () => { suiviSessionRef.current?.arreter(); canalSessionRef.current?.quitter(); }, []);
+
+  // Opération faite ici : part à la session (droit de dessiner et connexion vérifiés par la lecture seule de la Planche).
+  operationSessionRef.current = (avant, apres, libelle) => {
+    const s = sessionUiRef.current;
+    if (!s || s.droit !== "dessine") return;
+    suiviSessionRef.current?.operer(libelle, avant, apres);
+  };
+  // Annuler / Rétablir en session : ses propres opérations seulement, une fois enregistrées.
+  annulerSessionRef.current = (retablir) => {
+    const s = sessionUiRef.current;
+    const suivi = suiviSessionRef.current;
+    if (!s || !suivi) return false;
+    if (lectureSession) { setMessage(s.droit !== "dessine" ? t("planche.session.lecture") : t("planche.session.hors-connexion")); return true; }
+    if (!s.moi || suivi.enAttente) { setMessage(t("planche.session.attente")); return true; }
+    const o = retablir ? operationARetablirSession(suivi.operations, s.moi) : operationAAnnulerSession(suivi.operations, s.moi);
+    if (!o) { setMessage(t(retablir ? "planche.session.retablir.rien" : "planche.session.annuler.rien")); return true; }
+    const origine = retablir ? suivi.operations.find((x) => x.seq === o.annule)?.libelle ?? o.libelle : o.libelle;
+    const libelle = t(retablir ? "planche.session.operation.retablie" : "planche.session.operation.annulee", { operation: origine });
+    if (!suivi.annuler(o, libelle)) { setMessage(t("planche.session.attente")); return true; }
+    abandonnerOperation();
+    setMessage(libelle);
+    return true;
+  };
+  // Vue de l'outil : curseur, inférence visée, saisie de Mesures et tracé en cours partent par le canal.
+  vueOutilSessionRef.current = (v) => {
+    const canal = canalSessionRef.current;
+    const s = sessionUiRef.current;
+    if (!canal || !s) return;
+    const inf = v.inference;
+    if (!inf) canal.poserCurseur(null);
+    else canal.poserCurseur({ point: inf.point, ...(inf.type !== "aucune" ? { inference: inf.type } : {}), ...(texteRef.current?.statut === "frappe" && texteRef.current.texte ? { saisie: texteRef.current.texte } : {}), outil: outilRef.current });
+    if (s.droit !== "dessine") return canal.poserTrace(null);
+    const face = v.apercu.faces.find((f) => f.length >= 3);
+    const ligne = v.apercu.lignes.find((l) => l.length >= 2);
+    canal.poserTrace(face ? { genre: "volume", points: face } : ligne ? { genre: "trait", points: ligne } : null);
+  };
+  // Curseurs et tracés des autres, dessinés dans la vue.
+  useEffect(() => {
+    const s = sessionUi;
+    if (!s) return vueRef.current?.poserParticipants([]);
+    const langue = LANGUE_INTERFACE === "en" ? "en" : "fr";
+    vueRef.current?.poserParticipants(
+      s.participants
+        .filter((p) => p.userId !== s.moi && p.connecte && distants[p.userId])
+        .map((p) => {
+          const d = distants[p.userId]!;
+          const lib = d.curseur?.inference ? LIBELLES_INFERENCE[d.curseur.inference as TypeInference] : undefined;
+          return {
+            userId: p.userId,
+            nom: p.nom,
+            couleur: couleursSession.get(p.userId) ?? "rgb(71, 85, 105)",
+            point: d.curseur?.point ?? null,
+            inference: lib ? lib[langue] : d.curseur?.inference ?? null,
+            saisie: d.curseur?.saisie ? t("planche.session.mesures", { valeur: d.curseur.saisie }) : null,
+            trace: d.trace ?? null,
+          };
+        }),
+    );
+  }, [sessionUi, distants, couleursSession]);
   const cleMur = (m: { epaisseur: string; hauteur: string }, reference: string) => `${m.epaisseur}|${m.hauteur}|${reference}`;
   const cleBaie = (b: SaisieBaieBarre) => `${b.genre}|${b.largeur}|${b.hauteur}|${b.allege}|${b.vantaux}`;
   const poserElement = (e: ElementLu) => {
@@ -8766,6 +9128,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
     else if (c.famille === "type-mur") executerTypesMurs();
+    else if (c.famille === "session") executerSession();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -8888,6 +9251,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_BIBLIOTHEQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerBibliotheque() })),
         ...COMMANDES_ELEVATIONS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerElevations() })),
         ...COMMANDES_TYPES_MURS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerTypesMurs() })),
+        ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -9348,6 +9712,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           data-planche-curseur={outilId}
         >
           {webgl === "indisponible" && <p className="planche-webgl" role="alert">{t("planche.webgl")}</p>}
+          {sessionUi && <BandeauSessionDessin participants={sessionUi.participants} moi={sessionUi.moi ?? ""} couleurs={couleursSession} canal={sessionUi.canal} lecture={lectureSession} onOuvrir={() => setPanneau("session-dessin")} />}
           {selecteurEtage && niveaux.length > 0 && (
             <SelecteurEtage
               niveaux={niveaux}
@@ -10170,6 +10535,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onApercu={() => setElevApercu(!elevApercu)}
               />
             )}
+            {panneau === "session-dessin" && (
+              <PanneauSessionDessin
+                etat={sessionUi ? { genre: "en-session", projet: sessionUi.projet, session: sessionUi.session, participants: sessionUi.participants, moi: sessionUi.moi ?? "", membres: sessionUi.membres, canal: sessionUi.canal } : etatHorsSession}
+                couleurs={couleursSession}
+                projetChoisi={sesProjet}
+                inviteChoisi={sesInvite}
+                erreur={sesErreur}
+                note={sesNote}
+                occupe={sesOccupe}
+                onProjet={setSesProjet}
+                onOuvrir={() => void ouvrirSession()}
+                onRejoindre={(x) => void rejoindreSession(x)}
+                onInvite={setSesInvite}
+                onInviter={() => void inviterSession()}
+                onDroit={(u, d) => void geste(() => apiSession.changerDroit(sessionUi!.projet.id, sessionUi!.session.id, u, d))}
+                onRetirer={(u) => void geste(() => apiSession.retirer(sessionUi!.projet.id, sessionUi!.session.id, u))}
+                onArreter={() => void arreterSession()}
+                onQuitter={() => void quitterSessionUi()}
+              />
+            )}
             {panneau === "nuage" && (
               <PanneauNuage
                 fiche={ficheNuage}
@@ -10633,6 +11018,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setPanneau("emplacement");
                 }}
                 onLocaliserManque={localiserManqueSite}
+                batiment={
+                  pointsBatiment && compteBatiment
+                    ? { points: pointsBatiment, compte: compteBatiment, indice: indiceBatiment, onParcourir: montrerPointBatiment, onSelectionnerRubrique: selectionnerRubriqueBatiment, onSelectionnerPoint: () => montrerPointBatiment(indiceBatiment), decrire: decrirePointBatiment }
+                    : null
+                }
               />
             )}
             {panneau === "info-entite" && <PanneauInfoEntite modele={hist.present.modele} selection={vue.selection ?? selectionRef.current} dans={dans} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} precision={precision} actions={actionsInfo} referenceNiveaux={plancheDe(indexPlanches).altitudeRef}

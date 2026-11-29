@@ -481,6 +481,9 @@ try {
   await feuille.waitFor();
   const entreesFeuille = (await feuille.locator("a[data-fd-entree]").allTextContents()).map((t) => t.trim()).join("|");
   check("feuille « Plus » : focus au titre, entrées dans l’ordre du groupe secondaire, « Plus » développé", await page.evaluate(() => document.activeElement?.id) === "fd-feuille-plus-titre" && entreesFeuille.startsWith("Collaboration|Bibliothèque|Harmonie|Revues externes|Organisations|Extensions|Paramètres") && await plus.getAttribute("aria-expanded") === "true", entreesFeuille);
+  // Mesure après la fin de l'animation d'entrée : pendant la transformation, getBoundingClientRect rend une hauteur
+  // transformée (47,99997 px relevé en CI le 29 novembre 2026), pas la hauteur de la mise en page.
+  await feuille.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined))));
   const hauteurs = await feuille.locator(".fd-feuille-entree").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
   check("feuille « Plus » : chaque entrée mesure au moins 48 px de haut", hauteurs.length > 0 && hauteurs.every((h) => h >= 48), hauteurs.join(","));
   await page.waitForTimeout(400); // fin de l’animation d’entrée (0,18 s) avant le calcul des contrastes
