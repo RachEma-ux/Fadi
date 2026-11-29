@@ -174,6 +174,14 @@ check("tolérance des murs 1,50 : un mur non raccordé, réglage gardé avec la 
 await page.locator("[data-planche-panneau-icone='niveaux']").click();
 await niveauxPanneau.waitFor();
 await niveauxPanneau.locator(`[data-planche-niveau='${r1.id}']`).click();
+// Attendre que le niveau choisi soit R+1 et que sa saisie soit chargée (sinon la saisie tapée est remplacée par celle du
+// niveau qui s'affiche, sous charge en CI).
+await page.waitForFunction((id) => {
+  const ligne = document.querySelector(`[data-planche-niveau='${id}']`);
+  const champ = document.querySelector("[data-planche-niveaux] [data-planche-niveau-champ='altitude']");
+  const a = window.fadiPlanche.modele().annotations.niveaux[id].altitude;
+  return ligne?.getAttribute("aria-selected") === "true" && champ && Math.abs(Number(champ.value.replace(",", ".")) - a) < 1e-9;
+}, r1.id);
 const alt = niveauxPanneau.locator("[data-planche-niveau-champ='altitude']");
 await alt.fill("3,15");
 await alt.press("Enter");
