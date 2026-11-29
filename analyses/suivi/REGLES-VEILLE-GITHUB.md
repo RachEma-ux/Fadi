@@ -30,7 +30,8 @@ Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisatio
    une PR GeoData compte dans la file comme les autres.
 9. **Ok avant toute PR** (Roch, 29.11 19 h 05, point 5) : chaque fil prépare son travail en local et demande l'Ok du
    coordinateur avant de pousser une branche et d'ouvrir une PR. La veille tient la liste des branches prêtes (§ 4 bis),
-   propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, et signale toute PR ouverte sans Ok.
+   propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, dit à chaque fil quand ouvrir sa PR (au plus 3 PR en CI), et signale
+   toute PR ouverte sans Ok.
    Un correctif de rouge de main ou de test intermittent demande aussi l'Ok, mais passe en premier.
 
 ## 2. Ordre de priorité de la file
@@ -76,6 +77,20 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   `branche | fil | objet | prête à (heure Zurich) | dépend de | Ok (heure, ou vide) | PR`.
   Le fil y inscrit sa branche quand il demande l'Ok ; le coordinateur (ou la veille, sur son Ok écrit) remplit « Ok » ;
   le fil remplit « PR » à l'ouverture.
+- **Régulation (coordinateur, 29.11 19 h 40)** : les fils de famille poussent leur branche avec l'Ok du coordinateur,
+  l'inscrivent au registre et préviennent la veille ; **c'est la veille qui dit à chaque fil quand ouvrir sa PR**, pour
+  garder **au plus 3 PR en CI en même temps** (hors CI de main), et aucune ouverture tant qu'un job attend un runner depuis
+  plus de 20 min. Un push de relecture compte comme une nouvelle CI : les corrections se groupent en un seul push.
+  Ordre fixé le 29.11 : #582, #584, #588 (F23), #589 (F04), les quatre PR de la suite C1 du cas 4 (points 3, 4, 5a, 5b,
+  une à une), #590 (F06), puis les branches de famille dans leur ordre d'arrivée au registre (F10 la première).
+- **E2E_DEFAUT calculé depuis ci.yml** (coordinateur, 29.11 20 h 10) : `fadi-preprod` lit la recette complète dans
+  le `ci.yml` du commit approuvé. Une recette e2e ajoutée à la CI n'oblige plus à toucher `deploy/preprod/fadi-preprod`
+  (au report, garder la version de main) ; le job `deployment-sources` vérifie toujours l'égalité. La préprod
+  automatique ne joue que `E2E_COURT` (`fadi-preprod-auto`). Après la fusion de cette PR, **une seule réinstallation**
+  du script par Roch (empreinte de la tête de main, commandes de RB-04), annoncée par la veille au coordinateur ;
+  liste : `analyses/suivi/outils/reinstallation-preprod.txt`.
+- **Ouverture à deux places de la fusion** (coordinateur, 29.11 20 h 40) : une PR de famille n'est ouverte que lorsqu'elle
+  est à deux places de sa fusion ; une PR ouverte plus tôt referait report et CI à son tour.
 - Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
   la base est déjà dans main avant une branche empilée ; puis l'ordre « prête à » ; au plus **2 PR en CI en même temps**
   hors file, pour garder des runners à la CI de main.
@@ -123,4 +138,4 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
-- 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06).
+- 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).
