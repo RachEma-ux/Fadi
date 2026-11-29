@@ -49,6 +49,15 @@ describe("toitures", () => {
     expect(surfaceRampante(t)).toBeCloseTo(80 / Math.cos((35 * Math.PI) / 180), 9);
   });
 
+  it("deux pans : un faîtage qui tombe sur de vrais sommets du contour (pentagone convexe) donne un solide", () => {
+    const pentagone = [v3(0, 0, 0), v3(8, 0, 0), v3(8, 4, 0), v3(4, 8, 0), v3(0, 4, 0)];
+    const r = ok(poserToiture(modeleVide(), pentagone, { type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 }, null, 0));
+    const t = r.modele.annotations!.toitures![r.id]!;
+    expect(estSolide(r.modele, t.occurrence)).toBe(true);
+    expect(volume(r.modele, t.occurrence)).toBeCloseTo(48 * 0.3, 6);
+    expect(altitudeFaitage(t)).toBeCloseTo(0.3 + 4 * tan35, 9);
+  });
+
   it("monopente : côté d'égout choisi, monte jusqu'au côté opposé", () => {
     const r = ok(poserToiture(modeleVide(), rect(6, 4, 3), { type: "monopente", pente: 20, epaisseur: 0.25, decalage: 0.1 }, null, 1));
     const t = r.modele.annotations!.toitures![r.id]!;
