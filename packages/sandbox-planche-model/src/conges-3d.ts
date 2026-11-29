@@ -20,6 +20,8 @@ export interface ParametresConge3D {
   readonly d1: number;
   readonly d2: number;
   readonly segments: number;
+  /** Coins où les trois arêtes sont choisies (congé) : triangle sphérique (arrondi, par défaut) ou onglets. */
+  readonly coins?: "arrondi" | "onglet";
 }
 
 export type EtatArete3D = "ok" | "ne-tient-pas" | "coin" | "libre" | "plat";
@@ -54,28 +56,34 @@ const TOLP = 1e-6;
 const proche = (a: Vec3, b: Vec3) => len(sub(a, b)) <= TOLP;
 
 /** Arc (ou segment) d'un profil tangent aux directions d1, d2 depuis X ; du côté d1 au côté d2. */
-function profil(X: Vec3, d1: Vec3, d2: Vec3, t: readonly [number, number], p: ParametresConge3D): Vec3[] {
+function profil(X: Vec3, d1: Vec3, d2: Vec3, t: readonly [number, number], p: ParametresConge3D, ss: readonly number[]): Vec3[] {
   const t1 = add(X, scale(d1, t[0]));
   const t2 = add(X, scale(d2, t[1]));
   if (p.genre === "chanfrein") return [t1, t2];
   const g = Math.acos(Math.max(-1, Math.min(1, dot(d1, d2))));
   const centre = add(X, scale(normalize(add(d1, d2)), p.rayon / Math.sin(g / 2)));
-  return arc(centre, t1, t2, p.segments);
+  return arcS(centre, t1, t2, ss);
 }
+
+/** Pas uniformes de 0 à 1. */
+const uniformes = (n: number): number[] => Array.from({ length: n + 1 }, (_, k) => k / n);
 
 /** Interpolation sphérique de `segments` pas entre deux points à même distance de `centre`. */
 function arc(centre: Vec3, p1: Vec3, p2: Vec3, segments: number): Vec3[] {
+  return arcS(centre, p1, p2, uniformes(segments));
+}
+
+function arcS(centre: Vec3, p1: Vec3, p2: Vec3, ss: readonly number[]): Vec3[] {
   const a = sub(p1, centre);
   const b = sub(p2, centre);
   const r = len(a);
   const beta = Math.acos(Math.max(-1, Math.min(1, dot(a, b) / (r * len(b)))));
   const pts: Vec3[] = [];
-  for (let k = 0; k <= segments; k++) {
-    const s = k / segments;
+  for (const s of ss) {
     pts.push(beta < EPS ? add(centre, a) : add(centre, scale(add(scale(a, Math.sin((1 - s) * beta)), scale(b, Math.sin(s * beta))), 1 / Math.sin(beta))));
   }
   pts[0] = p1;
-  pts[segments] = p2;
+  pts[pts.length - 1] = p2;
   return pts;
 }
 
@@ -195,7 +203,10 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
     touchees.add(x.f[0]).add(x.f[1]);
     for (const s of [x.A, x.B]) if (choisiesEn(s).length === 1) for (const f of facesDuSommet.get(s) ?? []) touchees.add(f);
   }
-  const profilEn = (x: Info, s: Id) => profil(pos(s), x.d[0], x.d[1], x.t, p);
+  // Pas des profils : uniformes ; le milieu s'ajoute quand des onglets à trois arêtes coupent un profil impair en deux.
+  const onglets3 = p.genre === "conge" && p.coins === "onglet";
+  const PAS = p.genre === "chanfrein" ? [0, 1] : onglets3 && N % 2 === 1 ? [...uniformes(N).slice(0, (N + 1) / 2), 0.5, ...uniformes(N).slice((N + 1) / 2)] : uniformes(N);
+  const profilEn = (x: Info, s: Id) => profil(pos(s), x.d[0], x.d[1], x.t, p, PAS);
   const nouvelles = new Map<Id, Vec3[][]>();
   for (const f of touchees) {
     const F = c.faces[f]!;
@@ -332,8 +343,6 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
       continue;
     }
     // Centre à r des trois faces : intersection des trois plans décalés (même côté que les centres des profils).
-    const x0 = xs[0]!;
-    const centre0 = add(pos(s), scale(normalize(add(x0.d[0], x0.d[1])), p.rayon / Math.sin(Math.acos(Math.max(-1, Math.min(1, dot(x0.d[0], x0.d[1])))) / 2)));
     const ns = fs.map((f) => c.faces[f]!.normale);
     const ds = fs.map((f, k) => {
       const x = xs.find((y) => y.f.includes(f))!;
@@ -346,7 +355,30 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
       continue;
     }
     const C = scale(add(add(scale(cross(ns[1]!, ns[2]!), ds[0]!), scale(cross(ns[2]!, ns[0]!), ds[1]!)), scale(cross(ns[0]!, ns[1]!), ds[2]!)), 1 / det);
-    void centre0;
+    if (onglets3) {
+      // Onglets : chaque bande s'arrête sur le plus éloigné des plans bissecteurs avec ses deux voisines.
+      const vers_ = (x: Info) => (x.A === s ? x.u : scale(x.u, -1));
+      let bon3 = true;
+      for (const x of xs) {
+        const ax = vers_(x);
+        const plans = xs.filter((y) => y !== x).map((y) => normalize(sub(ax, vers_(y))));
+        const pts = profilEn(x, s).map((X) => {
+          let best: Vec3 | null = null;
+          for (const n of plans) {
+            const du = dot(n, x.u);
+            if (Math.abs(du) < 1e-9) continue;
+            const q = add(X, scale(x.u, dot(n, sub(C, X)) / du));
+            if (!best || dot(sub(q, pos(s)), ax) > dot(sub(best, pos(s)), ax)) best = q;
+          }
+          return best;
+        });
+        if (pts.some((q) => !q)) bon3 = false;
+        else bouts.set(`${x.id}|${s}`, pts as Vec3[]);
+      }
+      if (!bon3) for (const e of S) marquer(e, "coin");
+      coins++;
+      continue;
+    }
     let bon = true;
     for (const x of xs) {
       const pr = arc(C, coinDe(x.f[0])!, coinDe(x.f[1])!, N);
@@ -400,12 +432,38 @@ export function apercuConge3D(m: Modele, selection: readonly Id[], p: Parametres
     const x = infos.get(id)!;
     return { id, a: pos(x.A), b: pos(x.B), rentrante: x.rentrante, recul: x.t, etat: x.etat };
   });
-  if (aretes.some((a) => a.etat !== "ok")) return { ok: false, erreur: "refuse", aretes };
   const gardees: FaceExplicite[] = [...nouvelles].map(([f, bs]) => {
     const F = c.faces[f]!;
     return { boucles: bs, normale: F.normale, materiauRecto: F.materiauRecto, materiauVerso: F.materiauVerso, balise: F.balise, masquee: F.masquee };
   });
-  return { ok: true, aretes, coins, retirer: [...nouvelles.keys()], faces: [...gardees, ...ajouts], nouvellesFaces: ajouts.length, adoucir };
+  const faitesAvant = aretes.some((a) => a.etat !== "ok");
+  // Contrôle : la forme reste fermée là où elle l'était (chaque côté des faces nouvelles bordé deux fois).
+  if (!faitesAvant) {
+    const cleP = (q: Vec3) => `${q.x.toFixed(5)},${q.y.toFixed(5)},${q.z.toFixed(5)}`;
+    const cleC = (q1: Vec3, q2: Vec3) => [cleP(q1), cleP(q2)].sort().join("|");
+    const usage = (bs: readonly (readonly (readonly Vec3[])[])[]) => {
+      const u = new Map<string, number>();
+      for (const f of bs) for (const b of f) for (let i = 0; i < b.length; i++) {
+        const k = cleC(b[i]!, b[(i + 1) % b.length]!);
+        if (cleP(b[i]!) !== cleP(b[(i + 1) % b.length]!)) u.set(k, (u.get(k) ?? 0) + 1);
+      }
+      return u;
+    };
+    const intactes = faces.filter((f) => !nouvelles.has(f.id)).map((f) => boucles(f).map((b) => b.map(pos)));
+    const avant = usage(faces.map((f) => boucles(f).map((b) => b.map(pos))));
+    const apres = usage([...intactes, ...[...gardees, ...ajouts].map((f) => f.boucles)]);
+    const ouverts = (u: Map<string, number>) => [...u.values()].filter((n) => n !== 2).length;
+    if (ouverts(apres) > ouverts(avant)) {
+      for (const x of infos.values()) if (choisiesEn(x.A).length > 1 || choisiesEn(x.B).length > 1) marquer(x.id, "coin");
+      if ([...infos.values()].every((x) => x.etat === "ok")) for (const x of infos.values()) marquer(x.id, "coin");
+    }
+  }
+  const finales: Arete3D[] = selection.map((id) => {
+    const x = infos.get(id)!;
+    return { id, a: pos(x.A), b: pos(x.B), rentrante: x.rentrante, recul: x.t, etat: x.etat };
+  });
+  if (finales.some((a) => a.etat !== "ok")) return { ok: false, erreur: "refuse", aretes: finales };
+  return { ok: true, aretes: finales, coins, retirer: [...nouvelles.keys()], faces: [...gardees, ...ajouts], nouvellesFaces: ajouts.length, adoucir };
 }
 
 /** Applique le congé (ou le chanfrein) ; rien n'est modifié si une arête est refusée. */

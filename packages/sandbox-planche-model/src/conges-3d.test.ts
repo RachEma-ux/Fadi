@@ -113,4 +113,18 @@ describe("congé et chanfrein 3D", () => {
     const secteur = 6 * 0.5 * 0.09 * Math.sin(Math.PI / 12);
     expect(volume(r.modele, o)).toBeCloseTo(v0 + (0.09 - secteur) * 2, 9);
   });
+
+  it("raccorde un coin de trois arêtes en onglets, segments impairs compris", () => {
+    for (const n of [4, 5]) {
+      const { m, o } = boite();
+      const e = [...new Set(aretes(m, o, (p) => p.x === 3 && p.y === 2).concat(aretes(m, o, (p) => p.z === 1 && p.x === 3), aretes(m, o, (p) => p.z === 1 && p.y === 2)))];
+      const r = appliquerConge3D(m, e, { ...conge(0.2, n), coins: "onglet" }, o);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      expect(estSolide(r.modele, o)).toBe(true);
+      // Pas de triangle sphérique : 6 faces + 3 bandes.
+      expect(Object.keys(contexte(r.modele, o).faces)).toHaveLength(6 + 3 * (n % 2 ? n + 1 : n));
+    }
+  });
+
 });
