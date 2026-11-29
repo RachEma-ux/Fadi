@@ -97,3 +97,4 @@ export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
 export * from "./scene-presentation.js";
 export * from "./lecteur-presentation.js";
+export * from "./presentation.js";

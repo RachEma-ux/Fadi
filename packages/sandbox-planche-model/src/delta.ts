@@ -26,6 +26,7 @@ import { estFond, type Fond } from "./fonds.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
 import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
+import { estReglagesPresentation, type ReglagesPresentation } from "./presentation.js";
 import type { Annotations, Balise, CorrespondanceImport, Cote, Extrusion, Guide, LienPiece, Local, Feuille, Materiau, MotifHachure, Mur, Niveau, PlanDeCoupe, ReglagesPlanche, Repere, Scene, TexteAnnotation } from "./annotations.js";
 import type { Arete, Contexte, Courbe, Definition, Face, Id, Modele, Occurrence, Sommet } from "./geometrie-libre.js";
 import { estIdentiteIfc, estStatutTravaux } from "./geometrie-libre.js";
@@ -70,6 +71,7 @@ export interface DeltaAnnotations {
   readonly reglages?: ReglagesPlanche | null;
   readonly enveloppe?: ReglagesEnveloppe | null;
   readonly planDeVol?: PlanDeVol | null;
+  readonly presentation?: ReglagesPresentation | null;
 }
 
 export interface DeltaPlanche {
@@ -162,6 +164,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.planDeVol = ab.planDeVol ?? null;
     a = true;
   }
+  if (!memeValeur(aa.presentation, ab.presentation)) {
+    an.presentation = ab.presentation ?? null;
+    a = true;
+  }
   if (a) delta.annotations = an;
   if (avant.prochainId !== apres.prochainId) delta.prochainId = apres.prochainId;
   return Object.keys(delta).length ? delta : null;
@@ -213,6 +219,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.planDeVol !== undefined) {
       if (delta.annotations.planDeVol === null) delete an["planDeVol"];
       else an["planDeVol"] = delta.annotations.planDeVol;
+    }
+    if (delta.annotations.presentation !== undefined) {
+      if (delta.annotations.presentation === null) delete an["presentation"];
+      else an["presentation"] = delta.annotations.presentation;
     }
     annotations = an as unknown as Annotations;
   }
@@ -372,6 +382,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
+    if (an["presentation"] !== undefined && !estReglagesPresentation(an["presentation"])) return null;
     if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])))) return null;
   }
   return brut as unknown as Modele;
@@ -395,6 +406,8 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
         if (!(t === null || estReglagesEnveloppe(t))) return false;
       } else if (k === "planDeVol") {
         if (!(t === null || estPlanDeVol(t))) return false;
+      } else if (k === "presentation") {
+        if (!(t === null || estReglagesPresentation(t))) return false;
       } else return false;
     }
   }

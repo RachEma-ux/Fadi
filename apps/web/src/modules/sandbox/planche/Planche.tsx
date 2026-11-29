@@ -624,7 +624,9 @@ import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
-import { LecteurPresentation } from "./lecteur-presentation";
+import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
+import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
+import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
 import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
@@ -8344,7 +8346,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
   // charger est compressée à la demande ; Échap rend la Planche.
-  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean } | null>(null);
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
   const executerLecteur = () => {
     if (!disponibiliteCommandeLecteur().disponible) return;
@@ -8353,9 +8355,59 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const telephone = window.innerWidth < LARGEUR_TELEPHONE;
     const version = versionLecteur({ largeur: window.innerWidth, tactile });
-    setLecteurPres({ charger, version, telephone });
+    // Ambiance (étape 4) : interrupteurs de la Planche, soleil de la vue (date, heure et lieu de l'affichage), sons par plan.
+    const r = reglagesPresentationDe(hist.present.modele);
+    const o = vueRef.current?.lireOptions();
+    const annee = o && Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
+    const soleilVue = o ? positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction : null;
+    const ambiance: AmbianceLecteur = {
+      environnement: interrupteurAmbiance(r, "environnement"),
+      halo: interrupteurAmbiance(r, "halo"),
+      etalonnage: interrupteurAmbiance(r, "etalonnage"),
+      etiquettes: interrupteurAmbiance(r, "etiquettes"),
+      son: interrupteurAmbiance(r, "son"),
+      soleil: soleilVue,
+      sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
+    };
+    setLecteurPres({ charger, version, telephone, ambiance });
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  // Ambiance et sons par plan (étape 4) : réglages de la Planche, un pas d'annulation chacun.
+  const [refusSon, setRefusSon] = useState<string | null>(null);
+  const plansAmbiance = useMemo(() => {
+    if (panneau !== "scene-presentation") return [];
+    const m = hist.present.modele;
+    const locaux = m.annotations?.locaux ?? {};
+    const niveaux = m.annotations?.niveaux ?? {};
+    return (planDeVolDe(m)?.plans ?? []).map((p) => ({
+      cle: cleDuPlan(p),
+      titre:
+        p.nature === "local"
+          ? (p.ref && locaux[p.ref]?.nom) || t("planche.vol.titre.local-absent")
+          : p.nature === "niveau"
+            ? p.ref && niveaux[p.ref]
+              ? t("planche.vol.titre.niveau", { niveau: niveaux[p.ref]!.nom })
+              : t("planche.vol.titre.niveau-absent")
+            : t(`planche.vol.titre.${p.nature}`),
+    }));
+  }, [panneau, hist.present.modele]);
+  const deposerSonPlan = (cle: string, d: DepotSon) => {
+    const type = typeSonDuNom(d.fichier.name);
+    if (!type) return setRefusSon(t("planche.ambiance.refus.type"));
+    const lecteurFichier = new FileReader();
+    lecteurFichier.onload = () => {
+      const brut = String(lecteurFichier.result ?? "");
+      const son = { nom: d.fichier.name, type, donnees: `data:${type};base64,${brut.slice(brut.indexOf(",") + 1)}`, taille: d.fichier.size, origine: d.origine, ...(d.origine === "bibliotheque" ? { source: d.source.trim(), licence: d.licence.trim() } : {}) };
+      const r = deposerSon(hist.present.modele, cle, son);
+      if (!r.ok) return setRefusSon(t(`planche.ambiance.refus.${r.motif}`));
+      setRefusSon(null);
+      operer(t("planche.ambiance.operation.son"), (m) => {
+        const x = deposerSon(m, cle, son);
+        return { modele: x.ok ? x.modele : m, message: t("planche.ambiance.message.depose", { nom: son.nom }) };
+      });
+    };
+    lecteurFichier.readAsDataURL(d.fichier);
   };
   const quitterLecteur = useCallback(() => {
     setLecteurPres(null);
@@ -11001,7 +11053,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 erreur={erreurScene}
                 executer={executerScenePres}
                 disponibilite={disponibiliteCommandeScenePres}
-              />
+                lecture={{ picto: COMMANDES_LECTEUR[0]!.picto, libelle: t("planche.lecteur.lire-presentation"), motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
+              >
+                <SectionsAmbiance
+                  reglages={reglagesPresentationDe(hist.present.modele)}
+                  plans={plansAmbiance}
+                  lecture={readOnly}
+                  onAmbiance={(k, v) => operer(t("planche.ambiance.operation.interrupteur"), (m) => ({ modele: reglerAmbiance(m, k, v) }))}
+                  onDeposer={deposerSonPlan}
+                  onRetirer={(cle) => operer(t("planche.ambiance.operation.son"), (m) => ({ modele: retirerSon(m, cle), message: t("planche.ambiance.message.retire") }))}
+                  refus={refusSon}
+                />
+              </PanneauScenePresentation>
             )}
             {panneau === "visionneuse" && resumeVis && (
               <PanneauVisionneuse
@@ -12058,7 +12121,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         />
       )}
       {sitesProjet.fenetres}
-      {lecteurPres && <LecteurPresentation charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
+      {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );
 
