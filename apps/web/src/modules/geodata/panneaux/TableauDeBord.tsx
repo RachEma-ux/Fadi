@@ -15,7 +15,7 @@ import {
 import { api, type ConceptsRecus, type TableauDeBordRecu } from "../client";
 
 export interface ZoneCarte { readonly pays: string | null; readonly rang: number; readonly code: string; readonly nom: string; readonly coucheId: string | null }
-type OngletBord = Exclude<OngletGeoData, "cartes">;
+type OngletBord = Exclude<OngletGeoData, "cartes" | "fiche">;
 interface Etape { readonly code: string; readonly nom: string; readonly rang: number }
 
 export const DONNEE_NON_DISPONIBLE = "Donnée non disponible";
