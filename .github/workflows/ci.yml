@@ -1155,6 +1155,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du garde-corps (famille F07, lots 0 et 1, point 45) — Maj+B, Maj+A ; valeurs vides signalées, rives de trémie suivies, rive d'escalier, double-clic (panneau, hauteur, Régénérer, Modifier le chemin) (apps/web/e2e/planche-garde-corps.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-garde-corps node apps/web/e2e/planche-garde-corps.mjs 2>&1 | tee -a e2e.log
       - name: Recette des variantes nommées (cas 4, lot C1, étape 5) — Maj+B, Maj+V ; nouvelle variante, dessin dans la variante active, sélecteur dans la vue, Recopier, Comparer (surface habitable « non évaluée », CSV), renommer, Retenir après aperçu, Annuler (apps/web/e2e/planche-variantes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

@@ -354,6 +354,14 @@ import {
   retirerTremie,
   modifierToiture,
   modifierEscalier,
+  gardeCorpsDeOccurrence,
+  gardeCorpsAgence,
+  modifierGardeCorps,
+  repereGardeCorps,
+  calculGardeCorps,
+  lireChemin,
+  erreurParametresGardeCorps,
+  type ParametresOutilGardeCorps,
   escalierIntact,
   dalleDArrivee,
   empreinteEscalier,
@@ -615,7 +623,9 @@ import { BulleNuage, PanneauNuage } from "./panneau-nuage";
 import { ETAT_TELEMETRE_INITIAL, PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
 import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemetre, lireServicesTelemetre, oublierProfilTelemetre } from "./telemetre-client";
 import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
-import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
+import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { PanneauElevations } from "./panneau-elevations";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
@@ -795,7 +805,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "session-dessin";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "session-dessin" | "garde-corps";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1066,6 +1076,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
   // Cas 4, lot C1, étape 4c : niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options).
   const escalierRef = useRef<{ depart: string; arrivee: string; largeur: number; contremarches: number; paillasse: number } | null>(null);
+  // Famille F07, lot 1 : façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options).
+  const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
+  // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
+  const ouvrirGardeCorpsRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1352,6 +1366,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
       ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
+      ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1519,7 +1534,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (outilRef.current === ID_CALAGE && pose && pose !== (avant as { pose?: unknown } | null)?.pose) surPointCalagePoseRef.current(pose.fond, pose.point);
       // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
       if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
-      if (tr.dans !== undefined) {
+      // Famille F07, lot 1 : un double-clic sur un garde-corps de la racine ouvre son panneau au lieu d'entrer dans le groupe
+      // (« Modifier le groupe », au menu contextuel, l'ouvre toujours pour l'éditer à la main).
+      const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
+      if (gcOuvert) {
+        ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
+        change = true;
+      } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
         change = true;
       }
@@ -5467,6 +5488,60 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     escalierRef.current = parametresEscalier;
     rafraichir();
   }, [parametresEscalier?.depart, parametresEscalier?.arrivee, parametresEscalier?.largeur, parametresEscalier?.contremarches, parametresEscalier?.paillasse, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Garde-corps (famille F07, lot 1, point 45) : façon de suivre et valeurs saisies dans la barre d'options (vides au départ :
+   * Fadi ne fournit aucune hauteur ni aucun vide) ; « Modifier le chemin » d'un garde-corps rouvert met son identifiant
+   * dans `remplace` le temps du tracé.
+   */
+  const [saisieGardeCorps, setSaisieGardeCorps] = useState<SaisieGardeCorpsBarre>({ suivre: "rive", hauteur: "", pas: "", barreau: "", vide: "", mainCourante: "", agence: null });
+  const [gardeCorpsRemplace, setGardeCorpsRemplace] = useState<string | null>(null);
+  const parametresGardeCorps = ((): ParametresOutilGardeCorps | null => {
+    const [hauteur, pas, barreau, vide, mainCourante] = (["hauteur", "pas", "barreau", "vide", "mainCourante"] as const).map((c) => lireNombreSaisi(saisieGardeCorps[c]));
+    if (hauteur == null || pas == null || barreau == null || vide == null || mainCourante == null) return null;
+    const valeurs = { hauteur, pas, barreau, vide, mainCourante };
+    if (erreurParametresGardeCorps(valeurs) !== null) return null;
+    return { valeurs, suivre: saisieGardeCorps.suivre, niveau: niveauTravailValide, ...(gardeCorpsRemplace ? { remplace: gardeCorpsRemplace } : {}) };
+  })();
+  const cleGardeCorps = parametresGardeCorps ? JSON.stringify(parametresGardeCorps) : "";
+  useEffect(() => {
+    gardeCorpsRef.current = parametresGardeCorps;
+    rafraichir();
+  }, [cleGardeCorps, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // « Modifier le chemin » ne vaut que pendant l'outil Garde-corps.
+  useEffect(() => {
+    if (outilId !== "garde-corps") setGardeCorpsRemplace(null);
+  }, [outilId]);
+  const ecrireMetres = (v: number) => texteMetres(v, LANGUE_INTERFACE === "en" ? "." : ",");
+  // Panneau d'un garde-corps rouvert (double-clic) : chaque valeur modifiée le régénère en un pas.
+  const [gardeCorpsOuvert, setGardeCorpsOuvert] = useState<string | null>(null);
+  ouvrirGardeCorpsRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setGardeCorpsOuvert(id);
+    setPanneau("garde-corps");
+    setMessage(t("planche.garde-corps.ouvert", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
+  const regenererGardeCorps = (id: string, nom: string, changement: Partial<Record<ChampGardeCorps, number>>) =>
+    operer(nom, (m) => {
+      const r = modifierGardeCorps(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.garde-corps.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.gardeCorps![id]!;
+      const lu = lireChemin(r.modele, g.chemin);
+      const k = lu ? calculGardeCorps(lu, g) : null;
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.garde-corps.modifie.ok", { repere: repereGardeCorps(r.modele, id), poteaux: String(k?.poteaux.length ?? 0), barreaux: String(k?.barreaux.length ?? 0) }) };
+    });
+  const modifierValeurGardeCorps = (id: string, champ: ChampGardeCorps, texte: string) => {
+    const v = lireNombreSaisi(texte);
+    if (v === null || !(v > 0)) return setMessage(t("planche.garde-corps.erreur.nombre"));
+    regenererGardeCorps(id, t("planche.garde-corps.modifier"), { [champ]: v });
+  };
+  const modifierCheminGardeCorps = (id: string) => {
+    const g = histRef.current.present.modele.annotations?.gardeCorps?.[id];
+    if (!g) return;
+    setSaisieGardeCorps({ suivre: g.chemin.genre, hauteur: ecrireMetres(g.hauteur), pas: ecrireMetres(g.pas), barreau: ecrireMetres(g.barreau), vide: ecrireMetres(g.vide), mainCourante: ecrireMetres(g.mainCourante), agence: null });
+    setGardeCorpsRemplace(id);
+    demandeOutilRef.current("garde-corps");
+    setMessage(t("planche.garde-corps.chemin.reprendre", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
     const p = lireNombreSaisi(saisieToiture.pente);
@@ -10403,6 +10478,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} onEnregistrer={enregistrerTelemetre} onOublier={oublierTelemetre} onAjouterService={ajouterServiceTelemetreUi} onAnnuler={() => liaisonTelemetreRef.current?.deconnecter()} />}
             {panneau === "bibliotheque" && <PanneauBibliotheque etat={etatBibliotheque} lecture={readOnly} onPoser={poserElement} />}
+            {panneau === "garde-corps" &&
+              (() => {
+                const g = gardeCorpsOuvert ? hist.present.modele.annotations?.gardeCorps?.[gardeCorpsOuvert] : undefined;
+                if (!g || !hist.present.modele.racine.occurrences[g.occurrence]) return <p className="inspecteur-aide" data-planche-garde-corps-absent>{t("planche.garde-corps.erreur.absent")}</p>;
+                return (
+                  <PanneauGardeCorps
+                    modele={hist.present.modele}
+                    gardeCorps={g}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurGardeCorps(g.id, c, x)}
+                    onRegenerer={() => regenererGardeCorps(g.id, t("planche.garde-corps.regenerer.operation"), {})}
+                    onModifierChemin={() => modifierCheminGardeCorps(g.id)}
+                  />
+                );
+              })()}
             {panneau === "elevations" && (
               <PanneauElevations
                 murs={elevMurs.map((id) => {
@@ -11349,6 +11440,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
+      {outilId === "garde-corps" && (
+        <BarreGardeCorps saisie={saisieGardeCorps} onSaisie={setSaisieGardeCorps} agences={gardeCorpsAgence(hist.present.modele)} valide={parametresGardeCorps !== null} lecture={readOnly} ecrire={ecrireMetres} />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -11358,7 +11452,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (

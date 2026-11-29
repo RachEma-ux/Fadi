@@ -7257,3 +7257,41 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+/* Garde-corps rouvert (famille F07, lot 1, point 45 ; maquette f07-lot01b-rouvert.png) : valeurs en deux colonnes. */
+.sandbox-planche .planche-panneau[data-planche-panneau="garde-corps"] {
+  width: min(28rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-garde-corps-titre {
+  margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--atelier-doux);
+  white-space: nowrap;
+  vertical-align: top;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  width: 8.5rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs td {
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-garde-corps-valeurs tr:first-child td {
+  border-top: none;
+}
+.sandbox-planche .planche-garde-corps-champ {
+  width: 3.6rem;
+}
+.sandbox-planche .planche-garde-corps-lu {
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-garde-corps-actions {
+  margin: 0.5rem 0 0.25rem;
+}

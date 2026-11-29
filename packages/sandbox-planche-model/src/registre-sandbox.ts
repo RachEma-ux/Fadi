@@ -102,6 +102,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   dalle: "stack",
   toiture: "home",
   escalier: "stairs-up",
+  "garde-corps": "fence",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -193,6 +194,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
+  // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
+  "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).
@@ -637,6 +640,8 @@ const panneaux: EntreeSandbox[] = [
   p("variantes", "arrows-split-2", "outils", true),
   p("bibliotheque", "books", "outils", true),
   p("elevations", "fold", "outils", true),
+  // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
+  p("garde-corps", "fence", "outils", true),
   p("session-dessin", "users", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
@@ -683,6 +688,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:variantes", "panneau:variantes"],
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
+  ["outil:garde-corps", "panneau:garde-corps"],
   ["commande:session-dessin", "panneau:session-dessin"],
 ] as const);
 

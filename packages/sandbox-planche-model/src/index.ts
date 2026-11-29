@@ -26,6 +26,8 @@ export * from "./murs.js";
 export * from "./dalles.js";
 export * from "./toitures.js";
 export * from "./escaliers.js";
+export * from "./chemins.js";
+export * from "./garde-corps.js";
 export * from "./variantes.js";
 export * from "./baies.js";
 export * from "./bibliotheque-elements.js";
