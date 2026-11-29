@@ -667,6 +667,9 @@ env FADI_SRC="$REPO" FADI_COMMIT=x PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_S
   | python3 -I -c "import json, sys; s = json.load(sys.stdin)['services']; sys.exit(0 if s['app']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' and s['terrain-import']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' else 1)" \
   && { ok=$((ok + 1)); echo "✓ quota terrain : 30 Go par défaut pour app et terrain-import (TER-D7 révisée, disque partagé avec la production)"; } \
   || { ko=$((ko + 1)); echo "✗ quota terrain : défaut différent de 30 Go"; }
+courriel "temps réel (Issue #283) : drapeau FADI_TEMPS_REEL posé par défaut sur app seule" \
+  "a['FADI_TEMPS_REEL'] == '1' and 'FADI_TEMPS_REEL' not in r and 'FADI_TEMPS_REEL' not in m"
+courriel "temps réel : PREPROD_FADI_TEMPS_REEL=0 le coupe" "a['FADI_TEMPS_REEL'] == '0'" PREPROD_FADI_TEMPS_REEL=0
 courriel "avec les variables PREPROD_* : SMTP transmis à app seul, SMTP_PASS jamais à la recette" \
   "a['MAIL_TRANSPORT'] == 'smtp' and a['SMTP_HOST'] == 'mail.infomaniak.com' and a['SMTP_PORT'] == '465' and a['SMTP_USER'] == 'noreply@fadimmo.com' and a['SMTP_PASS'] == 'secret-test' and a['MAIL_FROM'] == 'Fadi <noreply@fadimmo.com>' and a['MAIL_DAILY_LIMIT'] == '20'" \
   PREPROD_MAIL_TRANSPORT=smtp PREPROD_SMTP_USER=noreply@fadimmo.com PREPROD_SMTP_PASS=secret-test "PREPROD_MAIL_FROM=Fadi <noreply@fadimmo.com>" PREPROD_MAIL_DAILY_LIMIT=20
