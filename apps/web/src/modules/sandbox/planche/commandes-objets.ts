@@ -1147,6 +1147,15 @@ export interface CommandeElevations {
 }
 export const COMMANDES_ELEVATIONS: readonly CommandeElevations[] = [{ id: "elevations", ...depuisRegistre("elevations"), libelle: "planche.elevations.titre" }];
 
+/** Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004) : une commande, toujours disponible ; elle ouvre le panneau. */
+export interface CommandeTypesMurs {
+  readonly id: "types-murs";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TYPES_MURS: readonly CommandeTypesMurs[] = [{ id: "types-murs", ...depuisRegistre("types-murs"), libelle: "planche.types-murs.titre" }];
+
 /**
  * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
  * `c1-etape-6b-session.png`) : une commande, toujours disponible ; elle ouvre le panneau de la session.
