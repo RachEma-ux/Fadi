@@ -11,6 +11,7 @@
 import type { Reserve } from "./reserves.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { Escalier } from "./escaliers.js";
 import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
@@ -518,6 +519,8 @@ export interface Annotations {
   readonly dalles?: Readonly<Record<Id, Dalle>>;
   /** (Cas 4, lot C1, étape 4b, D4-F5-053) Toitures reprises de l'Atelier ; opérations dans `toitures.ts`. */
   readonly toitures?: Readonly<Record<Id, Toiture>>;
+  /** (Cas 4, lot C1, étape 4c, D4-F5-053) Escaliers droits repris de l'Atelier ; opérations dans `escaliers.ts`. */
+  readonly escaliers?: Readonly<Record<Id, Escalier>>;
   readonly motifs?: Readonly<Record<Id, MotifHachure>>;
   readonly feuilles?: Readonly<Record<Id, Feuille>>;
   /** (Cas 4, étape 7b) Réserves de chantier épinglées ; absent = aucune. */
@@ -559,6 +562,7 @@ export interface AnnotationsMutables {
   murs: Record<Id, Mur>;
   dalles: Record<Id, Dalle>;
   toitures: Record<Id, Toiture>;
+  escaliers: Record<Id, Escalier>;
   motifs: Record<Id, MotifHachure>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;

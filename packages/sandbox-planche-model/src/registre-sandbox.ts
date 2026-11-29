@@ -101,6 +101,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   baie: "door",
   dalle: "stack",
   toiture: "home",
+  escalier: "stairs-up",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -190,6 +191,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   dalle: "Ctrl+Maj+Espace, Maj+B, F",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
+  // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
+  escalier: "Ctrl+Maj+Espace, Maj+B, I",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).

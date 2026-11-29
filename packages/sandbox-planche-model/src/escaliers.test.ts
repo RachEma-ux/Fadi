@@ -1,0 +1,93 @@
+/**
+ * Cas 4, lot C1, étape 4c (D4-F5-053) : escalier droit repris de l'Atelier. Hauteur lue entre niveaux finis, contremarche et
+ * giron calculés, volée solide, trémie proposée dans la dalle d'arrivée, modification, document.
+ */
+import { describe, expect, it } from "vitest";
+import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
+import { modifierDalle, poserDalle } from "./dalles.js";
+import { calculEscalier, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, estEscalier, hauteurAFranchir, modifierEscalier, poserEscalier, profilVolee, tremiePercee } from "./escaliers.js";
+import { boiteOccurrence, estSolide, modeleVide, volume, type Modele } from "./geometrie-libre.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
+import { v3 } from "./vecteur.js";
+
+const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r as Extract<T, { ok: true }>;
+};
+
+function deuxNiveaux(solFini = true): { m: Modele; r1: string; r2: string } {
+  const a = ok(ajouterNiveau(modeleVide(), { nom: "R+1", altitude: 2.9, hauteur: 3 }));
+  const b = ok(ajouterNiveau(a.modele, { nom: "R+2", altitude: 5.9, hauteur: 3 }));
+  let m = b.modele;
+  if (solFini) {
+    m = ok(modifierSolFini(m, a.id, 0.03)).modele;
+    m = ok(modifierSolFini(m, b.id, 0.03)).modele;
+  }
+  return { m, r1: a.id, r2: b.id };
+}
+const P = (depart: string, arrivee: string) => ({ depart, arrivee, largeur: 1, contremarches: 16, paillasse: 0.18 });
+
+describe("escaliers", () => {
+  it("hauteur lue entre niveaux finis ; 16 contremarches de 0,1875, 15 girons ; volée solide rattachée au départ", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    expect(hauteurAFranchir(m, r1, r2)).toBeCloseTo(3, 9);
+    const r = ok(poserEscalier(m, v3(0, 0, 0), v3(4.2, 0, 0), P(r1, r2)));
+    const e = r.modele.annotations!.escaliers![r.id]!;
+    expect(r.id.startsWith("e")).toBe(true);
+    const c = calculEscalier(r.modele, e)!;
+    expect(c.contremarche).toBeCloseTo(0.1875, 9);
+    expect(c.giron).toBeCloseTo(0.28, 9);
+    expect(estSolide(r.modele, e.occurrence)).toBe(true);
+    const b = boiteOccurrence(r.modele, e.occurrence)!;
+    expect(b.min.z).toBeCloseTo(2.93, 9);
+    // Dernier giron à 15 × 0,1875 au-dessus du départ ; la 16ᵉ contremarche est le nez de la dalle d'arrivée.
+    expect(b.max.z).toBeCloseTo(2.93 + 15 * 0.1875, 9);
+    expect(b.min.y).toBeCloseTo(-0.5, 9);
+    expect(b.max.y).toBeCloseTo(0.5, 9);
+    expect(r.modele.racine.occurrences[e.occurrence]!.niveau).toBe(r1);
+    const prof = profilVolee(4.2, 3, 16, 0.18)!;
+    const aire = Math.abs(prof.reduce((s, p, i) => s + p.s * prof[(i + 1) % prof.length]!.z - prof[(i + 1) % prof.length]!.s * p.z, 0)) / 2;
+    expect(volume(r.modele, e.occurrence)!).toBeCloseTo(aire * 1, 6);
+    expect(escalierIntact(r.modele, e)).toBe(true);
+    expect(escalierDeOccurrence(r.modele, e.occurrence)?.id).toBe(r.id);
+  });
+
+  it("niveau sans sol fini : hauteur non évaluée, escalier non posé ; refus nommés", () => {
+    const { m, r1, r2 } = deuxNiveaux(false);
+    expect(hauteurAFranchir(m, r1, r2)).toBeNull();
+    expect(poserEscalier(m, v3(0, 0, 0), v3(4, 0, 0), P(r1, r2))).toEqual({ ok: false, erreur: "non-evaluee" });
+    const n = deuxNiveaux();
+    expect(poserEscalier(n.m, v3(0, 0, 0), v3(4, 0, 0), P(n.r1, n.r1))).toEqual({ ok: false, erreur: "niveaux" });
+    expect(poserEscalier(n.m, v3(0, 0, 0), v3(4, 0, 0), P(n.r2, n.r1))).toEqual({ ok: false, erreur: "niveaux" });
+    expect(poserEscalier(n.m, v3(0, 0, 0), v3(0, 0, 0), P(n.r1, n.r2))).toEqual({ ok: false, erreur: "longueur" });
+    expect(poserEscalier(n.m, v3(0, 0, 0), v3(4, 0, 0), { ...P(n.r1, n.r2), contremarches: 1 })).toEqual({ ok: false, erreur: "contremarches" });
+    expect(poserEscalier(n.m, v3(0, 0, 0), v3(4, 0, 0), { ...P(n.r1, n.r2), paillasse: 3 })).toEqual({ ok: false, erreur: "paillasse" });
+  });
+
+  it("trémie proposée dans la dalle d'arrivée, percée seulement à la demande", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    const carre = [v3(-2, -3, 0), v3(8, -3, 0), v3(8, 3, 0), v3(-2, 3, 0)];
+    const d = ok(poserDalle(m, carre, [], { epaisseur: 0.2, usage: "plancher", decalage: 0 }, m.annotations!.niveaux![r2]!));
+    const r = ok(poserEscalier(d.modele, v3(0, 0, 0), v3(4.2, 0, 0), P(r1, r2)));
+    const e = r.modele.annotations!.escaliers![r.id]!;
+    const dalle = dalleDArrivee(r.modele, e)!;
+    expect(dalle.id).toBe(d.id);
+    expect(tremiePercee(dalle, e)).toBe(false);
+    const percee = ok(modifierDalle(r.modele, dalle.id, { tremies: [...dalle.tremies, empreinteEscalier(e, 0)] }));
+    expect(tremiePercee(percee.modele.annotations!.dalles![d.id]!, e)).toBe(true);
+  });
+
+  it("modifie contremarches et largeur sous le même identifiant ; document", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    const r = ok(poserEscalier(m, v3(0, 0, 0), v3(4.2, 0, 0), P(r1, r2)));
+    const e = ok(modifierEscalier(r.modele, r.id, { contremarches: 17, largeur: 1.2 }));
+    const x = e.modele.annotations!.escaliers![r.id]!;
+    expect(Object.keys(e.modele.annotations!.escaliers!)).toEqual([r.id]);
+    expect(x.contremarches).toBe(17);
+    expect(boiteOccurrence(e.modele, x.occurrence)!.max.y).toBeCloseTo(0.6, 9);
+    const delta = differencePlanche(modeleVide(), e.modele)!;
+    expect(appliquerDeltaPlanche(modeleVide(), delta)?.annotations?.escaliers?.[r.id]).toEqual(x);
+    expect(estEscalier(r.id, x)).toBe(true);
+    expect(estEscalier(r.id, { ...x, contremarches: 1.5 })).toBe(false);
+  });
+});

@@ -15200,5 +15200,22 @@
 "Toiture introuvable.": "Roof not found.",
 "type, pente, épaisseur et base saisis dans la barre d'options": "type, pitch, thickness and base entered in the options bar",
 "toiture monopente ou à deux pans": "mono-pitch or gable roof",
-"La toiture est posée en un pas, base au plan de travail plus le décalage, épaisseur vers le haut ; elle est sélectionnée et l'outil reste actif.": "The roof is placed in one step, its base at the work plane plus the offset, thickness upward; it is selected and the tool stays active."
+"La toiture est posée en un pas, base au plan de travail plus le décalage, épaisseur vers le haut ; elle est sélectionnée et l'outil reste actif.": "The roof is placed in one step, its base at the work plane plus the offset, thickness upward; it is selected and the tool stays active.",
+"Cliquez le pied de la volée, puis son arrivée.": "Click the foot of the flight, then its top.",
+"Cliquez l'arrivée de la volée, ou tapez sa longueur.": "Click the top of the flight, or type its length.",
+"Cliquez le pied de la volée, puis son arrivée. Choisissez deux niveaux et tapez une largeur, un nombre de marches et une paillasse valables dans la barre d'options.": "Click the foot of the flight, then its top. Choose two levels and type a valid width, number of risers and waist in the options bar.",
+"Cliquez l'arrivée de la volée, ou tapez sa longueur. Choisissez deux niveaux et tapez une largeur, un nombre de marches et une paillasse valables dans la barre d'options.": "Click the top of the flight, or type its length. Choose two levels and type a valid width, number of risers and waist in the options bar.",
+"Choisissez deux niveaux et tapez une largeur, un nombre de marches et une paillasse valables dans la barre d'options.": "Choose two levels and type a valid width, number of risers and waist in the options bar.",
+"Un escalier se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.": "A stair is placed in the model: first leave the open group or component.",
+"Choisissez un niveau d'arrivée plus haut que le niveau de départ.": "Choose an arrival level higher than the departure level.",
+"Hauteur à franchir non évaluée : donnez le sol fini des niveaux de départ et d'arrivée. L'escalier n'est pas posé.": "Height to climb not evaluated: give the finished floor of the departure and arrival levels. The stair is not placed.",
+"La volée doit avoir une longueur.": "The flight must have a length.",
+"Marches : tapez un nombre entier de contremarches, au moins 2.": "Risers: type a whole number of risers, at least 2.",
+"Paillasse : tapez une épaisseur positive qui tient dans la volée.": "Waist: type a positive thickness that fits in the flight.",
+"L'escalier ne peut pas être reconstruit (modifié à la main).": "The stair cannot be rebuilt (edited by hand).",
+"Escalier introuvable.": "Stair not found.",
+"Cliquez d'abord le pied de la volée.": "First click the foot of the flight.",
+"Orientez le curseur pour donner la direction de la volée.": "Point the cursor to give the direction of the flight.",
+"niveaux, largeur, marches et paillasse saisis dans la barre d'options": "levels, width, risers and waist entered in the options bar",
+"L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active."
 }
