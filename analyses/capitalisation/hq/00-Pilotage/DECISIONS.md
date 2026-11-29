@@ -65,5 +65,3 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
-
-29.11 20 h 27 — Roch valide les points 45 à 50 (« Ok 45 à 50 continue ») ; pour F15 : point 46 (lot 2 « Alléger à l'import » : pourcentage de faces plafonné par un écart admis, case décochée par défaut, seul le maillage allégé est posé) et point 48 (lot 4b « Exporter en glTF (.glb) » : Ctrl+Maj+Espace, Maj+I, B ; textures non écrites ; un maillage partagé par composant ; arêtes libres et annotations omises et comptées). F15 est le seul à écrire le glTF (F23 et F14 s'appuient dessus).
