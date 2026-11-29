@@ -70,11 +70,17 @@ describe("murs : empreinte", () => {
     expect(aire(e.boucles[0]!)).toBeCloseTo(3.9 * 0.2, 9);
   });
 
-  it("croisement signalé, jamais corrigé", () => {
+  it("croix (D4-F5-027) : le mur le plus récent est coupé contre le plus ancien, qui reste entier", () => {
     const t = { ...P, id: "w1", axe: [v3(0, 0, 0), v3(6, 0, 0)], ferme: false };
     const e = empreinteMur({ ...P, axe: [v3(3, -2, 0), v3(3, 2, 0)], ferme: false }, [t]);
-    expect(e.jonctions).toEqual(["croisement"]);
-    expect(aire(e.boucles[0]!)).toBeCloseTo(0.8, 9);
+    expect(e.jonctions).toEqual(["croix"]);
+    expect(e.boucles).toHaveLength(2);
+    expect(e.boucles.reduce((s, b) => s + aire(b), 0)).toBeCloseTo(3.8 * 0.2, 9);
+    expect(e.anneau).toBe(false);
+    // Le plus ancien garde son empreinte entière ; la croix y est notée.
+    const ancien = empreinteMur(t, [{ ...P, id: "w2", axe: [v3(3, -2, 0), v3(3, 2, 0)], ferme: false }]);
+    expect(ancien.jonctions).toEqual(["croix"]);
+    expect(aire(ancien.boucles[0]!)).toBeCloseTo(1.2, 9);
   });
 
   it("angle trop aigu : erreur nommée", () => {

@@ -14941,6 +14941,7 @@
 "Axe trop court : placez au moins deux points distincts.": "Axis too short: place at least two distinct points.",
 "Épaisseur : tapez une valeur positive.": "Thickness: type a positive value.",
 "Hauteur : tapez une valeur positive.": "Height: type a positive value.",
+"Couches : tapez une à douze couches, épaisseurs positives, dont la somme est l'épaisseur du mur.": "Layers: type one to twelve layers with positive thicknesses adding up to the wall thickness.",
 "Angle trop aigu entre deux segments : le mur ne peut pas être raccordé.": "Angle too sharp between two segments: the wall cannot be joined.",
 "Mur introuvable.": "Wall not found.",
 "Placez d'abord le début de l'axe.": "First place the start of the axis.",
