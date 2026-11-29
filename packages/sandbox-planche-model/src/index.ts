@@ -24,6 +24,7 @@ export * from "./point-de-base.js";
 export * from "./locaux.js";
 export * from "./murs.js";
 export * from "./baies.js";
+export * from "./bibliotheque-elements.js";
 export * from "./origine-composant.js";
 export * from "./reperes-lies.js";
 export * from "./echanges-coordonnees.js";
