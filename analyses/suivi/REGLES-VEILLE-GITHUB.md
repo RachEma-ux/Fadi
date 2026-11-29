@@ -89,6 +89,8 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   Chaque PR qui touche `fadi-preprod` change l'empreinte du script : la veille tient la liste de ces PR fusionnées et
   annonce au coordinateur **une seule réinstallation groupée** par Roch (empreinte de la tête de main, commandes de
   RB-04) quand la série est fusionnée.
+- **Ouverture à deux places de la fusion** (coordinateur, 29.11 20 h 40) : une PR de famille n'est ouverte que lorsqu'elle
+  est à deux places de sa fusion ; une PR ouverte plus tôt referait report et CI à son tour.
 - Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
   la base est déjà dans main avant une branche empilée ; puis l'ordre « prête à » ; au plus **2 PR en CI en même temps**
   hors file, pour garder des runners à la CI de main.
