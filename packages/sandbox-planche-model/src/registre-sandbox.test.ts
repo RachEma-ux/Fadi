@@ -48,7 +48,11 @@ describe("registre du Sandbox — contenu", () => {
     ]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "niveau").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["niveaux", true, "panneau-niveaux"], ["ajouter-niveau", true, "panneau-niveaux"], ["travailler-niveau", true, "panneau-niveaux"], ["rattacher-niveau", true, "panneau-niveaux"], ["supprimer-niveau", true, "panneau-niveaux"], ["etage", true, "outils"], ["repeter-etage", true, "panneau-niveaux"], ["retablir-exceptions", true, "panneau-niveaux"], ["detacher-etage", true, "panneau-niveaux"], ["altitude-variable", true, "panneau-niveaux"], ["variantes", true, "outils"], ["recopier-variante", true, "panneau-variantes"], ["nouvelle-variante", true, "panneau-variantes"], ["comparer-variantes", true, "panneau-variantes"], ["retenir-variante", true, "panneau-variantes"], ["supprimer-variante", true, "panneau-variantes"]]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "local").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["locaux", true, "panneau-locaux"], ["creer-local", true, "panneau-locaux"], ["supprimer-local", true, "panneau-locaux"]]);
-    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "echange").map((e) => [e.id, e.raccourci, e.emplacement, e.horsCatalogue])).toEqual([["natif-image", "Alt+F1", "panneau-natif-image", true]]);
+    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "echange").map((e) => [e.id, e.raccourci, e.emplacement, e.horsCatalogue])).toEqual([
+      // F15, lot 1 : ouvrir un fichier SVG avec ses groupes, famille Échanges du menu par familles.
+      ["importer-svg", "Ctrl+Maj+Espace, Maj+I, S", "outils", true],
+      ["natif-image", "Alt+F1", "panneau-natif-image", true],
+    ]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "plan").map((e) => [e.id, e.raccourci])).toEqual([["plan-vectoriel", "Ctrl+F7"], ["exporter-plan-svg", "Ctrl+F8"], ["rafraichir-plan", "Ctrl+F1"], ["motifs-hachure", "Ctrl+F9"], ["nouveau-motif", "Ctrl+F10"], ["importer-motif", "Ctrl+F11"], ["supprimer-motif", "Ctrl+F12"]]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "feuille").map((e) => [e.id, e.raccourci])).toEqual([["feuilles", "Ctrl+Alt+Maj+1"], ["nouvelle-feuille", "Ctrl+Alt+Maj+2"], ["supprimer-feuille", "Ctrl+Alt+Maj+3"], ["ajouter-fenetre", "Ctrl+Alt+Maj+4"], ["supprimer-fenetre", "Ctrl+Alt+Maj+5"], ["exporter-feuille-pdf", "Ctrl+Alt+Maj+6"], ["exporter-jeu-pdf", "Ctrl+Alt+Maj+7"]]);
     expect(entreePanneau("niveaux").horsCatalogue).toBe(true);

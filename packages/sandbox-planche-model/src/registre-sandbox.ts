@@ -490,6 +490,9 @@ const commandes: EntreeSandbox[] = [
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
+  // Ouvrir un fichier SVG avec ses groupes (F15 Import/export, lot 1, point 32 validé par Roch le 29.11.2026), famille
+  // Échanges (Maj+I) : S comme « SVG ». Le panneau est celui de « Coller un tracé ».
+  c("importer-svg", "echange", "file-type-svg", "Ctrl+Maj+Espace, Maj+I, S", "outils", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
   c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),

@@ -1290,6 +1290,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-echanges node apps/web/e2e/planche-echanges.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Ouvrir un fichier SVG avec ses groupes » (F15 Import/export, lot 1) — Planche > Importer > SVG et Maj+I, S ; fichier, groupes imbriqués, refusés par genre, unité demandée ; pose dans un groupe nommé d'après le fichier, couleurs ignorées et comptées, Annuler en un pas ; case décochée ; collage avec groupes (apps/web/e2e/planche-svg-fichier.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-svg-fichier node apps/web/e2e/planche-svg-fichier.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions (cas 2, lot 7) — jalons, comparaison surlignée, consultation seule, brouillon, variantes, fiche du projet (apps/web/e2e/planche-versions.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

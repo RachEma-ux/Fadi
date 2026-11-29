@@ -7200,3 +7200,40 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+
+/* F15, lot 1 : arbre des groupes d'un fichier SVG ouvert (panneau « Ouvrir un fichier SVG »). */
+.sandbox-planche .planche-svg-groupes {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--atelier-ligne, #dce5df) 25%, transparent);
+  line-height: 1.7;
+}
+.sandbox-planche .planche-svg-groupes small {
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-svg-fleche::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  border: 4px solid transparent;
+  border-left: 6px solid currentColor;
+  vertical-align: 1px;
+}
+.sandbox-planche .planche-svg-fleche.est-ouverte::before {
+  transform: rotate(90deg) translateX(2px);
+}
+.sandbox-planche .planche-svg-case {
+  flex-direction: row;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.sandbox-planche .planche-svg-case input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}

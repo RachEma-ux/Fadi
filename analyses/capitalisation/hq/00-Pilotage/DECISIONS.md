@@ -63,3 +63,4 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
+29.11 19 h 23 — Roch valide le point 32 (F15 Import/export, lot 1, « Ok pour tout ») : SVG ouvert depuis Planche > Importer et Ctrl+Maj+Espace, Maj+I, S (règle des portes 21a : F15 dans Échanges) ; groupes du SVG gardés au choix (même case au collage), nommés comme dans le fichier, dans un groupe englobant nommé d'après le fichier ; couleurs de remplissage ignorées et comptées (les matières relèvent de F12).

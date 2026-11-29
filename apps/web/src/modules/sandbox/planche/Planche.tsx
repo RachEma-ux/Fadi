@@ -59,7 +59,8 @@ import {
   REPERE_DU_MODELE,
   objetsNonAffiches,
   ouvrirEnveloppeNatif,
-  poserTraces,
+  nomGroupeFichier,
+  poserTracesGroupes,
   preparerExport,
   rapportExport,
   rapportImportMaillages,
@@ -1036,8 +1037,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [uniteColle, setUniteColle] = useState<UniteColle | "">("");
   const [echelleColle, setEchelleColle] = useState("1:1");
   const [poserColle, setPoserColle] = useState<PoserSur>("travail");
+  // F15, lot 1 : fichier SVG ouvert (nom avec extension ; `null` : contenu collé) et case « Garder les groupes du fichier ».
+  const [fichierColle, setFichierColle] = useState<string | null>(null);
+  const [garderGroupesColle, setGarderGroupesColle] = useState(true);
+  const importSvgRef = useRef<HTMLInputElement | null>(null);
   const attenteCollerRef = useRef(0);
-  const ouvrirCollageRef = useRef<(l: LectureColle) => void>(() => {});
+  const ouvrirCollageRef = useRef<(l: LectureColle, fichier?: string | null) => void>(() => {});
   // Lot 5 : matière et balise courantes (panneaux Matériaux / Balises) ; `null` = matière par défaut / aucune balise.
   const materiauRef = useRef<string | null>(null);
   const [materiau, setMateriauEtat] = useState<string | null>(null);
@@ -3196,6 +3201,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setPanneau("fonds");
         importFondRef.current?.click();
       },
+      // F15, lot 1 : Planche > Importer > Importer un fichier SVG… (même chemin que Ctrl+Maj+Espace, Maj+I, S).
+      importerSvg: async () => executerEchange("importer-svg"),
       importer: async (format: FormatEchange, fichier: File, unite: UniteFichier) => {
         if (annulerImportRef.current) return;
         try {
@@ -6092,14 +6099,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const executerEchange = (id: IdCommandeEchange) => {
     if (id === "natif-image") setPanneau(panneauRef.current === "natif-image" ? null : "natif-image");
+    // F15, lot 1 : ouvrir un fichier SVG (Ctrl+Maj+Espace, Maj+I, S) ; le panneau suit le choix du fichier.
+    else if (id === "importer-svg" && !readOnly) {
+      const champ = importSvgRef.current;
+      if (!champ) return;
+      champ.value = "";
+      champ.click();
+    }
   };
-  ouvrirCollageRef.current = (l: LectureColle) => {
+  ouvrirCollageRef.current = (l: LectureColle, fichier: string | null = null) => {
     if (readOnly) return;
     setColle(l);
+    setFichierColle(fichier);
+    setGarderGroupesColle(true);
     setUniteColle(l.unite ?? "");
     setEchelleColle("1:1");
     setPanneau("coller-trace");
-    setMessage(t("planche.echange.coller.consigne"));
+    setMessage(t(fichier !== null ? "planche.echange.svg.consigne" : "planche.echange.coller.consigne"));
+  };
+  /** F15, lot 1 : fichier SVG choisi (menu Planche > Importer ou Ctrl+Maj+Espace, Maj+I, S) : lu, puis le panneau. */
+  const importerSvg = async (f: File) => {
+    if (readOnly) return;
+    const l = lireTraceColle(await f.text());
+    if (!l || l.type !== "svg") return setMessage(t("planche.echange.svg.illisible", { fichier: f.name }));
+    ouvrirCollageRef.current(l, f.name);
   };
   /** Édition > Coller : la copie interne d'abord ; sinon le presse-papiers du système, s'il contient un tracé. */
   const collerDepuisMenu = () => {
@@ -6120,7 +6143,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!l || uniteColle === "" || echelleColleLue === null) return;
     const unite = uniteColle;
     const sol = poserColle === "sol";
-    operer(t("planche.echange.coller.operation"), (m, d) => {
+    operer(t(fichierColle !== null ? "planche.echange.svg.operation" : "planche.echange.coller.operation"), (m, d) => {
       const monde = sol ? REPERE_DU_MODELE : (histContexteRef.current.courant.repere ?? REPERE_DU_MODELE);
       // Dans un groupe ouvert, le plan (monde) est ramené aux coordonnées du groupe.
       const M = d !== undefined ? matriceMonde(m, d) : null;
@@ -6132,15 +6155,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return { x: g(0) * p.x + g(1) * p.y + g(2) * p.z + g(3) * w, y: g(4) * p.x + g(5) * p.y + g(6) * p.z + g(7) * w, z: g(8) * p.x + g(9) * p.y + g(10) * p.z + g(11) * w };
       };
       const repere = { origine: vers(monde.origine, true), x: vers(monde.x, false), y: vers(monde.y, false), z: vers(monde.z, false) };
-      const r = poserTraces(m, l, { metresParUnite: METRES_PAR_UNITE_COLLE[unite], echelle: echelleColleLue, repere, ...(d !== undefined ? { dans: d } : {}) });
+      // F15, lot 1 : groupes du SVG gardés au choix ; un fichier ouvert va dans un groupe nommé d'après lui.
+      const r = poserTracesGroupes(m, l, { metresParUnite: METRES_PAR_UNITE_COLLE[unite], echelle: echelleColleLue, repere, garderGroupes: garderGroupesColle, ...(fichierColle !== null ? { nomFichier: nomGroupeFichier(fichierColle) } : {}), ...(d !== undefined ? { dans: d } : {}) });
+      const plan = t(sol ? "planche.echange.coller.plan.sol" : "planche.echange.coller.plan.travail");
+      const base = fichierColle !== null
+        ? t("planche.echange.svg.ok", { fichier: nomGroupeFichier(fichierColle), traces: String(l.traces.length), groupes: String(r.groupes), sommets: String(sommetsColles(l)), plan })
+        : t("planche.echange.coller.ok", { traces: String(l.traces.length), type: t(`planche.echange.coller.type.${l.type}`), sommets: String(sommetsColles(l)), aretes: String(aretesCollees(l)), plan });
       return {
         modele: r.modele,
-        selection: r.rapport.crees,
-        message: t("planche.echange.coller.ok", { traces: String(l.traces.length), type: t(`planche.echange.coller.type.${l.type}`), sommets: String(sommetsColles(l)), aretes: String(aretesCollees(l)), plan: t(sol ? "planche.echange.coller.plan.sol" : "planche.echange.coller.plan.travail") }),
+        selection: [...r.crees],
+        message: l.remplissages ? t("planche.echange.svg.remplissages", { message: base, n: String(l.remplissages) }) : base,
       };
     });
     setPanneau(null);
     setColle(null);
+    setFichierColle(null);
   };
   const objetIfcChoisi = (() => {
     if (panneau !== "echange-import") return null;
@@ -10022,6 +10051,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
 
+      {/* F15, lot 1 : fichier SVG (menu Planche > Importer, Ctrl+Maj+Espace, Maj+I, S), monté hors du panneau. */}
+      <input
+        ref={importSvgRef}
+        type="file"
+        accept=".svg,image/svg+xml"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void importerSvg(f);
+        }}
+        data-planche-svg-fichier
+      />
       {/* Image d'un fond : montée hors du panneau pour que « Importer un fond » (Fichier, Ctrl+Alt+Maj+F3) l'ouvre partout. */}
       <input
         ref={importFondRef}
@@ -10207,7 +10249,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <header className="canevas-panneau-tete">
             <h3>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -10754,8 +10796,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 poserSur={poserColle}
                 onPoserSur={setPoserColle}
                 onColler={collerTrace}
-                onAnnuler={() => { setPanneau(null); setColle(null); }}
+                onAnnuler={() => { setPanneau(null); setColle(null); setFichierColle(null); }}
                 echelleValide={echelleColleLue !== null}
+                fichier={fichierColle}
+                garderGroupes={garderGroupesColle}
+                onGarderGroupes={setGarderGroupesColle}
               />
             )}
             {panneau === "gabarit" && <PanneauGabarit gabarits={gabarits} choisi={gabaritChoisi} onChoisir={setGabaritChoisi} separateur={SEPARATEUR_DECIMAL} note={noteGabarit} executer={executerGabarit} disponibilite={disponibiliteCommandeGabarit} />}
