@@ -6,8 +6,6 @@ import { useEffect, useState } from "react";
 import type { PlacementOutils } from "../panneaux/BarreRecherche";
 import type { OngletPanneau, VoletPage } from "./panneaux-ops";
 
-const lireLocal = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
-
 export type PanneauMini = "recherche" | "navigation" | "fonds";
 
 export function usePanneaux(ongletPageCartes: boolean) {
@@ -27,8 +25,8 @@ export function usePanneaux(ongletPageCartes: boolean) {
   const [menuOuvert, setMenuOuvert] = useState(false);
   // Menu ☰ : rubrique « Cartes » dépliée (D-GD-36).
   const [menuCartes, setMenuCartes] = useState(false);
-  // Pastilles de thème (D-GD-48) : bande repliable, état mémorisé dans ce navigateur (simple confort).
-  const [pastillesOuvertes, setPastillesOuvertes] = useState(() => lireLocal("geodata.pastilles") !== "0");
+  // Pastilles de thème (D-GD-48) : liste déroulante sous « Thèmes », fermée à l'ouverture de la page (29 novembre 2026).
+  const [pastillesOuvertes, setPastillesOuvertes] = useState(false);
   // Aide des raccourcis (P5).
   const [aideRaccourcis, setAideRaccourcis] = useState(false);
   return {
