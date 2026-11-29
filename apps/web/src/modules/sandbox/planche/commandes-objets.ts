@@ -1162,3 +1162,23 @@ export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boo
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
 }
+
+/**
+ * Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50) : chargement du
+ * terrain, altitude au point, grille de cotes NGF ; les trois ouvrent le panneau « Terrain du site ».
+ */
+export type IdCommandeTerrain = "terrain-site" | "altitude-terrain" | "grille-cotes-terrain";
+export interface CommandeTerrain {
+  readonly id: IdCommandeTerrain;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TERRAIN: readonly CommandeTerrain[] = (["terrain-site", "altitude-terrain", "grille-cotes-terrain"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.terrain.commande.${id}` as CleMessage }));
+
+/** Charger : hors lecture. Altitude et grille : un terrain GeoData chargé (la grille, hors lecture). */
+export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrain: boolean; readonly lecture: boolean }): Disponibilite {
+  if (id === "terrain-site") return s.lecture ? { disponible: false, motif: "planche.debit.motif.lecture" } : { disponible: true, motif: null };
+  if (id === "grille-cotes-terrain" && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.terrain ? { disponible: true, motif: null } : { disponible: false, motif: "planche.terrain.motif.terrain" };
+}
