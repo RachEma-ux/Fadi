@@ -596,7 +596,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_SESSION_DESSIN, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_SESSION_DESSIN, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -625,6 +625,9 @@ import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
 import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
+import { PanneauPublication, type SortiePublication } from "./panneau-publication";
+import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
+import { FORMAT_PUBLICATION, ambiancePubliee, htmlHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
@@ -816,7 +819,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "publication";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -831,9 +834,9 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "session-dessin", "plan-de-vol", "scene-presentation"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "session-dessin", "plan-de-vol", "scene-presentation", "publication"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
-const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
+const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
 /** Longueurs en mètres d'un texte d'outil (« 2.40 m », « ~ 1,5 m ») réécrites dans l'unité du projet ; mètres : inchangé. */
 export function convertirLongueursAffichees(texte: string, unite: UniteSaisie | undefined, sep: "." | ","): string {
@@ -8348,6 +8351,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // charger est compressée à la demande ; Échap rend la Planche.
   const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
   const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
+  /** Soleil de la vue (date, heure et lieu de l'affichage) : direction vers le soleil ; `null` sans vue. */
+  const soleilDeLaVue = (): { x: number; y: number; z: number } | null => {
+    const o = vueRef.current?.lireOptions();
+    if (!o) return null;
+    const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
+    const d = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
+    return d ? { x: d.x, y: d.y, z: d.z } : null;
+  };
   const executerLecteur = () => {
     if (!disponibiliteCommandeLecteur().disponible) return;
     const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
@@ -8357,9 +8368,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const version = versionLecteur({ largeur: window.innerWidth, tactile });
     // Ambiance (étape 4) : interrupteurs de la Planche, soleil de la vue (date, heure et lieu de l'affichage), sons par plan.
     const r = reglagesPresentationDe(hist.present.modele);
-    const o = vueRef.current?.lireOptions();
-    const annee = o && Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
-    const soleilVue = o ? positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction : null;
+    const soleilVue = soleilDeLaVue();
     const ambiance: AmbianceLecteur = {
       environnement: interrupteurAmbiance(r, "environnement"),
       halo: interrupteurAmbiance(r, "halo"),
@@ -8373,6 +8382,115 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
     void document.documentElement.requestFullscreen?.().catch(() => undefined);
   };
+  // Publier la présentation (étape 5, point 61) : copie figée (scènes compressées, ambiance, sons, soleil), lien réservé
+  // aux organisations du propriétaire ou fichier .html hors ligne. Rien n'est écrit dans la Planche.
+  const [sortiePub, setSortiePub] = useState<SortiePublication>("lien");
+  const [nomPub, setNomPub] = useState<string | null>(null);
+  const [echeancePub, setEcheancePub] = useState("");
+  const [publiees, setPubliees] = useState<readonly PresentationPubliee[]>([]);
+  const [organisationsPub, setOrganisationsPub] = useState<number | null>(null);
+  const [choisiePub, setChoisiePub] = useState<string | null>(null);
+  const [calculPub, setCalculPub] = useState(false);
+  const [erreurPub, setErreurPub] = useState<string | null>(null);
+  const [lecteurHorsLigne, setLecteurHorsLigne] = useState<{ script: string; feuille: string } | null>(null);
+  const aujourdhuiPub = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" });
+  const rafraichirPubliees = () =>
+    listerPresentations()
+      .then((r) => {
+        setPubliees(r.presentations);
+        setOrganisationsPub(r.organisations);
+        setChoisiePub((c) => (c && r.presentations.some((p) => p.jeton === c && presentationActive(p, aujourdhuiPub)) ? c : (r.presentations.find((p) => presentationActive(p, aujourdhuiPub))?.jeton ?? null)));
+      })
+      .catch(() => {
+        setPubliees([]);
+        setOrganisationsPub(null);
+      });
+  const chargerLecteurHorsLigne = async () => {
+    if (lecteurHorsLigne) return lecteurHorsLigne;
+    const l = await lireLecteurHorsLigne();
+    setLecteurHorsLigne(l);
+    return l;
+  };
+  useEffect(() => {
+    if (panneau !== "publication") return;
+    void rafraichirPubliees();
+    void chargerLecteurHorsLigne().catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panneau]);
+  const resumePub = useMemo(() => {
+    if (panneau !== "publication") return null;
+    const m = hist.present.modele;
+    const r = reglagesPresentationDe(m);
+    const ambiance = ambiancePubliee(r.ambiance);
+    const proposition = proposerPlanDeVol(m);
+    return { ...resumePublication({ plans: planDeVolDe(m)?.plans.length ?? 0, sautes: proposition.sautes.length, ambiance, sons: r.sons ?? {} }), sonsCoupes: !ambiance.son && Object.keys(r.sons ?? {}).length > 0, soleil: soleilDeLaVue() !== null };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panneau, hist.present.modele]);
+  const scenePub = scenePresValide && scenePresValide.tailles ? { complete: scenePresValide.scene.rapport.trianglesComplete, allegee: scenePresValide.scene.rapport.trianglesAllegee, octets: scenePresValide.tailles.complete + scenePresValide.tailles.allegee } : null;
+  const disponibiliteCommandePub = (id: IdCommandePublication) =>
+    disponibilitePublication(id, { vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0, occupe: calculPub, choisie: choisiePub !== null && publiees.some((p) => p.jeton === choisiePub && presentationActive(p, aujourdhuiPub)) });
+  /** Publication figée : les deux scènes compressées (meshopt), l'ambiance, les sons (si l'interrupteur Son est allumé), le soleil. */
+  const construirePublication = async (): Promise<PublicationPresentation> => {
+    const m = hist.present.modele;
+    const scene = scenePresValide?.scene ?? preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+    const [complete, allegee] = await Promise.all([compresserSceneMeshopt(scene.complete), compresserSceneMeshopt(scene.allegee)]);
+    const r = reglagesPresentationDe(m);
+    const ambiance = ambiancePubliee(r.ambiance);
+    return { format: FORMAT_PUBLICATION, nom: (nomPub ?? nomCourant).trim() || "Planche", scenes: { complete: versBase64(complete), allegee: versBase64(allegee) }, ambiance, sons: ambiance.son ? (r.sons ?? {}) : {}, soleil: ambiance.environnement ? soleilDeLaVue() : null };
+  };
+  const copierLienPub = (jeton: string) => {
+    const adresse = adressePresentation(jeton, window.location.origin);
+    void navigator.clipboard?.writeText(adresse).catch(() => undefined);
+    return adresse;
+  };
+  const executerPub = (id: IdCommandePublication, jeton?: string) => {
+    setPanneau("publication");
+    if (id === "publier-presentation") return;
+    const d = disponibiliteCommandePub(id);
+    const cible = jeton ?? choisiePub;
+    if (!d.disponible && !(jeton && id !== "envoyer-publication")) return;
+    if (id === "copier-lien-presentation" && cible) {
+      copierLienPub(cible);
+      return setMessage(t("planche.publication.message.copie"));
+    }
+    if (id === "revoquer-presentation" && cible) {
+      setCalculPub(true);
+      void revoquerPresentation(cible)
+        .then(() => {
+          setMessage(t("planche.publication.message.revoquee"));
+          return rafraichirPubliees();
+        })
+        .catch((e: unknown) => setErreurPub(t("planche.publication.erreur.autre", { code: e instanceof ErreurPresentation ? e.code : "?" })))
+        .finally(() => setCalculPub(false));
+      return;
+    }
+    if (id !== "envoyer-publication") return;
+    setCalculPub(true);
+    setErreurPub(null);
+    void (async () => {
+      try {
+        const p = await construirePublication();
+        if (sortiePub === "fichier") {
+          const l = await chargerLecteurHorsLigne().catch(() => null);
+          if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
+          const fichier = `${nomFichierPlanche()}-presentation.html`;
+          telechargerFichier(new Blob([htmlHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
+          return setMessage(t("planche.publication.message.fichier", { fichier }));
+        }
+        const publiee = await publierPresentation(p, echeancePub || null);
+        copierLienPub(publiee.jeton);
+        setChoisiePub(publiee.jeton);
+        setMessage(t("planche.publication.message.publiee"));
+        await rafraichirPubliees();
+      } catch (e) {
+        const code = e instanceof ErreurPresentation ? e.code : "autre";
+        setErreurPub(code === "connexion" || e instanceof ErreurPresentation && e.statut === 401 ? t("planche.publication.erreur.connexion") : code === "limite" || code === "trop_grand" || code === "reseau" ? t(`planche.publication.erreur.${code}`) : t("planche.publication.erreur.autre", { code }));
+      } finally {
+        setCalculPub(false);
+      }
+    })();
+  };
+  const tailleFichierPub = scenePub && lecteurHorsLigne && resumePub ? tailleHorsLigne({ scenes: { complete: "", allegee: "" }, sons: {} }, lecteurHorsLigne.script.length + lecteurHorsLigne.feuille.length) + Math.ceil(((scenePub.octets + (resumePub.sonsCoupes ? 0 : resumePub.octetsSons)) * 4) / 3) : null;
   // Ambiance et sons par plan (étape 4) : réglages de la Planche, un pas d'annulation chacun.
   const [refusSon, setRefusSon] = useState<string | null>(null);
   const plansAmbiance = useMemo(() => {
@@ -9514,6 +9632,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "plan-de-vol") executerVol(c.id as IdCommandePlanDeVol);
     else if (c.famille === "scene-presentation") executerScenePres(c.id as IdCommandeScenePresentation);
     else if (c.famille === "lecteur") executerLecteur();
+    else if (c.famille === "publication") executerPub(c.id as IdCommandePublication);
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
     else if (c.famille === "type-mur") executerTypesMurs();
@@ -9644,6 +9763,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_LECTEUR.map((c) => {
           const d = disponibiliteCommandeLecteur();
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lecteur.motif.vide"), executer: () => executerLecteur() };
+        }),
+        ...COMMANDES_PUBLICATION.map((c) => {
+          const d = disponibiliteCommandePub(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.publication.motif.vide"), executer: () => executerPub(c.id) };
         }),
         ...COMMANDES_SCENE_PRESENTATION.map((c) => {
           const d = disponibiliteCommandeScenePres(c.id);
@@ -11065,6 +11188,29 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   refus={refusSon}
                 />
               </PanneauScenePresentation>
+            )}
+            {panneau === "publication" && resumePub && (
+              <PanneauPublication
+                resume={resumePub}
+                scene={scenePub}
+                tailleFichier={tailleFichierPub}
+                sortie={sortiePub}
+                onSortie={setSortiePub}
+                nom={nomPub ?? nomCourant}
+                onNom={setNomPub}
+                echeance={echeancePub}
+                onEcheance={setEcheancePub}
+                organisations={organisationsPub}
+                publiees={publiees}
+                aujourdhui={aujourdhuiPub}
+                choisie={choisiePub}
+                onChoisir={setChoisiePub}
+                calcul={calculPub}
+                erreur={erreurPub}
+                apercu={{ picto: COMMANDES_LECTEUR[0]!.picto, raccourci: COMMANDES_LECTEUR[0]!.raccourci, motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
+                executer={executerPub}
+                disponibilite={disponibiliteCommandePub}
+              />
             )}
             {panneau === "visionneuse" && resumeVis && (
               <PanneauVisionneuse

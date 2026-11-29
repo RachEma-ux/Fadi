@@ -4440,6 +4440,22 @@ CREATE TABLE IF NOT EXISTS sandbox_consultations (
   revoque_le timestamptz
 );
 CREATE INDEX IF NOT EXISTS sandbox_consultations_proprietaire_idx ON sandbox_consultations (proprietaire_id, cree_le DESC);
+-- Présentations 3D publiées de la Planche (cas 4, lot C2, étape 5, point 61) : copie figée de la présentation (deux scènes
+-- .glb, ambiance, sons, soleil), lue par son jeton seulement par le propriétaire ou un membre actif d'une organisation
+-- active du propriétaire (jamais publique). 40 Mo au plus ; révoquée ou échue = « indisponible ». Additive.
+CREATE TABLE IF NOT EXISTS sandbox_presentations (
+  jeton text PRIMARY KEY CHECK (jeton ~ '^[A-Za-z0-9_-]{32}$'),
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 120),
+  scene_complete bytea NOT NULL,
+  scene_allegee bytea NOT NULL,
+  reglages jsonb NOT NULL,
+  taille integer NOT NULL CHECK (taille >= 0),
+  echeance date,
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  revoque_le timestamptz
+);
+CREATE INDEX IF NOT EXISTS sandbox_presentations_proprietaire_idx ON sandbox_presentations (proprietaire_id, cree_le DESC);
 -- Planches du Sandbox enregistrées sur le serveur (écart 7 de l'audit des extensions ; option A du maître d'ouvrage,
 -- 29 novembre 2026) : les Planches d'un compte, privées, chacune avec sa version (+1 à chaque enregistrement accepté).
 -- Le dessin est relu par les règles du navigateur avant d'être écrit ; `operations` garde les opérations d'extension

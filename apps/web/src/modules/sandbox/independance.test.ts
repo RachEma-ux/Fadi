@@ -49,7 +49,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -89,6 +89,15 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(consultations).toContain('export const ADRESSE_CONSULTATION_PUBLIQUE = "/consultation/api";');
     expect([...consultations.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     expect(consultations).not.toMatch(/https?:\/\//);
+    // Présentations 3D publiées (cas 4, lot C2, étape 5) : publiées, listées, révoquées sous /sandbox/presentations, lues
+    // sous /presentation/api (compte connecté, organisations du propriétaire) ; le lecteur hors ligne est lu à côté de
+    // l'application ; aucune adresse absolue.
+    const presentations = code(join(RACINE, "planche/presentations-client.ts"));
+    expect(presentations).toContain('export const ADRESSE_PRESENTATIONS = "/sandbox/presentations";');
+    expect(presentations).toContain('export const ADRESSE_LECTURE_PRESENTATION = "/presentation/api";');
+    expect(presentations).toContain('export const ADRESSE_LECTEUR_HORS_LIGNE = "/hors-ligne/lecteur-hors-ligne";');
+    expect([...presentations.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse", "`${ADRESSE_LECTEUR_HORS_LIGNE}${extension}`"]);
+    expect(presentations).not.toMatch(/https?:\/\//);
     // « Emplacements Projets » (27 novembre 2026) : lecture seule des emplacements enregistrés dans GeoData, à cette seule adresse.
     const geodata = code(join(RACINE, "planche/emplacements-geodata.ts"));
     expect(geodata).toContain('export const ADRESSE_EMPLACEMENTS_GEODATA = "/geodata/api/emplacements";');
