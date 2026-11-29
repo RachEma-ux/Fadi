@@ -1174,6 +1174,21 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
   return s.murs === 2 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.joindre-murs.motif.selection" };
 }
 
+/** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
+export interface CommandeReductionMaillage {
+  readonly id: "reduire-maillage";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_REDUCTION_MAILLAGE: readonly CommandeReductionMaillage[] = [{ id: "reduire-maillage", ...depuisRegistre("reduire-maillage"), libelle: "planche.reduire-maillage.titre" }];
+
+/** Disponibilité : hors lecture, un seul groupe ou composant sélectionné. */
+export function disponibiliteReductionMaillage(s: { readonly objets: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.reduire-maillage.motif.selection" };
+}
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
