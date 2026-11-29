@@ -23,3 +23,5 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 28.11 22 h 30 — Fichiers de pilotage : le dépôt devient la source (`analyses/capitalisation/hq/00-Pilotage/`, règle 8 de Claude HQ) ; synchronisation Drive en fin de session pour les seuls projets modifiés (outil `diff-hq.sh`) ; grille de contrôle des règles de CLAUDE.md (`CONTROLE-CLAUDE-MD.md`). Fil « Automatiser la mise à jour des fichiers du projet ».
 
 29.11 4 h 51 — Écart 8 de l'audit des extensions : bibliothèque d'éléments en base (tables `sandbox_bibliotheque_*`, import CSV sourcé jugé avant l'ajout, fichiers archivés, `GET /sandbox/bibliotheque`, panneau Maj+B, L, pose par les outils Mur et Baie), maquettes validées par Roch, PR #566. Écart 7 : option A retenue (Planches du compte sur le serveur). Fil « Vérifier côté serveur et cataloguer les éléments ».
+
+29.11 9 h 05 — Lot C1 du cas 4, étapes 4 et 5 fusionnées : dalle (#569), toiture (#570), escalier droit (#571), variantes nommées (#572) ; main verte sur 638a2c7. Étape 7 « Raccord des murs » (couches, croix, nœuds signalés, suivi du mur déplacé) en PR. Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
