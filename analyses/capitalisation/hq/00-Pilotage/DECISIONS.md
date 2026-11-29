@@ -49,4 +49,8 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 28.11 22 h 06 — Décision de Roch : les fichiers de pilotage ont pour source le dépôt (`analyses/capitalisation/hq/00-Pilotage/`), mis à jour par les fils dans la PR de leur travail ; Drive est synchronisé à la fin de chaque session, pour les seuls projets modifiés ; un projet non modifié n'est jamais réécrit (règle 8 de Claude HQ, `SYNCHRONISATION.md`). 22 h 09 : contrôle de l'exécution des règles de CLAUDE.md en fin de session et à la clôture de chaque fil (`CONTROLE-CLAUDE-MD.md`).
 
+29.11 7 h 00 — Sous délégation (fil du cas 4) : l'outil Dalle passe de Maj+B, L à Maj+B, F, L étant pris par la bibliothèque d'éléments (#566) et S par l'extension Coordination et structure (#569, `ecarts-fadi-dalles.md`).
+
 29.11 12 h 27 — Roch valide les maquettes du point 10 (« Ok », option 10a telle quelle) : Planches enregistrées sur le serveur, état et version dans Informations › Gérer, dialogue de conflit « Garder les deux / Garder la mienne / Prendre celle du serveur », bandeau de refus avec « Détails ». Choix du fil sous délégation : le même dessin renvoyé ne change pas la version du serveur ; une Planche retirée du serveur ailleurs y repart comme nouvelle ; les Planches présentes seulement sur le serveur ne sont pas encore ajoutées à la liste de ce navigateur (hors maquette).
+
+29.11 12 h 44 — « Ok » de Roch : étape 6 « Dessiner à plusieurs », option 11a (le projet se choisit à l'ouverture de la session, seuls ses membres rejoignent, rattachement enregistré avec la Planche sur le serveur ; code après #568) ; étape 7 « Raccord des murs » (D4-F5-027) telle que les maquettes 7a et 7b.

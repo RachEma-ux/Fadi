@@ -212,6 +212,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (Cas 4, niveaux d'étage) Rattache l'objet de la racine à un niveau, ou l'en détache (`null`). */
   niveau(id: Id, niveau: Id | null): void;
   renommerPlan(id: Id, nom: string): void;
+  /** (Cas 4, lot C1, étape 7) Change les couches d'un mur (texte saisi ; vide : retirées) : reconstruit en un pas. */
+  murCouches?(mur: Id, texte: string): void;
   /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
@@ -347,19 +349,48 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
   );
 }
 
-/** (Cas 4, étape 4) Mur à épaisseur : paramètres, longueur d'axe et jonctions recalculées (croisements signalés). */
+/** Texte des couches d'un mur, tel qu'il se saisit (« enduit 0,02 ; brique 0,20 »). */
+const texteCouches = (couches: readonly { readonly nom: string | null; readonly epaisseur: number }[] | undefined, separateur: "." | ","): string =>
+  (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
+
+/**
+ * (Cas 4, étape 4 ; lot C1, étape 7 : D4-F5-027, maquette `c1-etape-7b-couches.png`) Mur à épaisseur : paramètres, couches
+ * (modifiables), longueur d'axe, jonctions recalculées et jonctions non résolues avec leur lieu.
+ */
 function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
   const w = murDeOccurrence(modele, occurrence);
+  const [couches, setCouches] = useState(texteCouches(w?.couches, separateur));
+  useEffect(() => setCouches(texteCouches(w?.couches, separateur)), [w?.id, w?.couches, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!w) return null;
   const m = (v: number) => `${v.toFixed(2).replace(".", separateur)} m`;
   const j = jonctionsDuMur(modele, w);
+  const fige = lecture || !murIntact(modele, w) || !actions.murCouches;
+  const validerCouches = () => {
+    if (couches !== texteCouches(w.couches, separateur)) actions.murCouches?.(w.id, couches);
+  };
+  const xy = (v: number) => v.toFixed(2).replace(".", separateur);
   const base = baseDesBaies(modele, w);
   return (
     <>
       <dt>{t("planche.info.mur")}</dt>
       <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
       <dt>{t("planche.mur.epaisseur")}</dt>
-      <dd data-planche-info-mur-epaisseur={w.epaisseur}>{m(w.epaisseur)}</dd>
+      <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>
+      <dt>{t("planche.mur.couches")}</dt>
+      <dd className="planche-info-large">
+        {(w.couches?.length ?? 0) > 0 && (
+          <table className="planche-info-tableau" data-planche-info-mur-couches={w.couches!.length}>
+            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th></tr></thead>
+            <tbody>
+              {w.couches!.map((c, k) => (
+                <tr key={k}><td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td><td>{m(c.epaisseur)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <input value={couches} disabled={fige} placeholder={t("planche.mur.couches.aide")} aria-label={t("planche.mur.couches")} onChange={(e) => setCouches(e.target.value)} onBlur={validerCouches} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") validerCouches(); }} data-planche-info-mur-couches-saisie />
+        <p className="planche-info-note">{t("planche.info.mur.couches.note")}</p>
+      </dd>
       <dt>{t("planche.mur.hauteur")}</dt>
       <dd>{m(w.hauteur)}</dd>
       <dt>{t("planche.mur.reference")}</dt>
@@ -367,7 +398,17 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dt>{t("planche.info.mur.longueur")}</dt>
       <dd data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</dd>
       <dt>{t("planche.info.mur.jonctions")}</dt>
-      <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croisement}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croisement: String(j.croisement) })}</dd>
+      <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croix}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croix: String(j.croix) })}</dd>
+      {j.nonResolues.length > 0 && (
+        <>
+          <dt>{t("planche.info.mur.non-resolues")}</dt>
+          <dd className="planche-info-alerte" data-planche-info-mur-non-resolues={j.nonResolues.length}>
+            {j.nonResolues.map((l, k) => (
+              <span key={k} data-planche-info-mur-non-resolue={l.jonction}>{t(`planche.info.mur.non-resolue.${l.jonction === "noeud" ? "noeud" : "couches"}`, { x: xy(l.x), y: xy(l.y) })}</span>
+            ))}
+          </dd>
+        </>
+      )}
       <dt>{t("planche.info.mur.baies")}</dt>
       <dd data-planche-info-mur-baies={w.baies?.length ?? 0}>{String(w.baies?.length ?? 0)}</dd>
       <dt>{t("planche.info.mur.allege")}</dt>

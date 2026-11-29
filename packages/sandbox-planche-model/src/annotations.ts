@@ -411,6 +411,17 @@ export interface Mur {
   readonly signature: string;
   /** (Cas 4, lot C1, étape 2 : D4-F5-006, D4-F5-038) Baies hébergées, percées dans le mur à chaque construction. */
   readonly baies?: readonly BaieMur[];
+  /**
+   * (Cas 4, lot C1, étape 7 : D4-F5-027) Couches du mur, de gauche à droite dans le sens du tracé ; leur somme est
+   * l'épaisseur. Absentes : le mur n'a que son épaisseur. Aucune couche n'est fournie par Fadi.
+   */
+  readonly couches?: readonly CoucheMur[];
+}
+
+/** (D4-F5-027) Couche d'un mur : nom facultatif saisi et épaisseur (m). */
+export interface CoucheMur {
+  readonly nom: string | null;
+  readonly epaisseur: number;
 }
 
 /** Genre d'une baie (D4-F5-038) : il décide de sa représentation en plan (battant et arc, vantaux, trou seul). */

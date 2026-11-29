@@ -6954,3 +6954,30 @@
   padding: 0.2rem 0.45rem;
   font-size: 0.75rem;
 }
+/* Raccord des murs (cas 4, lot C1, étape 7 : D4-F5-027) : marque d'une jonction non résolue, motif au survol. */
+.sandbox-planche .planche-marque-jonction {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 1);
+  border: 2px solid rgba(255, 255, 255, 1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: help;
+}
+.sandbox-planche .planche-marque-jonction-noeud {
+  background: rgba(198, 40, 40, 0.95);
+}
+.sandbox-planche .planche-marque-jonction-couches {
+  background: rgba(217, 119, 6, 0.95);
+}
+.sandbox-planche .planche-mur-barre .planche-mur-champ-couches input {
+  width: 19rem;
+}

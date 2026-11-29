@@ -24,6 +24,7 @@ export const MOTIFS_ERREUR_MUR: Readonly<Record<ErreurMur, string>> = {
   axe: "Axe trop court : placez au moins deux points distincts.",
   epaisseur: "Épaisseur : tapez une valeur positive.",
   hauteur: "Hauteur : tapez une valeur positive.",
+  couches: "Couches : tapez une à douze couches, épaisseurs positives, dont la somme est l'épaisseur du mur.",
   aigu: "Angle trop aigu entre deux segments : le mur ne peut pas être raccordé.",
   absent: "Mur introuvable.",
 };

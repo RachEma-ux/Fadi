@@ -326,6 +326,10 @@ import {
   type ResultatFeuille,
   poserMurs,
   chainesDAretes,
+  COUCHES_MUR_MAX,
+  modifierCouchesMur,
+  jonctionsNonResolues,
+  suivreMursDeplacesAvecOccurrences,
   lireNombreSaisi,
   type JonctionMur,
   type ReferenceMur,
@@ -826,6 +830,21 @@ function commeElement(x: EventTarget | null): Element | null {
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
+
+/**
+ * Lot C1, étape 7 (D4-F5-027) : un mur suivi après un déplacement change d'occurrence ; les cibles retenues par l'outil
+ * actif (`entites`, `rotation.entites`) suivent la correspondance, le reste de l'état est inchangé.
+ */
+function remplacerCibles(etat: unknown, r: Readonly<Record<string, string>>): unknown {
+  if (!etat || typeof etat !== "object") return etat;
+  const e = etat as { entites?: unknown; rotation?: { entites?: unknown } | null };
+  const suivre = (ids: unknown) => (Array.isArray(ids) && ids.some((id) => typeof id === "string" && r[id]) ? ids.map((id) => (typeof id === "string" ? (r[id] ?? id) : id)) : ids);
+  const entites = suivre(e.entites);
+  const rotation = e.rotation && typeof e.rotation === "object" ? suivre(e.rotation.entites) : undefined;
+  if (entites === e.entites && (!e.rotation || rotation === e.rotation.entites)) return etat;
+  return { ...e, ...(entites !== e.entites ? { entites } : {}), ...(e.rotation && rotation !== e.rotation.entites ? { rotation: { ...e.rotation, entites: rotation } } : {}) };
+}
+
 export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 7 (n° 86) : consultation seule — la Planche courante, ou un jalon figé dont le modèle remplace un moment
   // l'historique (`retour` le rend à la sortie). Lecture seule : aucun outil de modification, aucun enregistrement.
@@ -1243,7 +1262,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Extensions (protocole, lot 7) : annonces du dessin et de la sélection, branchées plus bas, une fois les hôtes connus. */
   const signalerModeleRef = useRef<(avant: Historique, apres: Historique) => void>(() => {});
   const signalerSelectionRef = useRef<() => void>(() => {});
-  const setSelection = useCallback((s: readonly string[]) => {
+  /** Lot C1, étape 7 : occurrences des murs reconstruits par le dernier suivi (ancienne → nouvelle). */
+  const mursRemplacesRef = useRef<Readonly<Record<string, string>>>({});
+  const setSelection = useCallback((s0: readonly string[]) => {
+    const r = mursRemplacesRef.current;
+    const s = s0.some((id) => r[id]) ? s0.map((id) => r[id] ?? id) : s0;
     const avant = selectionRef.current;
     selectionRef.current = s;
     if (avant !== s && (avant.length !== s.length || avant.some((id, i) => id !== s[i]))) signalerSelectionRef.current();
@@ -1355,6 +1378,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const rattache = rattacherNouveauxObjets(avantHist.present.modele, h0.present.modele, niveau);
       if (rattache !== h0.present.modele) h = { ...h0, present: { ...h0.present, modele: rattache } };
     }
+    // Lot C1, étape 7 (D4-F5-027) : un mur déplacé ou tourné dans le plan reprend son axe ; ses jonctions et celles de ses
+    // voisins sont recalculées, dans le même pas d'historique (avant le suivi des étages liés, qui recopie le résultat).
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreMursDeplacesAvecOccurrences(h.present.modele);
+        if (suivi.modele !== h.present.modele) {
+          h = { ...h, present: { ...h.present, modele: suivi.modele } };
+          // La sélection et les cibles retenues par l'outil suivent les occurrences des murs reconstruits.
+          const r = suivi.occurrences;
+          mursRemplacesRef.current = r;
+          if (Object.keys(r).length) {
+            setSelection(selectionRef.current);
+            etatMachineRef.current = remplacerCibles(etatMachineRef.current, r);
+          }
+        }
+      } catch {
+        // Un mur qui ne peut pas suivre reste tel quel (modifié à la main) : jamais de perte de l'opération.
+      }
+    }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
     // copie modifiée ou effacée par l'opération devient une exception locale.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
@@ -1392,7 +1434,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (description) journalRef.current = ajouterEntree(journalRef.current, { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description });
       signalerModeleRef.current(avantHist, h);
     }
-  }, []);
+  }, [setSelection]);
 
   /** Envoie un événement à la machine de l'outil actif ; renvoie `true` si l'état, le modèle ou la sélection a changé. */
   const envoyer = useCallback(
@@ -2426,6 +2468,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         operer(t("planche.info.niveau"), (m) => {
           const r = rattacherAuNiveau(m, [id], niveau);
           return "erreur" in r ? null : { modele: r.modele };
+        }),
+      // Cas 4, lot C1, étape 7 (D4-F5-027) : couches d'un mur changées dans Info entité, reconstruit avec ses voisins.
+      murCouches: (mur: string, texte: string) =>
+        operer(t("planche.mur.couches.modifier"), (m) => {
+          const couches = texte.trim() === "" ? null : lireCouches(texte);
+          if (texte.trim() !== "" && couches === null) {
+            setMessage(t("planche.mur.motif.couches"));
+            return null;
+          }
+          const r = modifierCouchesMur(m, mur, couches);
+          if (!r.ok) {
+            setMessage(t(`planche.mur.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       baie: (mur: string, baie: string, changement: Partial<SaisieBaie> | null) =>
         operer(t(changement ? "planche.baie.modifier" : "planche.baie.retirer.operation"), (m) => {
@@ -5255,17 +5313,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * (valeurs de départ de l'outil, jamais une donnée du projet) ; « Murs depuis les arêtes » pose un mur par chaîne
    * d'arêtes horizontales choisies, en un pas. Jonctions non raccordées signalées, jamais corrigées.
    */
-  const [saisieMur, setSaisieMur] = useState({ epaisseur: "0,20", hauteur: "2,50" });
+  const [saisieMur, setSaisieMur] = useState({ epaisseur: "0,20", hauteur: "2,50", couches: "" });
   const [noteMur, setNoteMur] = useState<string | null>(null);
+  // Lot C1, étape 7 (D4-F5-027) : couches saisies (nom facultatif et épaisseur) ; saisies, l'épaisseur est leur somme.
+  const couchesMur = saisieMur.couches.trim() === "" ? null : lireCouches(saisieMur.couches);
+  const couchesMurInvalides = saisieMur.couches.trim() !== "" && couchesMur === null;
+  const sommeCouchesMur = couchesMur ? couchesMur.reduce((t, c) => t + c.epaisseur, 0) : null;
   const parametresMur = (() => {
-    const e = lireNombreSaisi(saisieMur.epaisseur);
+    if (couchesMurInvalides || (couchesMur && couchesMur.length > COUCHES_MUR_MAX)) return null;
+    const e = sommeCouchesMur ?? lireNombreSaisi(saisieMur.epaisseur);
     const h = lireNombreSaisi(saisieMur.hauteur);
-    return e !== null && e > 0 && h !== null && h > 0 ? { epaisseur: e, hauteur: h } : null;
+    return e !== null && e > 0 && h !== null && h > 0 ? { epaisseur: e, hauteur: h, ...(couchesMur ? { couches: couchesMur } : {}) } : null;
   })();
   useEffect(() => {
     murRef.current = parametresMur;
     rafraichir();
-  }, [parametresMur?.epaisseur, parametresMur?.hauteur, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parametresMur?.epaisseur, parametresMur?.hauteur, saisieMur.couches, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * Baies hébergées (cas 4, lot C1, étape 2) : genre, largeur, hauteur, allège et vantaux saisis dans la barre d'options de
    * l'outil Baie (valeurs de départ de l'outil, jamais une donnée du projet).
@@ -5342,10 +5405,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const c = hist.present.modele.racine;
     return selectionRef.current.filter((x) => c.aretes[x] && Math.abs(c.sommets[c.aretes[x]!.a]!.position.z - c.sommets[c.aretes[x]!.b]!.position.z) < 1e-6);
   };
+  // Lot C1, étape 7 (D4-F5-027) : jonctions de murs non résolues marquées sur le dessin, motif au survol.
+  useEffect(() => {
+    try {
+      vueRef.current?.poserMarquesJonctions(
+        jonctionsNonResolues(hist.present.modele).map((j) => ({ point: { x: j.lieu.x, y: j.lieu.y, z: j.z }, genre: j.lieu.jonction === "noeud" ? "noeud" : "couches", motif: t(`planche.mur.marque.${j.lieu.jonction === "noeud" ? "noeud" : "couches"}`) })),
+      );
+    } catch {
+      vueRef.current?.poserMarquesJonctions([]);
+    }
+  }, [hist.present.modele]);
   const referenceMur = (): ReferenceMur => (outilRef.current === "mur" ? ((etatMachineRef.current as { reference?: ReferenceMur } | null)?.reference ?? "axe") : "axe");
   const disponibiliteCommandeMur = (id: IdCommandeMur) => disponibiliteMur(id, { aretes: aretesDeMur().length, parametres: parametresMur !== null, dansObjet: dans !== undefined, lecture: readOnly });
   const noteJonctions = (n: number, j: readonly JonctionMur[]): string =>
-    [t("planche.mur.note.poses", { nombre: String(n) }), ...(j.includes("croisement") ? [t("planche.mur.note.croisement")] : []), ...(j.includes("voisin-modifie") ? [t("planche.mur.note.voisin-modifie")] : [])].join(" ");
+    [t("planche.mur.note.poses", { nombre: String(n) }), ...(["croix", "noeud", "couches", "voisin-modifie"] as const).filter((k) => j.includes(k)).map((k) => t(`planche.mur.note.${k}`))].join(" ");
   const executerMur = (id: IdCommandeMur) => {
     if (!disponibiliteCommandeMur(id).disponible || !parametresMur) return;
     const reference = referenceMur();
@@ -8185,7 +8258,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const pose = poseDeElement(e);
     const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
     if (pose.outil === "mur") {
-      const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur) };
+      const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur), couches: "" };
       setSaisieMur(saisie);
       choisirOutil("mur");
       configurerOutil("reference", pose.reference);
@@ -10711,6 +10784,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           saisie={saisieMur}
           onSaisie={setSaisieMur}
           valide={parametresMur !== null}
+          somme={sommeCouchesMur}
+          couchesInvalides={couchesMurInvalides || (couchesMur !== null && couchesMur.length > COUCHES_MUR_MAX)}
           reference={referenceMur()}
           onReference={(v) => configurerOutil("reference", v)}
           lecture={readOnly}

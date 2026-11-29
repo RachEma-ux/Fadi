@@ -12,8 +12,8 @@
  * - croisement de deux axes, angle trop aigu, mur voisin modifié à la main : **signalés**, jamais corrigés en silence.
  * Un mur modifié à la main (sa géométrie n'est plus celle qui a été posée) n'est jamais régénéré.
  */
-import type { BaieMur, Mur } from "./annotations.js";
-import { type Definition, type Id, type Modele, type Occurrence, ajouterSegment, ajouterSegments, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
+import type { BaieMur, CoucheMur, Mur } from "./annotations.js";
+import { type Definition, type Id, type Matrice4, type Modele, type Occurrence, ajouterSegment, ajouterSegments, appliquer, contexte, effacerEntites, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
 import { altitudeFinie } from "./niveaux.js";
 import { type Vec3, dist } from "./vecteur.js";
 
@@ -23,13 +23,26 @@ export const REFERENCES_MUR: readonly ReferenceMur[] = ["axe", "interieur", "ext
 const EPS = 1e-6;
 const COS_AIGU = Math.cos((10 * Math.PI) / 180);
 
-export type JonctionMur = "angle" | "te" | "croisement" | "aigu" | "voisin-modifie";
-export type ErreurMur = "axe" | "epaisseur" | "hauteur" | "aigu" | "absent";
+export type JonctionMur = "angle" | "te" | "croix" | "noeud" | "couches" | "aigu" | "voisin-modifie";
+export type ErreurMur = "axe" | "epaisseur" | "hauteur" | "couches" | "aigu" | "absent";
 
 export interface ParametresMur {
   readonly epaisseur: number;
   readonly hauteur: number;
   readonly reference: ReferenceMur;
+  /** (D4-F5-027) Couches saisies, de gauche à droite ; leur somme doit être l'épaisseur. */
+  readonly couches?: readonly CoucheMur[];
+}
+
+/** Nombre maximal de couches d'un mur (choix Fadi : borne la saisie et la géométrie). */
+export const COUCHES_MUR_MAX = 12;
+
+/** Couches valides : 1 à 12, épaisseurs positives, noms d'au plus 60 caractères, somme égale à l'épaisseur. */
+export function couchesValides(couches: readonly CoucheMur[] | undefined, epaisseur: number): boolean {
+  if (couches === undefined) return true;
+  if (couches.length < 1 || couches.length > COUCHES_MUR_MAX) return false;
+  if (!couches.every((c) => Number.isFinite(c.epaisseur) && c.epaisseur > 0 && (c.nom === null || (typeof c.nom === "string" && c.nom.length > 0 && c.nom.length <= 60)))) return false;
+  return Math.abs(couches.reduce((t, c) => t + c.epaisseur, 0) - epaisseur) <= 1e-6;
 }
 
 type P2 = { readonly x: number; readonly y: number };
@@ -69,109 +82,264 @@ function surSegment(p: P2, a: P2, b: P2): number | null {
   return norme(sous(p, plus(a, fois(ab, t)))) <= 1e-4 ? t : null;
 }
 
-const segmentsDe = (m: Pick<Mur, "axe" | "ferme">): [P2, P2][] => {
+const segmentsDe = (m: { readonly axe: readonly P2[]; readonly ferme: boolean }): [P2, P2][] => {
   const s: [P2, P2][] = [];
   for (let i = 0; i + 1 < m.axe.length; i++) s.push([m.axe[i]!, m.axe[i + 1]!]);
   if (m.ferme && m.axe.length > 2) s.push([m.axe[m.axe.length - 1]!, m.axe[0]!]);
   return s;
 };
 
+/** Mur tel que l'empreinte le lit (posé ou en cours de pose : un mur en cours n'a pas encore d'identifiant). */
+export type MurLu = Pick<Mur, "axe" | "ferme" | "epaisseur" | "hauteur" | "reference"> & { readonly id?: Id; readonly couches?: readonly CoucheMur[] };
+
+/** Lieu d'une jonction notée (plan, à l'altitude de l'axe). */
+export interface LieuJonction {
+  readonly jonction: JonctionMur;
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface EmpreinteMur {
-  /** Contour extérieur (et contour intérieur d'un mur fermé), à l'altitude de l'axe. */
+  /**
+   * Contour du mur entier : boucles de chaque morceau (un mur coupé par un mur plus ancien qu'il croise est en plusieurs
+   * morceaux) ; mur fermé d'un seul tenant : contour extérieur et contour intérieur (`anneau`).
+   */
   readonly boucles: readonly (readonly Vec3[])[];
+  readonly anneau: boolean;
+  /** (D4-F5-027) Boucles de chaque couche, de gauche à droite (absentes sans couche). */
+  readonly couches: readonly (readonly (readonly Vec3[])[])[];
   readonly jonctions: readonly JonctionMur[];
+  readonly lieux: readonly LieuJonction[];
   readonly erreur: "aigu" | null;
 }
 
-/**
- * Empreinte d'un mur (pur) d'après son axe, ses paramètres et les murs voisins : onglets aux angles du tracé et aux
- * extrémités jointes à l'extrémité d'un autre mur, arrêt contre la face d'un mur traversé (T), croisements signalés.
- */
-export function empreinteMur(mur: Pick<Mur, "axe" | "ferme" | "epaisseur" | "hauteur" | "reference">, tous: readonly Pick<Mur, "id" | "axe" | "ferme" | "epaisseur" | "hauteur" | "reference">[] = []): EmpreinteMur {
-  const voisins = tous.filter((w) => memeAltitude(w, mur));
-  const z = mur.axe[0]?.z ?? 0;
-  const { g, d } = decalages(mur);
+/** Bords des couches (décalages signés, de gauche à droite) : `[g, d]` sans couche, n + 1 bords pour n couches. */
+export function bordsDesCouches(w: Pick<MurLu, "epaisseur" | "reference" | "couches">): number[] {
+  const { g, d } = decalages({ epaisseur: w.epaisseur, hauteur: 1, reference: w.reference });
+  if (!w.couches?.length) return [g, d];
+  const bords = [g];
+  let o = g;
+  for (const c of w.couches) bords.push((o -= c.epaisseur));
+  bords[bords.length - 1] = d;
+  return bords;
+}
+
+/** Ordre de pose : un mur sans identifiant (en cours) est le plus récent ; sinon ordre des identifiants (w1 < w2 < w10). */
+const plusAncien = (a: MurLu, b: MurLu): boolean => a.id !== undefined && (b.id === undefined || a.id.localeCompare(b.id, "fr", { numeric: true }) < 0);
+
+/** Axe coupé aux points où il croise l'axe d'un mur plus ancien (raccord en croix) ; `null` s'il n'en croise aucun. */
+function morceaux(mur: MurLu, voisins: readonly MurLu[]): P2[][] | null {
   const segs = segmentsDe(mur);
-  // Jonctions notées une fois par lieu (chaque côté du mur repasse par les mêmes sommets).
-  const notees = new Map<string, JonctionMur>();
-  const noter = (j: JonctionMur, p: P2) => notees.set(`${j}@${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)}`, j);
-  let erreur: "aigu" | null = null;
-  const dir = segs.map(([a, b]) => unit(sous(b, a)));
-  /** Point du côté `off` à la jonction entre le segment i−1 (direction u) et i (direction v), au sommet s. */
-  const onglet = (s: P2, u: P2, v: P2, offU: number, offV: number): P2 => {
-    if (scal(u, v) < -COS_AIGU) {
-      erreur = "aigu";
-      noter("aigu", s);
-    } else if (Math.abs(croix(u, v)) > 1e-9) noter("angle", s);
-    return intersection(plus(s, fois(gauche(u), offU)), u, plus(s, fois(gauche(v), offV)), v) ?? plus(s, fois(gauche(v), offV));
-  };
-  const cotes = (off: number): P2[] => {
-    const pts: P2[] = [];
-    const n = segs.length;
-    for (let i = 0; i < n; i++) {
-      const [a] = segs[i]!;
-      if (i === 0 && !mur.ferme) pts.push(bout(a, dir[0]!, off, "debut"));
-      else {
-        const u = dir[(i - 1 + n) % n]!;
-        pts.push(onglet(a, u, dir[i]!, off, off));
+  const coupes: { i: number; t: number; p: P2 }[] = [];
+  for (const [i, [a, b]] of segs.entries()) {
+    for (const w of voisins) {
+      if (!plusAncien(w, mur)) continue;
+      for (const [c, e] of segmentsDe(w)) {
+        const k = croix(sous(b, a), sous(e, c));
+        if (Math.abs(k) < 1e-12) continue;
+        const t = croix(sous(c, a), sous(e, c)) / k;
+        const s = croix(sous(c, a), sous(b, a)) / k;
+        if (t > 1e-6 && t < 1 - 1e-6 && s > 1e-6 && s < 1 - 1e-6) coupes.push({ i, t, p: plus(a, fois(sous(b, a), t)) });
       }
     }
-    if (!mur.ferme) pts.push(bout(segs[n - 1]![1], dir[n - 1]!, off, "fin"));
-    return pts;
-  };
-  /** Extrémité libre d'un tracé ouvert : onglet avec un mur joint par son extrémité, arrêt en T, sinon bout droit. */
-  const bout = (s: P2, v: P2, off: number, quel: "debut" | "fin"): P2 => {
-    const sortant = quel === "debut" ? v : fois(v, -1);
-    for (const w of voisins) {
-      const ws = segmentsDe(w);
-      const wo = decalages(w);
-      for (const [a, b] of ws) {
-        // L entre deux murs : l'extrémité coïncide avec une extrémité (ouverte) du voisin.
-        if (!w.ferme) {
-          const debutW = memePoint(s, w.axe[0]!) && memePoint(a, w.axe[0]!);
-          const finW = memePoint(s, w.axe[w.axe.length - 1]!) && memePoint(b, w.axe[w.axe.length - 1]!);
-          if (debutW || finW) {
-            // Direction du voisin en partant du point, et ses décalages gauche / droite dans ce sens.
-            const away = debutW ? unit(sous(b, a)) : unit(sous(a, b));
-            const La = debutW ? wo.g : -wo.d;
-            const Ra = debutW ? wo.d : -wo.g;
-            if (quel === "debut") return onglet(s, fois(away, -1), v, off === g ? -Ra : -La, off);
-            return onglet(s, v, away, off, off === g ? La : Ra);
-          }
+  }
+  if (!coupes.length) return null;
+  coupes.sort((x, y) => x.i - y.i || x.t - y.t);
+  // Deux murs plus anciens qui se croisent au même point de cet axe : une seule coupe (sinon un morceau de longueur nulle).
+  for (let k = coupes.length - 1; k > 0; k--) {
+    const a = coupes[k - 1]!, b = coupes[k]!;
+    if (Math.hypot(a.p.x - b.p.x, a.p.y - b.p.y) < 1e-6) coupes.splice(k, 1);
+  }
+  const pts = mur.axe as readonly P2[];
+  if (!mur.ferme) {
+    const res: P2[][] = [];
+    let courant: P2[] = [pts[0]!];
+    let c = 0;
+    for (let i = 0; i < segs.length; i++) {
+      while (c < coupes.length && coupes[c]!.i === i) {
+        courant.push(coupes[c]!.p);
+        res.push(courant);
+        courant = [coupes[c]!.p];
+        c++;
+      }
+      courant.push(pts[i + 1]!);
+    }
+    res.push(courant);
+    return nonNuls(res);
+  }
+  // Mur fermé : on part de la première coupe et on fait le tour.
+  const n = segs.length;
+  const res: P2[][] = [];
+  const premiere = coupes[0]!;
+  let courant: P2[] = [premiere.p];
+  let c = 1;
+  for (let k = 0; k <= n; k++) {
+    const i = (premiere.i + k) % n;
+    while (c < coupes.length && coupes[c]!.i === i && (k > 0 || coupes[c]!.t > premiere.t)) {
+      courant.push(coupes[c]!.p);
+      res.push(courant);
+      courant = [coupes[c]!.p];
+      c++;
+    }
+    if (k === n) break;
+    courant.push(pts[(i + 1) % n]!);
+  }
+  courant.push(premiere.p);
+  res.push(courant);
+  return nonNuls(res);
+}
+
+/** Écarte les morceaux de longueur nulle (jamais extrudés). */
+const nonNuls = (ms: P2[][]): P2[][] => ms.filter((m) => m.slice(1).reduce((l, p, i) => l + Math.hypot(p.x - m[i]!.x, p.y - m[i]!.y), 0) > 1e-6);
+
+/**
+ * Empreinte d'un mur (pur) d'après son axe, ses paramètres et les murs voisins : onglets aux angles du tracé et aux
+ * extrémités jointes à l'extrémité d'un autre mur (couche avec couche quand les deux murs ont le même nombre de couches),
+ * arrêt contre la face d'un mur traversé (T), nœud de trois murs ou plus réglé par la paire alignée, croix réglée par le
+ * mur le plus récent (coupé contre l'autre). Jonctions impossibles (nœud sans paire alignée, couches incompatibles,
+ * angle aigu) **signalées** avec leur lieu, jamais corrigées en silence.
+ */
+export function empreinteMur(mur: MurLu, tous: readonly MurLu[] = []): EmpreinteMur {
+  const voisins = tous.filter((w) => memeAltitude(w, mur) && (mur.id === undefined || w.id !== mur.id));
+  const z = mur.axe[0]?.z ?? 0;
+  const bords = bordsDesCouches(mur);
+  const nb = bords.length - 1;
+  // Jonctions notées une fois par lieu (chaque bord du mur repasse par les mêmes sommets).
+  const notees = new Map<string, LieuJonction>();
+  const noter = (j: JonctionMur, p: P2) => notees.set(`${j}@${Math.round(p.x * 1e4)},${Math.round(p.y * 1e4)}`, { jonction: j, x: p.x, y: p.y });
+  let erreur: "aigu" | null = null;
+  const z3 = (p: P2): Vec3 => ({ x: p.x, y: p.y, z });
+  const coupe = morceaux(mur, voisins);
+  const pieces: { axe: readonly P2[]; ferme: boolean }[] = coupe ? coupe.map((axe) => ({ axe, ferme: false })) : [{ axe: mur.axe, ferme: mur.ferme }];
+  if (coupe) for (const p of coupe.slice(0, mur.ferme ? coupe.length : coupe.length - 1)) noter("croix", p[p.length - 1]!);
+
+  const boucles: Vec3[][] = [];
+  const parCouche: Vec3[][][] = Array.from({ length: mur.couches?.length ? nb : 0 }, () => []);
+  for (const piece of pieces) {
+    const segs = segmentsDe(piece);
+    const dir = segs.map(([a, b]) => unit(sous(b, a)));
+    /** Point du bord `offV` à la jonction entre une direction u (bord `offU`) et v, au sommet s. */
+    const onglet = (s: P2, u: P2, v: P2, offU: number, offV: number): P2 => {
+      if (scal(u, v) < -COS_AIGU) {
+        erreur = "aigu";
+        noter("aigu", s);
+      } else if (Math.abs(croix(u, v)) > 1e-9) noter("angle", s);
+      return intersection(plus(s, fois(gauche(u), offU)), u, plus(s, fois(gauche(v), offV)), v) ?? plus(s, fois(gauche(v), offV));
+    };
+    /** Extrémités ouvertes des voisins posées au point s, avec la direction qui en part. */
+    const auPoint = (s: P2) => {
+      const r: { w: MurLu; debutW: boolean; away: P2; bordsW: number[] }[] = [];
+      for (const w of voisins) {
+        if (w.ferme) continue;
+        const ws = segmentsDe(w);
+        const [a0, b0] = ws[0]!;
+        const [aN, bN] = ws[ws.length - 1]!;
+        if (memePoint(s, a0)) r.push({ w, debutW: true, away: unit(sous(b0, a0)), bordsW: bordsDesCouches(w) });
+        else if (memePoint(s, bN)) r.push({ w, debutW: false, away: unit(sous(aN, bN)), bordsW: bordsDesCouches(w) });
+      }
+      return r;
+    };
+    /** Extrémité d'un morceau ouvert, au bord i : L, nœud, T, sinon bout droit. */
+    const bout = (s: P2, v: P2, i: number, quel: "debut" | "fin"): P2 => {
+      const off = bords[i]!;
+      const sortant = quel === "debut" ? v : fois(v, -1);
+      const droit = plus(s, fois(gauche(v), off));
+      const joints = auPoint(s);
+      // Arrêt contre la face d'un hôte (direction e, bords gauche / droite de l'hôte dans ce sens).
+      const contre = (e: P2, hg: number, hd: number): P2 | null => {
+        const faces = [plus(s, fois(gauche(e), hg)), plus(s, fois(gauche(e), hd))];
+        const face = faces.reduce((x, y) => (scal(sous(y, s), sortant) > scal(sous(x, s), sortant) ? y : x));
+        return intersection(plus(s, fois(gauche(v), off)), v, face, e);
+      };
+      if (joints.length >= 2) {
+        // Nœud de trois murs ou plus : la paire alignée se prolonge, les autres s'arrêtent sur sa face ; sans paire, signalé.
+        const tous3 = [{ moi: true, away: sortant, bordsW: bords }, ...joints.map((j) => ({ moi: false, away: j.away, bordsW: j.bordsW }))];
+        let paire: [number, number] | null = null;
+        for (let a = 0; a < tous3.length && !paire; a++) for (let b = a + 1; b < tous3.length; b++) if (scal(tous3[a]!.away, tous3[b]!.away) < -0.9999) { paire = [a, b]; break; }
+        if (!paire) {
+          noter("noeud", s);
+          return droit;
         }
-        // T : l'extrémité est sur l'axe du voisin, hors de ses extrémités.
-        if (surSegment(s, a, b) !== null) {
-          const e = unit(sous(b, a));
-          const faces = [plus(s, fois(gauche(e), wo.g)), plus(s, fois(gauche(e), wo.d))];
-          // Face du voisin du côté où part le mur.
-          const face = faces.reduce((x, y) => (scal(sous(y, s), sortant) > scal(sous(x, s), sortant) ? y : x));
-          const r = intersection(plus(s, fois(gauche(v), off)), v, face, e);
+        if (paire[0] === 0) return droit;
+        const h = tous3[paire[0]]!;
+        // Hôte orienté par sa direction partant du nœud : bords (décalages à gauche de cette direction).
+        const hb = joints[paire[0] - 1]!;
+        const hg = hb.debutW ? hb.bordsW[0]! : -hb.bordsW[hb.bordsW.length - 1]!;
+        const hd = hb.debutW ? hb.bordsW[hb.bordsW.length - 1]! : -hb.bordsW[0]!;
+        const r = contre(h.away, hg, hd);
+        if (r) {
+          noter("te", s);
+          return r;
+        }
+        return droit;
+      }
+      if (joints.length === 1) {
+        // L entre deux murs : bord i ↔ bord correspondant du voisin (même sens de parcours : même indice ; sinon miroir).
+        const { debutW, away, bordsW } = joints[0]!;
+        const memeSens = (quel === "debut" && !debutW) || (quel === "fin" && debutW);
+        const nw = bordsW.length - 1;
+        const correspondant = (j: number): number => (memeSens ? bordsW[j]! : -bordsW[nw - j]!);
+        const point = (j: number, bordW: number): P2 => (quel === "debut" ? onglet(s, fois(away, -1), v, bordW, bords[j]!) : onglet(s, v, away, bords[j]!, bordW));
+        if (nw === nb) return point(i, correspondant(i));
+        // Couches incompatibles : le mur entier est raccordé d'onglet ; les bords intérieurs s'arrêtent sur la ligne d'onglet.
+        noter("couches", s);
+        if (i === 0) return point(0, correspondant(0));
+        if (i === nb) return point(nb, correspondant(nw));
+        const pg = point(0, correspondant(0));
+        const pd = point(nb, correspondant(nw));
+        return intersection(plus(s, fois(gauche(v), off)), v, pg, sous(pd, pg)) ?? droit;
+      }
+      // T : l'extrémité est sur l'axe d'un voisin, hors de ses extrémités (le mur entier, toutes couches, s'arrête sur sa face).
+      for (const w of voisins) {
+        const wo = decalages(w);
+        for (const [a, b] of segmentsDe(w)) {
+          if (surSegment(s, a, b) === null) continue;
+          const r = contre(unit(sous(b, a)), wo.g, wo.d);
           if (r) {
             noter("te", s);
             return r;
           }
         }
       }
-    }
-    return plus(s, fois(gauche(v), off));
-  };
-  const gch = cotes(g);
-  const drt = cotes(d);
-  // Croisements : segments du mur qui coupent l'axe d'un voisin hors des extrémités et des T.
-  for (const [a, b] of segs) {
+      return droit;
+    };
+    const cotes = (i: number): P2[] => {
+      const off = bords[i]!;
+      const pts: P2[] = [];
+      const n = segs.length;
+      for (let k = 0; k < n; k++) {
+        const [a] = segs[k]!;
+        if (k === 0 && !piece.ferme) pts.push(bout(a, dir[0]!, i, "debut"));
+        else pts.push(onglet(a, dir[(k - 1 + n) % n]!, dir[k]!, off, off));
+      }
+      if (!piece.ferme) pts.push(bout(segs[n - 1]![1], dir[n - 1]!, i, "fin"));
+      return pts;
+    };
+    const bande = (i: number, j: number): Vec3[][] => {
+      const gch = cotes(i);
+      const drt = cotes(j);
+      return piece.ferme ? [gch.map(z3), drt.map(z3)] : [[...gch, ...drt.reverse()].map(z3)];
+    };
+    boucles.push(...bande(0, nb));
+    for (let k = 0; k < parCouche.length; k++) parCouche[k]!.push(...bande(k, k + 1));
+  }
+  // Croisement avec un mur plus récent : réglé par lui (il est coupé contre ce mur), noté ici comme une croix.
+  for (const [a, b] of segmentsDe(mur)) {
     for (const w of voisins) {
+      if (plusAncien(w, mur)) continue;
       for (const [c, e] of segmentsDe(w)) {
         const k = croix(sous(b, a), sous(e, c));
         if (Math.abs(k) < 1e-12) continue;
         const t = croix(sous(c, a), sous(e, c)) / k;
         const s = croix(sous(c, a), sous(b, a)) / k;
-        if (t > 1e-6 && t < 1 - 1e-6 && s > 1e-6 && s < 1 - 1e-6) noter("croisement", plus(a, fois(sous(b, a), t)));
+        if (t > 1e-6 && t < 1 - 1e-6 && s > 1e-6 && s < 1 - 1e-6) noter("croix", plus(a, fois(sous(b, a), t)));
       }
     }
   }
-  const z3 = (p: P2): Vec3 => ({ x: p.x, y: p.y, z });
-  const boucles = mur.ferme ? [gch.map(z3), drt.map(z3)] : [[...gch, ...drt.reverse()].map(z3)];
-  return { boucles, jonctions: [...notees.values()], erreur };
+  // Les morceaux d'une croix s'arrêtent sur les faces du mur croisé comme un T : la jonction reste une croix.
+  const croixVues = [...notees.values()].filter((l) => l.jonction === "croix");
+  const lieux = [...notees.values()].filter((l) => l.jonction !== "te" || !croixVues.some((c) => memePoint(c, l)));
+  return { boucles, anneau: !coupe && mur.ferme, couches: parCouche, jonctions: lieux.map((l) => l.jonction), lieux, erreur };
 }
 
 const arrondi = (x: number): number => Math.round(x * 1e4);
@@ -186,6 +354,14 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
   const o = m.racine.occurrences[occurrence];
   const def = o ? m.definitions[o.definition] : undefined;
   if (!o || !def) return null;
+  return signer(m, o, def, 0);
+}
+
+/**
+ * Sommets, transformation, matières et verrou (forme d'origine, gardée pour les murs déjà posés), puis les groupes
+ * imbriqués (mur en couches : un groupe par couche) quand il y en a.
+ */
+function signer(m: Modele, o: Occurrence, def: Definition, profondeur: number): string {
   const sommets = Object.values(def.contenu.sommets)
     .map((s) => `${arrondi(s.position.x)},${arrondi(s.position.y)},${arrondi(s.position.z)}`)
     .sort()
@@ -195,8 +371,15 @@ export function signatureGroupe(m: Modele, occurrence: Id): string | null {
     .map((f) => `${f.materiauRecto ?? ""}/${f.materiauVerso ?? ""}`)
     .sort()
     .join(";");
-  return `${sommets}|T${o.transformation.map(arrondi).join(",")}|M${matieres}|${o.verrouille ? "V" : ""}`;
+  const imbriques = profondeur > 2 ? [] : Object.values(def.contenu.occurrences).map((x) => {
+    const d = m.definitions[x.definition];
+    return d ? `(${signer(m, x, d, profondeur + 1)})` : "()";
+  });
+  return `${sommets}|T${o.transformation.map(arrondi).join(",")}|M${matieres}|${o.verrouille ? "V" : ""}${imbriques.length ? `|S${imbriques.sort().join("")}` : ""}`;
 }
+
+/** Signature sans la transformation de l'occurrence : ce qui reste quand un mur a seulement été déplacé ou tourné. */
+const sansTransformation = (signature: string): string => signature.replace(/\|T[^|]*\|/, "|T|");
 
 /** Murs du document dont le groupe existe encore (un groupe effacé efface le mur). */
 export function mursDuModele(m: Modele): Mur[] {
@@ -212,6 +395,7 @@ export const murIntact = (m: Modele, w: Mur): boolean => signatureGroupe(m, w.oc
 function validerParametres(p: ParametresMur): ErreurMur | null {
   if (!(Number.isFinite(p.epaisseur) && p.epaisseur > 0)) return "epaisseur";
   if (!(Number.isFinite(p.hauteur) && p.hauteur > 0)) return "hauteur";
+  if (!couchesValides(p.couches, p.epaisseur)) return "couches";
   return null;
 }
 
@@ -256,14 +440,14 @@ export function baseDesBaies(m: Modele, w: Pick<Mur, "axe" | "occurrence">): { r
  * au pied (porte) : bande tracée en travers de la face du dessous, creusée de la hauteur de la baie. Le volume retiré est
  * vérifié : largeur × hauteur × épaisseur, sinon la baie est refusée.
  */
-function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseur" | "hauteur" | "reference">, b: BaieMur, base: number): Modele | null {
+function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseur" | "hauteur" | "reference">, b: BaieMur, base: number, bande: { readonly g: number; readonly d: number } = decalages(w)): Modele | null {
   const seg = segmentDeBaie(w, b.distance, b.largeur);
   if (!seg) return null;
   const zp = w.axe[0]?.z ?? 0;
   const z0 = base + b.allege;
   const z1 = z0 + b.hauteur;
   if (z0 < zp - 1e-6 || z1 > zp + w.hauteur - 1e-4) return null;
-  const { g, d } = decalages(w);
+  const { g, d } = bande;
   const L = gauche(seg.u);
   const pt = (s: number, off: number, z: number): Vec3 => {
     const p = plus(plus(seg.a, fois(seg.u, s)), fois(L, off));
@@ -293,27 +477,49 @@ function percerBaie(m: Modele, occ: Id, w: Pick<Mur, "axe" | "ferme" | "epaisseu
     return null;
   }
   const apres = volume(r, occ);
-  return apres !== null && Math.abs(avant - apres - b.largeur * b.hauteur * w.epaisseur) <= 1e-6 * Math.max(1, avant) ? r : null;
+  return apres !== null && Math.abs(avant - apres - b.largeur * b.hauteur * (g - d)) <= 1e-6 * Math.max(1, avant) ? r : null;
 }
 
-/** Construit le groupe d'un mur depuis son empreinte : boucles tracées dans un groupe vide, face extrudée de la hauteur. */
-function construire(m: Modele, emp: EmpreinteMur, hauteur: number): { modele: Modele; occurrence: Id } {
-  const g = grouperVide(m, { nom: "Mur" });
+/** Trace des boucles dans un groupe vide (créé dans `parent`, sinon à la racine) et extrude chaque face de la hauteur. */
+function extruder(m: Modele, boucles: readonly (readonly Vec3[])[], anneau: boolean, hauteur: number, nom: string, parent?: Id): { modele: Modele; occurrence: Id } {
+  const g = grouperVide(m, { nom, ...(parent ? { dans: parent } : {}) });
   let modele = g.modele;
   const occ = g.occurrence;
-  // Segments de chaque boucle, dans le groupe : la face (et son trou pour un mur fermé) naît de la fermeture.
-  for (const b of emp.boucles) for (let i = 0; i < b.length; i++) modele = ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ }).modele;
-  // Mur fermé : la boucle intérieure a aussi créé une face pleine au centre ; elle est retirée.
+  // Segments de chaque boucle, dans le groupe : les faces (et le trou d'un mur fermé) naissent de la fermeture.
+  for (const b of boucles) for (let i = 0; i < b.length; i++) modele = ajouterSegment(modele, b[i]!, b[(i + 1) % b.length]!, { dans: occ }).modele;
   const contenu = () => contexte(modele, occ);
-  const faces = Object.values(contenu().faces);
-  const anneau = faces.find((f) => f.trous.length > 0) ?? faces[0];
-  if (!anneau) return { modele, occurrence: occ };
-  const autres = faces.filter((f) => f.id !== anneau.id).map((f) => f.id);
-  if (autres.length) modele = effacerEntites(modele, autres, { dans: occ }).modele;
-  const f = contenu().faces[anneau.id]!;
-  const sens = f.normale.z >= 0 ? 1 : -1;
-  modele = pousserTirer(modele, f.id, sens * hauteur, { dans: occ }).modele;
+  let faces = Object.values(contenu().faces);
+  if (anneau) {
+    // Mur fermé d'un seul tenant : la boucle intérieure a aussi créé une face pleine au centre ; elle est retirée.
+    const a = faces.find((f) => f.trous.length > 0) ?? faces[0];
+    if (!a) return { modele, occurrence: occ };
+    const autres = faces.filter((f) => f.id !== a.id).map((f) => f.id);
+    if (autres.length) modele = effacerEntites(modele, autres, { dans: occ }).modele;
+    faces = [contenu().faces[a.id]!];
+  }
+  for (const f0 of faces) {
+    const f = contenu().faces[f0.id];
+    if (!f) continue;
+    modele = pousserTirer(modele, f.id, (f.normale.z >= 0 ? 1 : -1) * hauteur, { dans: occ }).modele;
+  }
   return { modele, occurrence: occ };
+}
+
+/**
+ * Construit le groupe d'un mur depuis son empreinte : sans couche, ses morceaux extrudés dans le groupe ; avec couches,
+ * un groupe par couche dans le groupe du mur, nommé d'après la couche (raccordée couche avec couche).
+ */
+function construire(m: Modele, emp: EmpreinteMur, hauteur: number, couches?: readonly CoucheMur[]): { modele: Modele; occurrence: Id; couches: Id[] } {
+  if (!couches?.length || emp.couches.length !== couches.length) return { ...extruder(m, emp.boucles, emp.anneau, hauteur, "Mur"), couches: [] };
+  const g = grouperVide(m, { nom: "Mur" });
+  let modele = g.modele;
+  const ids: Id[] = [];
+  for (const [k, c] of couches.entries()) {
+    const r = extruder(modele, emp.couches[k]!, emp.anneau, hauteur, c.nom ?? `Couche ${k + 1}`, g.occurrence);
+    modele = r.modele;
+    ids.push(r.occurrence);
+  }
+  return { modele, occurrence: g.occurrence, couches: ids };
 }
 
 export type ResultatMur = { readonly ok: true; readonly modele: Modele; readonly ids: readonly Id[]; readonly jonctions: readonly JonctionMur[] } | { readonly ok: false; readonly erreur: ErreurMur };
@@ -333,10 +539,10 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
   const toutes: JonctionMur[] = [];
   for (const n of nets as { axe: Vec3[]; ferme: boolean }[]) {
     const existants = mursDuModele(modele);
-    const nouveau = { id: "", axe: n.axe, ferme: n.ferme, epaisseur: p.epaisseur, hauteur: p.hauteur, reference: p.reference };
+    const nouveau = { axe: n.axe, ferme: n.ferme, epaisseur: p.epaisseur, hauteur: p.hauteur, reference: p.reference, ...(p.couches?.length ? { couches: p.couches } : {}) };
     const emp = empreinteMur(nouveau, existants);
     if (emp.erreur) return { ok: false, erreur: "aigu" };
-    const c = construire(modele, emp, p.hauteur);
+    const c = construire(modele, emp, p.hauteur, nouveau.couches);
     modele = c.modele;
     const signature = signatureGroupe(modele, c.occurrence) ?? "";
     let idMur = "";
@@ -346,21 +552,11 @@ export function poserMurs(m: Modele, traces: readonly (readonly Vec3[])[], p: Pa
     }).modele;
     ids.push(idMur);
     toutes.push(...emp.jonctions);
-    // Voisins à la même altitude joints par une extrémité : en L (extrémités communes, onglet) ou en T (leur extrémité
-    // sur l'axe du nouveau mur, arrêt contre sa face), quel que soit l'ordre de tracé. Régénérés s'ils sont intacts.
-    const segsNouveau = segmentsDe(n);
-    for (const w of existants) {
-      if (w.ferme || !memeAltitude(w, nouveau)) continue;
-      const boutsW = [w.axe[0]!, w.axe[w.axe.length - 1]!];
-      const enL = !n.ferme && [n.axe[0]!, n.axe[n.axe.length - 1]!].some((q) => boutsW.some((b) => memePoint(q, b)));
-      const enT = boutsW.some((b) => segsNouveau.some(([a, c]) => surSegment(b, a, c) !== null));
-      if (!enL && !enT) continue;
-      if (!murIntact(modele, w)) {
-        toutes.push("voisin-modifie");
-        continue;
-      }
-      modele = regenerer(modele, w.id);
-    }
+    // Voisins dont l'empreinte change avec le nouveau mur (L, T, nœud), quel que soit l'ordre de tracé : régénérés
+    // s'ils sont intacts, sinon la jonction est signalée « voisin modifié ».
+    const r = regenererVoisins(modele, existants, idMur);
+    modele = r.modele;
+    toutes.push(...r.signales);
   }
   return { ok: true, modele, ids, jonctions: toutes };
 }
@@ -380,20 +576,26 @@ export function reconstruireMur(m: Modele, id: Id): Modele | null {
   const voisins = mursDuModele(m).filter((x) => x.id !== id);
   const emp = empreinteMur(w, voisins);
   if (emp.erreur) return null;
+  if (!couchesValides(w.couches, w.epaisseur)) return null;
   const ancienne = m.racine.occurrences[w.occurrence];
   const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
   const niveau = ancienne?.niveau ?? null;
   let modele = effacerEntites(m, [w.occurrence]).modele;
-  const c = construire(modele, emp, w.hauteur);
+  const c = construire(modele, emp, w.hauteur, w.couches);
   modele = c.modele;
   if (niveau) modele = rattacherOccurrencesNiveau(modele, [c.occurrence], niveau).modele;
-  // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur.
+  // Baies : percées dans l'ordre de leur distance, depuis l'altitude de référence du niveau du mur ; mur en couches :
+  // percées dans chaque couche, de sa face gauche à sa face droite.
   const base = baseDesBaies(modele, { axe: w.axe, occurrence: c.occurrence }).z;
+  const bords = bordsDesCouches(w);
+  const cibles = c.couches.length ? c.couches.map((occ, k) => ({ occ, bande: { g: bords[k]!, d: bords[k + 1]! } })) : [{ occ: c.occurrence, bande: decalages(w) }];
   for (const b of [...(w.baies ?? [])].sort((x, y) => x.distance - y.distance)) {
-    const p = percerBaie(modele, c.occurrence, w, b, base);
-    // Une baie qui ne tient plus (raccord changé près d'elle) : le mur n'est pas reconstruit, l'ancien reste.
-    if (!p) return null;
-    modele = p;
+    for (const cible of cibles) {
+      const p = percerBaie(modele, cible.occ, w, b, base, cible.bande);
+      // Une baie qui ne tient plus (raccord changé près d'elle) : le mur n'est pas reconstruit, l'ancien reste.
+      if (!p) return null;
+      modele = p;
+    }
   }
   modele = reprendreAttributs(modele, c.occurrence, ancienne, ancienneDef);
   const signature = signatureGroupe(modele, c.occurrence) ?? "";
@@ -413,11 +615,130 @@ export function reprendreAttributs(m: Modele, occ: Id, ancienne: Occurrence | un
   return { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [occ]: occurrence } }, definitions: { ...m.definitions, [def.id]: definition } };
 }
 
+/**
+ * Régénère les murs dont l'empreinte change entre l'état `avant` des murs et l'état actuel (nouveau mur posé, mur déplacé) :
+ * ceux qui sont intacts sont reconstruits, les autres sont signalés « voisin modifié ». `exclus` : murs déjà traités.
+ */
+export function regenererVoisins(m: Modele, avant: readonly Mur[], ...exclus: readonly Id[]): { readonly modele: Modele; readonly signales: readonly JonctionMur[] } {
+  let modele = m;
+  const signales: JonctionMur[] = [];
+  const maintenant = mursDuModele(m);
+  for (const w of maintenant) {
+    if (exclus.includes(w.id)) continue;
+    const ancien = avant.find((x) => x.id === w.id) ?? w;
+    const e0 = empreinteMur(ancien, avant.filter((x) => x.id !== w.id));
+    const e1 = empreinteMur(w, maintenant.filter((x) => x.id !== w.id));
+    if (JSON.stringify([e0.boucles, e0.couches]) === JSON.stringify([e1.boucles, e1.couches])) continue;
+    if (!murIntact(modele, w)) {
+      signales.push("voisin-modifie");
+      continue;
+    }
+    modele = regenerer(modele, w.id);
+  }
+  return { modele, signales };
+}
+
+/**
+ * (D4-F5-027) Change les couches d'un mur posé (Info entité) : l'épaisseur devient leur somme ; `null` retire les couches
+ * et garde l'épaisseur. Le mur et ses voisins sont reconstruits en un pas ; un mur modifié à la main est refusé.
+ */
+export function modifierCouchesMur(m: Modele, id: Id, couches: readonly CoucheMur[] | null): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurMur | "modifie" | "percement" } {
+  const w = m.annotations?.murs?.[id];
+  if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "absent" };
+  if (!murIntact(m, w)) return { ok: false, erreur: "modifie" };
+  const epaisseur = couches ? couches.reduce((t, c) => t + c.epaisseur, 0) : w.epaisseur;
+  if (couches && !couchesValides(couches, epaisseur)) return { ok: false, erreur: "couches" };
+  const avant = mursDuModele(m);
+  const ecrit = modifierAnnotations(m, (a) => {
+    const { couches: _c, ...reste } = a.murs[id]!;
+    a.murs[id] = couches ? { ...reste, epaisseur, couches: [...couches] } : reste;
+  }).modele;
+  const r = reconstruireMur(ecrit, id);
+  if (!r) return { ok: false, erreur: "percement" };
+  return { ok: true, modele: regenererVoisins(r, avant, id).modele };
+}
+
+/** Déplacement dans le plan (translation, rotation autour de la verticale) : seul mouvement qu'un mur suit. */
+function deplacementPlan(T: Matrice4): boolean {
+  const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
+  return e(T[2]!, 0) && e(T[6]!, 0) && e(T[8]!, 0) && e(T[9]!, 0) && e(T[10]!, 1) && e(T[0]!, T[5]!) && e(T[1]!, -T[4]!) && e(T[0]! ** 2 + T[4]! ** 2, 1) && e(T[12]!, 0) && e(T[13]!, 0) && e(T[14]!, 0) && e(T[15]!, 1);
+}
+
+/**
+ * (D4-F5-027) Après une opération : un mur dont le groupe a seulement été déplacé ou tourné dans le plan reprend son axe
+ * déplacé et est reconstruit ; ses jonctions et celles de ses voisins sont recalculées, dans le même pas. Un mur modifié
+ * autrement reste tel quel (jamais régénéré). Rend `apres` inchangé (même objet) s'il n'y a rien à faire.
+ */
+export function suivreMursDeplaces(apres: Modele): Modele {
+  return suivreMursDeplacesAvecOccurrences(apres).modele;
+}
+
+/**
+ * Comme `suivreMursDeplaces`, avec la correspondance des occurrences remplacées (ancienne → nouvelle) : un mur reconstruit
+ * change d'occurrence, la sélection et les cibles retenues par un outil doivent la suivre.
+ */
+export function suivreMursDeplacesAvecOccurrences(apres: Modele): { readonly modele: Modele; readonly occurrences: Readonly<Record<Id, Id>> } {
+  const murs = mursDuModele(apres);
+  const deplaces = murs.filter((w) => {
+    const sig = signatureGroupe(apres, w.occurrence);
+    const o = apres.racine.occurrences[w.occurrence];
+    return sig !== null && o !== undefined && sig !== w.signature && sansTransformation(sig) === sansTransformation(w.signature) && deplacementPlan(o.transformation);
+  });
+  if (!deplaces.length) return { modele: apres, occurrences: {} };
+  // Tous les axes déplacés d'abord : chaque mur se raccorde ensuite à la position nouvelle de ses voisins déplacés avec lui.
+  let modele = modifierAnnotations(apres, (a) => {
+    for (const w of deplaces) {
+      const T = apres.racine.occurrences[w.occurrence]!.transformation;
+      a.murs[w.id] = { ...a.murs[w.id]!, axe: w.axe.map((p) => appliquer(T, p)) };
+    }
+  }).modele;
+  const faits: Id[] = [];
+  for (const w of deplaces) {
+    const r = reconstruireMur(modele, w.id);
+    if (r) {
+      modele = r;
+      faits.push(w.id);
+    }
+  }
+  if (!faits.length) return { modele: apres, occurrences: {} };
+  // Un mur qui n'a pas pu être reconstruit garde son axe d'origine (son groupe reste déplacé, comme avant).
+  const restes = deplaces.filter((w) => !faits.includes(w.id));
+  if (restes.length) {
+    modele = modifierAnnotations(modele, (a) => {
+      for (const w of restes) a.murs[w.id] = { ...a.murs[w.id]!, axe: w.axe };
+    }).modele;
+  }
+  const fin = regenererVoisins(modele, murs, ...faits).modele;
+  const occurrences: Record<Id, Id> = {};
+  for (const w of murs) {
+    const n = fin.annotations?.murs?.[w.id]?.occurrence;
+    if (n && n !== w.occurrence) occurrences[w.occurrence] = n;
+  }
+  return { modele: fin, occurrences };
+}
+
 /** Jonctions d'un mur posé, recalculées d'après ses voisins actuels (Info entité). */
-export function jonctionsDuMur(m: Modele, w: Mur): { readonly angle: number; readonly te: number; readonly croisement: number } {
-  const j = empreinteMur(w, mursDuModele(m).filter((x) => x.id !== w.id)).jonctions;
-  const n = (k: JonctionMur) => j.filter((x) => x === k).length;
-  return { angle: n("angle"), te: n("te"), croisement: n("croisement") };
+export function jonctionsDuMur(m: Modele, w: Mur): { readonly angle: number; readonly te: number; readonly croix: number; readonly nonResolues: readonly LieuJonction[] } {
+  const e = empreinteMur(w, mursDuModele(m).filter((x) => x.id !== w.id));
+  const n = (k: JonctionMur) => e.jonctions.filter((x) => x === k).length;
+  return { angle: n("angle"), te: n("te"), croix: n("croix"), nonResolues: e.lieux.filter((l) => l.jonction === "noeud" || l.jonction === "couches") };
+}
+
+/** (D4-F5-027) Jonctions non résolues de tous les murs (marques du dessin), une par lieu et par motif. */
+export function jonctionsNonResolues(m: Modele): { readonly mur: Id; readonly lieu: LieuJonction; readonly z: number }[] {
+  const murs = mursDuModele(m);
+  const vus = new Set<string>();
+  const res: { mur: Id; lieu: LieuJonction; z: number }[] = [];
+  for (const w of murs) {
+    for (const l of jonctionsDuMur(m, w).nonResolues) {
+      const z = w.axe[0]?.z ?? 0;
+      const cle = `${l.jonction}@${Math.round(l.x * 1e4)},${Math.round(l.y * 1e4)},${Math.round(z * 1e4)}`;
+      if (vus.has(cle)) continue;
+      vus.add(cle);
+      res.push({ mur: w.id, lieu: l, z });
+    }
+  }
+  return res;
 }
 
 /** Longueur de l'axe d'un mur (m). */
@@ -445,6 +766,7 @@ export function estMur(id: Id, v: unknown): v is Mur {
     (REFERENCES_MUR as readonly unknown[]).includes(w["reference"]) &&
     typeof w["occurrence"] === "string" &&
     typeof w["signature"] === "string" &&
+    (w["couches"] === undefined || (Array.isArray(w["couches"]) && w["couches"].every((c: unknown) => typeof c === "object" && c !== null && !Array.isArray(c) && Object.keys(c).every((k) => k === "nom" || k === "epaisseur")) && couchesValides(w["couches"] as CoucheMur[], w["epaisseur"] as number))) &&
     (w["baies"] === undefined || (Array.isArray(w["baies"]) && w["baies"].length <= 1000 && w["baies"].every(estBaie)))
   );
 }
