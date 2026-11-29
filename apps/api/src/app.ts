@@ -33,7 +33,7 @@ import { studioMcpRouter } from "./routes/mcp-studio.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/bibliotheque|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();

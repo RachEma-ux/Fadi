@@ -578,7 +578,7 @@ import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
 import { PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
-import { PanneauBibliotheque, texteMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { lireProfilsTelemetre } from "./telemetre-client";
@@ -7804,7 +7804,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const poserElement = (e: ElementLu) => {
     if (readOnly) return;
     const pose = poseDeElement(e);
-    const m = (x: number) => texteMetres(x, SEPARATEUR_DECIMAL);
+    const m = (x: number) => texteSaisieMetres(x, SEPARATEUR_DECIMAL);
     if (pose.outil === "mur") {
       const saisie = { epaisseur: m(pose.epaisseur), hauteur: m(pose.hauteur) };
       setSaisieMur(saisie);

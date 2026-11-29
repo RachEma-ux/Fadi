@@ -20,6 +20,16 @@ export function texteMetres(x: number, separateur: "." | "," = ","): string {
   return `${ent}${separateur}${dec.padEnd(2, "0")}`;
 }
 
+/**
+ * Valeur exacte d'un élément pour un champ d'outil (deux décimales au moins, aucune arrondie) : la pose garde la
+ * dimension importée telle quelle (0,0125 reste 0,0125) ; seul l'affichage du panneau arrondit (`texteMetres`).
+ */
+export function texteSaisieMetres(x: number, separateur: "." | "," = ","): string {
+  const brut = /e/i.test(String(x)) ? x.toFixed(12).replace(/0+$/, "") : String(x);
+  const [ent, dec = ""] = brut.split(".");
+  return `${ent}${separateur}${dec.padEnd(2, "0")}`;
+}
+
 /** Ligne de dimensions d'un élément, telle que le panneau la montre. */
 export function dimensionsElement(e: ElementBibliotheque, separateur: "." | "," = ","): string {
   const m = (x: number) => texteMetres(x, separateur);
