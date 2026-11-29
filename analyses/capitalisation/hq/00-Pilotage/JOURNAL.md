@@ -32,5 +32,3 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 29.11 16 h 00 — Lot C1 du cas 4, étape 6 « Dessiner à plusieurs » : report d'opération dans le modèle, canal et routes des sessions de dessin, commande Maj+B, M, panneau des participants, bandeau de présence, curseurs nommés avec inférence et saisie, tracé en cours, envoi et réception des opérations, annuler / rétablir ses seules opérations ; recette à deux navigateurs `planche-a-plusieurs.mjs` ajoutée à la tranche planche de la CI (pas au déployeur : drapeau absent en préproduction). Fil « Faire évoluer le noyau ou l'hôte (cas 4) ».
 
-
-29.11 19 h 40 — Famille F10 (cotation, plans 2D), lot 1 préparé en local selon les maquettes validées (point 30) : mesure survolée du Mètre en mode Mesure (hors-tout d'un groupe ou d'un composant, axes du modèle ou de l'objet mémorisés par appareil, longueur d'arête, clic qui garde la mesure, Échap), troisième méthode de calage des fonds « Résolution et échelle » (résolution lue dans le PNG ou le JPEG, jamais devinée ; échelle seule). Tests du modèle et du web verts, recette `planche-mesure-resolution.mjs` verte en local.

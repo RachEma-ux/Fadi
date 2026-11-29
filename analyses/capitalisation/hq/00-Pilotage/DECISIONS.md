@@ -65,7 +65,3 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
-
-29.11 19 h 17 — Roch valide la mission et la feuille de route de la famille F10 (« Ok, que tous les threads commencent le travail ») : commandes F10 sous la porte « Mise en page » (Maj+S : C, A, N, F), fiche cotée d'un objet en attente du lot C2, faces de coupe liées à leur plan, passes image des façades gardées, ordre des lots tel quel.
-
-29.11 19 h 17 — Roch valide le point 30 (F10, lot 1) tel que recommandé (« Ok pour tout ») : boîte hors-tout dans les axes du modèle par défaut, bascule mémorisée par appareil ; un clic garde la mesure, Échap l'efface ; longueur d'arête au survol ; 72 ppp lus affichés avec un avertissement ; le calage par résolution pose l'échelle seule.
