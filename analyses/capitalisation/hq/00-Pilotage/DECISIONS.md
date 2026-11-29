@@ -65,5 +65,3 @@ Ne pas les recopier ni les renuméroter : en cas de doute, le dépôt fait foi.
 
 29.11 15 h 50 — Roch valide la suite du lot C1 après l'étape 6 : contrôle de la maquette bâtiment, types de murs en couches (et remplacement), scinder / joindre un mur en gardant ses baies, réduction de maillage, volume ou plan scanné vers murs et dalles ; le coordinateur ajoute le congé / chanfrein d'arête en 6e point et reporte le chiffrage après C3.
 
-
-29.11 18 h 17 — « Ok pour tout » de Roch (point 23, F02 lots 0 et 1, tel que recommandé) : outil dédié « Lire la pente » ; dans Ligne, Tab bascule le second champ entre hauteur et longueur ; longueur comptée le long de la ligne ; Rendre coplanaire plie les faces voisines qui ne restent pas planes. Écart déclaré à l'implémentation : « les sommets alignés en trop sur une arête sont retirés » (note de la maquette 1c) n'est pas livré dans ce lot.
