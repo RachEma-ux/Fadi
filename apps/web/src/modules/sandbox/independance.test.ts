@@ -49,7 +49,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -71,6 +71,11 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Cas 2, lot 5 (n° 92) : la liste fermée des systèmes connus se lit sous la même adresse.
     expect([...projections.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PROJECTIONS", "`${ADRESSE_PROJECTIONS}/systemes`"]);
     expect(projections).not.toMatch(/https?:\/\//);
+    // Planches enregistrées sur le serveur (écart 7, option A du 29.11.2026) : sous /sandbox/planches seulement.
+    const planches = code(join(RACINE, "planche/planches-client.ts"));
+    expect(planches).toContain('export const ADRESSE_PLANCHES = "/sandbox/planches";');
+    expect([...planches.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(planches).not.toMatch(/https?:\/\//);
     // Liens de consultation (cas 4, étape 7d) : copie figée créée, listée, révoquée sous /sandbox/consultations, lue sans
     // compte sous /consultation/api ; ces deux adresses seules, sans adresse absolue.
     const consultations = code(join(RACINE, "planche/consultations-client.ts"));
