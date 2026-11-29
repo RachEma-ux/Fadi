@@ -168,7 +168,10 @@ try {
     && await (async () => { await page.locator(".studio-fil [data-studio-workflow-bouton]").click(); return (await page.locator(".studio-fil [data-studio-declarer-phase]").count()) === 0; })());
   await page.goto(`${BASE}/studio`);
   await reprendre.waitFor();
-  check("accueil : une variante archivée reste proposée, marquée « Archivée — lecture seule »", (await page.locator("[data-studio-reprise-archivee] [data-studio-reprise-lecture-seule]").count()) === 1);
+  // La liste des variantes archivées arrive après le bouton de reprise : attendre l'état observable (#567).
+  const repriseArchivee = page.locator("[data-studio-reprise-archivee] [data-studio-reprise-lecture-seule]");
+  await repriseArchivee.first().waitFor({ timeout: 15000 }).catch(() => {});
+  check("accueil : une variante archivée reste proposée, marquée « Archivée — lecture seule »", (await repriseArchivee.count()) === 1);
   await api("post", `/projects/${projet.id}/studio/studies/${studyId}/unarchive`);
   // Archive de projet : la phase déclarée fait l'aller-retour ; une archive antérieure (sans la colonne) se restaure à NULL.
   const archive = (await api("get", `/projects/${projet.id}/archive`)).body;
