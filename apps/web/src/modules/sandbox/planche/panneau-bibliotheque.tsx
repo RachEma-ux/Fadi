@@ -1,0 +1,94 @@
+/**
+ * Panneau « Bibliothèque d'éléments » (écart 8 de l'audit des extensions, 28.11.2026 ; maquettes
+ * `analyses/conformite-extensions/bibliotheque/maquette-bib-1-panneau.png` et `maquette-bib-2-poser.png`). Interface ≠
+ * base de données : le panneau ne montre que ce que l'API a rendu ; sans fichier importé, il le dit. « Poser » ne crée
+ * rien : il choisit l'outil Mur ou Baie avec les valeurs de l'élément, et la pose se fait dans la vue.
+ */
+import { useMemo, useState } from "react";
+import { GENRES_ELEMENT, type ElementBibliotheque, type GenreElement } from "@parcours/sandbox-planche-model";
+import { t, type CleMessage } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import type { ElementLu } from "./bibliotheque-client";
+import { entreeOutil } from "@parcours/sandbox-planche-model";
+
+export type EtatBibliotheque = { readonly genre: "chargement" } | { readonly genre: "erreur" } | { readonly genre: "lu"; readonly elements: readonly ElementLu[] };
+
+/** Longueur en mètres, deux décimales au moins, trois au plus, virgule décimale (« 0,20 », « 0,125 »). */
+export function texteMetres(x: number, separateur: "." | "," = ","): string {
+  const arrondi = Math.round(x * 1000) / 1000;
+  const [ent, dec = ""] = String(arrondi).split(".");
+  return `${ent}${separateur}${dec.padEnd(2, "0")}`;
+}
+
+/** Ligne de dimensions d'un élément, telle que le panneau la montre. */
+export function dimensionsElement(e: ElementBibliotheque, separateur: "." | "," = ","): string {
+  const m = (x: number) => texteMetres(x, separateur);
+  if (e.genre === "mur") return t("planche.bibliotheque.dims.mur", { e: m(e.parametres.epaisseur), h: m(e.parametres.hauteur), ref: t(`planche.bibliotheque.ref.${e.parametres.reference}` as CleMessage) });
+  return t("planche.bibliotheque.dims.baie", { l: m(e.parametres.largeur), h: m(e.parametres.hauteur), a: m(e.parametres.allege), v: t(`planche.bibliotheque.vantaux.${e.parametres.vantaux}` as CleMessage) });
+}
+
+const normaliser = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function PanneauBibliotheque({ etat, lecture, onPoser }: { etat: EtatBibliotheque; lecture: boolean; onPoser: (e: ElementLu) => void }) {
+  const [recherche, setRecherche] = useState("");
+  const elements = etat.genre === "lu" ? etat.elements : [];
+  const filtres = useMemo(() => {
+    const q = normaliser(recherche.trim());
+    return q ? elements.filter((e) => normaliser(`${e.nom} ${e.id} ${e.source}`).includes(q)) : elements;
+  }, [elements, recherche]);
+  const groupes = GENRES_ELEMENT.map((g) => [g, filtres.filter((e) => e.genre === g)] as const).filter(([, l]) => l.length > 0);
+  const fichiers = [...new Map(elements.filter((e) => e.fichier).map((e) => [e.fichier!.id, e.fichier!])).values()];
+  const picto = (g: GenreElement) => entreeOutil(g === "mur" ? "mur" : "baie").pictogramme;
+  return (
+    <div className="planche-controle planche-bibliotheque" data-planche-bibliotheque={etat.genre}>
+      {etat.genre === "chargement" && <p className="inspecteur-aide">{t("planche.bibliotheque.chargement")}</p>}
+      {etat.genre === "erreur" && <p className="planche-message" role="alert" data-planche-bibliotheque-erreur>{t("planche.bibliotheque.erreur")}</p>}
+      {etat.genre === "lu" && elements.length === 0 && <p className="inspecteur-aide" data-planche-bibliotheque-vide>{t("planche.bibliotheque.vide")}</p>}
+      {elements.length > 0 && (
+        <>
+          <input
+            type="search"
+            className="planche-bibliotheque-recherche"
+            value={recherche}
+            placeholder={t("planche.bibliotheque.rechercher")}
+            aria-label={t("planche.bibliotheque.rechercher")}
+            onChange={(e) => setRecherche(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            data-planche-bibliotheque-recherche
+          />
+          {groupes.length === 0 && <p className="inspecteur-aide">{t("planche.bibliotheque.aucun-resultat")}</p>}
+          {groupes.map(([g, liste]) => (
+            <section key={g} data-planche-bibliotheque-groupe={g}>
+              <h4 className="planche-bibliotheque-groupe">
+                {t(`planche.bibliotheque.groupe.${g}` as CleMessage)} <span>({liste.length})</span>
+              </h4>
+              <ul className="planche-bibliotheque-liste">
+                {liste.map((e) => (
+                  <li key={e.id} data-planche-bibliotheque-element={e.id}>
+                    <span className="planche-bibliotheque-picto" aria-hidden="true"><Pictogramme picto={picto(e.genre)} /></span>
+                    <span className="planche-bibliotheque-nom">
+                      <b translate="no">{e.nom}</b> <span className="planche-bibliotheque-version">v{e.version}</span>
+                    </span>
+                    <button type="button" className="button-secondary" disabled={lecture} aria-label={t("planche.bibliotheque.poser-element", { nom: e.nom })} onClick={() => onPoser(e)} data-planche-bibliotheque-poser={e.id}>
+                      {t("planche.bibliotheque.poser")}
+                    </button>
+                    <span className="planche-bibliotheque-detail">
+                      {dimensionsElement(e)}
+                      <br />
+                      <small translate="no">{t("planche.bibliotheque.source", { source: e.source })}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          <p className="inspecteur-aide" data-planche-bibliotheque-bilan>
+            {fichiers.length === 1
+              ? t("planche.bibliotheque.bilan-fichier", { n: String(elements.length), fichier: fichiers[0]!.nom, date: new Date(fichiers[0]!.importeLe).toLocaleDateString("fr-CH") })
+              : t("planche.bibliotheque.bilan", { n: String(elements.length) })}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}

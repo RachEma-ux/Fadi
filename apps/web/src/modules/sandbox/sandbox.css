@@ -4746,6 +4746,71 @@
   font-size: 0.8rem;
   color: var(--atelier-texte-doux, #4b5a52);
 }
+/* Bibliothèque d'éléments (écart 8, 28.11.2026) : panneau de pose et mention de l'élément dans la barre Mur ou Baie. */
+.sandbox-planche .planche-panneau[data-planche-panneau="bibliotheque"] {
+  width: min(30rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-bibliotheque-recherche {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--atelier-bordure, #c9d3ce);
+  border-radius: 0.45rem;
+  font: inherit;
+}
+.sandbox-planche .planche-bibliotheque-groupe {
+  margin: 0.75rem 0 0.15rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--atelier-texte-doux, #4b5a52);
+}
+.sandbox-planche .planche-bibliotheque-groupe span {
+  font-weight: 400;
+}
+.sandbox-planche .planche-bibliotheque-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-bibliotheque-liste li {
+  display: grid;
+  grid-template-columns: 1.75rem 1fr auto;
+  gap: 0.1rem 0.6rem;
+  align-items: center;
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--atelier-bordure, #e3e8e5);
+}
+.sandbox-planche .planche-bibliotheque-picto,
+.sandbox-planche .planche-bibliotheque-liste li > button {
+  grid-row: span 2;
+}
+.sandbox-planche .planche-bibliotheque-version {
+  margin-left: 0.25rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--atelier-bordure, #c9d3ce);
+  border-radius: 0.6rem;
+  font-size: 0.75rem;
+  color: var(--atelier-texte-doux, #4b5a52);
+}
+.sandbox-planche .planche-bibliotheque-detail {
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-bibliotheque-detail small {
+  color: var(--atelier-texte-doux, #4b5a52);
+}
+.sandbox-planche .planche-element-mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.15rem 0.6rem 0.15rem 0.35rem;
+  border: 1px solid #9cc3b5;
+  border-radius: 0.9rem;
+  background: #e8f2ee;
+  color: #1f4f43;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
 /* Cas 4, étape 5 : plan vectoriel (réglages, traits, aperçu, motifs de hachure). */
 @media (min-width: 64rem) {
   .sandbox-planche .planche-panneau[data-planche-panneau="plan-vectoriel"] {

@@ -9,6 +9,7 @@ import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_MUR, type Disponibilite, type IdCommandeMur } from "./commandes-objets";
 import { afficherRaccourci, nomOutil } from "./outils-planche";
+import { MentionElement } from "./barre-baie";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 
@@ -22,6 +23,7 @@ export function BarreMur({
   disponibilite,
   executer,
   note,
+  mention = null,
 }: {
   saisie: { readonly epaisseur: string; readonly hauteur: string };
   onSaisie: (s: { epaisseur: string; hauteur: string }) => void;
@@ -32,6 +34,8 @@ export function BarreMur({
   disponibilite: (id: IdCommandeMur) => Disponibilite;
   executer: (id: IdCommandeMur) => void;
   note: string | null;
+  /** (Bibliothèque d'éléments) Élément posé, nommé tant que ses valeurs n'ont pas été changées à la main. */
+  mention?: string | null;
 }) {
   const outil = entreeOutil("mur");
   const champ = (c: "epaisseur" | "hauteur") => (
@@ -65,6 +69,7 @@ export function BarreMur({
         );
       })}
       {!valide && <span className="planche-mur-erreur" role="alert" data-planche-mur-erreur>{t("planche.mur.motif.parametres")}</span>}
+      <MentionElement texte={mention} />
       {note && <span className="planche-mur-note" role="status" data-planche-mur-note>{note}</span>}
     </div>
   );
