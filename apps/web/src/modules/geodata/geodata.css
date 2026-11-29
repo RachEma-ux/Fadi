@@ -320,6 +320,8 @@
 .geodata-page .gd-pastilles .gd-themes-ouverts{background:var(--gd-encre);color:#fff;border-color:var(--gd-encre)}
 .geodata-page .gd-themes-liste{position:fixed;z-index:20;display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:6px;padding:6px;min-width:220px;max-width:calc(100vw - 90px);max-height:calc(100vh - 200px);overflow-y:auto;background:rgba(255,255,255,.92);border:1px solid var(--gd-ligne);border-radius:12px;box-shadow:0 6px 20px rgba(23,59,67,.18)}
 .geodata-page .gd-pastilles .gd-themes-liste button{justify-content:space-between;box-shadow:none;white-space:normal;text-align:left}
+/* Panneau ouvert (ordinateur) : la bande passe à droite du panneau, pour que la liste déroulée ne le recouvre pas. */
+@media not all and (max-width:700px){.geodata-page .gd-pastilles.gd-pastilles-decalee{left:380px;max-width:calc(100% - 380px - 120px)}}
 @media (max-width:700px){.geodata-page .gd-pastilles{left:10px;top:52px;max-width:calc(100% - 70px)}.geodata-page .gd-puce-zone{top:94px}}
 /* À proximité (D-GD-49) : objet le plus proche cliquable, ouvert dans la fiche. */
 .geodata-page .gd-proximite .gd-lien{border:0;background:none;padding:0;cursor:pointer;color:var(--gd-accent);text-decoration:underline;font:inherit}
