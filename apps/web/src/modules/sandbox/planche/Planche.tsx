@@ -5348,21 +5348,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [saisieMur, setSaisieMur] = useState({ epaisseur: "0,20", hauteur: "2,50", couches: "", type: "" });
   const [noteMur, setNoteMur] = useState<string | null>(null);
   // Lot C1, étape 7 (D4-F5-027) : couches saisies (nom facultatif et épaisseur) ; saisies, l'épaisseur est leur somme.
-  const couchesMur = saisieMur.couches.trim() === "" ? null : lireCouches(saisieMur.couches);
-  const couchesMurInvalides = saisieMur.couches.trim() !== "" && couchesMur === null;
+  // (Suite C1, point 2) Type choisi dans la barre : ses couches sont relues dans la Planche à chaque rendu (un type changé
+  // dans son panneau change aussi les murs posés ensuite) ; le champ Couches en est le reflet.
+  const typeChoisiMur = saisieMur.type ? hist.present.modele.annotations?.typesMurs?.[saisieMur.type] : undefined;
+  const texteCouchesType = (ty: { readonly couches: readonly CoucheMur[] }) => ty.couches.map((c) => `${c.nom ? `${c.nom} ` : ""}${texteSaisieMetres(c.epaisseur, SEPARATEUR_DECIMAL)}`).join(" ; ");
+  const couchesMur = typeChoisiMur ? typeChoisiMur.couches.map((c) => ({ ...c })) : saisieMur.couches.trim() === "" ? null : lireCouches(saisieMur.couches);
+  const couchesMurInvalides = !typeChoisiMur && saisieMur.couches.trim() !== "" && couchesMur === null;
+  useEffect(() => {
+    if (typeChoisiMur && saisieMur.couches !== texteCouchesType(typeChoisiMur)) setSaisieMur((x) => ({ ...x, couches: texteCouchesType(typeChoisiMur) }));
+  }, [typeChoisiMur]); // eslint-disable-line react-hooks/exhaustive-deps
   const sommeCouchesMur = couchesMur ? couchesMur.reduce((t, c) => t + c.epaisseur, 0) : null;
   const parametresMur = (() => {
     if (couchesMurInvalides || (couchesMur && couchesMur.length > COUCHES_MUR_MAX)) return null;
     const e = sommeCouchesMur ?? lireNombreSaisi(saisieMur.epaisseur);
     const h = lireNombreSaisi(saisieMur.hauteur);
-    // (Suite C1, point 2) Type choisi dans la barre : ses couches remplissent le champ ; le mur posé porte le type.
-    const type = saisieMur.type && hist.present.modele.annotations?.typesMurs?.[saisieMur.type] ? saisieMur.type : null;
+    // (Suite C1, point 2) Type choisi dans la barre : le mur posé porte le type et ses couches courantes.
+    const type = typeChoisiMur ? typeChoisiMur.id : null;
     return e !== null && e > 0 && h !== null && h > 0 ? { epaisseur: e, hauteur: h, ...(couchesMur ? { couches: couchesMur } : {}), ...(type && couchesMur ? { type } : {}) } : null;
   })();
   useEffect(() => {
     murRef.current = parametresMur;
     rafraichir();
-  }, [parametresMur?.epaisseur, parametresMur?.hauteur, parametresMur?.type, saisieMur.couches, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [parametresMur?.epaisseur, parametresMur?.hauteur, parametresMur?.type, saisieMur.couches, typeChoisiMur, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * Baies hébergées (cas 4, lot C1, étape 2) : genre, largeur, hauteur, allège et vantaux saisis dans la barre d'options de
    * l'outil Baie (valeurs de départ de l'outil, jamais une donnée du projet).
@@ -8422,7 +8429,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const listeTypesMurs = typesMursTries(hist.present.modele).map((x) => ({ id: x.id, nom: x.nom, epaisseur: epaisseurType(x), couches: x.couches, murs: mursDuType(hist.present.modele, x.id).length }));
   const creerTypeMurUi = (nom: string, couches: readonly CoucheMur[], depuisMur: string | null) => {
     const m = hist.present.modele;
-    return gesteTypeMur(t("planche.types-murs.creer.operation"), depuisMur ? typeDepuisMur(m, depuisMur, nom) : creerTypeMur(m, nom, couches), t("planche.types-murs.cree", { type: nom.trim() }));
+    return gesteTypeMur(t("planche.types-murs.creer.operation"), depuisMur ? typeDepuisMur(m, depuisMur, nom, couches) : creerTypeMur(m, nom, couches), t("planche.types-murs.cree", { type: nom.trim() }));
   };
   const modifierTypeMurUi = (id: string, changement: { readonly nom?: string; readonly couches?: readonly CoucheMur[] }) => {
     const r = modifierTypeMur(hist.present.modele, id, changement);

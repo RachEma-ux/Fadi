@@ -7,6 +7,7 @@
  */
 import type { Id, Modele } from "./geometrie-libre.js";
 import { mursDuModele } from "./murs.js";
+import { murConformeAuType } from "./types-murs.js";
 import { maillagesPlanche } from "./representation.js";
 import { nonEtanchesDe, omisExport, type ExportMaillage } from "./echanges.js";
 
@@ -101,7 +102,9 @@ export function exporterIfc(m: Modele, nom = "Planche", maintenant: Date = new D
   // (Cas 4, suite C1, point 2 : D4-F5-004) Mur d'un type : IfcWall rattaché à son IfcWallType, dont les couches sont un
   // IfcMaterialLayerSet ; un mur sans type reste un objet générique. Une couche sans nom n'a pas de matière (rien inventé).
   const typeDe = new Map<Id, Id>();
-  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type]) typeDe.set(w.occurrence, w.type);
+  // Un mur qui n'a plus les couches de son type (modifié à la main, non reconstruit) n'est pas déclaré de ce type : ses
+  // couches réelles ne sont pas celles du type, il part comme un objet générique (rien n'est attribué à tort).
+  for (const w of mursDuModele(m)) if (w.type && murConformeAuType(m, w) === true) typeDe.set(w.occurrence, w.type);
   const mursParType = new Map<Id, number[]>();
   let triangles = 0;
   for (const mesh of maillages) {
