@@ -1150,6 +1150,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-toiture node apps/web/e2e/planche-toiture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'escalier droit (cas 4, lot C1, étape 4c) — Maj+B, I ; deux niveaux finis, deux clics, Info entité (hauteur et giron calculés, contremarches modifiées), trémie proposée puis percée sur accord, « non évaluée » sans sol fini (apps/web/e2e/planche-escalier.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

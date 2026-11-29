@@ -44,6 +44,7 @@ export { actionExtrusion, type ActionExtrusion, type OperationExtrusion, type Op
 export { ID_BAIE, CONSIGNE_BAIE, ERREUR_BAIE_PARAMETRES, ERREUR_BAIE_SANS_MUR, ERREUR_BAIE_DANS_OBJET, MOTIFS_ERREUR_BAIE, cibleBaie, type EtatBaie, type CibleBaie, type MainBaie } from "./baie.js";
 export { ID_DALLE, SOURCES_CONTOUR_DALLE, CONSIGNE_DALLE, CONSIGNE_DALLE_TREMIE, ERREUR_DALLE_PARAMETRES, MOTIFS_ERREUR_DALLE, contourDepuisMurs, contourDepuisFace, type EtatDalle, type SourceContourDalle } from "./dalle.js";
 export { ID_TOITURE, SOURCES_CONTOUR_TOITURE, CONSIGNE_TOITURE, CONSIGNE_TOITURE_EGOUT, ERREUR_TOITURE_PARAMETRES, MOTIFS_ERREUR_TOITURE, coteLePlusProche, machineToiture, type EtatToiture, type SourceContourToiture } from "./toiture.js";
+export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
 export { ID_MUR, CONSIGNE_MUR_1, CONSIGNE_MUR_2, ERREUR_SANS_PARAMETRES, ERREUR_DANS_OBJET, MOTIFS_ERREUR_MUR, type EtatMur } from "./mur.js";
 export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
 export { ID_CALAGE, CONSIGNE_CALAGE, type EtatCalage, fondVise } from "./calage.js";

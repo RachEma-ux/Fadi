@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { SectionAltitudes } from "./panneaux-l5";
@@ -218,6 +218,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
+  /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
+  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -488,6 +490,80 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
   );
 }
 
+/** (Cas 4, lot C1, étape 4c) Escalier droit entre deux niveaux finis : hauteur et giron calculés, trémie proposée (maquette c1-etape-4c). */
+function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const es = escalierDeOccurrence(modele, occurrence);
+  const ecrire = (v: number, n: number) => v.toFixed(n).replace(".", separateur);
+  const [largeur, setLargeur] = useState(es ? ecrire(es.largeur, 2) : "");
+  const [contremarches, setContremarches] = useState(es ? String(es.contremarches) : "");
+  const [paillasse, setPaillasse] = useState(es ? ecrire(es.paillasse, 2) : "");
+  useEffect(() => setLargeur(es ? ecrire(es.largeur, 2) : ""), [es?.largeur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setContremarches(es ? String(es.contremarches) : ""), [es?.contremarches]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPaillasse(es ? ecrire(es.paillasse, 2) : ""), [es?.paillasse, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!es) return null;
+  const intact = escalierIntact(modele, es);
+  const fige = lecture || !intact || !actions.escalier;
+  const calcul = calculEscalier(modele, es);
+  const niveaux = modele.annotations?.niveaux ?? {};
+  const nomNiveau = (id: Id) => niveaux[id]?.nom ?? id;
+  const dalle = dalleDArrivee(modele, es);
+  const percee = dalle !== null && tremiePercee(dalle, es);
+  const touche = (valider: () => void) => (e: { key: string; stopPropagation(): void }) => {
+    e.stopPropagation();
+    if (e.key === "Enter") valider();
+  };
+  const valider = (champ: "largeur" | "contremarches" | "paillasse", saisie: string, actuelle: string) => () => {
+    if (saisie !== actuelle) actions.escalier?.(es.id, { [champ]: saisie });
+  };
+  const validerLargeur = valider("largeur", largeur, ecrire(es.largeur, 2));
+  const validerContremarches = valider("contremarches", contremarches, String(es.contremarches));
+  const validerPaillasse = valider("paillasse", paillasse, ecrire(es.paillasse, 2));
+  return (
+    <>
+      <dt>{t("planche.info.escalier")}</dt>
+      <dd data-planche-info-escalier={intact ? "intact" : "modifie"}>{intact ? "" : t("planche.info.escalier.modifie")}</dd>
+      <dt>{t("planche.info.escalier.niveaux")}</dt>
+      <dd data-planche-info-escalier-niveaux translate="no">{`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)}`}</dd>
+      <dt>{t("planche.info.escalier.hauteur")}</dt>
+      <dd data-planche-info-escalier-hauteur={calcul?.hauteur ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.hauteur.valeur", { valeur: ecrire(calcul.hauteur, 2) })}</dd>
+      <dt>{t("planche.info.escalier.contremarches")}</dt>
+      <dd>
+        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} onChange={(e) => setContremarches(e.target.value)} onBlur={validerContremarches} onKeyDown={touche(validerContremarches)} data-planche-info-escalier-contremarches={es.contremarches} />
+        {calcul !== null && <span data-planche-info-escalier-contremarche={calcul.contremarche}>{` · ${ecrire(calcul.contremarche, 3)} m`}</span>}
+      </dd>
+      <dt>{t("planche.info.escalier.giron")}</dt>
+      <dd data-planche-info-escalier-giron={calcul?.giron ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.giron.valeur", { valeur: ecrire(calcul.giron, 3) })}</dd>
+      <dt>{t("planche.escalier.largeur")}</dt>
+      <dd>
+        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} onChange={(e) => setLargeur(e.target.value)} onBlur={validerLargeur} onKeyDown={touche(validerLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
+      </dd>
+      <dt>{t("planche.escalier.paillasse")}</dt>
+      <dd>
+        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} onChange={(e) => setPaillasse(e.target.value)} onBlur={validerPaillasse} onKeyDown={touche(validerPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
+      </dd>
+      {dalle === null ? (
+        <dd className="planche-info-large" data-planche-info-escalier-tremie="sans-dalle">{t("planche.info.escalier.tremie.sans-dalle")}</dd>
+      ) : (
+        <>
+          <dt>{t("planche.info.escalier.tremie", { niveau: nomNiveau(es.arrivee) })}</dt>
+          <dd data-planche-info-escalier-tremie={percee ? "percee" : "proposee"}>
+            {percee ? t("planche.info.escalier.tremie.percee") : t("planche.info.escalier.tremie.proposee")}
+            {!percee && (
+              <button type="button" disabled={lecture || !actions.escalier} onClick={() => actions.escalier?.(es.id, { percer: true })} data-planche-info-escalier-percer>
+                {t("planche.escalier.percer")}
+              </button>
+            )}
+          </dd>
+        </>
+      )}
+      <dd className="planche-info-large">
+        <p className="planche-info-note">{t("planche.escalier.note")}</p>
+        <p className="planche-info-note">{t("planche.escalier.note.tremie")}</p>
+      </dd>
+    </>
+  );
+}
+
 export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
@@ -629,6 +705,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoDalle modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoToiture modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoEscalier modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.occurrence")}</dt>
         <dd>
           <input value={occ.nom ?? ""} disabled={lecture} placeholder={occ.id} aria-label={t("planche.info.occurrence")} onChange={(e) => actions.renommerOccurrence(id, e.target.value)} data-planche-info-occurrence />

@@ -334,6 +334,9 @@ import {
   modifierDalle,
   retirerTremie,
   modifierToiture,
+  modifierEscalier,
+  dalleDArrivee,
+  empreinteEscalier,
   type TypeToiture,
   type SourceContourToiture,
   type UsageDalle,
@@ -598,6 +601,7 @@ import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
+import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
 import { SelecteurEtage } from "./selecteur-etage";
 import { emplacementDepuisSite, ORDRE_ARTICLES, useSitesProjet, type ArticleSites } from "../../../lib/sites/menu-sites";
@@ -1000,6 +1004,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 4, lot C1, étape 4a : épaisseur, usage et décalage du dessus de l'outil Dalle (barre d'options).
   const dalleRef = useRef<{ epaisseur: number; usage: UsageDalle; decalage: number } | null>({ epaisseur: 0.22, usage: "plancher", decalage: 0 });
   // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
+  // Cas 4, lot C1, étape 4c : niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options).
+  const escalierRef = useRef<{ depart: string; arrivee: string; largeur: number; contremarches: number; paillasse: number } | null>(null);
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   // Cas 2, lot 8 (n° 100) : altitudes saisies qui bornent la boîte 3D de sélection.
   const altitudesBoiteRef = useRef<{ zmin: number; zmax: number } | null>(null);
@@ -1229,6 +1235,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(baieRef.current ? { parametresBaie: baieRef.current } : {}),
       ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
       ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
+      ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -2380,6 +2387,38 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             return null;
           }
           const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
+          return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, reconstruit en un pas ; trémie percée sur accord.
+      escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }) =>
+        operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m) => {
+          const e = m.annotations?.escaliers?.[escalier];
+          if (!e) return null;
+          if (changement.percer) {
+            const d = dalleDArrivee(m, e);
+            if (!d) return null;
+            const z = d.contour[0]?.z ?? 0;
+            const r = modifierDalle(m, d.id, { tremies: [...d.tremies, empreinteEscalier(e, z)] });
+            if (!r.ok) {
+              setMessage(t(`planche.dalle.erreur.${r.erreur}`));
+              return null;
+            }
+            return { modele: r.modele, selection: [e.occurrence] };
+          }
+          const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
+          const largeur = lire(changement.largeur);
+          const contremarches = lire(changement.contremarches);
+          const paillasse = lire(changement.paillasse);
+          if (largeur === null || paillasse === null || contremarches === null) {
+            setMessage(t(`planche.escalier.erreur.${largeur === null ? "largeur" : paillasse === null ? "paillasse" : "contremarches"}`));
+            return null;
+          }
+          const r = modifierEscalier(m, escalier, { ...(largeur !== undefined ? { largeur } : {}), ...(contremarches !== undefined ? { contremarches } : {}), ...(paillasse !== undefined ? { paillasse } : {}) });
+          if (!r.ok) {
+            setMessage(t(`planche.escalier.erreur.${r.erreur}`));
+            return null;
+          }
+          const occ = r.modele.annotations?.escaliers?.[escalier]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
       // Cas 4, lot C1, étape 4b : type, pente ou épaisseur d'une toiture, reconstruite en un pas.
@@ -5080,6 +5119,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * Toitures (cas 4, lot C1, étape 4b) : type, pente, épaisseur et base saisis dans la barre d'options de l'outil Toiture
    * (valeurs de départ de l'outil, jamais une donnée du projet).
    */
+  /**
+   * Escaliers (cas 4, lot C1, étape 4c) : niveaux, largeur, contremarches et paillasse saisis dans la barre d'options de
+   * l'outil Escalier (valeurs de départ de l'outil, jamais une donnée du projet). Sans choix : départ = niveau de travail
+   * (ou le plus bas), arrivée = le niveau suivant.
+   */
+  const [saisieEscalier, setSaisieEscalier] = useState<SaisieEscalierBarre>({ depart: null, arrivee: null, largeur: "1,00", marches: "16", paillasse: "0,18" });
+  const departEscalier = niveaux.some((n) => n.id === saisieEscalier.depart) ? saisieEscalier.depart : (niveauTravailValide ?? niveaux[0]?.id ?? null);
+  // Arrivée par défaut : le niveau le plus bas au-dessus du départ (l'ordre d'affichage des niveaux n'y joue pas).
+  const altitudeDepart = niveaux.find((n) => n.id === departEscalier)?.altitude;
+  const arriveeEscalier = niveaux.some((n) => n.id === saisieEscalier.arrivee)
+    ? saisieEscalier.arrivee
+    : altitudeDepart === undefined
+      ? null
+      : ([...niveaux].filter((n) => n.altitude > altitudeDepart).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
+  const parametresEscalier = (() => {
+    const l = lireNombreSaisi(saisieEscalier.largeur);
+    const c = lireNombreSaisi(saisieEscalier.marches);
+    const p = lireNombreSaisi(saisieEscalier.paillasse);
+    return departEscalier && arriveeEscalier && departEscalier !== arriveeEscalier && l !== null && l > 0 && c !== null && Number.isInteger(c) && c >= 2 && p !== null && p > 0 ? { depart: departEscalier, arrivee: arriveeEscalier, largeur: l, contremarches: c, paillasse: p } : null;
+  })();
+  useEffect(() => {
+    escalierRef.current = parametresEscalier;
+    rafraichir();
+  }, [parametresEscalier?.depart, parametresEscalier?.arrivee, parametresEscalier?.largeur, parametresEscalier?.contremarches, parametresEscalier?.paillasse, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
     const p = lireNombreSaisi(saisieToiture.pente);
@@ -10321,7 +10384,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && vue.options && vue.options.length > 0 && (
+      {outilId === "escalier" && (
+        <BarreEscalier
+          saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
+          onSaisie={setSaisieEscalier}
+          niveaux={niveaux}
+          valide={parametresEscalier !== null}
+          lecture={readOnly}
+        />
+      )}
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
           {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (
