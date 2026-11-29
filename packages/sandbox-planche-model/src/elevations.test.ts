@@ -63,6 +63,20 @@ describe("élévations développées : murs et déroulé (D5-F6-032)", () => {
     expect(ext.murs.map((w) => w.mur)).toEqual([b, a]);
   });
 
+  it("murs tracés en sens opposés, référence intérieure : le nu vu est le bon (Codex, #575)", () => {
+    const Q = { ...P, reference: "interieur" as const };
+    let m = ok(poserMurs(modeleVide(), [[v3(4, 0, 0), v3(0, 0, 0)]], Q)).modele;
+    m = ok(poserMurs(m, [[v3(0, 3, 0), v3(0, 0, 0)]], Q)).modele;
+    const [a, b] = mursDuModele(m).sort((x, y) => x.id.localeCompare(y.id, "fr", { numeric: true }));
+    const cote = coteInterieur(m, [a!.id, b!.id]);
+    const p = projeterElevation(m, { nom: "E1", murs: [a!.id, b!.id], cote: cote === "gauche" ? "droite" : "gauche", profondeur: 0.05 })!;
+    const q = projeterElevation(m, { nom: "E1", murs: [a!.id, b!.id], cote, profondeur: 0.05 })!;
+    // Murs posés à droite de leur tracé : A occupe y ∈ [0 ; 0,2], B occupe x ∈ [−0,2 ; 0]. Nus intérieurs y = 0,2 et
+    // x = 0 (4 + 2,8 m) ; nus extérieurs y = 0 et x = −0,2 (4,2 + 3 m). Avant correctif : 6,6 m (mauvais nu de B).
+    expect(q.longueur).toBeCloseTo(6.8, 9);
+    expect(p.longueur).toBeCloseTo(7.2, 9);
+  });
+
   it("murs refusés : absents, non raccordés, plus de trois, profondeur hors bornes, nom vide", () => {
     const { m, a, b } = cuisine();
     let m2 = ok(poserMurs(m, [[v3(10, 10, 0), v3(12, 10, 0)]], P)).modele;

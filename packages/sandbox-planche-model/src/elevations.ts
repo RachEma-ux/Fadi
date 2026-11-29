@@ -43,6 +43,8 @@ interface SegmentAxe {
   readonly a: P2;
   readonly b: P2;
   readonly mur: Mur;
+  /** Vrai si le segment est lu à rebours du tracé du mur (ses décalages gauche / droite s'échangent alors). */
+  readonly inverse: boolean;
 }
 
 /** Axes des murs chaînés dans l'ordre donné, chaque mur parcouru dans le sens qui le raccorde au suivant ; `null` sinon. */
@@ -72,7 +74,7 @@ function chainer(murs: readonly Mur[]): SegmentAxe[] | null {
   const segs: SegmentAxe[] = [];
   murs.forEach((w, i) => {
     const p = sens[i] ? points[i]! : [...points[i]!].reverse();
-    for (let k = 1; k < p.length; k++) if (!meme(p[k - 1]!, p[k]!)) segs.push({ a: p[k - 1]!, b: p[k]!, mur: w });
+    for (let k = 1; k < p.length; k++) if (!meme(p[k - 1]!, p[k]!)) segs.push({ a: p[k - 1]!, b: p[k]!, mur: w, inverse: !sens[i] });
   });
   return segs.length ? segs : null;
 }
@@ -187,7 +189,10 @@ export function projeterElevation(m: Modele, e: ElevationVue): ElevationProjetee
   // Nu du côté vu de chaque segment : droite décalée vers ce côté.
   const nus = segs.map((g) => {
     const d = unit(sous(g.b, g.a));
-    const { g: dg, d: dd } = decalages(g.mur);
+    // Décalages du tracé d'origine (le long de sa normale gauche) ; lu à rebours, la normale s'inverse et les côtés
+    // s'échangent : gauche = −droite d'origine, droite = −gauche d'origine.
+    const brut = decalages(g.mur);
+    const { g: dg, d: dd } = g.inverse ? { g: -brut.d, d: -brut.g } : brut;
     const o = s > 0 ? dg : dd;
     const n = gauche(d);
     return { a: plus(g.a, fois(n, o)), b: plus(g.b, fois(n, o)), d, vers: fois(n, s), mur: g.mur };
