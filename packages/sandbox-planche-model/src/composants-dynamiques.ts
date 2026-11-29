@@ -17,6 +17,7 @@
  * aléatoire.
  */
 import { annotationsDe } from "./annotations.js";
+import { saisieDuProjet } from "./saisie-projet.js";
 import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ParametreDynamique, type RegleDynamique, appliquer } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -30,6 +31,7 @@ export const MESSAGES_ERREUR_DYNAMIQUE = {
   guillemet: "Guillemet non fermé.",
   reference: "Référence « {nom}! » : aucun objet de ce nom dans le composant.",
   "reference-ambigue": "Référence « {nom}! » : plusieurs objets du composant portent ce nom.",
+  projet: "Paramètre du projet « {nom} » inconnu : déclarez-le dans Info modèle, Paramètres du projet.",
   "reference-attribut": "Référence « {nom}!{attribut} » : attribut inconnu (X, Y, Z, LenX, LenY, LenZ, RotX, RotY, RotZ, Hidden, Material, Copies).",
   "reference-parametre": "Référence « {nom}! » : un paramètre ne lit pas les objets ; seule une règle le peut.",
   "reference-erreur": "Référence « {nom}!{attribut} » : la règle de cet attribut est en erreur.",
@@ -83,7 +85,8 @@ type Jeton =
   | { readonly t: "nom"; readonly v: string }
   | { readonly t: "op"; readonly v: string }
   /** « Objet!Attribut » : attribut prédéfini d'un autre objet du composant. */
-  | { readonly t: "ref"; readonly v: string; readonly attribut: string };
+  | { readonly t: "ref"; readonly v: string; readonly attribut: string }
+  | { readonly t: "projet"; readonly v: string };
 
 function decouper(source: string): Jeton[] {
   const jetons: Jeton[] = [];
@@ -116,6 +119,14 @@ function decouper(source: string): Jeton[] {
       if (source[i] === "!") {
         i++;
         if (m[0].toLowerCase() === "parent") continue;
+        // (F18, lot 1) « Projet!module » lit un paramètre nommé du projet (Info modèle), en mètres.
+        if (m[0].toLowerCase() === "projet") {
+          const n = /^[\p{L}_][\p{L}\d_]*/u.exec(source.slice(i));
+          if (!n) refus("projet", { nom: "" });
+          i += (n as RegExpExecArray)[0].length;
+          jetons.push({ t: "projet", v: (n as RegExpExecArray)[0] });
+          continue;
+        }
         const a = /^[A-Za-z_][A-Za-z0-9_]*/.exec(source.slice(i));
         if (!a) refus("reference-attribut", { nom: m[0], attribut: "" });
         i += (a as RegExpExecArray)[0].length;
@@ -141,6 +152,8 @@ export interface EnvironnementFormule {
   readonly option?: (nom: string) => { readonly rang: number; readonly libelle: string } | undefined;
   /** (Phase 1, lot 1) Attribut d'un autre objet du composant (« Pied!LenZ ») ; absent = refusé (formule d'un paramètre). */
   readonly reference?: (objet: string, attribut: string) => ValeurDynamique;
+  /** (F18, lot 1) Paramètre nommé du projet (« Projet!module »), en mètres ; absent ou `undefined` = refusé. */
+  readonly projet?: (nom: string) => number | undefined;
 }
 
 const nombre = (v: ValeurDynamique, quoi = "valeur"): number => {
@@ -191,6 +204,7 @@ export function evaluerFormule(source: string, env: EnvironnementFormule): Valeu
     if (!x) return refus("incomplete");
     if (x.t === "nombre" || x.t === "texte") return x.v;
     if (x.t === "ref") return env.reference ? env.reference(x.v, x.attribut) : refus("reference-parametre", { nom: x.v });
+    if (x.t === "projet") return env.projet?.(x.v) ?? refus("projet", { nom: x.v });
     if (x.t === "op" && x.v === "(") {
       const v = comparaison();
       if (!vu(")")) refus("parenthese");
@@ -264,12 +278,60 @@ export function evaluerFormule(source: string, env: EnvironnementFormule): Valeu
   return v;
 }
 
-/** Valeur saisie : formule si elle commence par « = », nombre si elle en est un (virgule ou point), texte sinon. */
+/** (F18, lot 1) Longueur saisie avec son unité (« 60 cm », « 1,20 m », « 600 mm »). */
+const LONGUEUR_SAISIE = /^(-?\d+(?:[.,]\d+)?)\s*(mm|cm|m)$/i;
+const FACTEUR_UNITE: Readonly<Record<string, number>> = { m: 1, cm: 0.01, mm: 0.001 };
+
+/**
+ * Valeur saisie : formule si elle commence par « = », nombre si elle en est un (virgule ou point), longueur avec son
+ * unité convertie en mètres (F18, lot 1), texte sinon.
+ */
 export function evaluerSaisie(saisie: string, env: EnvironnementFormule): ValeurDynamique {
   const s = saisie.trim();
   if (s.startsWith("=")) return evaluerFormule(s.slice(1), env);
   const n = Number(s.replace(",", "."));
-  return s !== "" && Number.isFinite(n) ? n : s;
+  if (s !== "" && Number.isFinite(n)) return n;
+  const l = LONGUEUR_SAISIE.exec(s);
+  return l ? Number(((Number((l[1] as string).replace(",", ".")) * (FACTEUR_UNITE[(l[2] as string).toLowerCase()] as number))).toFixed(9)) : s;
+}
+
+/** (F18, lot 1) Paramètres du projet lus par une saisie (« Projet!module »), dans l'ordre, sans doublon. */
+export function parametresProjetLus(saisie: string): string[] {
+  const s = saisie.trim();
+  if (!s.startsWith("=")) return [];
+  const noms: string[] = [];
+  for (const m of s.matchAll(/projet!([\p{L}_][\p{L}\d_]*)/giu)) if (!noms.includes(m[1] as string)) noms.push(m[1] as string);
+  return noms;
+}
+
+/**
+ * (F18, lot 1) Un paramètre est une longueur quand sa valeur est saisie avec une unité de longueur ou que sa formule lit
+ * un paramètre du projet (toujours en mètres) : il s'affiche alors dans l'unité du projet.
+ */
+export const estParametreLongueur = (p: Pick<ParametreDynamique, "valeur">): boolean => LONGUEUR_SAISIE.test(p.valeur.trim()) || parametresProjetLus(p.valeur).length > 0;
+
+/** (F18, lot 1) Ce que les formules lisent hors du composant : paramètres du projet, nom et balise du composant. */
+export interface ContexteFormule {
+  readonly projet?: Readonly<Record<string, number>>;
+  /** Nom du composant (lu par « Nom » quand aucun paramètre ne porte ce nom). */
+  readonly nom?: string;
+  /** Nom de la balise commune à toutes ses occurrences, sinon "" (lu par « Balise »). */
+  readonly balise?: string;
+}
+
+/** (F18, lot 1) Contexte des formules d'un composant dynamique, lu dans la Planche. */
+export function contexteFormule(m: Modele, definition: Id): ContexteFormule {
+  const def = m.definitions[definition];
+  const projet = saisieDuProjet(m).parametres ?? {};
+  const balises = new Set<string>();
+  const parcourir = (c: Contexte) => {
+    for (const o of Object.values(c.occurrences)) if (o.definition === definition) balises.add(o.balise ?? "");
+  };
+  parcourir(m.racine);
+  for (const d of Object.values(m.definitions)) parcourir(d.contenu);
+  const seule = balises.size === 1 ? [...balises][0] : "";
+  const balise = seule ? (annotationsDe(m.annotations).balises[seule]?.nom ?? "") : "";
+  return { projet, nom: def?.nom ?? "", balise };
 }
 
 // ————————————————————————————————————————————————————————————————————————————————— Paramètres
@@ -291,11 +353,12 @@ const RESERVES: ReadonlySet<string> = new Set(["copy", "parent", ...Object.keys(
 export const nomParametreValide = (nom: string): boolean => NOM_PARAMETRE.test(nom) && !RESERVES.has(nom.toLowerCase());
 
 /** Évalue tous les paramètres (dans l'ordre de leurs dépendances) ; une boucle ou une erreur est rapportée, jamais devinée. */
-export function evaluerParametres(dyn: ComposantDynamique): { readonly env: EnvironnementFormule; readonly valeurs: Readonly<Record<string, ValeurDynamique>>; readonly erreurs: ErreurDynamique[] } {
+export function evaluerParametres(dyn: ComposantDynamique, contexte: ContexteFormule = {}): { readonly env: EnvironnementFormule; readonly valeurs: Readonly<Record<string, ValeurDynamique>>; readonly erreurs: ErreurDynamique[] } {
   const parNom = new Map(dyn.parametres.map((p) => [p.nom.toLowerCase(), p]));
   const connues = new Map<string, ValeurDynamique>();
   const erreurs: ErreurDynamique[] = [];
   const enCours = new Set<string>();
+  const projet = (nom: string): number | undefined => contexte.projet?.[nom];
   const option = (nom: string) => {
     const p = parNom.get(nom.toLowerCase());
     if (!p?.option?.choix) return undefined;
@@ -305,12 +368,12 @@ export function evaluerParametres(dyn: ComposantDynamique): { readonly env: Envi
   const valeur = (nom: string): ValeurDynamique | undefined => {
     const cle = nom.toLowerCase();
     const p = parNom.get(cle);
-    if (!p) return undefined;
+    if (!p) return cle === "nom" ? contexte.nom : cle === "balise" ? contexte.balise : undefined;
     if (connues.has(cle)) return connues.get(cle);
     if (enCours.has(cle)) return refus("circulaire", { nom: p.nom });
     enCours.add(cle);
     try {
-      const v = evaluerSaisie(p.valeur, { valeur, option });
+      const v = evaluerSaisie(p.valeur, { valeur, option, projet });
       connues.set(cle, v);
       return v;
     } finally {
@@ -325,7 +388,7 @@ export function evaluerParametres(dyn: ComposantDynamique): { readonly env: Envi
       erreurs.push(depuis(p.nom, e));
     }
   }
-  return { env: { valeur, option }, valeurs, erreurs };
+  return { env: { valeur, option, projet }, valeurs, erreurs };
 }
 
 // ————————————————————————————————————————————————————————————————————————————————— Redessin
@@ -414,7 +477,7 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
   const def = m.definitions[definition];
   const dyn = def?.dynamique;
   if (!def || !dyn) return { modele: m, erreurs: [] };
-  const p = evaluerParametres(dyn);
+  const p = evaluerParametres(dyn, contexteFormule(m, definition));
   if (p.erreurs.length) return { modele: m, erreurs: p.erreurs };
   const erreurs: ErreurDynamique[] = [];
   const occurrences: Record<Id, Occurrence> = { ...def.contenu.occurrences };
@@ -477,7 +540,7 @@ export function redessinerDynamique(m: Modele, definition: Id): ResultatDynamiqu
     if (copy === 0) enCours.add(cle);
     let v: ValeurDynamique | undefined;
     try {
-      v = evaluerSaisie(r.formule, { valeur: (nom) => (nom.toLowerCase() === "copy" ? copy : p.env.valeur(nom)), ...(p.env.option ? { option: p.env.option } : {}), reference });
+      v = evaluerSaisie(r.formule, { valeur: (nom) => (nom.toLowerCase() === "copy" ? copy : p.env.valeur(nom)), ...(p.env.option ? { option: p.env.option } : {}), ...(p.env.projet ? { projet: p.env.projet } : {}), reference });
     } catch (e) {
       signaler(depuis(`${etiquetteDe(base)}.${attribut}`, e));
       v = undefined;
@@ -604,6 +667,59 @@ export function definirParametre(m: Modele, definition: Id, nom: string, valeur:
   return definirDynamique(m, definition, { ...dyn, parametres: dyn.parametres.map((p): ParametreDynamique => (p.nom === nom ? { ...p, valeur } : p)) });
 }
 
+/**
+ * (F18, lot 1) Édition groupée : la même option (même nom, sans tenir compte de la casse) prend la même valeur dans
+ * chaque composant dynamique donné, puis chacun est redessiné ; un composant qui ne la porte pas n'est pas touché.
+ */
+export function definirParametreGroupe(m: Modele, definitions: readonly Id[], nom: string, valeur: string): ResultatDynamique & { readonly modifies: readonly Id[] } {
+  let modele = m;
+  const erreurs: ErreurDynamique[] = [];
+  const modifies: Id[] = [];
+  for (const d of new Set(definitions)) {
+    const p = modele.definitions[d]?.dynamique?.parametres.find((x) => x.nom.toLowerCase() === nom.toLowerCase());
+    if (!p) continue;
+    const r = definirParametre(modele, d, p.nom, valeur);
+    modele = r.modele;
+    modifies.push(d);
+    erreurs.push(...r.erreurs);
+  }
+  return { modele, erreurs, modifies };
+}
+
+/** (F18, lot 1) Composants dynamiques dont une formule lit l'un de ces paramètres du projet. */
+export function lecteursDuProjet(m: Modele, noms: readonly string[]): Id[] {
+  const cherches = new Set(noms.map((n) => n.toLowerCase()));
+  return Object.values(m.definitions)
+    .filter((d) => {
+      const dyn = d.dynamique;
+      if (!dyn) return false;
+      const saisies = [...dyn.parametres.map((p) => p.valeur), ...dyn.regles.map((r) => r.formule)];
+      return saisies.some((s) => parametresProjetLus(s).some((n) => cherches.has(n.toLowerCase())));
+    })
+    .map((d) => d.id);
+}
+
+/**
+ * (F18, lot 1, décision de Roch du 29.11.2026) Un paramètre du projet a changé : les composants dynamiques qui le lisent
+ * sont redessinés aussitôt, dans le même pas ; ceux qui restent en erreur sont rapportés, jamais devinés.
+ */
+export function redessinerLecteursDuProjet(m: Modele, noms: readonly string[]): { readonly modele: Modele; readonly redessines: readonly Id[]; readonly enErreur: readonly Id[]; readonly erreurs: readonly ErreurDynamique[] } {
+  let modele = m;
+  const redessines: Id[] = [];
+  const enErreur: Id[] = [];
+  const erreurs: ErreurDynamique[] = [];
+  for (const d of lecteursDuProjet(m, noms)) {
+    const r = redessinerDynamique(modele, d);
+    modele = r.modele;
+    redessines.push(d);
+    if (r.erreurs.length) {
+      enErreur.push(d);
+      erreurs.push(...r.erreurs);
+    }
+  }
+  return { modele, redessines, enErreur, erreurs };
+}
+
 // ————————————————————————————————————————————————————————————————————————————————— Au clic (outil Interagir)
 
 /** Découpe au premier niveau (hors guillemets et parenthèses) selon `sep`. */
@@ -658,9 +774,10 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
   if (!dyn) return { modele: m, erreurs: [erreur(def.nom, "pas-dynamique")] };
   if (!dyn.surClic?.trim()) return { modele: m, erreurs: [erreur(def.nom, "sans-clic")] };
   let suite: ComposantDynamique = dyn;
+  const contexte = contexteFormule(m, definition);
   try {
     for (const a of lireSurClic(dyn.surClic)) {
-      const p = evaluerParametres(suite);
+      const p = evaluerParametres(suite, contexte);
       if (p.erreurs.length) return { modele: m, erreurs: p.erreurs };
       const i = suite.parametres.findIndex((x) => x.nom.toLowerCase() === a.parametre.toLowerCase());
       if (i < 0) return refus("action-parametre", { action: a.action, nom: a.parametre });
@@ -674,7 +791,7 @@ export function cliquerDynamique(m: Modele, definition: Id): ResultatDynamique {
     return { modele: m, erreurs: [depuis(`${def.nom}.surClic`, e)] };
   }
   // Tout ou rien : un paramètre que la dernière action rendrait faux (division par zéro…) annule le clic.
-  const finale = evaluerParametres(suite);
+  const finale = evaluerParametres(suite, contexte);
   if (finale.erreurs.length) return { modele: m, erreurs: finale.erreurs };
   return definirDynamique(m, definition, suite);
 }

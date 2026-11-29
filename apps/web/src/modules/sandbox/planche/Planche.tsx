@@ -208,7 +208,9 @@ import {
   type ComposantDynamique,
   definirDynamique,
   definirParametre,
+  definirParametreGroupe,
   redessinerDynamique,
+  redessinerLecteursDuProjet,
   type ChoixNettoyage,
   controlerModele,
   releverDefauts,
@@ -5831,8 +5833,39 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const r = changerUnite(m, u);
       return { modele: r.modele, message: t("planche.unites.note", { unite: t(`planche.unites.${u}`), valeurs: r.controle.valeurs.toLocaleString("fr-CH") }) };
     });
-  const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) => operer(t("planche.parametres.titre"), (m) => ({ modele: poserParametre(m, p).modele }));
-  const supprimerParametreProjet = (id: string) => operer(t("planche.parametres.supprimer"), (m) => ({ modele: supprimerParametre(m, id).modele }));
+  /**
+   * (F18, lot 1, maquette 1c) Un paramètre du projet change, est renommé ou supprimé : les composants dynamiques qui le
+   * lisent (« Projet!nom ») sont redessinés dans le même pas ; l'avis les nomme, et nomme ceux restés en erreur.
+   */
+  const [avisParametre, setAvisParametre] = useState<string | null>(null);
+  const avisLecteurs = (nom: string, changement: string, r: ReturnType<typeof redessinerLecteursDuProjet>, m: Modele): string | null => {
+    const n = r.redessines.length + r.enErreur.length;
+    if (n === 0) return null;
+    const nomDe = (d: string) => m.definitions[d]?.nom ?? d;
+    const noms = [...r.redessines, ...r.enErreur].map(nomDe).join(", ");
+    const erreurs = r.enErreur.length ? t("planche.parametres.avis.erreurs", { noms: r.enErreur.map(nomDe).join(", ") }) : t("planche.parametres.avis.sans-erreur");
+    return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs });
+  };
+  const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) =>
+    operer(t("planche.parametres.titre"), (m) => {
+      const avant = p.id ? m.annotations?.reglages?.parametres?.[p.id] : undefined;
+      const pose = poserParametre(m, p).modele;
+      const noms = avant && avant.nom !== p.nom ? [avant.nom, p.nom] : [p.nom];
+      const r = redessinerLecteursDuProjet(pose, noms);
+      const f = (v: number) => formaterLongueurUnite(v, uniteProjet, SEPARATEUR_DECIMAL);
+      const changement = avant && avant.nom !== p.nom ? t("planche.parametres.avis.renomme", { nouveau: p.nom }) : avant ? t("planche.parametres.avis.change", { avant: f(avant.valeur), apres: f(p.valeur) }) : f(p.valeur);
+      setAvisParametre(avisLecteurs(avant?.nom ?? p.nom, changement, r, r.modele));
+      return { modele: r.modele };
+    });
+  const supprimerParametreProjet = (id: string) =>
+    operer(t("planche.parametres.supprimer"), (m) => {
+      const avant = m.annotations?.reglages?.parametres?.[id];
+      const sans = supprimerParametre(m, id).modele;
+      if (!avant) return { modele: sans };
+      const r = redessinerLecteursDuProjet(sans, [avant.nom]);
+      setAvisParametre(avisLecteurs(avant.nom, t("planche.parametres.avis.supprime"), r, r.modele));
+      return { modele: r.modele };
+    });
   const executerAccrochage = (id: IdCommandeAccrochage) => {
     if (!disponibiliteCommandeAccrochage(id).disponible) return;
     const genre = GENRE_FORCE[id];
@@ -7358,11 +7391,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const d = occ ? m.definitions[occ.definition] : undefined;
     return d?.genre === "composant" ? d.id : null;
   };
+  /** (F18, lot 1) Plusieurs composants dynamiques sélectionnés dans le contexte ouvert : leurs définitions distinctes. */
+  const groupeSelectionne = (): { definitions: string[]; composants: number } | null => {
+    const sel = vue.selection ?? selectionRef.current;
+    if (sel.length < 2) return null;
+    const m = hist.present.modele;
+    const c = contexteDe(m, dans);
+    const defs = sel.map((id) => c.occurrences[id]?.definition).filter((d): d is string => d !== undefined && m.definitions[d]?.genre === "composant" && m.definitions[d]?.dynamique !== undefined);
+    return defs.length >= 2 ? { definitions: [...new Set(defs)], composants: defs.length } : null;
+  };
   const definitionDynamique = panneau === "dynamique" ? composantSelectionne() : null;
-  const erreursDynamique = useMemo(() => (definitionDynamique ? redessinerDynamique(hist.present.modele, definitionDynamique).erreurs : []), [definitionDynamique, hist.present.modele]);
+  const groupeDynamique = panneau === "dynamique" ? groupeSelectionne() : null;
+  const cleGroupeDynamique = groupeDynamique?.definitions.join(" ") ?? "";
+  const erreursDynamique = useMemo(() => {
+    const m = hist.present.modele;
+    if (cleGroupeDynamique) return cleGroupeDynamique.split(" ").flatMap((d) => redessinerDynamique(m, d).erreurs.map((e) => ({ ...e, ou: `${m.definitions[d]?.nom ?? d} · ${e.ou}` })));
+    return definitionDynamique ? redessinerDynamique(m, definitionDynamique).erreurs : [];
+  }, [definitionDynamique, cleGroupeDynamique, hist.present.modele]);
   const disponibiliteCommandeDynamique = (id: IdCommandeDynamique) => {
     const d = id === "redessiner-composant" ? composantSelectionne() : null;
-    return disponibiliteDynamique(id, { dynamique: d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined, lecture: readOnly });
+    const groupe = id === "redessiner-composant" && d === null && groupeSelectionne() !== null;
+    return disponibiliteDynamique(id, { dynamique: groupe || (d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined), lecture: readOnly });
   };
   const executerDynamique = (id: IdCommandeDynamique) => {
     if (!disponibiliteCommandeDynamique(id).disponible) return;
@@ -7372,7 +7421,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const d = composantSelectionne();
     if (d) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: redessinerDynamique(m, d).modele, message: t("planche.dynamique.note.redessine") }));
+    const g = d === null ? groupeSelectionne() : null;
+    if (g) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
   };
+  /** (F18, lot 1, maquette 1b) Une option commune changée pour tous les composants sélectionnés, en un seul pas. */
+  const choisirOptionGroupe = (definitions: readonly string[], nom: string, valeur: string) =>
+    operer(t("planche.dynamique.groupe.options"), (m) => ({ modele: definirParametreGroupe(m, definitions, nom, valeur).modele }));
   const definirComposantDynamique = (dyn: ComposantDynamique | null) => {
     const d = composantSelectionne();
     if (d) operer(t("planche.dynamique.ouvrir"), (m) => ({ modele: definirDynamique(m, d, dyn).modele }));
@@ -10705,7 +10759,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "dynamique" && (
-              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} />
+              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}
             {panneau === "echange-export" && exportPrepare && (
@@ -11001,7 +11055,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onReglages={poserReglages}
                 onAppliquerStyle={appliquerStyleCotes}
                 unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
-                parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} />}
+                parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
                 rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} />}
               />
             )}
