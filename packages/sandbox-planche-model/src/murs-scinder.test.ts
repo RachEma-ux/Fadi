@@ -8,7 +8,7 @@ import { poserBaie, type SaisieBaie } from "./baies.js";
 import { releverBatiment } from "./controle-batiment.js";
 import { controlerCotes } from "./cotes.js";
 import { type Modele, contexte, modeleVide, modifierAnnotations, rattacherOccurrencesNiveau, renommerOccurrence, verrouillerOccurrences } from "./geometrie-libre.js";
-import { ajouterNiveau } from "./niveaux.js";
+import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { joindreMurs, scinderMur } from "./murs-scinder.js";
 import { type ParametresMur, longueurAxe, murIntact, mursDuModele, poserMurs } from "./murs.js";
 import { v3 } from "./vecteur.js";
@@ -89,6 +89,21 @@ describe("scinder un mur", () => {
       expect(w.couches!.map((c) => c.nom)).toEqual(["brique", "isolant"]);
       expect(murIntact(r.modele, w)).toBe(true);
     }
+  });
+
+  it("seconde moitié sur un niveau à sol fini : ses baies restent percées depuis le sol fini", () => {
+    const { m: m0, id } = mur([[0, 0], [5, 0]]);
+    const n = ok(ajouterNiveau(m0, { nom: "RDC", altitude: 0, hauteur: 2.85 }));
+    let m = ok(modifierSolFini(rattacherOccurrencesNiveau(n.modele, [W(n.modele, id).occurrence], n.id).modele, n.id, 0.2)).modele;
+    m = ok(poserBaie(m, id, { ...fenetre, distance: 3.5, largeur: 1, allege: 1, hauteur: 1 })).modele;
+    const zDe = (mm: Modele, occ: string) => Object.values(contexte(mm, occ).sommets).map((s) => s.position.z);
+    const proche = (zs: number[], z: number) => zs.some((v) => Math.abs(v - z) < 1e-9);
+    expect(proche(zDe(m, W(m, id).occurrence), 1.2)).toBe(true);
+    const r = ok(scinderMur(m, id, 2.5));
+    const z2 = zDe(r.modele, W(r.modele, r.murs[1]).occurrence);
+    expect(proche(z2, 1.2) && proche(z2, 2.2)).toBe(true);
+    expect(proche(z2, 1) || proche(z2, 2)).toBe(false);
+    expect(murIntact(r.modele, W(r.modele, r.murs[1]))).toBe(true);
   });
 
   it("cote appuyée sur le bout coupé : rendue orpheline et signalée à réparer", () => {

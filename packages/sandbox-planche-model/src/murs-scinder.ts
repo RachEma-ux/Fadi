@@ -69,7 +69,11 @@ function construireAvec(m: Modele, id: Id, ancienne: Occurrence | undefined, anc
     // Moitié nouvelle : l'occurrence d'origine n'existe plus, ses attributs (sauf le nom) et son niveau sont reportés.
     const { nom: _n, ...attributs } = ancienne;
     modele = reprendreAttributs(modele, w.occurrence, attributs as Occurrence, ancienneDef);
-    if (ancienne.niveau) modele = rattacherOccurrencesNiveau(modele, [w.occurrence], ancienne.niveau).modele;
+    if (ancienne.niveau) {
+      // Les baies se percent depuis le sol fini du niveau : la moitié est reconstruite une fois rattachée à son niveau.
+      modele = rattacherOccurrencesNiveau(modele, [w.occurrence], ancienne.niveau).modele;
+      return reconstruireMur(modele, id);
+    }
     const signature = signatureGroupe(modele, w.occurrence) ?? "";
     modele = modifierAnnotations(modele, (a) => {
       a.murs[id] = { ...a.murs[id]!, signature };
