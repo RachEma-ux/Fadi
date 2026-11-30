@@ -228,6 +228,13 @@ import {
   preparerFondDao,
   pointsFondDao,
   souderEcartFondDao,
+  diagnostiquerSolide,
+  reparerSolide,
+  ReparationRefusee,
+  MOTIFS_REPARATION,
+  type MotifReparation,
+  type DiagnosticSolide,
+  segmentsDiagnostic,
   type PointFondDao,
   coteDuPoint,
   fusionnerVolumes,
@@ -609,6 +616,7 @@ import { PanneauProfiles, type ChoixSection } from "./panneau-profiles";
 import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
+import { motifResteSolide } from "./motif-solide";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
@@ -760,6 +768,8 @@ interface CrochetRecette {
       /** Chantier Axes (AX-1) : contexte de travail courant (repère, plan, verrou) et nombre de contextes précédents. */
       contexteTravail: () => { contexte: ContexteTravail; precedents: number };
       differences: () => { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } | null;
+      /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
+      defautsSolide: () => Readonly<Record<string, number>> | null;
       consultation: () => string | null;
       /** Cas 2, lot 8 : choisir des entités (recette), projection rendue (caméra) et modèle affiché par la vue. */
       choisir: (ids: readonly string[]) => void;
@@ -1104,6 +1114,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
+  const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
+  const [surlignerSolide, setSurlignerSolide] = useState(true);
   const [indiceControle, setIndiceControle] = useState(-1);
   // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
   const [indiceBatiment, setIndiceBatiment] = useState(-1);
@@ -2931,6 +2944,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
       differences: () => vueRef.current?.differencesAffichees() ?? null,
+      defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
@@ -4052,6 +4066,41 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, vueControle, objetsSelectionnes.join("|"), hist.present.modele]);
+  // F06, lot 3 (point 67) : diagnostic du groupe ou composant seul sélectionné à la racine, et réparation annoncée.
+  const vueSolide = panneau === "controle" && vueControle === "solide";
+  const cibleSolide = dans === undefined && objetsSelectionnes.length === 1 ? objetsSelectionnes[0] : undefined;
+  const diagnosticSolide = useMemo(() => (vueSolide && cibleSolide !== undefined ? diagnostiquerSolide(hist.present.modele, cibleSolide) : undefined), [vueSolide, cibleSolide, hist.present.modele]);
+  const resteSolide = useMemo<DiagnosticSolide | null | undefined>(() => {
+    if (!vueSolide || cibleSolide === undefined) return undefined;
+    try {
+      reparerSolide(hist.present.modele, cibleSolide, motifsSolide);
+      return null;
+    } catch (e) {
+      return e instanceof ReparationRefusee ? e.reste : diagnosticSolide;
+    }
+  }, [vueSolide, cibleSolide, motifsSolide, hist.present.modele, diagnosticSolide]);
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!vueSolide || !surlignerSolide || cibleSolide === undefined || !diagnosticSolide) {
+      v.poserDefautsSolide(null);
+      return;
+    }
+    const segs = segmentsDiagnostic(hist.present.modele, cibleSolide, diagnosticSolide);
+    const M = matriceMonde(hist.present.modele, cibleSolide);
+    const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
+    v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
+  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  const nomObjetSolide = (id: string) => {
+    const m = hist.present.modele;
+    const occ = m.racine.occurrences[id];
+    if (!occ) return t("planche.controle.objet");
+    const def = m.definitions[occ.definition];
+    const nom = occ.nom || def?.nom || t("planche.controle.objet");
+    if (def?.genre !== "composant") return t("planche.solide.objet.groupe", { nom });
+    const n = Object.values(m.racine.occurrences).filter((x) => x.definition === occ.definition).length;
+    return n > 1 ? t("planche.solide.objet.occurrences", { nom, n: String(n) }) : t("planche.solide.objet.composant", { nom });
+  };
   const disponibiliteCommandeControle = (id: IdCommandeControle) =>
     disponibiliteControle(id, {
       aNettoyer: id === "nettoyer" && rapportNettoyage !== null && !rienANettoyer(rapportNettoyage, choixNettoyage),
@@ -4123,6 +4172,32 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       });
       // Le relevé change : le défaut suivant prend la même place dans la liste.
       setIndiceControle((i) => Math.min(i, Math.max(-1, defautsControle.length - 2)));
+      return;
+    }
+    if (id === "reparer-solide") {
+      if (panneau !== "controle" || vueControle !== "solide") {
+        setNoteControle(null);
+        setVueControle("solide");
+        setPanneau("controle");
+        return;
+      }
+      const cible = cibleSolide;
+      if (cible === undefined) return;
+      const motifs = motifsSolide;
+      operer(t("planche.controle.reparer-solide"), (m) => {
+        try {
+          const r = reparerSolide(m, cible, motifs);
+          const b = r.bilan;
+          const message = t("planche.solide.note", { soudures: String(b.soudures), trous: String(b.trous), interieures: String(b.interieures), isolees: String(b.isolees), retournees: String(b.retournees) });
+          setNoteControle(message);
+          return { modele: r.modele, message };
+        } catch (e) {
+          if (!(e instanceof ReparationRefusee)) throw e;
+          const message = t("planche.solide.refus", { motif: motifResteSolide(e.reste) });
+          setNoteControle(message);
+          return { modele: m, message };
+        }
+      });
       return;
     }
     if (id === "pieces-permis") {
@@ -11096,6 +11171,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
                 pointsFondDao={pointsDao}
+                solide={vueSolide ? { objet: cibleSolide !== undefined ? nomObjetSolide(cibleSolide) : undefined, diagnostic: diagnosticSolide, motifs: motifsSolide, onMotifs: setMotifsSolide, reste: resteSolide, tolerance: reglagesControle(hist.present.modele).confondus, surligner: surlignerSolide, onSurligner: setSurlignerSolide } : null}
                 indiceFondDao={indiceFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
                 volumes={apercuVolumes}

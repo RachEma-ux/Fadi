@@ -27,6 +27,8 @@ import {
   POINTS_NETTOYAGE,
   RUBRIQUES_CONTROLE,
   type ChoixNettoyage,
+  type DiagnosticSolide,
+  type MotifReparation,
   type RapportControle,
   rienANettoyer,
 } from "@parcours/sandbox-planche-model";
@@ -35,9 +37,10 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_CONTROLE, type Disponibilite, type IdCommandeControle } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { lireNombre } from "./panneau-accrochage";
+import { motifResteSolide } from "./motif-solide";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-export type VueControle = "releve" | "fond-dao" | "pieces";
+export type VueControle = "releve" | "fond-dao" | "pieces" | "solide";
 
 /** Tolérance de chaque rubrique : clé des réglages, unité d'affichage et facteur vers l'unité stockée. */
 const SEUILS: Partial<Record<RubriqueControle, { cle: keyof ReglagesControle; unite: "mm" | "°" | "m"; facteur: number }>> = {
@@ -130,8 +133,23 @@ export interface ProprietesPanneauControle {
   onRetirerRegles?: () => void;
   onOuvrirEmplacement?: () => void;
   onLocaliserManque?: () => void;
+  /** (F06, lot 3) Réparer un solide ouvert : objet visé, diagnostic, cases et résultat annoncé (null : solide fermé). */
+  solide?: ProprietesSolide | null;
   // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment ; absente = section masquée.
   batiment?: ProprietesBatiment | null;
+}
+
+export interface ProprietesSolide {
+  /** Libellé de l'objet visé ; absent : aucun groupe ou composant seul sélectionné à la racine. */
+  readonly objet?: string;
+  readonly diagnostic?: DiagnosticSolide;
+  readonly motifs: ReadonlySet<MotifReparation>;
+  readonly onMotifs: (m: ReadonlySet<MotifReparation>) => void;
+  /** Diagnostic après réparation : `null` si l'objet devient un solide fermé. */
+  readonly reste?: DiagnosticSolide | null;
+  readonly tolerance: number;
+  readonly surligner: boolean;
+  readonly onSurligner: (v: boolean) => void;
 }
 
 export interface ProprietesBatiment {
@@ -152,6 +170,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const sep = p.separateur ?? ",";
   if (vue === "fond-dao") return <VueFondDao {...p} sep={sep} />;
   if (vue === "pieces") return <VuePieces {...p} />;
+  if (vue === "solide" && p.solide) return <VueSolide {...p} s={p.solide} sep={sep} />;
   const propre = rienANettoyer(rapport, { objetsVides: true, materiauxInutilises: true, balisesInutilisees: true, aretesIsolees: true });
   const defauts = p.defauts ?? [];
   const indice = p.indice ?? -1;
@@ -249,6 +268,88 @@ export function PanneauControle(p: ProprietesPanneauControle) {
       {rapport.objetsNonSolides > 0 && onSelectionnerOuverts && (
         <div className="planche-debit-barre">
           <button type="button" onClick={onSelectionnerOuverts} data-planche-controle-selectionner>{t("planche.controle.solides.selectionner")}</button>
+          <Bouton c={commande("reparer-solide")} d={disponibilite("reparer-solide")} executer={executer} court={t("planche.controle.solides.reparer")} />
+        </div>
+      )}
+      {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
+    </div>
+  );
+}
+
+/** (F06, lot 3, point 67) Vue « Réparer le solide » : diagnostic par motif, une case par réparation, résultat annoncé. */
+function VueSolide(p: ProprietesPanneauControle & { s: ProprietesSolide; sep: "." | "," }) {
+  const { s, rapport, executer, disponibilite, lecture, note, onSelectionnerOuverts } = p;
+  const d = s.diagnostic;
+  const c = commande("reparer-solide");
+  const tol = `${String(Number((s.tolerance * 1000).toFixed(3))).replace(".", p.sep)} mm`;
+  const cocher = (m: MotifReparation, v: boolean) => {
+    const n = new Set(s.motifs);
+    if (v) n.add(m);
+    else n.delete(m);
+    s.onMotifs(n);
+  };
+  const ligne = (cle: string, libelle: string, valeur: string | number, motif: MotifReparation, caseLibelle: string) => (
+    <div className="planche-controle-solide-motif" data-planche-solide-motif={cle}>
+      <div className="planche-accrochage-ligne">
+        <dt>{libelle}</dt>
+        <dd className={valeur === 0 ? "planche-accrochage-actif" : undefined} data-planche-solide-compte={cle}>{valeur}</dd>
+      </div>
+      <label className="planche-controle-solide-case">
+        <input type="checkbox" checked={s.motifs.has(motif)} disabled={lecture} onKeyDown={arreter} onChange={(e) => cocher(motif, e.target.checked)} data-planche-solide-case={motif} />
+        <span>{caseLibelle}</span>
+      </label>
+    </div>
+  );
+  const trousAretes = d ? d.trous.reduce((a, x) => a + x.aretes.length, 0) : 0;
+  const refus = s.reste !== null && s.reste !== undefined;
+  const dispo = disponibilite("reparer-solide");
+  return (
+    <div className="planche-controle" data-planche-controle data-planche-solide>
+      <h4>{t("planche.solide.titre")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.solide.objet")}</dt>
+          <dd data-planche-solide-objet>{s.objet ?? t("planche.solide.aucun")}</dd>
+        </div>
+      </dl>
+      {d && (
+        <section className="planche-controle-solide" data-planche-solide-diagnostic={d.solide ? "solide" : "ouvert"}>
+          <h4>{t("planche.solide.pourquoi")}</h4>
+          <dl>
+            {ligne("trous", t("planche.solide.trous"), d.trous.length ? t("planche.solide.trous.valeur", { trous: String(d.trous.length), aretes: String(trousAretes) }) : 0, "trous", t("planche.solide.case.trous", { plans: String(d.trous.filter((x) => x.plan).length), total: String(d.trous.length) }))}
+            {ligne("souder", t("planche.solide.souder", { tol }), d.bordsProches.length ? t("planche.solide.paires", { n: String(d.bordsProches.length) }) : 0, "souder", t("planche.solide.case.souder"))}
+            {ligne("multiples", t("planche.solide.multiples"), d.multiples.length, "interieures", t("planche.solide.case.interieures", { n: String(d.interieures.length) }))}
+            {ligne("isolees", t("planche.solide.isolees"), d.isolees.length, "isolees", t("planche.solide.case.isolees"))}
+            {ligne("retournees", t("planche.solide.retournees"), d.retournees.length, "orienter", t("planche.solide.case.orienter"))}
+            <div className="planche-accrochage-ligne">
+              <dt>{t("planche.solide.apres")}</dt>
+              <dd className={refus ? "planche-info-cote-alerte" : "planche-accrochage-actif"} data-planche-solide-apres={refus ? "ouvert" : "ferme"}>
+                {refus ? t("planche.solide.reste", { motif: motifResteSolide(s.reste!) }) : t("planche.solide.ferme")}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.barre")}>
+        <button type="button" aria-pressed={s.surligner} onClick={() => s.onSurligner(!s.surligner)} data-planche-solide-apercu>
+          {t("planche.solide.apercu")}
+        </button>
+        <Bouton c={c} d={refus && dispo.disponible ? { disponible: false, motif: "planche.solide.motif.refus" } : dispo} executer={executer} principal court={t("planche.solide.reparer")} />
+      </div>
+      <p className="inspecteur-aide" data-planche-solide-aide>
+        {refus ? `${t("planche.solide.refus", { motif: motifResteSolide(s.reste!) })}${s.reste!.trous.some((x) => !x.plan) ? ` ${t("planche.solide.aide.refus")}` : ""}` : `${afficherRaccourci(c.raccourci)}. ${t("planche.solide.aide")}`}
+      </p>
+      <h4>{t("planche.controle.releve")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.solide.non-solides")}</dt>
+          <dd data-planche-controle-solides={rapport.objetsNonSolides}>{rapport.objetsNonSolides}</dd>
+        </div>
+      </dl>
+      {rapport.objetsNonSolides > 0 && onSelectionnerOuverts && (
+        <div className="planche-debit-barre">
+          <button type="button" onClick={onSelectionnerOuverts} data-planche-controle-selectionner>{t("planche.controle.solides.selectionner")}</button>
+          <Bouton c={c} d={dispo} executer={executer} court={t("planche.controle.solides.reparer")} />
         </div>
       )}
       {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
