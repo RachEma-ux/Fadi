@@ -513,6 +513,10 @@ export interface FenetreVue {
   readonly coupeVue?: import("./vues-derivees.js").CoupeVue;
   /** (C2, D3b) Détail lié (nature « detail ») : fenêtre source, cadre, repère. */
   readonly detail?: import("./vues-derivees.js").DetailVue;
+  /** (C2, D3c) Axonométrie (nature « axonometrie ») : genre, angle, rapport, verticales. */
+  readonly axo?: import("./vues-derivees.js").AxoVue;
+  /** (C2, D3c) Coupe perspective pochée (nature « perspective ») : scène en perspective, plan de coupe, aplat. */
+  readonly perspective?: import("./vues-derivees.js").PerspectiveVue;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {

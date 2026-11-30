@@ -14,7 +14,7 @@ import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from ".
 import { dessinerCote } from "./cotes.js";
 import { type ClasseTrait, type P2, type PlanProjete, type VueProjection, planDeCoupeActif, projeterPlan, repereVue } from "./plan-vectoriel.js";
 import { dot } from "./vecteur.js";
-import { DETAIL_OMIS_DEFAUT, NATURES_VUE, type DetailVue, type NatureVue, baliseCacheeALEchelle, estCoupeVue, estDetailOmis, estDetailVue, estPlanEtageVue, lignesGabarit, omettreDetails, planDeCoupeEtage, projeterCoupe, projeterPlanEtage, rognerAuCadre, verifierCoupe, verifierPlanEtage, vueDeCoupe } from "./vues-derivees.js";
+import { DETAIL_OMIS_DEFAUT, NATURES_VUE, type DetailVue, type NatureVue, baliseCacheeALEchelle, estCoupeVue, estDetailOmis, estDetailVue, estPlanEtageVue, lignesGabarit, omettreDetails, planDeCoupeEtage, projeterCoupe, projeterPlanEtage, rognerAuCadre, verifierCoupe, verifierPlanEtage, vueDeCoupe, estAxoVue, estPerspectiveVue, projeterAxonometrie, projeterCoupePerspective, verifierPerspective } from "./vues-derivees.js";
 import { chaine, estElevationVue, projeterElevation, texteMillimetres, verifierElevation } from "./elevations.js";
 import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
@@ -152,7 +152,7 @@ function poserReperes(prims: PrimitiveFeuille[], largeur: number, hauteur: numbe
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source" | "perspective";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -163,14 +163,14 @@ function estFenetre(v: unknown): v is FenetreVue {
   return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"])) && natureValide(w);
 }
 /** (C2, D3a, D3b) Nature et ses réglages : chaque nature porte les siens, et seulement les siens. */
-const REGLAGE_NATURE: Readonly<Record<NatureVue, "etage" | "coupeVue" | "detail">> = { "plan-etage": "etage", coupe: "coupeVue", detail: "detail" };
-const VALIDE_REGLAGE = { etage: estPlanEtageVue, coupeVue: estCoupeVue, detail: estDetailVue } as const;
+const REGLAGE_NATURE: Readonly<Record<NatureVue, "etage" | "coupeVue" | "detail" | "axo" | "perspective">> = { "plan-etage": "etage", coupe: "coupeVue", detail: "detail", axonometrie: "axo", perspective: "perspective" };
+const VALIDE_REGLAGE = { etage: estPlanEtageVue, coupeVue: estCoupeVue, detail: estDetailVue, axo: estAxoVue, perspective: estPerspectiveVue } as const;
 function natureValide(w: Record<string, unknown>): boolean {
   const n = w["nature"];
   if (n !== undefined && !NATURES_VUE.includes(n as NatureVue)) return false;
   if (w["detailOmis"] !== undefined && !estDetailOmis(w["detailOmis"])) return false;
   const attendu = n === undefined ? null : REGLAGE_NATURE[n as NatureVue];
-  for (const k of ["etage", "coupeVue", "detail"] as const) {
+  for (const k of ["etage", "coupeVue", "detail", "axo", "perspective"] as const) {
     if (k === attendu) {
       if (!VALIDE_REGLAGE[k](w[k])) return false;
     } else if (w[k] !== undefined) return false;
@@ -317,6 +317,10 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
     const e = verifierCoupe(m, f.coupeVue);
     if (e) return e;
   }
+  if (f.perspective) {
+    const e = verifierPerspective(m, f.perspective);
+    if (e) return e === "scene" ? "perspective" : e;
+  }
   return null;
 }
 
@@ -353,7 +357,7 @@ export function extraireDetail(m: Modele, feuille: Id, source: string, cadre: De
 }
 
 /** (C2, D3a, D3b) Modification d'une fenêtre : `undefined` retire la nature, ses réglages ou le seuil de détail. */
-export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail">> & { readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined };
+export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail" | "axo" | "perspective">> & { readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined; readonly axo?: FenetreVue["axo"] | undefined; readonly perspective?: FenetreVue["perspective"] | undefined };
 export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: ModificationFenetre): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
@@ -361,7 +365,7 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Modi
   if ("lien" in v) return { ok: false, erreur: "lien" };
   const suivante = { ...x, ...v } as FenetreVue;
   // (C2, D3a) Revenir à la scène retire les réglages du plan d'étage ; une clé valant `undefined` n'est pas gardée.
-  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
+  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail", "axo", "perspective"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
   // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
@@ -461,7 +465,7 @@ export type PrimitiveFeuille = ChampsCalque &
   (
     | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[] }
     | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
-    | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux }
+    | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux; readonly noir?: true }
     | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean }
   );
 /** (C2, D2a) Calque de sortie : une balise, le dessin sans balise, les cotes sans balise, l'habillage (cadre, cartouche, titres). */
@@ -544,7 +548,17 @@ export const LIBELLES_D3B = {
   detail: "Détail {repere}, lié à {fenetre}",
   gabarit: { hauteur: "Hauteur limite", prospect: "Prospect", retrait: "Retrait" } as Readonly<Record<"hauteur" | "prospect" | "retrait", string>>,
   nonEvaluee: "non évaluée",
+  /** (C2, D3c) Titres des axonométries ; `{angle}`, `{rapport}` remplacés. */
+  axo: { cavaliere: "Axonométrie cavalière {angle}°, rapport {rapport}", planometrique: "Axonométrie planométrique {angle}°/{autre}°", isometrique: "Axonométrie isométrique", dimetrique: "Axonométrie dimétrique 7°/42°" } as Readonly<Record<"cavaliere" | "planometrique" | "isometrique" | "dimetrique", string>>,
+  /** Ce sur quoi l'échelle se lit, ajouté à la ligne d'échelle. */
+  axes: { cavaliere: "sur x et z", planometrique: "sur le plan", isometrique: "sur les axes", dimetrique: "sur y et z" } as Readonly<Record<"cavaliere" | "planometrique" | "isometrique" | "dimetrique", string>>,
+  verticalesReduites: ", verticales 2/3",
+  perspective: "Coupe perspective",
 };
+function titreAxo(a: import("./vues-derivees.js").AxoVue, ld: typeof LIBELLES_D3B, sep: "." | ","): string {
+  const t = ld.axo[a.genre].replace("{angle}", String(a.angle ?? "")).replace("{autre}", String(90 - (a.angle ?? 0))).replace("{rapport}", nombreTexte(a.rapport ?? 1, sep));
+  return a.genre === "planometrique" && a.reduites ? t + ld.verticalesReduites : t;
+}
 const nombreTexte = (v: number, sep: "." | ","): string => String(Math.round(v * 100) / 100).replace(".", sep);
 export interface LibellesElevation {
   /** Référence des hauteurs ; `{niveau}` est remplacé par le nom du niveau. */
@@ -583,6 +597,9 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
     return { scene: r.scene, plan: rognerAuCadre(r.plan, d.cadre), cotes: r.cotes.filter((ct) => ct.lignes.flat().every(dedans)) };
   }
   // (C2, D3a) Plan d'étage : vue de dessus coupée à la hauteur du niveau (scène et plan de coupe ignorés).
+  // (C2, D3c) Axonométrie et coupe perspective : dessin transformé, sans cotes (elles restent au plan et à la coupe).
+  if (w.nature === "axonometrie" && w.axo) return { scene: undefined, plan: projeterAxonometrie(m, w.axo), cotes: [] };
+  if (w.nature === "perspective" && w.perspective) return { scene: m.annotations?.scenes?.[w.perspective.scene], plan: projeterCoupePerspective(m, w.perspective), cotes: [] };
   const etage = w.nature === "plan-etage" && w.etage ? w.etage : null;
   // (C2, D3b) Coupe : on regarde le côté gardé du premier plan ; à décrochement, les plans se suivent.
   const coupeV = w.nature === "coupe" && w.coupeVue ? w.coupeVue : null;
@@ -653,7 +670,9 @@ function poserTitreBrut(prims: PrimitiveFeuille[], w: FenetreVue, titre: string,
   const yt = w.y + hw + 1.5 + h;
   const ye = yt + 1.2 + he;
   prims.push({ genre: "texte", x: w.x, y: yt, taille: h, texte: titre, gras: true });
-  prims.push({ genre: "texte", x: w.x, y: ye, taille: he, texte: st.titreEchelle(w.echelle) });
+  const te = st.titreEchelle(w.echelle);
+  if (!te) return yt + 1;
+  prims.push({ genre: "texte", x: w.x, y: ye, taille: he, texte: te });
   if (!w.symboles) return ye + 1;
   poserSymboles(prims, w.x, ye + 3, w.echelle, st.sep, nord);
   return ye + 3 + HAUTEUR_SYMBOLES;
@@ -738,9 +757,11 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const c0 = p.cadre ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
     const c = ptsGabarit.length ? { min: { x: Math.min(c0.min.x, ...ptsGabarit.map((q) => q.x)), y: Math.min(c0.min.y, ...ptsGabarit.map((q) => q.y)) }, max: { x: Math.max(c0.max.x, ...ptsGabarit.map((q) => q.x)), y: Math.max(c0.max.y, ...ptsGabarit.map((q) => q.y)) } } : c0;
     const X = (q: P2): P2 => ({ x: w.x + (q.x - c.min.x) * k, y: w.y + (c.max.y - q.y) * k });
+    // (C2, D3c) Coupe perspective : la tranche est en aplat (noir ou gris), jamais hachurée.
+    const aplat = w.nature === "perspective" ? w.perspective?.aplat : undefined;
     for (const po of p.poches) {
-      const motif = po.materiau ? materiaux[po.materiau]?.motif : undefined;
-      prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(po.statut ? { statut: po.statut } : {}), ...(po.balise ? { balise: po.balise } : {}) });
+      const motif = po.materiau && !aplat ? materiaux[po.materiau]?.motif : undefined;
+      prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(aplat === "noir" ? { noir: true } : {}), ...(po.statut ? { statut: po.statut } : {}), ...(po.balise ? { balise: po.balise } : {}) });
     }
     for (const cl of ["vu", "cache", "coupe"] as const)
       for (const t of p.traits) if (t.classe === cl) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: plumes[cl], classe: cl, ...(cl === "cache" ? { tirets: ligne ? [plumes.cache * 8, plumes.cache * 6] : TIRETS_CACHE } : {}), ...(t.statut ? { statut: t.statut } : {}), ...(t.balise ? { balise: t.balise } : {}) });
@@ -762,7 +783,9 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const ld = { ...LIBELLES_D3B, ...(l.vues ?? {}) };
     const nomsPlans = w.coupeVue?.plans.map((id) => m.annotations?.plansDeCoupe[id]?.nom ?? "").filter(Boolean).join(" + ");
     const source = w.detail ? f.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0;
-    const titre = niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
+    const axo = w.nature === "axonometrie" && w.axo ? w.axo : undefined;
+    const persp = w.nature === "perspective" && w.perspective ? w.perspective : undefined;
+    const titre = axo ? titreAxo(axo, ld, sep) : persp ? `${ld.perspective} · ${m.annotations?.plansDeCoupe[persp.plan]?.nom ?? ""}` : niveau ? niveau.nom : w.coupeVue ? nomsPlans || ld.coupe : w.detail ? ld.detail.replace("{repere}", String(w.detail.repere)).replace("{fenetre}", String(source)) : scene ? scene.nom : l.vueDessus;
     // (C2, D3b, D7-F11-232) Gabarit de la coupe de rue : chaque ligne avec sa source, sinon « non évaluée » et en tirets.
     {
       for (const g of gabaritCoupe) {
@@ -802,14 +825,16 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     // (C2, D3a, D7-S-003) Bord des zones à hauteur locale : montré à l'aperçu seulement (repère de dessus = plan XY).
     if (niveau) for (const z of w.etage?.zones ?? []) zonesCoupe.push({ fenetre: w.id, points: z.contour.map(X) });
     const nord = w.symboles ? nordSurLePapier(m, w) : null;
-    const finTitre = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
+    // (C2, D3c) Axonométrie : échelle sur ses axes ; coupe perspective : pas d'échelle, faute de sens.
+    const titreEchelleW = axo ? (e: number) => `${titreEchelle(e)} ${ld.axes[axo.genre]}` : persp ? () => "" : titreEchelle;
+    const finTitre = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || finTitre > cadre.y + cadre.hauteur;
     fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
-  const echelles = [...new Set(f.fenetres.map((w) => w.echelle))].sort((a, b) => a - b);
+  const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective").map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
   // Cartouche : trois rangs de 9 mm ; libellé au-dessus de la valeur, un champ vide reste vide.
   const R = CARTOUCHE.rang;
@@ -1015,7 +1040,7 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
     else if (p.genre === "texte") corps.push(`<text x="${n3(p.x)}" y="${n3(p.y)}" font-family="Helvetica, Arial, sans-serif" font-size="${n3(p.taille)}"${p.gras ? ' font-weight="700"' : ""}${p.gris ? ' fill="rgb(110,110,110)"' : ""}${p.ancre === "fin" ? ' text-anchor="end"' : p.ancre === "milieu" ? ' text-anchor="middle"' : ""}>${echapperXml(p.texte)}</text>`);
     else {
       const d = p.boucles.map((b) => `M${b.map((q) => `${n3(q.x)} ${n3(q.y)}`).join(" L")} Z`).join(" ");
-      corps.push(`<path d="${d}" fill="${p.motif ? "rgb(255,255,255)" : APLAT}" fill-rule="evenodd"/>`);
+      corps.push(`<path d="${d}" fill="${p.motif ? "rgb(255,255,255)" : p.noir ? "rgb(0,0,0)" : APLAT}" fill-rule="evenodd"/>`);
       if (p.motif) {
         if (!vus.has(p.motif.id)) {
           vus.add(p.motif.id);
@@ -1236,7 +1261,7 @@ function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
       s += `${p.gris ? "0.43 g " : ""}BT /${p.gras ? "F2" : "F1"} ${n4(p.taille)} Tf 1 0 0 -1 ${n4(x)} ${n4(p.y)} Tm ${chaine} Tj ET${p.gris ? " 0 g" : ""}\n`;
     } else {
       const chemin = p.boucles.map((b) => `${b.map((q, i) => `${n4(q.x)} ${n4(q.y)} ${i ? "l" : "m"}`).join(" ")} h`).join(" ");
-      s += p.motif ? `1 g ${chemin} f* 0 g\n` : `0.851 g ${chemin} f* 0 g\n`;
+      s += p.motif ? `1 g ${chemin} f* 0 g\n` : p.noir ? `0 g ${chemin} f*\n` : `0.851 g ${chemin} f* 0 g\n`;
       if (p.motif) {
         s += `q ${chemin} W* n\n`;
         for (const f of p.motif.familles) s += hachures(p.boucles, f);

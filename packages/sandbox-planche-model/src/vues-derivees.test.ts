@@ -10,7 +10,7 @@ import type { PlanDeCoupe } from "./annotations.js";
 import { type Id, type Modele, ajouterRectangle, baliserEntites, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
 import { controlerLisibilite } from "./lisibilite.js";
 import { ajouterNiveau } from "./niveaux.js";
-import { DESSUS_DEFAUT, baliseCacheeALEchelle, estCoupeVue, projeterCoupe, verifierCoupe, estPlanEtageVue, estZoneCoupe, hauteurCoupe, omettreDetails, projeterPlanEtage, verifierPlanEtage } from "./vues-derivees.js";
+import { DESSUS_DEFAUT, axoParDefaut, estAxoVue, estPerspectiveVue, projeterAxonometrie, projeterCoupePerspective, verifierPerspective, baliseCacheeALEchelle, estCoupeVue, projeterCoupe, verifierCoupe, estPlanEtageVue, estZoneCoupe, hauteurCoupe, omettreDetails, projeterPlanEtage, verifierPlanEtage } from "./vues-derivees.js";
 import { v3 } from "./vecteur.js";
 
 const L = { projet: "Projet", phase: "Phase", titre: "Titre", date: "Date", numero: "N°", indice: "Indice", echelles: "Échelles", vueDessus: "Vue de dessus" };
@@ -296,5 +296,120 @@ describe("Détail lié (D7-F11-060) et gabarit (D7-F11-232)", () => {
     const avec = feuilleCoupe([{ genre: "hauteur", valeur: 2.5, source: "Règlement saisi, art. 10" }]);
     const c2 = composerFeuille(avec.m, avec.m.annotations!.feuilles![avec.id]!, L);
     expect(c2.primitives.some((p) => p.genre === "texte" && p.texte.includes("art. 10"))).toBe(true);
+  });
+});
+
+// ————————————————————————————————————————————————————————————— D3c
+
+const lg = (ts: readonly { a: { x: number; y: number }; b: { x: number; y: number }; classe: string }[], c: string) => longueur(ts.filter((t) => t.classe === c));
+
+describe("Axonométries (D7-F11-168)", () => {
+  it("valide les réglages : angles et rapports de la série seulement", () => {
+    expect(estAxoVue({ genre: "cavaliere", angle: 45, rapport: 0.5 })).toBe(true);
+    expect(estAxoVue({ genre: "cavaliere", angle: 40, rapport: 0.5 })).toBe(false);
+    expect(estAxoVue({ genre: "cavaliere", angle: 45 })).toBe(false);
+    expect(estAxoVue({ genre: "planometrique", angle: 30, reduites: true })).toBe(true);
+    expect(estAxoVue({ genre: "planometrique", angle: 60 })).toBe(false);
+    expect(estAxoVue({ genre: "isometrique" })).toBe(true);
+    expect(estAxoVue({ genre: "isometrique", angle: 30 })).toBe(false);
+    expect(estAxoVue({ genre: "trimetrique" })).toBe(false);
+    for (const g of ["cavaliere", "planometrique", "isometrique", "dimetrique"] as const) expect(estAxoVue(axoParDefaut(g))).toBe(true);
+  });
+
+  it("cavalière 45°, rapport 0,5 : façade vraie grandeur, fuyantes réduites, trois arêtes cachées", () => {
+    const m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+    const p = projeterAxonometrie(m, { genre: "cavaliere", angle: 45, rapport: 0.5 });
+    const f = 1.5 * Math.SQRT1_2;
+    expect(p.cadre!.max.x - p.cadre!.min.x).toBeCloseTo(4 + f, 6);
+    expect(p.cadre!.max.y - p.cadre!.min.y).toBeCloseTo(2 + f, 6);
+    // Sommet arrière bas gauche caché : 4 (x) + 2 (z) + 1,5 (y réduit).
+    expect(lg(p.traits, "cache")).toBeCloseTo(7.5, 1);
+    expect(lg(p.traits, "vu")).toBeCloseTo(3 * 4 + 3 * 2 + 3 * 1.5, 1);
+    expect(p.poches.length).toBe(0);
+  });
+
+  it("isométrique : axes vraie grandeur à 30°, le sommet de l'origine est caché", () => {
+    const m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+    const p = projeterAxonometrie(m, { genre: "isometrique" });
+    expect(p.cadre!.max.x - p.cadre!.min.x).toBeCloseTo(7 * Math.cos(Math.PI / 6), 6);
+    expect(p.cadre!.max.y - p.cadre!.min.y).toBeCloseTo(5.5, 6);
+    expect(lg(p.traits, "cache")).toBeCloseTo(9, 1);
+  });
+
+  it("planométrique 30°/60°, verticales 2/3 ; dimétrique : x réduit de moitié", () => {
+    const m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+    const p = projeterAxonometrie(m, { genre: "planometrique", angle: 30, reduites: true });
+    const c30 = Math.cos(Math.PI / 6);
+    expect(p.cadre!.max.x - p.cadre!.min.x).toBeCloseTo(4 * c30 + 3 * 0.5, 6);
+    expect(p.cadre!.max.y - p.cadre!.min.y).toBeCloseTo(4 * 0.5 + 3 * c30 + (2 * 2) / 3, 6);
+    const d = projeterAxonometrie(m, { genre: "dimetrique" });
+    expect(lg(d.traits, "vu") + lg(d.traits, "cache")).toBeCloseTo(4 * (4 * 0.5 + 3 + 2), 1);
+  });
+
+  it("à la feuille : titre du genre, échelle « sur les axes », aucune cote", () => {
+    let m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+    const f = creerFeuille(m, { numero: "A03", nom: "Axo" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 30, y: 30, nature: "axonometrie", axo: { genre: "cavaliere", angle: 45, rapport: 0.5 } });
+    if (!w.ok) throw new Error(w.erreur);
+    m = w.modele;
+    const c = composerFeuille(m, m.annotations!.feuilles![f.id]!, L);
+    expect(c.fenetres[0]!.titre).toBe("Axonométrie cavalière 45°, rapport 0,5");
+    expect(c.primitives.some((p) => p.genre === "texte" && p.texte === "1:50 sur x et z")).toBe(true);
+    expect(ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 30, y: 30, nature: "axonometrie", axo: { genre: "cavaliere", angle: 50, rapport: 0.5 } })).toEqual({ ok: false, erreur: "nature" });
+    expect(ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 30, y: 30, nature: "axonometrie" })).toEqual({ ok: false, erreur: "nature" });
+  });
+});
+
+describe("Coupe perspective pochée (D7-F11-134, D8-F12-081)", () => {
+  /** Boîte 4 × 3 × 2, scène en perspective devant (y = −10), plan à y = 1,5 qui garde le fond. */
+  function scenePerspective(projection: "perspective" | "parallele" = "perspective"): Modele {
+    const m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+    return modifierAnnotations(m, (a) => {
+      a.scenes = { ...(a.scenes ?? {}), s1: { id: "s1", nom: "Vue", position: v3(2, -10, 1), cible: v3(2, 1.5, 1), champDeVision: 60, projection } };
+      a.plansDeCoupe["pc"] = { ...plan("pc", 2, 1.5, 3, "C"), normale: v3(0, -1, 0) };
+    }).modele;
+  }
+
+  it("valide : scène en perspective et plan existants", () => {
+    expect(estPerspectiveVue({ scene: "s1", plan: "pc", aplat: "noir" })).toBe(true);
+    expect(estPerspectiveVue({ scene: "s1", plan: "pc", aplat: "rouge" })).toBe(false);
+    expect(verifierPerspective(scenePerspective(), { scene: "s1", plan: "pc", aplat: "noir" })).toBeNull();
+    expect(verifierPerspective(scenePerspective("parallele"), { scene: "s1", plan: "pc", aplat: "noir" })).toBe("scene");
+    expect(verifierPerspective(scenePerspective(), { scene: "s1", plan: "p9", aplat: "noir" })).toBe("plans");
+  });
+
+  it("la tranche à la distance de la cible garde sa vraie grandeur ; le fond fuit et rapetisse", () => {
+    const p = projeterCoupePerspective(scenePerspective(), { scene: "s1", plan: "pc", aplat: "noir" });
+    expect(p.poches.length).toBe(1);
+    const pts = p.poches[0]!.boucles.flat();
+    const xs = pts.map((q) => q.x);
+    const ys = pts.map((q) => q.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(4, 6);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(2, 6);
+    // Arête du fond (y = 3, z = 2) : 4 m à 13 m de l'œil, vue à 11,5 / 13 de sa longueur.
+    const fond = p.traits.filter((t) => Math.abs(t.a.y - t.b.y) < 1e-6 && Math.abs(t.a.y - (11.5 * 1) / 13) < 1e-3);
+    expect(fond.length).toBeGreaterThan(0);
+    expect(longueur(fond)).toBeCloseTo((4 * 11.5) / 13, 2);
+  });
+
+  it("à la feuille : aplat noir, titre sans échelle, échelle absente du cartouche", () => {
+    const m0 = scenePerspective();
+    const f = creerFeuille(m0, { numero: "A04", nom: "Perspective" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 100, coupe: null, x: 30, y: 30, nature: "perspective", perspective: { scene: "s1", plan: "pc", aplat: "noir" } });
+    if (!w.ok) throw new Error(w.erreur);
+    const c = composerFeuille(w.modele, w.modele.annotations!.feuilles![f.id]!, L);
+    expect(c.fenetres[0]!.titre).toBe("Coupe perspective · C");
+    expect(c.primitives.some((p) => p.genre === "texte" && p.texte.includes("1:100"))).toBe(false);
+    expect(c.echelles).toEqual([]);
+    expect(svgFeuille(c)).toContain('fill="rgb(0,0,0)" fill-rule="evenodd"');
+    const g = modifierFenetre(w.modele, f.id, w.id, { perspective: { scene: "s1", plan: "pc", aplat: "gris" } });
+    if (!g.ok) throw new Error(g.erreur);
+    expect(svgFeuille(composerFeuille(g.modele, g.modele.annotations!.feuilles![f.id]!, L))).not.toContain('fill="rgb(0,0,0)" fill-rule="evenodd"');
+    const sp = modifierAnnotations(w.modele, (a) => {
+      a.scenes!["s1"] = { ...a.scenes!["s1"]!, projection: "parallele" };
+    }).modele;
+    expect(modifierFenetre(sp, f.id, w.id, { perspective: { scene: "s1", plan: "pc", aplat: "gris" } })).toEqual({ ok: false, erreur: "perspective" });
   });
 });

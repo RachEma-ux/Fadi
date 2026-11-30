@@ -245,3 +245,21 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   **Écarts** : pas de tableau « Détails tirés de cette fenêtre » dans la fenêtre source (le repère est sur le dessin) ;
   le dessin 2D posé sur le détail (isolant, annotations) vient avec D5 « Planche liée au modèle ».
 - Recette : `apps/web/e2e/planche-coupes-details.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3b/`.
+
+## D3c : axonométries, coupe perspective pochée (point 69)
+- Nature « Axonométrie » (réglage de la fenêtre, sans raccourci) : isométrique par défaut ; cavalière (fuyantes à 30°,
+  45° ou 60°, rapport 0,5 ou 1), planométrique (plan tourné 30°/60° ou 45°/45°, verticales 1 ou 2/3), isométrique (axes
+  à 30°, vraie grandeur sur les axes), dimétrique 7°/42° (x réduit de moitié). Conventions de dessin normalisées, aucune
+  donnée de projet. Dessin vectoriel au trait caché (tirets), par transformation linéaire du modèle puis projection
+  parallèle. Titre : genre et réglages ; ligne d'échelle suivie de « sur les axes » (« sur x et z », « sur le plan »,
+  « sur y et z »). Pas de cotes dans une axonométrie. **Écarts** : isométrique et dimétrique sont des axonométries de
+  dessin (axes vraie grandeur), pas des projections orthogonales réduites ; pas d'éclaté à la feuille (l'éclaté reste à
+  l'écran).
+- Nature « Coupe perspective » : une scène en perspective (œil, cible, champ vertical) et un plan de coupe ; la tranche
+  coupée est en aplat noir (défaut) ou gris, jamais hachurée ; traits cachés éliminés. La cible garde sa vraie grandeur ;
+  le titre n'écrit pas d'échelle et la fenêtre ne compte pas dans les échelles du cartouche (l'échelle de la fenêtre ne
+  règle que la taille sur le papier). Offerte dès qu'une scène en perspective et un plan existent ; sinon l'aide le dit.
+  **Écarts** : le champ latéral retenu est 1,5 fois le champ vertical (la scène n'enregistre pas le rapport de l'écran) ;
+  une face qui passe derrière l'œil n'occulte rien ; le PDF et le SVG gardent l'aplat noir, le DXF le rend en aplat gris
+  (couleur 9).
+- Recette : `apps/web/e2e/planche-axonometries.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3c/`.

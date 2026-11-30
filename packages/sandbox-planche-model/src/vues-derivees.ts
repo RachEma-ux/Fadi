@@ -6,12 +6,12 @@
 import type { PlanDeCoupe } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { HAUTEUR_PLAN_DEFAUT } from "./niveaux.js";
-import { type P2, type PlanProjete, type PocheProjetee, type TraitProjete, type VueProjection, projeterPlan, repereVue } from "./plan-vectoriel.js";
-import { type Vec3, dot } from "./vecteur.js";
+import { type P2, type PlanProjete, type PocheProjetee, type TraitProjete, type Transformation, type VueProjection, VUE_TRANSFORMEE, projeterPlan, repereVue } from "./plan-vectoriel.js";
+import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
 
 /** Nature d'une fenêtre ; absente = scène (ou vue de dessus). Les autres natures viennent avec les lots D3c et D3d. */
-export type NatureVue = "plan-etage" | "coupe" | "detail";
-export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail"];
+export type NatureVue = "plan-etage" | "coupe" | "detail" | "axonometrie" | "perspective";
+export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail", "axonometrie", "perspective"];
 
 /** Zone à hauteur de coupe locale (contour en mètres, plan XY du modèle). */
 export interface ZoneCoupe {
@@ -508,4 +508,144 @@ export function lignesGabarit(c: CoupeVue, m: Modele, cadre: { readonly min: P2;
     }
   }
   return out;
+}
+
+// ————————————————————————————————————————————————————————————— D3c : axonométries, coupe perspective pochée
+
+/**
+ * (C2, D3c, D7-F11-168) Axonométrie d'une fenêtre : cavalière (angle des fuyantes 30°, 45° ou 60°, rapport 0,5 ou 1),
+ * planométrique (plan tourné de 30° ou 45°, verticales à 1 ou 2/3), isométrique (axes à 30°), dimétrique 7°/42°
+ * (x réduit de moitié). Conventions de dessin normalisées : le dessin est à l'échelle sur ses axes, ce que dit le titre.
+ */
+export type GenreAxo = "cavaliere" | "planometrique" | "isometrique" | "dimetrique";
+export const GENRES_AXO: readonly GenreAxo[] = ["cavaliere", "planometrique", "isometrique", "dimetrique"];
+export const ANGLES_CAVALIERE = [30, 45, 60] as const;
+export const RAPPORTS_CAVALIERE = [0.5, 1] as const;
+export const ANGLES_PLANOMETRIQUE = [30, 45] as const;
+export interface AxoVue {
+  readonly genre: GenreAxo;
+  /** Cavalière : angle des fuyantes ; planométrique : rotation du plan (30 = 30°/60°, 45 = 45°/45°). */
+  readonly angle?: number;
+  /** Cavalière : rapport de réduction des fuyantes. */
+  readonly rapport?: number;
+  /** Planométrique : verticales réduites aux 2/3. */
+  readonly reduites?: boolean;
+}
+export function estAxoVue(v: unknown): v is AxoVue {
+  if (!v || typeof v !== "object") return false;
+  const a = v as Record<string, unknown>;
+  const cles = Object.keys(a);
+  if (a["genre"] === "cavaliere") return cles.every((k) => ["genre", "angle", "rapport"].includes(k)) && (ANGLES_CAVALIERE as readonly unknown[]).includes(a["angle"]) && (RAPPORTS_CAVALIERE as readonly unknown[]).includes(a["rapport"]);
+  if (a["genre"] === "planometrique") return cles.every((k) => ["genre", "angle", "reduites"].includes(k)) && (ANGLES_PLANOMETRIQUE as readonly unknown[]).includes(a["angle"]) && (a["reduites"] === undefined || a["reduites"] === true);
+  return (a["genre"] === "isometrique" || a["genre"] === "dimetrique") && cles.length === 1;
+}
+/** Réglages par défaut d'un genre (conventions de dessin, modifiables). */
+export function axoParDefaut(genre: GenreAxo): AxoVue {
+  return genre === "cavaliere" ? { genre, angle: 45, rapport: 0.5 } : genre === "planometrique" ? { genre, angle: 30 } : { genre };
+}
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const dir2 = (deg: number, k = 1): P2 => ({ x: k * Math.cos(rad(deg)), y: k * Math.sin(rad(deg)) });
+/** Images sur le papier (en mètres du modèle) des axes x, y, z. */
+export function axesAxo(a: AxoVue): { readonly ex: P2; readonly ey: P2; readonly ez: P2 } {
+  switch (a.genre) {
+    case "cavaliere":
+      // Façade (x, z) vraie grandeur, fuyantes y à l'angle et au rapport choisis.
+      return { ex: { x: 1, y: 0 }, ey: dir2(a.angle ?? 45, a.rapport ?? 0.5), ez: { x: 0, y: 1 } };
+    case "planometrique": {
+      // Plan vraie grandeur tourné, verticales à 1 ou 2/3.
+      const t = a.angle ?? 30;
+      return { ex: dir2(t), ey: dir2(t + 90), ez: { x: 0, y: a.reduites ? 2 / 3 : 1 } };
+    }
+    case "isometrique":
+      return { ex: dir2(210), ey: dir2(330), ez: { x: 0, y: 1 } };
+    case "dimetrique":
+      return { ex: dir2(222, 0.5), ey: dir2(353), ez: { x: 0, y: 1 } };
+  }
+}
+
+/** Transformation linéaire d'une axonométrie : écran (x, z) = axes, profondeur le long du noyau (œil au-dessus). */
+export function transformationAxo(a: AxoVue): Transformation {
+  const { ex, ey, ez } = axesAxo(a);
+  const l1 = { x: ex.x, y: ey.x, z: ez.x };
+  const l2 = { x: ex.y, y: ey.y, z: ez.y };
+  let d = normalize(cross(l1, l2));
+  if (d.z > 0) d = scale(d, -1);
+  // Matrice M (lignes l1, d, l2) et son inverse par les cofacteurs.
+  const M = [l1, d, l2];
+  const det = dot(M[0]!, cross(M[1]!, M[2]!));
+  const c0 = cross(M[1]!, M[2]!);
+  const c1 = cross(M[2]!, M[0]!);
+  const c2 = cross(M[0]!, M[1]!);
+  return {
+    vers: (p) => ({ x: dot(l1, p), y: dot(d, p), z: dot(l2, p) }),
+    depuis: (q) => scale(add(add(scale(c0, q.x), scale(c1, q.y)), scale(c2, q.z)), 1 / det),
+  };
+}
+
+/** Dessin vectoriel au trait caché d'une axonométrie (repère du papier, mètres sur les axes). */
+export function projeterAxonometrie(m: Modele, a: AxoVue): PlanProjete {
+  return projeterPlan(m, VUE_TRANSFORMEE, { plan: null, transformation: transformationAxo(a) });
+}
+
+/**
+ * (C2, D3c, D7-F11-134, D8-F12-081) Coupe perspective pochée : une scène en perspective (œil, cible, champ) et un plan de
+ * coupe ; la tranche coupée est en aplat noir ou gris. Sans échelle.
+ */
+export type AplatPerspective = "noir" | "gris";
+export const APLATS_PERSPECTIVE: readonly AplatPerspective[] = ["noir", "gris"];
+export interface PerspectiveVue {
+  readonly scene: Id;
+  readonly plan: Id;
+  readonly aplat: AplatPerspective;
+}
+export function estPerspectiveVue(v: unknown): v is PerspectiveVue {
+  if (!v || typeof v !== "object") return false;
+  const p = v as Record<string, unknown>;
+  return Object.keys(p).every((k) => ["scene", "plan", "aplat"].includes(k)) && typeof p["scene"] === "string" && typeof p["plan"] === "string" && APLATS_PERSPECTIVE.includes(p["aplat"] as AplatPerspective);
+}
+/** « scene » : scène absente ou non en perspective ; « plans » : plan de coupe absent. */
+export function verifierPerspective(m: Modele, v: PerspectiveVue): "scene" | "plans" | null {
+  const sc = m.annotations?.scenes?.[v.scene];
+  if (!sc || sc.projection !== "perspective" || len(sub(sc.cible, sc.position)) < 1e-6) return "scene";
+  if (!m.annotations?.plansDeCoupe[v.plan]) return "plans";
+  return null;
+}
+/** Rapport largeur / hauteur du champ retenu pour la découpe latérale (le champ de la scène est vertical). */
+export const ASPECT_PERSPECTIVE = 1.5;
+/**
+ * Transformation projective d'une scène : (X, Y, Z) caméra → (f·X/Z, −f²/Z, f·Y/Z), f = distance œil-cible, de sorte que
+ * la cible garde sa vraie grandeur. Gardés : devant l'œil (Z ≥ 5 % de f) et dans le champ.
+ */
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }): Transformation {
+  const E = sc.position;
+  const avant = sub(sc.cible, E);
+  const f = len(avant);
+  const w = normalize(avant);
+  const r0 = cross(w, { x: 0, y: 0, z: 1 });
+  const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
+  const u = cross(r, w);
+  const tv = Math.tan(rad(Math.min(Math.max(sc.champDeVision, 5), 170) / 2));
+  const th = tv * ASPECT_PERSPECTIVE;
+  const cam = (p: Vec3) => {
+    const d = sub(p, E);
+    return { X: dot(d, r), Y: dot(d, u), Z: dot(d, w) };
+  };
+  return {
+    vers: (p) => {
+      const c = cam(p);
+      return { x: (f * c.X) / c.Z, y: (-f * f) / c.Z, z: (f * c.Y) / c.Z };
+    },
+    depuis: (q) => {
+      const Z = (-f * f) / q.y;
+      return add(E, add(add(scale(r, (q.x * Z) / f), scale(u, (q.z * Z) / f)), scale(w, Z)));
+    },
+    limites: [(p) => cam(p).Z - 0.05 * f, (p) => th * cam(p).Z - cam(p).X, (p) => th * cam(p).Z + cam(p).X, (p) => tv * cam(p).Z - cam(p).Y, (p) => tv * cam(p).Z + cam(p).Y],
+  };
+}
+/** Dessin vectoriel d'une coupe perspective : traits cachés éliminés, tranche coupée pochée. */
+export function projeterCoupePerspective(m: Modele, v: PerspectiveVue): PlanProjete {
+  if (verifierPerspective(m, v)) return { traits: [], poches: [], cadre: null };
+  const sc = m.annotations!.scenes![v.scene]!;
+  return projeterPlan(m, VUE_TRANSFORMEE, { plan: m.annotations!.plansDeCoupe[v.plan]!, transformation: transformationPerspective(sc) });
 }

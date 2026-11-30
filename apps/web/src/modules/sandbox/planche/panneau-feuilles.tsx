@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -221,7 +221,93 @@ function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }
   return <input value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
 }
 
-const NATURES_FENETRE = ["scene", "plan-etage", "coupe"] as const;
+const NATURES_FENETRE = ["scene", "plan-etage", "coupe", "axonometrie", "perspective"] as const;
+
+/** (C2, D3c) Réglages d'une axonométrie : genre (pastilles), angle, rapport ou verticales selon le genre. */
+function AxoFenetre({ a, lecture, onModifier }: { a: AxoVue; lecture: boolean; onModifier: (a: AxoVue) => void }) {
+  const nombreAxo = (v: number) => String(v).replace(".", separateur());
+  return (
+    <div className="planche-feuilles-etage" data-planche-axo={a.genre}>
+      <div className="planche-feuilles-champ est-large">
+        <span>{t("planche.feuilles.axo.genre")}</span>
+        <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.axo.genre")}>
+          {GENRES_AXO.map((g) => (
+            <label key={g} className={g === a.genre ? "est-choisie" : undefined}>
+              <input type="radio" name="planche-axo-genre" value={g} checked={g === a.genre} disabled={lecture} onKeyDown={arreter} onChange={() => onModifier(axoParDefaut(g as GenreAxo))} data-planche-axo-genre={g} />
+              {t(`planche.feuilles.axo.${g}`)}
+            </label>
+          ))}
+        </div>
+      </div>
+      {a.genre === "cavaliere" && (
+        <>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.axo.angle")}</span>
+            <select value={a.angle} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...a, angle: Number(e.target.value) })} data-planche-axo-champ="angle">
+              {ANGLES_CAVALIERE.map((v) => <option key={v} value={v}>{v}°</option>)}
+            </select>
+          </label>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.axo.rapport")}</span>
+            <select value={a.rapport} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...a, rapport: Number(e.target.value) })} data-planche-axo-champ="rapport">
+              {RAPPORTS_CAVALIERE.map((v) => <option key={v} value={v}>{nombreAxo(v)}</option>)}
+            </select>
+          </label>
+        </>
+      )}
+      {a.genre === "planometrique" && (
+        <>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.axo.rotation")}</span>
+            <select value={a.angle} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...a, angle: Number(e.target.value) })} data-planche-axo-champ="angle">
+              {ANGLES_PLANOMETRIQUE.map((v) => <option key={v} value={v}>{v}° / {90 - v}°</option>)}
+            </select>
+          </label>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.axo.verticales")}</span>
+            <select value={a.reduites ? "2/3" : "1"} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier(e.target.value === "2/3" ? { ...a, reduites: true } : { genre: a.genre, ...(a.angle !== undefined ? { angle: a.angle } : {}) })} data-planche-axo-champ="verticales">
+              <option value="1">1</option>
+              <option value="2/3">2/3</option>
+            </select>
+          </label>
+        </>
+      )}
+      <p className="inspecteur-aide" data-planche-axo-aide>{t("planche.feuilles.axo.aide")}</p>
+    </div>
+  );
+}
+
+/** (C2, D3c) Réglages d'une coupe perspective : scène en perspective, plan de coupe, aplat noir ou gris. */
+function PerspectiveFenetre({ v, scenes, plans, lecture, onModifier }: { v: PerspectiveVue; scenes: readonly Scene[]; plans: readonly PlanDeCoupe[]; lecture: boolean; onModifier: (v: PerspectiveVue) => void }) {
+  return (
+    <div className="planche-feuilles-etage" data-planche-perspective={v.aplat}>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.perspective.scene")}</span>
+        <select value={v.scene} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...v, scene: e.target.value })} data-planche-perspective-champ="scene">
+          {scenes.map((s) => <option key={s.id} value={s.id}>{s.nom}</option>)}
+        </select>
+      </label>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.perspective.plan")}</span>
+        <select value={v.plan} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ ...v, plan: e.target.value })} data-planche-perspective-champ="plan">
+          {plans.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}
+        </select>
+      </label>
+      <div className="planche-feuilles-champ est-large">
+        <span>{t("planche.feuilles.perspective.aplat")}</span>
+        <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.perspective.aplat")}>
+          {APLATS_PERSPECTIVE.map((x) => (
+            <label key={x} className={x === v.aplat ? "est-choisie" : undefined}>
+              <input type="radio" name="planche-perspective-aplat" value={x} checked={x === v.aplat} disabled={lecture} onKeyDown={arreter} onChange={() => onModifier({ ...v, aplat: x })} data-planche-perspective-aplat={x} />
+              {t(`planche.feuilles.perspective.${x}`)}
+            </label>
+          ))}
+        </div>
+      </div>
+      <p className="inspecteur-aide" data-planche-perspective-aide>{t("planche.feuilles.perspective.aide")}</p>
+    </div>
+  );
+}
 
 /** (C2, D3b) Réglages d'une fenêtre « Coupe » : plans (à décrochement si plusieurs), profondeur, terrain, gabarit. */
 function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue; plans: readonly PlanDeCoupe[]; balises: readonly Balise[]; lecture: boolean; onModifier: (c: CoupeVue) => void }) {
@@ -308,7 +394,7 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
  * (C2, D3a) Nature de la vue (réglage de la fenêtre, sans raccourci) : Scène ou Plan d'étage (niveau, hauteur de coupe,
  * éléments hauts en tirets, zones à hauteur locale), sections ouvertes signalées, objet selon l'échelle.
  */
-function NatureVueFenetre({ w, niveaux, plans, numeroSource, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax, onChoisirSource }: { w: FenetreVue; niveaux: readonly Niveau[]; plans: readonly PlanDeCoupe[]; numeroSource: number; balises: readonly Balise[]; lecture: boolean; onChoisirSource: (id: string) => void; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
+function NatureVueFenetre({ w, niveaux, plans, scenes, numeroSource, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax, onChoisirSource }: { w: FenetreVue; niveaux: readonly Niveau[]; plans: readonly PlanDeCoupe[]; scenes: readonly Scene[]; numeroSource: number; balises: readonly Balise[]; lecture: boolean; onChoisirSource: (id: string) => void; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
   const nature = w.nature ?? "scene";
   const e = w.nature === "plan-etage" ? w.etage : undefined;
   const niveau = e ? niveaux.find((n) => n.id === e.niveau) : undefined;
@@ -331,13 +417,16 @@ function NatureVueFenetre({ w, niveaux, plans, numeroSource, balises, lecture, o
   };
   const modifierZone = (i: number, z: ZoneCoupe | null) => regler({ zones: (e?.zones ?? []).flatMap((x, j) => (j !== i ? [x] : z ? [z] : [])) });
   const choisir = (v: (typeof NATURES_FENETRE)[number]) => {
-    const rien = { etage: undefined, coupeVue: undefined } as const;
+    const rien = { etage: undefined, coupeVue: undefined, axo: undefined, perspective: undefined } as const;
     if (v === "scene") return onModifier({ nature: undefined, ...rien });
     if (v === "coupe") return plans[0] && onModifier({ ...rien, nature: "coupe", coupeVue: { plans: [plans[0].id] } });
+    if (v === "axonometrie") return onModifier({ ...rien, nature: "axonometrie", axo: axoParDefaut("isometrique") });
+    if (v === "perspective") return enPerspective[0] && plans[0] && onModifier({ ...rien, nature: "perspective", perspective: { scene: enPerspective[0].id, plan: plans[0].id, aplat: "noir" } });
     const bas = niveaux[niveaux.length - 1];
     if (bas) onModifier({ ...rien, nature: "plan-etage", etage: { niveau: bas.id } });
   };
-  const indisponible = (v: (typeof NATURES_FENETRE)[number]) => (v === "plan-etage" && niveaux.length === 0) || (v === "coupe" && plans.length === 0);
+  const enPerspective = scenes.filter((s) => s.projection === "perspective");
+  const indisponible = (v: (typeof NATURES_FENETRE)[number]) => (v === "plan-etage" && niveaux.length === 0) || (v === "coupe" && plans.length === 0) || (v === "perspective" && (plans.length === 0 || enPerspective.length === 0));
   const etendue = (z: ZoneCoupe) => {
     const xs = z.contour.map((p) => p.x);
     const ys = z.contour.map((p) => p.y);
@@ -365,6 +454,9 @@ function NatureVueFenetre({ w, niveaux, plans, numeroSource, balises, lecture, o
       </div>
       {nature === "scene" && niveaux.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-niveau>{t("planche.feuilles.nature.sans-niveau")}</p>}
       {nature === "scene" && plans.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-plan>{t("planche.feuilles.nature.sans-plan")}</p>}
+      {nature === "scene" && plans.length > 0 && enPerspective.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-perspective>{t("planche.feuilles.nature.sans-perspective")}</p>}
+      {w.axo && <AxoFenetre a={w.axo} lecture={lecture} onModifier={(a) => onModifier({ axo: a })} />}
+      {w.perspective && <PerspectiveFenetre v={w.perspective} scenes={enPerspective} plans={plans} lecture={lecture} onModifier={(p) => onModifier({ perspective: p })} />}
       {w.coupeVue && <CoupeFenetre c={w.coupeVue} plans={plans} balises={balises} lecture={lecture} onModifier={(c) => onModifier({ coupeVue: c })} />}
       {w.detail && (
         <div className="planche-feuilles-champ est-large planche-feuilles-lien" data-planche-detail={w.detail.repere}>
@@ -890,7 +982,7 @@ export function PanneauFeuilles({
                   )}
                 </legend>
                 {!w.elevation && (
-                  <NatureVueFenetre w={w} niveaux={niveaux} plans={plans} numeroSource={w.detail ? choisie.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0} onChoisirSource={onChoisirFenetre} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
+                  <NatureVueFenetre w={w} niveaux={niveaux} plans={plans} scenes={scenes} numeroSource={w.detail ? choisie.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0} onChoisirSource={onChoisirFenetre} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
                 )}
                 {w.elevation ? (
                   <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>

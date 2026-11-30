@@ -59,6 +59,50 @@ export interface VueProjection {
 
 const EPS = 1e-7;
 
+/**
+ * (C2, D3c) Transformation de l'espace avant la projection parallèle (axonométrie oblique, perspective) : `vers` envoie
+ * un point du monde dans un espace où la vue est une projection parallèle le long de +y (x à droite, z en haut, y
+ * profondeur) ; `depuis` est son inverse. Elle doit conserver droites et plans (affine ou projective). `limites` :
+ * demi-espaces du monde (valeur ≥ 0 gardée, linéaires), où les arêtes sont découpées (perspective : devant l'œil, dans
+ * le champ).
+ */
+export interface Transformation {
+  readonly vers: (p: Vec3) => Vec3;
+  readonly depuis: (p: Vec3) => Vec3;
+  readonly limites?: readonly ((p: Vec3) => number)[];
+}
+/** Vue qui accompagne une transformation : projection le long de +y, z en haut. */
+export const VUE_TRANSFORMEE: VueProjection = { direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 } };
+
+/** Normale d'un contour (Newell), non normée ; nulle pour un contour dégénéré. */
+function normaleNewell(b: readonly Vec3[]): Vec3 {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (let i = 0; i < b.length; i++) {
+    const p = b[i]!;
+    const q = b[(i + 1) % b.length]!;
+    x += (p.y - q.y) * (p.z + q.z);
+    y += (p.z - q.z) * (p.x + q.x);
+    z += (p.x - q.x) * (p.y + q.y);
+  }
+  return { x, y, z };
+}
+
+/** Polygone découpé par un demi-espace linéaire (Sutherland-Hodgman, monde). */
+export function decouperPolygone(b: readonly Vec3[], f: (p: Vec3) => number): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const p = b[i]!;
+    const q = b[(i + 1) % b.length]!;
+    const fp = f(p);
+    const fq = f(q);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) out.push(add(p, scale(sub(q, p), fp / (fp - fq))));
+  }
+  return out;
+}
+
 /** Plan de coupe rendu : le dernier plan actif (comme la vue 3D), ou `null`. */
 export function planDeCoupeActif(m: Modele): PlanDeCoupe | null {
   const actifs = Object.values(m.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
@@ -229,32 +273,47 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
  * Projette le modèle selon la vue : traits vus et cachés (les arêtes adoucies ne sont pas tracées), contour et poché de
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
-export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[] } = {}): PlanProjete {
+export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[]; readonly transformation?: Transformation } = {}): PlanProjete {
   const plan = o.plan === undefined ? planDeCoupeActif(m) : o.plan;
-  const R = repereVue(vue);
-  const pr = (p: Vec3): P2 => ({ x: dot(p, R.x), y: dot(p, R.y) });
-  const prof = (p: Vec3) => dot(p, R.z);
+  const T = o.transformation;
+  const R = repereVue(T ? VUE_TRANSFORMEE : vue);
+  // (C2, D3c) Avec une transformation, tout ce qui est projeté passe d'abord par elle ; la coupe reste jugée au monde.
+  const X = T ? T.vers : (p: Vec3) => p;
+  const pr = (p: Vec3): P2 => {
+    const q = X(p);
+    return { x: dot(q, R.x), y: dot(q, R.y) };
+  };
+  const prof = (p: Vec3) => dot(X(p), R.z);
+  const limites = T?.limites ?? [];
+  const dansLimites = (p: Vec3) => limites.every((f) => f(p) >= -1e-9);
   // (Cas 2, lot 4, n° 59) Profondeur vue limitée : au-delà, rien n'est dessiné.
   const garde = (p: Vec3) => !plan || (cote(plan, p) <= 1e-9 && (plan.profondeur === undefined || -cote(plan, p) <= plan.profondeur + 1e-9));
   const geo = geometrieVisible(m, o.etat ? { etat: o.etat } : {});
   const occulteurs: Occulteur[] = [];
   for (const f of geo.faces) {
-    const nz = dot(f.normale, R.z);
+    // Perspective : une face qui passe derrière l'œil n'occulte rien (écart déclaré).
+    if (limites.length && ![f.exterieur, ...f.trous].every((b) => b.every(dansLimites))) continue;
+    const ext = T ? f.exterieur.map(X) : f.exterieur;
+    const nb = T ? normaleNewell(ext) : f.normale;
+    if (len(nb) < 1e-12) continue;
+    const n = T ? normalize(nb) : nb;
+    const nz = dot(n, R.z);
     if (Math.abs(nz) < 1e-9) continue;
     const boucles = [f.exterieur, ...f.trous].map((b) => b.map(pr));
     const xs = boucles.flat().map((p) => p.x);
     const ys = boucles.flat().map((p) => p.y);
-    occulteurs.push({ boucles, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) }, n: f.normale, c: dot(f.normale, f.exterieur[0]!), nz });
+    occulteurs.push({ boucles, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) }, n, c: dot(n, ext[0]!), nz });
   }
-  const pointMonde = (p: P2, t: number): Vec3 => add(add(scale(R.x, p.x), scale(R.y, p.y)), scale(R.z, t));
+  const pointVue = (p: P2, t: number): Vec3 => add(add(scale(R.x, p.x), scale(R.y, p.y)), scale(R.z, t));
+  const pointMonde = (p: P2, t: number): Vec3 => (T ? T.depuis(pointVue(p, t)) : pointVue(p, t));
   /** Le point P (monde) est-il caché par une face conservée, plus proche de l'œil ? */
   const cache = (P: Vec3): boolean => {
     const p = pr(P);
     const dp = prof(P);
     for (const f of occulteurs) {
       if (p.x < f.min.x - EPS || p.x > f.max.x + EPS || p.y < f.min.y - EPS || p.y > f.max.y + EPS) continue;
-      // Profondeur de la face au droit du point : intersection du rayon de vue avec son plan.
-      const base = pointMonde(p, 0);
+      // Profondeur de la face au droit du point : intersection du rayon de vue avec son plan (espace de la vue).
+      const base = pointVue(p, 0);
       const t = (f.c - dot(f.n, base)) / f.nz;
       if (t >= dp - 1e-6) continue;
       if (!garde(pointMonde(p, t))) continue;
@@ -270,6 +329,19 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     if (ar.adoucie) continue;
     let a = ar.a;
     let b = ar.b;
+    // (C2, D3c) Limites de la transformation (devant l'œil, champ) : la partie dehors n'est pas tracée.
+    let dehors = false;
+    for (const f of limites) {
+      const fa = f(a);
+      const fb = f(b);
+      if (fa < 0 && fb < 0) {
+        dehors = true;
+        break;
+      }
+      if (fa < 0) a = add(a, scale(sub(b, a), fa / (fa - fb)));
+      else if (fb < 0) b = add(a, scale(sub(b, a), fa / (fa - fb)));
+    }
+    if (dehors) continue;
     // Découpe par le plan : seule la partie conservée est tracée.
     if (plan) {
       const sa = cote(plan, a);
@@ -308,7 +380,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   }
   // (Cas 4, lot C1, étape 2 : D4-F5-038) Vue de dessus : battants (vus) et arcs d'ouverture (en tirets, classe « caché »)
   // des baies, au niveau fini, du côté conservé par la coupe ; dérivés des baies, hors de la géométrie des murs.
-  if (Math.abs(normalize(vue.direction).z) > 0.99) {
+  if (!T && Math.abs(normalize(vue.direction).z) > 0.99) {
     const visibles = mursVisibles(m, geo);
     for (const w of mursDuModele(m)) {
       if (!w.baies?.length || !visibles.has(w.id)) continue;
@@ -325,19 +397,22 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   if (plan) {
     const terrain = { balises: o.terrains ?? [], chaines: [] as { points: Vec3[]; balise: Id }[] };
     for (const s of sectionsDeCoupe(m, plan, o.etat, null, brutes, terrain)) {
-      const boucles = s.boucles.map((bo) => bo.map(pr));
+      const boucles = s.boucles.map((bo) => limites.reduce((acc, f) => decouperPolygone(acc, f), bo as Vec3[])).filter((bo) => bo.length >= 3).map((bo) => bo.map(pr));
+      if (!boucles.length) continue;
       const st = { ...(s.statut ? { statut: s.statut } : {}), ...(s.balise ? { balise: s.balise } : {}) };
       poches.push({ boucles, materiau: s.materiau, ...st });
       for (const bo of boucles) for (let i = 0; i < bo.length; i++) traits.push({ a: bo[i]!, b: bo[(i + 1) % bo.length]!, classe: "coupe", ...st });
     }
     for (const c of terrain.chaines) {
+      if (!c.points.every(dansLimites)) continue;
       const pts = c.points.map(pr);
       for (let i = 0; i + 1 < pts.length; i++) traits.push({ a: pts[i]!, b: pts[i + 1]!, classe: "coupe", balise: c.balise });
     }
   }
   const pts = traits.flatMap((t) => [t.a, t.b]);
   const cadre = pts.length ? { min: { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) }, max: { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) } } : null;
-  return { traits, poches, cadre, ...(brutes.length ? { ouvertes: brutes.map((c) => c.map(pr)) } : {}) };
+  const ouv = brutes.filter((c) => c.every(dansLimites));
+  return { traits, poches, cadre, ...(ouv.length ? { ouvertes: ouv.map((c) => c.map(pr)) } : {}) };
 }
 
 // ————————————————————————————————————————————————————————————— Motifs de hachure

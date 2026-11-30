@@ -1220,6 +1220,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-coupes-details node apps/web/e2e/planche-coupes-details.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Axonométries et coupe perspective » (C2, D3c) — isométrique, cavalière, planométrique et dimétrique au trait caché avec leur échelle sur les axes, coupe perspective pochée en aplat noir ou gris sans échelle (apps/web/e2e/planche-axonometries.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-axonometries node apps/web/e2e/planche-axonometries.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
