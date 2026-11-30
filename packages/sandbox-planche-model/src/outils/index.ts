@@ -57,4 +57,5 @@ export { ERREUR_SANS_ARETES, CONSIGNE_PROFILES_ARETES, type EtatProfilesAretes }
 export { MACHINES_F02 } from "./registre-f02.js";
 export { ID_LIRE_PENTE, CONSIGNE_LIRE_PENTE, LIBELLES_GENRE, texteBulle, consigneLecture, type EtatLirePente } from "./lire-pente.js";
 export { ID_ETIRER, CONSIGNES_ETIRER, MODES_ETIRER, type EtatEtirer, type ModeEtirer } from "./etirer.js";
+export { ID_COPIER_CHEMIN, CONSIGNES_COPIER_CHEMIN, type EtatCopierChemin } from "./copier-chemin.js";
 export { ID_RENDRE_COPLANAIRE, MESSAGES_COPLANAIRE, lireAltitude as lireAltitudeCoplanaire, type EtatRendreCoplanaire } from "./rendre-coplanaire.js";

@@ -164,6 +164,21 @@ export interface VueOutil {
     readonly composantPartage: boolean;
     readonly pret: boolean;
   };
+  /** (F02, lot 3) État de « Copier le long d'un chemin » (panneau de droite) : répartition, valeur, orientation, aperçu. */
+  readonly copierChemin?: {
+    readonly repartition: import("../copier-chemin-f02.js").RepartitionChemin;
+    readonly valeur: string;
+    readonly orientation: import("../copier-chemin-f02.js").OrientationChemin;
+    readonly cheminChoisi: boolean;
+    readonly longueur: number | null;
+    readonly aretes: number;
+    readonly ferme: boolean;
+    readonly copies: number | null;
+    readonly entraxe: number | null;
+    readonly reste: number | null;
+    readonly baseCliquee: boolean;
+    readonly pret: boolean;
+  };
   /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
   readonly coplanaire?: {
     readonly mode: import("../modification-f02.js").ModePlan;

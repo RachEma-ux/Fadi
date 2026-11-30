@@ -1,4 +1,4 @@
-# Écarts Fadi — modification et déformation (famille F02, lots 0 à 2)
+# Écarts Fadi — modification et déformation (famille F02, lots 0 à 3)
 
 Référence des outils de la famille F02 « Modification et déformation » de l'analyse des extensions (dossier
 `analyses/familles/F02-Modification/` du projet : `Mission.md`, feuille de route, maquettes `f02-lot0-porte-modification.png`,
@@ -89,3 +89,30 @@ catalogue avec le statut `fadi`.
   panneau donne les comptes (sommets étirés · déplacés · fixes, objets, murs suivis, baies déplacées · gardées, faces
   pliées) ou les facteurs. Entrée ou le bouton « Étirer » appliquent en un pas d'historique « Étirer » ; « Annuler » ou
   Échap abandonnent l'aperçu, puis Échap quitte l'outil.
+
+## § 5 — Copier le long d'un chemin (lot 3, D2-F1-004)
+
+Maquettes `f02-lot3a-chemin-pas.png`, `f02-lot3b-chemin-nombre.png`, `f02-lot3c-chemin-ajuste.png`, validées le
+30 novembre 2026 (point 76, sous délégation du maître d'ouvrage) : réglages dans le panneau, point de base au centre bas de
+la sélection (un clic en choisit un autre), copies debout tournant autour de la verticale, géométrie libre copiée en
+groupes. SketchUp n'a pas cet outil : il est **déclaré** au catalogue avec le statut `fadi`.
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+Q, C ; icône et entrée dans la liste Outils, famille Modification (barres Surfaces et
+  Volumes, Modifier). Répartition et orientation se choisissent dans le panneau, sans raccourci.
+- **Chemin** : les objets sont présélectionnés ; un clic sur une arête prend sa chaîne continue (elle se prolonge tant qu'un
+  sommet ne porte qu'une seule autre arête ; elle peut se refermer), un clic sur une face prend son contour extérieur
+  (chemin fermé). Un chemin ouvert part de son extrémité la plus proche du point de base ; un chemin fermé, du point du
+  contour le plus proche.
+- **Répartition** : par pas (le reste en bout est affiché ; un pas plus long que le chemin est refusé) ; par nombre
+  (objets en tout, original compris, à égale distance ; sur un chemin fermé la dernière copie ne revient pas sur l'original) ;
+  ajustée (pas maximal, nombre d'intervalles arrondi au-dessus, objets aux deux bouts). Aucune valeur n'est proposée par
+  Fadi : le champ est vide tant que rien n'est tapé.
+- **Placement** : le point de base de chaque copie se pose sur le chemin. Orientation « selon le chemin » : chaque copie
+  tourne autour de la verticale, de l'écart entre la direction en plan du chemin à sa place et au départ ; « fixe » : aucune
+  rotation.
+- **Objets copiés** : un groupe ou un composant donne des occurrences de la même définition ; la géométrie libre est
+  regroupée le temps de l'opération, chaque copie est un groupe et l'original redevient libre.
+- **Aperçu et application** : chemin et point de base tracés, copies en pointillé ; le panneau donne la longueur du chemin,
+  son nombre d'arêtes, ouvert ou fermé, les copies et le reste ou l'entraxe. Mesures donne la valeur du mode et l'applique ;
+  Entrée ou le bouton « Copier » appliquent en un pas « Copier le long d'un chemin » ; « Annuler » ou Échap rechoisissent le
+  chemin, puis Échap quitte l'outil.

@@ -438,7 +438,7 @@ function filaire(lo: Vec3, hi: Vec3): Vec3[][] {
 }
 
 /** Arêtes (monde) du contexte d'édition et des objets de la sélection qui ont bougé entre le modèle et l'aperçu. */
-function aretesBougees(ctx: ContexteOutil, apres: import("../geometrie-libre.js").Modele): Vec3[][] {
+export function aretesBougees(ctx: ContexteOutil, apres: import("../geometrie-libre.js").Modele): Vec3[][] {
   const M = depuisContexteEdition(ctx);
   const r: Vec3[][] = [];
   const parcourir = (m: import("../geometrie-libre.js").Modele) => {

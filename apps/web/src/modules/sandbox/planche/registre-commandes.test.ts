@@ -141,11 +141,12 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
   });
   it("aucune famille affichée sans commande ni outil ; les commandes en deux temps restent inchangées", () => {
     expect(FAMILLES_AFFICHEES.every((f) => commandesDeLaFamille(f.id).length + commandesDeLaFamille(f.id, OUTILS_TROIS_TEMPS).length > 0)).toBe(true);
-    // F02 (29 novembre 2026) : la famille Modification n'a encore que des outils (Lire la pente, Rendre coplanaire, Étirer au lot 2).
+    // F02 (29 novembre 2026) : la famille Modification n'a encore que des outils (Lire la pente, Rendre coplanaire, Étirer au lot 2, Copier le long d'un chemin au lot 3).
     expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("modification");
     expect(commandeDuTroisiemeTemps("modification", cle("p"), OUTILS_TROIS_TEMPS)?.id).toBe("lire-pente");
     expect(commandeDuTroisiemeTemps("modification", cle("r"), OUTILS_TROIS_TEMPS)?.id).toBe("rendre-coplanaire");
     expect(commandeDuTroisiemeTemps("modification", cle("e"), OUTILS_TROIS_TEMPS)?.id).toBe("etirer");
+    expect(commandeDuTroisiemeTemps("modification", cle("c"), OUTILS_TROIS_TEMPS)?.id).toBe("copier-chemin");
     // Cas 2, lot 5 : première commande livrée d'une famille, « Course solaire depuis un point » dans Site (Maj+T, S).
     expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("site");
     expect(commandeDuTroisiemeTemps("site", cle("s"))?.id).toBe("course-solaire");

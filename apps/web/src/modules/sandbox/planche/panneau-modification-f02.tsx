@@ -381,3 +381,129 @@ export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vu
     </section>
   );
 }
+
+/** « Copier le long d'un chemin » (F02, lot 3, point 76) : répartition, valeur du mode, orientation, aperçu. */
+export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }: { vue: VueOutil; sep: "." | ","; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const c = vue.copierChemin;
+  if (!c) return null;
+  const champ = (unite: string | null) => (
+    <label className="planche-f02-altitude">
+      <input
+        value={c.valeur}
+        inputMode={c.repartition === "nombre" ? "numeric" : "decimal"}
+        disabled={lecture}
+        aria-label={t(`planche.f02.chemin.champ.${c.repartition}` as CleMessage)}
+        onKeyDown={arreter}
+        onChange={(ev) => configurer("valeur", ev.target.value)}
+        data-planche-chemin-valeur
+      />
+      {unite && <span aria-hidden="true">{unite}</span>}
+    </label>
+  );
+  const copies = c.copies === null ? "—" : String(c.copies);
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.chemin.titre")} data-planche-panneau="copier-chemin" data-planche-chemin-repartition={c.repartition}>
+      <Tete id="copier-chemin" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t(`planche.f02.chemin.aide.${c.repartition}` as CleMessage)}</p>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.chemin.repartition")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(["pas", "nombre", "ajuste"] as const).map((r) => (
+              <tr key={r} className={c.repartition === r ? "planche-f02-courante" : undefined}>
+                <td>
+                  <label className="planche-f02-choix">
+                    <input type="radio" name="planche-f02-chemin-repartition" checked={c.repartition === r} disabled={lecture} onChange={() => configurer("repartition", r)} data-planche-chemin-choix={r} />
+                    {t(`planche.f02.chemin.repartition.${r}` as CleMessage)}
+                  </label>
+                </td>
+                <td className="planche-f02-vide">{r === "pas" ? t("planche.f02.etirer.defaut") : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t(`planche.f02.chemin.titre-mode.${c.repartition}` as CleMessage)}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t(`planche.f02.chemin.champ.${c.repartition}` as CleMessage)}</td>
+              <td>{champ(c.repartition === "nombre" ? null : "m")}</td>
+            </tr>
+            {c.repartition === "pas" && (
+              <tr>
+                <td>{t("planche.f02.chemin.base")}</td>
+                <td data-planche-chemin-base={c.baseCliquee ? "clic" : "defaut"}>
+                  {t(c.baseCliquee ? "planche.f02.chemin.base.clic" : "planche.f02.chemin.base.defaut")} <span className="planche-f02-vide">· {t("planche.f02.chemin.base.aide")}</span>
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.chemin.orientation")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(["chemin", "fixe"] as const).map((o) => (
+              <tr key={o} className={c.orientation === o ? "planche-f02-courante" : undefined}>
+                <td>
+                  <label className="planche-f02-choix">
+                    <input type="radio" name="planche-f02-chemin-orientation" checked={c.orientation === o} disabled={lecture} onChange={() => configurer("orientation", o)} data-planche-chemin-orientation={o} />
+                    {t(`planche.f02.chemin.orientation.${o}` as CleMessage)}
+                  </label>
+                </td>
+                <td className="planche-f02-vide">{o === "chemin" ? t("planche.f02.etirer.defaut") : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.etirer.apercu")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.f02.chemin.chemin")}</td>
+              <td data-planche-chemin-longueur>
+                {c.longueur === null ? "—" : t(c.ferme ? "planche.f02.chemin.chemin.ferme" : "planche.f02.chemin.chemin.ouvert", { longueur: deux(c.longueur, sep), aretes: String(c.aretes) })}
+              </td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.chemin.copies")}</td>
+              <td data-planche-chemin-copies={c.copies ?? undefined}>
+                <b>{copies}</b>
+                {c.copies !== null && c.repartition === "pas" && ` ${t("planche.f02.chemin.objets-original", { n: String(c.copies + 1) })}`}
+                {c.copies !== null && c.repartition === "ajuste" && ` ${t("planche.f02.chemin.objets", { n: String(c.copies + 1) })}`}
+              </td>
+            </tr>
+            <tr>
+              <td>{t(`planche.f02.chemin.troisieme.${c.repartition}` as CleMessage)}</td>
+              <td data-planche-chemin-mesure>{c.repartition === "pas" ? (c.reste === null ? "—" : `${deux(c.reste, sep)} m`) : c.entraxe === null ? "—" : `${deux(c.entraxe, sep)} m`}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-chemin-appliquer>
+            {t("planche.f02.chemin.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-chemin-annuler>
+            {t("planche.f02.etirer.annuler")}
+          </button>
+        </div>
+        <p className="planche-f02-note">{t(`planche.f02.chemin.note.${c.repartition}` as CleMessage)}</p>
+      </div>
+    </section>
+  );
+}
