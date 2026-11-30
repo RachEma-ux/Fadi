@@ -199,3 +199,84 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
 - Fichier hors ligne : un `.html` seul, sans réseau ni compte ni ressource externe : la feuille en SVG millimétrique, un
   calque par case à cocher, zoom (boutons, Ctrl + molette, Ajuster) et recherche de texte sans casse ni accents. Les
   libellés suivent la langue de l'interface.
+
+## D3a : nature de la vue, plan d'étage, hauteurs locales, sections ouvertes, selon l'échelle (point 69)
+- Nature de la vue : réglage de la fenêtre (pastilles, sans raccourci), « Scène » ou « Plan d'étage » dans ce lot ; les
+  autres natures (Coupe, Détail, Axonométrie, Profil, Toiture) arrivent avec D3b à D3d. Une fenêtre sans nature reste une
+  scène : les documents antérieurs sont inchangés. Les élévations développées gardent leur bloc propre.
+- Plan d'étage : niveau choisi (le plus bas par défaut au passage en plan d'étage) ; coupe à altitude + hauteur de coupe
+  (celle du niveau, 1,10 m par défaut, modifiable par fenêtre) ; dessous vu jusqu'au niveau ; éléments au-dessus en tirets
+  (classe « caché ») jusqu'à 2,80 m, réglage de dessin. Le dessus d'un élément coupé n'est pas redessiné en tirets ; dessus
+  et dessous d'un élément haut ne donnent qu'un trait. Scène et plan de coupe de la fenêtre sont ignorés (champs masqués).
+  Titre : nom du niveau.
+- Hauteurs locales : zones rectangulaires, saisies en mètres (« x1 ; y1 ; x2 ; y2 ») ou dessinées sur l'aperçu par deux
+  coins ; elles partent de la hauteur de la fenêtre. **Écarts** : pas de contour quelconque ni de dessin dans la vue 3D
+  (rectangle seulement) ; le poché suit la zone qui contient son centre (pas de découpe booléenne des boucles), les traits
+  sont découpés exactement au bord de zone. Bord de zone à l'aperçu seulement. 16 zones au plus.
+- Sections ouvertes : un contour coupé non fermé est prolongé par ses deux bouts, jamais poché ; tracé en rouge à
+  l'aperçu (cercles tiretés aux extrémités), compté dans la fenêtre et au contrôle de lisibilité (genre
+  « section-ouverte », « Aller au défaut »). Le PDF ne le montre pas.
+- Selon l'échelle : détail omis par fenêtre (0 à 5 mm papier ; 0,2 mm par défaut en plan d'étage, 0 sinon) : un groupe de
+  traits reliés plus petit que le seuil est omis. Échelle maximale par balise (`echelleMax`, série des échelles), portée
+  par la balise et le gabarit d'agence : au-delà, traits, poché et cotes de la balise sont cachés. **Écart** : le seuil de
+  détail omis n'est pas encore une valeur du gabarit (fenêtre seulement). Le modèle ne change jamais.
+- Recette : `apps/web/e2e/planche-vues-derivees.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3a/`.
+
+## D3b : coupe de feuille, coupe décrochée, terrain, gabarit de la coupe de rue, détail lié (point 69)
+- Nature « Coupe » : réglage de la fenêtre (pastille, sans raccourci), offerte dès qu'un plan de coupe existe ; le premier
+  plan est pris par défaut. Titre : noms des plans (« Plan 1 + Plan 2 »). Scène et plan de coupe de la fenêtre sont
+  ignorés (champs masqués). Profondeur de vue par fenêtre (m), celle du plan sinon.
+- Coupe décrochée : jusqu'à quatre plans **parallèles et de même sens**, cochés (la maquette montrait une liste
+  déroulante) ; sinon refus « Plans de coupe : parallèles, de même sens, quatre au plus. ». Chaque plan garde sa bande
+  le long de la coupe, triée selon son étendue. **Écarts** : le poché suit la bande qui contient son centre (pas de
+  découpe booléenne au changement de bande) ; le symbole de coupe brisée sur le plan de repérage n'est pas tracé : il
+  vient avec les repères de D4b.
+- Terrain : balises désignées par fenêtre (terrain naturel, terrain fini), deux balises distinctes de la scène. Les
+  coupes ouvertes de faces portant la balise TN sont tracées en tirets, celles de TF en trait de coupe. Sans
+  désignation, rien n'est distingué et l'aide le dit. Aucun terrain n'est inventé.
+- Gabarit de la coupe de rue : lignes saisies dans la fenêtre Coupe (hauteur limite, retrait, prospect H/L avec pied),
+  **chacune avec sa source** ; sans source, tracée en tirets et écrite « non évaluée ». Aucune règle ni valeur n'est
+  fournie par Fadi. La fenêtre s'agrandit pour contenir les lignes (marge 0,5 m). **Écart** : la coupe de rue n'est pas
+  une nature à part : c'est une coupe qui porte un gabarit ; le cartouche ne reprend pas encore la mention.
+- Détail lié : Maj+M, C (« Extraire un détail », icône propre, barre Feuilles) sur une fenêtre Coupe ou Plan d'étage ;
+  cadre dessiné sur l'aperçu par deux coins ; fenêtre « Détail n, lié à la fenêtre m » au 1:5, posée à droite de la
+  source, ou dessous si elle n'y tient pas ; repère tracé sur la source (cadre tireté, cercle repère / numéro de feuille).
+  La source est un réglage du détail (bouton « Choisir la source ») ; supprimer la source supprime ses détails, en un pas.
+  **Écarts** : pas de tableau « Détails tirés de cette fenêtre » dans la fenêtre source (le repère est sur le dessin) ;
+  le dessin 2D posé sur le détail (isolant, annotations) vient avec D5 « Planche liée au modèle ».
+- Recette : `apps/web/e2e/planche-coupes-details.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3b/`.
+
+## D3c : axonométries, coupe perspective pochée (point 69)
+- Nature « Axonométrie » (réglage de la fenêtre, sans raccourci) : isométrique par défaut ; cavalière (fuyantes à 30°,
+  45° ou 60°, rapport 0,5 ou 1), planométrique (plan tourné 30°/60° ou 45°/45°, verticales 1 ou 2/3), isométrique (axes
+  à 30°, vraie grandeur sur les axes), dimétrique 7°/42° (x réduit de moitié). Conventions de dessin normalisées, aucune
+  donnée de projet. Dessin vectoriel au trait caché (tirets), par transformation linéaire du modèle puis projection
+  parallèle. Titre : genre et réglages ; ligne d'échelle suivie de « sur les axes » (« sur x et z », « sur le plan »,
+  « sur y et z »). Pas de cotes dans une axonométrie. **Écarts** : isométrique et dimétrique sont des axonométries de
+  dessin (axes vraie grandeur), pas des projections orthogonales réduites ; pas d'éclaté à la feuille (l'éclaté reste à
+  l'écran).
+- Nature « Coupe perspective » : une scène en perspective (œil, cible, champ vertical) et un plan de coupe ; la tranche
+  coupée est en aplat noir (défaut) ou gris, jamais hachurée ; traits cachés éliminés. La cible garde sa vraie grandeur ;
+  le titre n'écrit pas d'échelle et la fenêtre ne compte pas dans les échelles du cartouche (l'échelle de la fenêtre ne
+  règle que la taille sur le papier). Offerte dès qu'une scène en perspective et un plan existent ; sinon l'aide le dit.
+  **Écarts** : le champ latéral retenu est 1,5 fois le champ vertical (la scène n'enregistre pas le rapport de l'écran) ;
+  une face qui passe derrière l'œil n'occulte rien ; le PDF et le SVG gardent l'aplat noir, le DXF le rend en aplat gris
+  (couleur 9).
+- Recette : `apps/web/e2e/planche-axonometries.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3c/`.
+
+## D3d : profil en long et profils en travers, plan de toiture (point 69)
+- Commande « Profil en long » (porte Maj+M, lettre N, icône et bouton de la barre du panneau Feuilles) : nouvelle
+  fenêtre de nature « Profil » sur la chaîne d'arêtes sélectionnée, à 1:100. Coupe verticale le long de chaque segment,
+  dépliée en distance cumulée ; points P1…Pn repérés ; tableau sous le dessin (point, distance, z relatif, altitude).
+  Altitude = altitude de l'Emplacement + z ; Emplacement sans altitude → « non évaluée ». Référence altimétrique écrite
+  seulement si elle est saisie. Profils en travers optionnels (pas et largeur saisis, rien par défaut), posés à droite
+  du profil en long, étiquetés « Tn · s m ». **Écarts** : pas d'exagération verticale (même échelle en long et en
+  hauteur) ; le chemin se prend sur les arêtes du contexte racine seulement ; la chaîne se lit depuis son extrémité la
+  plus à l'ouest ; une chaîne perdue (arête effacée) passe en erreur nommée.
+- Nature « Toiture » (réglage de la fenêtre, sans raccourci) : vue de dessus au trait caché ; faces de toit = normale
+  vers le haut et pente lisible (≥ 0,5 %), pente lue sur la géométrie, en % (défaut) ou en degrés, flèche dans le sens
+  de l'écoulement ; arêtes nommées faîtage, noue, arêtier, égout ; descentes (EP) tirées d'une balise désignée,
+  sinon aucune. **Écarts** : les rives (arête inclinée bordant une seule face de toit) ne sont pas nommées ; une
+  descente n'est lue que sur une arête quasi verticale portant la balise ; une face de toit retournée (normale vers le
+  bas) n'est pas annotée ; les étiquettes s'écartent du trait d'un écart fixe sur le papier (1,2 mm).
+- Recette : `apps/web/e2e/planche-profils-toiture.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3d/`.

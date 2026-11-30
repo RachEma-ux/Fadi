@@ -12,7 +12,7 @@
  *
  * Aucune épaisseur, aucun type de trait ni aucune couleur n'est imposé : ils sont saisis ou repris du gabarit.
  */
-import { type LigneEchelle, estTableEchelles } from "./echelles.js";
+import { type LigneEchelle, echelleValide, estTableEchelles } from "./echelles.js";
 import { type LignePlume, type TableCalques, estTableCalques, estTablePlumes } from "./sorties.js";
 import type { Balise, Cote, PlanDeCoupe, ReglagesPlanche, Scene, StyleCote, TexteAnnotation, UniteSaisie } from "./annotations.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
@@ -61,6 +61,8 @@ export interface ChangementBalise {
   readonly trait?: TraitBalise | null;
   readonly verrouillee?: boolean;
   readonly phase?: PhaseBalise | null;
+  /** (C2, D3a) Échelle maximale (dénominateur) ; `null` = toujours dessinée. */
+  readonly echelleMax?: number | null;
 }
 
 /** Modifie une balise (nom, couleur, épaisseur, trait, verrou, phase) ; une valeur invalide est refusée. */
@@ -72,8 +74,10 @@ export function modifierBalise(m: Modele, id: Id, v: ChangementBalise): Resultat
   if (v.epaisseur !== undefined && v.epaisseur !== null && !(v.epaisseur > 0 && v.epaisseur <= 10)) throw new RangeError("Épaisseur de trait : saisissez une valeur entre 0 et 10 mm.");
   if (v.trait !== undefined && v.trait !== null && !TRAITS_BALISE.includes(v.trait)) throw new RangeError("Type de trait inconnu.");
   if (v.phase !== undefined && v.phase !== null && !PHASES_BALISE.includes(v.phase)) throw new RangeError("Phase inconnue.");
+  if (v.echelleMax !== undefined && v.echelleMax !== null && !echelleValide(v.echelleMax)) throw new RangeError("Échelle maximale hors de la série.");
   return modifierAnnotations(m, (a) => {
-    const { epaisseur, trait, verrouillee, phase, ...reste } = b;
+    const { epaisseur, trait, verrouillee, phase, echelleMax, ...reste } = b;
+    const em = v.echelleMax === undefined ? echelleMax : v.echelleMax ?? undefined;
     const e = v.epaisseur === undefined ? epaisseur : v.epaisseur ?? undefined;
     const t = v.trait === undefined ? trait : v.trait ?? undefined;
     const ph = v.phase === undefined ? phase : v.phase ?? undefined;
@@ -86,6 +90,7 @@ export function modifierBalise(m: Modele, id: Id, v: ChangementBalise): Resultat
       ...(t !== undefined ? { trait: t } : {}),
       ...(ver ? { verrouillee: true } : {}),
       ...(ph !== undefined ? { phase: ph } : {}),
+      ...(em !== undefined ? { echelleMax: em } : {}),
     };
   });
 }
@@ -498,6 +503,8 @@ export interface BaliseGabarit {
   readonly trait?: TraitBalise;
   readonly phase?: PhaseBalise;
   readonly verrouillee?: boolean;
+  /** (C2, D3a) Échelle maximale où la balise est dessinée. */
+  readonly echelleMax?: number;
 }
 export interface Gabarit {
   readonly format: typeof FORMAT_GABARIT;
@@ -562,6 +569,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
     if (e !== undefined && !(typeof e === "number" && e > 0 && e <= 10)) return { ok: false, erreur: `Balise « ${b["nom"]} » : épaisseur entre 0 et 10 mm.` };
     if (b["trait"] !== undefined && !TRAITS_BALISE.includes(b["trait"] as TraitBalise)) return { ok: false, erreur: `Balise « ${b["nom"]} » : type de trait inconnu.` };
     if (b["phase"] !== undefined && !PHASES_BALISE.includes(b["phase"] as PhaseBalise)) return { ok: false, erreur: `Balise « ${b["nom"]} » : phase inconnue.` };
+    if (b["echelleMax"] !== undefined && !echelleValide(b["echelleMax"])) return { ok: false, erreur: `Balise « ${b["nom"]} » : échelle maximale hors de la série.` };
     balises.push({
       nom: b["nom"].trim(),
       couleur: b["couleur"].toLowerCase(),
@@ -569,6 +577,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(b["trait"] !== undefined ? { trait: b["trait"] as TraitBalise } : {}),
       ...(b["phase"] !== undefined ? { phase: b["phase"] as PhaseBalise } : {}),
       ...(b["verrouillee"] === true ? { verrouillee: true } : {}),
+      ...(b["echelleMax"] !== undefined ? { echelleMax: b["echelleMax"] as number } : {}),
     });
   }
   const noms = new Set(balises.map((b) => b.nom));
@@ -635,7 +644,7 @@ export function modeleDepuisGabarit(g: Gabarit, fichier: { readonly nom: string;
     for (const b of g.balises) {
       const k = id("b");
       parNom.set(b.nom, k);
-      a.balises[k] = { id: k, nom: b.nom, couleur: b.couleur, visible: true, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}) };
+      a.balises[k] = { id: k, nom: b.nom, couleur: b.couleur, visible: true, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}), ...(b.echelleMax !== undefined ? { echelleMax: b.echelleMax } : {}) };
     }
     const reservees = Object.fromEntries(Object.entries(g.reservees ?? {}).map(([genre, nom]) => [genre, parNom.get(nom!)!])) as BalisesReservees;
     const styles = Object.fromEntries((g.stylesCote ?? []).map((s, i) => {
@@ -678,7 +687,7 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     source: source.trim(),
     ...(r?.uniteSaisie ? { unite: r.uniteSaisie } : {}),
     ...(r?.accrochageLongueur ? { pas: r.accrochageLongueur } : {}),
-    balises: balises.map((b) => ({ nom: b.nom, couleur: b.couleur, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}) })),
+    balises: balises.map((b) => ({ nom: b.nom, couleur: b.couleur, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}), ...(b.echelleMax !== undefined ? { echelleMax: b.echelleMax } : {}) })),
     ...(Object.keys(reservees).length ? { reservees } : {}),
     ...(r?.gabarit?.scenesTypes.length ? { scenesTypes: r.gabarit.scenesTypes } : {}),
     ...(r?.stylesCote && Object.keys(r.stylesCote).length ? { stylesCote: Object.values(r.stylesCote).map(({ id: _i, ...s }) => s) } : {}),
