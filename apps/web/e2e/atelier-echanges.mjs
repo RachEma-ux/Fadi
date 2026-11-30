@@ -36,6 +36,9 @@ const mesurer = async (nom, fn) => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
+// Interception du sélecteur de fichier active dès la création de la page : sans cet écouteur, Playwright ne l'active
+// qu'à l'appel de waitForEvent, et sous charge le raccourci part avant (sélecteur jamais reçu, planche-fonds sur main 5713a28).
+page.on("filechooser", () => {});
 const erreursPage = [];
 page.on("pageerror", (e) => erreursPage.push(e.message));
 

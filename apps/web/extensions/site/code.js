@@ -8,13 +8,14 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var PANNEAU = "site";
 var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
 var SEGMENTS_PAR_APPEL = 20000;
+var MAX_TRIANGLES_PAR_APPEL = 5000;
 var MAX_PARCELLES = 30;
 var MAX_REVETEMENTS = 9;
 var MAX_EMPRISES = 60;
@@ -70,7 +71,7 @@ var T = {
     },
     res: {
       fichier: "Fichier", points: "Points", ruptures: "Lignes de rupture", contour: "Contour", altitudes: "Altitudes", decalage: "Décalage appliqué",
-      triangles: "Triangles", respectees: "Lignes de rupture respectées", airePlan: "Aire en plan", sansFace: "Triangles restés sans face",
+      triangles: "Triangles", naturel: "Terrain naturel", fini: "Terrain fini", respectees: "Lignes de rupture respectées", airePlan: "Aire en plan", sansFace: "Triangles restés sans face",
       polylignes: "Polylignes", segments: "Segments", repere: "Repère horizontal", referenceVerticale: "Référence verticale", source: "Source", equidistance: "Équidistance",
       unite: "Unité foncière", mesuree: "Surface mesurée cumulée", contenance: "Contenance cadastrale cumulée",
       pleineTerre: "Pleine terre", biotope: "Coefficient de biotope", seuil: function (a) { return a ? "Seuil saisi (" + a + ")" : "Seuil saisi"; },
@@ -92,6 +93,16 @@ var T = {
     alignes: "Les points sont alignés : aucun triangle.",
     terrainTrace: function (t) { return "Terrain tracé : " + t + " triangles."; },
     nomTerrain: "Terrain naturel",
+    nomFini: "Terrain fini",
+    baliseNaturel: "Terrain naturel",
+    baliseFini: "Terrain fini",
+    sansNaturel: "Aucun terrain naturel : tracez d'abord le terrain depuis les points.",
+    groupeOuvert: "Fermez le groupe ouvert en édition : le terrain fini se crée à la racine du dessin.",
+    finiExiste: "Le terrain fini existe déjà.",
+    naturelVide: "Le terrain naturel n'a aucune face : rien à copier.",
+    finiCree: function (n) { return "Terrain fini créé : copie du terrain naturel (" + n + " triangles). Le terrain naturel est verrouillé et sa balise masquée ; les outils de terrassement agiront sur le terrain fini."; },
+    etatNaturel: function (verrou, balise, visible) { return (verrou ? "verrouillé" : "modifiable") + (balise ? ", balise « " + balise + " » " + (visible ? "visible" : "masquée") : ""); },
+    etatFini: function (n, balise) { return n + " triangles" + (balise ? ", balise « " + balise + " »" : ""); },
     sansReleve: "Chargez d'abord un relevé.",
     dxfCharge: function (n) { return "DXF chargé : " + n + " polylignes."; },
     dxfRefuse: "DXF refusé : ",
@@ -147,7 +158,7 @@ var T = {
     srcAttribut: "attribut", srcNiveaux: function (n) { return n + " niveaux"; }, srcUnique: "saisie",
     attributAbsent: "non évaluée (attribut absent)",
     avecCour: "non extrudée (emprise avec une ouverture)",
-    op: { terrain: "Tracer le terrain", courbes: "Poser les courbes de niveau", parcelle: "Déclarer une parcelle", unite: "Réunir les parcelles", retirer: "Retirer une parcelle", biotope: "Coefficients de biotope", hauteur: "Déclarer la hauteur des emprises", volumes: "Extruder le contexte" },
+    op: { terrain: "Tracer le terrain", fini: "Créer le terrain fini", courbes: "Poser les courbes de niveau", parcelle: "Déclarer une parcelle", unite: "Réunir les parcelles", retirer: "Retirer une parcelle", biotope: "Coefficients de biotope", hauteur: "Déclarer la hauteur des emprises", volumes: "Extruder le contexte" },
   },
   en: {
     onglets: { terrain: "Terrain from points", courbes: "Contour lines", unite: "Land unit", biotope: "Open ground and biotope", volumes: "Context volumes" },
@@ -185,7 +196,7 @@ var T = {
     },
     res: {
       fichier: "File", points: "Points", ruptures: "Breaklines", contour: "Boundary", altitudes: "Elevations", decalage: "Offset applied",
-      triangles: "Triangles", respectees: "Breaklines kept", airePlan: "Plan area", sansFace: "Triangles left without a face",
+      triangles: "Triangles", naturel: "Natural terrain", fini: "Finished terrain", respectees: "Breaklines kept", airePlan: "Plan area", sansFace: "Triangles left without a face",
       polylignes: "Polylines", segments: "Segments", repere: "Horizontal coordinate system", referenceVerticale: "Vertical datum", source: "Source", equidistance: "Interval",
       unite: "Land unit", mesuree: "Total measured area", contenance: "Total legal area",
       pleineTerre: "Open ground", biotope: "Biotope factor", seuil: function (a) { return a ? "Threshold typed (" + a + ")" : "Threshold typed"; },
@@ -207,6 +218,16 @@ var T = {
     alignes: "The points are aligned: no triangle.",
     terrainTrace: function (t) { return "Terrain drawn: " + t + " triangles."; },
     nomTerrain: "Natural terrain",
+    nomFini: "Finished terrain",
+    baliseNaturel: "Natural terrain",
+    baliseFini: "Finished terrain",
+    sansNaturel: "No natural terrain: first draw the terrain from the points.",
+    groupeOuvert: "Close the group open for editing: the finished terrain is created at the root of the drawing.",
+    finiExiste: "The finished terrain already exists.",
+    naturelVide: "The natural terrain has no face: nothing to copy.",
+    finiCree: function (n) { return "Finished terrain created: copy of the natural terrain (" + n + " triangles). The natural terrain is locked and its tag hidden; the earthwork tools will act on the finished terrain."; },
+    etatNaturel: function (verrou, balise, visible) { return (verrou ? "locked" : "editable") + (balise ? ", tag « " + balise + " » " + (visible ? "shown" : "hidden") : ""); },
+    etatFini: function (n, balise) { return n + " triangles" + (balise ? ", tag « " + balise + " »" : ""); },
     sansReleve: "Load a survey first.",
     dxfCharge: function (n) { return "DXF loaded: " + n + " polylines."; },
     dxfRefuse: "DXF refused: ",
@@ -262,7 +283,7 @@ var T = {
     srcAttribut: "attribute", srcNiveaux: function (n) { return n + " levels"; }, srcUnique: "typed",
     attributAbsent: "not assessed (attribute missing)",
     avecCour: "not extruded (footprint with an opening)",
-    op: { terrain: "Draw the terrain", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
+    op: { terrain: "Draw the terrain", fini: "Create the finished terrain", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
   },
 };
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
@@ -692,6 +713,94 @@ async function tracerTerrain() {
   releve.trace = t;
   await planche.selection.definir([g]).catch(function () {});
   return info(x.terrainTrace(t.triangles.length));
+}
+
+// ——————————————————————————————————————————————— Terrain fini (famille F09, lot 0)
+// Le terrain naturel n'est jamais modifié : le terrain fini en est une copie séparée, refaite en triangles (copier le
+// groupe partagerait sa définition), sur sa propre balise. Le terrain naturel est alors verrouillé et sa balise masquée.
+
+/** Terrains posés par l'extension, à la racine du dessin : naturel (donnée « terrain ») et fini (« terrain-fini »). */
+async function terrains() {
+  var lus = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && o.genre === "groupe"; });
+  // Groupe ou composant ouvert en édition : les terrains sont à la racine, le terrain fini s'y crée aussi.
+  var r = { naturels: [], finis: [], dans: (await planche.modele.lire()).dans || null };
+  for (var i = 0; i < lus.length; i++) {
+    var d = await planche.donnees.lire(lus[i].id).catch(function () { return null; });
+    if (!d) continue;
+    if (d["terrain-fini"]) r.finis.push({ objet: lus[i], donnee: d["terrain-fini"] });
+    else if (d.terrain) r.naturels.push({ objet: lus[i], donnee: d.terrain });
+  }
+  return r;
+}
+
+/** Motif qui empêche de créer le terrain fini, ou null. */
+function motifTerrainFini(t) {
+  var x = tx();
+  if (t.dans) return x.groupeOuvert;
+  if (!t.naturels.length) return x.sansNaturel;
+  var n = t.naturels[0].objet.id;
+  if (t.finis.some(function (f) { return f.donnee.source === n; })) return x.finiExiste;
+  return null;
+}
+
+async function creerTerrainFini() {
+  var x = tx();
+  var t = await terrains();
+  var motif = motifTerrainFini(t);
+  if (motif) return alerte(motif);
+  var naturel = t.naturels[0].objet;
+  var monde = await planche.modele.lire({ portee: "monde" });
+  var tris = [];
+  monde.faces.forEach(function (f) {
+    if (f.chemin.indexOf(naturel.id) < 0 || f.points.length < 3) return;
+    // Faces du terrain : des triangles ; une face plane plus grande est découpée en éventail.
+    for (var k = 1; k + 1 < f.points.length; k++) tris.push([f.points[0], f.points[k], f.points[k + 1]]);
+  });
+  if (!tris.length) return alerte(x.naturelVide);
+  var minx = Infinity;
+  tris.forEach(function (tr) { tr.forEach(function (q) { minx = Math.min(minx, q[0]); }); });
+  var b = await bordDroit();
+  var ecart = Math.max(0, b.x - minx);
+  var avant = {};
+  b.modele.faces.forEach(function (f) { avant[f.id] = true; });
+  var balises = (await planche.balises.lire()) || [];
+  await enUnPas(x.op.fini, async function () {
+    for (var i = 0; i < tris.length; i += MAX_TRIANGLES_PAR_APPEL) {
+      await planche.modele.triangles(tris.slice(i, i + MAX_TRIANGLES_PAR_APPEL).map(function (tr) { return tr.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+    }
+    var nouvelles = (await planche.modele.lire()).faces.filter(function (f) { return !avant[f.id]; }).map(function (f) { return f.id; });
+    var gr = await planche.modele.grouper(nouvelles, x.nomFini);
+    if (ecart) await planche.modele.deplacer([gr], [-ecart, 0, 0]);
+    // Balise du terrain naturel : celle qu'il porte déjà, sinon « Terrain naturel ».
+    var bn = naturel.balise && balises.some(function (k) { return k.id === naturel.balise; }) ? naturel.balise : await planche.balises.creer(x.baliseNaturel);
+    if (bn !== naturel.balise) await planche.balises.appliquer([naturel.id], bn);
+    var bf = await planche.balises.creer(x.baliseFini);
+    await planche.balises.appliquer([gr], bf);
+    await planche.donnees.ecrire(gr, "terrain-fini", { source: naturel.id, triangles: tris.length });
+    await planche.objets.verrouiller([naturel.id], true);
+    await planche.balises.afficher(bn, false);
+    return gr;
+  });
+  return info(x.finiCree(tris.length));
+}
+
+/** Lignes de résultat des terrains naturel et fini, quand le terrain fini existe. */
+async function resultatsTerrainFini() {
+  var x = tx();
+  var t = await terrains();
+  if (!t.finis.length) return { lignes: [], motif: motifTerrainFini(t) };
+  var balises = {};
+  ((await planche.balises.lire()) || []).forEach(function (k) { balises[k.id] = k; });
+  var f = t.finis[0];
+  var n = t.naturels.filter(function (k) { return k.objet.id === f.donnee.source; })[0];
+  var lignes = [];
+  if (n) {
+    var bn = balises[n.objet.balise];
+    lignes.push({ libelle: x.res.naturel, valeur: x.etatNaturel(n.objet.verrouille, bn ? bn.nom : null, bn ? bn.visible : true) });
+  }
+  var bf = balises[f.objet.balise];
+  lignes.push({ libelle: x.res.fini, valeur: x.etatFini(f.donnee.triangles, bf ? bf.nom : null) });
+  return { lignes: lignes, motif: motifTerrainFini(t) };
 }
 
 function etatTerrain(sep) {
@@ -1216,10 +1325,14 @@ async function etat() {
   var sep = (await planche.unites.lire()).separateur;
   var formulaire = [];
   var ouiNon = [{ valeur: "oui", libelle: x.oui }, { valeur: "non", libelle: x.non }];
+  var inactifs = {};
   var e;
   if (onglet === "terrain") {
     formulaire.push({ id: "recaler", libelle: x.champs.recaler, valeur: valeurs.recaler, choix: ouiNon });
     e = etatTerrain(sep);
+    var tf = await resultatsTerrainFini();
+    if (tf.lignes.length) { e.resultats = e.resultats.concat(tf.lignes); e.vide = null; }
+    inactifs["terrain-fini"] = tf.motif;
   } else if (onglet === "courbes") {
     e = etatCourbes(sep);
     formulaire.push({ id: "calque", libelle: x.champs.calque, valeur: valeurs.calque, choix: [{ valeur: "", libelle: x.tousCalques }].concat((e.calques || []).map(function (c) { return { valeur: c, libelle: c }; })) });
@@ -1250,6 +1363,7 @@ async function etat() {
     vide: e.vide,
     page: page,
     pages: pages,
+    inactifs: inactifs,
     version: VERSION,
   };
 }
@@ -1308,6 +1422,7 @@ action("retirer-parcelle", retirerParcelle);
 action("saisir-coefficients", saisirCoefficients);
 action("declarer-hauteurs", declarerHauteurs);
 action("extruder", extruder);
+action("terrain-fini", creerTerrainFini);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -1324,5 +1439,18 @@ commande("courbes", "courbes");
 commande("unite-fonciere", "unite");
 commande("biotope", "biotope");
 commande("volumes", "volumes");
+// « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
+planche.sur("commande.terrain-fini", async function (d) {
+  retenirLangue(d);
+  if (onglet !== "terrain") { page = 0; choisie = null; }
+  onglet = "terrain";
+  try {
+    await creerTerrainFini();
+  } catch (e) {
+    await alerte(e && e.message ? e.message : String(e));
+  }
+  await planche.panneau.ouvrir(PANNEAU);
+  await rafraichir();
+});
 planche.sur("modele.change", rafraichir);
 planche.sur("selection.change", rafraichir);

@@ -44,13 +44,13 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
   },
   surfaces: {
     creer: ["rectangle", "rectangle-pivote", "cercle", "polygone", "secteur"],
-    modifier: ["pousser-tirer", "suivez-moi", "decalage", "deplacer", "faire-pivoter", "echelle", "retourner", "peinture", "gomme"],
-    mesurer: ["metre", "cotation", "rapporteur", "texte"],
+    modifier: ["pousser-tirer", "suivez-moi", "decalage", "deplacer", "faire-pivoter", "echelle", "retourner", "peinture", "gomme", "rendre-coplanaire"],
+    mesurer: ["metre", "cotation", "rapporteur", "texte", "lire-pente"],
   },
   volumes: {
     creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps"],
-    modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face"],
-    mesurer: ["metre", "cotation", "plan-de-coupe", "texte"],
+    modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face", "rendre-coplanaire"],
+    mesurer: ["metre", "cotation", "plan-de-coupe", "texte", "lire-pente"],
   },
   selection: {
     creer: ["selection", "lasso", "interagir"],
@@ -106,6 +106,8 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   polygone: "surfaces",
   secteur: "surfaces",
   decalage: "surfaces",
+  "lire-pente": "surfaces",
+  "rendre-coplanaire": "surfaces",
   "pousser-tirer": "volumes",
   "suivez-moi": "volumes",
   "texte-3d": "volumes",

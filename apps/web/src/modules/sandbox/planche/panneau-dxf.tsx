@@ -5,7 +5,7 @@
  *   en mètres à l'échelle réelle), calques normalisés, export (un fichier DXF R2000 par feuille ou par vue) ;
  * - « Statut des travaux » : Existant, À démolir, Projeté sur la sélection, filtre d'affichage, couleurs, compte.
  */
-import { CALQUES_DXF, type Feuille, type Id, type StatutTravaux } from "@parcours/sandbox-planche-model";
+import { CALQUES_DXF, type Feuille, type Id, type StatutTravaux, libelleEchelle } from "@parcours/sandbox-planche-model";
 import { LOCALE } from "../../../lib/i18n";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -19,7 +19,7 @@ export type ContenuDxf = "feuille" | "vues";
 /** Ligne de droite d'une feuille : format A et échelles de ses fenêtres (« A1 · 1:100 · 1:50 »). */
 export function resumeFeuilleDxf(f: Feuille): string {
   const echelles = [...new Set(f.fenetres.map((w) => w.echelle))].sort((a, b) => b - a);
-  return [`A${f.format}`, ...echelles.map((e) => `1:${e}`)].join(" · ");
+  return [`A${f.format}`, ...echelles.map(libelleEchelle)].join(" · ");
 }
 
 export function PanneauFeuillesDxf({

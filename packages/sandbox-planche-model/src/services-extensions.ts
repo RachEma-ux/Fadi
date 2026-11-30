@@ -653,6 +653,26 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
   };
 
   /**
+   * (1.11) `balises.afficher { id, visible }` : montre ou masque une balise, dans l'opération ouverte ou automatique
+   * (un seul pas d'annulation avec le reste de la commande).
+   */
+  const afficherBalise = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : null;
+    const id = d ? d["id"] : null;
+    const visible = d ? d["visible"] : null;
+    if (typeof id !== "string") return refus("argument_invalide", "id : identifiant de balise attendu");
+    if (typeof visible !== "boolean") return refus("argument_invalide", "visible : vrai ou faux attendu");
+    const op = operation ?? ouvrir(appel ?? "extension", true);
+    const b = op.travail.modele().annotations?.balises?.[id];
+    if (!b) return refus("objet_introuvable", id);
+    if (b.visible === visible) return rendu();
+    op.travail.appliquer(modifierAnnotations(op.travail.modele(), (a) => {
+      a.balises[id] = { ...b, visible };
+    }));
+    return rendu();
+  };
+
+  /**
    * (1.5) `matieres.creer { nom, couleur?, motif? }` : une matière d'apparence, avec ou sans motif de hachure
    * (`motifs.creer`) ; une matière du même nom est rendue telle quelle. Rend son identifiant.
    */
@@ -1150,6 +1170,8 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           return appliquerAttribut(donnees, "balise");
         case "balises.creer":
           return creerBalise(donnees);
+        case "balises.afficher":
+          return afficherBalise(donnees);
         case "cotes.creer":
           return creerCote(donnees);
         case "textes.creer":
