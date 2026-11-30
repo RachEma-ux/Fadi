@@ -15,6 +15,9 @@ export interface ApercuReduirePanneau {
   readonly ecartMm: number | null;
   readonly vives: number | null;
   readonly vivesGardees: number | null;
+  /** (F06, lot 5) Noms des matières de l'objet et frontières gardées ; absents tant que le calcul n'a rien rendu. */
+  readonly matieres?: readonly string[] | null;
+  readonly frontieres?: number | null;
 }
 
 export interface PropsPanneauReduire {
@@ -102,6 +105,23 @@ export function PanneauReduireMaillage(p: PropsPanneauReduire) {
             <td className="n">{a?.vives ?? ""}</td>
             <td className={`n ${a?.vives != null && a.vivesGardees != null && a.vivesGardees < a.vives ? "planche-scinder-alerte" : "planche-scinder-ok"}`} data-valeur={a?.vivesGardees ?? ""}>{a?.vivesGardees != null ? t("planche.reduire-maillage.gardees", { nombre: String(a.vivesGardees) }) : ""}</td>
           </tr>
+          {a?.matieres && a.matieres.length > 1 && (
+            <>
+              <tr data-planche-reduire-ligne="matieres">
+                <td>{t("planche.reduire-maillage.matieres")}</td>
+                <td />
+                <td className="n" data-valeur={a.matieres.length}>{t("planche.reduire-maillage.matieres.valeur", { nombre: String(a.matieres.length), noms: a.matieres.join(", ") })}</td>
+              </tr>
+              <tr data-planche-reduire-ligne="frontieres">
+                <td>{t("planche.reduire-maillage.frontieres")}</td>
+                <td className="n">{a.frontieres ?? ""}</td>
+                <td className="n planche-scinder-ok" data-valeur={a.frontieres ?? ""}>{a.frontieres != null ? t("planche.reduire-maillage.frontieres.gardees", { nombre: entier(a.frontieres) }) : ""}</td>
+              </tr>
+              <tr>
+                <td colSpan={3} className="planche-reduire-frontieres-aide">{t("planche.reduire-maillage.frontieres.aide")}</td>
+              </tr>
+            </>
+          )}
           <tr>
             <td>{t("planche.reduire-maillage.attributs")}</td>
             <td />

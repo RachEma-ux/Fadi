@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { construireMaillageImporte, IDENTITE, modeleVide, poserObjetsImportes, type Modele } from "./geometrie-libre.js";
+import { construireMaillageImporte, contexte, estSolide, IDENTITE, modeleVide, peindreFaces, peindreFacesCote, poserObjetsImportes, type Modele } from "./geometrie-libre.js";
 import { apercuReductionMaillage, reduireMaillage, trianglesDuContenu } from "./maillage-reduction.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
@@ -138,5 +138,51 @@ describe("réduire le maillage (cas 4, lot C1, suite point 4)", () => {
     if (r.ok) return;
     expect(r.erreur).toBe("ecart");
     expect(r.apercu!.ecart).toBeCloseTo(base.ecart * 100, 9);
+  });
+
+  it("(F06, lot 5) réduit un objet à deux matières : chaque frontière gardée, chaque face garde sa matière, solide fermé", () => {
+    const { m, occs } = poser(sphere(1, 48, 24));
+    const occ = occs[0]!;
+    const c = contexte(m, occ);
+    const haut = Object.values(c.faces).filter((f) => f.exterieur.every((s) => c.sommets[s]!.position.z >= -1e-9)).map((f) => f.id);
+    const bas = Object.values(c.faces).filter((f) => !haut.includes(f.id)).map((f) => f.id);
+    let m2 = peindreFaces(m, haut, "cuir", { dans: occ }).modele;
+    m2 = peindreFaces(m2, bas, "bois", { dans: occ }).modele;
+    const r = reduireMaillage(m2, occ, { part: 0.2, ecartMax: 0.08, angleVif: 30 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect([...r.apercu.matieres].sort()).toEqual(["bois", "cuir"]);
+    expect(r.apercu.frontieres).toBe(48);
+    expect(r.apercu.materiau).toBeUndefined();
+    expect(r.apercu.trianglesApres).toBeLessThan(r.apercu.trianglesAvant / 2);
+    const apres = contexte(r.modele, occ);
+    const faces = Object.values(apres.faces);
+    expect(faces.every((f) => f.materiauRecto === "cuir" || f.materiauRecto === "bois")).toBe(true);
+    // Chaque face reste du côté de sa matière : le cuir en haut, le bois en bas.
+    for (const f of faces) {
+      const zs = f.exterieur.map((s) => apres.sommets[s]!.position.z);
+      if (f.materiauRecto === "cuir") expect(Math.min(...zs)).toBeGreaterThanOrEqual(-1e-9);
+      else expect(Math.max(...zs)).toBeLessThanOrEqual(1e-9);
+    }
+    expect(estSolide(r.modele, occ)).toBe(true);
+  });
+
+  it("(F06, lot 5) une matière au verso différente est une frontière, pas un refus ; une seule matière garde le comportement d'avant", () => {
+    const { m: m0, occs } = poser(sphere(1, 32, 16));
+    const occ = occs[0]!;
+    const m = peindreFaces(m0, Object.keys(contexte(m0, occ).faces), "pierre", { dans: occ }).modele;
+    const seule = reduireMaillage(m, occ, { part: 0.3, ecartMax: 0.1, angleVif: 30 });
+    expect(seule.ok && seule.apercu.materiau).toBe("pierre");
+    expect(seule.ok && seule.apercu.frontieres).toBe(0);
+    const c = contexte(m, occ);
+    const haut = Object.values(c.faces).filter((f) => f.exterieur.every((s) => c.sommets[s]!.position.z >= -1e-9)).map((f) => f.id);
+    const m2 = peindreFacesCote(m, haut, "verso", "enduit", { dans: occ }).modele;
+    const r = reduireMaillage(m2, occ, { part: 0.3, ecartMax: 0.1, angleVif: 30 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect([...r.apercu.matieres].sort()).toEqual(["enduit", "pierre"]);
+    expect(r.apercu.frontieres).toBe(32);
+    expect(Object.values(contexte(r.modele, occ).faces).filter((f) => f.materiauVerso === "enduit").length).toBeGreaterThan(0);
+    expect(estSolide(r.modele, occ)).toBe(true);
   });
 });

@@ -11330,7 +11330,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 part={reduirePart}
                 ecartMax={reduireEcart}
                 angle={reduireAngle}
-                apercu={apercuReduction ? { facesAvant: apercuReduction.facesAvant, facesApres: apercuReduction.facesApres, ecartMm: apercuReduction.ecart * 1000, vives: apercuReduction.aretesVives, vivesGardees: apercuReduction.aretesVivesGardees } : cibleReduction?.ok ? { facesAvant: Object.keys(cibleReduction.contenu.faces).length, facesApres: null, ecartMm: null, vives: null, vivesGardees: null } : null}
+                apercu={apercuReduction ? { facesAvant: apercuReduction.facesAvant, facesApres: apercuReduction.facesApres, ecartMm: apercuReduction.ecart * 1000, vives: apercuReduction.aretesVives, vivesGardees: apercuReduction.aretesVivesGardees, matieres: (apercuReduction.matieres ?? []).map((id) => (id === "" ? t("planche.reduire-maillage.matiere-defaut") : (hist.present.modele.annotations?.materiaux[id]?.nom ?? id))), frontieres: apercuReduction.frontieres ?? null } : cibleReduction?.ok ? { facesAvant: Object.keys(cibleReduction.contenu.faces).length, facesApres: null, ecartMm: null, vives: null, vivesGardees: null } : null}
                 calcul={!!cleReduction && !issueCourante}
                 refusEcart={!!resultatReduction && !resultatReduction.ok && resultatReduction.erreur === "ecart"}
                 erreur={erreurReduction}

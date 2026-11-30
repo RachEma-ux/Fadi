@@ -8228,3 +8228,9 @@
   background: rgba(37, 99, 235, 0.05);
   padding: 0.4rem 0.6rem;
 }
+/* F06, lot 5 : aide sous les lignes des matières de l'aperçu. */
+.sandbox-planche .planche-reduire-frontieres-aide {
+  font-size: 0.76rem;
+  color: #6b7672;
+  white-space: normal;
+}
