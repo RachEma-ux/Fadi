@@ -14,6 +14,8 @@ import { InformationsPlancheVue, type InformationsPlanche } from "./informations
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
 import type { EtatServeur } from "./synchro-serveur";
+import type { ListePlanches } from "./planches-du-compte";
+import { dateHeureServeur } from "./informations-planche";
 
 export type FormatEchange = "ifc" | "obj" | "stl";
 export const FORMATS_ECHANGE: readonly FormatEchange[] = ["ifc", "obj", "stl"];
@@ -23,6 +25,10 @@ const ACCEPT: Readonly<Record<FormatEchange, string>> = { ifc: ".ifc", obj: ".ob
 
 export interface ActionsMenuPlanche {
   ouvrir(id: string): Promise<void>;
+  /** (F19, lot 1) Liste réunie : Planches de ce navigateur (versions) et Planches du compte absentes d'ici. */
+  listerCompte(): Promise<ListePlanches>;
+  /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
+  ouvrirDuCompte(id: string): Promise<void>;
   /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. */
   creer(nom: string, altitude: number | null, modele?: Modele): Promise<void>;
   enregistrer(): Promise<void>;
@@ -101,6 +107,8 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
+  /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
+  const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const fichierRef = useRef<HTMLInputElement | null>(null);
   const formatImportRef = useRef<FormatEchange>("ifc");
@@ -291,6 +299,10 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
   const basculer = (s: Exclude<Section, null>) => {
     setVolet(null);
     setSection(section === s ? null : s);
+    if (s === "ouvrir" && section !== s) {
+      setListeCompte(null);
+      void actions.listerCompte().then(setListeCompte, () => setListeCompte(null));
+    }
   };
   const item = (cle: string, icone: Parameters<typeof IconeSandbox>[0]["nom"], libelle: string, onClick: () => void, options: { desactive?: boolean; etendu?: boolean; pastille?: string } = {}) => (
     <li role="none">
@@ -385,16 +397,41 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
             {item("ouvrir", "menuOuvrir", t("planche.sb.ouvrir"), () => basculer("ouvrir"), { etendu: section === "ouvrir" })}
             {section === "ouvrir" && (
               <li role="none" className="planche-menu-sous-liste">
-                <p className="inspecteur-aide">{t("planche.sb.ouvrir.aide")}</p>
+                <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.aide")}</p>
                 <ul role="none">
-                  {planches.map((p) => (
-                    <li key={p.id} role="none">
-                      <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
-                        {nomAffiche(p)}
-                      </button>
-                    </li>
-                  ))}
+                  {planches.map((p) => {
+                    const l = listeCompte?.locales.find((x) => x.info.id === p.id);
+                    return (
+                      <li key={p.id} role="none">
+                        <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
+                          <span className="planche-menu-planche">{nomAffiche(p)}</span>
+                          {l && l.version > 0 && <span className="planche-menu-version">{t("planche.sb.ouvrir.version", { version: String(l.version) })}</span>}
+                          {l?.plusRecente && <span className="planche-menu-plus-recente" data-planche-plus-recente={l.plusRecente}>{t("planche.sb.ouvrir.plus-recente", { version: String(l.plusRecente) })}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
+                {listeCompte?.injoignable && <p className="inspecteur-aide" data-planche-compte-injoignable>{t("planche.sb.ouvrir.injoignable")}</p>}
+                {listeCompte && listeCompte.compte.length > 0 && (
+                  <>
+                    <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.compte")}</p>
+                    <ul role="none">
+                      {listeCompte.compte.map((p) => {
+                        const q = dateHeureServeur(p.modifieLe);
+                        return (
+                          <li key={p.id} role="none">
+                            <button type="button" role="menuitem" disabled={occupe} data-planche-ouvrir-compte={p.id} onClick={() => void executer(() => actions.ouvrirDuCompte(p.id))}>
+                              <span className="planche-menu-planche">{p.nom || t("planche.sb.defaut")}</span>
+                              <span className="planche-menu-version">{q ? t("planche.sb.ouvrir.version-date", { version: String(p.version), jour: q.date.slice(0, 5), heure: q.heure }) : t("planche.sb.ouvrir.version", { version: String(p.version) })}</span>
+                              <span className="planche-menu-serveur"><IconeSandbox nom="menuServeur" className="planche-menu-item-icone" />{t("planche.sb.ouvrir.serveur")}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
               </li>
             )}
             {item("nouvelle", "menuNouvelle", t("planche.sb.nouvelle"), () => ouvrirVolet("nouvelle"))}
