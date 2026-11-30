@@ -32,6 +32,8 @@ const check = (nom, ok, detail = "") => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
 const page = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -286,6 +288,8 @@ await dlHtml.saveAs(cheminHtml);
 const html = readFileSync(cheminHtml, "utf8");
 check("Maj+M, H : un seul .html sans ressource externe", dlHtml.suggestedFilename().endsWith(".html") && !/<script[^>]+src=|<link[^>]+href=/.test(html));
 const horsLigne = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+horsLigne.on("filechooser", () => {});
 await horsLigne.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.abort()));
 await horsLigne.goto(`file://${resolve(cheminHtml)}`);
 const groupes = () => horsLigne.evaluate(() => [...document.querySelectorAll('g[data-calque="balise:' + document.querySelector('input[data-calque^="balise:"]').dataset.calque.slice(7) + '"]')].map((g) => g.style.display));
@@ -319,6 +323,8 @@ check("« Émettre quand même » émet le PDF", dlForce.suggestedFilename().end
 
 // Quatre sorties de la même feuille côte à côte (aperçus SVG en millimètres).
 const planche = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+planche.on("filechooser", () => {});
 await planche.setViewportSize({ width: 1700, height: 1240 });
 const case_ = (titre, s) => `<figure style="margin:0"><figcaption style="font:600 18px sans-serif;margin:0 0 6px">${titre}</figcaption><img style="width:820px;border:1px solid #ccc" src="${s}"></figure>`;
 await planche.setContent(`<body style="margin:16px;background:#fff;display:grid;grid-template-columns:820px 820px;gap:16px">${case_("Écran (couleur)", src.couleur)}${case_("Plan de permis, noir et blanc", src.permis)}${case_("Croquis, même échelle", src.croquis)}${case_("Existant en demi-teinte", src.demi)}</body>`);
