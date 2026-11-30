@@ -686,6 +686,8 @@ export interface Annotations {
   readonly planDeVol?: PlanDeVol;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
+  /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
+  readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -729,6 +731,7 @@ export interface AnnotationsMutables {
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
   presentation?: ReglagesPresentation;
+  exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

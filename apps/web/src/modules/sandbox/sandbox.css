@@ -9553,3 +9553,19 @@
   border-radius: 6px;
   padding: 0.15rem 0.5rem;
 }
+
+/* F16, lot 5 : section « Exigences BIM » du Contrôle (choix de l'ensemble). */
+.sandbox-planche .planche-controle-exigences h4 kbd {
+  font-size: 0.75em;
+  font-weight: normal;
+}
+.sandbox-planche .planche-controle-exigences-ensemble {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.25rem 0 0.5rem;
+}
+.sandbox-planche .planche-controle-exigences-ensemble select {
+  flex: 1;
+  min-width: 0;
+}

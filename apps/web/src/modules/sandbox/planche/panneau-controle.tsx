@@ -33,6 +33,11 @@ import {
   type MotifReparation,
   type RapportControle,
   rienANettoyer,
+  type EcartExigence,
+  type EnsembleExigences,
+  type RubriqueExigence,
+  RUBRIQUES_EXIGENCES,
+  type VerificationExigences,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -141,6 +146,21 @@ export interface ProprietesPanneauControle {
   lourds?: ProprietesLourds | null;
   // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment ; absente = section masquée.
   batiment?: ProprietesBatiment | null;
+  /** (F16, lot 5, point 87) Exigences BIM : ensemble copié dans la Planche, écarts, parcours ; absent : section masquée. */
+  exigences?: ProprietesExigences | null;
+}
+
+export interface ProprietesExigences {
+  readonly verification: VerificationExigences;
+  /** Ensembles rangés en base : `undefined` pendant la lecture, `null` si elle a échoué. */
+  readonly disponibles: readonly EnsembleExigences[] | null | undefined;
+  readonly onChoisir: (e: EnsembleExigences | null) => void;
+  /** Écart courant du parcours (−1 : aucun). */
+  readonly indice: number;
+  readonly onParcourir: (i: number) => void;
+  readonly onSelectionnerRubrique: (r: RubriqueExigence) => void;
+  readonly onSelectionnerPoint: () => void;
+  readonly decrire: (e: EcartExigence) => string;
 }
 
 export interface ProprietesSolide {
@@ -194,6 +214,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   return (
     <div className="planche-controle" data-planche-controle>
       {p.batiment && p.reglages && p.onReglages && <SectionBatiment b={p.batiment} reglages={p.reglages} onReglages={p.onReglages} sep={sep} lecture={lecture} executer={executer} />}
+      {p.exigences && <SectionExigences x={p.exigences} lecture={lecture} />}
       {p.compte && p.reglages && p.onReglages && (
         <>
           <h4>{t("planche.controle.releve")}</h4>
@@ -535,6 +556,89 @@ function SectionBatiment({ b, reglages, onReglages, sep, lecture, executer }: { 
         </div>
       )}
       <p className="inspecteur-aide">{t("planche.controle.batiment.note")}</p>
+    </section>
+  );
+}
+
+const cleEnsemble = (e: { readonly nom: string; readonly edition: string }) => `${e.nom}\u0000${e.edition}`;
+
+/**
+ * (F16, lot 5, point 87) Section « Exigences BIM » : l'ensemble choisi est copié dans la Planche ; quatre rubriques
+ * comptées avec Sélectionner, parcours Précédent / Suivant comme le contrôle bâtiment. Rien n'est corrigé.
+ */
+function SectionExigences({ x, lecture }: { x: ProprietesExigences; lecture: boolean }) {
+  const c = commande("verifier-exigences-bim");
+  const v = x.verification;
+  const total = v.ecarts.length;
+  const courant = x.indice >= 0 ? v.ecarts[x.indice] : undefined;
+  const precedent = commande("defaut-precedent");
+  const suivant = commande("defaut-suivant");
+  const aller = (sens: 1 | -1) => x.onParcourir(total === 0 ? -1 : x.indice < 0 ? (sens === 1 ? 0 : total - 1) : (x.indice + sens + total) % total);
+  // L'ensemble copié reste proposé même s'il n'est plus (ou pas encore) lu dans la base.
+  const options = [...(v.ensemble ? [v.ensemble] : []), ...(x.disponibles ?? []).filter((e) => !v.ensemble || cleEnsemble(e) !== cleEnsemble(v.ensemble))];
+  const choisir = (cle: string) => x.onChoisir(options.find((e) => cleEnsemble(e) === cle) ?? null);
+  return (
+    <section className="planche-controle-batiment planche-controle-exigences" data-planche-exigences={total}>
+      <h4>
+        <Pictogramme picto={c.picto} /> {t("planche.exigences.titre")} <kbd>{afficherRaccourci(c.raccourci)}</kbd>
+      </h4>
+      <label className="planche-controle-exigences-ensemble">
+        <span>{t("planche.exigences.ensemble")}</span>
+        <select value={v.ensemble ? cleEnsemble(v.ensemble) : ""} disabled={lecture} onChange={(e) => choisir(e.target.value)} data-planche-exigences-ensemble>
+          <option value="">{t("planche.exigences.aucune")}</option>
+          {options.map((e) => (
+            <option key={cleEnsemble(e)} value={cleEnsemble(e)}>
+              {t("planche.exigences.option", { nom: e.nom, edition: e.edition, n: String(e.exigences.length) })}
+            </option>
+          ))}
+        </select>
+      </label>
+      {x.disponibles === undefined && <p className="inspecteur-aide">{t("planche.exigences.chargement")}</p>}
+      {x.disponibles === null && <p className="inspecteur-aide" role="status" data-planche-exigences-erreur>{t("planche.exigences.erreur")}</p>}
+      <ul className="planche-controle-batiment-rubriques">
+        {RUBRIQUES_EXIGENCES.map((r) => (
+          <li key={r} data-planche-exigences-rubrique={r}>
+            <span>{t(`planche.exigences.rubrique.${r}`)}</span>
+            <span className={v.compte[r] === 0 ? "planche-accrochage-actif" : "planche-info-cote-alerte"} data-planche-exigences-compte={r}>
+              {v.compte[r]}
+            </span>
+            <button type="button" disabled={v.compte[r] === 0} onClick={() => x.onSelectionnerRubrique(r)} data-planche-exigences-selectionner={r}>
+              {t("planche.exigences.selectionner")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {courant ? (
+        <div className="planche-controle-batiment-point" data-planche-exigences-point={courant.rubrique}>
+          <p>
+            <b data-planche-exigences-position>{t("planche.exigences.position", { n: String(x.indice + 1), total: String(total) })}</b> · {x.decrire(courant)}
+          </p>
+          <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.exigences.parcourir")}>
+            <button type="button" onClick={() => aller(-1)} data-planche-exigences-precedent>
+              <Pictogramme picto={precedent.picto} /> {t("planche.exigences.precedent")}
+            </button>
+            <button type="button" onClick={() => aller(1)} data-planche-exigences-suivant>
+              {t("planche.exigences.suivant")} <Pictogramme picto={suivant.picto} />
+            </button>
+            <button type="button" onClick={x.onSelectionnerPoint} data-planche-exigences-selectionner-point>
+              {t("planche.exigences.selectionner")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.exigences.parcourir")}>
+          <span className="planche-controle-position" data-planche-exigences-position>
+            {total === 0 ? t("planche.exigences.aucun-ecart") : t("planche.exigences.ecarts", { n: String(total), objets: String(v.objets) })}
+          </span>
+          <button type="button" disabled={total === 0} onClick={() => aller(-1)} data-planche-exigences-precedent>
+            <Pictogramme picto={precedent.picto} /> {t("planche.exigences.precedent")}
+          </button>
+          <button type="button" disabled={total === 0} onClick={() => aller(1)} data-planche-exigences-suivant>
+            {t("planche.exigences.suivant")} <Pictogramme picto={suivant.picto} />
+          </button>
+        </div>
+      )}
+      <p className="inspecteur-aide">{t("planche.exigences.note")}</p>
     </section>
   );
 }

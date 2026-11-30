@@ -75,7 +75,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Relevé des objets vides, matières et balises inutilisées, arêtes isolées, solides ouverts, défauts de dessin ; nettoyage et corrections sur commande ; fond DAO, volumes fusionnés, pièces du permis.",
     pictogramme: "commande:controler",
     activeParDefaut: false,
-    entrees: ["commande:controler", "commande:nettoyer", "commande:defaut-precedent", "commande:defaut-suivant", "commande:corriger-defaut", "commande:preparer-fond-dao", "commande:designer-cote-fond-dao", "commande:reparer-solide", "commande:objets-lourds", "commande:fusionner-volumes", "commande:pieces-permis", "panneau:controle"],
+    entrees: ["commande:controler", "commande:nettoyer", "commande:defaut-precedent", "commande:defaut-suivant", "commande:corriger-defaut", "commande:preparer-fond-dao", "commande:designer-cote-fond-dao", "commande:reparer-solide", "commande:objets-lourds", "commande:verifier-exigences-bim", "commande:fusionner-volumes", "commande:pieces-permis", "panneau:controle"],
   },
   {
     // D'après les Dynamic Components de SketchUp : paramètres, options et règles par formules, sans code.

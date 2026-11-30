@@ -266,7 +266,7 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "verifier-exigences-bim" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -288,6 +288,8 @@ export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
   { id: "reparer-solide", ...depuisRegistre("reparer-solide"), libelle: "planche.controle.reparer-solide", court: "planche.controle.court.reparer-solide" },
   // F06, lot 4 : objets les plus lourds (classement sans seuil, rien n'est modifié).
   { id: "objets-lourds", ...depuisRegistre("objets-lourds"), libelle: "planche.controle.objets-lourds", court: "planche.controle.court.objets-lourds" },
+  // F16, lot 5 : vérifier les exigences BIM (section du relevé, rien n'est corrigé).
+  { id: "verifier-exigences-bim", ...depuisRegistre("verifier-exigences-bim"), libelle: "planche.controle.verifier-exigences-bim", court: "planche.controle.court.verifier-exigences-bim" },
   { id: "fusionner-volumes", ...depuisRegistre("fusionner-volumes"), libelle: "planche.controle.fusionner-volumes", court: "planche.controle.court.fusionner-volumes" },
   { id: "pieces-permis", ...depuisRegistre("pieces-permis"), libelle: "planche.controle.pieces-permis", court: "planche.controle.court.pieces-permis" },
 ];
@@ -297,7 +299,7 @@ export function disponibiliteControle(
   id: IdCommandeControle,
   s: { readonly aNettoyer: boolean; readonly dansObjet: boolean; readonly lecture: boolean; readonly defauts?: number; readonly corrigeable?: boolean; readonly objetsSelectionnes?: number },
 ): Disponibilite {
-  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds") return { disponible: true, motif: null };
+  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds" || id === "verifier-exigences-bim") return { disponible: true, motif: null };
   if (id === "defaut-precedent" || id === "defaut-suivant") return (s.defauts ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.aucun-defaut" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
