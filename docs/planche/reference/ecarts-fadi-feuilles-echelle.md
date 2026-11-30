@@ -303,3 +303,49 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   sur les vues de dessus.
 - Un texte posé sous le dessin (cote de contrôle, cote de la feuille) repousse le titre de la fenêtre.
 - Recette : `apps/web/e2e/planche-cotes-feuille.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4a/`.
+
+## D4b : repères, étiquettes de baies, escaliers, files de trame, police (point 70, lot D4b)
+- Réglages de la fenêtre (puces « Annotations de la vue », sans raccourci) : repères de coupe (actifs par défaut, à
+  retirer), étiquettes de baies, escaliers, files de trame.
+- Repères de coupe et de détail liés : chaque coupe de feuille reçoit une lettre (A, B… AA) et le numéro de la feuille
+  qui la porte ; les deux bouts de la coupe sont tracés sur les vues en plan avec bulle, lettre, numéro et flèche du sens
+  de vue. **Écarts** : une coupe décrochée est tracée comme ses plans successifs, en traits pleins par plan, sans les
+  retours du décrochement ; la lettre n'est pas reprise dans le titre de la coupe.
+- Étiquettes de baies : « repère · largeur×hauteur » en centimètres, allège en dessous ; le repère est un champ
+  facultatif de la baie, saisi dans le tableau des baies d'Info entité (16 caractères au plus), « ? » sans repère.
+  **Écarts** : pas de cadre autour de l'étiquette ; elle se place au-dessus de la baie sans évitement.
+- Escalier en plan : contremarches, ligne de foulée numérotée (1 et n), coupe oblique à la hauteur de coupe, partie
+  haute en tirets, flèche de montée ; un clic sur la flèche de l'aperçu inverse le sens pour cette fenêtre seule.
+- Files de trame : un guide (droite ou segment) nommé dans Info entité (8 caractères au plus, nom unique) devient une
+  file ; tracée en trait d'axe sur les vues en plan, bulle en haut pour une file verticale sur le papier, à gauche pour
+  une file horizontale, rognée au bord du dessin ; en coupe, verticale au point de percée du plan. **Écarts** : une chaîne
+  de cotes ne part pas encore d'une file ; la numérotation suit le nom saisi, sans renumérotation automatique.
+- Police, hauteur, alignement : champs d'Info entité pour un ou plusieurs textes et cotes (valeur mixte « — »,
+  changement en un pas) ; polices de l'application seulement (sans empattement, avec empattement, chasse fixe) ;
+  hauteurs de la série ISO 3098. **Écarts** : l'aperçu SVG suit la police ; le PDF et le DXF gardent Helvetica ; la vue
+  3D suit police, taille relative et alignement sur l'étiquette.
+- Recette : `apps/web/e2e/planche-annotations-vues.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4b/`.
+
+## D4c : points coordonnés, carroyage, notes repérées, surfaces hachurées, symboles 2D (point 70, lot D4c)
+- Commandes dans la porte Maj+M : Point coordonné (Y), Note repérée (Z), Hachurer une surface (Maj+H), Poser un symbole
+  (Maj+S) ; chacune ouvre un mode sur l'aperçu de la feuille, fermé par « Terminer ». Carroyage : puce de la fenêtre
+  (vue de dessus et plan d'étage), sans raccourci.
+- Points coordonnés (212) : un sommet du modèle touché sur l'aperçu reçoit le numéro suivant (P1, P2…) ; un point retiré
+  garde la place de son numéro. Tableau posé d'un toucher, en repère local ou projeté ; le projeté est refusé sans point
+  de base déclaré ; H « non évaluée » sans altitude de référence. Export CSV (séparateur « ; », système et origine en
+  première ligne). **Écarts** : seuls les sommets du modèle s'accrochent (pas un point libre ni un point d'arête) ; le
+  tableau ne se déplace qu'en le reposant.
+- Carroyage (110) : croisillons et valeurs E, N au cadre de la fenêtre, pas de 10, 50 ou 100 m selon l'échelle ; sans
+  point de base : « système non déclaré », rien tracé. **Écart** : le pas suit l'échelle, il ne se choisit pas.
+- Notes repérées (R-003) : table des notes du projet (code unique, texte, lot, article facultatif) dans le panneau
+  Feuilles ; la note proposée d'office est celle de la matière (ou du type de mur) de l'objet sélectionné ; bulle reliée
+  au point visé ; légende de la feuille au-dessus du cartouche, seulement les notes posées, par lot, « article non lié »
+  sans article. **Écarts** : la bulle se pose à 10 mm du point, sans glisser ; le lien avec un descriptif reste un texte.
+- Surfaces hachurées (100) : contour touché dans une fenêtre de dessus (accrochage aux sommets à 2 mm), légende et aire
+  calculée (« Emprise · 200,00 m² »), motif du document ou contour seul ; légende, motif et retrait en un pas.
+  **Écarts** : pas de prise directe d'une face ; contour sans arc.
+- Symboles 2D et flèches (159) : symboles du gabarit d'agence seulement (SVG : ligne, polyligne, polygone, rectangle,
+  cercle, chemin droit ; une courbe est ignorée et comptée), taille en mm papier ou en mètres réels à l'échelle de la
+  fenêtre touchée ; rotation par pas de 90° ; flèche de principe le long d'une polyligne, pointe au dernier point.
+  **Écart** : aucun déplacement à la souris d'un symbole posé (le reposer).
+- Recette : `apps/web/e2e/planche-reperage-feuille.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4c/`.

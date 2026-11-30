@@ -13,6 +13,7 @@ import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
+import { ALIGNEMENTS_TEXTE, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, styleCommun } from "@parcours/sandbox-planche-model";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
@@ -212,6 +213,10 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (Cas 4, niveaux d'étage) Rattache l'objet de la racine à un niveau, ou l'en détache (`null`). */
   niveau(id: Id, niveau: Id | null): void;
   renommerPlan(id: Id, nom: string): void;
+  /** (C2, D4b) Nom de file de trame d'un guide (droite ou segment) ; vide : retiré. */
+  nommerGuide?(id: Id, nom: string): void;
+  /** (C2, D4b) Police, hauteur ou alignement des textes et cotes choisis, en un pas. */
+  styliserTextes?(ids: readonly Id[], c: ChangementStyle): void;
   /** (Cas 4, lot C1, étape 7) Change les couches d'un mur (texte saisi ; vide : retirées) : reconstruit en un pas. */
   murCouches?(mur: Id, texte: string): void;
   /** (Cas 4, suite C1, point 2 : D4-F5-123) Remplace le type d'un ou plusieurs murs, en un pas ; `false` si refusé. */
@@ -260,6 +265,17 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: {
   );
 }
 
+/** (C2, D4b) Repère de menuiserie d'une baie : texte saisi, envoyé à la sortie du champ ou sur Entrée ; vide = retiré. */
+function ChampRepereBaie({ valeur, lecture, libelle, onValeur }: { valeur: string; lecture: boolean; libelle: string; onValeur: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(valeur);
+  useEffect(() => setSaisie(valeur), [valeur]);
+  const valider = () => {
+    if (saisie.trim() === valeur) setSaisie(valeur);
+    else onValeur(saisie.trim());
+  };
+  return <input value={saisie} maxLength={16} disabled={lecture} aria-label={libelle} placeholder="?" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule="repere" />;
+}
+
 /** Champ numérique d'une baie : la valeur est envoyée à la sortie du champ ou sur Entrée, si elle a changé. */
 function ChampBaie({ valeur, separateur, lecture, libelle, onValeur, cle }: { valeur: number; separateur: "." | ","; lecture: boolean; libelle: string; onValeur: (v: number) => void; cle: string }) {
   const texte = valeur.toFixed(2).replace(".", separateur);
@@ -292,6 +308,7 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
       <thead>
         <tr>
           <th>{t("planche.baie.colonne.baie")}</th>
+          <th>{t("planche.baie.colonne.repere")}</th>
           <th>{t("planche.baie.genre")}</th>
           <th>{t("planche.baie.colonne.distance")}</th>
           <th>{t("planche.baie.largeur")}</th>
@@ -306,6 +323,9 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
         {baies.map((b) => (
           <tr key={b.id} data-planche-baie={b.id}>
             <td translate="no">{b.id}</td>
+            <td>
+              <ChampRepereBaie valeur={b.repere ?? ""} lecture={lecture} libelle={`${b.id} · ${t("planche.baie.colonne.repere")}`} onValeur={(v) => changer(b, { repere: v })} />
+            </td>
             <td>
               <select value={b.genre} disabled={lecture} aria-label={t("planche.baie.genre")} onChange={(e) => changer(b, { genre: e.target.value as BaieMur["genre"] })} data-planche-baie-cellule="genre">
                 {GENRES_BAIE.map((g) => (
@@ -679,6 +699,58 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
   );
 }
 
+/** (C2, D4b) Nom de file de trame d'un guide : validé à la sortie du champ ou par Entrée. */
+function ChampNomFile({ nom, lecture, onValider }: { nom: string; lecture: boolean; onValider: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(nom);
+  useEffect(() => setSaisie(nom), [nom]);
+  const valider = () => saisie.trim() !== nom && onValider(saisie.trim());
+  return <input value={saisie} maxLength={8} disabled={lecture} aria-label={t("planche.info.file")} placeholder="A, 1" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-file />;
+}
+
+/**
+ * (C2, D4b) Police, hauteur et alignement des textes et cotes choisis (réglages, sans raccourci) : une valeur mixte
+ * s'affiche « — » ; un changement vaut pour toute la sélection, en un pas. Polices de l'application seulement.
+ */
+function SectionStyleTexte({ modele, ids, lecture, separateur, actions }: { modele: Modele; ids: readonly Id[]; lecture: boolean; separateur: "." | ","; actions: ActionsInfoEntite }) {
+  const s = styleCommun(modele, ids);
+  if (s.nombre === 0 || !actions.styliserTextes) return null;
+  const mixte = "\u2014";
+  const valeur = <T extends string | number>(v: T | undefined | "mixte") => (v === "mixte" ? "mixte" : v === undefined ? "" : String(v));
+  const changer = (c: ChangementStyle) => actions.styliserTextes!(ids, c);
+  const nombre = (h: number) => (separateur === "," ? String(h).replace(".", ",") : String(h));
+  return (
+    <>
+      <dt>{t("planche.info.style-texte", { nombre: String(s.nombre) })}</dt>
+      <dd className="planche-info-style" data-planche-info-style={s.nombre}>
+        <label>
+          {t("planche.info.police")}
+          <select value={valeur(s.police)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ police: e.target.value ? (e.target.value as (typeof POLICES_TEXTE)[number]) : null })} data-planche-info-police>
+            {s.police === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {POLICES_TEXTE.map((p) => <option key={p} value={p}>{t(`planche.info.police.${p}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.hauteur-texte")}
+          <select value={valeur(s.hauteurTexte)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ hauteurTexte: e.target.value ? Number(e.target.value) : null })} data-planche-info-hauteur-texte>
+            {s.hauteurTexte === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {HAUTEURS_TEXTE.map((h) => <option key={h} value={String(h)}>{`${nombre(h)} mm`}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.alignement")}
+          <select value={valeur(s.alignement)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ alignement: e.target.value ? (e.target.value as (typeof ALIGNEMENTS_TEXTE)[number]) : null })} data-planche-info-alignement>
+            {s.alignement === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {ALIGNEMENTS_TEXTE.map((a) => <option key={a} value={a}>{t(`planche.info.alignement.${a}`)}</option>)}
+          </select>
+        </label>
+      </dd>
+    </>
+  );
+}
+
 export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
@@ -721,6 +793,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         )}
         {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} />}
         {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
+        <SectionStyleTexte modele={modele} ids={ids} lecture={lecture} separateur={separateur} actions={actions} />
       </dl>
     );
   }
@@ -876,14 +949,36 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
       </dl>
     );
   }
-  if (g === "cote" && an?.cotes[id]) return <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />;
+  if (g === "cote" && an?.cotes[id])
+    return (
+      <>
+        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />
+        <dl className="planche-info">
+          <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} />
+        </dl>
+      </>
+    );
   if (g === "cote" || g === "texte" || g === "guide") {
+    const guide = g === "guide" ? an?.guides[id] : undefined;
     return (
       <dl className="planche-info" data-planche-info={g}>
         <dt>{t(g === "cote" ? "planche.info.cote" : g === "texte" ? "planche.info.texte" : "planche.info.guide")}</dt>
         <dd>{g === "texte" ? an?.textes[id]?.texte : ""}</dd>
-        <dt>{t("planche.infomodele.police")}</dt>
-        <dd />
+        {guide && guide.genre !== "point" && actions.nommerGuide && (
+          <>
+            <dt>{t("planche.info.file")}</dt>
+            <dd>
+              <ChampNomFile key={id} nom={guide.nom ?? ""} lecture={lecture} onValider={(v) => actions.nommerGuide!(id, v)} />
+              <p className="inspecteur-aide">{t("planche.info.file.aide")}</p>
+            </dd>
+          </>
+        )}
+        {g === "texte" ? <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} /> : g === "cote" ? (
+          <>
+            <dt>{t("planche.infomodele.police")}</dt>
+            <dd />
+          </>
+        ) : null}
       </dl>
     );
   }
