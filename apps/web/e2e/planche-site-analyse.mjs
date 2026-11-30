@@ -113,6 +113,15 @@ const porte = async (...touches) => {
   }
 };
 
+// Le panneau se redessine à chaque changement du dessin : un onglet est recliqué tant qu'il n'est pas actif.
+const onglet = async (cadre, nom) => {
+  const o = cadre.locator(`button[role="tab"]:has-text("${nom}")`);
+  for (let essai = 0; essai < 5; essai++) {
+    await o.click();
+    if (await cadre.waitForSelector(`button[role="tab"][aria-selected="true"]:has-text("${nom}")`, { timeout: 3000 }).then(() => true, () => false)) return;
+  }
+};
+
 // ——— Panneau « Site et terrain » par la porte (Maj+T, Maj+T), relevé chargé et tracé.
 await porte("Shift+T", "Shift+T");
 const panneauSite = page.locator('[data-planche-panneau="extension:site:site"]');
@@ -136,7 +145,7 @@ check("terrain naturel tracé depuis le relevé", (await noms()).includes("Terra
 await fermerAvis();
 
 // ——— Pente : classes saisies, légende, copie colorée.
-await f.locator('button[role="tab"]:has-text("Analyse du terrain")').click();
+await onglet(f, "Analyse du terrain");
 await page.waitForTimeout(600);
 await f.locator("#champ-classes").fill("5 ; 10 ; 20");
 await f.locator("#champ-equidistance").fill("0,25");
@@ -321,6 +330,7 @@ await page.evaluate(() => {
   e.style.visibility = "";
 });
 await f.locator('button[role="tab"]:has-text("Poser et voirie")').click();
+await onglet(f, "Draper et poser");
 await page.waitForTimeout(600);
 await f.locator("#champ-chaussee").fill("6");
 await f.locator("#champ-trottoir").fill("1,5");
@@ -348,7 +358,7 @@ await page.keyboard.press("Escape");
 await page.keyboard.press(" ");
 const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), axe);
 check("lot 3 : contour de quatre lignes en boucle", boucle.length === 4, `${boucle.length} arêtes`);
-await f.locator('button[role="tab"]:has-text("Périmètre et arbres")').click();
+await onglet(f, "Périmètre et arbres");
 await page.waitForTimeout(600);
 await page.evaluate((ids) => window.fadiPlanche.choisir(ids), boucle);
 await page.waitForTimeout(800);
@@ -377,7 +387,7 @@ const L = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SE
 L.push(0, "INSERT", 8, "ARBRES", 66, 1, 2, "ARBRE", 10, cx - 2, 20, cy - 2, 30, 0, 0, "ATTRIB", 8, "ARBRES", 2, "HOUPPIER", 1, "5", 0, "ATTRIB", 8, "ARBRES", 2, "HAUTEUR", 1, "9", 0, "ATTRIB", 8, "ARBRES", 2, "TRONC", 1, "0,35", 0, "SEQEND");
 L.push(0, "CIRCLE", 8, "ARBRES", 10, cx + 2, 20, cy + 2, 30, 0, 40, 2.5);
 L.push(0, "LINE", 8, "LIMITE", 10, 0, 20, 0, 30, 0, 11, 35, 21, 0, 31, 0, 0, "ENDSEC", 0, "EOF");
-await f.locator('button[role="tab"]:has-text("Courbes de niveau")').click();
+await onglet(f, "Courbes de niveau");
 await page.waitForTimeout(600);
 await f.locator('button:has-text("Charger le DXF")').click();
 const fenDxf = page.locator('[data-planche-fichier-extension="ouvrir"]');
@@ -385,7 +395,7 @@ await fenDxf.waitFor();
 await fenDxf.locator("[data-planche-fichier-champ]").setInputFiles({ name: "arbres.dxf", mimeType: "application/dxf", buffer: Buffer.from(L.join("\r\n") + "\r\n") });
 await attendreAvis("DXF chargé");
 await fermerAvis();
-await f.locator('button[role="tab"]:has-text("Périmètre et arbres")').click();
+await onglet(f, "Périmètre et arbres");
 await page.waitForTimeout(800);
 await f.locator("#champ-calqueArbres").selectOption("ARBRES");
 await page.waitForTimeout(800);
@@ -426,7 +436,7 @@ for (let i = 0; i < 40 && !f4; i++) {
   for (const x of page.frames()) if (x !== page.mainFrame() && (await x.locator('button[role="tab"]:has-text("Unité foncière")').count().catch(() => 0))) f4 = x;
   if (!f4) await page.waitForTimeout(300);
 }
-await f4.locator('button[role="tab"]:has-text("Unité foncière")').click();
+await onglet(f4, "Unité foncière");
 await page.waitForTimeout(500);
 await page.evaluate((ids) => window.fadiPlanche.choisir(ids), parcelleL);
 await page.waitForTimeout(500);
