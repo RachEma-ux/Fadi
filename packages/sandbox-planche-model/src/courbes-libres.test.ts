@@ -10,7 +10,7 @@ import {
   segmentsMinimum,
 } from "./courbes-libres.js";
 import { validateursEntites } from "./delta.js";
-import { MSG_SEGMENTS_FIGEE, MSG_SEGMENTS_VOLUME, ajouterCourbeControlee, courbeLibreDeLaSelection, deplacer, infoCourbeLibre, modeleVide, pousserTirer, resegmenterCourbe } from "./geometrie-libre.js";
+import { MSG_SEGMENTS_FIGEE, MSG_SEGMENTS_VOLUME, ajouterCourbeControlee, baliserEntites, courbeLibreDeLaSelection, deplacer, infoCourbeLibre, peindreFaces, tourner, modeleVide, pousserTirer, resegmenterCourbe } from "./geometrie-libre.js";
 import { dist, v3 } from "./vecteur.js";
 
 const allee: ControleCourbe = {
@@ -144,5 +144,32 @@ describe("Courbes libres (F03, lot 0) — dans le modèle", () => {
     expect(infoCourbeLibre(figee, k.id)).toMatchObject({ genre: "figee", points: null, segmentsMin: null });
     const ferme = ajouterCourbeControlee(modeleVide(), massif, 30).modele;
     expect(infoCourbeLibre(ferme, Object.keys(ferme.racine.courbes)[0]!)?.fermee).toBe(true);
+  });
+
+  it("une autre courbe libre déplacée ou tournée : celle-ci garde sa définition (remarque Codex, #626)", () => {
+    const m1 = ajouterCourbeControlee(modeleVide(), allee, 12).modele;
+    const k1 = Object.values(m1.racine.courbes)[0]!;
+    const m2 = ajouterCourbeControlee(m1, { type: "points", fermee: false, points: [v3(0, 10, 0), v3(3, 12, 0), v3(6, 10, 0)] }, 12).modele;
+    const k2 = Object.values(m2.racine.courbes).find((k) => k.id !== k1.id)!;
+    const sommets2 = [...new Set(k2.aretes.flatMap((e) => [m2.racine.aretes[e]!.a, m2.racine.aretes[e]!.b]))];
+    const deplace = deplacer(m2, sommets2, v3(1, 0, 0)).modele;
+    expect(deplace.racine.courbes[k1.id]!.controle).toEqual(allee);
+    expect(deplace.racine.courbes[k2.id]!.controle?.type).toBe("points");
+    const tourne = tourner(m2, k2.aretes, v3(0, 10, 0), v3(0, 0, 1), Math.PI / 2).modele;
+    expect(tourne.racine.courbes[k1.id]!.controle).toEqual(allee);
+  });
+
+  it("segments changés : balise des arêtes et matière de la face gardées (remarque Codex, #626)", () => {
+    let m = ajouterCourbeControlee(modeleVide(), massif, 30).modele;
+    const k = Object.values(m.racine.courbes)[0]!;
+    const face = Object.keys(m.racine.faces)[0]!;
+    m = baliserEntites(m, k.aretes, "jardin").modele;
+    m = peindreFaces(m, [face], "gazon").modele;
+    const r = resegmenterCourbe(m, k.id, 12);
+    const k2 = r.modele.racine.courbes[r.courbe!]!;
+    expect(k2.aretes.every((e) => r.modele.racine.aretes[e]!.balise === "jardin")).toBe(true);
+    const f2 = Object.values(r.modele.racine.faces)[0]!;
+    expect(f2.materiauRecto).toBe(m.racine.faces[face]!.materiauRecto);
+    expect(f2.materiauRecto).toBeDefined();
   });
 });

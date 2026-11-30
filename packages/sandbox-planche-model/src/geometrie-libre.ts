@@ -2532,8 +2532,9 @@ export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsCont
         return a !== undefined && bouges.has(a.a) && bouges.has(a.b);
       });
       if (tous) c.courbes.set(k.id, { ...k, centre: add(k.centre, dep), ...(k.controle ? { controle: transformerControle(k.controle, (p) => add(p, dep)) } : {}) });
-      // (F03) Courbe libre déformée en partie : sa définition ne la décrit plus, elle devient figée.
-      else if (k.controle) c.courbes.set(k.id, sansControle(k));
+      // (F03) Courbe libre déformée en partie : sa définition ne la décrit plus, elle devient figée (une courbe dont aucun
+      // sommet ne bouge garde la sienne).
+      else if (k.controle && touchee(c, k, bouges)) c.courbes.set(k.id, sansControle(k));
     }
   });
 }
@@ -3139,7 +3140,7 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
       const a = c.aretes.get(e);
       return a !== undefined && S.has(a.a) && S.has(a.b);
     })) {
-      if (k.controle) c.courbes.set(k.id, sansControle(k));
+      if (k.controle && touchee(c, k, S)) c.courbes.set(k.id, sansControle(k));
       continue;
     }
     c.courbes.set(k.id, { ...k, centre: appliquer(M, k.centre), normale: transformerNormale(M, k.normale), ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(M, p)) } : {}) });
@@ -4054,6 +4055,14 @@ export function ajouterCourbeLibre(m: Modele, points: readonly Vec3[], o: Option
   });
 }
 
+/** (F03) Vrai si au moins un sommet de la courbe fait partie des sommets transformés. */
+function touchee(c: { readonly aretes: { get(id: Id): Arete | undefined } }, k: Courbe, sommets: { has(id: Id): boolean }): boolean {
+  return k.aretes.some((e) => {
+    const a = c.aretes.get(e);
+    return a !== undefined && (sommets.has(a.a) || sommets.has(a.b));
+  });
+}
+
 /** (F03) Courbe sans sa définition (déformée autrement que par une transformation de toute la courbe). */
 function sansControle(k: Courbe): Courbe {
   const { controle: _c, ...reste } = k;
@@ -4105,10 +4114,32 @@ export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: Op
     const n = faces.filter((f) => [f.exterieur, ...f.trous].some((b) => b.some((s, i) => { const s2 = b[(i + 1) % b.length]; return (s === ar.a && s2 === ar.b) || (s === ar.b && s2 === ar.a); }))).length;
     if (n > 1) throw new RangeError(MSG_SEGMENTS_VOLUME);
   }
+  // Attributs gardés : ceux de la première arête (balise, masquée, adoucie) et ceux de la face bordée par la courbe fermée
+  // (matières, balise, masquée) ; changer la résolution ne change ni l'aspect ni la visibilité par balise.
+  const a0 = c.aretes[k.aretes[0] ?? ""];
+  const attrsArete = a0 ? { ...(a0.balise !== undefined ? { balise: a0.balise } : {}), ...(a0.masquee ? { masquee: true } : {}), ...(a0.adoucie ? { adoucie: true } : {}) } : {};
+  const sommetsCourbe = new Set(k.aretes.flatMap((e) => { const a = c.aretes[e]; return a ? [a.a, a.b] : []; }));
+  const faceAvant = faces.find((f) => f.trous.length === 0 && f.exterieur.length > 0 && f.exterieur.every((x) => sommetsCourbe.has(x)));
+  const attrsFace = faceAvant
+    ? { ...(faceAvant.materiauRecto !== undefined ? { materiauRecto: faceAvant.materiauRecto } : {}), ...(faceAvant.materiauVerso !== undefined ? { materiauVerso: faceAvant.materiauVerso } : {}), ...(faceAvant.balise !== undefined ? { balise: faceAvant.balise } : {}), ...(faceAvant.masquee ? { masquee: true } : {}) }
+    : {};
   const efface = effacerAretes(m, k.aretes, o);
   const r = ajouterCourbeControlee(efface.modele, k.controle, segments, o);
-  const neuve = Object.values(contexte(r.modele, o.dans).courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
-  return { ...r, courbe: neuve ? neuve.id : null };
+  const apres = contexte(r.modele, o.dans);
+  const neuve = Object.values(apres.courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
+  if (!neuve || (Object.keys(attrsArete).length === 0 && Object.keys(attrsFace).length === 0)) return { ...r, courbe: neuve ? neuve.id : null };
+  const facesNeuves = Object.values(apres.faces).filter((f) => !c.faces[f.id]).map((f) => f.id);
+  const r2 = operer(r.modele, o.dans, (_t, c2) => {
+    for (const e of neuve.aretes) {
+      const a = c2.aretes.get(e);
+      if (a) c2.aretes.set(e, { ...a, ...attrsArete });
+    }
+    for (const id of facesNeuves) {
+      const f = c2.faces.get(id);
+      if (f) c2.faces.set(id, { ...f, ...attrsFace });
+    }
+  });
+  return { ...r2, courbe: neuve.id };
 }
 
 /** (F03, lot 0) Courbe libre dont la sélection est faite : son identifiant, ou toutes ses arêtes et rien d'autre ; sinon null. */
