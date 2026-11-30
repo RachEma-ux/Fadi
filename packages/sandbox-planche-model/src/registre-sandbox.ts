@@ -353,6 +353,11 @@ const commandes: EntreeSandbox[] = [
   c("point-de-base", "emplacement", "current-location", "Ctrl+Maj+B", "panneau-emplacement", true),
   // Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point cliqué, barre du panneau Ombres.
   c("course-solaire", "emplacement", "sunset-2", "Ctrl+Maj+Espace, Maj+T, S", "panneau-ombres", true),
+  // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
+  // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
+  c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
+  c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
+  c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -683,6 +688,7 @@ const panneaux: EntreeSandbox[] = [
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
   p("session-dessin", "users", "outils", true),
+  p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
@@ -736,6 +742,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
   ["commande:session-dessin", "panneau:session-dessin"],
+  ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],
   ["commande:reduire-maillage", "panneau:reduire-maillage"],
 ] as const);

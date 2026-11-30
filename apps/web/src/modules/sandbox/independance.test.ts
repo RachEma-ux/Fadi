@@ -49,7 +49,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -100,6 +100,12 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(geodata).toContain('export const ADRESSE_EMPLACEMENTS_GEODATA = "/geodata/api/emplacements";');
     expect([...geodata.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     expect(geodata).not.toMatch(/https?:\/\/|method:/);
+    // Terrain du site (cas 4, lot C3, étape 1) : lecture seule des services de terrain publiés par GeoData (profil, point).
+    const terrain = code(join(RACINE, "planche/terrain-geodata.ts"));
+    expect(terrain).toContain('export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";');
+    expect([...terrain.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/(\w+)/g)].map((m) => m[1])).toEqual(["profil", "point"]);
+    expect(terrain).not.toMatch(/https?:\/\//);
     // (C2, D2a) Police libre des PDF de feuilles : deux fichiers statiques sous /polices, lus seulement (GET), rien d'envoyé.
     const polices = code(join(RACINE, "planche/polices-pdf.ts"));
     expect(polices).toContain('normale: "/polices/LiberationSans-Regular.ttf", grasse: "/polices/LiberationSans-Bold.ttf"');
