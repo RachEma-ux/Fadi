@@ -18,6 +18,7 @@ import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
+import type { ReglagesPresentation } from "./presentation.js";
 import type { Emplacement } from "./emplacement.js";
 import type { PointDeBase } from "./point-de-base.js";
 import type { RepereEnregistre } from "./reperes.js";
@@ -643,6 +644,8 @@ export interface Annotations {
   readonly enveloppe?: ReglagesEnveloppe;
   /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
   readonly planDeVol?: PlanDeVol;
+  /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
+  readonly presentation?: ReglagesPresentation;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -684,6 +687,7 @@ export interface AnnotationsMutables {
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
+  presentation?: ReglagesPresentation;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

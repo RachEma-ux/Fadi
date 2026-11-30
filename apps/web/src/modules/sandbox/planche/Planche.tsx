@@ -635,7 +635,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -663,6 +663,12 @@ import { PanneauKml, type ResumeKml } from "./panneau-kml";
 import { PanneauRedressement, type ResumeResidus, type SaisieRedressement } from "./panneau-redressement";
 import { PanneauVisionneuse } from "./panneau-visionneuse";
 import { BandeauLecturePlanDeVol, FrisePlanDeVol, PanneauPlanDeVol } from "./panneau-plan-de-vol";
+import { PanneauScenePresentation } from "./panneau-scene-presentation";
+import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
+import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
+import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
+import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
+import { BUDGET_TRIANGLES_ALLEGEE, ECART_ALLEGEE, type ScenePresentation, glbDeScene, preparerScenePresentation, versionLecteur, LARGEUR_TELEPHONE } from "@parcours/sandbox-planche-model";
 import { AVERTISSEMENT_SCENES, type PropositionPlanDeVol, accepterPlanDeVol, amortir, boiteDuDessin, cameraALaProgression, deplacerStation, instantsDesStations, mesurerLocal as mesurerLocalVol, plagesDuPlan, planDeVolDe, portesDuModele, progressionVoisine, proposerPlanDeVol, reglerSeparation, trajectoire as trajectoirePlanDeVol, viserStation } from "@parcours/sandbox-planche-model";
 import { ApercuManifeste, PanneauLotEchange } from "./panneau-lot-echange";
 import { BulleNuage, PanneauNuage } from "./panneau-nuage";
@@ -854,7 +860,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "agents" | "reduire-maillage";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -869,7 +875,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "reduire-maillage"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -8575,6 +8581,116 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
     };
   }, [enLectureVol, planVol, arreterLectureVol, detache]);
+  // Scène de présentation (cas 4, lot C2, volet P, étape 2) : préparée à la demande (Maj+M, G), jamais à l'ouverture ;
+  // l'encodeur meshopt est chargé à la première préparation compressée. Le modèle change : la scène préparée tombe.
+  const [scenePres, setScenePres] = useState<{ scene: ScenePresentation; tailles: { complete: number; allegee: number }; modele: unknown } | null>(null);
+  const [compresserScene, setCompresserScene] = useState(true);
+  const [calculScene, setCalculScene] = useState(false);
+  const [erreurScene, setErreurScene] = useState<string | null>(null);
+  const jetonSceneRef = useRef(0);
+  const scenePresValide = scenePres && scenePres.modele === hist.present.modele ? scenePres : null;
+  const disponibiliteCommandeScenePres = (id: IdCommandeScenePresentation) => disponibiliteScenePresentation(id, { vide: !boiteDuDessin(hist.present.modele), preparee: scenePresValide !== null && !calculScene });
+  const preparerScene = async (compresser: boolean) => {
+    const m = hist.present.modele;
+    const jeton = ++jetonSceneRef.current;
+    setCalculScene(true);
+    setErreurScene(null);
+    try {
+      const scene = preparerScenePresentation(m, { nom: nomCourant || "Planche" });
+      const taille = async (s: ScenePresentation["complete"]) => (compresser ? (await compresserSceneMeshopt(s)).byteLength : glbDeScene(s).byteLength);
+      const tailles = { complete: await taille(scene.complete), allegee: await taille(scene.allegee) };
+      if (jeton !== jetonSceneRef.current) return;
+      setScenePres({ scene, tailles, modele: m });
+      const r = scene.rapport;
+      setMessage(t("planche.presentation.message.prete", { complete: r.trianglesComplete.toLocaleString(LOCALE), allegee: r.trianglesAllegee.toLocaleString(LOCALE) }));
+    } catch (e) {
+      if (jeton !== jetonSceneRef.current) return;
+      setErreurScene(t("planche.presentation.message.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      if (jeton === jetonSceneRef.current) setCalculScene(false);
+    }
+  };
+  const executerScenePres = (id: IdCommandeScenePresentation) => {
+    setPanneau("scene-presentation");
+    if (!disponibiliteCommandeScenePres(id).disponible) return;
+    if (id === "scene-presentation") return void preparerScene(compresserScene);
+    if (!scenePresValide) return;
+    // Blender ne lit pas EXT_meshopt_compression : le .glb téléchargé est la version complète, non compressée.
+    const fichier = `${nomFichierPlanche()}-presentation.glb`;
+    telechargerFichier(new Blob([glbDeScene(scenePresValide.scene.complete) as Uint8Array<ArrayBuffer>], { type: "model/gltf-binary" }), fichier);
+    setMessage(t("planche.presentation.message.telechargee", { fichier }));
+  };
+  // Lecteur de présentation (étape 3) : plein écran sur la scène préparée (préparée d'abord si besoin) ; la version à
+  // charger est compressée à la demande ; Échap rend la Planche.
+  const [lecteurPres, setLecteurPres] = useState<{ charger: (v: "complete" | "allegee") => Promise<Uint8Array>; version: "complete" | "allegee"; telephone: boolean; ambiance: AmbianceLecteur } | null>(null);
+  const disponibiliteCommandeLecteur = () => disponibiliteLecteur({ vide: !boiteDuDessin(hist.present.modele), planAccepte: (planDeVolDe(hist.present.modele)?.plans.length ?? 0) > 0 });
+  const executerLecteur = () => {
+    if (!disponibiliteCommandeLecteur().disponible) return;
+    const scene = scenePresValide?.scene ?? preparerScenePresentation(hist.present.modele, { nom: nomCourant || "Planche" });
+    const charger = (v: "complete" | "allegee") => compresserSceneMeshopt(v === "allegee" ? scene.allegee : scene.complete);
+    const tactile = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const telephone = window.innerWidth < LARGEUR_TELEPHONE;
+    const version = versionLecteur({ largeur: window.innerWidth, tactile });
+    // Ambiance (étape 4) : interrupteurs de la Planche, soleil de la vue (date, heure et lieu de l'affichage), sons par plan.
+    const r = reglagesPresentationDe(hist.present.modele);
+    const o = vueRef.current?.lireOptions();
+    const annee = o && Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
+    const soleilVue = o ? positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction : null;
+    const ambiance: AmbianceLecteur = {
+      environnement: interrupteurAmbiance(r, "environnement"),
+      halo: interrupteurAmbiance(r, "halo"),
+      etalonnage: interrupteurAmbiance(r, "etalonnage"),
+      etiquettes: interrupteurAmbiance(r, "etiquettes"),
+      son: interrupteurAmbiance(r, "son"),
+      soleil: soleilVue,
+      sons: Object.fromEntries(Object.entries(r.sons ?? {}).map(([k, x]) => [k, x.donnees])),
+    };
+    setLecteurPres({ charger, version, telephone, ambiance });
+    setMessage(t("planche.lecteur.message.ouvert", { n: String(scene.rapport.cameras), version: t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee") }));
+    void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
+  // Ambiance et sons par plan (étape 4) : réglages de la Planche, un pas d'annulation chacun.
+  const [refusSon, setRefusSon] = useState<string | null>(null);
+  const plansAmbiance = useMemo(() => {
+    if (panneau !== "scene-presentation") return [];
+    const m = hist.present.modele;
+    const locaux = m.annotations?.locaux ?? {};
+    const niveaux = m.annotations?.niveaux ?? {};
+    return (planDeVolDe(m)?.plans ?? []).map((p) => ({
+      cle: cleDuPlan(p),
+      titre:
+        p.nature === "local"
+          ? (p.ref && locaux[p.ref]?.nom) || t("planche.vol.titre.local-absent")
+          : p.nature === "niveau"
+            ? p.ref && niveaux[p.ref]
+              ? t("planche.vol.titre.niveau", { niveau: niveaux[p.ref]!.nom })
+              : t("planche.vol.titre.niveau-absent")
+            : t(`planche.vol.titre.${p.nature}`),
+    }));
+  }, [panneau, hist.present.modele]);
+  const deposerSonPlan = (cle: string, d: DepotSon) => {
+    const type = typeSonDuNom(d.fichier.name);
+    if (!type) return setRefusSon(t("planche.ambiance.refus.type"));
+    const lecteurFichier = new FileReader();
+    lecteurFichier.onload = () => {
+      const brut = String(lecteurFichier.result ?? "");
+      const son = { nom: d.fichier.name, type, donnees: `data:${type};base64,${brut.slice(brut.indexOf(",") + 1)}`, taille: d.fichier.size, origine: d.origine, ...(d.origine === "bibliotheque" ? { source: d.source.trim(), licence: d.licence.trim() } : {}) };
+      const r = deposerSon(hist.present.modele, cle, son);
+      if (!r.ok) return setRefusSon(t(`planche.ambiance.refus.${r.motif}`));
+      setRefusSon(null);
+      operer(t("planche.ambiance.operation.son"), (m) => {
+        const x = deposerSon(m, cle, son);
+        return { modele: x.ok ? x.modele : m, message: t("planche.ambiance.message.depose", { nom: son.nom }) };
+      });
+    };
+    lecteurFichier.readAsDataURL(d.fichier);
+  };
+  const quitterLecteur = useCallback(() => {
+    setLecteurPres(null);
+    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
+    setMessage(t("planche.lecteur.message.ferme"));
+    requestAnimationFrame(() => hoteRef.current?.focus({ preventScroll: true }));
+  }, []);
   const allerAuPlanVol = (i: number) => {
     if (!planVol) return;
     if (!lectureVol) return setCourantVol(i);
@@ -9870,6 +9986,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "nuage") executerNuage(c.id as IdCommandeNuage);
     else if (c.famille === "telemetre") executerTelemetre();
     else if (c.famille === "plan-de-vol") executerVol(c.id as IdCommandePlanDeVol);
+    else if (c.famille === "scene-presentation") executerScenePres(c.id as IdCommandeScenePresentation);
+    else if (c.famille === "lecteur") executerLecteur();
     else if (c.famille === "bibliotheque") executerBibliotheque();
     else if (c.famille === "elevation") executerElevations();
     else if (c.famille === "type-mur") executerTypesMurs();
@@ -9999,6 +10117,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_PLAN_DE_VOL.map((c) => {
           const d = disponibiliteCommandeVol(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.vol.motif.vide"), executer: () => executerVol(c.id) };
+        }),
+        ...COMMANDES_LECTEUR.map((c) => {
+          const d = disponibiliteCommandeLecteur();
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.lecteur.motif.vide"), executer: () => executerLecteur() };
+        }),
+        ...COMMANDES_SCENE_PRESENTATION.map((c) => {
+          const d = disponibiliteCommandeScenePres(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.presentation.motif.vide"), executer: () => executerScenePres(c.id) };
         }),
         ...COMMANDES_BIBLIOTHEQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerBibliotheque() })),
         ...COMMANDES_ELEVATIONS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerElevations() })),
@@ -11449,6 +11575,34 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 disponibilite={disponibiliteCommandeVol}
               />
             )}
+            {panneau === "scene-presentation" && (
+              <PanneauScenePresentation
+                rapport={scenePresValide?.scene.rapport ?? null}
+                tailles={scenePresValide?.tailles ?? null}
+                budget={BUDGET_TRIANGLES_ALLEGEE}
+                ecart={ECART_ALLEGEE}
+                compresser={compresserScene}
+                onCompresser={(v) => {
+                  setCompresserScene(v);
+                  if (scenePresValide) void preparerScene(v);
+                }}
+                calcul={calculScene}
+                erreur={erreurScene}
+                executer={executerScenePres}
+                disponibilite={disponibiliteCommandeScenePres}
+                lecture={{ picto: COMMANDES_LECTEUR[0]!.picto, libelle: t("planche.lecteur.lire-presentation"), motif: disponibiliteCommandeLecteur().disponible ? null : t(disponibiliteCommandeLecteur().motif ?? "planche.lecteur.motif.vide"), onLire: executerLecteur }}
+              >
+                <SectionsAmbiance
+                  reglages={reglagesPresentationDe(hist.present.modele)}
+                  plans={plansAmbiance}
+                  lecture={readOnly}
+                  onAmbiance={(k, v) => operer(t("planche.ambiance.operation.interrupteur"), (m) => ({ modele: reglerAmbiance(m, k, v) }))}
+                  onDeposer={deposerSonPlan}
+                  onRetirer={(cle) => operer(t("planche.ambiance.operation.son"), (m) => ({ modele: retirerSon(m, cle), message: t("planche.ambiance.message.retire") }))}
+                  refus={refusSon}
+                />
+              </PanneauScenePresentation>
+            )}
             {panneau === "visionneuse" && resumeVis && (
               <PanneauVisionneuse
                 resume={resumeVis}
@@ -12550,6 +12704,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         />
       )}
       {sitesProjet.fenetres}
+      {lecteurPres && <LecteurPresentation ambiance={lecteurPres.ambiance} charger={lecteurPres.charger} versionInitiale={lecteurPres.version} telephone={lecteurPres.telephone} onQuitter={quitterLecteur} onVersion={() => setMessage(t("planche.lecteur.message.allegee"))} />}
     </div>
   );
 

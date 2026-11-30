@@ -80,7 +80,8 @@ export function longueurRouleau(m: Modele, f: Feuille): number {
       fin = Math.max(fin, f.sens === "paysage" ? w.x + 60 : w.y + 31);
       continue;
     }
-    const c = projectionFenetre(m, w).plan.cadre;
+    // Un détail lié se résout par sa fenêtre source : les fenêtres de la feuille sont fournies.
+    const c = projectionFenetre(m, w, { fenetres: f.fenetres }).plan.cadre;
     const k = 1000 / w.echelle;
     const lw = c ? (c.max.x - c.min.x) * k : 0;
     const hw = c ? (c.max.y - c.min.y) * k : 0;
@@ -458,8 +459,10 @@ export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): Resul
   const f = m.annotations?.feuilles?.[feuille];
   if (!f || !f.fenetres.some((w) => w.id === fenetre)) return { ok: false, erreur: "absent" };
   // (C2, D1d) La fenêtre liée perd son lien. (C2, D3b) Les détails tirés de la fenêtre partent avec elle.
-  const restantes = f.fenetres.filter((w) => w.id !== fenetre && w.detail?.source !== fenetre).map((w) => {
-    if (w.lien !== fenetre) return w;
+  // Toute fenêtre restante liée à l'une des fenêtres retirées (la source ou un de ses détails) perd son lien.
+  const retirees = new Set(f.fenetres.filter((w) => w.id === fenetre || w.detail?.source === fenetre).map((w) => w.id));
+  const restantes = f.fenetres.filter((w) => !retirees.has(w.id)).map((w) => {
+    if (w.lien === undefined || !retirees.has(w.lien)) return w;
     const { lien: _l, ...r } = w;
     return r;
   });

@@ -1249,3 +1249,42 @@ export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly pl
   if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
   return { disponible: true, motif: null };
 }
+
+/**
+ * Scène de présentation (cas 4, lot C2, volet P, étape 2 ; maquette `c2-p2-scene-presentation.png`, point 58 validé le
+ * 29.11.2026) : préparer exige un dessin non vide ; télécharger exige une scène préparée. Rien n'est écrit dans la
+ * Planche : la lecture seule ne bloque ni l'un ni l'autre.
+ */
+export type IdCommandeScenePresentation = "scene-presentation" | "telecharger-scene";
+export interface CommandeScenePresentation {
+  readonly id: IdCommandeScenePresentation;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SCENE_PRESENTATION: readonly CommandeScenePresentation[] = (["scene-presentation", "telecharger-scene"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.presentation.${id}` as CleMessage }));
+
+export function disponibiliteScenePresentation(id: IdCommandeScenePresentation, s: { readonly vide: boolean; readonly preparee: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.presentation.motif.vide" };
+  if (id === "telecharger-scene" && !s.preparee) return { disponible: false, motif: "planche.presentation.motif.preparer" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `C2-Presentation/maquettes/p3/`, point 59 validé
+ * le 29.11.2026) : exige un dessin non vide et un plan de vol accepté ; ne modifie pas la Planche.
+ */
+export type IdCommandeLecteur = "lire-presentation";
+export interface CommandeLecteur {
+  readonly id: IdCommandeLecteur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_LECTEUR: readonly CommandeLecteur[] = [{ id: "lire-presentation", ...depuisRegistre("lire-presentation"), libelle: "planche.lecteur.lire-presentation" }];
+
+export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planAccepte: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.lecteur.motif.vide" };
+  if (!s.planAccepte) return { disponible: false, motif: "planche.lecteur.motif.plan" };
+  return { disponible: true, motif: null };
+}
