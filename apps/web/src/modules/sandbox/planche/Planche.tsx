@@ -650,7 +650,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -2040,10 +2040,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** F04, lot 1 (maquette f04-lot1c) : volume composé fermé visé par une retouche refusée (sélection, sinon seul du contexte). */
   const volumeRefuse = (): string | null => {
     const m = histRef.current.present.modele;
-    const ferme = (id: string): boolean => volumeDe(m, id)?.volume.ouvert === false;
+    // Un volume verrouillé n'offre aucun recours (Ouvrir et Finaliser respectent le verrou).
+    const occurrences = contexteDe(m, dansRef.current).occurrences;
+    const ferme = (id: string): boolean => volumeDe(m, id)?.volume.ouvert === false && occurrences[id]?.verrouille !== true;
     const choisi = selectionRef.current.find(ferme);
     if (choisi) return choisi;
-    const ici = Object.keys(contexteDe(m, dansRef.current).occurrences).filter(ferme);
+    const ici = Object.keys(occurrences).filter(ferme);
     return ici.length === 1 ? ici[0]! : null;
   };
   const ouvrirOccurrence = useCallback(
@@ -8076,6 +8078,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** F04, lot 1 (maquette f04-lot1c) : Finaliser — le volume devient un groupe ordinaire (son résultat), un pas. */
   const finaliserVolumeChoisi = (id: string): void =>
     operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
+  /** Finaliser au clavier ou par « Outils ▾ » : le volume composé fermé (et non verrouillé) de la sélection. */
+  const volumeAFinaliser = (): string | null => {
+    const m = histRef.current.present.modele;
+    const occurrences = contexteDe(m, dansRef.current).occurrences;
+    return selectionRef.current.find((id) => volumeDe(m, id)?.volume.ouvert === false && occurrences[id]?.verrouille !== true) ?? null;
+  };
+  const finaliserVolumeSelection = (): void => {
+    const id = volumeAFinaliser();
+    if (readOnly || !id) return setMessage(t("planche.volume.finaliser.motif"));
+    finaliserVolumeChoisi(id);
+  };
   const etatBarre = OUTILS_BOOLEENS.has(outilId) && booleens === "chargement" ? t("planche.solides.chargement") : vue.erreur ?? vue.note ?? message;
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
@@ -10417,6 +10430,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "version") executerVersion(c.id as IdCommandeVersion);
     else if (c.famille === "modelisation") executerModelisation(c.id as IdCommandeModelisation);
     else if (c.famille === "lien") detacherLienSelection();
+    else if (c.famille === "volume-compose") finaliserVolumeSelection();
     else if (dans !== undefined) fermerContexte(c.id as IdCommandeContexte);
   };
   etatVueRef.current = etatVue;
@@ -10433,6 +10447,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_CONTEXTE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: dans === undefined ? t("planche.contexte.motif") : null, executer: () => fermerContexte(c.id) })),
         // Objets O-2 : Détacher le lien (EX-UI-06), grisé sans surface liée sélectionnée.
         { id: COMMANDE_DETACHER_LIEN.id, picto: COMMANDE_DETACHER_LIEN.picto, nom: t(COMMANDE_DETACHER_LIEN.libelle), raccourci: COMMANDE_DETACHER_LIEN.raccourci, motif: lienSelectionne() ? null : t("planche.lien.motif"), executer: detacherLienSelection },
+        // F04, lot 1 : Finaliser le volume composé, grisé sans volume composé fermé (et non verrouillé) sélectionné.
+        { id: COMMANDE_FINALISER_VOLUME.id, picto: COMMANDE_FINALISER_VOLUME.picto, nom: t(COMMANDE_FINALISER_VOLUME.libelle), raccourci: COMMANDE_FINALISER_VOLUME.raccourci, motif: readOnly ? t("planche.objets.motif.lecture") : volumeAFinaliser() ? null : t("planche.volume.finaliser.motif"), executer: finaliserVolumeSelection },
         // Objets O-4 : Nouveau groupe vide, Déplacer vers un groupe…, Renommer.
         ...commandesNavigateur(),
         // Objets O-5 : Isoler, Masquer le reste du modèle.

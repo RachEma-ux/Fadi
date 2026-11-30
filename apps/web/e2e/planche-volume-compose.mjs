@@ -219,10 +219,26 @@ await vue.focus();
 await page.keyboard.press("Escape");
 await page.keyboard.press("p");
 await cliquer({ x: 2.5, y: 1, z: 1.5 });
-await page.locator("[data-planche-volume-finaliser]").click();
+// Règle d'or (relecture Codex) : Finaliser est une commande complète — icône propre, raccourci affiché, « Outils ▾ ».
+const boutonFinaliser = page.locator('[data-planche-volume-finaliser][data-planche-commande="finaliser-volume"]');
+check("Finaliser : commande avec icône et raccourci (porte Modification, F)", (await boutonFinaliser.locator("svg").count()) === 1 && ((await boutonFinaliser.getAttribute("title")) ?? "").includes("Maj+Q, F"), await boutonFinaliser.getAttribute("title"));
+await boutonFinaliser.click();
 await page.waitForTimeout(200);
 e = await etat();
 check("Finaliser : groupe ordinaire, même volume", e.volumes[0] === null && JSON.stringify(await volumes()) === "[4.65]", JSON.stringify({ v: await volumes(), vc: e.volumes[0] }));
+// Annuler rend le volume composé ; Finaliser au clavier (Ctrl+Maj+Espace, Maj+Q, F) sur le volume sélectionné.
+await vue.focus();
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(200);
+check("annuler Finaliser : volume composé fermé", (await etat()).volumes[0]?.ouvert === false);
+await page.keyboard.press("Space");
+await cliquer({ x: 2.5, y: 1, z: 1.5 });
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+Q");
+await page.keyboard.press("f");
+await page.waitForTimeout(200);
+e = await etat();
+check("Finaliser au clavier : groupe ordinaire, même volume", e.volumes[0] === null && JSON.stringify(await volumes()) === "[4.65]", JSON.stringify({ v: await volumes(), vc: e.volumes[0] }));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

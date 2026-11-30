@@ -23,6 +23,7 @@ import {
   recalculerVolume,
   volume,
   volumeDe,
+  verrouillerOccurrences,
   type Modele,
 } from "@parcours/sandbox-planche-model";
 import { chargerBooleens } from "./booleens-manifold";
@@ -260,6 +261,24 @@ describe("F04 lot 1 — volumes modifiables (case dans la vue, ouverture, sortie
     expect(machine.vue(t1.etat, c).erreur).toBe(MOTIF_RETOUCHE_VOLUME);
     expect(t1.selection).toEqual([r.occurrence]);
     expect(t1.modele).toBeUndefined();
+  });
+
+  it("relecture Codex : un volume verrouillé n'offre aucun recours ; Ouvrir et Finaliser respectent le verrou", async () => {
+    const { r } = await soustraction();
+    const m = verrouillerOccurrences(r.modele, [r.occurrence], true).modele;
+    expect(() => ouvrirVolume(m, r.occurrence)).toThrow(ErreurVolume);
+    expect(() => ouvrirVolume(m, r.occurrence)).toThrow("Cet objet est verrouillé.");
+    expect(() => finaliserVolume(m, r.occurrence)).toThrow("Cet objet est verrouillé.");
+    const machine = machineParId("pousser-tirer")!;
+    const c = { modele: m, selection: [], separateurDecimal: "," as const };
+    const t1 = machine.traiter(machine.initial(), { genre: "clic", rayon: { origine: v3(2.5, 1, 10), direction: v3(0, 0, -1) }, tolerance: 0.01 }, c);
+    expect(machine.vue(t1.etat, c).erreur).not.toBe(MOTIF_RETOUCHE_VOLUME);
+    expect(t1.selection ?? []).toEqual([]);
+    expect(t1.modele).toBeUndefined();
+    // Déverrouillé, tout redevient possible.
+    const libre = verrouillerOccurrences(m, [r.occurrence], false).modele;
+    expect(volumeDe(ouvrirVolume(libre, r.occurrence), r.occurrence)?.volume.ouvert).toBe(true);
+    expect(volumeDe(finaliserVolume(libre, r.occurrence), r.occurrence)).toBeNull();
   });
 
   it("ouvert : chemin retrouvé après annulation, dernier résultat tracé estompé (arêtes monde), sources listées", async () => {

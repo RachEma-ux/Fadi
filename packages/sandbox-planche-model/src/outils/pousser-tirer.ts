@@ -773,7 +773,9 @@ export const machinePousserTirer: MachineOutil<EtatPousserTirer> = {
         if (cible.genre !== "face") {
           // F04, lot 1 (maquette f04-lot1c) : le résultat d'un volume composé fermé ne se retouche pas ; il est choisi pour
           // que la barre d'état offre « Ouvrir le volume » et « Finaliser ».
-          const def = cible.genre === "occurrence" ? ctx.modele.definitions[contexte(ctx.modele, ctx.dans).occurrences[cible.id]?.definition ?? ""] : undefined;
+          // Un volume verrouillé n'offre aucun recours (ni ouverture ni finalisation).
+          const occ = cible.genre === "occurrence" ? contexte(ctx.modele, ctx.dans).occurrences[cible.id] : undefined;
+          const def = occ && !occ.verrouille ? ctx.modele.definitions[occ.definition] : undefined;
           if (def?.volumeCompose && !def.volumeCompose.ouvert) return { etat: { ...etat, erreur: MOTIF_RETOUCHE_VOLUME }, selection: [cible.id] };
           return { etat: { ...etat, erreur: "Double-cliquez sur le groupe pour y entrer, puis poussez ou tirez une de ses faces." } };
         }

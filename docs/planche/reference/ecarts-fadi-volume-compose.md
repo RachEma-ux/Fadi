@@ -68,7 +68,13 @@ finaliser, imbrication et boucle refusée, relecture et delta, refus motivés ; 
   (`cheminVolumeOuvert`), jamais un volume ouvert vu de la racine.
 - **Retouche refusée** : Pousser/Tirer sur le résultat d'un volume fermé choisit le volume et affiche seul, dans la barre
   d'état, le motif avec « Ouvrir le volume » et « Finaliser » (`finaliserVolume`, un pas).
+- **Finaliser, commande complète** (relecture Codex, règle d'or) : `finaliser-volume`, icône propre (Tabler
+  `layers-selected`), dans « Outils ▾ » (groupe Objets), barre : la barre d'état (recours ci-dessus), raccourci
+  Ctrl+Maj+Espace, Maj+Q, F (porte Modification, lettre F réservée par F04) ; elle agit sur le volume composé fermé
+  sélectionné. La porte Maj+Q « Modification » est déclarée ici à l'identique de la PR du cas 4 (C1, congé).
+- **Verrou** (relecture Codex) : un volume verrouillé ne s'ouvre ni ne se finalise (`ErreurVolume("verrouille")`) et
+  Pousser/Tirer n'offre pas de recours sur lui.
 - Écarts de placement déclarés : l'encart est posé à gauche (sous la case quand elle est là) et non à droite comme dans la
   maquette, où il cacherait les onglets des panneaux ; « Fermer le volume » est la commande Fermer existante (icône,
   raccourci et barre du fil d'Ariane inchangés), écrite en toutes lettres.
-- Recette : `apps/web/e2e/planche-volume-compose.mjs` (tranche planche de la CI) ; tests `volume-compose.test.ts` (17 cas).
+- Recette : `apps/web/e2e/planche-volume-compose.mjs` (tranche planche de la CI) ; tests `volume-compose.test.ts` (18 cas), règle d'or dans `barres-outils.test.ts`.

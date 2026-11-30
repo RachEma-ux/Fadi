@@ -347,6 +347,7 @@ function retirerDefinitionsOrphelines(m: Modele, candidates: readonly (Id | unde
  * le résultat est rangé dans une définition `resultat`. L'appelant entre ensuite dans l'occurrence pour éditer.
  */
 export function ouvrirVolume(m0: Modele, occ: Id): Modele {
+  if (trouver(m0, occ)?.occurrence.verrouille) throw new ErreurVolume("verrouille");
   const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
@@ -408,6 +409,7 @@ export function fermerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id): {
 
 /** Finalise un volume composé fermé : il devient un groupe ordinaire (son résultat) ; les sources sont retirées. */
 export function finaliserVolume(m0: Modele, occ: Id): Modele {
+  if (trouver(m0, occ)?.occurrence.verrouille) throw new ErreurVolume("verrouille");
   const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");

@@ -5,6 +5,9 @@
  */
 import type { CleMessage } from "../messages";
 import { t } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { COMMANDE_FINALISER_VOLUME } from "./commandes-objets";
+import { afficherRaccourci } from "./outils-planche";
 
 /** Maquette f04-lot1a : case dans la vue, pendant Union, Soustraction et Intersection ; décochée par défaut. */
 export function OptionVolumesModifiables({ coche, lecture, onBasculer }: { readonly coche: boolean; readonly lecture: boolean; readonly onBasculer: (coche: boolean) => void }) {
@@ -52,8 +55,16 @@ export function RecoursRetoucheVolume({ lecture, onOuvrir, onFinaliser }: { read
       <button type="button" className="est-principal" disabled={lecture} onClick={onOuvrir} data-planche-volume-ouvrir>
         {t("planche.volume.ouvrir")}
       </button>
-      <button type="button" disabled={lecture} onClick={onFinaliser} data-planche-volume-finaliser>
-        {t("planche.volume.finaliser")}
+      {/* Règle d'or : Finaliser est une commande complète (icône propre, menu Outils, raccourci de la porte Modification). */}
+      <button
+        type="button"
+        disabled={lecture}
+        onClick={onFinaliser}
+        title={`${t(COMMANDE_FINALISER_VOLUME.libelle)} (${afficherRaccourci(COMMANDE_FINALISER_VOLUME.raccourci)})`}
+        data-planche-volume-finaliser
+        data-planche-commande={COMMANDE_FINALISER_VOLUME.id}
+      >
+        <Pictogramme picto={COMMANDE_FINALISER_VOLUME.picto} /> {t(COMMANDE_FINALISER_VOLUME.court)}
       </button>
     </span>
   );
