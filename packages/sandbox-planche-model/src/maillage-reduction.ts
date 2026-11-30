@@ -23,7 +23,7 @@ export interface OptionsReduction {
   readonly angleVif: number;
 }
 
-export type ErreurReduction = "absent" | "verrouille" | "imbrique" | "vide" | "matieres" | "reglage" | "ecart" | "inchange";
+export type ErreurReduction = "absent" | "verrouille" | "imbrique" | "libres" | "vide" | "matieres" | "reglage" | "ecart" | "inchange";
 
 /** Aperçu d'une réduction : rien n'est modifié. `contenu` est le contenu réduit, prêt à poser. */
 export interface ApercuReduction {
@@ -430,27 +430,73 @@ function trouverOccurrence(m: Modele, occurrence: Id, dans?: Id) {
 }
 
 /** Définition à réduire et ses occurrences, ou le refus (contrôles rapides, faits dans le fil principal). */
-export function cibleReductionMaillage(m: Modele, occurrence: Id, o: OptionsReduction, dans?: Id): { ok: true; contenu: Contexte; nom: string; occurrences: number } | { ok: false; erreur: ErreurReduction } {
+export function cibleReductionMaillage(m: Modele, occurrence: Id, o: OptionsReduction, dans?: Id): { ok: true; contenu: Contexte; nom: string; occurrences: number; echelle: number } | { ok: false; erreur: ErreurReduction } {
   const occ = trouverOccurrence(m, occurrence, dans);
   const def = occ ? m.definitions[occ.definition] : undefined;
   if (!occ || !def) return { ok: false, erreur: "absent" };
   if (occ.verrouille) return { ok: false, erreur: "verrouille" };
   if (!(o.part > 0 && o.part <= 1) || !(o.ecartMax >= 0) || !(o.angleVif >= 0 && o.angleVif <= 180)) return { ok: false, erreur: "reglage" };
   if (Object.keys(def.contenu.occurrences).length) return { ok: false, erreur: "imbrique" };
+  // Arêtes ou sommets hors de toute face : le contenu est reconstruit depuis les triangles, ils disparaîtraient. Refusé.
+  if (geometrieLibre(def.contenu)) return { ok: false, erreur: "libres" };
   let occurrences = 0;
   const compter = (x: Contexte): void => {
     for (const y of Object.values(x.occurrences)) if (y.definition === def.id) occurrences++;
   };
   compter(m.racine);
   for (const d of Object.values(m.definitions)) compter(d.contenu);
-  return { ok: true, contenu: def.contenu, nom: def.nom, occurrences };
+  return { ok: true, contenu: def.contenu, nom: def.nom, occurrences, echelle: echelleMaxDefinition(m, def.id) };
+}
+
+/** Vrai si une arête ou un sommet du contenu n'appartient à aucun contour de face. */
+export function geometrieLibre(c: Contexte): boolean {
+  const sommets = new Set<Id>();
+  const cotes = new Set<string>();
+  const cle = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+  for (const f of Object.values(c.faces))
+    for (const boucle of [f.exterieur, ...f.trous])
+      boucle.forEach((s, i) => {
+        sommets.add(s);
+        cotes.add(cle(s, boucle[(i + 1) % boucle.length]!));
+      });
+  if (Object.keys(c.sommets).some((s) => !sommets.has(s))) return true;
+  return Object.values(c.aretes).some((a) => !cotes.has(cle(a.a, a.b)));
+}
+
+/** Plus grand facteur d'échelle linéaire d'une matrice (lignes : [m00 m01 m02 tx, …]) : norme maximale de ses colonnes. */
+const echelleMatrice = (t: readonly number[]): number => Math.max(Math.hypot(t[0]!, t[4]!, t[8]!), Math.hypot(t[1]!, t[5]!, t[9]!), Math.hypot(t[2]!, t[6]!, t[10]!));
+
+/**
+ * Plus grand agrandissement, dans le dessin, d'une définition sur toutes ses occurrences (occurrences dans d'autres
+ * définitions comprises, échelles composées) : l'écart mesuré dans son repère est multiplié par ce facteur.
+ */
+export function echelleMaxDefinition(m: Modele, definition: Id): number {
+  const memo = new Map<Id, number>();
+  const enCours = new Set<Id>();
+  const de = (id: Id): number => {
+    const vu = memo.get(id);
+    if (vu !== undefined) return vu;
+    if (enCours.has(id)) return 1;
+    enCours.add(id);
+    let e = 0;
+    const parcourir = (x: Contexte, facteur: number): void => {
+      for (const o of Object.values(x.occurrences)) if (o.definition === id) e = Math.max(e, facteur * echelleMatrice(o.transformation));
+    };
+    parcourir(m.racine, 1);
+    for (const d of Object.values(m.definitions)) if (d.id !== id && Object.values(d.contenu.occurrences).some((o) => o.definition === id)) parcourir(d.contenu, de(d.id));
+    enCours.delete(id);
+    const r = e > 0 ? e : 1;
+    memo.set(id, r);
+    return r;
+  };
+  return de(definition);
 }
 
 /**
  * Aperçu de la réduction d'un contenu (repère local) ; rien n'est modifié. Pur et sans modèle : c'est le calcul que le
  * travailleur fait hors du fil principal. `occurrences` est reporté tel quel dans l'aperçu.
  */
-export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduction, occurrences = 1): ResultatApercuReduction {
+export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduction, occurrences = 1, echelle = 1): ResultatApercuReduction {
   const faces = Object.values(c.faces);
   if (!faces.length) return { ok: false, erreur: "vide" };
   const matieres = new Set(faces.map((f) => f.materiauRecto ?? ""));
@@ -459,7 +505,8 @@ export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduc
   const mi = trianglesDuContenu(c);
   const cible = Math.max(4, Math.ceil(mi.triangles.length * o.part));
   const r = reduireMaillageIndexe(mi, cible, o.angleVif);
-  const ecart = ecartMaillages(mi.positions, mi.triangles, r.triangles);
+  // Écart dans le dessin : mesuré dans le repère de la définition, multiplié par son plus grand agrandissement.
+  const ecart = ecartMaillages(mi.positions, mi.triangles, r.triangles) * echelle;
   const contenu = construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
   const vivesAvant = aretesVivesDe(mi, o.angleVif).vives;
   const vivesApres = aretesVivesDe({ positions: mi.positions, triangles: r.triangles }, o.angleVif).vives;
@@ -486,7 +533,7 @@ export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduc
 /** Aperçu de la réduction du maillage d'une occurrence (groupe ou composant) ; rien n'est modifié. */
 export function apercuReductionMaillage(m: Modele, occurrence: Id, o: OptionsReduction, dans?: Id): ResultatApercuReduction {
   const c = cibleReductionMaillage(m, occurrence, o, dans);
-  return c.ok ? apercuReductionContenu(c.contenu, c.nom, o, c.occurrences) : c;
+  return c.ok ? apercuReductionContenu(c.contenu, c.nom, o, c.occurrences, c.echelle) : c;
 }
 
 /** Réduit le maillage d'une occurrence : la définition est remplacée (toutes ses occurrences), en un seul pas. */

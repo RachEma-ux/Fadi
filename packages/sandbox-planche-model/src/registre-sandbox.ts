@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -28,7 +28,7 @@ export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
  * un clic par panneau ; `colonne-bas` bas de la colonne (Info modèle, comme le (i) de SketchUp). Tous les outils et
  * commandes figurent aussi dans « Outils ▾ ».
  */
-export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
+export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
 /** `livree` : l'entrée existe dans l'interface ; `prevue` : déclarée, pas encore offerte (aucune à ce jour). */
 export type DisponibiliteEntree = "livree" | "prevue";
 
@@ -339,6 +339,8 @@ const commandes: EntreeSandbox[] = [
   c("defaut-suivant", "controle", "player-track-next", "Ctrl+Maj+F3", "panneau-controle", true),
   c("corriger-defaut", "controle", "tool", "Ctrl+Maj+F4", "panneau-controle", true),
   c("preparer-fond-dao", "controle", "vector-triangle", "Ctrl+Maj+F5", "panneau-controle", true),
+  // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
+  c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
@@ -351,6 +353,11 @@ const commandes: EntreeSandbox[] = [
   c("point-de-base", "emplacement", "current-location", "Ctrl+Maj+B", "panneau-emplacement", true),
   // Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point cliqué, barre du panneau Ombres.
   c("course-solaire", "emplacement", "sunset-2", "Ctrl+Maj+Espace, Maj+T, S", "panneau-ombres", true),
+  // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
+  // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
+  c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
+  c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
+  c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
   // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
   c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
   c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
@@ -402,6 +409,17 @@ const commandes: EntreeSandbox[] = [
   c("supprimer-fenetre", "feuille", "browser-x", "Ctrl+Alt+Maj+5", "panneau-feuilles", true),
   c("exporter-feuille-pdf", "feuille", "file-type-pdf", "Ctrl+Alt+Maj+6", "panneau-feuilles", true),
   c("exporter-jeu-pdf", "feuille", "file-stack", "Ctrl+Alt+Maj+7", "panneau-feuilles", true),
+  // Sorties de la feuille (C2, volet D, D2 : D7-F11-010, -144, -148), famille « Matières et rendu » (Maj+M), point 66.
+  c("exporter-feuille-svg", "feuille", "file-type-svg", "Ctrl+Maj+Espace, Maj+M, X", "panneau-feuilles", true),
+  c("exporter-feuille-html", "feuille", "world-off", "Ctrl+Maj+Espace, Maj+M, H", "panneau-feuilles", true),
+  c("controler-lisibilite", "feuille", "zoom-check", "Ctrl+Maj+Espace, Maj+M, T", "panneau-feuilles", true),
+  c("imprimer-feuille", "feuille", "printer", "Ctrl+Maj+Espace, Maj+M, K", "panneau-feuilles", true),
+  c("echelle-vraie", "feuille", "device-desktop-check", "Ctrl+Maj+Espace, Maj+M, W", "panneau-feuilles", true),
+  c("proposer-echelle-format", "feuille", "scale-outline", "Ctrl+Maj+Espace, Maj+M, Maj+E", "panneau-feuilles", true),
+  c("lier-fenetres", "feuille", "arrows-right-left", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
+  // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
+  c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
+  c("profil-en-long", "feuille", "chart-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),
@@ -490,6 +508,25 @@ const commandes: EntreeSandbox[] = [
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
+  // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
+  // panneau Exporter au format glTF (même chemin que Planche > Exporter > glTF).
+  c("exporter-gltf", "echange", "package-export", "Ctrl+Maj+Espace, Maj+I, B", "outils", true),
+  // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
+  c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
+  c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
+  c("recalculer-plan-de-vol", "plan-de-vol", "route-scan", "Ctrl+Maj+Espace, Maj+M, Maj+C", "panneau-plan-de-vol", true),
+  c("accepter-plan-de-vol", "plan-de-vol", "route-square", "Ctrl+Maj+Espace, Maj+M, Maj+F", "panneau-plan-de-vol", true),
+  // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
+  c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
+  c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),
+  // Étape 3 du volet P (point 59) : lire la présentation, lecteur plein écran sur la scène préparée.
+  c("lire-presentation", "lecteur", "device-tv", "Ctrl+Maj+Espace, Maj+M, A", "outils", true),
+  // Étape 5 du volet P (point 61) : publier la présentation (lien réservé aux organisations du propriétaire, ou fichier
+  // hors ligne), copier le lien, révoquer.
+  c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),
+  c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
+  c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+K", "panneau-publication", true),
+  c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
   c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),
@@ -503,6 +540,13 @@ const commandes: EntreeSandbox[] = [
   // leur place, raccords recalculés, cotes qui ne suivent pas « à réparer ». K comme « couper », J comme « joindre ».
   c("scinder-mur", "edition-mur", "scissors", "Ctrl+Maj+Espace, Maj+B, K", "outils", true),
   c("joindre-murs", "edition-mur", "arrows-join", "Ctrl+Maj+Espace, Maj+B, J", "outils", true),
+  // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
+  // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
+  c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
+  // Agents de la Planche (famille F23, lot 1 ; points 44 et 47 accordés par le maître d'ouvrage le 29.11.2026) : jetons
+  // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
+  // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
+  c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
   // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
   // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
   c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
@@ -649,6 +693,9 @@ const panneaux: EntreeSandbox[] = [
   p("lot-echange", "archive", "outils", true),
   p("nuage", "grain", "outils", true),
   p("telemetre", "bluetooth", "outils", true),
+  p("plan-de-vol", "route", "outils", true),
+  p("scene-presentation", "cube-spark", "outils", true),
+  p("publication", "world-share", "outils", true),
   // Lot C1, étape 5 : panneau « Variantes » (hors colonne : Outils ▾ et Ctrl+Maj+Espace, Maj+B, Maj+V).
   p("variantes", "arrows-split-2", "outils", true),
   p("bibliotheque", "books", "outils", true),
@@ -656,6 +703,9 @@ const panneaux: EntreeSandbox[] = [
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
+  p("session-dessin", "users", "outils", true),
+  p("terrain-site", "mountain", "outils", true),
+  p("agents", "robot", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
   p("volume-batiment", "building-plus", "outils", true),
   p("murs-scan", "line-scan", "outils", true),
@@ -702,12 +752,18 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:lot-echange", "panneau:lot-echange"],
   ["commande:nuage", "panneau:nuage"],
   ["commande:telemetre", "panneau:telemetre"],
+  ["commande:plan-de-vol", "panneau:plan-de-vol"],
+  ["commande:scene-presentation", "panneau:scene-presentation"],
+  ["commande:publier-presentation", "panneau:publication"],
   ["commande:variantes", "panneau:variantes"],
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
+  ["commande:session-dessin", "panneau:session-dessin"],
+  ["commande:terrain-site", "panneau:terrain-site"],
+  ["commande:agents", "panneau:agents"],
   ["commande:reduire-maillage", "panneau:reduire-maillage"],
   ["commande:volume-batiment", "panneau:volume-batiment"],
   ["commande:murs-scan", "panneau:murs-scan"],

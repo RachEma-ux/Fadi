@@ -17,6 +17,8 @@ import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
+import type { PlanDeVol } from "./plan-de-vol.js";
+import type { ReglagesPresentation } from "./presentation.js";
 import type { Emplacement } from "./emplacement.js";
 import type { PointDeBase } from "./point-de-base.js";
 import type { RepereEnregistre } from "./reperes.js";
@@ -170,6 +172,8 @@ export interface Balise {
   readonly trait?: import("./balises-l4.js").TraitBalise;
   /** (Cas 2, lot 4) Phase : existant, à démolir ou projeté (vues d'état) ; absente = hors phase. */
   readonly phase?: import("./balises-l4.js").PhaseBalise;
+  /** (C2, D3a, D7-F11-065) Dénominateur de la plus petite échelle où la balise est dessinée (100 : cachée à 1:200) ; absente = toujours. */
+  readonly echelleMax?: number;
 }
 
 /** Repère de saisie (outil Axes) : origine et axes unitaires rouge / vert / bleu dans le repère stocké. */
@@ -263,6 +267,12 @@ export interface ReglagesPlanche {
   readonly revision?: import("./versions-l7.js").Revision;
   /** (Cas 2, lot 7) Fiche d'identité du projet, saisie une fois, reprise dans les pièces émises ; champ absent = non renseigné. */
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
+  /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
+  readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
+  /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */
+  readonly plumesAgence?: readonly import("./sorties.js").LignePlume[];
+  /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque de sortie ; absente = noms des balises. */
+  readonly calquesAgence?: import("./sorties.js").TableCalques;
 }
 /** (Cas 2, lot 2) Unité d'affichage et de saisie. */
 export type UniteSaisie = "m" | "cm" | "mm" | "pieds-pouces";
@@ -480,6 +490,47 @@ export interface FenetreVue {
    * déroulés côte à côte (scène et coupe ignorées).
    */
   readonly elevation?: ElevationVue;
+  /** (C2, D1a) Échelle graphique et nord vrai posés sous la vue, à taille papier ; absent = non. */
+  readonly symboles?: boolean;
+  /** (C2, D2b) Balises en demi-teinte (fond de plan : gris 40 %, trait fin) dans cette fenêtre ; absent = aucune. */
+  readonly demiTeinte?: readonly Id[];
+  /**
+   * (C2, D1d) Fenêtre liée de la même feuille (lien réciproque, même échelle exigée) : alignées sur l'axe horizontal du
+   * modèle à la pose du lien, déplacer l'une déplace l'autre ; absent = libre.
+   */
+  readonly lien?: string;
+  /**
+   * (C2, D1d) Remplacements propres à la fenêtre : balises cachées, plume par balise, poché de la vue. La scène source
+   * reste inchangée ; absent = la fenêtre montre la scène telle quelle.
+   */
+  readonly remplacements?: RemplacementsFenetre;
+  /** (C2, D3a) Nature de la vue ; absente = scène (ou vue de dessus). */
+  readonly nature?: import("./vues-derivees.js").NatureVue;
+  /** (C2, D3a) Réglages du plan d'étage (nature « plan-etage ») : niveau, hauteur de coupe, éléments hauts, zones. */
+  readonly etage?: import("./vues-derivees.js").PlanEtageVue;
+  /** (C2, D3a) Détail omis sous ce seuil (mm papier) ; absent = rien d'omis (plan d'étage : 0,2 mm). */
+  readonly detailOmis?: number;
+  /** (C2, D3b) Réglages de la coupe (nature « coupe ») : plans, profondeur, terrain, gabarit. */
+  readonly coupeVue?: import("./vues-derivees.js").CoupeVue;
+  /** (C2, D3b) Détail lié (nature « detail ») : fenêtre source, cadre, repère. */
+  readonly detail?: import("./vues-derivees.js").DetailVue;
+  /** (C2, D3c) Axonométrie (nature « axonometrie ») : genre, angle, rapport, verticales. */
+  readonly axo?: import("./vues-derivees.js").AxoVue;
+  /** (C2, D3c) Coupe perspective pochée (nature « perspective ») : scène en perspective, plan de coupe, aplat. */
+  readonly perspective?: import("./vues-derivees.js").PerspectiveVue;
+  /** (C2, D3d) Profil en long (nature « profil ») : chemin, profils en travers, référence altimétrique saisie. */
+  readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
+  /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
+  readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
+}
+/** (C2, D1d) Remplacements d'une fenêtre de feuille. */
+export interface RemplacementsFenetre {
+  /** Balises cachées dans cette fenêtre (traits et cotes). */
+  readonly cachees?: readonly Id[];
+  /** Plume (mm papier) imposée aux traits d'une balise dans cette fenêtre. */
+  readonly plumes?: readonly { readonly balise: Id; readonly plume: number }[];
+  /** Poché des coupes de la vue : aplat gris (sans hachure) ou aucun ; absent = matières de la scène. */
+  readonly poche?: "gris" | "aucun";
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {
@@ -506,6 +557,21 @@ export interface Feuille {
   readonly sens: "paysage" | "portrait";
   readonly cartouche: { readonly projet: string; readonly phase: string; readonly date: string };
   readonly fenetres: readonly FenetreVue[];
+  /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
+  readonly textes?: { readonly titres: number; readonly cotes: number };
+  /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
+  readonly mire?: boolean;
+  /** (C2, D2b) Style et couleurs de sortie ; absent = écran, noir et blanc (sortie d'origine). */
+  readonly sortie?: import("./sorties.js").SortieFeuille;
+  /**
+   * (C2, D1d) Format allongé ISO 5457 : le grand côté du format A devient le petit, multiplié par ce facteur
+   * (A3×3 = 420 × 891 mm) ; combinaisons permises : A4×3 à ×5, A3×3 et ×4, A2×3 et ×4. Absent = format A simple.
+   */
+  readonly allonge?: 3 | 4 | 5;
+  /** (C2, D1d) Rouleau de cette largeur (mm) : la longueur est calculée d'après les fenêtres ; absent = feuille coupée. */
+  readonly rouleau?: 420 | 594 | 841 | 914;
+  /** (C2, D1d) Zones (dessin, texte, cartouche) et repères ISO 5457 (centrage, repérage, pliage A4) ; absent = non. */
+  readonly reperes?: boolean;
 }
 
 export interface MotifHachure {
@@ -566,6 +632,10 @@ export interface Annotations {
   readonly references?: Readonly<Record<Id, Reference>>;
   /** (Cas 4, étape 7c) Enveloppe désignée, contrôle actif, règles de hauteur saisies ; absent = aucune. */
   readonly enveloppe?: ReglagesEnveloppe;
+  /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
+  readonly planDeVol?: PlanDeVol;
+  /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
+  readonly presentation?: ReglagesPresentation;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -606,6 +676,8 @@ export interface AnnotationsMutables {
   fonds: Record<Id, Fond>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
+  planDeVol?: PlanDeVol;
+  presentation?: ReglagesPresentation;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

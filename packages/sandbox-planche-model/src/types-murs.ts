@@ -82,12 +82,20 @@ export function couchesDuMur(w: Pick<Mur, "couches" | "epaisseur">): CoucheMur[]
   return w.couches?.length ? w.couches.map((c) => ({ ...c })) : [{ nom: null, epaisseur: w.epaisseur }];
 }
 
-/** Crée un type depuis un mur posé (ses couches) et l'y rattache, en un pas. */
-export function typeDepuisMur(m: Modele, murId: Id, nom: string): ResultatTypeMur {
+/**
+ * Crée un type depuis un mur posé et l'y rattache, en un pas. Couches : celles du mur, ou celles saisies dans l'éditeur
+ * (reprises du mur puis changées) ; changées, le mur est reconstruit avec elles (refusé s'il a été modifié à la main).
+ */
+export function typeDepuisMur(m: Modele, murId: Id, nom: string, couches?: readonly CoucheMur[]): ResultatTypeMur {
   const w = m.annotations?.murs?.[murId];
   if (!w || !m.racine.occurrences[w.occurrence]) return { ok: false, erreur: "mur-absent" };
-  const r = creerTypeMur(m, nom, couchesDuMur(w));
+  const voulues = couches ?? couchesDuMur(w);
+  const r = creerTypeMur(m, nom, voulues);
   if (!r.ok) return r;
+  if (JSON.stringify(voulues.map((c) => ({ nom: c.nom, epaisseur: c.epaisseur }))) !== JSON.stringify(couchesDuMur(w))) {
+    const a = appliquerAuMur(r.modele, murId, r.modele.annotations!.typesMurs![r.id]!);
+    return a.ok ? { ok: true, modele: a.modele, id: r.id } : { ok: false, erreur: a.erreur, murs: [murId] };
+  }
   const modele = modifierAnnotations(r.modele, (a) => {
     a.murs[murId] = { ...a.murs[murId]!, type: r.id };
   }).modele;
@@ -142,9 +150,13 @@ export function modifierTypeMur(m: Modele, id: Id, changement: { readonly nom?: 
   const reconstruits: Id[] = [];
   const nonReconstruits: Id[] = [];
   if (!memesCouches) {
-    for (const w of mursDuType(modele, id)) {
-      if (!murIntact(modele, w)) {
-        nonReconstruits.push(w.id);
+    // Un mur reconstruit régénère ses voisins (nouvelle occurrence, nouvelle signature) : « modifié à la main » se juge sur
+    // l'état d'avant le geste, et chaque mur est relu dans le modèle courant avant d'être reconstruit.
+    const modifies = new Set(mursDuType(m, id).filter((w) => !murIntact(m, w)).map((w) => w.id));
+    for (const murId of mursDuType(m, id).map((w) => w.id)) {
+      const w = modele.annotations?.murs?.[murId];
+      if (!w || modifies.has(murId) || !murIntact(modele, w)) {
+        nonReconstruits.push(murId);
         continue;
       }
       const r = appliquerAuMur(modele, w.id, suite);

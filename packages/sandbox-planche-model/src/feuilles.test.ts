@@ -51,7 +51,9 @@ describe("Édition des feuilles", () => {
     const f = m.annotations!.feuilles![id]!;
     expect([f.format, f.sens, f.indice, f.cartouche]).toEqual([3, "paysage", "", { projet: "", phase: "", date: "" }]);
     expect(f.fenetres.map((w) => w.id)).toEqual(["v1"]);
-    expect(ajouterFenetre(m, id, { scene: null, echelle: 33, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "echelle" });
+    expect(ajouterFenetre(m, id, { scene: null, echelle: 20000, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "echelle" });
+    // (C2, D1a) 1:33 est hors série mais acceptée (l’interface demande une confirmation) ; 1:20 000 sort des bornes.
+    expect(ajouterFenetre(m, id, { scene: null, echelle: 33, coupe: null, x: 0, y: 0 }).ok).toBe(true);
     expect(ajouterFenetre(m, id, { scene: "s9", echelle: 50, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "scene" });
     const mod = modifierFeuille(m, id, { indice: "B", format: 2, cartouche: { projet: "Maison", phase: "PC", date: "27.11.2026" } });
     if (!mod.ok) throw new Error("modif");
@@ -85,7 +87,7 @@ describe("Composition, SVG et PDF", () => {
     const c = composerFeuille(m, m.annotations!.feuilles![id]!, L);
     expect([c.largeur, c.hauteur]).toEqual([420, 297]);
     expect(c.fenetres[0]).toMatchObject({ x: 40, y: 30, largeur: 80, hauteur: 60, echelle: 50, depasse: false, vide: false, titre: "Vue de dessus" });
-    expect(c.primitives[0]).toEqual({ genre: "cadre", x: 20, y: 10, largeur: 390, hauteur: 277, epaisseur: 0.7 });
+    expect(c.primitives[0]).toEqual({ genre: "cadre", x: 20, y: 10, largeur: 390, hauteur: 277, epaisseur: 0.7, calque: "habillage" });
     expect(c.primitives.some((p) => p.genre === "poche")).toBe(true);
     const coupes = c.primitives.filter((p) => p.genre === "trait" && p.epaisseur === 0.5);
     expect(coupes.length).toBe(4);
@@ -105,12 +107,15 @@ describe("Composition, SVG et PDF", () => {
     const a4 = { ...f, format: 4 as const, sens: "portrait" as const };
     const octets = pdfFeuilles([composerFeuille(m, f, L), composerFeuille(m, a4, L)], "Jeu — essai");
     const texte = new TextDecoder("latin1").decode(octets);
-    expect(texte.startsWith("%PDF-1.4")).toBe(true);
+    expect(texte.startsWith("%PDF-1.6")).toBe(true);
     expect(texte).toContain("/Count 2");
     expect(texte).toContain("2.8346 0 0 -2.8346 0");
     expect(texte).toContain("/Title <FEFF004A0065007500202014002000650073007300610069>");
     expect(texte).toContain("(1 \\227 Vue de dessus) Tj");
-    expect(relirePdf(octets)).toEqual({ pages: [{ largeur: 420, hauteur: 297 }, { largeur: 210, hauteur: 297 }] });
+    expect(relirePdf(octets)).toEqual({ pages: [{ largeur: 420, hauteur: 297 }, { largeur: 210, hauteur: 297 }], echelles: ["1:50", "1:50"], sansAjustement: true });
+    // (C2, D1b) Fenêtre déclarée : 1 pt = 25,4 / 72 mm papier = 0,017638889 m réels à 1:50.
+    expect(texte).toContain("/Type /Viewport /BBox [113.3858 ");
+    expect(texte).toContain("/X [<< /Type /NumberFormat /U (m) /C 0.01763889 /D 100 >>]");
     // Table des renvois : chaque objet à sa position.
     const xref = Number(/startxref\n(\d+)/.exec(texte)![1]);
     expect(texte.slice(xref, xref + 4)).toBe("xref");
@@ -161,5 +166,30 @@ describe("relecture #495 : borne des fenêtres", () => {
     const r = ajouterFenetre(m, id, { ...v, x: 10, y: 10 });
     expect(r).toEqual({ ok: false, erreur: "limite" });
     expect(lireModelePlanche(JSON.parse(JSON.stringify(m)))).not.toBeNull();
+  });
+});
+
+describe("(C2, D1b) Mire et PDF mesurable", () => {
+  it("mire de 100 mm au-dessus du cartouche, retirable ; valeur reçue contrôlée", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const c = composerFeuille(m, f, L);
+    // A3 paysage : cartouche de 180 mm calé à droite du cadre (x = 410 - 180), 27 mm au-dessus du bas du cadre.
+    expect(c.mire).toEqual({ x: 230, y: 287 - 27 - 5, longueur: 100 });
+    const traits = c.primitives.filter((p) => p.genre === "trait" && p.a.y <= 255 && p.a.y >= 252 && p.a.x >= 230 && p.a.x <= 330);
+    expect(traits.length).toBe(12);
+    const sans = modifierFeuille(m, id, { mire: false });
+    if (!sans.ok) throw new Error("mire");
+    expect(composerFeuille(sans.modele, sans.modele.annotations!.feuilles![id]!, L).mire).toBeNull();
+    expect(estFeuille(id, { ...f, mire: "oui" })).toBe(false);
+    expect(estFeuille(id, { ...f, mire: false })).toBe(true);
+  });
+
+  it("une fenêtre vide n'est pas déclarée ; sans fenêtre, pas de /VP", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const vide = new TextDecoder("latin1").decode(pdfFeuilles([composerFeuille(m, { ...f, fenetres: [] }, L)], "x"));
+    expect(vide).not.toContain("/VP");
+    expect(vide).toContain("/PrintScaling /None");
   });
 });
