@@ -314,6 +314,8 @@ export class VuePlanche {
   private readonly groupeCoupe = new THREE.Group();
   /** (Cas 2, lot 7, n° 48) Différences entre deux états : ajoutés, modifiés, supprimés (en pointillé). */
   private readonly groupeDifferences = new THREE.Group();
+  /** (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger, en tirets bleus. */
+  private readonly groupeTerrain = new THREE.Group();
   /** Contrôle de l'enveloppe (cas 4, étape 7c) : faces hors enveloppe hachurées et colorées, point le plus défavorable. */
   private readonly groupeEnveloppe = new THREE.Group();
   /** Références verrouillées (cas 4, lot C4, étape 3) : maquettes reçues dessinées d'un bloc, jamais fusionnées au dessin. */
@@ -440,7 +442,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -678,6 +680,37 @@ export class VuePlanche {
         ligne.computeLineDistances();
       }
     }
+  }
+
+  /**
+   * (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger : rectangle en tirets bleus centré sur l'origine (là où est
+   * l'Emplacement), avec ses quatre coins. `null` efface.
+   */
+  poserEmpriseTerrain(e: { readonly largeur: number; readonly profondeur: number } | null): void {
+    vider(this.groupeTerrain);
+    if (e) {
+      const x = e.largeur / 2;
+      const y = e.profondeur / 2;
+      const coins = [new THREE.Vector3(-x, -y, 0), new THREE.Vector3(x, -y, 0), new THREE.Vector3(x, y, 0), new THREE.Vector3(-x, y, 0)];
+      const geo = new THREE.BufferGeometry().setFromPoints([...coins, coins[0]!]);
+      const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: "#2f6fd6", dashSize: Math.max(e.largeur, e.profondeur) / 60, gapSize: Math.max(e.largeur, e.profondeur) / 120, depthTest: false }));
+      l.computeLineDistances();
+      l.renderOrder = 4;
+      l.name = "emprise";
+      l.userData["largeur"] = e.largeur;
+      l.userData["profondeur"] = e.profondeur;
+      this.groupeTerrain.add(l);
+      const pts = new THREE.Points(new THREE.BufferGeometry().setFromPoints(coins), new THREE.PointsMaterial({ color: "#2f6fd6", size: 8, sizeAttenuation: false, depthTest: false }));
+      pts.renderOrder = 4;
+      this.groupeTerrain.add(pts);
+    }
+    this.rendre();
+  }
+
+  /** Emprise affichée (recette) : dimensions, ou `null`. */
+  empriseTerrainAffichee(): { readonly largeur: number; readonly profondeur: number } | null {
+    const l = this.groupeTerrain.children.find((x) => x.name === "emprise");
+    return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
   }
 
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
