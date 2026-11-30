@@ -1,0 +1,68 @@
+/**
+ * Client des agents de la Planche (famille F23, lot 1) : seul appelant de `/sandbox/agents` (jetons de la personne,
+ * journal de ce que ses agents ont lu). Le jeton n'est rendu qu'à la création ; il n'est gardé nulle part ici.
+ */
+import { CHEMIN_MCP_PLANCHE } from "@parcours/sandbox-planche-model";
+
+export const ADRESSE_AGENTS = "/sandbox/agents";
+
+export interface JetonAgentLu {
+  readonly id: string;
+  readonly nom: string;
+  readonly plancheId: string | null;
+  readonly nomPlanche: string | null;
+  readonly creeLe: string;
+  readonly expireLe: string;
+  readonly revoqueLe: string | null;
+  readonly dernierUsageLe: string | null;
+}
+export interface JetonAgentCree {
+  readonly id: string;
+  readonly nom: string;
+  readonly plancheId: string | null;
+  readonly jeton: string;
+  readonly expireLe: string;
+}
+export interface EvenementAgentLu {
+  readonly id: string;
+  readonly nomJeton: string | null;
+  readonly acteur: "agent" | "humain";
+  readonly action: "jeton.creer" | "jeton.revoquer" | "outil.appeler";
+  readonly outil: string | null;
+  readonly plancheId: string | null;
+  readonly nomPlanche: string | null;
+  readonly le: string;
+}
+
+/** Refus du serveur : code (`invalid_password`, `too_many_attempts`, `authentication_required`…) ou `hors-ligne`. */
+export class RefusAgents extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+async function appeler<T>(chemin: string, init?: RequestInit): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(`${ADRESSE_AGENTS}${chemin}`, { credentials: "include", ...init });
+  } catch {
+    throw new RefusAgents("hors-ligne");
+  }
+  const corps = (await r.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!r.ok) throw new RefusAgents(typeof corps?.["error"] === "string" ? (corps["error"] as string) : r.status === 401 ? "authentication_required" : "hors-ligne");
+  return corps as T;
+}
+
+export const apiAgentsPlanche = {
+  jetons: () => appeler<{ jetons: JetonAgentLu[] }>("/jetons").then((r) => r.jetons),
+  journal: () => appeler<{ evenements: EvenementAgentLu[] }>("/journal").then((r) => r.evenements),
+  creer: (nom: string, motDePasse: string, plancheId: string | null, joursValidite: number) =>
+    appeler<JetonAgentCree>("/jetons", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nom, motDePasse, plancheId, joursValidite }) }),
+  revoquer: (id: string) => appeler<{ id: string; revoque: true }>(`/jetons/${encodeURIComponent(id)}/revoquer`, { method: "POST" }),
+};
+
+/** Adresse du serveur MCP de la Planche à donner à son assistant. */
+export const adresseServeurAgents = (origine: string): string => `${origine.replace(/\/$/, "")}${CHEMIN_MCP_PLANCHE}`;
+/** Ligne de commande du relais local (assistants de bureau sans adresse web). */
+export const commandeRelaisLocal = (origine: string): string =>
+  `FADI_MCP_URL=${adresseServeurAgents(origine)} FADI_MCP_JETON=fadi_pl_… node apps/api/scripts/studio-mcp-stdio.mjs`;

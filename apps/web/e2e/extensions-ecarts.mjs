@@ -119,7 +119,7 @@ await page2.locator('[data-extension="echanges-dxf"] [data-extension-installer]'
 await racine.locator("[data-planche-menu-ouvrir]").click();
 await racine.locator('[data-planche-menu-item="exporter"]').waitFor();
 await page.waitForFunction(() => /DXF/.test(document.querySelector('[data-planche-menu-item="exporter"]')?.textContent ?? ""), null, { timeout: 15000 }).catch(() => {});
-check("menu ☰ : « Exporter en IFC, OBJ, STL, DXF »", /Exporter en IFC, OBJ, STL, DXF/.test(await racine.locator('[data-planche-menu-item="exporter"]').innerText()));
+check("menu ☰ : « Exporter en IFC, OBJ, STL, glTF, DXF »", /Exporter en IFC, OBJ, STL, glTF, DXF/.test(await racine.locator('[data-planche-menu-item="exporter"]').innerText()));
 await racine.locator('[data-planche-menu-item="exporter"]').click();
 check("menu ☰ Exporter : « Exporter en DXF… » et « Plan masse en figure-fond (SVG ou DXF)… »", (await racine.locator('[data-planche-exporter="dxf-exporter"]').innerText()) === "Exporter en DXF…" && (await racine.locator('[data-planche-exporter="dxf-figure-fond"]').innerText()) === "Plan masse en figure-fond (SVG ou DXF)…");
 await page.screenshot({ path: join(OUT, "3-menu-exporter-dxf.png") });
