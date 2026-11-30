@@ -3,7 +3,7 @@
  * point 1 : D4-F5-039 ; maquettes `cas-4/maquettes/c1-suite-1a-controle-batiment.png` et `c1-suite-1b-parcours.png`) :
  * - Planche vide : Contrôle et nettoyage (Maj+F8) sans section « Maquette bâtiment » ;
  * - deux niveaux, une dalle posée hors niveau, deux murs (le second s'arrête à 1 m du premier), un escalier RDC → R+1 ;
- * - section affichée : cinq rubriques comptées, dalle sans niveau ; tolérance des murs 0,10 puis 1,50 m (point relevé) ;
+ * - section affichée : six rubriques comptées (dont « Cotes à réparer »), dalle sans niveau ; tolérance des murs 0,10 puis 1,50 m (point relevé) ;
  * - R+1 relevé de 0,30 m : l'escalier n'arrive plus au niveau fini (escalier hors niveau) ;
  * - marques numérotées sur le dessin (rouge : maquette, orange : niveau) ; Sélectionner par rubrique ; parcours un à
  *   un (Suivant, Précédent), « Corriger » grisé ; rien n'est modifié par le relevé ; aucune erreur JavaScript.
@@ -158,7 +158,8 @@ await page.keyboard.press("Escape");
 await ouvrirControle();
 await section.waitFor();
 const rubriques = await section.locator("[data-planche-controle-batiment-rubrique]").evaluateAll((l) => l.map((e) => e.getAttribute("data-planche-controle-batiment-rubrique")));
-check("section affichée : cinq rubriques dans l'ordre de la maquette", rubriques.join(",") === "mursNonRaccordes,baiesSansHote,dallesSansNiveau,objetsHorsNiveau,escaliersHorsNiveau", rubriques.join(","));
+// Sixième rubrique « Cotes à réparer » : ajoutée par scinder et joindre des murs (cas 4, suite C1, point 3, 17c).
+check("section affichée : six rubriques dans l'ordre de la maquette", rubriques.join(",") === "mursNonRaccordes,baiesSansHote,dallesSansNiveau,objetsHorsNiveau,escaliersHorsNiveau,cotesAReparer", rubriques.join(","));
 check("dalle posée hors niveau : 1 dalle sans niveau ; murs, escalier, objets : 0", (await compte("dallesSansNiveau")) === 1 && (await compte("mursNonRaccordes")) === 0 && (await compte("escaliersHorsNiveau")) === 0 && (await compte("objetsHorsNiveau")) === 0 && (await compte("baiesSansHote")) === 0);
 const seuil = section.locator("[data-planche-controle-batiment-seuil='raccord']");
 check("tolérances 0,10 (murs) et 0,02 (escaliers) affichées dans leur rubrique", (await seuil.inputValue()) === "0,10" && (await section.locator("[data-planche-controle-batiment-seuil='escalier']").inputValue()) === "0,02");
