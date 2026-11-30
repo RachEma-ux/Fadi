@@ -492,6 +492,9 @@ const commandes: EntreeSandbox[] = [
   c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
   // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
   c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
+  // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
+  // panneau Exporter au format glTF (même chemin que Planche > Exporter > glTF).
+  c("exporter-gltf", "echange", "package-export", "Ctrl+Maj+Espace, Maj+I, B", "outils", true),
   // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
   c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),

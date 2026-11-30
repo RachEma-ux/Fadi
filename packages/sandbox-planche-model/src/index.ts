@@ -41,6 +41,7 @@ export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
 export * from "./echanges.js";
+export * from "./echanges-gltf.js";
 export * from "./echanges-ifc.js";
 export * from "./echanges-import.js";
 export * from "./echanges-ifc-lecture.js";
