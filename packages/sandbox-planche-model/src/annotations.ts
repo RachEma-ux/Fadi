@@ -496,6 +496,20 @@ export interface FenetreVue {
    * modèle à la pose du lien, déplacer l'une déplace l'autre ; absent = libre.
    */
   readonly lien?: string;
+  /**
+   * (C2, D1d) Remplacements propres à la fenêtre : balises cachées, plume par balise, poché de la vue. La scène source
+   * reste inchangée ; absent = la fenêtre montre la scène telle quelle.
+   */
+  readonly remplacements?: RemplacementsFenetre;
+}
+/** (C2, D1d) Remplacements d'une fenêtre de feuille. */
+export interface RemplacementsFenetre {
+  /** Balises cachées dans cette fenêtre (traits et cotes). */
+  readonly cachees?: readonly Id[];
+  /** Plume (mm papier) imposée aux traits d'une balise dans cette fenêtre. */
+  readonly plumes?: readonly { readonly balise: Id; readonly plume: number }[];
+  /** Poché des coupes de la vue : aplat gris (sans hachure) ou aucun ; absent = matières de la scène. */
+  readonly poche?: "gris" | "aucun";
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {

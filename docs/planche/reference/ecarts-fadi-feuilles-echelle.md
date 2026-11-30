@@ -111,6 +111,17 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   n'est pas encore choisi) ; le lien se pose sur la première fenêtre de même échelle ; pas de pictogramme de chaîne sur
   l'aperçu de la feuille.
 
+## D1d, deuxième partie : remplacements par fenêtre
+- Réglage de la fenêtre (sans raccourci) : `FenetreVue.remplacements { cachees?, plumes?, poche? }`. Une balise cachée
+  disparaît de cette fenêtre seule (traits et cotes) ; une plume (0,05 à 2 mm) s'impose aux traits d'une balise dans
+  cette fenêtre et l'emporte sur la table de plumes ; le poché de la vue passe en aplat gris ou disparaît. La scène
+  source et le modèle restent inchangés ; un pas par réglage ; porté par le delta (balises existantes, chacune une fois).
+- Un pictogramme (`layers-difference`) à côté du titre de la fenêtre signale qu'elle ne montre pas la scène telle
+  quelle ; « Revenir à la scène » efface les remplacements en un pas (`effacerRemplacements`).
+- Écart à la maquette : le poché se remplace pour toute la vue, pas par balise (les poches de coupe sont regroupées
+  par matière, sans balise) ; les élévations développées n'ont pas de remplacements.
+- Recette : `planche-feuilles-sorties.mjs` (balise cachée, plume 0,7 mm, poché gris, retour à la scène).
+
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
   licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour

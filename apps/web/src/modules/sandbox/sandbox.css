@@ -8044,3 +8044,30 @@
   display: block;
   opacity: 0.75;
 }
+.sandbox-planche .planche-feuilles-remplacements {
+  margin: 0.3rem 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgba(27, 77, 66, 0.25);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-feuilles-remplacements summary small {
+  display: block;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-feuilles-remplacements table {
+  width: 100%;
+  margin: 0.3rem 0;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-feuilles-remplacements th,
+.sandbox-planche .planche-feuilles-remplacements td {
+  padding: 0.1rem 0.25rem;
+  text-align: left;
+  font-weight: 400;
+}
+.sandbox-planche .planche-feuilles-remplacements td input:not([type="checkbox"]) {
+  width: 4rem;
+}
+.sandbox-planche .planche-feuilles-signe {
+  color: #1a5fd6;
+}

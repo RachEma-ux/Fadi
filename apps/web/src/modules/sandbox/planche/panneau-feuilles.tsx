@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -207,6 +207,84 @@ function DialogueImpression({ feuille, controles, onImprimer, onPdf, onAnnuler }
   );
 }
 
+/** (C2, D1d) Remplacements de la fenêtre : balises cachées, plume par balise, poché de la vue ; la scène reste inchangée. */
+function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }: { w: FenetreVue; balises: readonly Balise[]; lecture: boolean; onModifier: (r: RemplacementsFenetre | undefined) => void; onRevenir: () => void }) {
+  const r = w.remplacements ?? {};
+  const [plumes, setPlumes] = useState<Record<string, string>>({});
+  const [ouvert, setOuvert] = useState(!!w.remplacements);
+  const appliquer = (n: RemplacementsFenetre) => {
+    const propre: RemplacementsFenetre = { ...(n.cachees?.length ? { cachees: n.cachees } : {}), ...(n.plumes?.length ? { plumes: n.plumes } : {}), ...(n.poche ? { poche: n.poche } : {}) };
+    onModifier(Object.keys(propre).length ? propre : undefined);
+  };
+  const plumeDe = (id: string) => r.plumes?.find((x) => x.balise === id)?.plume;
+  const validerPlume = (id: string) => {
+    const brut = (plumes[id] ?? "").trim();
+    const autres = (r.plumes ?? []).filter((x) => x.balise !== id);
+    if (!brut) return appliquer({ ...r, plumes: autres });
+    const n = Number(brut.replace(",", "."));
+    if (!Number.isFinite(n)) return;
+    appliquer({ ...r, plumes: [...autres, { balise: id, plume: n }] });
+  };
+  const resume = [r.cachees?.length ? t("planche.feuilles.remplacements.resume-cachees", { nombre: String(r.cachees.length) }) : "", r.plumes?.length ? t("planche.feuilles.remplacements.resume-plumes", { nombre: String(r.plumes.length) }) : "", r.poche ? t(`planche.feuilles.remplacements.poche.${r.poche}`) : ""].filter(Boolean).join(" ; ");
+  return (
+    <details className="planche-feuilles-remplacements" open={ouvert} onToggle={(e) => setOuvert(e.currentTarget.open)} data-planche-remplacements={resume}>
+      <summary>
+        {t("planche.feuilles.remplacements")}
+        <small>{resume ? `${resume} ; ${t("planche.feuilles.remplacements.scene-intacte")}` : t("planche.feuilles.remplacements.aucun")}</small>
+      </summary>
+      {balises.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">{t("planche.feuilles.remplacements.balise")}</th>
+              <th scope="col">{t("planche.feuilles.remplacements.cachee")}</th>
+              <th scope="col">{t("planche.feuilles.remplacements.plume")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {balises.map((b) => {
+              const cachee = r.cachees?.includes(b.id) ?? false;
+              const p = plumeDe(b.id);
+              return (
+                <tr key={b.id} data-planche-remplacement-balise={b.nom}>
+                  <th scope="row">
+                    <span className="planche-feuilles-pastille-couleur" style={{ background: b.couleur }} aria-hidden="true" /> {b.nom}
+                  </th>
+                  <td>
+                    <input type="checkbox" checked={cachee} disabled={lecture} aria-label={t("planche.feuilles.remplacements.cacher", { nom: b.nom })} onKeyDown={arreter} onChange={() => appliquer({ ...r, cachees: cachee ? (r.cachees ?? []).filter((x) => x !== b.id) : [...(r.cachees ?? []), b.id] })} data-planche-remplacement-cacher={b.nom} />
+                  </td>
+                  <td>
+                    <input
+                      inputMode="decimal"
+                      disabled={lecture || cachee}
+                      placeholder={t("planche.feuilles.remplacements.plume-scene")}
+                      aria-label={t("planche.feuilles.remplacements.plume-de", { nom: b.nom })}
+                      value={plumes[b.id] ?? (p !== undefined ? String(p).replace(".", separateur()) : "")}
+                      onChange={(e) => setPlumes({ ...plumes, [b.id]: e.target.value })}
+                      onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerPlume(b.id); }}
+                      onBlur={() => plumes[b.id] !== undefined && validerPlume(b.id)}
+                      data-planche-remplacement-plume={b.nom}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.remplacements.poche")}</span>
+        <select value={r.poche ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => appliquer({ ...r, poche: (e.target.value || undefined) as RemplacementsFenetre["poche"] })} data-planche-remplacement-poche>
+          <option value="">{t("planche.feuilles.remplacements.poche.scene")}</option>
+          <option value="gris">{t("planche.feuilles.remplacements.poche.gris")}</option>
+          <option value="aucun">{t("planche.feuilles.remplacements.poche.aucun")}</option>
+        </select>
+      </label>
+      <button type="button" disabled={lecture || !w.remplacements} onClick={onRevenir} data-planche-remplacements-revenir>{t("planche.feuilles.remplacements.revenir")}</button>
+    </details>
+  );
+}
+
 export function PanneauFeuilles({
   feuilles,
   choisie,
@@ -243,6 +321,7 @@ export function PanneauFeuilles({
   onQuitterEchelleVraie,
   propositions,
   onAppliquerProposition,
+  onEffacerRemplacements,
   executer,
   disponibilite,
   erreur,
@@ -289,6 +368,8 @@ export function PanneauFeuilles({
   /** (C2, D1d) Couples échelle et format proposés pour une fenêtre ; le choix s'applique en un pas. */
   propositions: { readonly fenetre: string; readonly couples: readonly PropositionEchelleFormat[] } | null;
   onAppliquerProposition: (p: PropositionEchelleFormat) => void;
+  /** (C2, D1d) « Revenir à la scène » : efface les remplacements de la fenêtre choisie. */
+  onEffacerRemplacements: () => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -474,7 +555,15 @@ export function PanneauFeuilles({
             </fieldset>
             {w && wc ? (
               <fieldset className="est-fenetre" data-planche-fenetre={w.id}>
-                <legend>{t("planche.feuilles.fenetre", { numero: String(choisie.fenetres.indexOf(w) + 1) })}</legend>
+                <legend>
+                  {t("planche.feuilles.fenetre", { numero: String(choisie.fenetres.indexOf(w) + 1) })}
+                  {w.remplacements && (
+                    <span className="planche-feuilles-signe" title={t("planche.feuilles.remplacements.signe")} data-planche-fenetre-remplacee>
+                      {" "}
+                      <IconeSandbox nom="fenetreRemplacements" />
+                    </span>
+                  )}
+                </legend>
                 {w.elevation ? (
                   <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>
                 ) : (
@@ -569,6 +658,9 @@ export function PanneauFeuilles({
                       <small className="inspecteur-aide">{t("planche.feuilles.demi.aide")}</small>
                     </div>
                   </div>
+                )}
+                {!w.elevation && (
+                  <RemplacementsFenetreVue w={w} balises={balises} lecture={lecture} onModifier={(r) => onModifierFenetre({ remplacements: r })} onRevenir={onEffacerRemplacements} />
                 )}
                 {wc.nord && <p className="inspecteur-aide" data-planche-fenetre-nord={wc.nord}>{t(`planche.feuilles.nord.${wc.nord}`)}</p>}
                 <p className="inspecteur-aide" data-planche-fenetre-table={ligneFenetre ? libelleEchelle(w.echelle) : ""}>{t(ligneFenetre ? "planche.feuilles.table.appliquee" : "planche.feuilles.table.sans-ligne", { e: libelleEchelle(w.echelle) })}</p>

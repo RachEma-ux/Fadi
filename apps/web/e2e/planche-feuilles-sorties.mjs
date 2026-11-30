@@ -156,6 +156,30 @@ await panneau.screenshot({ path: `${OUT}/1-couleur-demi-teinte.png` });
 await demi.uncheck();
 await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].demiTeinte);
 
+// --- D1d : remplacements de la fenêtre (balise cachée, plume, poché) ; la scène reste inchangée -------------------------------
+const fenetreRemplacee = () => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements;
+const remplacements = panneau.locator("[data-planche-remplacements]");
+if (!(await remplacements.evaluate((d) => d.open))) await remplacements.locator("summary").click();
+const pasR = await pas();
+await remplacements.locator("[data-planche-remplacement-cacher='Projeté']").check();
+await page.waitForFunction(fenetreRemplacee);
+svg = await apercu();
+check("remplacement : « Projeté » caché dans cette fenêtre seule, en un pas ; le signe le dit", !svg.includes('stroke="rgb(29,42,37)"') && svg.includes(ROUGE) && (await pas()) === pasR + 1 && (await panneau.locator("[data-planche-fenetre-remplacee]").count()) === 1);
+check("la scène source reste inchangée", Object.values((await modele()).racine.aretes).filter((a) => a.balise === projete.id).length === 4 && (await modele()).annotations.balises[projete.id].visible !== false);
+await remplacements.locator("[data-planche-remplacement-cacher='Projeté']").uncheck();
+const plumeExistant = remplacements.locator("[data-planche-remplacement-plume='Existant']");
+await plumeExistant.fill("0,7");
+await plumeExistant.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements?.plumes?.[0]?.plume === 0.7);
+await remplacements.locator("[data-planche-remplacement-poche]").selectOption("gris");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements?.poche === "gris");
+svg = await apercu();
+check("plume 0,7 mm imposée à « Existant » dans la fenêtre ; poché gris", svg.includes(`${ROUGE} stroke-width="0.7"`));
+await panneau.locator("[data-planche-fenetre]").screenshot({ path: `${OUT}/9-remplacements.png` });
+await remplacements.locator("[data-planche-remplacements-revenir]").click();
+await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements);
+check("« Revenir à la scène » efface les remplacements", !(await apercu()).includes(`${ROUGE} stroke-width="0.7"`) && (await panneau.locator("[data-planche-fenetre-remplacee]").count()) === 0);
+
 // --- Niveaux de gris et table de plumes de l'agence ----------------------------------------------------------------------------
 await sortie("couleurs:gris").check({ force: true });
 await attendreSortie("ecran:gris");
@@ -308,4 +332,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Sorties de la feuille » (D2b, D2c) : tous les contrôles passent.");
+console.log("Recette « Sorties de la feuille » (D2b, D2c, D1d remplacements) : tous les contrôles passent.");

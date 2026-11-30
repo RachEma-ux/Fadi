@@ -281,6 +281,7 @@ import {
   type PropositionEchelleFormat,
   lierFenetres,
   delierFenetre,
+  effacerRemplacements,
   type DefautLisibilite,
   type PolicesPdf,
   reglerTableEchelles,
@@ -11308,6 +11309,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 echelleVraie={echelleVraie}
                 propositions={propositions}
                 onAppliquerProposition={appliquerProposition}
+                onEffacerRemplacements={() => feuilleChoisie && fenetreChoisie && void operationFeuille(effacerRemplacements(hist.present.modele, feuilleChoisie.id, fenetreChoisie), t("planche.feuilles.remplacements.revenir"), t("planche.feuilles.note.remplacements-effaces"))}
                 onQuitterEchelleVraie={() => { setEchelleVraie(false); setNoteFeuille(null); }}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}

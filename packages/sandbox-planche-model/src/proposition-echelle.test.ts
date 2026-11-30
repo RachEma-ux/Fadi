@@ -1,8 +1,8 @@
 /** Proposer échelle et format, lot D1d (C2, volet D : D7-F11-063, -149). */
 import { describe, expect, it } from "vitest";
 import { lireModelePlanche } from "./delta.js";
-import { ajouterFenetre, composerFeuille, creerFeuille, delierFenetre, lierFenetres, modifierFenetre, supprimerFenetre } from "./feuilles.js";
-import { type Id, type Modele, ajouterRectangle, modeleVide } from "./geometrie-libre.js";
+import { ajouterFenetre, composerFeuille, creerFeuille, delierFenetre, effacerRemplacements, lierFenetres, modifierFenetre, supprimerFenetre } from "./feuilles.js";
+import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { proposerEchelleFormat, zoneDessin } from "./proposition-echelle.js";
 import { v3 } from "./vecteur.js";
 
@@ -95,5 +95,43 @@ describe("Fenêtres liées", () => {
     const brut = JSON.parse(JSON.stringify(r.modele));
     delete brut.annotations.feuilles[f].fenetres.find((w: { id: string }) => w.id === a).lien;
     expect(lireModelePlanche(brut)?.annotations?.feuilles?.[f]).toBeUndefined();
+  });
+});
+
+describe("Remplacements par fenêtre", () => {
+  const base = () => {
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    m = modifierAnnotations(m, (a) => void (a.balises["b1"] = { id: "b1", nom: "Mobilier", couleur: "#2f6fd6", visible: true })).modele;
+    const ids = Object.keys(m.racine.aretes);
+    m = { ...m, racine: { ...m.racine, aretes: { ...m.racine.aretes, [ids[0]!]: { ...m.racine.aretes[ids[0]!]!, balise: "b1" } } } } as Modele;
+    const f = creerFeuille(m, { numero: "A101", nom: "Plan" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: "aucune", x: 40, y: 30 });
+    if (!w.ok) throw new Error("fenêtre");
+    return { m: w.modele, f: f.id, w: w.id };
+  };
+  const traits = (m: Modele, f: Id) => composerFeuille(m, m.annotations!.feuilles![f]!, L).primitives.filter((p) => p.genre === "trait" && p.balise === "b1");
+
+  it("balise cachée et plume par balise dans la fenêtre seule ; la scène et le modèle restent inchangés ; porté par le delta", () => {
+    const { m, f, w } = base();
+    expect(traits(m, f).length).toBeGreaterThan(0);
+    const c = modifierFenetre(m, f, w, { remplacements: { cachees: ["b1"] } });
+    if (!c.ok) throw new Error(c.erreur);
+    expect(traits(c.modele, f)).toHaveLength(0);
+    expect(c.modele.racine).toEqual(m.racine);
+    const p = modifierFenetre(m, f, w, { remplacements: { plumes: [{ balise: "b1", plume: 0.7 }] } });
+    if (!p.ok) throw new Error(p.erreur);
+    expect(traits(p.modele, f).every((t) => t.genre === "trait" && t.epaisseur === 0.7)).toBe(true);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(p.modele)))?.annotations?.feuilles?.[f]?.fenetres[0]?.remplacements).toEqual({ plumes: [{ balise: "b1", plume: 0.7 }] });
+    const retour = effacerRemplacements(p.modele, f, w);
+    if (!retour.ok) throw new Error(retour.erreur);
+    expect(traits(retour.modele, f).every((t) => t.genre === "trait" && t.epaisseur !== 0.7)).toBe(true);
+  });
+
+  it("balise inconnue, plume hors bornes ou poché inconnu : refusés", () => {
+    const { m, f, w } = base();
+    expect(modifierFenetre(m, f, w, { remplacements: { cachees: ["zz"] } })).toEqual({ ok: false, erreur: "remplacements" });
+    expect(modifierFenetre(m, f, w, { remplacements: { plumes: [{ balise: "b1", plume: 5 }] } })).toEqual({ ok: false, erreur: "remplacements" });
+    expect(modifierFenetre(m, f, w, { remplacements: { poche: "bleu" } as never })).toEqual({ ok: false, erreur: "remplacements" });
   });
 });

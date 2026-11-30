@@ -19,7 +19,7 @@ import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
 import { directionNord } from "./emplacement.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
-import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -55,7 +55,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -63,7 +63,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"]));
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"]));
 }
 /** (C2, D1d) Liens réciproques entre fenêtres existantes de même échelle. */
 function liensValides(fenetres: readonly FenetreVue[]): boolean {
@@ -168,6 +168,10 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (!fini(f.x) || !fini(f.y) || Math.abs(f.x) > 5000 || Math.abs(f.y) > 5000) return "position";
   if (f.elevation !== undefined && (!estElevationVue(f.elevation) || verifierElevation(m, f.elevation))) return "elevation";
   if (f.demiTeinte !== undefined && (!estDemiTeinte(f.demiTeinte) || f.demiTeinte.some((b) => !m.annotations?.balises[b]))) return "demi-teinte";
+  if (f.remplacements !== undefined) {
+    const r = f.remplacements;
+    if (!estRemplacementsFenetre(r) || [...(r.cachees ?? []), ...(r.plumes ?? []).map((x) => x.balise)].some((b) => !m.annotations?.balises[b])) return "remplacements";
+  }
   return null;
 }
 
@@ -230,6 +234,15 @@ export function lierFenetres(m: Modele, feuille: Id, a: string, b: string): Resu
     modele: modifierAnnotations(m, (an) => void (an.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === a ? { ...sans(wa), lien: b } : w.id === b ? { ...sans(nb), lien: a } : sans(w))) })).modele,
     id: b,
   };
+}
+
+/** (C2, D1d) « Revenir à la scène » : efface les remplacements d'une fenêtre (un pas). */
+export function effacerRemplacements(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w0 = f?.fenetres.find((w) => w.id === fenetre);
+  if (!f || !w0?.remplacements) return { ok: false, erreur: "absent" };
+  const { remplacements: _r, ...sans } = w0;
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? sans : w)) })).modele, id: fenetre };
 }
 
 /** (C2, D1d) Rompt le lien d'une fenêtre (un pas) ; les deux fenêtres restent où elles sont. */
@@ -485,7 +498,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const style = f.sortie?.style ?? "ecran";
   const permis = style === "permis" ? (f.sortie?.permis ?? PERMIS_DEFAUT) : null;
   const textes = permis ? { titres: permis.titres, cotes: permis.cotes } : (f.textes ?? TEXTES_DEFAUT);
-  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[] = [];
+  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[] = [];
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
   f.fenetres.forEach((w, i) => {
@@ -493,7 +506,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const ligne = ligneDeLEchelle(m, w.echelle);
     const plumes = permis ? { ...(ligne?.plumes ?? EPAISSEURS_TRAITS), coupe: permis.coupe } : (ligne?.plumes ?? EPAISSEURS_TRAITS);
     const debut = prims.length;
-    if (w.demiTeinte?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte) });
+    const rp = w.remplacements;
+    if (w.demiTeinte?.length || rp?.plumes?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte ?? []), ...(rp?.plumes?.length ? { plumes: new Map(rp.plumes.map((x) => [x.balise, x.plume])) } : {}) });
     const clore = () => {
       const d = plagesFenetres[plagesFenetres.length - 1];
       if (d && d.debut === debut && d.fin === -1) plagesFenetres[plagesFenetres.length - 1] = { ...d, fin: prims.length };
@@ -518,6 +532,12 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
       for (const li of ct.lignes) for (let j = 1; j < li.length; j++) prims.push({ genre: "trait", a: X(li[j - 1]!), b: X(li[j]!), epaisseur: 0.18, classe: "cote", ...bc });
       const e = X(ct.etiquette);
       prims.push({ genre: "texte", x: e.x, y: e.y - 0.8, taille: textes.cotes, texte: ct.texte, ancre: "milieu", cote: true, ...bc });
+    }
+    // (C2, D1d) Remplacements de la fenêtre : balises cachées, poché de la vue ; la scène source reste inchangée.
+    if (rp?.cachees?.length || rp?.poche) {
+      const cachees = new Set(rp.cachees ?? []);
+      const garde = prims.splice(debut).filter((q) => !(q.balise && cachees.has(q.balise)) && !(q.genre === "poche" && rp.poche === "aucun"));
+      for (const q of garde) prims.push(q.genre === "poche" && rp.poche === "gris" ? { ...q, motif: null } : q);
     }
     const lw = (c.max.x - c.min.x) * k;
     const hw = (c.max.y - c.min.y) * k;
@@ -585,14 +605,17 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
 }
 
 /** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
-function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[]): void {
+function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[]): void {
   const balises = m.annotations?.balises ?? {};
   const gris = grisDeNoir(DEMI_TEINTE.gris);
   const demi = new Set<number>();
+  // (C2, D1d) Plume imposée par les remplacements de la fenêtre : elle l'emporte sur la table de plumes.
+  const plumeFenetre = new Map<number, number>();
   for (const pl of plages)
     for (let i = pl.debut; i < pl.fin; i++) {
       const p = prims[i]!;
       if (p.genre === "trait" && p.balise && pl.demi.has(p.balise)) demi.add(i);
+      if (p.genre === "trait" && p.balise && p.classe !== "cote" && pl.plumes?.has(p.balise)) plumeFenetre.set(i, pl.plumes.get(p.balise)!);
     }
   for (let i = 0; i < prims.length; i++) {
     const p = prims[i]!;
@@ -605,6 +628,7 @@ function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "g
       const r = rendreBalise(b.couleur, mode, ligneDeLaCouleur(m, b.couleur));
       q = { ...q, ...(r.couleur ? { couleur: r.couleur } : {}), ...(r.plume !== null && q.classe !== "cote" ? { epaisseur: r.plume } : {}) };
     }
+    if (!demi.has(i) && plumeFenetre.has(i)) q = { ...q, epaisseur: plumeFenetre.get(i)! };
     // Croquis : traits du dessin tremblés (vu, coupé, caché) ; cotes et symboles restent droits, la mesure reste exacte.
     if (croquis && (q.classe === "vu" || q.classe === "coupe" || q.classe === "cache")) q = { ...q, trace: tracerCroquis(q.a, q.b) };
     prims[i] = q;
