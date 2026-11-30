@@ -12,6 +12,7 @@
  *
  * Aucune épaisseur, aucun type de trait ni aucune couleur n'est imposé : ils sont saisis ou repris du gabarit.
  */
+import { type LigneEchelle, estTableEchelles } from "./echelles.js";
 import type { Balise, Cote, PlanDeCoupe, ReglagesPlanche, Scene, StyleCote, TexteAnnotation, UniteSaisie } from "./annotations.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import type { ArchiveFichier, MotifRefusArchive } from "./fichiers-extensions.js";
@@ -513,6 +514,8 @@ export interface Gabarit {
   readonly parametres?: readonly { readonly nom: string; readonly valeur: number }[];
   /** (Cas 2, lot 7) Statuts de la Planche proposés par l'agence (« Esquisse », « Permis »…), dans l'ordre. */
   readonly statuts?: readonly string[];
+  /** (C2, D1a) Table des échelles de l'agence : unité de cote, précision et plumes par échelle (rien n'est fourni par Fadi). */
+  readonly echelles?: readonly LigneEchelle[];
 }
 export interface GabaritApplique {
   readonly nom: string;
@@ -582,6 +585,9 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
   const stt = j["statuts"];
   if (stt !== undefined && (!Array.isArray(stt) || stt.some((x) => typeof x !== "string" || !x.trim() || x.trim().length > 60)))
     return { ok: false, erreur: "Statuts : liste de libellés (60 caractères au plus) attendue." };
+  const ech = j["echelles"];
+  if (ech !== undefined && !estTableEchelles(ech))
+    return { ok: false, erreur: "Table des échelles : pour chaque échelle (une fois), format de cote, précision de 0 à 4 et plumes coupé, vu, caché (0,05 à 2 mm) attendus." };
   return {
     ok: true,
     gabarit: {
@@ -596,6 +602,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(sc !== undefined ? { stylesCote: sc as NonNullable<Gabarit["stylesCote"]> } : {}),
       ...(pa !== undefined ? { parametres: (pa as { nom: string; valeur: number }[]).map((p) => ({ nom: p.nom.trim(), valeur: p.valeur })) } : {}),
       ...(stt !== undefined ? { statuts: [...new Set((stt as string[]).map((x) => x.trim()))] } : {}),
+      ...(ech !== undefined && (ech as LigneEchelle[]).length ? { echelles: ech as LigneEchelle[] } : {}),
     },
   };
 }
@@ -633,6 +640,7 @@ export function modeleDepuisGabarit(g: Gabarit, fichier: { readonly nom: string;
       ...(Object.keys(reservees).length ? { balisesReservees: reservees } : {}),
       ...(Object.keys(styles).length ? { stylesCote: styles } : {}),
       ...(Object.keys(parametres).length ? { parametres } : {}),
+      ...(g.echelles?.length ? { echellesAgence: [...g.echelles].sort((x, y) => x.echelle - y.echelle) } : {}),
       gabarit: { nom: g.nom, source: g.source, nomFichier: fichier.nom, texte: fichier.texte, scenesTypes: g.scenesTypes ?? [], ...(archive?.archive ? { archive: archive.archive } : {}), ...(archive?.refusArchive ? { refusArchive: archive.refusArchive } : {}) },
     };
     a.reglages = reglages;
@@ -660,5 +668,6 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     ...(r?.gabarit?.scenesTypes.length ? { scenesTypes: r.gabarit.scenesTypes } : {}),
     ...(r?.stylesCote && Object.keys(r.stylesCote).length ? { stylesCote: Object.values(r.stylesCote).map(({ id: _i, ...s }) => s) } : {}),
     ...(r?.parametres && Object.keys(r.parametres).length ? { parametres: Object.values(r.parametres).map((p) => ({ nom: p.nom, valeur: p.valeur })) } : {}),
+    ...(r?.echellesAgence?.length ? { echelles: r.echellesAgence } : {}),
   };
 }

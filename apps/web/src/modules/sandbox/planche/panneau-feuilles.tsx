@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type CompositionFeuille, type Feuille, type FenetreVue, type Id, type PlanDeCoupe, type Scene, ECHELLES_SERIE, FORMATS_A, formatA, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type CompositionFeuille, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type PlanDeCoupe, type Scene, ECHELLES_NORMALISEES, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -19,6 +19,51 @@ export type ChampsFeuille = { numero: string; nom: string; indice: string; proje
 const champsDe = (f: Feuille | null): ChampsFeuille => ({ numero: f?.numero ?? "", nom: f?.nom ?? "", indice: f?.indice ?? "", projet: f?.cartouche.projet ?? "", phase: f?.cartouche.phase ?? "", date: f?.cartouche.date ?? "" });
 const positionDe = (w: FenetreVue | null) => (w ? `${nombre(w.x)} ; ${nombre(w.y)}` : "");
 const CHAMPS_FEUILLE = ["numero", "nom", "indice", "projet", "phase", "date"] as const;
+const FORMATS_TABLE: readonly FormatCote[] = ["metres", "metres-mm", "centimetres"];
+const PLUMES = ["coupe", "vu", "cache"] as const;
+const lireMm = (v: string): number | null => {
+  const n = Number(v.trim().replace(",", "."));
+  return v.trim() && Number.isFinite(n) ? n : null;
+};
+
+/** (C2, D1a) Ligne de la table des échelles : unité, décimales et plumes, chaque champ appliqué en un pas. */
+function LigneTableEchelles({ ligne, lecture, onChanger, onRetirer }: { ligne: LigneEchelle; lecture: boolean; onChanger: (l: LigneEchelle) => void; onRetirer: () => void }) {
+  const cle = JSON.stringify(ligne.plumes);
+  const texteDe = () => Object.fromEntries(PLUMES.map((k) => [k, String(ligne.plumes[k]).replace(".", separateur())])) as Record<(typeof PLUMES)[number], string>;
+  const [plumes, setPlumes] = useState(texteDe);
+  useEffect(() => setPlumes(texteDe()), [cle]); // eslint-disable-line react-hooks/exhaustive-deps
+  const libelle = libelleEchelle(ligne.echelle);
+  const valider = (k: (typeof PLUMES)[number]) => {
+    const v = lireMm(plumes[k]);
+    if (v === null || v === ligne.plumes[k]) return;
+    onChanger({ ...ligne, plumes: { ...ligne.plumes, [k]: v } });
+  };
+  return (
+    <tr data-planche-table-echelle={libelle}>
+      <th scope="row" translate="no">{libelle}</th>
+      <td>
+        <select value={ligne.format} disabled={lecture} aria-label={t("planche.feuilles.table.format")} onKeyDown={arreter} onChange={(e) => onChanger({ ...ligne, format: e.target.value as FormatCote })} data-planche-table-champ="format">
+          {FORMATS_TABLE.map((f) => <option key={f} value={f}>{t(`planche.feuilles.table.format.${f}`)}</option>)}
+        </select>
+      </td>
+      <td>
+        <select value={ligne.precision} disabled={lecture || ligne.format !== "metres"} aria-label={t("planche.feuilles.table.precision")} onKeyDown={arreter} onChange={(e) => onChanger({ ...ligne, precision: Number(e.target.value) })} data-planche-table-champ="precision">
+          {[0, 1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </td>
+      {PLUMES.map((k) => (
+        <td key={k}>
+          <input value={plumes[k]} disabled={lecture} inputMode="decimal" aria-label={t(`planche.feuilles.table.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setPlumes({ ...plumes, [k]: e.target.value })} data-planche-table-champ={k} />
+        </td>
+      ))}
+      <td>
+        <button type="button" disabled={lecture} title={t("planche.feuilles.table.retirer", { e: libelle })} aria-label={t("planche.feuilles.table.retirer", { e: libelle })} onClick={onRetirer} data-planche-table-retirer={libelle}>
+          <Pictogramme picto={COMMANDES_FEUILLES.find((c) => c.id === "supprimer-fenetre")!.picto} />
+        </button>
+      </td>
+    </tr>
+  );
+}
 
 export function PanneauFeuilles({
   feuilles,
@@ -36,6 +81,9 @@ export function PanneauFeuilles({
   onModifierFeuille,
   onModifierFenetre,
   onMotifNoms,
+  tableEchelles,
+  onTableEchelles,
+  formatCote,
   executer,
   disponibilite,
   erreur,
@@ -56,6 +104,11 @@ export function PanneauFeuilles({
   onModifierFeuille: (v: Partial<Omit<Feuille, "id" | "fenetres">>) => void;
   onModifierFenetre: (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => void;
   onMotifNoms: (v: string) => void;
+  /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
+  tableEchelles: readonly LigneEchelle[];
+  onTableEchelles: (lignes: readonly LigneEchelle[]) => void;
+  /** Format de cote effectif de la Planche (style par défaut ou réglage), repris par une ligne ajoutée. */
+  formatCote: FormatCote;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -69,6 +122,25 @@ export function PanneauFeuilles({
   const [position, setPosition] = useState(positionDe(w));
   const clePos = w ? `${choisie?.id}:${w.id}:${w.x}:${w.y}` : "";
   useEffect(() => setPosition(positionDe(w)), [clePos]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (C2, D1a) Échelle hors série : saisie, puis confirmation explicite avant d'être appliquée.
+  const [autre, setAutre] = useState<string | null>(null);
+  const [erreurAutre, setErreurAutre] = useState(false);
+  useEffect(() => { setAutre(null); setErreurAutre(false); }, [choisie?.id, w?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const autreLue = autre === null ? null : lireLibelleEchelle(autre);
+  const confirmerAutre = () => {
+    if (autreLue === null) return setErreurAutre(true);
+    onModifierFenetre({ echelle: autreLue });
+    setAutre(null);
+    setErreurAutre(false);
+  };
+  const ligneFenetre = w ? tableEchelles.find((l) => Math.abs(l.echelle - w.echelle) < 1e-9) : undefined;
+  const ajouterLigne = () => {
+    if (!w || ligneFenetre) return;
+    // Une ligne ajoutée reprend les réglages actuels (traits d'origine, format de cote effectif de la Planche, 2 décimales
+    // en mètres) : rien d'inventé, rien ne change à l'ajout.
+    onTableEchelles([...tableEchelles, { echelle: w.echelle, format: formatCote, precision: 2, plumes: { ...EPAISSEURS_TRAITS } }]);
+  };
+  const textes = choisie?.textes ?? TEXTES_DEFAUT;
   const enregistrerChamps = () => {
     if (!choisie) return;
     const avant = champsDe(choisie);
@@ -150,6 +222,17 @@ export function PanneauFeuilles({
                 </select>
               </label>
               {CHAMPS_FEUILLE.slice(3).map(champTexte)}
+              <div className="planche-feuilles-champ planche-feuilles-textes" role="group" aria-label={t("planche.feuilles.textes")}>
+                <span>{t("planche.feuilles.textes")}</span>
+                {(["titres", "cotes"] as const).map((k) => (
+                  <label key={k}>
+                    {t(`planche.feuilles.champ.textes-${k}`)}{" "}
+                    <select value={textes[k]} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ textes: { ...textes, [k]: Number(e.target.value) } })} data-planche-feuille-texte={k}>
+                      {HAUTEURS_ISO_3098.map((h) => <option key={h} value={h}>{nombre(h)}</option>)}
+                    </select>
+                  </label>
+                ))}
+              </div>
             </fieldset>
             {w && wc ? (
               <fieldset className="est-fenetre" data-planche-fenetre={w.id}>
@@ -167,10 +250,23 @@ export function PanneauFeuilles({
                 )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.echelle")}</span>
-                  <select value={w.echelle} disabled={lecture} onChange={(e) => onModifierFenetre({ echelle: Number(e.target.value) })} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
-                    {ECHELLES_SERIE.map((x) => <option key={x} value={x}>{`1:${x}`}</option>)}
+                  <select value={autre !== null ? "autre" : String(w.echelle)} disabled={lecture} onChange={(e) => { if (e.target.value === "autre") { setAutre(""); return; } setAutre(null); onModifierFenetre({ echelle: Number(e.target.value) }); }} onKeyDown={arreter} data-planche-fenetre-champ="echelle">
+                    {!echelleNormalisee(w.echelle) && <option value={String(w.echelle)}>{t("planche.feuilles.echelle.hors-serie", { e: libelleEchelle(w.echelle) })}</option>}
+                    {ECHELLES_NORMALISEES.map((x) => <option key={x} value={String(x)}>{libelleEchelle(x)}</option>)}
+                    <option value="autre">{t("planche.feuilles.echelle.autre")}</option>
                   </select>
                 </label>
+                {autre !== null && (
+                  <div className="planche-feuilles-champ planche-feuilles-autre" data-planche-fenetre-autre>
+                    <label>
+                      <span>{t("planche.feuilles.echelle.saisie")}</span>
+                      <input value={autre} autoFocus inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") confirmerAutre(); if (e.key === "Escape") setAutre(null); }} onChange={(e) => { setAutre(e.target.value); setErreurAutre(false); }} data-planche-fenetre-autre-saisie />
+                    </label>
+                    {autreLue !== null && <small role="status">{t("planche.feuilles.echelle.confirmation", { e: libelleEchelle(autreLue) })}</small>}
+                    {erreurAutre && <small role="alert" className="planche-feuilles-alerte">{t("planche.feuilles.echelle.illisible")}</small>}
+                    <button type="button" disabled={lecture} onClick={confirmerAutre} data-planche-fenetre-autre-confirmer>{t("planche.feuilles.echelle.confirmer")}</button>
+                  </div>
+                )}
                 {!w.elevation && (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.coupe")}</span>
@@ -189,6 +285,12 @@ export function PanneauFeuilles({
                   <span>{t("planche.feuilles.champ.taille")}</span>
                   <span data-planche-fenetre-taille={`${Math.round(wc.largeur)}x${Math.round(wc.hauteur)}`}>{t("planche.feuilles.taille", { largeur: nombre(wc.largeur), hauteur: nombre(wc.hauteur) })}</span>
                 </div>
+                <label className="planche-feuilles-champ planche-feuilles-coche">
+                  <input type="checkbox" checked={w.symboles === true} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFenetre({ symboles: e.target.checked })} data-planche-fenetre-champ="symboles" />
+                  <span>{t("planche.feuilles.champ.symboles")}</span>
+                </label>
+                {wc.nord && <p className="inspecteur-aide" data-planche-fenetre-nord={wc.nord}>{t(`planche.feuilles.nord.${wc.nord}`)}</p>}
+                <p className="inspecteur-aide" data-planche-fenetre-table={ligneFenetre ? libelleEchelle(w.echelle) : ""}>{t(ligneFenetre ? "planche.feuilles.table.appliquee" : "planche.feuilles.table.sans-ligne", { e: libelleEchelle(w.echelle) })}</p>
                 {wc.depasse && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-depasse>{t("planche.feuilles.depasse")}</p>}
                 {wc.vide && <p className="inspecteur-aide">{t("planche.feuilles.vide-fenetre")}</p>}
               </fieldset>
@@ -198,6 +300,35 @@ export function PanneauFeuilles({
           </div>
         )}
       </div>
+      <details className="planche-feuilles-table" data-planche-table-echelles={tableEchelles.length} open={tableEchelles.length > 0 || undefined}>
+        <summary>{t("planche.feuilles.table")}</summary>
+        <p className="inspecteur-aide">{t("planche.feuilles.table.aide")}</p>
+        {tableEchelles.length === 0 ? (
+          <p className="inspecteur-aide" data-planche-table-vide>{t("planche.feuilles.table.vide")}</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("planche.feuilles.table.echelle")}</th>
+                <th scope="col">{t("planche.feuilles.table.format")}</th>
+                <th scope="col">{t("planche.feuilles.table.precision")}</th>
+                {PLUMES.map((k) => <th key={k} scope="col">{t(`planche.feuilles.table.${k}`)}</th>)}
+                <th scope="col" aria-label={t("planche.feuilles.table.retirer", { e: "" })} />
+              </tr>
+            </thead>
+            <tbody>
+              {tableEchelles.map((l) => (
+                <LigneTableEchelles key={libelleEchelle(l.echelle)} ligne={l} lecture={lecture} onChanger={(n) => onTableEchelles(tableEchelles.map((x) => (x === l ? n : x)))} onRetirer={() => onTableEchelles(tableEchelles.filter((x) => x !== l))} />
+              ))}
+            </tbody>
+          </table>
+        )}
+        {w && !ligneFenetre && (
+          <button type="button" disabled={lecture} onClick={ajouterLigne} data-planche-table-ajouter={libelleEchelle(w.echelle)}>
+            <Pictogramme picto={COMMANDES_FEUILLES.find((c) => c.id === "ajouter-fenetre")!.picto} /> {t("planche.feuilles.table.ajouter", { e: libelleEchelle(w.echelle) })}
+          </button>
+        )}
+      </details>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.feuilles.barre")}>
         {bouton("ajouter-fenetre")}
         {bouton("supprimer-fenetre")}
