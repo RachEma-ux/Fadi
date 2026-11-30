@@ -101,6 +101,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   baie: "door",
   dalle: "stack",
   "lire-pente": "fadi:lire-pente",
+  "pinceau-proprietes": "brush",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
   toiture: "home",
   escalier: "stairs-up",
@@ -195,6 +196,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
   "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  // Famille F16 BIM, lot 3 (point 78) : pinceau de propriétés dans la porte Échanges, Maj+C (C : Classer l'objet).
+  "pinceau-proprietes": "Ctrl+Maj+Espace, Maj+I, Maj+C",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).

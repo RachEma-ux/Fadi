@@ -139,6 +139,8 @@ export interface VueOutil {
     readonly epinglee: boolean;
   } | null;
   /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
+  /** (F16, lot 3) Pinceau de propriétés : ce que porte l'objet modèle prélevé (`null` : pas encore prélevé). */
+  readonly pinceau?: { readonly modele: import("../pinceau-proprietes.js").ResumeModelePinceau | null; readonly options: import("../pinceau-proprietes.js").OptionsPinceau };
   readonly coplanaire?: {
     readonly mode: import("../modification-f02.js").ModePlan;
     readonly altitude: string;

@@ -9477,3 +9477,16 @@
   background: #1b4d42;
   color: #ffffff;
 }
+/* (F16, lot 3) Barre du pinceau de propriétés : modèle prélevé, cases sur une ligne (maquette f16-lot-3-pinceau). */
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-case {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-modele {
+  background: var(--atelier-fond-doux, #f1f4f2);
+  border-radius: 6px;
+  padding: 0.15rem 0.5rem;
+}
