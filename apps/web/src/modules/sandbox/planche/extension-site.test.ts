@@ -50,6 +50,8 @@ interface Ligne {
   id?: string;
   choisi?: boolean;
   ton?: string;
+  /** Pastille de légende (analyse du terrain). */
+  couleur?: string;
   cellules: string[];
 }
 interface Etat {
@@ -165,15 +167,17 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ».
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined]);
+    expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(11);
+    expect(new Set(actions).size).toBe(15);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -550,5 +554,154 @@ describe("extension « Site et terrain » — terrain fini (famille F09, lot 0)"
     expect(p.derniereAlerte()).toBe("Le terrain fini existe déjà.");
     expect(p.etat.pas.length).toBe(n);
     expect(occurrences(p.etat.modele)).toHaveLength(2);
+  });
+});
+
+describe("extension « Site et terrain » — analyse du terrain (famille F09, lot 1)", () => {
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;4;-1;11,5", "3;8;0;10", "4;4;1;11,5", "# ruptures", "1;3"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type EtatA = Etat & { inactifs: Record<string, string | null> };
+  const noms = (m: Modele) => occurrences(m).map((o) => nomDefinition(m, o.id)).sort();
+  const balises = (m: Modele) => Object.fromEntries(Object.values(m.annotations?.balises ?? {}).map((b) => [b.nom, b.visible]));
+  const textes = (m: Modele) => Object.values(m.annotations?.textes ?? {}).map((t) => (t as { texte: string }).texte);
+  const avis = (p: Awaited<ReturnType<typeof tracer>>) => p.etat.avis.at(-1)?.texte;
+
+  it("pente : classes saisies, légende avec pastille, surface et part ; copie colorée, terrain intact et masqué, un pas", async () => {
+    const p = await tracer();
+    const naturel = occurrences(p.etat.modele)[0]!;
+    const geo = monde(p.etat.modele, naturel.id);
+    const e = (await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "pente", classes: "5 ; 10 ; 20" } })) as EtatA;
+    expect(avis(p)).toBe("Terrain coloré selon la pente : 4 classes, légende dans le panneau. Le terrain analysé est masqué le temps de l'analyse.");
+    expect(e.lignes.map((l) => [l.couleur, ...l.cellules])).toEqual([
+      ["#440154", "1", "moins de 5 %", "0,0 m²", "0,0 %"],
+      ["#32678b", "2", "5 % – 10 %", "0,0 m²", "0,0 %"],
+      ["#4ab670", "3", "10 % – 20 %", "0,0 m²", "0,0 %"],
+      ["#fde725", "4", "20 % et plus", "8,0 m²", "100,0 %"],
+    ]);
+    expect(e.resultats).toEqual([{ libelle: "Terrain analysé", valeur: "terrain naturel" }, { libelle: "Analyse affichée", valeur: "la pente" }]);
+    expect(p.etat.pas).toEqual(["Tracer le terrain", "Colorer le terrain"]);
+    expect(noms(p.etat.modele)).toEqual(["Analyse du terrain — la pente", "Terrain naturel"]);
+    expect(balises(p.etat.modele)).toEqual({ "Terrain naturel": false, "Analyse du terrain": true });
+    expect(monde(p.etat.modele, naturel.id)).toEqual(geo);
+  });
+
+  it("altitude : tranches de hauteur saisie ; remplace l'analyse précédente ; « Retirer » rend la balise visible", async () => {
+    const p = await tracer();
+    await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "pente", classes: "5 ; 10 ; 20" } });
+    let e = (await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "altitude", tranche: "0,5" } })) as EtatA;
+    expect(p.derniereAlerte()).toBe("");
+    expect(e.lignes.map((l) => [l.couleur, ...l.cellules])).toEqual([
+      ["#440154", "1", "10 m – 10,50 m", "4,4 m²", "55,6 %"],
+      ["#21918c", "2", "10,50 m – 11 m", "2,7 m²", "33,3 %"],
+      ["#fde725", "3", "11 m – 11,50 m", "0,9 m²", "11,1 %"],
+    ]);
+    // Une seule analyse à la fois ; le terrain reste masqué (sa visibilité d'origine est gardée).
+    expect(noms(p.etat.modele)).toEqual(["Analyse du terrain — l'altitude", "Terrain naturel"]);
+    expect(balises(p.etat.modele)["Terrain naturel"]).toBe(false);
+    e = (await p.action("retirer-analyse", { onglet: "analyse" })) as EtatA;
+    expect(avis(p)).toBe("Analyse retirée : le terrain analysé est de nouveau visible.");
+    expect(noms(p.etat.modele)).toEqual(["Terrain naturel"]);
+    expect(balises(p.etat.modele)["Terrain naturel"]).toBe(true);
+    expect(e.resultats.at(-1)).toEqual({ libelle: "Analyse affichée", valeur: "aucune" });
+    expect(e.inactifs["retirer-analyse"]).toBe("Aucune analyse du terrain à retirer.");
+  });
+
+  it("cote de tranche à un cheveu d'un sommet : aucun éclat d'aire nulle n'est envoyé à la Planche", async () => {
+    // Sommets à 430,3, 430,6, 430,9 : en virgule flottante, la cote 4 303 × 0,1 tombe à un cheveu du sommet.
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: ["# points", "n;x;y;z", "1;0;0;430", "2;4;-1;430,3", "3;8;0;430,6", "4;4;1;430,9"].join("\n") });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "altitude", tranche: "0,1" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Terrain coloré selon l'altitude : 9 classes/);
+  });
+
+  it("refus motivés, rien n'est modifié : sans terrain, classes vides ou invalides, tranche ou pas invalide, groupe ouvert", async () => {
+    const vide = planche(modeleVide());
+    const e0 = (await vide.action("colorer-terrain", { onglet: "analyse", valeurs: { classes: "5" } })) as EtatA;
+    expect(vide.derniereAlerte()).toBe("Aucun terrain : tracez d'abord le terrain depuis les points.");
+    expect(e0.inactifs["colorer-terrain"]).toBe(vide.derniereAlerte());
+    const p = await tracer();
+    const n = p.etat.pas.length;
+    for (const [valeurs, motif] of [
+      [{ analyse: "pente", classes: "" }, /classe/i],
+      [{ analyse: "pente", classes: "5 ; abc" }, /classe/i],
+      [{ analyse: "altitude", tranche: "0" }, /tranche/i],
+      [{ analyse: "altitude", tranche: "0,01" }, /12/],
+    ] as const) {
+      await p.action("colorer-terrain", { onglet: "analyse", valeurs });
+      expect(p.derniereAlerte()).toMatch(motif);
+    }
+    await p.action("courbes-terrain", { onglet: "analyse", valeurs: { equidistance: "" } });
+    expect(p.derniereAlerte()).toMatch(/équidistance/i);
+    await p.action("grille-coordonnees", { onglet: "analyse", valeurs: { pasGrille: "-2" } });
+    expect(p.derniereAlerte()).toMatch(/pas/i);
+    expect(p.etat.pas.length).toBe(n);
+    const dans = planche(p.etat.modele, occurrences(p.etat.modele)[0]!.id);
+    const e = (await dans.action("colorer-terrain", { onglet: "analyse", valeurs: { classes: "5" } })) as EtatA;
+    expect(dans.derniereAlerte()).toBe("Fermez le groupe ouvert en édition : l'analyse du terrain se dessine à la racine du dessin.");
+    expect(e.inactifs["courbes-terrain"]).toBe(dans.derniereAlerte());
+    expect(dans.etat.pas).toEqual([]);
+  });
+
+  it("courbes de niveau calculées depuis le terrain triangulé, à l'équidistance saisie ; un second tracé remplace le premier", async () => {
+    const p = await tracer();
+    let e = await p.action("courbes-terrain", { onglet: "analyse", valeurs: { equidistance: "0,5" } });
+    expect(avis(p)).toBe("2 courbes tracées depuis le terrain, équidistance 0,50 m.");
+    expect(e.resultats.at(-1)).toEqual({ libelle: "Courbes du terrain", valeur: "2 courbes, équidistance 0,50 m" });
+    const g = occurrences(p.etat.modele).find((o) => nomDefinition(p.etat.modele, o.id).startsWith("Courbes"))!;
+    const { faces, aretes } = monde(p.etat.modele, g.id);
+    expect(faces).toEqual([]);
+    // Cotes 10,5 et 11 : chaque segment est horizontal, à sa cote, sur le terrain (z = 10 + 1,5 |y|).
+    const z = new Set(aretes.flatMap((a) => a.map((q) => arrondi(q[2]))));
+    expect([...z].sort()).toEqual([10.5, 11]);
+    for (const a of aretes) for (const q of a) expect(arrondi(10 + 1.5 * Math.abs(q[1]))).toBe(arrondi(q[2]));
+    e = await p.action("courbes-terrain", { onglet: "analyse", valeurs: { equidistance: "0,25" } });
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Courbes"))).toHaveLength(1);
+    expect(balises(p.etat.modele)["Courbes du terrain"]).toBe(true);
+  });
+
+  it("grille : axes locaux dits tels quels sans point de base ; E/N dans le système déclaré sinon, les anciennes étiquettes effacées", async () => {
+    const p = await tracer();
+    let e = await p.action("grille-coordonnees", { onglet: "analyse", valeurs: { pasGrille: "2" } });
+    expect(avis(p)).toBe("Grille tracée : 8 lignes, axes locaux du dessin (système du projet non déclaré).");
+    expect(e.resultats.at(-1)).toEqual({ libelle: "Grille de coordonnées", valeur: "2,00 m · x / y" });
+    expect(textes(p.etat.modele)).toEqual(["x 0", "x 2", "x 4", "x 6", "x 8", "y -2", "y 0", "y 2"]);
+    p.etat.modele = modifierAnnotations(p.etat.modele, (a) => void (a.reglages = { ...a.reglages!, pointDeBase: { e: 2600000, n: 1200000, systeme: "EPSG:2056", rotation: 0 } })).modele;
+    e = await p.action("grille-coordonnees", { onglet: "analyse", valeurs: { pasGrille: "2" } });
+    expect(avis(p)).toBe("Grille tracée : 8 lignes, coordonnées du système du projet.");
+    expect(e.resultats.at(-1)).toEqual({ libelle: "Grille de coordonnées", valeur: "2,00 m · E / N EPSG:2056" });
+    expect(textes(p.etat.modele)).toEqual(["E 2 600 000", "E 2 600 002", "E 2 600 004", "E 2 600 006", "E 2 600 008", "N 1 199 998", "N 1 200 000", "N 1 200 002"]);
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Grille"))).toHaveLength(1);
+  });
+
+  it("outil « Lire le terrain » : altitude, pente et orientation au survol ; dénivelé entre deux clics ; sans nord, orientation non évaluée", async () => {
+    const p = await tracer();
+    const outil = async (ev: string, point?: number[]) => {
+      const r = await p.h.appeler("demande", `outil.lire-terrain.${ev}`, { langue: "fr", ...(point ? { point } : {}) });
+      expect(r.genre).toBe("fini");
+      return (r as { resultat: { apercu: { textes: { texte: string }[]; segments: unknown[] }; etat: string } }).resultat;
+    };
+    expect((await outil("activation")).etat).toBe("Survolez le terrain : altitude, pente et orientation. Cliquez deux points pour le dénivelé ; Échap recommence.");
+    expect((await outil("deplacement", [4, -0.5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["z 10,75 m · pente 150,0 % · orientation non évaluée"]);
+    p.etat.modele = modifierAnnotations(p.etat.modele, (a) => void (a.reglages = { ...a.reglages!, emplacement: { latitude: 46.2, longitude: 6.1, nord: 0 } })).modele;
+    await outil("activation");
+    expect((await outil("deplacement", [4, -0.5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["z 10,75 m · pente 150,0 % · orientée nord (0°)"]);
+    // Premier clic : aucun dénivelé tant que le second point est confondu avec le premier.
+    const un = await outil("clic", [4, -0.5, 0]);
+    expect(un.apercu.segments).toEqual([]);
+    expect(un.apercu.textes.map((t) => t.texte)).toEqual(["z 10,75 m · pente 150,0 % · orientée nord (0°)"]);
+    const deux = await outil("clic", [2, 0.2, 0]);
+    expect(deux.apercu.textes.map((t) => t.texte)).toEqual(["z 10,30 m · pente 150,0 % · orientée sud (180°)", "dénivelé −0,45 m · distance 2,12 m · pente 21,2 %"]);
+    // Hors du terrain : seul le dénivelé mesuré reste ; Échap recommence.
+    expect((await outil("deplacement", [40, 0, 0])).apercu.textes).toHaveLength(1);
+    expect((await outil("annulation")).apercu.segments).toEqual([]);
   });
 });
