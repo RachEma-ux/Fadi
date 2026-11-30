@@ -68,6 +68,7 @@ export * from "./sorties.js";
 export * from "./lisibilite.js";
 export * from "./impression.js";
 export * from "./echelle-vraie.js";
+export * from "./proposition-echelle.js";
 export * from "./police-pdf.js";
 export * from "./elevations.js";
 export * from "./dessin-a-plusieurs.js";

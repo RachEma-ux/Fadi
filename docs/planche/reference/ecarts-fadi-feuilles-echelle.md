@@ -94,6 +94,23 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
 - Recette : `planche-feuilles-echelle.mjs` (étalonnage par glisser et flèche, relecture, taille de la feuille, réglet à
   1:20 et hors fenêtre, modèle inchangé). La justesse physique de l'écran n'est pas contrôlable en CI.
 
+## D1d, première partie : proposer échelle et format, lier les fenêtres
+- « Proposer échelle et format » (`proposer-echelle-format`, pictogramme `scale-outline`, Ctrl+Maj+Espace, Maj+M,
+  Maj+E) : depuis l'encombrement réel de la fenêtre choisie, pour chaque format A0 à A4 (sens de la feuille gardé), la
+  plus grande échelle de la série normalisée qui tient dans la zone de dessin (cadre ISO 5457 moins cartouche, bande de
+  la mire 10 mm et place du titre 22 mm, `zoneDessin`) ; les trois couples les mieux remplis, en pastilles sous
+  l'échelle, avec leur taux (plus contrainte des deux directions). Rien n'est appliqué sans choix ; un couple choisi
+  règle l'échelle de la fenêtre et le format de la feuille en **un** pas.
+- « Lier les fenêtres » (`lier-fenetres`, pictogramme `arrows-join`, Ctrl+Maj+Espace, Maj+M, Maj+A) : lie la fenêtre
+  choisie à la première autre fenêtre de même échelle (élévations exclues) ; la fenêtre choisie s'aligne sur l'autre le
+  long de l'axe horizontal du dessin (un même point du modèle à la même abscisse papier). `FenetreVue.lien` réciproque,
+  validé à la lecture (lien vers une fenêtre existante, réciproque, même échelle). Déplacer l'une déplace l'autre du même
+  écart, en un pas ; changer l'échelle d'une seule est refusé avec le motif ; « Rompre le lien » (ou la même commande)
+  délie sans rien déplacer ; supprimer une fenêtre rompt son lien. Le panneau dit « Liée à la fenêtre n ».
+- Écarts à la maquette : l'alignement se fait sur l'axe horizontal du dessin projeté (l'axe ou le niveau nommé du modèle
+  n'est pas encore choisi) ; le lien se pose sur la première fenêtre de même échelle ; pas de pictogramme de chaîne sur
+  l'aperçu de la feuille.
+
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
   licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour

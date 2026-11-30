@@ -491,6 +491,11 @@ export interface FenetreVue {
   readonly symboles?: boolean;
   /** (C2, D2b) Balises en demi-teinte (fond de plan : gris 40 %, trait fin) dans cette fenêtre ; absent = aucune. */
   readonly demiTeinte?: readonly Id[];
+  /**
+   * (C2, D1d) Fenêtre liée de la même feuille (lien réciproque, même échelle exigée) : alignées sur l'axe horizontal du
+   * modèle à la pose du lien, déplacer l'une déplace l'autre ; absent = libre.
+   */
+  readonly lien?: string;
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {

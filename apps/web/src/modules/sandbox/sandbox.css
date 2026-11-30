@@ -8013,3 +8013,34 @@
   background: #1b4d42;
   border-color: #1b4d42;
 }
+
+/* C2, D1d : couples échelle et format proposés, fenêtre liée. */
+.sandbox-planche .planche-feuilles-propositions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.2rem 0 0.4rem;
+}
+.sandbox-planche .planche-feuilles-propositions button {
+  min-height: 28px;
+  padding: 0 0.7rem;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 999px;
+  background: #ffffff;
+  color: inherit;
+}
+.sandbox-planche .planche-feuilles-propositions button.est-actif {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-feuilles-lien {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-lien small {
+  display: block;
+  opacity: 0.75;
+}

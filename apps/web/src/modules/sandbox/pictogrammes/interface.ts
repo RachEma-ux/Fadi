@@ -54,6 +54,8 @@ export const ICONES_INTERFACE = {
   // Constats du contrôle avant émission (IFC structuré, cas 4, lot C4, étape 6).
   constatOk: "circle-check",
   constatAttention: "alert-triangle",
+  // Fenêtre de feuille liée à une autre (C2, D1d).
+  fenetreLiee: "link",
   // Aperçu du plan de vol (cas 4, lot C2, étape P1 : maquette c2-p1b-apercu.jpg).
   volArreter: "player-stop",
   volPleinEcran: "maximize",

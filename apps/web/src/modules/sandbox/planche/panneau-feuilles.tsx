@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type CompositionFeuille, type ControlesImpression, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -241,6 +241,8 @@ export function PanneauFeuilles({
   onAnnulerImpression,
   echelleVraie,
   onQuitterEchelleVraie,
+  propositions,
+  onAppliquerProposition,
   executer,
   disponibilite,
   erreur,
@@ -284,6 +286,9 @@ export function PanneauFeuilles({
   /** (C2, D1c) Échelle vraie ouverte sur la feuille choisie. */
   echelleVraie: boolean;
   onQuitterEchelleVraie: () => void;
+  /** (C2, D1d) Couples échelle et format proposés pour une fenêtre ; le choix s'applique en un pas. */
+  propositions: { readonly fenetre: string; readonly couples: readonly PropositionEchelleFormat[] } | null;
+  onAppliquerProposition: (p: PropositionEchelleFormat) => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -489,6 +494,22 @@ export function PanneauFeuilles({
                     <option value="autre">{t("planche.feuilles.echelle.autre")}</option>
                   </select>
                 </label>
+                {propositions && propositions.fenetre === w.id && (
+                  <div className="planche-feuilles-propositions" role="group" aria-label={t("planche.feuilles.propositions")} data-planche-propositions={propositions.couples.length}>
+                    {propositions.couples.length === 0 ? (
+                      <small className="planche-feuilles-alerte">{t("planche.feuilles.propositions-aucune")}</small>
+                    ) : (
+                      propositions.couples.map((p) => {
+                        const actuel = Math.abs(p.echelle - w.echelle) < 1e-9 && p.format === choisie.format;
+                        return (
+                          <button key={`${p.echelle}-${p.format}`} type="button" className={actuel ? "est-actif" : undefined} aria-pressed={actuel} disabled={lecture} onClick={() => onAppliquerProposition(p)} data-planche-proposition={`${libelleEchelle(p.echelle)}:A${p.format}`}>
+                            {t("planche.feuilles.proposition", { echelle: libelleEchelle(p.echelle), format: String(p.format), taux: String(Math.round(p.remplissage * 100)) })}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                )}
                 {autre !== null && (
                   <div className="planche-feuilles-champ planche-feuilles-autre" data-planche-fenetre-autre>
                     <label>
@@ -509,6 +530,15 @@ export function PanneauFeuilles({
                     {plans.map((p) => <option key={p.id} value={p.id}>{t("planche.plan.coupe.plan", { nom: p.nom })}</option>)}
                   </select>
                 </label>
+                )}
+                {w.lien && (
+                  <div className="planche-feuilles-champ planche-feuilles-lien" data-planche-fenetre-lien={w.lien}>
+                    <span>
+                      <IconeSandbox nom="fenetreLiee" /> {t("planche.feuilles.lien", { numero: String(choisie.fenetres.findIndex((x) => x.id === w.lien) + 1) })}
+                      <small>{t("planche.feuilles.lien-aide")}</small>
+                    </span>
+                    <button type="button" disabled={lecture} onClick={() => executer("lier-fenetres")} data-planche-fenetre-delier>{t("planche.feuilles.lien-rompre")}</button>
+                  </div>
                 )}
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.position")}</span>
@@ -665,6 +695,8 @@ export function PanneauFeuilles({
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.feuilles.barre")}>
         {bouton("ajouter-fenetre")}
         {bouton("supprimer-fenetre")}
+        {bouton("proposer-echelle-format", "", {}, true)}
+        {bouton("lier-fenetres", "", {}, true)}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
         {bouton("exporter-feuille-svg", "", {}, true)}

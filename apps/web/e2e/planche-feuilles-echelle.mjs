@@ -293,7 +293,73 @@ check("« Revenir à la feuille » rend le panneau", (await panneau.locator("[da
 await commande("echelle-vraie").click();
 check("étalonnage relu à la réouverture", (await vraie.locator("[data-planche-etalonnage]").getAttribute("data-planche-etalonnage")) === String(pxMm) && (await vraie.locator("[data-planche-etalon-refaire]").count()) === 1);
 await vraie.locator("[data-planche-echelle-vraie-revenir]").click();
-
+// --- D1d : proposer échelle et format (Maj+M, Maj+E), lier les fenêtres (Maj+M, Maj+A) -------------------------------
+const porteMaj = async (id, touche) => {
+  await vue.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.press("Shift+M");
+  await page.locator(`[data-planche-deux-temps-commande='${id}']`).waitFor();
+  await page.keyboard.press(touche);
+};
+if ((await panneau.locator("[data-planche-fenetre]").count()) === 0) {
+  const img = panneau.locator("[data-planche-feuille-apercu]");
+  const b = await img.boundingBox();
+  await page.mouse.click(b.x + ((30 + 20) / 420) * b.width, b.y + ((20 + 15) / 297) * b.height);
+  await panneau.locator("[data-planche-fenetre]").waitFor();
+}
+const feuilleD1d = async () => Object.values((await modele()).annotations.feuilles)[0];
+const pasAvantProposer = await pas();
+await porteMaj("proposer-echelle-format", "Shift+E");
+const props = panneau.locator("[data-planche-propositions]");
+await props.waitFor();
+const couples = await props.locator("[data-planche-proposition]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-proposition")));
+check("Maj+M, Maj+E : jusqu'à trois couples échelle et format avec leur remplissage ; rien n'est appliqué", couples.length >= 1 && couples.length <= 3 && couples.includes("1:20:A3") && (await pas()) === pasAvantProposer && ((await props.textContent()) ?? "").includes("%"), couples.join(" "));
+await panneau.locator("[data-planche-fenetre]").screenshot({ path: `${OUT}/8-propositions.png` });
+const autreCouple = couples.find((x) => x !== "1:20:A3");
+if (autreCouple) {
+  await props.locator(`[data-planche-proposition='${autreCouple}']`).click();
+  const [e, fmt] = autreCouple.split(":A");
+  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pasAvantProposer + 1);
+  const fp = await feuilleD1d();
+  check("un couple choisi s'applique en un pas (échelle de la fenêtre et format de la feuille)", fp.format === Number(fmt) && `1:${fp.fenetres[0].echelle}` === e, autreCouple);
+  await vue.focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, pasAvantProposer);
+  const fa = await feuilleD1d();
+  check("Annuler rend l'échelle et le format d'avant", fa.format === 3 && fa.fenetres[0].echelle === 20);
+}
+// Seconde fenêtre (coupe) de même échelle, posée plus bas : lier, déplacer, rompre.
+check("Maj+M, Maj+A indisponible sans autre fenêtre de même échelle", await commande("lier-fenetres").isDisabled());
+await commande("ajouter-fenetre").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 2);
+await panneau.locator("[data-planche-fenetre-champ='echelle']").selectOption("20");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[1].echelle === 20);
+const position2 = panneau.locator("[data-planche-fenetre-champ='position']");
+await position2.fill("70 ; 190");
+await position2.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[1].y === 190);
+await porteMaj("lier-fenetres", "Shift+A");
+await page.waitForFunction(() => !!Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[1].lien);
+let [w1, w2] = (await feuilleD1d()).fenetres;
+check("lier : lien réciproque, la fenêtre choisie s'aligne sur l'axe de l'autre", w1.lien === w2.id && w2.lien === w1.id && Math.abs(w2.x - w1.x) < 0.01 && w2.y === 190, `${w1.x} / ${w2.x}`);
+check("le panneau dit la fenêtre liée", ((await panneau.locator("[data-planche-fenetre-lien]").textContent()) ?? "").includes("Liée à la fenêtre 1"));
+await position2.fill(`${w2.x + 15} ; 195`);
+await position2.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[1].y === 195);
+const [m1, m2] = (await feuilleD1d()).fenetres;
+check("déplacer l'une déplace l'autre du même écart", Math.abs(m1.x - (w1.x + 15)) < 0.01 && Math.abs(m1.y - (w1.y + 5)) < 0.01 && Math.abs(m2.x - m1.x) < 0.01);
+// Retour en arrière par la seconde : la première revient à sa place.
+await position2.fill(`${w2.x} ; 190`);
+await position2.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].y === 20);
+await panneau.locator("[data-planche-fenetre-champ='echelle']").selectOption("50");
+check("changer l'échelle d'une seule fenêtre liée est refusé, avec le motif", ((await panneau.locator("[data-planche-feuilles-erreur]").textContent()) ?? "").includes("même échelle exigée") && (await feuilleD1d()).fenetres[1].echelle === 20);
+await panneau.locator("[data-planche-fenetre]").screenshot({ path: `${OUT}/9-fenetres-liees.png` });
+await panneau.locator("[data-planche-fenetre-delier]").click();
+await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[1].lien);
+check("« Rompre le lien » d'un clic : les fenêtres restent en place", (await feuilleD1d()).fenetres.every((w) => !w.lien) && Math.abs((await feuilleD1d()).fenetres[1].x - w2.x) < 0.01 && (await feuilleD1d()).fenetres[0].x === 30);
+await commande("supprimer-fenetre").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 1);
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
 await zoom.setViewportSize({ width: 1680, height: 1188 });
@@ -309,4 +375,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Échelle et planche à l'échelle » (D1a, D1b, D1c) : tous les contrôles passent.");
+console.log("Recette « Échelle et planche à l'échelle » (D1a à D1d) : tous les contrôles passent.");

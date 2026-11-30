@@ -55,7 +55,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -63,7 +63,15 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"]));
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"]));
+}
+/** (C2, D1d) Liens réciproques entre fenêtres existantes de même échelle. */
+function liensValides(fenetres: readonly FenetreVue[]): boolean {
+  return fenetres.every((w) => {
+    if (w.lien === undefined) return true;
+    const o = fenetres.find((x) => x.id === w.lien);
+    return !!o && o.lien === w.id && Math.abs(o.echelle - w.echelle) < 1e-9;
+  });
 }
 
 /** Feuille reçue (document, delta) : jamais crue sur parole. */
@@ -88,6 +96,7 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     w["fenetres"].length <= FENETRES_MAX &&
     w["fenetres"].every(estFenetre) &&
     new Set((w["fenetres"] as FenetreVue[]).map((f) => f.id)).size === w["fenetres"].length &&
+    liensValides(w["fenetres"] as FenetreVue[]) &&
     (w["textes"] === undefined || textesValides(w["textes"])) &&
     (w["mire"] === undefined || typeof w["mire"] === "boolean") &&
     (w["sortie"] === undefined || estSortieFeuille(w["sortie"]))
@@ -167,6 +176,7 @@ export function ajouterFenetre(m: Modele, feuille: Id, v: Omit<FenetreVue, "id">
   const f = m.annotations?.feuilles?.[feuille];
   if (!f) return { ok: false, erreur: "absent" };
   if (f.fenetres.length >= FENETRES_MAX) return { ok: false, erreur: "limite" };
+  if ("lien" in v) return { ok: false, erreur: "lien" };
   const e = verifierFenetre(m, v);
   if (e) return { ok: false, erreur: e };
   const n = Math.max(0, ...f.fenetres.map((x) => Number(x.id.slice(1)))) + 1;
@@ -178,16 +188,74 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Part
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
   if (!f || !x) return { ok: false, erreur: "absent" };
+  if ("lien" in v) return { ok: false, erreur: "lien" };
   const suivante = { ...x, ...v };
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? suivante : w)) })).modele, id: fenetre };
+  // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
+  const lie = x.lien ? f.fenetres.find((w) => w.id === x.lien) : undefined;
+  if (lie && Math.abs(suivante.echelle - x.echelle) > 1e-9) return { ok: false, erreur: "lien-echelle" };
+  const dx = suivante.x - x.x;
+  const dy = suivante.y - x.y;
+  const autre = lie && (dx || dy) ? { ...lie, x: lie.x + dx, y: lie.y + dy } : lie;
+  if (autre && autre !== lie && verifierFenetre(m, autre)) return { ok: false, erreur: "position" };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? suivante : autre && w.id === autre.id ? autre : w)) })).modele, id: fenetre };
+}
+
+/**
+ * (C2, D1d) Lie deux fenêtres de même échelle (un pas) : la seconde est alignée sur la première le long de l'axe
+ * horizontal du dessin (un même point du modèle tombe à la même abscisse papier). Échelles différentes : refusé avec le
+ * motif ; élévation développée : refusée (pas d'axe commun).
+ */
+export function lierFenetres(m: Modele, feuille: Id, a: string, b: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const wa = f?.fenetres.find((w) => w.id === a);
+  const wb = f?.fenetres.find((w) => w.id === b);
+  if (!f || !wa || !wb || a === b) return { ok: false, erreur: "absent" };
+  if (Math.abs(wa.echelle - wb.echelle) > 1e-9) return { ok: false, erreur: "lien-echelle" };
+  if (wa.elevation || wb.elevation) return { ok: false, erreur: "lien" };
+  const ca = projectionFenetre(m, wa).plan.cadre;
+  const cb = projectionFenetre(m, wb).plan.cadre;
+  const k = 1000 / wa.echelle;
+  const x = ca && cb ? wa.x + (cb.min.x - ca.min.x) * k : wb.x;
+  const nb = { ...wb, x, lien: a };
+  if (verifierFenetre(m, nb)) return { ok: false, erreur: "position" };
+  const sans = (w: FenetreVue): FenetreVue => {
+    if (w.lien !== a && w.lien !== b) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  };
+  return {
+    ok: true,
+    modele: modifierAnnotations(m, (an) => void (an.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === a ? { ...sans(wa), lien: b } : w.id === b ? { ...sans(nb), lien: a } : sans(w))) })).modele,
+    id: b,
+  };
+}
+
+/** (C2, D1d) Rompt le lien d'une fenêtre (un pas) ; les deux fenêtres restent où elles sont. */
+export function delierFenetre(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w0 = f?.fenetres.find((w) => w.id === fenetre);
+  if (!f || !w0?.lien) return { ok: false, erreur: "absent" };
+  const autre = w0.lien;
+  const sans = (w: FenetreVue): FenetreVue => {
+    if (w.id !== fenetre && w.id !== autre) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map(sans) })).modele, id: fenetre };
 }
 
 export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   if (!f || !f.fenetres.some((w) => w.id === fenetre)) return { ok: false, erreur: "absent" };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.filter((w) => w.id !== fenetre) })).modele, id: fenetre };
+  // (C2, D1d) La fenêtre liée perd son lien.
+  const restantes = f.fenetres.filter((w) => w.id !== fenetre).map((w) => {
+    if (w.lien !== fenetre) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  });
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: restantes })).modele, id: fenetre };
 }
 
 /** Nom de fichier d'une feuille selon un motif ({numero}, {nom}, {indice}, {projet}, {phase}) ; caractères sûrs seulement. */

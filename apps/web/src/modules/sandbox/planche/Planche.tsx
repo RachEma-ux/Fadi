@@ -277,6 +277,10 @@ import {
   htmlHorsLigne,
   htmlImpression,
   controlesImpression,
+  proposerEchelleFormat,
+  type PropositionEchelleFormat,
+  lierFenetres,
+  delierFenetre,
   type DefautLisibilite,
   type PolicesPdf,
   reglerTableEchelles,
@@ -4686,7 +4690,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const disponibiliteCommandeFeuille = (id: IdCommandeFeuille) => disponibiliteFeuille(id, { feuille: feuilleChoisie !== null, fenetre: fenetreChoisie !== null, cochees: cocheesFeuilles.size, lecture: readOnly });
+  const disponibiliteCommandeFeuille = (id: IdCommandeFeuille) => {
+    const w = feuilleChoisie?.fenetres.find((x) => x.id === fenetreChoisie);
+    const liable = !!w && (!!w.lien || (!w.elevation && !!feuilleChoisie?.fenetres.some((x) => x.id !== w.id && !x.elevation && Math.abs(x.echelle - w.echelle) < 1e-9)));
+    return disponibiliteFeuille(id, { feuille: feuilleChoisie !== null, fenetre: fenetreChoisie !== null, cochees: cocheesFeuilles.size, lecture: readOnly, liable });
+  };
   const operationFeuille = (r: ResultatFeuille, libelle: string, message: string | null): ResultatFeuille | null => {
     if (!r.ok) {
       setErreurFeuille(t(`planche.feuilles.erreur.${r.erreur}`));
@@ -4739,6 +4747,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [impressionOuverte, setImpressionOuverte] = useState<string | null>(null);
   // (C2, D1c) Échelle vraie : la feuille choisie à sa taille papier, étalonnage de l'appareil (hors de la Planche).
   const [echelleVraie, setEchelleVraie] = useState(false);
+  // (C2, D1d) Couples échelle et format proposés pour une fenêtre (rien n'est appliqué sans choix).
+  const [propositions, setPropositions] = useState<{ readonly fenetre: string; readonly couples: readonly PropositionEchelleFormat[] } | null>(null);
+  const appliquerProposition = (p: PropositionEchelleFormat) => {
+    if (!feuilleChoisie || !propositions) return;
+    const f1 = modifierFeuille(hist.present.modele, feuilleChoisie.id, { format: p.format });
+    const r = f1.ok ? modifierFenetre(f1.modele, feuilleChoisie.id, propositions.fenetre, { echelle: p.echelle }) : f1;
+    if (operationFeuille(r, t("planche.feuilles.proposer-echelle-format"), t("planche.feuilles.note.proposition-appliquee", { echelle: libelleEchelle(p.echelle), format: String(p.format) }))) setPropositions(null);
+  };
   const controlesImpressionOuverte = impressionOuverte && compositionFeuille && feuilleChoisie?.id === impressionOuverte ? controlesImpression([compositionFeuille]) : null;
   const imprimerFeuille = async (f: Feuille, forcer = false) => {
     const c = composerFeuille(hist.present.modele, f, libellesFeuille());
@@ -5521,6 +5537,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "imprimer-feuille") {
       setLisibilite(null);
       return setImpressionOuverte(feuilleChoisie.id);
+    }
+    if (id === "proposer-echelle-format") {
+      if (!fenetreChoisie || !compositionFeuille) return;
+      const couples = proposerEchelleFormat(compositionFeuille, fenetreChoisie, feuilleChoisie.sens);
+      setPropositions({ fenetre: fenetreChoisie, couples });
+      setErreurFeuille(null);
+      return setNoteFeuille(couples.length ? t("planche.feuilles.note.propositions", { nombre: String(couples.length) }) : t("planche.feuilles.propositions-aucune"));
+    }
+    if (id === "lier-fenetres") {
+      if (!fenetreChoisie) return;
+      const w = feuilleChoisie.fenetres.find((x) => x.id === fenetreChoisie);
+      if (!w) return;
+      if (w.lien) return void operationFeuille(delierFenetre(m, feuilleChoisie.id, w.id), t("planche.feuilles.lier-fenetres"), t("planche.feuilles.note.deliees"));
+      const autre = feuilleChoisie.fenetres.find((x) => x.id !== w.id && !x.elevation && Math.abs(x.echelle - w.echelle) < 1e-9);
+      if (!autre) return setErreurFeuille(t("planche.feuilles.motif.lier"));
+      const rang = (id: string) => String(feuilleChoisie.fenetres.findIndex((x) => x.id === id) + 1);
+      // La fenêtre choisie s'aligne sur l'autre, qui reste en place.
+      return void operationFeuille(lierFenetres(m, feuilleChoisie.id, autre.id, w.id), t("planche.feuilles.lier-fenetres"), t("planche.feuilles.note.liees", { a: rang(autre.id), b: rang(w.id) }));
     }
     if (id === "echelle-vraie") {
       setImpressionOuverte(null);
@@ -11272,6 +11306,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 }}
                 onAnnulerImpression={() => setImpressionOuverte(null)}
                 echelleVraie={echelleVraie}
+                propositions={propositions}
+                onAppliquerProposition={appliquerProposition}
                 onQuitterEchelleVraie={() => { setEchelleVraie(false); setNoteFeuille(null); }}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}
