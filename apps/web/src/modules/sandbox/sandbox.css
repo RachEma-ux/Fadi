@@ -7388,6 +7388,280 @@
   margin-top: 0.15rem;
 }
 
+/* Agents de la Planche (famille F23, lot 1 ; maquettes f23-lot-1a à 1f, points 44 et 47) : bouton du coin bas droit
+   de la vue, à gauche de la colonne et au-dessus de la barre d'état ; boîte ancrée au-dessus du bouton ; au téléphone,
+   bouton rond sans texte au-dessus de la barre d'outils flottante et boîte en plein écran. */
+.sandbox-planche .planche-bouton-agents {
+  justify-self: end;
+  align-self: end;
+  z-index: 6;
+  margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--pied-h, 2.5rem) + 0.75rem) 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.4rem 1rem 0.4rem 0.8rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--atelier-encre, #183d32);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: var(--flottant-ombre);
+  cursor: pointer;
+}
+.sandbox-planche .planche-bouton-agents svg {
+  width: 20px;
+  height: 20px;
+  color: #fff;
+  stroke: currentColor;
+}
+.sandbox-planche .planche button.planche-bouton-agents[aria-pressed="true"],
+.sandbox-planche .planche button.planche-bouton-agents:hover:not(:disabled) {
+  background: var(--atelier-encre, #183d32);
+  color: #fff;
+  filter: brightness(1.15);
+}
+.sandbox-planche .planche-agents .canevas-panneau-tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.4rem 0.35rem 0.8rem;
+}
+.sandbox-planche .planche-agents .canevas-panneau-tete h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-agents .canevas-fermer {
+  min-width: 36px;
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sandbox-planche .planche-agents-formulaire label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+}
+.sandbox-planche .planche-agents {
+  align-self: end;
+  margin: 0 calc(var(--colonne-l) + 1rem) calc(var(--pied-h, 2.5rem) + 0.75rem + 40px + 0.6rem) 0;
+  width: min(34rem, calc(100% - var(--colonne-l) - 5rem));
+  max-height: calc(100% - var(--pied-h, 2.5rem) - 40px - 2.5rem);
+}
+.sandbox-planche .planche-agents-corps {
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-agents-corps h4 {
+  margin: 0.2rem 0 0.2rem;
+  font-size: 0.85rem;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-agents-note,
+.sandbox-planche .planche-agents-vide {
+  margin: 0;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-agents-formulaire {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+}
+.sandbox-planche .planche-agents-formulaire input:not([type="radio"]) {
+  min-height: 28px;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 4px;
+}
+.sandbox-planche .planche-agents-formulaire input[type="number"] {
+  width: 3.5rem;
+}
+.sandbox-planche .planche-agents-portee {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sandbox-planche .planche-agents-portee input[type="radio"] {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  margin: 0;
+}
+.sandbox-planche .planche-agents-portee legend {
+  float: left;
+  margin-right: 0.3rem;
+  padding: 0;
+}
+.sandbox-planche .planche-agents-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sandbox-planche .planche-agents-corps button {
+  min-height: 28px;
+  padding: 0.1rem 0.55rem;
+  border: 1px solid var(--atelier-encre);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--atelier-encre);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sandbox-planche .planche-agents-corps .planche-agents-principal,
+.sandbox-planche .planche-agents-corps .planche-agents-principal:hover:not(:disabled) {
+  background: var(--atelier-encre);
+  color: #fff;
+}
+.sandbox-planche .planche-agents-corps button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.sandbox-planche .planche-agents-cree {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid #c98a2b;
+  border-radius: 6px;
+  background: #fff7ed;
+}
+.sandbox-planche .planche-agents-cree p {
+  margin: 0.15rem 0;
+}
+.sandbox-planche .planche-agents-avertissement {
+  color: #8a5a00;
+  font-weight: 600;
+}
+.sandbox-planche .planche-agents-valeur {
+  margin: 0;
+}
+.sandbox-planche .planche-agents-corps code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+  background: #e9edeb;
+  word-break: break-all;
+}
+.sandbox-planche .planche-agents-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-agents-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-agents-table th,
+.sandbox-planche .planche-agents-table td {
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+  vertical-align: middle;
+}
+.sandbox-planche .planche-agents-table .planche-agents-nouveau {
+  background: #e3efe8;
+}
+.sandbox-planche .planche-agents-table .planche-agents-revoque {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-agents-relais {
+  display: grid;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-agents-relais p,
+.sandbox-planche .planche-agents-journal {
+  margin: 0;
+}
+.sandbox-planche .planche-agents-journal {
+  padding-left: 1.1rem;
+}
+.sandbox-planche .planche-agents-erreur {
+  margin: 0;
+  color: #b42318;
+}
+.sandbox-planche[data-theme="sombre"] .planche-agents-cree {
+  background: #393939;
+}
+.sandbox-planche[data-theme="sombre"] .planche-agents-corps code {
+  background: #173f35;
+}
+@media (max-width: 760px) {
+  .sandbox-planche .planche-bouton-agents {
+    width: 52px;
+    height: 52px;
+    min-height: 52px;
+    justify-content: center;
+    padding: 0;
+    margin: 0 calc(var(--colonne-l) + 1rem) 0.75rem 0;
+  }
+  .sandbox-planche .planche-bouton-agents-texte {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .sandbox-planche .planche-bouton-agents svg {
+    width: 26px;
+    height: 26px;
+  }
+  .sandbox-planche .planche-agents {
+    /* Sans zone de grille : le bloc contenant est toute la Planche (une zone de grille commencerait sous sa marge). */
+    grid-area: auto;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    width: auto;
+    height: auto;
+    max-height: none;
+    /* Un placement absolu dans une grille suit align-self / justify-self : étiré, il couvre toute la Planche. */
+    align-self: stretch;
+    justify-self: stretch;
+    margin: 0;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+  .sandbox-planche .planche-agents-portee {
+    flex-direction: column;
+  }
+  .sandbox-planche .planche-agents-formulaire label:not(.planche-agents-portee label) {
+    display: flex;
+  }
+  .sandbox-planche .planche-agents-formulaire label input:not([type="radio"]):not([type="number"]) {
+    flex: 1;
+    min-width: 0;
+  }
+  .sandbox-planche .planche-agents-table thead {
+    display: none;
+  }
+  .sandbox-planche .planche-agents-table tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding: 0.5rem 0.7rem;
+    margin-bottom: 0.4rem;
+    border: 1px solid var(--atelier-ligne);
+    border-radius: 8px;
+  }
+  .sandbox-planche .planche-agents-table td {
+    padding: 0;
+    border: 0;
+  }
+  .sandbox-planche .planche-agents-table td:first-child {
+    font-weight: 600;
+  }
+  .sandbox-planche .planche-agents-table td:last-child {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    align-self: end;
+  }
+}
 /* Plan de vol (cas 4, lot C2, volet P, étape 1 ; maquettes c2-p1a-plan-de-vol.png et c2-p1b-apercu.jpg). */
 .sandbox-planche .planche-station-vol,
 .sandbox-planche .planche-visee-vol {

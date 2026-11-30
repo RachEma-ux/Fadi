@@ -251,6 +251,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "tabler:resize": {"trait":[["path",{"d":"M4 11v8a1 1 0 0 0 1 1h8m-9 -14v-1a1 1 0 0 1 1 -1h1m5 0h2m5 0h1a1 1 0 0 1 1 1v1m0 5v2m0 5v1a1 1 0 0 1 -1 1h-1"}],["path",{"d":"M4 12h7a1 1 0 0 1 1 1v7"}]]},
   "tabler:restore": {"trait":[["path",{"d":"M3.06 13a9 9 0 1 0 .49 -4.087"}],["path",{"d":"M3 4.001v5h5"}],["path",{"d":"M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"}]]},
   "tabler:ripple": {"trait":[["path",{"d":"M3 7c3 -2 6 -2 9 0s6 2 9 0"}],["path",{"d":"M3 17c3 -2 6 -2 9 0s6 2 9 0"}],["path",{"d":"M3 12c3 -2 6 -2 9 0s6 2 9 0"}]]},
+  "tabler:robot": {"trait":[["path",{"d":"M6 6a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2l0 -4"}],["path",{"d":"M12 2v2"}],["path",{"d":"M9 12v9"}],["path",{"d":"M15 12v9"}],["path",{"d":"M5 16l4 -2"}],["path",{"d":"M15 14l4 2"}],["path",{"d":"M9 18h6"}],["path",{"d":"M10 8v.01"}],["path",{"d":"M14 8v.01"}]]},
   "tabler:rotate": {"trait":[["path",{"d":"M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5"}]]},
   "tabler:rotate-3d": {"trait":[["path",{"d":"M12 3a7 7 0 0 1 7 7v4l-3 -3"}],["path",{"d":"M22 11l-3 3"}],["path",{"d":"M8 15.5l-5 -3l5 -3l5 3v5.5l-5 3l0 -5.5"}],["path",{"d":"M3 12.5v5.5l5 3"}],["path",{"d":"M8 15.545l5 -3.03"}]]},
   "tabler:route": {"trait":[["path",{"d":"M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"}],["path",{"d":"M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4"}],["path",{"d":"M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5"}]]},
