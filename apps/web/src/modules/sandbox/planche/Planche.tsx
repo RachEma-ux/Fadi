@@ -13845,9 +13845,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
-          {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (
+          {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible) || o.champ?.disponible).map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
               <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>
+              {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
+              {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
               {o.valeurs.map((v) => {
                 const nom = libelleOption(outilId, o.id, v.id);
                 const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
@@ -14089,6 +14091,37 @@ function vueParDefaut(id: string, champDeVision: number, hauteurOeil: number): V
 }
 
 /** Libellé d'une option d'outil (ou d'une de ses valeurs) au catalogue de messages ; repli sur l'identifiant. */
+/** F02, lot 4 : champ d'un réglage saisi dans la barre d'options (Dépouille, en degrés). */
+function ChampOption({ id, valeur, unite, disponible, libelle, valider }: { id: string; valeur: string; unite: string; disponible: boolean; libelle: string; valider: (texte: string) => void }) {
+  const [texte, setTexte] = useState(valeur);
+  const envoyer = () => {
+    if (texte.trim() !== valeur) valider(texte);
+  };
+  return (
+    <span className="planche-option-champ">
+      <input
+        type="text"
+        inputMode="decimal"
+        size={4}
+        value={texte}
+        disabled={!disponible}
+        aria-label={libelle}
+        data-planche-option-champ={id}
+        onChange={(e) => setTexte(e.target.value)}
+        onBlur={envoyer}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            envoyer();
+          } else if (e.key === "Escape") setTexte(valeur);
+        }}
+      />
+      <span aria-hidden="true">{unite}</span>
+    </span>
+  );
+}
+
 function libelleOption(outil: string, option: string, valeur?: string): string {
   const cle = `planche.option.${outil}.${option}${valeur ? `.${valeur}` : ""}`;
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);

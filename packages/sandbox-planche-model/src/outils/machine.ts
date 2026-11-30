@@ -80,6 +80,11 @@ export interface OptionOutil {
   readonly id: string;
   readonly valeur: string;
   readonly valeurs: readonly { readonly id: string; readonly disponible: boolean; readonly raccourci?: string }[];
+  /**
+   * (F02, lot 4) Réglage saisi plutôt que choisi (Dépouille) : un champ dans la barre d'options, `valeur` est son texte,
+   * la saisie validée passe par `configurer(id, texte)` ; `valeurs` est alors vide.
+   */
+  readonly champ?: { readonly unite: string; readonly disponible: boolean };
 }
 
 export interface VueOutil {

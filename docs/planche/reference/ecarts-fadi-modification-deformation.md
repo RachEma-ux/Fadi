@@ -1,4 +1,4 @@
-# Écarts Fadi — modification et déformation (famille F02, lots 0 à 3)
+# Écarts Fadi — modification et déformation (famille F02, lots 0 à 4)
 
 Référence des outils de la famille F02 « Modification et déformation » de l'analyse des extensions (dossier
 `analyses/familles/F02-Modification/` du projet : `Mission.md`, feuille de route, maquettes `f02-lot0-porte-modification.png`,
@@ -116,3 +116,33 @@ groupes. SketchUp n'a pas cet outil : il est **déclaré** au catalogue avec le 
   son nombre d'arêtes, ouvert ou fermé, les copies et le reste ou l'entraxe. Mesures donne la valeur du mode et l'applique ;
   Entrée ou le bouton « Copier » appliquent en un pas « Copier le long d'un chemin » ; « Annuler » ou Échap rechoisissent le
   chemin, puis Échap quitte l'outil.
+
+## § 6 — Pousser/Tirer et Épaissir étendus (lot 4, D2-F1-057, D2-F1-074, D2-F1-056)
+
+Maquettes `f02-lot4a-depouille.png`, `f02-lot4b-multiple-direction.png`, `f02-lot4c-normale-moyenne.png`, validées le
+30 novembre 2026 (point 80, sous délégation du maître d'ouvrage), avec les quatre premières options : réglages dans la barre
+d'options, dépouille positive vers l'intérieur, direction imposée sur les trois axes, normale moyenne d'office sur faces
+adoucies. Aucune nouvelle commande ni lettre : deux groupes de plus dans la barre d'options de Pousser/Tirer et d'Épaissir,
+sans raccourci (règle des réglages).
+
+- **Dépouille** (champ, degrés, 0° par défaut : le pousser d'aujourd'hui) : les parois latérales s'inclinent de l'angle
+  vers l'intérieur, le dessus rétrécit de `distance × tan(angle)` de chaque côté ; un angle négatif évase. Strictement entre
+  -90° et 90°. La dépouille vaut pour une face, ou des faces qui ne se touchent pas ; elle ne se combine pas avec la normale
+  moyenne. Refus motivé quand les parois se croiseraient, avec l'angle maximal : « Dépouille trop forte : à 1,20 m, les
+  parois se croiseraient au-delà de 39,8°. Tapez un angle plus faible. »
+- **Direction** : Normale (défaut), Rouge (X), Vert (Y), Bleu (Z) — les axes du repère de dessin actif —, Normale moyenne.
+  Avec un axe, toutes les faces vont le long de cet axe, même une face en pente (la distance se mesure le long de l'axe,
+  orienté vers l'extérieur de la face cliquée) ; des faces jointives partent ensemble, sans paroi entre elles. Refus
+  motivés : axe parallèle à une face poussée ; faces jointives de part et d'autre de l'axe. « Jusqu'à une face » reste
+  réservé à la normale.
+- **Normale moyenne** : chaque sommet part selon la moyenne des normales de ses faces poussées ; la surface décalée reste
+  jointive (sans jour entre les facettes), ses arêtes adoucies le restent, une facette devenue gauche est coupée en
+  triangles. Elle est choisie d'office quand les faces présélectionnées sont reliées par des arêtes adoucies ; un choix
+  dans la barre d'options l'emporte.
+- **Pousser multiple** : avec plusieurs faces présélectionnées, l'aperçu montre toutes les faces poussées (et non plus la
+  seule face cliquée) ; la consigne donne le nombre de faces et les réglages actifs.
+- **Épaissir** reçoit les mêmes groupes : la dépouille et un axe imposé s'appliquent à la coque (faces d'origine gardées) ;
+  « Normale moyenne » y est grisée, Épaissir tenant déjà l'épaisseur de toutes les faces de chaque sommet.
+- **Application** : un seul pas d'historique (« Pousser/Tirer », « Épaissir ») ; une valeur retapée juste après corrige avec
+  les mêmes réglages ; un refus ne modifie rien et s'affiche dès l'aperçu. Sans dépouille, avec la normale (ou un axe
+  parallèle à chaque normale), c'est le Pousser/Tirer d'aujourd'hui, inchangé.

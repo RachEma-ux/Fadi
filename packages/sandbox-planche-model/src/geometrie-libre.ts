@@ -6179,6 +6179,144 @@ export function epaissir(m: Modele, faces: readonly Id[], e: number | readonly n
   });
 }
 
+// ————————————————————————————————————————————————————————————— F02, lot 4 : nappes poussées
+
+/** Une nappe : faces jointives (ou une face) et position d'arrivée de chacun de leurs sommets (contexte d'édition). */
+export interface NappePoussee {
+  readonly faces: readonly Id[];
+  readonly arrivee: ReadonlyMap<Id, Vec3>;
+  /** +1 : la nappe avance du côté de ses normales ; −1 : elle recule (creuse). */
+  readonly sens: 1 | -1;
+}
+
+export interface OptionsPousserNappes extends OptionsContexte {
+  /** Épaissir : les faces d'origine restent (coque fermée), même reliées à d'autres faces. */
+  readonly garderOrigine?: boolean;
+}
+
+export const ERREUR_NAPPE_NON_VARIETE = "Une arête est partagée par plus de deux des faces poussées (surface non variété).";
+export const ERREUR_NAPPE_TROU_GAUCHE = "Une face trouée ne resterait pas plane une fois poussée : remettez la direction à « Normale ».";
+export const ERREUR_NAPPE_DEGENEREE = "Une face poussée deviendrait plate (sommets confondus ou alignés).";
+
+/**
+ * F02, lot 4 (dépouille, direction imposée, normale moyenne) : pousse chaque nappe en donnant à ses sommets leur position
+ * d'arrivée. Les faces d'arrivée remplacent les faces d'origine — gardées (retournées si la nappe avance) quand la
+ * nappe est isolée ou avec `garderOrigine` —, une paroi ferme chaque arête de bord ; une face ou une paroi gauche est
+ * coupée en triangles (diagonales adoucies). Une arête de bord entre deux faces devenues coplanaires disparaît. Une seule
+ * opération, atomique.
+ */
+export function pousserNappes(m: Modele, nappes: readonly NappePoussee[], o: OptionsPousserNappes = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const segments: SegmentSource[] = [];
+    const sources: Source[] = [];
+    const aNettoyer: Id[] = [];
+    const bordsFusion: [Id, Id][] = [];
+    for (const nappe of nappes) {
+      const F = nappe.faces.map((id) => {
+        const f = c.faces.get(id);
+        if (!f) throw erreurPlanche("EX_SOURCE_INVALID", `Face inconnue : ${id}`);
+        return f;
+      });
+      const siennes = new Set(nappe.faces);
+      const usage = new Map<string, { x: Id; y: Id; n: number; f: Face }>();
+      for (const f of F) for (const b of [f.exterieur, ...f.trous]) b.forEach((x, i) => {
+        const y = b[(i + 1) % b.length] as Id;
+        const u = usage.get(cle(x, y));
+        if (u) u.n++;
+        else usage.set(cle(x, y), { x, y, n: 1, f });
+      });
+      if ([...usage.values()].some((u) => u.n > 2)) throw erreurPlanche("EX_SOURCE_INVALID", ERREUR_NAPPE_NON_VARIETE);
+      const bords = [...usage.values()].filter((u) => u.n === 1);
+      const isolee = !bords.some((u) => {
+        const a = areteEntre(c, u.x, u.y);
+        return a !== undefined && facesDeArete(c, a).some((g) => !siennes.has(g.id));
+      });
+      const garder = isolee || o.garderOrigine === true;
+      const matiere = garder || nappe.sens > 0;
+      const P = (s: Id): Vec3 => {
+        const p = nappe.arrivee.get(s);
+        if (!p) throw new Error(`Sommet sans position d'arrivée : ${s}`);
+        return p;
+      };
+      const douce = (x: Id, y: Id): boolean => areteEntre(c, x, y)?.adoucie === true;
+      // Sommets touchés par une arête adoucie intérieure à la nappe : leurs montants restent adoucis (surface lisse).
+      const doux = new Set<Id>();
+      for (const u of usage.values()) if (u.n === 2 && douce(u.x, u.y)) doux.add(u.x).add(u.y);
+      for (const u of usage.values()) {
+        const a = areteEntre(c, u.x, u.y);
+        if (a) aNettoyer.push(a.id);
+        if (u.n === 1) bordsFusion.push([u.x, u.y]);
+      }
+      for (const f of F) {
+        if (!garder) c.faces.delete(f.id);
+        else if (nappe.sens > 0) {
+          const { materiauRecto: _r, materiauVerso: _v, ...reste } = f;
+          c.faces.set(f.id, { ...reste, ...inverser(f) });
+        }
+      }
+      // Polygone source orienté du côté de `ref` ; coupé en triangles s'il est gauche.
+      const ajouter = (pts: readonly Vec3[], ref: Vec3, mat: { materiauRecto?: string | undefined; materiauVerso?: string | undefined }, idPrefere?: Id): void => {
+        const nw = newell(pts);
+        if (len(nw) < EPS) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_NAPPE_DEGENEREE);
+        const n = dot(nw, ref) < 0 ? scale(normalize(nw), -1) : normalize(nw);
+        if (pts.every((p) => Math.abs(dot(n, sub(p, pts[0] as Vec3))) <= TOL)) {
+          sources.push({ exterieur: pts, trous: [], normale: n, ...mat, role: "face", ...(idPrefere ? { idPrefere } : {}) });
+          return;
+        }
+        for (let i = 1; i + 1 < pts.length; i++) {
+          const tri = [pts[0] as Vec3, pts[i] as Vec3, pts[i + 1] as Vec3];
+          const nt = newell(tri);
+          if (len(nt) < EPS) continue;
+          sources.push({ exterieur: tri, trous: [], normale: dot(nt, ref) < 0 ? scale(normalize(nt), -1) : normalize(nt), ...mat, role: "face" });
+          if (i > 1) segments.push({ a: pts[0] as Vec3, b: pts[i] as Vec3, adoucie: true });
+        }
+      };
+      const montes = new Set<Id>();
+      for (const u of bords) for (const s of [u.x, u.y]) {
+        if (montes.has(s)) continue;
+        montes.add(s);
+        if (dist(pos(c, s), P(s)) > TOL) segments.push({ a: pos(c, s), b: P(s), ...(doux.has(s) ? { adoucie: true } : {}) });
+      }
+      for (const u of usage.values()) segments.push({ a: P(u.x), b: P(u.y), ...(u.n === 2 && douce(u.x, u.y) ? { adoucie: true } : {}) });
+      for (const f of F) {
+        const mat = { materiauRecto: f.materiauRecto, materiauVerso: f.materiauVerso };
+        const ref = garder && nappe.sens < 0 ? scale(f.normale, -1) : f.normale;
+        if (f.trous.length > 0) {
+          const ext = f.exterieur.map(P);
+          const trous = f.trous.map((b) => b.map(P));
+          const nw = newell(ext);
+          if (len(nw) < EPS) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_NAPPE_DEGENEREE);
+          const n = dot(nw, ref) < 0 ? scale(normalize(nw), -1) : normalize(nw);
+          if ([ext, ...trous].flat().some((p) => Math.abs(dot(n, sub(p, ext[0] as Vec3))) > TOL)) throw erreurPlanche("EX_SOURCE_INVALID", ERREUR_NAPPE_TROU_GAUCHE);
+          sources.push({ exterieur: ext, trous, normale: n, ...mat, role: "face", ...(garder ? {} : { idPrefere: f.id }) });
+        } else ajouter(f.exterieur.map(P), ref, mat, garder ? undefined : f.id);
+      }
+      // Parois le long des arêtes de bord, du côté de la matière (comme Pousser/Tirer).
+      for (const u of bords) {
+        const A = pos(c, u.x);
+        const B = pos(c, u.y);
+        const quad = [A, B, P(u.y), P(u.x)].filter((p, i, q) => i === 0 || dist(p, q[i - 1] as Vec3) > TOL).filter((p, i, q) => i < q.length - 1 || dist(p, q[0] as Vec3) > TOL);
+        if (quad.length < 3) continue;
+        ajouter(quad, scale(normalize(cross(sub(B, A), u.f.normale)), matiere ? 1 : -1), {});
+      }
+    }
+    insererGeometrie(t, c, segments, sources, false);
+    // Arêtes d'origine restées sans face (intérieur d'une nappe remplacée) ; arêtes entre deux faces devenues coplanaires.
+    const orphelines = aNettoyer.filter((id) => {
+      const a = c.aretes.get(id);
+      return a !== undefined && facesDeArete(c, a).length === 0;
+    });
+    if (orphelines.length) effacerAretesInterne(t, c, orphelines);
+    for (const [x, y] of bordsFusion) {
+      const a = areteEntre(c, x, y);
+      if (!a) continue;
+      const fs = facesDeArete(c, a);
+      const [f1, f2] = fs;
+      if (fs.length === 2 && f1 && f2 && memePlan(planDeFace(c, f1), planDeFace(c, f2))) effacerAretesInterne(t, c, [a.id]);
+    }
+  });
+}
+
 // ————————————————————————————————————————————————————————————— Lot L22 : effilement, torsion, loft
 
 export interface OptionsEffiler extends OptionsContexte {
