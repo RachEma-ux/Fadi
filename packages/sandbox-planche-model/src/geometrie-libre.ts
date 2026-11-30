@@ -2585,6 +2585,110 @@ function lier(t: Travail, c: Ctx, dans: Id | undefined, lien: Omit<Extrusion, "i
  * Liens d'extrusion (D-196) dont la surface créée touche l'une des faces données (racine seulement) : statut « Liée aux
  * arêtes sources » de la sélection (Objets O-2, EX-UI-06).
  */
+/**
+ * F02, lot 0 (socle « déformer un objet », 29.11.2026) : chaque sommet donné va à sa nouvelle position (contexte
+ * d'édition `dans`). Les faces qui restent planes gardent leur contour (normale recalculée) ; une face qui ne reste pas
+ * plane est pliée comme les voisines d'un étirement (lot L20 : triangulation contrainte, triangles coplanaires
+ * regroupés, arêtes de pli créées). Une face qui s'annulerait, se retournerait ou dont un pli se recouperait refuse
+ * l'opération entière (modèle inchangé). Les courbes dont un sommet bouge perdent leur centre et redeviennent des arêtes
+ * simples, sauf si tous leurs sommets suivent la même translation. Un seul pas. `extra.pliees` = faces pliées.
+ */
+export const ERREUR_SOMMETS_AUCUN = "Aucun sommet à déplacer : rien n'est modifié.";
+export const ERREUR_FACE_RECOUPEE = "Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.";
+
+/** Contours plans (extérieur puis trous) dont deux segments se croisent : dans un même bord ou d'un bord à l'autre. */
+function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
+  if (bords.some((b) => recoupementContour(b, n) !== null)) return true;
+  for (let i = 0; i < bords.length; i++) {
+    for (let j = i + 1; j < bords.length; j++) {
+      const A = bords[i] as readonly Vec3[];
+      const B = bords[j] as readonly Vec3[];
+      for (let k = 0; k < A.length; k++) {
+        for (let l = 0; l < B.length; l++) {
+          if (segmentsSeCoupent(A[k] as Vec3, A[(k + 1) % A.length] as Vec3, B[l] as Vec3, B[(l + 1) % B.length] as Vec3, n)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: OptionsContexte = {}): Resultat & { extra: { readonly deplaces: number; readonly pliees: number } } {
+  return operer(m, o.dans, (t, c) => {
+    const bouges = new Map<Id, Vec3>();
+    for (const [s, p] of positions) {
+      if (!c.sommets.has(s)) throw new Error(`Sommet inconnu : ${s}`);
+      if (dist(pos(c, s), p) > 1e-12) bouges.set(s, p);
+    }
+    if (bouges.size === 0) return { deplaces: 0, pliees: 0 };
+    const nouvelle = (s: Id): Vec3 => bouges.get(s) ?? pos(c, s);
+    const touchees = [...c.faces.values()].filter((g) => [g.exterieur, ...g.trous].some((b) => b.some((s) => bouges.has(s))));
+    const normales = new Map<Id, Vec3>();
+    const pliees: { face: Face; groupes: Id[][][] }[] = [];
+    for (const g of touchees) {
+      const ext = g.exterieur.map(nouvelle);
+      const nw = newell(ext);
+      const n = len(nw) < EPS ? null : normalize(nw);
+      const pl = n ? planCanonique(n, ext[0] as Vec3) : null;
+      const plane = n !== null && pl !== null && [g.exterieur, ...g.trous].every((b) => b.every((s) => surPlan(pl, nouvelle(s))));
+      if (plane) {
+        if (dot(n as Vec3, g.normale) <= 0) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_RETOURNE);
+        if (contoursSeCroisent([g.exterieur, ...g.trous].map((bord) => bord.map(nouvelle)), n as Vec3)) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_FACE_RECOUPEE);
+        normales.set(g.id, n as Vec3);
+        continue;
+      }
+      pliees.push({ face: g, groupes: plisDeFace(c, g, nouvelle) });
+    }
+    const avant = new Map<Id, Vec3>([...bouges.keys()].map((s) => [s, pos(c, s)] as const));
+    for (const [s, p] of bouges) c.sommets.set(s, { id: s, position: p });
+    for (const [id, n] of normales) {
+      const g = c.faces.get(id) as Face;
+      c.faces.set(id, { ...g, normale: n });
+    }
+    for (const { face: g, groupes } of pliees) {
+      c.faces.delete(g.id);
+      groupes.forEach(([exterieur, ...trous], i) => {
+        for (const b of [exterieur as Id[], ...trous]) {
+          for (let k = 0; k < b.length; k++) {
+            const x = b[k] as Id;
+            const y = b[(k + 1) % b.length] as Id;
+            if (!areteEntre(c, x, y)) {
+              const id = t.id("a");
+              c.aretes.set(id, { id, a: x, b: y });
+            }
+          }
+        }
+        const id = i === 0 ? g.id : t.id("f");
+        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
+        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
+      });
+    }
+    for (const k of [...c.courbes.values()]) {
+      const sommetsK = new Set<Id>();
+      for (const aid of k.aretes) {
+        const a = c.aretes.get(aid);
+        if (a) sommetsK.add(a.a).add(a.b);
+      }
+      const touches = [...sommetsK].filter((s) => bouges.has(s));
+      if (touches.length === 0) continue;
+      const translations = [...sommetsK].map((s) => (bouges.has(s) ? sub(bouges.get(s) as Vec3, avant.get(s) as Vec3) : v3(0, 0, 0)));
+      const t0 = translations[0] as Vec3;
+      const uniforme = touches.length === sommetsK.size && translations.every((d) => dist(d, t0) <= 1e-9);
+      if (uniforme) c.courbes.set(k.id, { ...k, centre: add(k.centre, t0) });
+      else {
+        c.courbes.delete(k.id);
+        for (const aid of k.aretes) {
+          const a = c.aretes.get(aid);
+          if (a && a.courbe === k.id) {
+            const { courbe: _c, ...reste } = a;
+            c.aretes.set(aid, reste);
+          }
+        }
+      }
+    }
+    return { deplaces: bouges.size, pliees: pliees.length };
+  });
+}
+
 export function liensDesFaces(m: Modele, faces: readonly Id[]): Id[] {
   const liens = m.annotations?.extrusions ?? {};
   const c = m.racine;
