@@ -52,12 +52,17 @@ const releve = ["# points", ...Z.flatMap((ligne, i) => ligne.map((z, j) => `${i 
 const dbUrl = process.env.DATABASE_URL ?? "";
 if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
   console.log("✗ DATABASE_URL local requis : la recette dépose l'extension « Site et terrain » en base");
+// Les extensions du dépôt sont déposées en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
+  console.log("✗ DATABASE_URL local requis : la recette dépose « Site et terrain » et « Gabarits et servitudes » en base");
   process.exit(1);
 }
 const pg = (await import("pg")).default;
 const sql = new pg.Client({ connectionString: dbUrl });
 await sql.connect();
 for (const id of ["site"]) {
+for (const id of ["site", "gabarits-servitudes"]) {
   const paquet = JSON.parse(readFileSync(new URL(`../extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8"));
   await sql.query(
     "INSERT INTO addon_packages (addon_id, version, package, state, default_active) VALUES ($1, $2, $3::jsonb, 'disponible', false) ON CONFLICT (addon_id) DO UPDATE SET version = EXCLUDED.version, package = EXCLUDED.package, state = 'disponible', default_active = false",
