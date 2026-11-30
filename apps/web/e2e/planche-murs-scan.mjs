@@ -209,6 +209,8 @@ check("Annuler : le dernier mur accepté est retiré", (await murs()).length ===
 // Relecture #620 : la décision suit l'historique ; le mur annulé redevient une proposition à accepter, Rétablir la rend acceptée.
 await ouvrir();
 await page.waitForSelector("[data-planche-murs-scan='pret']", { timeout: 20000 });
+// La détection reprend à la réouverture : attendre les cinq lignes et le mur 1 « accepté » (état observable).
+await page.waitForFunction(() => document.querySelectorAll("[data-planche-murs-scan-ligne]").length === 5 && document.querySelector("[data-planche-murs-scan-ligne='m1']")?.getAttribute("data-etat") === "accepte", undefined, { timeout: 20000 });
 let apresAnnuler = await lignes();
 check("Annuler : la proposition du mur retiré n'est plus « acceptée », le mur 1 l'est toujours", apresAnnuler[0].etat === "accepte" && apresAnnuler[3].etat !== "accepte", JSON.stringify(apresAnnuler.map((x) => [x.id, x.etat])));
 await page.locator("[data-planche-retablir]").click();

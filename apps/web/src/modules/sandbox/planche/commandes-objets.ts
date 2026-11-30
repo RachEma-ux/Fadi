@@ -113,6 +113,20 @@ export interface CommandeLien {
 }
 export const COMMANDE_DETACHER_LIEN: CommandeLien = { id: "detacher-lien", ...depuisRegistre("detacher-lien"), libelle: "planche.lien.detacher", court: "planche.lien.detacher.court" };
 
+/**
+ * Famille F04, lot 1 (maquette f04-lot1c) : Finaliser le volume composé — il devient un groupe ordinaire (son résultat),
+ * ses sources sont retirées. Sa barre est la barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi
+ * dans « Outils ▾ » et se lance au clavier (porte Modification, lettre F) sur un volume composé fermé sélectionné.
+ */
+export interface CommandeVolume {
+  readonly id: "finaliser-volume";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume", ...depuisRegistre("finaliser-volume"), libelle: "planche.volume.finaliser.operation", court: "planche.volume.finaliser" };
+
 
 /**
  * Commandes du Navigateur (Objets O-4) : Nouveau groupe vide, Déplacer vers un groupe…, Renommer. Leur barre est celle du
@@ -531,7 +545,7 @@ export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: bool
  * Feuilles (cas 4 du catalogue, étape 6) : ouvrir le panneau, créer et supprimer une feuille, ajouter et supprimer une
  * fenêtre de vue, exporter la feuille ou le jeu coché en PDF vectoriel (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long";
+export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole";
 export interface CommandeFeuille {
   readonly id: IdCommandeFeuille;
   readonly picto: Pictogramme;
@@ -539,10 +553,10 @@ export interface CommandeFeuille {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
+export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; exporter avec une feuille (ou des feuilles cochées) ; modifier hors lecture. */
-export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean }): Disponibilite {
+export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean }): Disponibilite {
   if (id === "feuilles") return { disponible: true, motif: null };
   if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite" || id === "imprimer-feuille" || id === "echelle-vraie") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if (id === "exporter-jeu-pdf") return s.cochees > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.cochees" };
@@ -551,6 +565,14 @@ export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuill
   if ((id === "supprimer-fenetre" || id === "proposer-echelle-format" || id === "lier-fenetres") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
   if (id === "lier-fenetres" && !s.liable) return { disponible: false, motif: "planche.feuilles.motif.lier" };
   if (id === "extraire-detail" && !s.derivable) return { disponible: false, motif: "planche.feuilles.motif.detail" };
+  // (C2, D4a) Coter dans une fenêtre ; chaîne des niveaux sur une coupe ; cote de contrôle sur l'arête sélectionnée.
+  if ((id === "coter-fenetre" || id === "coter-niveaux") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "coter-niveaux" && !s.coupe) return { disponible: false, motif: "planche.feuilles.motif.coupe" };
+  if (id === "cote-controle" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "cote-controle" && !s.arete) return { disponible: false, motif: "planche.feuilles.motif.arete" };
+  // (C2, D4c) Repérage : points, notes et surfaces dans une fenêtre ; symboles et flèches sur la feuille.
+  if ((id === "points-coordonnes" || id === "noter-objet" || id === "surface-hachuree") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "poser-symbole" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
   return { disponible: true, motif: null };
 }
 

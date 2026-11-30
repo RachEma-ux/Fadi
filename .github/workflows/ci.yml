@@ -1145,6 +1145,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-dalle node apps/web/e2e/planche-dalle.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des volumes modifiables (famille F04, lot 1) — case dans la vue de la Soustraction, volume composé ouvert au double-clic (encart, fil d'Ariane, dernier résultat estompé), recalcul à la sortie (Fermer le volume, Échap, clic hors), Annuler, refus de retouche avec Ouvrir le volume et Finaliser (apps/web/e2e/planche-volume-compose.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la toiture (cas 4, lot C1, étape 4b) — Maj+B, O ; deux pans (côté d'égout le plus long), Info entité (faîtage et surface rampante calculés, pente modifiée, type plate), toiture plate, recherche de l'encadré (apps/web/e2e/planche-toiture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1280,6 +1285,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-profils-toiture node apps/web/e2e/planche-profils-toiture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Cotation sur la feuille » (C2, D4a) — cotes du modèle reprises ou non reprises, cote posée sur la feuille (porte Maj+M, Maj+D), chaîne des niveaux sur une coupe (Maj+M, Q), hauteur depuis le TN non évaluée, cote de contrôle (Maj+M, Maj+K) (apps/web/e2e/planche-cotes-feuille.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cotes-feuille node apps/web/e2e/planche-cotes-feuille.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Annotations des vues » (C2, D4b) — repère de baie saisi dans Info entité, étiquettes de baies, escalier en plan et sens inversé d'un clic, file de trame nommée et bullée, repères de coupe retirés, police et hauteur de plusieurs cotes en un pas (apps/web/e2e/planche-annotations-vues.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-annotations-vues node apps/web/e2e/planche-annotations-vues.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Repérage sur la feuille » (C2, D4c) — carroyage sans puis avec point de base, points coordonnés et tableau projeté, export CSV, note repérée et légende, surface hachurée et aire, symbole du gabarit tourné, flèche de principe (apps/web/e2e/planche-reperage-feuille.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reperage-feuille node apps/web/e2e/planche-reperage-feuille.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

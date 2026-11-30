@@ -20,7 +20,7 @@ page publique). Propre à Fadi, hors catalogue.
   part (`apps/web/scripts/construire-lecteur-hors-ligne.mjs`, servi sous `/hors-ligne/`), sa feuille (bloc « Lecteur de
   présentation » de `sandbox.css`) et la publication figée. Lisible sans réseau ni compte : c'est l'usage « remettre en
   main propre ».
-- **Commandes** : Publier la présentation (Maj+M, U), Publier (Maj+M, Maj+U), Copier le lien (Maj+M, Maj+K), Révoquer
+- **Commandes** : Publier la présentation (Maj+M, U), Publier (Maj+M, Maj+U), Copier le lien (Maj+M, Maj+L ; Maj+K va à la cote de contrôle de D4a, validée au point 70), Révoquer
   (Maj+M, Maj+X) ; sortie, nom et échéance sont des réglages du panneau, sans raccourci.
 
 ## § 2 — Écarts déclarés

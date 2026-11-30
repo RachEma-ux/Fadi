@@ -27,9 +27,9 @@ import type { Vec3 } from "./vecteur.js";
 
 export type Guide =
   /** Ligne de guide infinie (depuis une arête) : point et direction unitaire. */
-  | { readonly id: Id; readonly genre: "ligne"; readonly origine: Vec3; readonly direction: Vec3 }
+  | { readonly id: Id; readonly genre: "ligne"; readonly origine: Vec3; readonly direction: Vec3; /** (C2, D4b, D7-F11-197) Nom de file de trame (lettre ou chiffre saisi) ; absent = simple guide. */ readonly nom?: string }
   /** Guide fini (depuis un point) : segment. */
-  | { readonly id: Id; readonly genre: "segment"; readonly origine: Vec3; readonly fin: Vec3 }
+  | { readonly id: Id; readonly genre: "segment"; readonly origine: Vec3; readonly fin: Vec3; readonly nom?: string }
   /** Point de guide. */
   | { readonly id: Id; readonly genre: "point"; readonly origine: Vec3 };
 
@@ -38,7 +38,19 @@ export type Guide =
  * mesurée reste lisible dans l'Info entité), style de cote nommé (`ReglagesPlanche.stylesCote`), chemin du contexte
  * ouvert à la création (association aux sommets d'un groupe ou d'un composant ouvert ; absent = racine).
  */
-export interface ChampsCote {
+/**
+ * (C2, D4b, D7-F11-186) Style d'un texte ou d'une cote : police de l'application (aucune police téléchargée), hauteur
+ * sur le papier (mm, série ISO 3098) et alignement. Absent = style par défaut.
+ */
+export type PoliceTexte = "sans" | "serif" | "mono";
+export type AlignementTexte = "gauche" | "centre" | "droite";
+export interface StyleTexte {
+  readonly police?: PoliceTexte;
+  readonly hauteurTexte?: number;
+  readonly alignement?: AlignementTexte;
+}
+
+export interface ChampsCote extends StyleTexte {
   readonly texteForce?: string;
   readonly style?: Id;
   readonly chemin?: readonly Id[];
@@ -111,7 +123,7 @@ export type Cote =
 
 export type TexteAnnotation =
   /** Texte avec repère : ancre sur une entité (ou un point), position du texte, ligne de rappel entre les deux. */
-  | {
+  | (StyleTexte & {
       readonly id: Id;
       readonly genre: "repere";
       readonly ancre: Vec3;
@@ -123,9 +135,9 @@ export type TexteAnnotation =
       readonly etiquettePiece?: boolean;
       /** (Protocole 1.3, cas 2 lot 4) Balise du texte : la balise cachée, le texte l'est aussi ; absent = toujours montré. */
       readonly balise?: Id;
-    }
+    })
   /** Texte écran : fixé en pixels, ne suit pas la caméra. */
-  | { readonly id: Id; readonly genre: "ecran"; readonly ecran: { readonly x: number; readonly y: number }; readonly texte: string; readonly balise?: Id };
+  | (StyleTexte & { readonly id: Id; readonly genre: "ecran"; readonly ecran: { readonly x: number; readonly y: number }; readonly texte: string; readonly balise?: Id });
 
 export interface PlanDeCoupe {
   readonly id: Id;
@@ -455,6 +467,8 @@ export interface BaieMur {
   readonly vantaux: 1 | 2;
   readonly main: "gauche" | "droite";
   readonly cote: "gauche" | "droite";
+  /** (C2, D4b, D7-F11-195) Repère de menuiserie saisi (« F1 », « P2 » …) ; absent = « ? » sur l'étiquette. */
+  readonly repere?: string;
 }
 
 /**
@@ -522,6 +536,32 @@ export interface FenetreVue {
   readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
   /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
   readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
+  /** (C2, D4a, D7-F11-154) `false` = cotes du modèle non reprises ; absent = reprises (parallèles au plan de la vue). */
+  readonly cotesModele?: false;
+  /** (C2, D4a, D7-F11-179) Cotes posées dans la fenêtre (sommets du modèle) ; elles n'existent que sur la feuille. */
+  readonly cotesFeuille?: readonly import("./cotes-feuille.js").CoteFeuille[];
+  /** (C2, D4a, D7-R-015) Chaînes des niveaux d'une coupe : abscisses (m, repère de la vue) des verticales choisies. */
+  readonly chainesNiveaux?: readonly number[];
+  /** (C2, D4a, D7-F11-074) Hauteur de la construction depuis le terrain naturel, sur une coupe. */
+  readonly hauteurTN?: true;
+  /** (C2, D4b, D7-F11-047) Repères des coupes du jeu sur cette vue en plan ; absent = montrés, `false` = masqués. */
+  readonly reperesCoupe?: false;
+  /** (C2, D4b, D7-F11-195) Étiquettes des baies (repère, largeur × hauteur, allège). */
+  readonly etiquettesBaies?: true;
+  /** (C2, D4b, D7-F11-190) Escaliers en plan : foulée, flèche numérotée, coupe oblique, partie haute en tirets. */
+  readonly escaliersPlan?: true;
+  /** (C2, D4b) Escaliers dont le sens est inversé dans cette fenêtre (flèche de descente). */
+  readonly escaliersInverses?: readonly Id[];
+  /** (C2, D4b, D7-F11-197) Files de trame : guides nommés, bulles au bord du dessin. */
+  readonly filesTrame?: true;
+  /** (C2, D4c, D7-F11-212) Points coordonnés posés dans la fenêtre (P1, P2… uniques sur la feuille). */
+  readonly pointsCoordonnes?: readonly import("./reperage-feuille.js").PointCoordonne[];
+  /** (C2, D4c, D7-F11-110) Carroyage de la vue de dessus, lu du point de base déclaré. */
+  readonly carroyage?: true;
+  /** (C2, D4c, D7-R-003) Notes du projet posées dans la fenêtre (bulles reliées). */
+  readonly notes?: readonly import("./reperage-feuille.js").NotePosee[];
+  /** (C2, D4c, D7-F11-100) Surfaces hachurées de la fenêtre (contour, motif, légende, aire calculée). */
+  readonly surfaces?: readonly import("./reperage-feuille.js").SurfaceFenetre[];
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {
@@ -572,6 +612,14 @@ export interface Feuille {
   readonly rouleau?: 420 | 594 | 841 | 914;
   /** (C2, D1d) Zones (dessin, texte, cartouche) et repères ISO 5457 (centrage, repérage, pliage A4) ; absent = non. */
   readonly reperes?: boolean;
+  /** (C2, D4a, D7-F11-145) Cotes de contrôle (plan de masse) : formule et source saisies, aucune règle fournie. */
+  readonly controles?: readonly import("./cotes-feuille.js").CoteControle[];
+  /** (C2, D4c, D7-F11-212) Tableau des points coordonnés posé sur la feuille ; absent = non posé. */
+  readonly tableauPoints?: import("./reperage-feuille.js").TableauPoints;
+  /** (C2, D4c, D7-F11-159) Symboles 2D du gabarit posés sur la feuille. */
+  readonly symboles?: readonly import("./reperage-feuille.js").SymbolePose[];
+  /** (C2, D4c, D7-F11-159) Flèches de principe (polylignes, mm papier). */
+  readonly fleches?: readonly import("./reperage-feuille.js").FlechePrincipe[];
 }
 
 export interface MotifHachure {
@@ -623,6 +671,8 @@ export interface Annotations {
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
   readonly typesMurs?: Readonly<Record<Id, TypeMur>>;
   readonly motifs?: Readonly<Record<Id, MotifHachure>>;
+  /** (C2, D4c, D7-R-003) Table des notes du projet (code, texte, lot, article du descriptif) ; absent = aucune. */
+  readonly notes?: Readonly<Record<Id, import("./reperage-feuille.js").NoteProjet>>;
   readonly feuilles?: Readonly<Record<Id, Feuille>>;
   /** (Cas 4, étape 7b) Réserves de chantier épinglées ; absent = aucune. */
   readonly reserves?: Readonly<Record<Id, Reserve>>;
@@ -671,6 +721,7 @@ export interface AnnotationsMutables {
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
+  notes: Record<Id, import("./reperage-feuille.js").NoteProjet>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
   fonds: Record<Id, Fond>;
