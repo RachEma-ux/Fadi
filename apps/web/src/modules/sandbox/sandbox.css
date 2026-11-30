@@ -7644,6 +7644,58 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+/* Terrain du site depuis GeoData (cas 4, lot C3, étape 1 ; maquettes c3-etape-1a-terrain.png et c3-etape-1b-altitude-grille.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="terrain-site"] {
+  width: min(34rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-terrain button {
+  min-height: 0;
+  min-width: 0;
+  padding: 0.1rem 0.5rem;
+  line-height: 1.4;
+}
+.sandbox-planche .planche-terrain-bascule {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-terrain-bascule button {
+  border: 1px solid var(--atelier-encre);
+  border-radius: 0.3rem;
+  background: var(--flottant-fond);
+  color: var(--atelier-encre);
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-terrain-bascule button.est-principal {
+  background: var(--atelier-encre);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-terrain-nev {
+  color: var(--atelier-accent);
+  font-weight: 600;
+}
+.sandbox-planche .planche-terrain-erreur {
+  border-color: currentColor;
+}
+.sandbox-planche .planche-terrain-lecture {
+  position: absolute;
+  left: 5rem;
+  top: 50%;
+  transform: translate(-50%, calc(-100% - 0.9rem));
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 4;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  background: var(--flottant-fond);
+  border: 1px solid var(--atelier-encre);
+  border-radius: 0.4rem;
+  color: var(--atelier-encre);
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-terrain-lecture span {
+  color: var(--atelier-doux);
+}
 
 /* Agents de la Planche (famille F23, lot 1 ; maquettes f23-lot-1a à 1f, points 44 et 47) : bouton du coin bas droit
    de la vue, à gauche de la colonne et au-dessus de la barre d'état ; boîte ancrée au-dessus du bouton ; au téléphone,
@@ -8423,6 +8475,49 @@
 }
 .sandbox-planche .planche-feuilles-signe {
   color: #1a5fd6;
+}
+/* (C2, D3a) Nature de la vue : plan d'étage, hauteurs locales, objet selon l'échelle. */
+.sandbox-planche .planche-feuilles-etage {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.2rem 0;
+}
+.sandbox-planche .planche-feuilles-zones > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-feuilles-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-zone input {
+  width: 9rem;
+  min-width: 0;
+}
+.sandbox-planche .planche-feuilles-zone small {
+  opacity: 0.75;
+}
+.sandbox-planche img.est-dessin {
+  cursor: crosshair;
+}
+.sandbox-planche .planche-feuilles-selon-echelle {
+  margin: 0.3rem 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgba(27, 77, 66, 0.25);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-feuilles-selon-echelle table {
+  width: 100%;
+  margin: 0.3rem 0;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-feuilles-selon-echelle th,
+.sandbox-planche .planche-feuilles-selon-echelle td {
+  padding: 0.1rem 0.25rem;
+  text-align: left;
+  font-weight: 400;
 }
 /* Réduire le maillage (cas 4, lot C1, suite point 4) : saisies de la cible et note sur la définition. */
 .sandbox-planche .planche-reduire-saisie {

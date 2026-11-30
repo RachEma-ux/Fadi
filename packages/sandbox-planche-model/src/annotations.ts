@@ -172,6 +172,8 @@ export interface Balise {
   readonly trait?: import("./balises-l4.js").TraitBalise;
   /** (Cas 2, lot 4) Phase : existant, à démolir ou projeté (vues d'état) ; absente = hors phase. */
   readonly phase?: import("./balises-l4.js").PhaseBalise;
+  /** (C2, D3a, D7-F11-065) Dénominateur de la plus petite échelle où la balise est dessinée (100 : cachée à 1:200) ; absente = toujours. */
+  readonly echelleMax?: number;
 }
 
 /** Repère de saisie (outil Axes) : origine et axes unitaires rouge / vert / bleu dans le repère stocké. */
@@ -502,6 +504,24 @@ export interface FenetreVue {
    * reste inchangée ; absent = la fenêtre montre la scène telle quelle.
    */
   readonly remplacements?: RemplacementsFenetre;
+  /** (C2, D3a) Nature de la vue ; absente = scène (ou vue de dessus). */
+  readonly nature?: import("./vues-derivees.js").NatureVue;
+  /** (C2, D3a) Réglages du plan d'étage (nature « plan-etage ») : niveau, hauteur de coupe, éléments hauts, zones. */
+  readonly etage?: import("./vues-derivees.js").PlanEtageVue;
+  /** (C2, D3a) Détail omis sous ce seuil (mm papier) ; absent = rien d'omis (plan d'étage : 0,2 mm). */
+  readonly detailOmis?: number;
+  /** (C2, D3b) Réglages de la coupe (nature « coupe ») : plans, profondeur, terrain, gabarit. */
+  readonly coupeVue?: import("./vues-derivees.js").CoupeVue;
+  /** (C2, D3b) Détail lié (nature « detail ») : fenêtre source, cadre, repère. */
+  readonly detail?: import("./vues-derivees.js").DetailVue;
+  /** (C2, D3c) Axonométrie (nature « axonometrie ») : genre, angle, rapport, verticales. */
+  readonly axo?: import("./vues-derivees.js").AxoVue;
+  /** (C2, D3c) Coupe perspective pochée (nature « perspective ») : scène en perspective, plan de coupe, aplat. */
+  readonly perspective?: import("./vues-derivees.js").PerspectiveVue;
+  /** (C2, D3d) Profil en long (nature « profil ») : chemin, profils en travers, référence altimétrique saisie. */
+  readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
+  /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
+  readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {

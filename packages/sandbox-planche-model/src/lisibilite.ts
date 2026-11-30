@@ -16,8 +16,8 @@ export const TEXTE_MIN = HAUTEURS_ISO_3098[0]!;
 /** Plus fin trait lisible (mm) : la plume « caché » d'origine. */
 export const TRAIT_MIN = 0.13;
 
-export type GenreDefautLisibilite = "texte-petit" | "trait-fin" | "cotes-superposees" | "hors-cadre" | "hachures-denses" | "caractere-absent";
-export const GENRES_DEFAUT_LISIBILITE: readonly GenreDefautLisibilite[] = ["texte-petit", "trait-fin", "cotes-superposees", "hors-cadre", "hachures-denses", "caractere-absent"];
+export type GenreDefautLisibilite = "texte-petit" | "trait-fin" | "cotes-superposees" | "hors-cadre" | "hachures-denses" | "caractere-absent" | "section-ouverte";
+export const GENRES_DEFAUT_LISIBILITE: readonly GenreDefautLisibilite[] = ["texte-petit", "trait-fin", "cotes-superposees", "hors-cadre", "hachures-denses", "caractere-absent", "section-ouverte"];
 
 export interface DefautLisibilite {
   readonly genre: GenreDefautLisibilite;
@@ -78,6 +78,14 @@ export function controlerLisibilite(pages: readonly CompositionFeuille[], o: { r
         }
     for (const w of c.fenetres) if (w.depasse) defauts.push({ genre: "hors-cadre", page, zone: { x: w.x, y: w.y, largeur: w.largeur, hauteur: w.hauteur }, detail: w.titre });
     for (const zone of pochesTropDenses(c)) defauts.push({ genre: "hachures-denses", page, zone, detail: "" });
+    // (C2, D3a, D7-F11-003) Section ouverte : contour coupé non fermé, montré, jamais comblé.
+    for (const o of c.ouvertes ?? []) {
+      const xs = o.points.map((q) => q.x);
+      const ys = o.points.map((q) => q.y);
+      const x = Math.min(...xs) - 2;
+      const y = Math.min(...ys) - 2;
+      defauts.push({ genre: "section-ouverte", page, zone: { x, y, largeur: Math.max(...xs) + 2 - x, hauteur: Math.max(...ys) + 2 - y }, detail: c.fenetres.find((w) => w.id === o.fenetre)?.titre ?? "" });
+    }
     if (o.polices) {
       const { absents } = rapportPolicePdf([c], o.polices);
       if (absents.length) defauts.push({ genre: "caractere-absent", page, zone: { x: 0, y: 0, largeur: c.largeur, hauteur: c.hauteur }, detail: absents.join(" ") });
