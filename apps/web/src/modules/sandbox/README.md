@@ -173,9 +173,17 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   même version (message, ligne de journal). Une Planche d'ici plus ancienne que le serveur prend la version du serveur si son
   dessin a la même empreinte que le dernier accepté par le serveur (rien n'a changé ici), avec un message ; sinon le dialogue
   de conflit s'ouvre. Serveur injoignable : premier groupe seul, « Planches du compte : serveur injoignable ». Supprimer dit
-  « … de ce navigateur et de votre compte ». Écarts : le niveau de référence, l'origine d'une variante et le lien d'un
-  brouillon ne sont pas sur le serveur (une Planche copiée d'un autre appareil arrive sans eux). Recette
+  « … de ce navigateur et de votre compte ». Écart levé par « Jalons sur le compte » (ci-dessous) : niveau de référence,
+  origine d'une variante et lien d'un brouillon suivent désormais la Planche. Recette
   `apps/web/e2e/planche-appareils.mjs`.
+- **Jalons sur le compte** (F19, suite du lot 1 ; accord du 30 novembre 2026, rien de visible ; `planche/versions-compte.ts`,
+  modèle `versions-compte.ts`) : informations de la Planche (niveau de référence, origine d'une variante, original d'un
+  brouillon), registre des versions et contenus figés des jalons suivent le dessin sur le serveur
+  (`GET`/`PUT /sandbox/planches/:id/versions`, `GET`/`PUT /sandbox/planches/:id/jalons/:jalon`, tables
+  `sandbox_planches_versions` et `sandbox_planches_jalons`, retirées avec la Planche). Envoi après chaque enregistrement du
+  dessin et chaque changement du registre, sans bloquer ; registres de deux appareils réunis sans rien perdre ; contenu d'un
+  jalon contrôlé par son empreinte, rangé une fois, relu du serveur s'il manque ici. Lève l'écart du lot 1. Recette
+  `apps/web/e2e/planche-jalons-compte.mjs` (deux appareils).
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

@@ -845,6 +845,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { PanneauBrouillon, PanneauComparer, PanneauFicheProjet, PanneauVersions, RACCOURCI_PANNEAU_L7, type ChoixComparaison, type VarianteAffichee } from "./panneaux-l7";
 import { chargerJalon, chargerRegistre, enregistrerContenuJalon, enregistrerRegistre, supprimerVersions } from "./versions-stockage";
+import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
@@ -1404,6 +1405,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
   const synchroRef = useRef<ReturnType<typeof creerSynchroServeur> | null>(null);
+  /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
+  const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
   const [synchro] = useState(() => {
     const s = creerSynchroServeur({
       envoyer: envoyerPlanche,
@@ -1416,7 +1419,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
-      envoye: (id, nom, modele) => void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
+      envoye: (id, nom, modele) => {
+        void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
+        versionsCompteRef.current?.signaler(id);
+      },
     });
     synchroRef.current = s;
     return s;
@@ -3452,7 +3459,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           if (!s) return setMessage(t("planche.sb.ouvrir-compte.echec"));
           await ecrireCourante();
           const maintenant = new Date().toISOString();
-          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: null, creeA: maintenant, modifieA: maintenant });
+          // F19, jalons sur le compte : niveau de référence, origine de variante et jalons reviennent avec le dessin.
+          const v = await versionsCompteRef.current?.tirer(id).catch(() => null);
+          const infos = v?.infos ?? null;
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
           await adopterServeur(id, s);
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
@@ -3514,6 +3524,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
           await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, altitudeRef: altitude, modifieA: new Date().toISOString() }));
+          versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
           envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
           setMessage(t("planche.sb.renommee", { nom }));
@@ -5131,6 +5142,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
+    versionsCompteRef.current?.signaler(idx.courante);
     setNoteNiveau(t("planche.niveaux.note.reference"));
   };
   // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique se modifie en place dans l'Emplacement ; c'est la référence des Niveaux.
@@ -7235,6 +7247,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  if (!versionsCompteRef.current)
+    versionsCompteRef.current = creerSuiviVersionsCompte({
+      info: (id) => indexRef.current.planches.find((p) => p.id === id),
+      registreChange: (id, r) => {
+        if (id !== indexRef.current.courante) return;
+        registreRef.current = r;
+        setRegistre(r);
+      },
+    });
   registreRef.current = registre;
   const [jalonChoisi, setJalonChoisi] = useState<string | null>(null);
   useEffect(() => {
@@ -7245,7 +7266,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setRegistre(r);
       setJalonChoisi(null);
     };
-    chargerRegistre(plancheCourante).then(lu, () => lu(registreVide()));
+    // F19, jalons sur le compte : une fois le registre d'ici affiché, les jalons posés sur un autre appareil le rejoignent.
+    chargerRegistre(plancheCourante)
+      .then(lu, () => lu(registreVide()))
+      .then(() => (annule ? undefined : versionsCompteRef.current?.tirer(plancheCourante)))
+      .catch(() => undefined);
     return () => {
       annule = true;
     };
@@ -7254,7 +7279,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const poserRegistre = (r: RegistreVersions) => {
     registreRef.current = r;
     setRegistre(r);
-    enregistrerRegistre(indexRef.current.courante, r).catch((e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })));
+    const id = indexRef.current.courante;
+    enregistrerRegistre(id, r).then(
+      () => versionsCompteRef.current?.signaler(id),
+      (e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })),
+    );
   };
   const idVersion = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   // n° 62 : chaque fichier émis ou partagé est noté ; la pièce est le jalon dont l'empreinte est celle du modèle émis,

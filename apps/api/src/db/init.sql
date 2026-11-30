@@ -4472,6 +4472,30 @@ CREATE TABLE IF NOT EXISTS sandbox_planches (
   modifie_le timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (proprietaire_id, id)
 );
+-- F19, jalons sur le compte (suite du lot 1, 30.11.2026) : ce qui suit une Planche du compte en plus de son dessin.
+-- Informations (niveau de référence, origine d'une variante, original d'un brouillon) et registre des versions, réunis
+-- sans rien perdre quand deux appareils posent des jalons ; contenus figés des jalons rangés une fois, contrôlés par
+-- leur empreinte SHA-256, jamais réécrits. Retirés avec leur Planche. Additive.
+CREATE TABLE IF NOT EXISTS sandbox_planches_versions (
+  proprietaire_id text NOT NULL,
+  planche_id text NOT NULL,
+  infos jsonb NOT NULL,
+  registre jsonb NOT NULL,
+  modifie_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (proprietaire_id, planche_id),
+  FOREIGN KEY (proprietaire_id, planche_id) REFERENCES sandbox_planches (proprietaire_id, id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS sandbox_planches_jalons (
+  proprietaire_id text NOT NULL,
+  planche_id text NOT NULL,
+  jalon_id text NOT NULL CHECK (jalon_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  empreinte text NOT NULL CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+  contenu text NOT NULL,
+  taille integer NOT NULL CHECK (taille >= 0),
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (proprietaire_id, planche_id, jalon_id),
+  FOREIGN KEY (proprietaire_id, planche_id) REFERENCES sandbox_planches (proprietaire_id, id) ON DELETE CASCADE
+);
 -- Originaux des fonds calés de la Planche (cas 4, lot C4, étape 1 ; décision du maître d'ouvrage du 27 novembre 2026) :
 -- l'image reçue (PNG ou JPEG) rangée telle quelle avec son empreinte SHA-256, au nom du compte ; le même fichier n'est
 -- rangé qu'une fois par compte. Jamais effacé par l'application. Additive.

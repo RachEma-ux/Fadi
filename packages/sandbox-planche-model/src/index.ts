@@ -102,6 +102,7 @@ export * from "./objets-lourds.js";
 export * from "./controle-batiment.js";
 export * from "./balises-l4.js";
 export * from "./versions-l7.js";
+export * from "./versions-compte.js";
 export * from "./modelisation-l8.js";
 export * from "./composants-l8.js";
 export * from "./xml-mini.js";
