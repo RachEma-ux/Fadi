@@ -9559,13 +9559,28 @@
   font-size: 0.75em;
   font-weight: normal;
 }
-.sandbox-planche .planche-controle-exigences-ensemble {
+.sandbox-planche .planche-controle .planche-controle-exigences-ensemble {
   display: flex;
+  flex-direction: row;
   gap: 0.5rem;
   align-items: center;
   margin: 0.25rem 0 0.5rem;
 }
-.sandbox-planche .planche-controle-exigences-ensemble select {
+.sandbox-planche .planche-controle .planche-controle-exigences-ensemble select {
   flex: 1;
   min-width: 0;
+}
+.sandbox-planche .planche-controle-exigences-entete {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #556;
+}
+.sandbox-planche .planche-controle-exigences-entete .reserve {
+  visibility: hidden;
+  padding: 0 0.6rem;
 }

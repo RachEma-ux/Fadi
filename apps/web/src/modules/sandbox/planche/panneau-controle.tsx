@@ -595,6 +595,11 @@ function SectionExigences({ x, lecture }: { x: ProprietesExigences; lecture: boo
       </label>
       {x.disponibles === undefined && <p className="inspecteur-aide">{t("planche.exigences.chargement")}</p>}
       {x.disponibles === null && <p className="inspecteur-aide" role="status" data-planche-exigences-erreur>{t("planche.exigences.erreur")}</p>}
+      <div className="planche-controle-exigences-entete" aria-hidden="true">
+        <span>{t("planche.exigences.col.rubrique")}</span>
+        <span>{t("planche.exigences.col.objets")}</span>
+        <span className="reserve">{t("planche.exigences.selectionner")}</span>
+      </div>
       <ul className="planche-controle-batiment-rubriques">
         {RUBRIQUES_EXIGENCES.map((r) => (
           <li key={r} data-planche-exigences-rubrique={r}>
