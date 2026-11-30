@@ -7,6 +7,8 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { estTableEchelles } from "./echelles.js";
+import { estTableCalques, estTablePlumes } from "./sorties.js";
 import { estEmplacement } from "./emplacement.js";
 import { estPointDeBase } from "./point-de-base.js";
 import { estComposantDynamique } from "./composants-dynamiques.js";
@@ -18,12 +20,15 @@ import { estDalle, type Dalle } from "./dalles.js";
 import { estToiture, type Toiture } from "./toitures.js";
 import { estEscalier, type Escalier } from "./escaliers.js";
 import { estVariante, variantesCoherentes, type Variante } from "./variantes.js";
+import { estTypeMur, type TypeMur } from "./types-murs.js";
 import { estMotif } from "./plan-vectoriel.js";
 import { estFeuille } from "./feuilles.js";
+import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
 import { estFond, type Fond } from "./fonds.js";
 import { estReference, type Reference } from "./references.js";
 import { estReglagesEnveloppe, type ReglagesEnveloppe } from "./enveloppe.js";
+import { estPlanDeVol, type PlanDeVol } from "./plan-de-vol.js";
 import type { Annotations, Balise, CorrespondanceImport, Cote, Extrusion, Guide, LienPiece, Local, Feuille, Materiau, MotifHachure, Mur, Niveau, PlanDeCoupe, ReglagesPlanche, Repere, Scene, TexteAnnotation } from "./annotations.js";
 import type { Arete, Contexte, Courbe, Definition, Face, Id, Modele, Occurrence, Sommet } from "./geometrie-libre.js";
 import { estIdentiteIfc, estStatutTravaux } from "./geometrie-libre.js";
@@ -60,12 +65,14 @@ export interface DeltaAnnotations {
   readonly toitures?: DeltaTable<Toiture>;
   readonly escaliers?: DeltaTable<Escalier>;
   readonly variantes?: DeltaTable<Variante>;
+  readonly typesMurs?: DeltaTable<TypeMur>;
   readonly fonds?: DeltaTable<Fond>;
   readonly references?: DeltaTable<Reference>;
   /** `null` = repère retiré ; absent = inchangé. */
   readonly repere?: Repere | null;
   readonly reglages?: ReglagesPlanche | null;
   readonly enveloppe?: ReglagesEnveloppe | null;
+  readonly planDeVol?: PlanDeVol | null;
 }
 
 export interface DeltaPlanche {
@@ -77,7 +84,7 @@ export interface DeltaPlanche {
 }
 
 const CLES_CONTEXTE = ["sommets", "aretes", "faces", "courbes", "occurrences"] as const;
-const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "variantes", "motifs", "feuilles", "reserves", "fonds", "references"] as const;
+const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "variantes", "typesMurs", "motifs", "feuilles", "reserves", "fonds", "references"] as const;
 
 function differenceTable<T>(a: Readonly<Record<Id, T>> | undefined, b: Readonly<Record<Id, T>> | undefined): DeltaTable<T> | undefined {
   if (a === b) return undefined;
@@ -154,6 +161,10 @@ export function differencePlanche(avant: Modele, apres: Modele): DeltaPlanche | 
     an.enveloppe = ab.enveloppe ?? null;
     a = true;
   }
+  if (!memeValeur(aa.planDeVol, ab.planDeVol)) {
+    an.planDeVol = ab.planDeVol ?? null;
+    a = true;
+  }
   if (a) delta.annotations = an;
   if (avant.prochainId !== apres.prochainId) delta.prochainId = apres.prochainId;
   return Object.keys(delta).length ? delta : null;
@@ -187,6 +198,7 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (an["toitures"] !== undefined && Object.keys(an["toitures"] as object).length === 0) delete an["toitures"];
     if (an["escaliers"] !== undefined && Object.keys(an["escaliers"] as object).length === 0) delete an["escaliers"];
     if (an["variantes"] !== undefined && Object.keys(an["variantes"] as object).length === 0) delete an["variantes"];
+    if (an["typesMurs"] !== undefined && Object.keys(an["typesMurs"] as object).length === 0) delete an["typesMurs"];
     if (an["fonds"] !== undefined && Object.keys(an["fonds"] as object).length === 0) delete an["fonds"];
     if (an["references"] !== undefined && Object.keys(an["references"] as object).length === 0) delete an["references"];
     if (delta.annotations.repere !== undefined) {
@@ -200,6 +212,10 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (delta.annotations.enveloppe !== undefined) {
       if (delta.annotations.enveloppe === null) delete an["enveloppe"];
       else an["enveloppe"] = delta.annotations.enveloppe;
+    }
+    if (delta.annotations.planDeVol !== undefined) {
+      if (delta.annotations.planDeVol === null) delete an["planDeVol"];
+      else an["planDeVol"] = delta.annotations.planDeVol;
     }
     annotations = an as unknown as Annotations;
   }
@@ -327,7 +343,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"]));
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"]));
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {
@@ -336,6 +352,8 @@ export function lireModelePlanche(brut: unknown): Modele | null {
   for (const [id, d] of Object.entries(definitions)) if (!estDefinition(id, d)) return null;
   const occurrences = (c: Contexte) => Object.values(c.occurrences);
   for (const o of [...occurrences(brut["racine"]), ...Object.values(definitions).flatMap((d) => occurrences((d as Definition).contenu))]) if (!definitions[o.definition]) return null;
+  // (F04) Volumes composés : définitions citées présentes, aucun volume qui se contient.
+  if (!volumesCoherents(definitions as Readonly<Record<Id, Definition>>)) return null;
   const an = brut["annotations"];
   if (an !== undefined && !estObjet(an)) return null;
   if (an) {
@@ -352,12 +370,14 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["dalles"] !== undefined && !(estObjet(an["dalles"]) && Object.entries(an["dalles"]).every(([id, v]) => estDalle(id, v)))) return null;
     if (an["toitures"] !== undefined && !(estObjet(an["toitures"]) && Object.entries(an["toitures"]).every(([id, v]) => estToiture(id, v)))) return null;
     if (an["escaliers"] !== undefined && !(estObjet(an["escaliers"]) && Object.entries(an["escaliers"]).every(([id, v]) => estEscalier(id, v)))) return null;
+    if (an["typesMurs"] !== undefined && !(estObjet(an["typesMurs"]) && Object.entries(an["typesMurs"]).every(([id, v]) => estTypeMur(id, v)))) return null;
     if (an["variantes"] !== undefined && !(estObjet(an["variantes"]) && Object.entries(an["variantes"]).every(([id, v]) => estVariante(id, v)) && variantesCoherentes(an as never))) return null;
     if (an["fonds"] !== undefined && !(estObjet(an["fonds"]) && Object.entries(an["fonds"]).every(([id, v]) => estFond(id, v)))) return null;
     if (an["references"] !== undefined && !(estObjet(an["references"]) && Object.entries(an["references"]).every(([id, v]) => estReference(id, v)))) return null;
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
-    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])))) return null;
+    if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
+    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
   return brut as unknown as Modele;
 }
@@ -373,11 +393,13 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
     if (!estObjet(an)) return false;
     for (const [k, t] of Object.entries(an)) {
       if ((CLES_ANNOTATIONS as readonly string[]).includes(k)) {
-        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "variantes" ? table(t, estVariante) : k === "motifs" ? table(t, estMotif) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "references" ? table(t, estReference) : table(t))) return false;
+        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "variantes" ? table(t, estVariante) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "references" ? table(t, estReference) : table(t))) return false;
       } else if (k === "repere" || k === "reglages") {
         if (!(t === null || estObjet(t))) return false;
       } else if (k === "enveloppe") {
         if (!(t === null || estReglagesEnveloppe(t))) return false;
+      } else if (k === "planDeVol") {
+        if (!(t === null || estPlanDeVol(t))) return false;
       } else return false;
     }
   }

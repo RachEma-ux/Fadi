@@ -189,7 +189,7 @@ export interface ContexteOutil {
   /** (Lot L12) Section choisie pour les outils Profilé (catalogue sourcé, dimensions saisies ou face) ; absent = aucune. */
   readonly sectionCourante?: SectionCourante;
   /** (Cas 4, étape 4) Épaisseur et hauteur du mur, saisies dans la barre d'options de l'outil Mur ; absent = saisie invalide. */
-  readonly parametresMur?: { readonly epaisseur: number; readonly hauteur: number; readonly couches?: readonly CoucheMur[] };
+  readonly parametresMur?: { readonly epaisseur: number; readonly hauteur: number; readonly couches?: readonly CoucheMur[]; readonly type?: string };
   /** (Cas 4, lot C1, étape 2) Genre, largeur, hauteur, allège et vantaux de la baie, saisis dans la barre de l'outil Baie ; absent = saisie invalide. */
   /** (Cas 4, lot C1, étape 4a) Épaisseur, usage et décalage du dessus de la dalle, saisis dans la barre de l'outil Dalle ; absent = saisie invalide. */
   readonly parametresDalle?: { readonly epaisseur: number; readonly usage: import("../dalles.js").UsageDalle | null; readonly decalage: number };
@@ -267,6 +267,8 @@ export interface Transition<E> {
   readonly editerTexte?: { readonly id: string; readonly texte: string };
   /** (Cas 2, lot 5, n° 110) Point d'observation cliqué (monde) : l'interface trace la course solaire et les masques. */
   readonly pointObserve?: Vec3;
+  /** (F06, lot 1) Point désigné (monde) pour une valeur d'un panneau : la cote d'aplatissement du fond DAO. */
+  readonly pointDesigne?: Vec3;
 }
 
 /** (Lot Planche 9, EX-CMD-04) Touche de modification enfoncée puis relâchée seule (sans autre touche ni geste). */
