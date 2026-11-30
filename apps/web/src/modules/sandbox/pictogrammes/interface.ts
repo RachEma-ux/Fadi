@@ -64,6 +64,11 @@ export const ICONES_INTERFACE = {
   volLecture: "player-play",
   volPause: "player-pause",
   volSuivant: "player-skip-forward",
+  lecteurQuitter: "x",
+  lecteurPrecedent: "chevron-left",
+  lecteurSuivant: "chevron-right",
+  lecteurSon: "volume",
+  lecteurMuet: "volume-off",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

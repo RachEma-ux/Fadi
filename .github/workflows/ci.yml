@@ -1175,6 +1175,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-plan-de-vol node apps/web/e2e/planche-plan-de-vol.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la scène de présentation (cas 4, lot C2, volet P, étape 2) — Maj+M, G ; contenu (maquette, plan de vol accepté, étiquettes, textures), deux versions avec triangles et taille, rien d'écrit dans la Planche, interrupteur Compresser la géométrie, Télécharger (.glb) Maj+M, Maj+G relu par Three.js (apps/web/e2e/planche-scene-presentation.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-scene-presentation node apps/web/e2e/planche-scene-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du lecteur de présentation (cas 4, lot C2, volet P, étape 3) — Maj+M, A ; plein écran sur la scène préparée, nom et chiffres calculés, rendu Three.js, Suivant, flèches, molette, points des plans, étiquette du local, Échap sans écriture, téléphone en version allégée (apps/web/e2e/planche-lecteur-presentation.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-lecteur-presentation node apps/web/e2e/planche-lecteur-presentation.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'ambiance et du son de la présentation (cas 4, lot C2, volet P, étape 4) — panneau Scène de présentation, cinq interrupteurs en un pas, Annuler, son par plan (refus sans licence, dépôt et retrait en un pas), lecteur avec ciel, ombres, halo et grain selon la version, « Activer le son » (apps/web/e2e/planche-ambiance-presentation.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ambiance-presentation node apps/web/e2e/planche-ambiance-presentation.mjs 2>&1 | tee -a e2e.log
       - name: Recette des types de murs (cas 4, lot C1, suite point 2) — Maj+B, Y ; type depuis un mur, champ Type de l'outil Mur, une couche changée pour les 2 murs du type en un pas, nouveau / dupliquer / supprimer, Remplacer le type dans Info entité, Annuler (apps/web/e2e/planche-types-murs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

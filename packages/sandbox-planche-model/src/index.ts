@@ -111,3 +111,6 @@ export * from "./vues-profils-toiture.js";
 export * from "./cotes-feuille.js";
 export * from "./annotations-vues.js";
 export * from "./reperage-feuille.js";
+export * from "./scene-presentation.js";
+export * from "./lecteur-presentation.js";
+export * from "./presentation.js";

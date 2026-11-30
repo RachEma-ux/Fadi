@@ -8633,3 +8633,368 @@
   min-width: 4rem;
   box-sizing: border-box;
 }
+/* Scène de présentation (cas 4, lot C2, volet P, étape 2 ; maquette c2-p2-scene-presentation.png). */
+.sandbox-planche .planche-scene-p-section {
+  margin: 0.9rem 0 0.2rem;
+  font-size: 0.95rem;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-scene-p-ligne {
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-scene-p-tete {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.sandbox-planche .planche-scene-p-valeur {
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-scene-presentation small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-scene-p-avertissement {
+  color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-scene-p-interrupteur {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+  width: 100%;
+  margin: 0.8rem 0 0.2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-scene-p-barre {
+  flex-wrap: wrap;
+}
+.sandbox-planche .planche-scene-presentation .planche-debit-barre button.est-principal:not(:disabled) {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-scene-presentation kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  padding: 0 5px;
+  margin-left: 6px;
+}
+
+/* Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes p3/c2-p3a-lecteur-ordinateur.png et
+   c2-p3b-lecteur-telephone.png). Plein écran, lumière neutre ; le texte clair suit les maquettes validées p3a à p3c. */
+.sandbox-planche .planche-lecteur {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  overflow: hidden;
+  background: #2c2c2c;
+  color: #fffaf0;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+.sandbox-planche .planche-lecteur-rendu {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.sandbox-planche .planche-lecteur-etiquettes {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.sandbox-planche .planche-lecteur-etiquette {
+  position: absolute;
+  left: 14px;
+  top: 0;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+.sandbox-planche .planche-lecteur-etiquette::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -4px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.sandbox-planche .planche-lecteur-etiquette b,
+.sandbox-planche .planche-lecteur-numero,
+.sandbox-planche .planche-lecteur-marque,
+.sandbox-planche .planche-lecteur-pastille,
+.sandbox-planche .planche-lecteur-haut button,
+.sandbox-planche .planche-lecteur-points,
+.sandbox-planche .planche-lecteur-defiler,
+.sandbox-planche .planche-lecteur-nav button {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-lecteur-etiquette b {
+  display: block;
+  opacity: 0.75;
+  margin-bottom: 3px;
+}
+.sandbox-planche .planche-lecteur-marque {
+  position: absolute;
+  left: 44px;
+  top: 34px;
+  font-size: 14px;
+  letter-spacing: 0.32em;
+  opacity: 0.9;
+}
+.sandbox-planche .planche-lecteur-haut {
+  position: absolute;
+  right: 40px;
+  top: 26px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.sandbox-planche .planche-lecteur-pastille {
+  border: 1px solid rgba(243, 239, 230, 0.35);
+  border-radius: 20px;
+  padding: 7px 14px;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-lecteur button,
+.sandbox-planche .planche-lecteur button:hover,
+.sandbox-planche .planche-lecteur button:focus,
+.sandbox-planche .planche-lecteur button:active {
+  color: inherit;
+  font-family: inherit;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+.sandbox-planche .planche-lecteur button:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+.sandbox-planche .planche-lecteur-haut button,
+.sandbox-planche .planche-lecteur-nav button {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid rgba(243, 239, 230, 0.5);
+  border-radius: 20px;
+  padding: 8px 14px;
+}
+.sandbox-planche .planche-lecteur-nav button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.sandbox-planche .planche-lecteur-haut kbd {
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0;
+  border: 1px solid rgba(243, 239, 230, 0.5);
+  border-radius: 4px;
+  padding: 0 5px;
+}
+.sandbox-planche .planche-lecteur-attente {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.8;
+}
+.sandbox-planche .planche-lecteur-points {
+  position: absolute;
+  right: 36px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  letter-spacing: 0.14em;
+  text-shadow: 0 0 6px rgba(0, 0, 0, 0.7);
+}
+.sandbox-planche .planche-lecteur-points button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 0;
+  padding: 4px 0;
+  opacity: 0.45;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+.sandbox-planche .planche-lecteur-points button.est-courant {
+  opacity: 1;
+}
+.sandbox-planche .planche-lecteur-points i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+.sandbox-planche .planche-lecteur-points .est-courant i {
+  width: 9px;
+  height: 9px;
+  background: currentColor;
+}
+.sandbox-planche .planche-lecteur-scene {
+  position: absolute;
+  left: 44px;
+  bottom: 64px;
+  max-width: 520px;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.sandbox-planche .planche-lecteur-numero {
+  letter-spacing: 0.24em;
+  opacity: 0.7;
+}
+.sandbox-planche .planche-lecteur-scene h2 {
+  margin: 8px 0 0;
+  font-size: 52px;
+  font-weight: 300;
+  line-height: 1.02;
+  color: inherit;
+}
+.sandbox-planche .planche-lecteur-scene h2.planche-lecteur-nom {
+  font-size: 64px;
+}
+.sandbox-planche .planche-lecteur-scene p {
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 1.45;
+  opacity: 0.82;
+}
+.sandbox-planche .planche-lecteur-defiler {
+  position: absolute;
+  left: 50%;
+  bottom: 80px;
+  transform: translateX(-50%);
+  letter-spacing: 0.3em;
+  opacity: 0.75;
+}
+.sandbox-planche .planche-lecteur-nav {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+}
+.sandbox-planche .planche-lecteur-progression {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(255, 255, 255, 0.15);
+}
+.sandbox-planche .planche-lecteur-progression i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: #fffaf0;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-marque {
+  left: 20px;
+  top: 26px;
+  font-size: 12px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-haut {
+  right: 14px;
+  top: 18px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-scene {
+  left: 20px;
+  right: 20px;
+  bottom: 92px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-scene h2 {
+  font-size: 34px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-points {
+  right: 12px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-nav {
+  bottom: 30px;
+}
+.sandbox-planche .planche-lecteur.est-telephone .planche-lecteur-defiler {
+  display: none;
+}
+
+/* Ambiance et son par plan (cas 4, lot C2, volet P, étape 4 ; maquette p4/c2-p4a-ambiance-sons.png). */
+.sandbox-planche .planche-ambiance-interrupteur {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.3rem 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-ambiance-texte {
+  display: grid;
+  min-width: 0;
+}
+.sandbox-planche .planche-ambiance small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-ambiance small.est-vide {
+  font-style: italic;
+}
+.sandbox-planche .planche-ambiance-sons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-ambiance-sons li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+}
+.sandbox-planche .planche-ambiance-sons li > button {
+  font-size: 0.85em;
+  padding: 2px 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+}
+.sandbox-planche .planche-ambiance-depot {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-ambiance-depot label {
+  display: grid;
+  gap: 2px;
+  font-size: 0.85em;
+}

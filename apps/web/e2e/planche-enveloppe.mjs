@@ -145,6 +145,8 @@ await champ("seuil").press("Enter");
 await champ("source").fill("Saisie de recette");
 await champ("source").press("Enter");
 await page.waitForFunction(() => document.querySelector("[data-planche-enveloppe-ligne='r1']")?.getAttribute("data-etat") === "ecart");
+// La source s'enregistre après le seuil : attendre qu'elle soit affichée avant de lire la ligne (course sous charge).
+await page.waitForFunction(() => (document.querySelector("[data-planche-enveloppe-ligne='r1']")?.textContent ?? "").includes("(Saisie de recette)"), null, { timeout: 15000 }).catch(() => {});
 const r1 = await page.locator("[data-planche-enveloppe-ligne='r1']").innerText();
 check("seuil 11,5 m saisi avec sa source : point le plus haut 12 m, « Écart », marge −0,50 m", r1.includes("Hauteur au faîtage (Saisie de recette)") && r1.includes("12,00 m") && r1.includes("11,50 m") && r1.includes("−0,50 m"), r1.replace(/\s+/g, " "));
 check("vue : seuil saisi tracé et nommé", ((await page.locator(".planche-etiquette-seuil").first().textContent()) ?? "").includes("Hauteur au faîtage"));

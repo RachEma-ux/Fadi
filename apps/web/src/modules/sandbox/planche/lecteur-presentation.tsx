@@ -1,0 +1,465 @@
+/**
+ * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `C2-Presentation/maquettes/p3/c2-p3a-lecteur-
+ * ordinateur.png` et `c2-p3b-lecteur-telephone.png`, point 59 validé le 29.11.2026). Plein écran au-dessus de la Planche :
+ * il ne lit que la scène préparée (.glb compressé meshopt, chargé par le chargeur glTF de Three.js), rejoue la progression
+ * unique du plan de vol (lissée), pose les étiquettes des locaux du plan courant, dit le plan (numéro, titre, texte libre),
+ * et se pilote à la molette, au doigt, au clavier, par les points des plans et les boutons Précédent / Suivant ; Échap
+ * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
+ * sans post-traitement ni son : l'ambiance est l'étape 4.
+ */
+import { cleDuPlan, type EtiquetteScene, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { useEffect, useRef, useState } from "react";
+import * as THREE from "three";
+import { LOCALE } from "../../../lib/i18n";
+import { t } from "../messages";
+import { IconeSandbox } from "../pictogrammes/Pictogramme";
+
+type Version = "complete" | "allegee";
+
+/** Molette : progression par pixel ; doigt : un peu plus vif (le geste est court). */
+const PAR_PIXEL_MOLETTE = 0.0006;
+const PAR_PIXEL_DOIGT = 0.002;
+
+const deux = (x: number) => x.toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export function titrePlanLecteur(p: PlanScene): string {
+  if (p.nature === "local") return p.nom ?? t("planche.lecteur.titre.local-absent");
+  if (p.nature === "niveau") return p.nom ? t("planche.vol.titre.niveau", { niveau: p.nom }) : t("planche.vol.titre.niveau-absent");
+  return t(`planche.vol.titre.${p.nature}`);
+}
+
+function texteChiffres(c: { readonly niveaux: number; readonly locaux: number; readonly surface: number | null }): string {
+  const parties: string[] = [];
+  if (c.niveaux > 0) parties.push(c.niveaux === 1 ? t("planche.lecteur.chiffres.niveau") : t("planche.lecteur.chiffres.niveaux", { n: String(c.niveaux) }));
+  parties.push(c.locaux === 1 ? t("planche.lecteur.chiffres.local") : t("planche.lecteur.chiffres.locaux", { n: String(c.locaux) }));
+  parties.push(c.surface === null ? t("planche.lecteur.chiffres.sans-surface") : t("planche.lecteur.chiffres.surface", { surface: deux(c.surface) }));
+  parties.push(t("planche.lecteur.chiffres.source"));
+  return parties.join(" · ");
+}
+
+/** Étiquettes montrées au plan courant : le local visité, les locaux de l'étage traversé, tous pour la vue d'ensemble. */
+function etiquettesDuPlan(p: PlanScene | undefined, e: EtiquetteScene): boolean {
+  if (!p) return false;
+  if (p.nature === "local") return e.local === p.ref;
+  if (p.nature === "niveau") return p.nom !== undefined && e.niveau === p.nom;
+  return p.nature === "ensemble";
+}
+
+/** Ambiance de l'étape 4 (maquettes p3a à p3c et p4) : interrupteurs de la Planche, soleil de la vue, sons par plan. */
+export interface AmbianceLecteur {
+  readonly environnement: boolean;
+  readonly halo: boolean;
+  readonly etalonnage: boolean;
+  readonly etiquettes: boolean;
+  readonly son: boolean;
+  /** Direction du soleil (repère de la Planche, vers le soleil) ; `null` = pas de soleil (nuit, non saisi). */
+  readonly soleil: { readonly x: number; readonly y: number; readonly z: number } | null;
+  /** Son de chaque plan, par clé stable du plan (`cleDuPlan`) : adresse data:. */
+  readonly sons: Readonly<Record<string, string>>;
+}
+const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
+
+/** Grain fin, vignettage et teinte du soir (écrits dans le dépôt, sans bibliothèque). */
+const PASSE_ETALONNAGE = {
+  uniforms: { tDiffuse: { value: null }, t: { value: 0 } },
+  vertexShader: "varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+  fragmentShader:
+    "uniform sampler2D tDiffuse;uniform float t;varying vec2 vUv;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t)*43758.5453);}void main(){vec4 c=texture2D(tDiffuse,vUv);float v=smoothstep(0.95,0.25,length(vUv-.5));c.rgb*=mix(.72,1.,v);c.rgb*=vec3(1.04,.99,.93);c.rgb+=(h(vUv*1000.)-.5)*.05;gl_FragColor=c;}",
+};
+
+export function LecteurPresentation({ charger, versionInitiale, telephone, onQuitter, onVersion, ambiance = AMBIANCE_NEUTRE }: { charger: (v: Version) => Promise<Uint8Array>; versionInitiale: Version; telephone: boolean; onQuitter: () => void; onVersion?: (v: Version) => void; ambiance?: AmbianceLecteur }) {
+  const amb = useRef(ambiance);
+  amb.current = ambiance;
+  const [sonActif, setSonActif] = useState(false);
+  const [effets, setEffets] = useState<string>("");
+  const hote = useRef<HTMLDivElement>(null);
+  const couche = useRef<HTMLDivElement>(null);
+  const barre = useRef<HTMLElement>(null);
+  const visee = useRef(0);
+  const [version, setVersion] = useState<Version>(versionInitiale);
+  const [scene, setScene] = useState<SceneLecteur | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [plan, setPlan] = useState(0);
+  const quitter = useRef(onQuitter);
+  quitter.current = onQuitter;
+  const signaler = useRef(onVersion);
+  signaler.current = onVersion;
+
+  useEffect(() => {
+    const el = hote.current;
+    if (!el) return;
+    let fini = false;
+    let id = 0;
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.localClippingEnabled = true;
+    renderer.domElement.className = "planche-lecteur-rendu";
+    el.prepend(renderer.domElement);
+    const scene3 = new THREE.Scene();
+    scene3.background = new THREE.Color(0x2c2c2c);
+    const a = amb.current;
+    const avecEffets = version === "complete";
+    const soleilDir = a.environnement && a.soleil && a.soleil.z > 0 ? versRepereGltf(a.soleil) : null;
+    if (a.environnement) {
+      // Ciel du soir et brume (maquettes p3a à p3c) ; lumière du soleil de la scène, ombres douces hors téléphone.
+      const ciel = document.createElement("canvas");
+      ciel.width = 4;
+      ciel.height = 256;
+      const cg = ciel.getContext("2d");
+      if (cg) {
+        const gr = cg.createLinearGradient(0, 0, 0, 256);
+        gr.addColorStop(0, "#1b2336");
+        gr.addColorStop(0.55, "#5a5470");
+        gr.addColorStop(0.8, "#c98a68");
+        gr.addColorStop(1, "#e8b588");
+        cg.fillStyle = gr;
+        cg.fillRect(0, 0, 4, 256);
+        const tex = new THREE.CanvasTexture(ciel);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        scene3.background = tex;
+      }
+      scene3.fog = new THREE.Fog(0x6a5f72, 30, 160);
+      scene3.add(new THREE.HemisphereLight(0x8a90b8, 0x3a3028, 0.9));
+      renderer.toneMappingExposure = 1.05;
+      if (!telephone) {
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      }
+    } else scene3.add(new THREE.HemisphereLight(0xffffff, 0x55524c, 1.5));
+    const soleil = new THREE.DirectionalLight(a.environnement ? 0xffb27a : 0xffffff, a.environnement ? (soleilDir ? 2.0 : 0.6) : 1.6);
+    if (soleilDir) soleil.position.set(soleilDir[0] * 60, soleilDir[1] * 60, soleilDir[2] * 60);
+    else soleil.position.set(-20, 30, 26);
+    if (renderer.shadowMap.enabled && soleilDir) {
+      soleil.castShadow = true;
+      soleil.shadow.bias = -0.0005;
+      soleil.shadow.normalBias = 0.03;
+      soleil.shadow.mapSize.set(2048, 2048);
+      Object.assign(soleil.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, far: 200 });
+    }
+    scene3.add(soleil);
+    let composer: { render(): void; setSize(w: number, h: number): void } | null = null;
+    let passeGrain: { uniforms: { t: { value: number } } } | null = null;
+    const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 2000);
+    const coupe = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+    const taille = () => {
+      const r = el.getBoundingClientRect();
+      renderer.setSize(r.width, r.height);
+      composer?.setSize(r.width, r.height);
+      camera.aspect = r.width / Math.max(1, r.height);
+      camera.updateProjectionMatrix();
+    };
+    taille();
+    window.addEventListener("resize", taille);
+    const nettoyer = () => {
+      fini = true;
+      cancelAnimationFrame(id);
+      window.removeEventListener("resize", taille);
+      renderer.dispose();
+      scene3.traverse((o) => {
+        const m = o as THREE.Mesh;
+        m.geometry?.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
+      });
+      renderer.domElement.remove();
+    };
+    void (async () => {
+      try {
+        const [{ GLTFLoader }, { MeshoptDecoder }] = await Promise.all([import("three/addons/loaders/GLTFLoader.js"), import("three/addons/libs/meshopt_decoder.module.js")]);
+        const octets = await charger(version);
+        if (fini) return;
+        const s = lireSceneLecteur(decomposerGlb(octets).json);
+        if (!s) throw new Error("format");
+        const loader = new GLTFLoader();
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        const gltf = await loader.parseAsync(octets.buffer.slice(octets.byteOffset, octets.byteOffset + octets.byteLength) as ArrayBuffer, "");
+        if (fini) return;
+        gltf.scene.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+            mat.clippingPlanes = [coupe];
+            mat.side = THREE.DoubleSide;
+          }
+        });
+        scene3.add(gltf.scene);
+        gltf.scene.updateMatrixWorld(true);
+        // Ambiance : ombres portées, baies éclairées (halo), lumières chaudes dans les locaux.
+        gltf.scene.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          if (renderer.shadowMap.enabled) {
+            m.castShadow = true;
+            m.receiveShadow = true;
+          }
+          if (a.halo && avecEffets)
+            for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+              const std = mat as THREE.MeshStandardMaterial;
+              if (std.transparent && std.opacity < 1 && std.emissive) {
+                std.emissive.set(0xffb966);
+                std.emissiveIntensity = 1.4;
+              }
+            }
+        });
+        if ((a.halo || a.etalonnage) && avecEffets) {
+          const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { ShaderPass }, { OutputPass }] = await Promise.all([
+            import("three/addons/postprocessing/EffectComposer.js"),
+            import("three/addons/postprocessing/RenderPass.js"),
+            import("three/addons/postprocessing/UnrealBloomPass.js"),
+            import("three/addons/postprocessing/ShaderPass.js"),
+            import("three/addons/postprocessing/OutputPass.js"),
+          ]);
+          if (fini) return;
+          const r = el.getBoundingClientRect();
+          const c = new EffectComposer(renderer);
+          c.addPass(new RenderPass(scene3, camera));
+          if (a.halo) c.addPass(new UnrealBloomPass(new THREE.Vector2(r.width, r.height), 0.55, 0.6, 0.82));
+          if (a.etalonnage) {
+            const g = new ShaderPass(PASSE_ETALONNAGE);
+            passeGrain = g as unknown as { uniforms: { t: { value: number } } };
+            c.addPass(g);
+          }
+          c.addPass(new OutputPass());
+          c.setSize(r.width, r.height);
+          composer = c;
+        }
+        // Étiquettes : nœuds de la scène, posés au centre des locaux (repère glTF après la racine).
+        const poses: { e: EtiquetteScene; p: THREE.Vector3 }[] = [];
+        gltf.scene.traverse((o) => {
+          const e = (o.userData as { fadi?: { etiquette?: EtiquetteScene } }).fadi?.etiquette;
+          // Posée à hauteur des yeux (1,2 m au-dessus du sol du local), sous la coupe de l'étage.
+          if (e) poses.push({ e, p: o.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 1.2, 0)) });
+        });
+        if (a.environnement)
+          poses.slice(0, 12).forEach((x) => {
+            const l = new THREE.PointLight(0xffc07a, 4, 9, 1.6);
+            l.position.copy(x.p).add(new THREE.Vector3(0, 0.8, 0));
+            scene3.add(l);
+          });
+        camera.fov = s.vol.champDeVision;
+        camera.updateProjectionMatrix();
+        setEffets([a.environnement && "ciel", soleil.castShadow && "ombres", composer && a.halo && "halo", composer && a.etalonnage && "grain"].filter(Boolean).join(" "));
+        setScene(s);
+        // Boucle : progression lissée vers la visée ; étiquettes et barre posées sans rendu React.
+        let courante = -1;
+        let derniere = performance.now();
+        let planAffiche = -1;
+        let images = 0;
+        const debut = performance.now();
+        let mesure = version === "complete";
+        const pas = (maintenant: number) => {
+          if (fini) return;
+          const dt = Math.min(0.1, (maintenant - derniere) / 1000);
+          derniere = maintenant;
+          courante = courante < 0 ? visee.current : amortir(courante, visee.current, dt);
+          const cam = cameraLecteur(s, courante);
+          if (cam) {
+            camera.position.set(...versRepereGltf(cam.position));
+            camera.lookAt(...versRepereGltf(cam.cible));
+          }
+          const c = coupeLecteur(s, courante);
+          coupe.constant = c ?? 1e9;
+          if (passeGrain) passeGrain.uniforms.t.value = (maintenant / 1000) % 100;
+          if (composer) composer.render();
+          else renderer.render(scene3, camera);
+          const i = planCourantLecteur(s, courante);
+          if (i !== planAffiche) {
+            planAffiche = i;
+            setPlan(i);
+          }
+          if (barre.current) barre.current.style.width = `${(courante * 100).toFixed(2)}%`;
+          const r = el.getBoundingClientRect();
+          const div = couche.current?.children;
+          if (div)
+            poses.forEach((x, k) => {
+              const d = div[k] as HTMLElement | undefined;
+              if (!d) return;
+              const visible = a.etiquettes && etiquettesDuPlan(s.plans[i], x.e) && (c === null || x.p.y < c);
+              const v = x.p.clone().project(camera);
+              const dedans = visible && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1;
+              d.style.display = dedans ? "" : "none";
+              if (dedans) d.style.transform = `translate(${((v.x + 1) / 2) * r.width}px, ${((1 - v.y) / 2) * r.height}px) translate(0, -50%)`;
+            });
+          // Fluidité : mesurée sur les deux premières secondes de la version complète.
+          if (mesure) {
+            images++;
+            const ecoule = (maintenant - debut) / 1000;
+            if (ecoule >= 2) {
+              mesure = false;
+              if (images / ecoule < IMAGES_PAR_SECONDE_MIN) {
+                setVersion("allegee");
+                signaler.current?.("allegee");
+                return;
+              }
+            }
+          }
+          id = requestAnimationFrame(pas);
+        };
+        id = requestAnimationFrame(pas);
+      } catch (e) {
+        if (!fini) setErreur(t("planche.lecteur.erreur", { erreur: e instanceof Error ? e.message : String(e) }));
+      }
+    })();
+    return nettoyer;
+  }, [charger, version]);
+
+  // Molette, doigt, clavier.
+  useEffect(() => {
+    const el = hote.current;
+    if (!el || !scene) return;
+    const surMolette = (e: WheelEvent) => {
+      e.preventDefault();
+      visee.current = defilerLecteur(visee.current, e.deltaY, PAR_PIXEL_MOLETTE);
+    };
+    let doigt: number | null = null;
+    const surAppui = (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      doigt = e.clientY;
+    };
+    const surGlisse = (e: PointerEvent) => {
+      if (doigt === null) return;
+      visee.current = defilerLecteur(visee.current, doigt - e.clientY, PAR_PIXEL_DOIGT);
+      doigt = e.clientY;
+    };
+    const surLache = () => void (doigt = null);
+    const surTouche = (e: KeyboardEvent) => {
+      if (e.key === "Escape") quitter.current();
+      else {
+        const v = toucheLecteur(scene, visee.current, e.key);
+        // Lecture seule : aucune autre touche n'atteint la Planche dessous (Annuler, Supprimer, raccourcis).
+        if (v === null) return void e.stopPropagation();
+        visee.current = v;
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    el.addEventListener("wheel", surMolette, { passive: false });
+    el.addEventListener("pointerdown", surAppui);
+    window.addEventListener("pointermove", surGlisse);
+    window.addEventListener("pointerup", surLache);
+    window.addEventListener("keydown", surTouche, true);
+    return () => {
+      el.removeEventListener("wheel", surMolette);
+      el.removeEventListener("pointerdown", surAppui);
+      window.removeEventListener("pointermove", surGlisse);
+      window.removeEventListener("pointerup", surLache);
+      window.removeEventListener("keydown", surTouche, true);
+    };
+  }, [scene]);
+
+  useEffect(() => {
+    hote.current?.focus({ preventScroll: true });
+  }, []);
+
+  // Son d'ambiance par plan : coupé au premier affichage (règle des navigateurs), fondu entre les plans.
+  const audios = useRef(new Map<string, HTMLAudioElement>());
+  const cleCourante = scene?.plans[plan] ? cleDuPlan(scene.plans[plan]!) : null;
+  const avecSon = ambiance.son && Object.keys(ambiance.sons).length > 0;
+  useEffect(() => {
+    if (!avecSon) return;
+    const m = audios.current;
+    for (const [cle, url] of Object.entries(ambiance.sons))
+      if (!m.has(cle)) {
+        const au = new Audio(url);
+        au.loop = true;
+        au.volume = 0;
+        m.set(cle, au);
+      }
+    const minuteur = window.setInterval(() => {
+      for (const [cle, au] of m) {
+        const cible = sonActif && cle === cleCourante ? 1 : 0;
+        const v = au.volume + Math.sign(cible - au.volume) * Math.min(0.1, Math.abs(cible - au.volume));
+        au.volume = Math.min(1, Math.max(0, v));
+        if (cible > 0 && au.paused) void au.play().catch(() => undefined);
+        if (cible === 0 && au.volume === 0 && !au.paused) au.pause();
+      }
+    }, 60);
+    return () => window.clearInterval(minuteur);
+  }, [avecSon, ambiance.sons, sonActif, cleCourante]);
+  useEffect(() => {
+    const m = audios.current;
+    return () => {
+      for (const au of m.values()) au.pause();
+      m.clear();
+    };
+  }, []);
+  const n = scene?.plans.length ?? 0;
+  const p = scene?.plans[plan];
+  const aller = (v: number) => void (visee.current = v);
+  const chiffres = scene ? chiffresLecteur(scene) : null;
+  const versionTexte = t(version === "complete" ? "planche.lecteur.version.complete" : "planche.lecteur.version.allegee");
+  return (
+    <div ref={hote} className={`planche-lecteur${telephone ? " est-telephone" : ""}`} role="dialog" aria-modal="true" aria-label={t("planche.lecteur.titre")} tabIndex={-1} data-planche-lecteur={scene ? "pret" : erreur ? "erreur" : "chargement"} data-planche-lecteur-version={version} data-planche-lecteur-effets={effets} data-planche-lecteur-plan={scene ? plan + 1 : undefined}>
+      <div ref={couche} className="planche-lecteur-etiquettes" aria-hidden="true">
+        {scene?.etiquettes.map((e) => (
+          <div key={e.local} className="planche-lecteur-etiquette" style={{ display: "none" }} data-planche-lecteur-etiquette={e.numero}>
+            <b>{e.niveau ? t("planche.lecteur.etiquette.local", { niveau: e.niveau, numero: e.numero }) : t("planche.lecteur.etiquette.local-sans-niveau", { numero: e.numero })}</b>
+            {e.surface === null ? t("planche.lecteur.etiquette.non-evaluee", { nom: e.nom }) : t("planche.lecteur.etiquette.surface", { nom: e.nom, surface: deux(e.surface) })}
+          </div>
+        ))}
+      </div>
+      <div className="planche-lecteur-marque">{scene?.nom}</div>
+      <div className="planche-lecteur-haut">
+        {avecSon && (
+          <button type="button" aria-pressed={sonActif} aria-label={t(sonActif ? "planche.lecteur.couper-son" : "planche.lecteur.activer-son")} onClick={() => setSonActif(!sonActif)} data-planche-lecteur-son={sonActif ? "actif" : "coupe"}>
+            <IconeSandbox nom={sonActif ? "lecteurSon" : "lecteurMuet"} />
+            {!telephone && t(sonActif ? "planche.lecteur.son" : "planche.lecteur.activer-son")}
+          </button>
+        )}
+        {!telephone && <span className="planche-lecteur-pastille">{versionTexte}</span>}
+        <button type="button" onClick={() => quitter.current()} aria-label={t("planche.lecteur.quitter")} data-planche-lecteur-quitter>
+          <IconeSandbox nom="lecteurQuitter" />
+          {!telephone && <> {t("planche.lecteur.quitter")} <kbd>{t("planche.lecteur.echap")}</kbd></>}
+        </button>
+      </div>
+      {!scene && <p className="planche-lecteur-attente" role="status">{erreur ?? t("planche.lecteur.chargement")}</p>}
+      {scene && n > 0 && (
+        <nav className="planche-lecteur-points" aria-label={t("planche.lecteur.plans")}>
+          {scene.plans.map((x, i) => (
+            <button key={i} type="button" className={i === plan ? "est-courant" : undefined} aria-current={i === plan ? "step" : undefined} aria-label={t("planche.lecteur.aller", { n: String(i + 1), titre: titrePlanLecteur(x) })} onClick={() => aller(progressionDuPlan(scene, i))} data-planche-lecteur-point={i + 1}>
+              {!telephone && <span>{titrePlanLecteur(x)}</span>}
+              <i />
+            </button>
+          ))}
+        </nav>
+      )}
+      {scene && p && (
+        <div className="planche-lecteur-scene" data-planche-lecteur-scene={p.nature}>
+          {plan === 0 && p.nature === "arrivee" ? (
+            <>
+              <h2 className="planche-lecteur-nom">{scene.nom}</h2>
+              {chiffres && chiffres.locaux > 0 && <p data-planche-lecteur-chiffres>{texteChiffres(chiffres)}</p>}
+            </>
+          ) : (
+            <>
+              <div className="planche-lecteur-numero">
+                {t("planche.lecteur.plan", { i: String(plan + 1), n: String(n) })}
+                {telephone && ` · ${t(version === "complete" ? "planche.lecteur.version.court.complete" : "planche.lecteur.version.court.allegee")}`}
+              </div>
+              <h2>{titrePlanLecteur(p)}</h2>
+              {p.texte && <p data-planche-lecteur-texte>{p.texte}</p>}
+            </>
+          )}
+        </div>
+      )}
+      {scene && plan === 0 && <div className="planche-lecteur-defiler">{t("planche.lecteur.defiler")}</div>}
+      {scene && n > 0 && (
+        <div className="planche-lecteur-nav">
+          <button type="button" aria-label={t("planche.lecteur.precedent")} disabled={plan <= 0} onClick={() => aller(toucheLecteur(scene, visee.current, "ArrowLeft") ?? 0)} data-planche-lecteur-precedent>
+            <IconeSandbox nom="lecteurPrecedent" />
+            {!telephone && t("planche.lecteur.precedent")}
+          </button>
+          <button type="button" aria-label={t("planche.lecteur.suivant")} disabled={plan >= n - 1} onClick={() => aller(toucheLecteur(scene, visee.current, "ArrowRight") ?? 1)} data-planche-lecteur-suivant>
+            {!telephone && t("planche.lecteur.suivant")}
+            <IconeSandbox nom="lecteurSuivant" />
+          </button>
+        </div>
+      )}
+      <div className="planche-lecteur-progression" aria-hidden="true">
+        <i ref={barre} />
+      </div>
+    </div>
+  );
+}
