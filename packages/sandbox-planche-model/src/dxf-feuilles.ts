@@ -66,8 +66,15 @@ class Dxf {
   private entete(type: string, calque: string, proprietaire: string, extra: string[] = []): string[] {
     return ["0", type, "5", this.poignee(), "330", proprietaire, "100", "AcDbEntity", "8", calque, ...extra];
   }
-  ligne(calque: string, a: P2, b: P2, couleur?: number): void {
-    this.entites.push(...this.entete("LINE", calque, "@MS", couleur ? ["62", String(couleur)] : []), "100", "AcDbLine", "10", n(a.x), "20", n(a.y), "30", "0", "11", n(b.x), "21", n(b.y), "31", "0");
+  /** Style propre à l'entité quand elle partage un calque d'agence avec des traits d'une autre classe (type, épaisseur). */
+  styleDe(calque: string, base: CalqueDxf): string[] {
+    const c = this.calques.get(calque);
+    const tirets = base === "FADI_CACHE";
+    const e = EPAISSEUR_CALQUE[base];
+    return c && (c.tirets !== tirets || c.epaisseur !== e) ? ["6", tirets ? "FADI_TIRETS" : "Continuous", "370", String(e)] : [];
+  }
+  ligne(calque: string, a: P2, b: P2, couleur?: number, style: readonly string[] = []): void {
+    this.entites.push(...this.entete("LINE", calque, "@MS", [...style, ...(couleur ? ["62", String(couleur)] : [])]), "100", "AcDbLine", "10", n(a.x), "20", n(a.y), "30", "0", "11", n(b.x), "21", n(b.y), "31", "0");
   }
   texte(calque: string, p: P2, hauteur: number, t: string, ancre: "debut" | "fin" | "milieu" = "debut", couleur?: number): void {
     const h = ancre === "fin" ? 2 : ancre === "milieu" ? 1 : 0;
@@ -181,7 +188,8 @@ export function dxfFeuille(c: CompositionFeuille): string {
     const table = p.calque ? parTable.get(p.calque) : undefined;
     if (table && p.genre === "trait") {
       const base = calqueTrait(p);
-      d.ligne(d.calque(table, base), Y(p.a), Y(p.b));
+      const k = d.calque(table, base);
+      d.ligne(k, Y(p.a), Y(p.b), undefined, d.styleDe(k, base));
     } else if (table && p.genre === "texte") d.texte(d.calque(table, "FADI_TEXTES"), Y({ x: p.x, y: p.y }), p.taille * 0.72, p.texte, p.ancre ?? "debut", p.gris ? 8 : undefined);
     else if (p.genre === "cadre") {
       const k = d.calque("FADI_CADRE", "FADI_CADRE");
