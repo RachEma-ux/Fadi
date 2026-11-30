@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "session" | "plan-de-vol" | "agent";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "session" | "plan-de-vol" | "agent" | "reduction-maillage";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -411,7 +411,7 @@ const commandes: EntreeSandbox[] = [
   c("imprimer-feuille", "feuille", "printer", "Ctrl+Maj+Espace, Maj+M, K", "panneau-feuilles", true),
   c("echelle-vraie", "feuille", "device-desktop-check", "Ctrl+Maj+Espace, Maj+M, W", "panneau-feuilles", true),
   c("proposer-echelle-format", "feuille", "scale-outline", "Ctrl+Maj+Espace, Maj+M, Maj+E", "panneau-feuilles", true),
-  c("lier-fenetres", "feuille", "arrows-join", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
+  c("lier-fenetres", "feuille", "arrows-right-left", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
   // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
   c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
   c("profil-en-long", "feuille", "chart-area-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
@@ -520,6 +520,10 @@ const commandes: EntreeSandbox[] = [
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
+  // Scinder et joindre des murs (cas 4, lot C1, suite point 3 : D4-F5-073), famille Bâtiment (Maj+B) : baies réaffectées à
+  // leur place, raccords recalculés, cotes qui ne suivent pas « à réparer ». K comme « couper », J comme « joindre ».
+  c("scinder-mur", "edition-mur", "scissors", "Ctrl+Maj+Espace, Maj+B, K", "outils", true),
+  c("joindre-murs", "edition-mur", "arrows-join", "Ctrl+Maj+Espace, Maj+B, J", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
@@ -527,6 +531,9 @@ const commandes: EntreeSandbox[] = [
   // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
+  // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
+  // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
+  c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
@@ -667,8 +674,11 @@ const panneaux: EntreeSandbox[] = [
   p("bibliotheque", "books", "outils", true),
   p("elevations", "fold", "outils", true),
   p("types-murs", "columns-3", "outils", true),
+  p("scinder-mur", "scissors", "outils", true),
+  p("joindre-murs", "arrows-join", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("agents", "robot", "outils", true),
+  p("reduire-maillage", "cube-3d-sphere", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
   // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
@@ -716,8 +726,11 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
   ["commande:types-murs", "panneau:types-murs"],
+  ["commande:scinder-mur", "panneau:scinder-mur"],
+  ["commande:joindre-murs", "panneau:joindre-murs"],
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:agents", "panneau:agents"],
+  ["commande:reduire-maillage", "panneau:reduire-maillage"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */
