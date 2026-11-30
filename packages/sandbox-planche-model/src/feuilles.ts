@@ -355,29 +355,30 @@ const HAUTEUR_SYMBOLES = 12;
  * (C2, D1a) Titre d'une vue sous son cadre : « 1 — Nom » en gras à la hauteur des titres, « ÉCHELLE 1:100 » dessous à la
  * hauteur ISO 3098 inférieure, puis les symboles demandés. Renvoie l'ordonnée papier du bas de l'ensemble.
  */
-function poserTitre(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): number {
+/** Pose le titre (et les symboles) sous la fenêtre, au calque d'habillage ; rend le bas du bloc et le bord droit des symboles (mm papier). */
+function poserTitre(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): { readonly bas: number; readonly droite: number } {
   const debut = prims.length;
   const fin = poserTitreBrut(prims, w, titre, hw, st, nord);
   for (let i = debut; i < prims.length; i++) prims[i] = { ...prims[i]!, calque: CALQUE_HABILLAGE };
   return fin;
 }
-function poserTitreBrut(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): number {
+function poserTitreBrut(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): { readonly bas: number; readonly droite: number } {
   const h = st.textes.titres;
   const he = [...HAUTEURS_ISO_3098].reverse().find((x) => x < h - 1e-9) ?? h;
   const yt = w.y + hw + 1.5 + h;
   const ye = yt + 1.2 + he;
   prims.push({ genre: "texte", x: w.x, y: yt, taille: h, texte: titre, gras: true });
   prims.push({ genre: "texte", x: w.x, y: ye, taille: he, texte: st.titreEchelle(w.echelle) });
-  if (!w.symboles) return ye + 1;
-  poserSymboles(prims, w.x, ye + 3, w.echelle, st.sep, nord);
-  return ye + 3 + HAUTEUR_SYMBOLES;
+  if (!w.symboles) return { bas: ye + 1, droite: w.x };
+  const droite = poserSymboles(prims, w.x, ye + 3, w.echelle, st.sep, nord);
+  return { bas: ye + 3 + HAUTEUR_SYMBOLES, droite };
 }
 
 /**
  * (C2, D1a) Échelle graphique (barre graduée, segments alternés pleins) et flèche du nord vrai, à taille papier, posées
- * à partir de (x, y) sous le titre d'une fenêtre.
+ * à partir de (x, y) sous le titre d'une fenêtre. Rend leur bord droit (mm papier), libellés compris.
  */
-function poserSymboles(prims: PrimitiveFeuille[], x: number, y: number, echelle: number, sep: "." | ",", nord: P2 | null): void {
+function poserSymboles(prims: PrimitiveFeuille[], x: number, y: number, echelle: number, sep: "." | ",", nord: P2 | null): number {
   const g = echelleGraphiquePapier(echelle);
   const h = 1.5;
   const X = (v: number) => x + (v * 1000) / echelle;
@@ -390,7 +391,9 @@ function poserSymboles(prims: PrimitiveFeuille[], x: number, y: number, echelle:
     prims.push({ genre: "trait", a: { x: X(v), y }, b: { x: X(v), y: y + h }, epaisseur: 0.18 });
     prims.push({ genre: "texte", x: X(v), y: y + h + 2.6, taille: 1.8, texte: texteGraduation(v, sep, i === g.graduations.length - 1), ancre: "milieu" });
   });
-  if (!nord) return;
+  const derniere = texteGraduation(g.graduations[g.graduations.length - 1]!, sep, true);
+  const droiteBarre = x + g.papier + largeurTexte(derniere, 1.8) / 2;
+  if (!nord) return droiteBarre;
   // Flèche de 8 mm centrée, pointe vers le nord vrai, « N » au-delà de la pointe.
   const c = { x: x + g.papier + 14, y: y + 5 };
   const pointe = { x: c.x + nord.x * 4, y: c.y + nord.y * 4 };
@@ -402,6 +405,8 @@ function poserSymboles(prims: PrimitiveFeuille[], x: number, y: number, echelle:
     prims.push({ genre: "trait", a: pointe, b: { x: pointe.x + t.x, y: pointe.y + t.y }, epaisseur: 0.35 });
   }
   prims.push({ genre: "texte", x: c.x + nord.x * 6.5, y: c.y + nord.y * 6.5 + 0.9, taille: 2.5, texte: "N", gras: true, ancre: "milieu" });
+  // Flèche (rayon 4 mm, ailes 2 mm) et « N » (à 6,5 mm du centre, demi-largeur ≤ 1,5 mm).
+  return Math.max(droiteBarre, c.x + 8);
 }
 
 /** Compose une feuille : cadre, fenêtres de vue (plan vectoriel à l'échelle), titres des vues, cartouche. */
@@ -455,8 +460,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const hw = (c.max.y - c.min.y) * k;
     const titre = scene ? scene.nom : l.vueDessus;
     const nord = w.symboles ? nordSurLePapier(m, w) : null;
-    const finTitre = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
-    const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || finTitre > cadre.y + cadre.hauteur;
+    const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
+    const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
     fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}) });
     clore();
   });
@@ -618,8 +623,8 @@ function composerElevation(m: Modele, w: FenetreVue, i: number, prims: Primitive
   const lw = MARGE_G + p.longueur * k + 40;
   const hw = (haut - bas) * k + rang + 4;
   // (C2, D1a) Une élévation reçoit l'échelle graphique ; le nord est sans objet.
-  const finTitre = poserTitre(prims, w, `${i + 1} — ${e.nom}`, hw, st, null);
-  const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || finTitre > cadre.y + cadre.hauteur;
+  const fin = poserTitre(prims, w, `${i + 1} — ${e.nom}`, hw, st, null);
+  const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
   return { id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre: e.nom, depasse, vide: p.pans.length === 0, ...(w.symboles ? { nord: "sans-objet" as const } : {}) };
 }
 
