@@ -165,6 +165,17 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   dialogue à trois choix (garder les deux, garder la mienne, prendre celle du serveur), rien n'est perdu. Hors ligne : envoi en
   attente, repris au retour de la connexion ; le même dessin renvoyé ne change pas la version. Informations › Gérer dit la
   version et la date. Recette `apps/web/e2e/planche-serveur.mjs`.
+- **Mes Planches sur tous mes appareils** (F19, lot 1, D11-F18-053 ; point 28 validé le 29 novembre 2026, maquettes
+  `analyses/familles/F19-Collaboration/maquettes/f19-lot1a-liste.png`, `f19-lot1b-ouverte.png` ; `planche/planches-du-compte.ts`,
+  `planche/empreinte-dessin.ts`) : « Ouvrir une Planche » montre deux groupes, « Dans ce navigateur » (version connue du serveur,
+  badge « plus récente sur le serveur : vN ») puis « Sur votre compte, pas encore dans ce navigateur » (version, date,
+  « serveur »), lus par `GET /sandbox/planches` à chaque ouverture de la liste. Ouvrir une Planche du compte la copie ici à la
+  même version (message, ligne de journal). Une Planche d'ici plus ancienne que le serveur prend la version du serveur si son
+  dessin a la même empreinte que le dernier accepté par le serveur (rien n'a changé ici), avec un message ; sinon le dialogue
+  de conflit s'ouvre. Serveur injoignable : premier groupe seul, « Planches du compte : serveur injoignable ». Supprimer dit
+  « … de ce navigateur et de votre compte ». Écarts : le niveau de référence, l'origine d'une variante et le lien d'un
+  brouillon ne sont pas sur le serveur (une Planche copiée d'un autre appareil arrive sans eux). Recette
+  `apps/web/e2e/planche-appareils.mjs`.
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.

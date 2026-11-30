@@ -46,7 +46,9 @@ export function adresseOuverture(c: Pick<ContexteStudio, "projectId" | "studyId"
 function useVerification(c: ContexteStudio | undefined) {
   const q = useQuery({
     queryKey: ["studio-study", c?.projectId ?? "", c?.studyId ?? "", { archives: true }], queryFn: () => api.studioStudy(c!.projectId, c!.studyId, true),
-    enabled: !!c, staleTime: 30_000, retry: reessai,
+    // Toujours redemander au montage : l'espace partage cette clé (setQueryData à la déclaration de phase) et une
+    // archivage récent laisserait sinon l'accueil sur une donnée « valide » encore fraîche.
+    enabled: !!c, staleTime: 30_000, refetchOnMount: "always", retry: reessai,
   });
   const variante = q.data?.variants.find((v) => v.id === c?.variantId);
   const archivee = !!variante && (variante.archived || !!q.data?.study.archived);

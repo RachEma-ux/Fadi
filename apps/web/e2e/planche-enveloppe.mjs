@@ -33,6 +33,9 @@ const cube = (a, b) =>
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
 const page = await context.newPage();
+// Interception du sélecteur de fichier active dès la création de la page : sans cet écouteur, Playwright ne l'active
+// qu'à l'appel de waitForEvent, et sous charge le raccourci part avant (sélecteur jamais reçu, planche-fonds sur main 5713a28).
+page.on("filechooser", () => {});
 page.setDefaultTimeout(60000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -142,6 +145,8 @@ await champ("seuil").press("Enter");
 await champ("source").fill("Saisie de recette");
 await champ("source").press("Enter");
 await page.waitForFunction(() => document.querySelector("[data-planche-enveloppe-ligne='r1']")?.getAttribute("data-etat") === "ecart");
+// La source s'enregistre après le seuil : attendre qu'elle soit affichée avant de lire la ligne (course sous charge).
+await page.waitForFunction(() => (document.querySelector("[data-planche-enveloppe-ligne='r1']")?.textContent ?? "").includes("(Saisie de recette)"), null, { timeout: 15000 }).catch(() => {});
 const r1 = await page.locator("[data-planche-enveloppe-ligne='r1']").innerText();
 check("seuil 11,5 m saisi avec sa source : point le plus haut 12 m, « Écart », marge −0,50 m", r1.includes("Hauteur au faîtage (Saisie de recette)") && r1.includes("12,00 m") && r1.includes("11,50 m") && r1.includes("−0,50 m"), r1.replace(/\s+/g, " "));
 check("vue : seuil saisi tracé et nommé", ((await page.locator(".planche-etiquette-seuil").first().textContent()) ?? "").includes("Hauteur au faîtage"));

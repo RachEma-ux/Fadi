@@ -724,6 +724,54 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "observe",
   },
   {
+    id: "courbe-bezier",
+    libelle: "Courbe de Bézier",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click a corner point, or press and drag a smooth point. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez un point d'angle, ou appuyez et glissez pour un point lisse. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, ses segments répartis selon la courbure ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "courbe-points",
+    libelle: "Courbe par points",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click the points the curve passes through. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez les points par lesquels passe la courbe. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, passant par chaque point ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 2",
+    statutReleve: "fadi",
+  },
+  {
     id: "texte-3d",
     libelle: "Texte 3D",
     libelleSketchUp: "3D Text",
@@ -806,6 +854,36 @@ export const OUTILS: readonly Outil[] = [
     apresFin: "La dalle est posée en un pas, dessus au plan de travail plus le décalage, épaisseur vers le bas ; elle est sélectionnée et l'outil reste actif.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-dalles.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "lire-pente",
+    libelle: "Lire la pente",
+    libelleSketchUp: "Read Slope",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Hover a face or an edge; click: pin; Esc: quit.", "Survolez une face ou une arête ; clic : épingler ; Échap : quitter.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Lecture seule : la pente de la face ou de l'arête survolée s'affiche en pourcentage et en degrés, avec le sens de la descente ; un clic l'épingle jusqu'à Échap. Rien n'est modifié.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "rendre-coplanaire",
+    libelle: "Rendre coplanaire",
+    libelleSketchUp: "Make Coplanar",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the vertices (faces, edges), choose the target plane; Enter: apply.", "Sélectionnez les sommets (faces, arêtes), choisissez le plan visé ; Entrée : appliquer.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Les sommets de la sélection vont sur le plan visé (plan moyen, face désignée ou altitude saisie) en un pas ; les faces voisines qui ne restent pas planes sont pliées ; un composant posé plusieurs fois change partout.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 2",
     statutReleve: "fadi",
   },
   {
@@ -2512,7 +2590,7 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
-export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
+export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
   { id: "echanges", porte: "Maj+I" },
   { id: "batiment", porte: "Maj+B" },
@@ -2520,6 +2598,7 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "rendu", porte: "Maj+M" },
   { id: "mise-en-page", porte: "Maj+S" },
   { id: "collaboration", porte: "Maj+L" },
+  { id: "modification", porte: "Maj+Q" },
 ]);
 /**
  * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque

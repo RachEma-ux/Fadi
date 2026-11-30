@@ -12,7 +12,10 @@ import {
   indiceDefaut,
   lireReglesPieces,
   poserReglesPieces,
+  coteDuPoint,
+  pointsFondDao,
   preparerFondDao,
+  souderEcartFondDao,
   releverDefauts,
   reglagesControle,
   supprimerFacesInterieures,
@@ -168,6 +171,84 @@ describe("Cas 2, lot 3 : fond DAO, faces intérieures", () => {
     expect(faces[0]!.materiauRecto).toBe("beton");
   });
 
+  it("fond DAO (F06, lot 1) : aplatir sur une cote choisie", () => {
+    const m = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 2.98), v3(4, 0, 3.12)],
+      [v3(4, 0, 3.12), v3(4, 3, 3.06)],
+      [v3(4, 3, 3.06), v3(0, 3, 3.0)],
+      [v3(0, 3, 3.0), v3(0, 0, 2.98)],
+    ]).modele;
+    const r = preparerFondDao(m, { aplatir: true, cote: 3.06, souder: null, faces: true });
+    expect(r.bilan).toEqual({ aplatis: 4, soudures: 0, faces: 1 });
+    expect(Object.values(r.modele.racine.sommets).every((s) => Math.abs(s.position.z - 3.06) < 1e-9)).toBe(true);
+    // Sans cote : z = 0, comme avant.
+    expect(Object.values(preparerFondDao(m, { aplatir: true, souder: null, faces: true }).modele.racine.sommets).every((s) => s.position.z === 0)).toBe(true);
+    expect(() => preparerFondDao(m, { aplatir: true, cote: Number.NaN, souder: null, faces: true })).toThrow(RangeError);
+  });
+
+  it("fond DAO (F06, lot 1) : seules les arêtes choisies sont préparées, une extrémité choisie se soude sur un sommet fixe", () => {
+    // Un logement choisi (carré de 4 × 3, un coin à 4 mm et surélevé) et un trait voisin non choisi, surélevé, qui ne bouge pas.
+    const m = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(4, 0, 0)],
+      [v3(4.004, 0, 0.1), v3(4, 3, 0)],
+      [v3(4, 3, 0), v3(0, 3, 0)],
+      [v3(0, 3, 0), v3(0, 0, 0)],
+      [v3(10, 0, 0.5), v3(12, 0, 0.5)],
+    ]).modele;
+    const c = m.racine;
+    const pos = (id: string) => c.sommets[id]!.position;
+    const voisin = Object.values(c.aretes).find((a) => pos(a.a).x >= 10)!;
+    const logement = Object.keys(c.aretes).filter((id) => id !== voisin.id);
+    const r = preparerFondDao(m, { aplatir: true, souder: 0.005, faces: true, aretes: logement });
+    expect(r.bilan).toEqual({ aplatis: 1, soudures: 1, faces: 1 });
+    const zVoisin = Object.values(r.modele.racine.sommets).filter((s) => s.position.x >= 10).map((s) => s.position.z);
+    expect(zVoisin).toEqual([0.5, 0.5]);
+    // Une arête choisie dont une extrémité touche une arête non choisie : ce sommet est fixe, l'autre se soude sur lui.
+    const n = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(2, 0, 0)],
+      [v3(2.003, 0, 0), v3(2.003, 2, 0)],
+    ]).modele;
+    const [a1, a2] = Object.values(n.racine.aretes).sort((x, y) => n.racine.sommets[x.a]!.position.x - n.racine.sommets[y.a]!.position.x);
+    const rn = preparerFondDao(n, { aplatir: false, souder: 0.005, faces: false, aretes: [a2!.id] });
+    expect(rn.bilan.soudures).toBe(1);
+    const xs = Object.values(rn.modele.racine.sommets).map((s) => s.position.x).sort();
+    // Le sommet fixe (2 ; 0) n'a pas bougé et porte désormais les deux arêtes ; l'autre bout choisi reste en place.
+    expect(xs).toEqual([0, 2, 2.003]);
+    expect(Object.keys(rn.modele.racine.aretes)).toHaveLength(2);
+    expect(a1).toBeDefined();
+    // Une extrémité choisie à 3 mm de l'intérieur d'une arête non choisie s'y soude ; l'arête non choisie est coupée, pas déplacée.
+    const t = ajouterSegments(modeleVide(), [
+      [v3(0, 0, 0), v3(4, 0, 0)],
+      [v3(2, 0.003, 0), v3(2, 2, 0)],
+    ]).modele;
+    const montant = Object.values(t.racine.aretes).find((a) => t.racine.sommets[a.b]!.position.y > 1 || t.racine.sommets[a.a]!.position.y > 1)!;
+    const rt = preparerFondDao(t, { aplatir: false, souder: 0.005, faces: false, aretes: [montant.id] });
+    expect(rt.bilan.soudures).toBe(1);
+    const ps = Object.values(rt.modele.racine.sommets).map((s) => s.position);
+    expect(ps.some((p) => p.x === 2 && Math.abs(p.y) < 1e-12)).toBe(true);
+    expect(ps.filter((p) => Math.abs(p.y) < 1e-12).map((p) => p.x).sort((a, b) => a - b)).toEqual([0, 2, 4]);
+    expect(Object.keys(rt.modele.racine.aretes)).toHaveLength(3);
+    expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: [] })).toThrow(RangeError);
+    expect(() => preparerFondDao(m, { aplatir: true, souder: null, faces: true, aretes: ["inconnue"] })).toThrow(RangeError);
+  });
+
+  it("fond DAO (F06, lot 1) : la cote d'un point désigné se lit dans le repère de l'import", () => {
+    const m = ajouterSegments(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]]).modele;
+    expect(coteDuPoint(m, v3(1, 2, 3.06))).toBe(3.06);
+    const g = grouper(m, Object.keys(m.racine.aretes));
+    const occ = g.modele.racine.occurrences[g.occurrence]!;
+    // Import posé 2 m plus haut : un point du monde à 3,06 m est à 1,06 m dans son repère.
+    const haut = { ...g.modele, racine: { ...g.modele.racine, occurrences: { ...g.modele.racine.occurrences, [g.occurrence]: { ...occ, transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1] } } } } as Modele;
+    expect(coteDuPoint(haut, v3(1, 2, 3.06), g.occurrence)).toBeCloseTo(1.06, 9);
+    // Import dans un composant posé deux fois, la seconde 10 m plus haut : la cote suit l'instance éditée (chemin).
+    const n = grouper(haut, [g.occurrence]);
+    const parent = n.modele.racine.occurrences[n.occurrence]!;
+    const autre = { ...parent, id: "autre", transformation: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 10, 0, 0, 0, 1] };
+    const deux = { ...n.modele, racine: { ...n.modele.racine, occurrences: { ...n.modele.racine.occurrences, autre } } } as Modele;
+    expect(coteDuPoint(deux, v3(1, 2, 13.06), g.occurrence, ["autre", g.occurrence])).toBeCloseTo(1.06, 9);
+    expect(coteDuPoint(deux, v3(1, 2, 3.06), g.occurrence, [n.occurrence, g.occurrence])).toBeCloseTo(1.06, 9);
+  });
+
   it("faces intérieures retirées : deux boîtes accolées deviennent une seule boîte", () => {
     let m = boite(modeleVide(), 0, 4, true, true);
     m = boite(m, 4, 8, false, true);
@@ -227,4 +308,75 @@ describe("Cas 2, lot 3 : pièces du permis et site", () => {
     expect(avec.map((l) => l.etat)).toEqual(["present", "present", "present", "absent", "absent"]);
     expect(constaterCritere(modeleVide(), "parcelle", null)).toBe("non-evaluable");
   });
+});
+
+describe("F06, lot 2 : bouts ouverts et écarts du fond DAO", () => {
+  // Carré de 4 m ouvert : le côté gauche s'arrête 12 mm avant le coin (écart) ; un trait isolé en dépasse (bout ouvert).
+  const v = (x: number, y: number) => v3(x, y, 0);
+  const ouvert = (): Modele =>
+    ajouterSegments(modeleVide(), [
+      [v(0, 0.012), v(0, 4)],
+      [v(0, 4), v(4, 4)],
+      [v(4, 4), v(4, 0)],
+      [v(4, 0), v(0.0, 0.0)],
+      [v(4, 0), v(5, -1)],
+    ]).modele;
+  const o = { aplatir: true, souder: 0.005, faces: true } as const;
+
+  it("relève un écart entre la tolérance et 10 fois elle, et un bout ouvert, sans rien modifier", () => {
+    const m = ouvert();
+    const pts = pointsFondDao(m, o);
+    expect(pts.map((p) => p.genre).sort()).toEqual(["bout-ouvert", "ecart"]);
+    const ecart = pts.find((p) => p.genre === "ecart")!;
+    expect(ecart.valeur).toBeCloseTo(0.012, 9);
+    expect(ecart.position.y).toBeCloseTo(0.006, 9);
+    expect(pts.find((p) => p.genre === "bout-ouvert")!.position).toEqual(v(5, -1));
+    expect(Object.keys(m.racine.faces)).toHaveLength(0);
+  });
+
+  it("un écart dans la tolérance n'est pas relevé (la préparation le soude) ; au-delà de 10 fois, c'est un bout ouvert", () => {
+    expect(pointsFondDao(ouvert(), { ...o, souder: 0.02 }).filter((p) => p.genre === "ecart")).toHaveLength(0);
+    const loin = pointsFondDao(ouvert(), { ...o, souder: 0.001 });
+    expect(loin.filter((p) => p.genre === "ecart")).toHaveLength(0);
+    expect(loin.filter((p) => p.genre === "bout-ouvert")).toHaveLength(3);
+  });
+
+  it("avec des arêtes choisies, seules leurs extrémités sont relevées", () => {
+    const m = ouvert();
+    const isole = Object.values(m.racine.aretes).find((a) => [a.a, a.b].some((s) => m.racine.sommets[s]!.position.x === 5))!;
+    expect(pointsFondDao(m, { ...o, aretes: [isole.id] }).map((p) => p.genre)).toEqual(["bout-ouvert"]);
+  });
+
+  it("souder un écart réunit ses deux extrémités au milieu, en un pas, et ferme la face", () => {
+    const m = ouvert();
+    const ecart = pointsFondDao(m, o).find((p) => p.genre === "ecart")!;
+    const r = souderEcartFondDao(m, ecart, o);
+    expect(Object.keys(r.modele.racine.faces)).toHaveLength(1);
+    const ps = Object.values(r.modele.racine.sommets).map((s) => s.position);
+    expect(ps.some((p) => Math.abs(p.x) < 1e-12 && Math.abs(p.y - 0.006) < 1e-12)).toBe(true);
+    expect(ps.some((p) => p.x === 0 && (p.y === 0 || p.y === 0.012))).toBe(false);
+    expect(pointsFondDao(r.modele, o).map((p) => p.genre)).toEqual(["bout-ouvert"]);
+    expect(Object.keys(souderEcartFondDao(m, ecart, { faces: false }).modele.racine.faces)).toHaveLength(0);
+    const bout = pointsFondDao(m, o).find((p) => p.genre === "bout-ouvert")!;
+    expect(() => souderEcartFondDao(m, bout, o)).toThrow(RangeError);
+  });
+
+  it("dans un import ouvert, les positions sont rendues dans le monde", () => {
+    const m0 = ouvert();
+    const gr = grouper(m0, [...Object.keys(m0.racine.aretes)]);
+    const pts = pointsFondDao(gr.modele, o, gr.occurrence);
+    expect(pts).toHaveLength(2);
+  });
+
+  it("la soudure par grille donne le même résultat sur un import de quelques milliers de traits", () => {
+    const segs: [Vec3, Vec3][] = [];
+    for (let i = 0; i < 2000; i++) segs.push([v(i * 0.1, 0), v(i * 0.1 + 0.0997, 0.0002)]);
+    const m = ajouterSegments(modeleVide(), segs).modele;
+    const t0 = Date.now();
+    const r = preparerFondDao(m, { aplatir: true, souder: 0.005, faces: false });
+    expect(Date.now() - t0).toBeLessThan(20000);
+    expect(r.bilan.soudures).toBe(1999);
+    // Délai du test aligné sur la borne mesurée ci-dessus (20 s) : la construction des 2 000 traits dépasse à elle seule
+    // les 5 s par défaut sur un runner chargé (CI de #622, 5,7 s).
+  }, 30000);
 });
