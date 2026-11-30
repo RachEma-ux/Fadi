@@ -47,6 +47,17 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
 const page = await context.newPage();
 page.setDefaultTimeout(30000);
+// Sélecteurs de fichier écoutés dès la création de la page (consigne de la veille, #606) : un écouteur posé juste avant
+// le clic peut manquer l'événement.
+const selecteurs = [];
+page.on("filechooser", (c) => selecteurs.push(c));
+async function choixFichier(action) {
+  const avant = selecteurs.length;
+  await action();
+  const fin = Date.now() + 15000;
+  while (selecteurs.length === avant && Date.now() < fin) await page.waitForTimeout(50);
+  return selecteurs[avant];
+}
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
 await inscrireDansLaPage(page, `svg-fichier-${Date.now()}@example.com`, "planche-svg-fichier-ci-123", BASE);
@@ -81,7 +92,7 @@ check("menu : « Importer en IFC, OBJ, STL, SVG »", titreImporter.includes("Imp
 const ligneSvg = racine.locator('[data-planche-importer="svg"]');
 check("menu : « Importer un fichier SVG… » après STL", ((await ligneSvg.textContent()) ?? "").trim() === "Importer un fichier SVG…" && (await racine.locator("[data-planche-importer]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-importer")))).join(",").startsWith("ifc,obj,stl,svg"));
 await page.screenshot({ path: `${OUT}/1-menu-importer.png` });
-const [choix] = await Promise.all([page.waitForEvent("filechooser"), ligneSvg.click()]);
+const choix = await choixFichier(() => ligneSvg.click());
 await choix.setFiles(fichier);
 await panneau.waitFor();
 
@@ -123,7 +134,7 @@ m = await modele();
 check("Annuler : tout est retiré en un pas", occ(m).length === 0 && Object.keys(m.racine.aretes).length === 0);
 
 // --- Ctrl+Maj+Espace, Maj+I, S ; case décochée -----------------------------------------------------------------------------
-const [choix2] = await Promise.all([page.waitForEvent("filechooser"), troisTemps("Shift+I", "s")]);
+const choix2 = await choixFichier(() => troisTemps("Shift+I", "s"));
 check("Ctrl+Maj+Espace, Maj+I, S ouvre le choix du fichier SVG", !!choix2);
 await choix2.setFiles(fichier);
 await panneau.waitFor();
