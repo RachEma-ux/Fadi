@@ -199,3 +199,25 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
 - Fichier hors ligne : un `.html` seul, sans réseau ni compte ni ressource externe : la feuille en SVG millimétrique, un
   calque par case à cocher, zoom (boutons, Ctrl + molette, Ajuster) et recherche de texte sans casse ni accents. Les
   libellés suivent la langue de l'interface.
+
+## D3a : nature de la vue, plan d'étage, hauteurs locales, sections ouvertes, selon l'échelle (point 69)
+- Nature de la vue : réglage de la fenêtre (pastilles, sans raccourci), « Scène » ou « Plan d'étage » dans ce lot ; les
+  autres natures (Coupe, Détail, Axonométrie, Profil, Toiture) arrivent avec D3b à D3d. Une fenêtre sans nature reste une
+  scène : les documents antérieurs sont inchangés. Les élévations développées gardent leur bloc propre.
+- Plan d'étage : niveau choisi (le plus bas par défaut au passage en plan d'étage) ; coupe à altitude + hauteur de coupe
+  (celle du niveau, 1,10 m par défaut, modifiable par fenêtre) ; dessous vu jusqu'au niveau ; éléments au-dessus en tirets
+  (classe « caché ») jusqu'à 2,80 m, réglage de dessin. Le dessus d'un élément coupé n'est pas redessiné en tirets ; dessus
+  et dessous d'un élément haut ne donnent qu'un trait. Scène et plan de coupe de la fenêtre sont ignorés (champs masqués).
+  Titre : nom du niveau.
+- Hauteurs locales : zones rectangulaires, saisies en mètres (« x1 ; y1 ; x2 ; y2 ») ou dessinées sur l'aperçu par deux
+  coins ; elles partent de la hauteur de la fenêtre. **Écarts** : pas de contour quelconque ni de dessin dans la vue 3D
+  (rectangle seulement) ; le poché suit la zone qui contient son centre (pas de découpe booléenne des boucles), les traits
+  sont découpés exactement au bord de zone. Bord de zone à l'aperçu seulement. 16 zones au plus.
+- Sections ouvertes : un contour coupé non fermé est prolongé par ses deux bouts, jamais poché ; tracé en rouge à
+  l'aperçu (cercles tiretés aux extrémités), compté dans la fenêtre et au contrôle de lisibilité (genre
+  « section-ouverte », « Aller au défaut »). Le PDF ne le montre pas.
+- Selon l'échelle : détail omis par fenêtre (0 à 5 mm papier ; 0,2 mm par défaut en plan d'étage, 0 sinon) : un groupe de
+  traits reliés plus petit que le seuil est omis. Échelle maximale par balise (`echelleMax`, série des échelles), portée
+  par la balise et le gabarit d'agence : au-delà, traits, poché et cotes de la balise sont cachés. **Écart** : le seuil de
+  détail omis n'est pas encore une valeur du gabarit (fenêtre seulement). Le modèle ne change jamais.
+- Recette : `apps/web/e2e/planche-vues-derivees.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3a/`.

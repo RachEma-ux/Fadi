@@ -326,6 +326,7 @@ import {
   composerFeuille,
   creerFeuille,
   modifierFenetre,
+  type ModificationFenetre,
   modifierFeuille,
   nomFichierFeuille,
   numeroFeuilleSuivant,
@@ -351,7 +352,6 @@ import {
   supprimerFenetre,
   supprimerFeuille,
   type Feuille,
-  type FenetreVue,
   type LibellesFeuille,
   type ResultatFeuille,
   poserMurs,
@@ -5589,9 +5589,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurFeuille(null);
     operer(t("planche.feuilles.plumes.titre"), () => ({ modele: r.modele }));
   };
-  const modifierUneFenetre = (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => {
+  const modifierUneFenetre = (v: ModificationFenetre | { position: string }) => {
     if (!feuilleChoisie || !fenetreChoisie) return;
-    let patch: Partial<Omit<FenetreVue, "id">>;
+    let patch: ModificationFenetre;
     if ("position" in v) {
       const morceaux = v.position.split(";").map((x) => lireNombreSaisi(x));
       if (morceaux.length !== 2 || morceaux.some((x) => x === null)) return setErreurFeuille(t("planche.feuilles.erreur.position"));
@@ -11309,6 +11309,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 echelleVraie={echelleVraie}
                 propositions={propositions}
                 onAppliquerProposition={appliquerProposition}
+                niveaux={niveaux}
+                onEchelleMaxBalise={(id, echelle) => void modifierBaliseL4(id, { echelleMax: echelle })}
                 onEffacerRemplacements={() => feuilleChoisie && fenetreChoisie && void operationFeuille(effacerRemplacements(hist.present.modele, feuilleChoisie.id, fenetreChoisie), t("planche.feuilles.remplacements.revenir"), t("planche.feuilles.note.remplacements-effaces"))}
                 onQuitterEchelleVraie={() => { setEchelleVraie(false); setNoteFeuille(null); }}
                 executer={executerFeuille}

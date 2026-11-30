@@ -1210,6 +1210,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-feuilles-sorties node apps/web/e2e/planche-feuilles-sorties.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Vues dérivées » (C2, D3a) — nature de la vue, plan d'étage par niveau, éléments hauts en tirets, hauteurs locales saisies ou dessinées sur l'aperçu, sections ouvertes signalées et comptées (Maj+M, T), détail omis et échelle maximale d'une balise (apps/web/e2e/planche-vues-derivees.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-vues-derivees node apps/web/e2e/planche-vues-derivees.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

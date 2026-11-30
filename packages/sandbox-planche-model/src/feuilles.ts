@@ -14,6 +14,7 @@ import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from ".
 import { dessinerCote } from "./cotes.js";
 import { type ClasseTrait, type P2, type PlanProjete, type VueProjection, planDeCoupeActif, projeterPlan, repereVue } from "./plan-vectoriel.js";
 import { dot } from "./vecteur.js";
+import { DETAIL_OMIS_DEFAUT, NATURES_VUE, baliseCacheeALEchelle, estDetailOmis, estPlanEtageVue, omettreDetails, planDeCoupeEtage, projeterPlanEtage, verifierPlanEtage } from "./vues-derivees.js";
 import { chaine, estElevationVue, projeterElevation, texteMillimetres, verifierElevation } from "./elevations.js";
 import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
@@ -151,7 +152,7 @@ function poserReperes(prims: PrimitiveFeuille[], largeur: number, hauteur: numbe
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -159,7 +160,14 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"]));
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"])) && natureValide(w);
+}
+/** (C2, D3a) Nature et ses réglages : un plan d'étage porte ses réglages, une autre nature n'en porte pas. */
+function natureValide(w: Record<string, unknown>): boolean {
+  const n = w["nature"];
+  if (n !== undefined && !NATURES_VUE.includes(n as "plan-etage")) return false;
+  if (w["detailOmis"] !== undefined && !estDetailOmis(w["detailOmis"])) return false;
+  return n === "plan-etage" ? estPlanEtageVue(w["etage"]) && w["elevation"] === undefined : w["etage"] === undefined;
 }
 /** (C2, D1d) Liens réciproques entre fenêtres existantes de même échelle. */
 function liensValides(fenetres: readonly FenetreVue[]): boolean {
@@ -279,6 +287,12 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
     const r = f.remplacements;
     if (!estRemplacementsFenetre(r) || [...(r.cachees ?? []), ...(r.plumes ?? []).map((x) => x.balise)].some((b) => !m.annotations?.balises[b])) return "remplacements";
   }
+  if (f.detailOmis !== undefined && !estDetailOmis(f.detailOmis)) return "detail";
+  if (!natureValide(f as unknown as Record<string, unknown>)) return f.nature === "plan-etage" && f.etage === undefined ? "niveau" : "nature";
+  if (f.etage) {
+    const e = verifierPlanEtage(m, f.etage);
+    if (e) return e;
+  }
   return null;
 }
 
@@ -295,12 +309,16 @@ export function ajouterFenetre(m: Modele, feuille: Id, v: Omit<FenetreVue, "id">
   return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: [...f.fenetres, { ...v, id }] })).modele, id };
 }
 
-export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Partial<Omit<FenetreVue, "id">>): ResultatFeuille {
+/** (C2, D3a) Modification d'une fenêtre : `undefined` retire la nature, ses réglages ou le seuil de détail. */
+export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis">> & { readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined };
+export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: ModificationFenetre): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
   if (!f || !x) return { ok: false, erreur: "absent" };
   if ("lien" in v) return { ok: false, erreur: "lien" };
-  const suivante = { ...x, ...v };
+  const suivante = { ...x, ...v } as FenetreVue;
+  // (C2, D3a) Revenir à la scène retire les réglages du plan d'étage ; une clé valant `undefined` n'est pas gardée.
+  for (const k of ["nature", "etage", "detailOmis"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
   // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
@@ -424,6 +442,11 @@ export interface FenetreComposee {
    * ou sans objet (vue qui n'est pas un plan). Absent = symboles non demandés.
    */
   readonly nord?: "pose" | "absent" | "sans-objet";
+  /**
+   * (C2, D3a) Plan d'étage : passage du papier au modèle (m, plan XY), pour dessiner une zone sur l'aperçu :
+   * x = x0 + (xPapier - fenêtre.x) / k, y = y1 - (yPapier - fenêtre.y) / k.
+   */
+  readonly repere?: { readonly x0: number; readonly y1: number; readonly k: number };
 }
 export interface CompositionFeuille {
   readonly largeur: number;
@@ -437,6 +460,10 @@ export interface CompositionFeuille {
   readonly calques?: readonly CalqueFeuille[];
   /** (C2, D1d) Zones de la feuille quand ses repères sont posés ; absent = non montrées. */
   readonly zones?: ZonesFeuille;
+  /** (C2, D3a, D7-F11-003) Contours coupés non fermés (mm papier), par fenêtre : signalés, jamais pochés. */
+  readonly ouvertes?: readonly { readonly fenetre: string; readonly points: readonly P2[] }[];
+  /** (C2, D3a, D7-S-003) Bords des zones à hauteur locale (mm papier), par fenêtre : aperçu seulement. */
+  readonly zonesCoupe?: readonly { readonly fenetre: string; readonly points: readonly P2[] }[];
 }
 export const CALQUE_DESSIN = "dessin";
 export const CALQUE_COTES = "cotes";
@@ -490,8 +517,10 @@ export interface CoteProjetee {
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
 export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[] } {
-  const { scene, vue } = vueDeLaFenetre(m, w);
-  const plan: PlanDeCoupe | null = w.coupe === "aucune" ? null : w.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[w.coupe] ?? null);
+  // (C2, D3a) Plan d'étage : vue de dessus coupée à la hauteur du niveau (scène et plan de coupe ignorés).
+  const etage = w.nature === "plan-etage" && w.etage ? w.etage : null;
+  const { scene, vue } = etage ? { scene: undefined, vue: DESSUS } : vueDeLaFenetre(m, w);
+  const plan: PlanDeCoupe | null = etage ? planDeCoupeEtage(m, etage) : w.coupe === "aucune" ? null : w.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[w.coupe] ?? null);
   const R = repereVue(vue);
   const pr = (p: { x: number; y: number; z: number }): P2 => ({ x: dot(p, R.x), y: dot(p, R.y) });
   const garde = (p: { x: number; y: number; z: number }) => !plan || dot(plan.normale, { x: p.x - plan.origine.x, y: p.y - plan.origine.y, z: p.z - plan.origine.z }) * (plan.inverse ? -1 : 1) <= 1e-9;
@@ -509,7 +538,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
     if (Math.max(...xs) - Math.min(...xs) < 1e-6 && Math.max(...ys) - Math.min(...ys) < 1e-6) continue;
     cotes.push({ lignes: d.lignes.map((l) => l.map(pr)), etiquette: pr(d.etiquette), texte: d.texte, ...(c.balise ? { balise: c.balise } : {}) });
   }
-  return { scene, plan: projeterPlan(m, vue, { plan }), cotes };
+  return { scene, plan: etage ? projeterPlanEtage(m, etage) : projeterPlan(m, vue, { plan }), cotes };
 }
 
 /** Scène et direction de vue d'une fenêtre (vue de dessus sans scène). */
@@ -601,6 +630,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const cadre = { x: CADRE.reliure, y: CADRE.marge, largeur: largeur - CADRE.reliure - CADRE.marge, hauteur: hauteur - 2 * CADRE.marge };
   prims.push({ genre: "cadre", ...cadre, epaisseur: 0.7 });
   const fenetres: FenetreComposee[] = [];
+  const ouvertes: { fenetre: string; points: P2[] }[] = [];
+  const zonesCoupe: { fenetre: string; points: P2[] }[] = [];
   const motifs = m.annotations?.motifs ?? {};
   const materiaux = m.annotations?.materiaux ?? {};
   // (C2, D2b) Style de sortie : « Plan de permis » prend sa plume de coupé et ses hauteurs de texte ; rien d'autre ne change.
@@ -626,8 +657,14 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
       clore();
       return;
     }
-    const { scene, plan: p, cotes } = projectionFenetre(m, w, { ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
+    const brut = projectionFenetre(m, w, { ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
     const k = 1000 / w.echelle;
+    // (C2, D3a, D7-F11-065) Selon l'échelle : balises cachées au-delà de leur échelle, détail omis sous le seuil papier.
+    const cachee = (b: Id | undefined) => baliseCacheeALEchelle(m, b, w.echelle);
+    const seuil = w.detailOmis ?? (w.nature === "plan-etage" ? DETAIL_OMIS_DEFAUT : 0);
+    const p: PlanProjete = { ...brut.plan, traits: omettreDetails(brut.plan.traits.filter((t) => !cachee(t.balise)), k, seuil), poches: brut.plan.poches.filter((po) => !cachee(po.balise)) };
+    const { scene } = brut;
+    const cotes = brut.cotes.filter((ct) => !cachee(ct.balise));
     const c = p.cadre ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
     const X = (q: P2): P2 => ({ x: w.x + (q.x - c.min.x) * k, y: w.y + (c.max.y - q.y) * k });
     for (const po of p.poches) {
@@ -650,11 +687,15 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     }
     const lw = (c.max.x - c.min.x) * k;
     const hw = (c.max.y - c.min.y) * k;
-    const titre = scene ? scene.nom : l.vueDessus;
+    const niveau = w.nature === "plan-etage" && w.etage ? m.annotations?.niveaux?.[w.etage.niveau] : undefined;
+    const titre = niveau ? niveau.nom : scene ? scene.nom : l.vueDessus;
+    for (const o of p.ouvertes ?? []) ouvertes.push({ fenetre: w.id, points: o.map(X) });
+    // (C2, D3a, D7-S-003) Bord des zones à hauteur locale : montré à l'aperçu seulement (repère de dessus = plan XY).
+    if (niveau) for (const z of w.etage?.zones ?? []) zonesCoupe.push({ fenetre: w.id, points: z.contour.map(X) });
     const nord = w.symboles ? nordSurLePapier(m, w) : null;
     const finTitre = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || finTitre > cadre.y + cadre.hauteur;
-    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}) });
+    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}), ...(niveau ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
@@ -720,7 +761,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     ...(utilises.has(CALQUE_COTES) ? [{ id: CALQUE_COTES, nom: noms.cotes }] : []),
     { id: CALQUE_HABILLAGE, nom: noms.habillage },
   ];
-  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(zones ? { zones } : {}) };
+  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
 }
 
 /** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
@@ -842,7 +883,7 @@ const APLAT = "rgb(217,217,217)";
 const rgbSvg = (c: Rvb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
 /** Aperçu SVG de la feuille, en millimètres. `surligne` : fenêtre encadrée en bleu. */
-export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null; readonly zones?: boolean } = {}): string {
+export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null; readonly zones?: boolean; readonly ouvertes?: boolean; readonly zonesCoupe?: boolean } = {}): string {
   const defs: string[] = [];
   const corps: string[] = [];
   const vus = new Set<string>();
@@ -886,6 +927,15 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
   if (o.zones && c.zones)
     for (const [z, couleur, nom] of [[c.zones.dessin, "rgb(26,95,214)", "dessin"], [c.zones.texte, "rgb(138,75,18)", "texte"]] as const)
       corps.push(`<rect data-zone-feuille="${nom}" x="${n3(z.x + 1.5)}" y="${n3(z.y + 1.5)}" width="${n3(z.largeur - 3)}" height="${n3(z.hauteur - 3)}" fill="none" stroke="${couleur}" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
+  if (o.zonesCoupe)
+    for (const [i, z] of (c.zonesCoupe ?? []).entries())
+      corps.push(`<polygon data-zone-coupe="${i}" points="${z.points.map((q) => `${n3(q.x)},${n3(q.y)}`).join(" ")}" fill="none" stroke="rgb(26,95,214)" stroke-width="0.3" stroke-dasharray="1.5 1"/>`);
+  // (C2, D3a) Sections ouvertes (aperçu seulement) : tracées en rouge, cercle tireté à chaque bout ; jamais comblées.
+  if (o.ouvertes)
+    for (const [i, ov] of (c.ouvertes ?? []).entries()) {
+      const pts = ov.points;
+      corps.push(`<g data-section-ouverte="${i}" fill="none" stroke="rgb(179,38,30)"><polyline points="${pts.map((q) => `${n3(q.x)},${n3(q.y)}`).join(" ")}" stroke-width="0.6"/>${[pts[0]!, pts[pts.length - 1]!].map((q) => `<circle cx="${n3(q.x)}" cy="${n3(q.y)}" r="2" stroke-width="0.3" stroke-dasharray="0.8 0.6"/>`).join("")}</g>`);
+    }
   const s = c.fenetres.find((w) => w.id === o.surligne);
   // (C2, D2c) Défaut de lisibilité montré : zone encadrée en rouge (aperçu seulement).
   if (o.zone) corps.push(`<rect data-zone-defaut="" x="${n3(o.zone.x - 1.5)}" y="${n3(o.zone.y - 1.5)}" width="${n3(o.zone.largeur + 3)}" height="${n3(o.zone.hauteur + 3)}" fill="none" stroke="rgb(179,38,30)" stroke-width="0.8"/>`);

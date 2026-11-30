@@ -47,6 +47,8 @@ export interface PlanProjete {
   readonly poches: readonly PocheProjetee[];
   /** Emprise du dessin (m, repère de la vue) ; `null` = rien à dessiner. */
   readonly cadre: { readonly min: P2; readonly max: P2 } | null;
+  /** (C2, D3a, D7-F11-003) Contours coupés non fermés (repère de la vue) : signalés, jamais pochés. */
+  readonly ouvertes?: readonly (readonly P2[])[];
 }
 export interface VueProjection {
   /** Direction de visée (de l'œil vers la scène). */
@@ -119,7 +121,7 @@ function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bo
 const memeP = (a: Vec3, b: Vec3) => len(sub(a, b)) <= 1e-6;
 
 /** Enchaîne des segments en boucles fermées (les chaînes ouvertes sont abandonnées : rien de faux n'est poché). */
-function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] {
+function enBoucles(bords: readonly Bord[], ouvertes?: Vec3[][]): { points: Vec3[]; bords: Bord[] }[] {
   const restants = [...bords];
   const boucles: { points: Vec3[]; bords: Bord[] }[] = [];
   while (restants.length) {
@@ -138,7 +140,24 @@ function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] 
         progres = true;
       }
     }
-    if (chaine.length >= 4 && memeP(chaine[0]!, chaine[chaine.length - 1]!)) boucles.push({ points: chaine.slice(0, -1), bords: utilises });
+    if (chaine.length >= 4 && memeP(chaine[0]!, chaine[chaine.length - 1]!)) {
+      boucles.push({ points: chaine.slice(0, -1), bords: utilises });
+      continue;
+    }
+    // (C2, D3a, D7-F11-003) Contour non fermé : prolongé aussi par son début, puis signalé, jamais comblé.
+    if (!ouvertes) continue;
+    progres = true;
+    while (progres) {
+      progres = false;
+      const bout = chaine[0]!;
+      const i = restants.findIndex((s) => memeP(s.a, bout) || memeP(s.b, bout));
+      if (i >= 0) {
+        const s = restants.splice(i, 1)[0]!;
+        chaine.unshift(memeP(s.a, bout) ? s.b : s.a);
+        progres = true;
+      }
+    }
+    ouvertes.push(chaine);
   }
   return boucles;
 }
@@ -148,7 +167,7 @@ function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] 
  * matière est la matière déclarée qui en borde la plus grande longueur (une paroi peinte sur une seule face reste pochée
  * entière de sa matière) ; sans matière déclarée, aplat.
  */
-export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
+export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null, ouvertes?: Vec3[][]): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
   const bords: Bord[] = [];
   // (Cas 4, lot C1, étape 1a) Étage isolé : seuls ses objets (et ceux sans niveau) sont pochés.
   for (const f of geometrieVisible(m, { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
@@ -163,7 +182,7 @@ export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" 
     for (const b of boucle.bords) longueurs.set(f(b), (longueurs.get(f(b)) ?? 0) + len(sub(b.b, b.a)));
     return [...longueurs.entries()].sort((x, y) => (prefere(x[0]) ? 0 : 1) - (prefere(y[0]) ? 0 : 1) || y[1] - x[1])[0]![0];
   };
-  for (const boucle of enBoucles(bords)) {
+  for (const boucle of enBoucles(bords, ouvertes)) {
     const materiau = dominant(boucle, (b) => b.materiau ?? null, (k) => k !== null);
     const statut = dominant(boucle, (b) => b.statut, (k) => k !== undefined);
     const balise = dominant(boucle, (b) => b.balise, (k) => k !== undefined);
@@ -293,8 +312,9 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     }
   }
   const poches: PocheProjetee[] = [];
+  const brutes: Vec3[][] = [];
   if (plan) {
-    for (const s of sectionsDeCoupe(m, plan, o.etat)) {
+    for (const s of sectionsDeCoupe(m, plan, o.etat, null, brutes)) {
       const boucles = s.boucles.map((bo) => bo.map(pr));
       const st = { ...(s.statut ? { statut: s.statut } : {}), ...(s.balise ? { balise: s.balise } : {}) };
       poches.push({ boucles, materiau: s.materiau, ...st });
@@ -303,7 +323,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   }
   const pts = traits.flatMap((t) => [t.a, t.b]);
   const cadre = pts.length ? { min: { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) }, max: { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) } } : null;
-  return { traits, poches, cadre };
+  return { traits, poches, cadre, ...(brutes.length ? { ouvertes: brutes.map((c) => c.map(pr)) } : {}) };
 }
 
 // ————————————————————————————————————————————————————————————— Motifs de hachure

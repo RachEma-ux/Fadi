@@ -8073,3 +8073,46 @@
 .sandbox-planche .planche-feuilles-signe {
   color: #1a5fd6;
 }
+/* (C2, D3a) Nature de la vue : plan d'étage, hauteurs locales, objet selon l'échelle. */
+.sandbox-planche .planche-feuilles-etage {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0.2rem 0;
+}
+.sandbox-planche .planche-feuilles-zones > div {
+  display: grid;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-feuilles-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-zone input {
+  width: 9rem;
+  min-width: 0;
+}
+.sandbox-planche .planche-feuilles-zone small {
+  opacity: 0.75;
+}
+.sandbox-planche img.est-dessin {
+  cursor: crosshair;
+}
+.sandbox-planche .planche-feuilles-selon-echelle {
+  margin: 0.3rem 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid rgba(27, 77, 66, 0.25);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-feuilles-selon-echelle table {
+  width: 100%;
+  margin: 0.3rem 0;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-feuilles-selon-echelle th,
+.sandbox-planche .planche-feuilles-selon-echelle td {
+  padding: 0.1rem 0.25rem;
+  text-align: left;
+  font-weight: 400;
+}

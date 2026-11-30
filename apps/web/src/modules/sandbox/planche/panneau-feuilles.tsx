@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -207,6 +207,148 @@ function DialogueImpression({ feuille, dimensions, controles, onImprimer, onPdf,
   );
 }
 
+/** (C2, D3a) Champ en mètres (ou mm papier) : vide = valeur par défaut (affichée en indication), validé à Entrée ou à la sortie. */
+function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }: { valeur: number | undefined; indication: string; lecture: boolean; onValider: (v: number | undefined) => void; donnee: string; libelle: string }) {
+  const texte = () => (valeur === undefined ? "" : String(valeur).replace(".", separateur()));
+  const [v, setV] = useState(texte);
+  useEffect(() => setV(texte()), [valeur]); // eslint-disable-line react-hooks/exhaustive-deps
+  const valider = () => {
+    if (!v.trim()) return valeur !== undefined && onValider(undefined);
+    const n = lireMm(v);
+    if (n === null) return setV(texte());
+    if (n !== valeur) onValider(n);
+  };
+  return <input value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
+}
+
+const NATURES_FENETRE = ["scene", "plan-etage"] as const;
+
+/**
+ * (C2, D3a) Nature de la vue (réglage de la fenêtre, sans raccourci) : Scène ou Plan d'étage (niveau, hauteur de coupe,
+ * éléments hauts en tirets, zones à hauteur locale), sections ouvertes signalées, objet selon l'échelle.
+ */
+function NatureVueFenetre({ w, niveaux, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax }: { w: FenetreVue; niveaux: readonly Niveau[]; balises: readonly Balise[]; lecture: boolean; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
+  const nature = w.nature ?? "scene";
+  const e = w.nature === "plan-etage" ? w.etage : undefined;
+  const niveau = e ? niveaux.find((n) => n.id === e.niveau) : undefined;
+  const hauteur = e?.hauteur ?? (niveau ? hauteurDePlan(niveau) : undefined);
+  const [saisie, setSaisie] = useState("");
+  const [saisieRefusee, setSaisieRefusee] = useState(false);
+  const regler = (v: Partial<NonNullable<FenetreVue["etage"]>>) => {
+    if (!e) return;
+    const n = { ...e, ...v };
+    for (const k of ["hauteur", "dessus", "zones"] as const) if (n[k] === undefined || (k === "zones" && !n.zones?.length)) delete n[k];
+    onModifier({ etage: n });
+  };
+  const ajouterZone = () => {
+    const m = saisie.split(";").map((x) => lireMm(x));
+    if (!e || m.length !== 4 || m.some((x) => x === null) || hauteur === undefined) return setSaisieRefusee(true);
+    const [x0, y0, x1, y1] = m as number[];
+    setSaisie("");
+    setSaisieRefusee(false);
+    regler({ zones: [...(e.zones ?? []), { contour: [{ x: x0!, y: y0! }, { x: x1!, y: y0! }, { x: x1!, y: y1! }, { x: x0!, y: y1! }], hauteur }] });
+  };
+  const modifierZone = (i: number, z: ZoneCoupe | null) => regler({ zones: (e?.zones ?? []).flatMap((x, j) => (j !== i ? [x] : z ? [z] : [])) });
+  const choisir = (v: (typeof NATURES_FENETRE)[number]) => {
+    if (v === "scene") return onModifier({ nature: undefined, etage: undefined });
+    const bas = niveaux[niveaux.length - 1];
+    if (bas) onModifier({ nature: "plan-etage", etage: { niveau: bas.id } });
+  };
+  const etendue = (z: ZoneCoupe) => {
+    const xs = z.contour.map((p) => p.x);
+    const ys = z.contour.map((p) => p.y);
+    return t("planche.feuilles.etage.zone-etendue", { largeur: nombre(Math.max(...xs) - Math.min(...xs)), profondeur: nombre(Math.max(...ys) - Math.min(...ys)) });
+  };
+  return (
+    <>
+      <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
+        <span>{t("planche.feuilles.nature")}</span>
+        <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
+          {NATURES_FENETRE.map((v) => (
+            <label key={v} className={v === nature ? "est-choisie" : undefined}>
+              <input type="radio" name="planche-nature-vue" value={v} checked={v === nature} disabled={lecture || (v === "plan-etage" && niveaux.length === 0)} onKeyDown={arreter} onChange={() => choisir(v)} data-planche-nature-choix={v} />
+              {t(`planche.feuilles.nature.${v}`)}
+            </label>
+          ))}
+        </div>
+      </div>
+      {nature === "scene" && niveaux.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-niveau>{t("planche.feuilles.nature.sans-niveau")}</p>}
+      {e && (
+        <div className="planche-feuilles-etage" data-planche-etage={niveau?.nom ?? ""}>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.etage.niveau")}</span>
+            <select value={e.niveau} disabled={lecture} onKeyDown={arreter} onChange={(x) => onModifier({ etage: { ...e, niveau: x.target.value } })} data-planche-etage-champ="niveau">
+              {!niveau && <option value={e.niveau}>{t("planche.feuilles.etage.niveau-absent")}</option>}
+              {niveaux.map((n) => <option key={n.id} value={n.id}>{n.nom}</option>)}
+            </select>
+          </label>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.etage.hauteur")}</span>
+            <ChampNombre valeur={e.hauteur} indication={niveau ? nombre(hauteurDePlan(niveau)) : ""} lecture={lecture} onValider={(v) => regler({ hauteur: v })} donnee="hauteur" libelle={t("planche.feuilles.etage.hauteur")} />
+          </label>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.etage.dessus")}</span>
+            <ChampNombre valeur={e.dessus} indication={nombre(DESSUS_DEFAUT)} lecture={lecture} onValider={(v) => regler({ dessus: v })} donnee="dessus" libelle={t("planche.feuilles.etage.dessus")} />
+          </label>
+          <p className="inspecteur-aide">{t("planche.feuilles.etage.aide", { hauteur: hauteur === undefined ? "" : nombre(hauteur), dessus: nombre(e.dessus ?? DESSUS_DEFAUT) })}</p>
+          <div className="planche-feuilles-champ est-large planche-feuilles-zones" role="group" aria-label={t("planche.feuilles.etage.zones")} data-planche-etage-zones={e.zones?.length ?? 0}>
+            <span>{t("planche.feuilles.etage.zones")}</span>
+            <div>
+              {(e.zones ?? []).map((z, i) => (
+                <div key={i} className="planche-feuilles-zone" data-planche-etage-zone={i}>
+                  <span>{t("planche.feuilles.etage.zone", { numero: String(i + 1) })} <small>{etendue(z)}</small></span>
+                  <ChampNombre valeur={z.hauteur} indication="" lecture={lecture} onValider={(v) => v !== undefined && modifierZone(i, { ...z, hauteur: v })} donnee={`zone-${i}`} libelle={t("planche.feuilles.etage.zone-hauteur", { numero: String(i + 1) })} />
+                  <button type="button" disabled={lecture} onClick={() => modifierZone(i, null)} data-planche-etage-zone-retirer={i}>{t("planche.feuilles.etage.zone-retirer")}</button>
+                </div>
+              ))}
+              <div className="planche-feuilles-zone">
+                <button type="button" className={dessin ? "est-actif" : undefined} aria-pressed={dessin} disabled={lecture} onClick={onDessiner} data-planche-etage-dessiner>{t(dessin ? "planche.feuilles.etage.dessiner-fin" : "planche.feuilles.etage.dessiner")}</button>
+                <input value={saisie} placeholder={t("planche.feuilles.etage.saisie-indication")} aria-label={t("planche.feuilles.etage.saisie")} disabled={lecture} inputMode="decimal" onKeyDown={(x) => { arreter(x); if (x.key === "Enter") ajouterZone(); }} onChange={(x) => { setSaisie(x.target.value); setSaisieRefusee(false); }} data-planche-etage-saisie />
+                <button type="button" disabled={lecture || !saisie.trim()} onClick={ajouterZone} data-planche-etage-ajouter>{t("planche.feuilles.etage.ajouter")}</button>
+              </div>
+              {saisieRefusee && <small role="alert" className="planche-feuilles-alerte">{t("planche.feuilles.etage.saisie-refusee")}</small>}
+              <small className="inspecteur-aide">{t(dessin ? "planche.feuilles.etage.dessin-aide" : "planche.feuilles.etage.zones-aide")}</small>
+            </div>
+          </div>
+        </div>
+      )}
+      {ouvertes > 0 && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-ouvertes={ouvertes}>{t("planche.feuilles.ouvertes", { nombre: String(ouvertes) })}</p>}
+      <details className="planche-feuilles-selon-echelle" data-planche-selon-echelle={w.detailOmis ?? ""}>
+        <summary>{t("planche.feuilles.selon-echelle")}</summary>
+        <label className="planche-feuilles-champ">
+          <span>{t("planche.feuilles.selon-echelle.detail")}</span>
+          <ChampNombre valeur={w.detailOmis} indication={nombre(nature === "plan-etage" ? DETAIL_OMIS_DEFAUT : 0)} lecture={lecture} onValider={(v) => onModifier({ detailOmis: v })} donnee="detail-omis" libelle={t("planche.feuilles.selon-echelle.detail")} />
+        </label>
+        {balises.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("planche.feuilles.remplacements.balise")}</th>
+                <th scope="col">{t("planche.feuilles.selon-echelle.jusqua")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {balises.map((b) => (
+                <tr key={b.id}>
+                  <td>{b.nom}</td>
+                  <td>
+                    <select value={b.echelleMax === undefined ? "" : String(b.echelleMax)} disabled={lecture} aria-label={t("planche.feuilles.selon-echelle.jusqua-de", { nom: b.nom })} onKeyDown={arreter} onChange={(x) => onEchelleMax(b.id, x.target.value ? Number(x.target.value) : null)} data-planche-balise-echelle-max={b.nom}>
+                      <option value="">{t("planche.feuilles.selon-echelle.toujours")}</option>
+                      {b.echelleMax !== undefined && !echelleNormalisee(b.echelleMax) && <option value={String(b.echelleMax)}>{libelleEchelle(b.echelleMax)}</option>}
+                      {ECHELLES_NORMALISEES.map((x) => <option key={x} value={String(x)}>{libelleEchelle(x)}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <small className="inspecteur-aide">{t("planche.feuilles.selon-echelle.aide")}</small>
+      </details>
+    </>
+  );
+}
+
 /** (C2, D1d) Remplacements de la fenêtre : balises cachées, plume par balise, poché de la vue ; la scène reste inchangée. */
 function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }: { w: FenetreVue; balises: readonly Balise[]; lecture: boolean; onModifier: (r: RemplacementsFenetre | undefined) => void; onRevenir: () => void }) {
   const r = w.remplacements ?? {};
@@ -333,6 +475,8 @@ export function PanneauFeuilles({
   propositions,
   onAppliquerProposition,
   onEffacerRemplacements,
+  niveaux,
+  onEchelleMaxBalise,
   executer,
   disponibilite,
   erreur,
@@ -351,7 +495,7 @@ export function PanneauFeuilles({
   onCocher: (id: Id, coche: boolean) => void;
   onChoisirFenetre: (id: string | null) => void;
   onModifierFeuille: (v: ModificationFeuille) => void;
-  onModifierFenetre: (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => void;
+  onModifierFenetre: (v: ModificationFenetre | { position: string }) => void;
   onMotifNoms: (v: string) => void;
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
   tableEchelles: readonly LigneEchelle[];
@@ -381,6 +525,9 @@ export function PanneauFeuilles({
   onAppliquerProposition: (p: PropositionEchelleFormat) => void;
   /** (C2, D1d) « Revenir à la scène » : efface les remplacements de la fenêtre choisie. */
   onEffacerRemplacements: () => void;
+  /** (C2, D3a) Niveaux du document (plan d'étage) et échelle maximale d'une balise (objet selon l'échelle). */
+  niveaux: readonly Niveau[];
+  onEchelleMaxBalise: (balise: Id, echelle: number | null) => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -448,11 +595,27 @@ export function PanneauFeuilles({
       </button>
     );
   };
+  // (C2, D3a) Zone à hauteur locale dessinée sur l'aperçu : deux clics dans la fenêtre « Plan d'étage » (coins opposés).
+  const [dessinZone, setDessinZone] = useState<{ readonly premier: { readonly x: number; readonly y: number } | null } | null>(null);
+  useEffect(() => setDessinZone(null), [choisie?.id, w?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const choisirSurApercu = (e: React.MouseEvent<HTMLImageElement>) => {
     if (!composition) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * composition.largeur;
     const y = ((e.clientY - r.top) / r.height) * composition.hauteur;
+    if (dessinZone && w?.etage && wc?.repere) {
+      const q = { x: wc.repere.x0 + (x - wc.x) / wc.repere.k, y: wc.repere.y1 - (y - wc.y) / wc.repere.k };
+      if (!dessinZone.premier) return setDessinZone({ premier: q });
+      const a = dessinZone.premier;
+      const niveau = niveaux.find((n) => n.id === w.etage?.niveau);
+      const h = w.etage.hauteur ?? (niveau ? hauteurDePlan(niveau) : undefined);
+      setDessinZone(null);
+      if (h === undefined || Math.abs(q.x - a.x) < 1e-3 || Math.abs(q.y - a.y) < 1e-3) return;
+      const arrondi = (v: number) => Math.round(v * 100) / 100;
+      const [x0, x1, y0, y1] = [arrondi(Math.min(a.x, q.x)), arrondi(Math.max(a.x, q.x)), arrondi(Math.min(a.y, q.y)), arrondi(Math.max(a.y, q.y))];
+      onModifierFenetre({ etage: { ...w.etage, zones: [...(w.etage.zones ?? []), { contour: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }], hauteur: h }] } });
+      return;
+    }
     const touche = composition.fenetres.find((f) => x >= f.x - 3 && x <= f.x + Math.max(f.largeur, 30) + 3 && y >= f.y - 3 && y <= f.y + f.hauteur + 8);
     onChoisirFenetre(touche?.id ?? null);
   };
@@ -497,7 +660,7 @@ export function PanneauFeuilles({
         </div>
         <div className="planche-feuilles-scene">
           {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} />}
         </div>
         {choisie && (
           <div className="planche-feuilles-props">
@@ -599,9 +762,12 @@ export function PanneauFeuilles({
                     </span>
                   )}
                 </legend>
+                {!w.elevation && (
+                  <NatureVueFenetre w={w} niveaux={niveaux} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
+                )}
                 {w.elevation ? (
                   <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>
-                ) : (
+                ) : w.nature === "plan-etage" ? null : (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.scene")}</span>
                   <select value={w.scene ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ scene: e.target.value || null })} onKeyDown={arreter} data-planche-fenetre-champ="scene">
@@ -645,7 +811,7 @@ export function PanneauFeuilles({
                     <button type="button" disabled={lecture} onClick={confirmerAutre} data-planche-fenetre-autre-confirmer>{t("planche.feuilles.echelle.confirmer")}</button>
                   </div>
                 )}
-                {!w.elevation && (
+                {!w.elevation && w.nature !== "plan-etage" && (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.coupe")}</span>
                   <select value={w.coupe ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ coupe: (e.target.value || null) as FenetreVue["coupe"] })} onKeyDown={arreter} data-planche-fenetre-champ="coupe">
