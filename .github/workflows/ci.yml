@@ -1145,6 +1145,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-dalle node apps/web/e2e/planche-dalle.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lots 0 et 1) — porte Maj+Q, Lire la pente, Ligne à pente et longueur (Tab), Rendre coplanaire (apps/web/e2e/planche-f02-lots-0-1.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lots-0-1 node apps/web/e2e/planche-f02-lots-0-1.mjs 2>&1 | tee -a e2e.log
       - name: Recette des volumes modifiables (famille F04, lot 1) — case dans la vue de la Soustraction, volume composé ouvert au double-clic (encart, fil d'Ariane, dernier résultat estompé), recalcul à la sortie (Fermer le volume, Échap, clic hors), Annuler, refus de retouche avec Ouvrir le volume et Finaliser (apps/web/e2e/planche-volume-compose.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1235,6 +1240,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-reduire-maillage node apps/web/e2e/planche-reduire-maillage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette volume vers bâtiment (cas 4, lot C1, suite point 5a) — Maj+B, W sur un volume OBJ importé, aperçu des étages sans rien modifier, refus d'un réglage illisible, Créer en un pas (niveaux, dalles, murs rattachés, volume masqué), Annuler (apps/web/e2e/planche-volume-batiment.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-volume-batiment node apps/web/e2e/planche-volume-batiment.mjs 2>&1 | tee -a e2e.log
+      - name: Recette murs depuis un plan scanné (cas 4, lot C1, suite point 5b) — Maj+B, Q sur un plan poché PNG ; fond non calé refusé, calage, détection hors du fil principal (5 murs, porte et fenêtre, écart au trait), Entrée accepter, Suppr rejeter, Tab suivante, réglage illisible refusé, Annuler (apps/web/e2e/planche-murs-scan.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-murs-scan node apps/web/e2e/planche-murs-scan.mjs 2>&1 | tee -a e2e.log
+      - name: Recette congé et chanfrein (cas 4, lot C1, suite point 6) — Maj+Q, W sur les arêtes d'un socle (chaîne fermée, onglets, segments + / − et Ctrl + molette, rayon refusé en rouge, Entrée en un pas), coin de trois arêtes en onglet et arrondi, chanfrein, angles d'une face en 2D avec refus dit, Échap (apps/web/e2e/planche-conge.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-conge node apps/web/e2e/planche-conge.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

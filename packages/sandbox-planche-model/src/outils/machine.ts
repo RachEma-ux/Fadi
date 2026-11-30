@@ -93,7 +93,7 @@ export interface VueOutil {
   /** Consigne de la barre d'état (français, fidèle au relevé). */
   readonly consigne: string;
   /** Libellé et valeur courante du champ Mesures (`null` = champ inactif pour cette étape). */
-  readonly mesures: { readonly libelle: string; readonly valeur: string; readonly saisie: ContexteSaisie } | null;
+  readonly mesures: { readonly libelle: string; readonly valeur: string; readonly saisie: ContexteSaisie; /** (F02, lot 1b) Aide affichée après le champ (« Tab : hauteur »). */ readonly aide?: string } | null;
   /** Inférence courante (point, couleur, infobulle). */
   readonly inference: Inference | null;
   /** (Ajout, optionnel) Symbole d'angle droit : sommet et deux directions unitaires (Ligne perpendiculaire à une arête). */
@@ -136,6 +136,28 @@ export interface VueOutil {
   readonly metre?: { readonly derniere: { readonly a: Vec3; readonly b: Vec3 } | null; readonly guide: { readonly id: string; readonly pas: Vec3 } | null };
   /** (Lot Planche 8) Options de l'outil actif, affichées en boutons (barre d'options, toucher). */
   readonly options?: readonly OptionOutil[];
+  /** (F02, lot 1a) Lecture de l'outil « Lire la pente » (panneau de droite) : survolée ou épinglée. */
+  readonly pente?: {
+    readonly genre: import("../modification-f02.js").GenreLecture;
+    /** Pente en % (null : verticale) ; plage pour une face gauche. */
+    readonly pente: number | null;
+    readonly angle: number;
+    readonly gauche: { readonly min: number; readonly max: number } | null;
+    readonly epinglee: boolean;
+  } | null;
+  /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
+  readonly coplanaire?: {
+    readonly mode: import("../modification-f02.js").ModePlan;
+    readonly altitude: string;
+    readonly faceDesignee: boolean;
+    readonly sommets: number;
+    readonly deplaces: number;
+    /** Plus grand déplacement (m). */
+    readonly maximum: number;
+    readonly pliees: number;
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
 }
 
 /** Contexte partagé fourni par le rendu à chaque événement. */
