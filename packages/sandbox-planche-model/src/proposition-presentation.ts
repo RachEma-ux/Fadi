@@ -154,11 +154,12 @@ const NOMBRE = /(\d+(?:[.,]\d+)?)(?:\s*(mm|cm|m²|m2|m³|m3|m)(?![a-zà-ÿ]))?/g
 
 /**
  * Nombres d'un texte, une fois retirés les noms et numéros de locaux et les noms de niveaux (« R+1 », « 0.02 » ne sont
- * pas des valeurs citées). Les espaces de milliers ne sont pas lus : « 1 200 » donne 1 et 200.
+ * pas des valeurs citées). Seules les occurrences complètes sont retirées : le local « 1 » ne retire rien de « 140 m² ».
+ * Les espaces de milliers ne sont pas lus : « 1 200 » donne 1 et 200.
  */
 export function nombresDuTexte(texte: string, noms: readonly string[] = []): NombreCite[] {
   let t = texte;
-  for (const n of [...noms].filter((x) => x.trim() !== "" && /\d/.test(x)).sort((a, b) => b.length - a.length)) t = t.replace(new RegExp(echapper(n), "giu"), " ");
+  for (const n of [...noms].filter((x) => x.trim() !== "" && /\d/.test(x)).sort((a, b) => b.length - a.length)) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}.,])${echapper(n)}(?![\\p{L}\\p{N}]|[.,]\\p{N})`, "giu"), " ");
   const r: NombreCite[] = [];
   for (const x of t.matchAll(NOMBRE)) {
     const brut = x[1]!;

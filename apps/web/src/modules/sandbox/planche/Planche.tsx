@@ -660,7 +660,7 @@ import { PanneauScenePresentation } from "./panneau-scene-presentation";
 import { type AmbianceLecteur, LecteurPresentation } from "./lecteur-presentation";
 import { PanneauPublication, type SortiePublication } from "./panneau-publication";
 import { type PresentationPubliee, ErreurPresentation, adressePresentation, lireLecteurHorsLigne, listerPresentations, presentationActive, publierPresentation, revoquerPresentation, versBase64 } from "./presentations-client";
-import { FORMAT_PUBLICATION, ambiancePubliee, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
+import { FORMAT_PUBLICATION, ambiancePubliee, controlerPublication, htmlPresentationHorsLigne, resumePublication, tailleHorsLigne, type PublicationPresentation } from "@parcours/sandbox-planche-model";
 import { type DepotSon, SectionsAmbiance } from "./panneau-ambiance";
 import { cleDuPlan, deposerSon, interrupteurAmbiance, positionSoleil, reglagesPresentationDe, reglerAmbiance, retirerSon, typeSonDuNom } from "@parcours/sandbox-planche-model";
 import { compresserScene as compresserSceneMeshopt } from "./scene-compression";
@@ -8686,6 +8686,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (sortiePub === "fichier") {
           const l = await chargerLecteurHorsLigne().catch(() => null);
           if (!l) return setErreurPub(t("planche.publication.erreur.lecteur"));
+          // Même contrôle que le lecteur à l'ouverture : un fichier qu'il refuserait n'est pas livré.
+          const motif = controlerPublication(p);
+          if (motif) return setErreurPub(motif === "taille" ? t("planche.publication.erreur.trop_grand") : t("planche.publication.erreur.autre", { code: motif }));
           const fichier = `${nomFichierPlanche()}-presentation.html`;
           telechargerFichier(new Blob([htmlPresentationHorsLigne({ publication: p, script: l.script, feuille: l.feuille, langue: LANGUE_INTERFACE })], { type: "text/html" }), fichier);
           return setMessage(t("planche.publication.message.fichier", { fichier }));

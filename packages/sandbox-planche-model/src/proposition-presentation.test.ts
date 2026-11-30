@@ -61,6 +61,8 @@ describe("proposition de présentation : chiffres et nombres des textes", () => 
   it("relève les nombres d'un texte, unités converties, noms et numéros retirés", () => {
     expect(nombresDuTexte("Séjour de 45,0 m², porte de 90 cm", []).map((n) => [n.ecrit, n.valeur, n.decimales, n.genre])).toEqual([["45,0 m²", 45, 1, "surface"], ["90 cm", 0.9, 2, "longueur"]]);
     expect(nombresDuTexte("Au R+1, le local 1.01", ["R+1", "1.01"])).toEqual([]);
+    // Un numéro de local n'est retiré qu'entier : « 1 » ne tronque ni « 140 m² » ni « 2,1 m ».
+    expect(nombresDuTexte("Local 1 : séjour de 140 m², hauteur 2,1 m", ["1"]).map((n) => n.ecrit)).toEqual(["140 m²", "2,1 m"]);
   });
   it("accepte une valeur du modèle à la précision écrite, refuse une valeur inventée", () => {
     const m = maison();
