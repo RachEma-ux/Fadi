@@ -185,6 +185,35 @@ export interface VueOutil {
     readonly pret: boolean;
   };
   /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
+  /** (F02, lot 5) Panneau « Projeter sur une face ». */
+  readonly projeterFace?: {
+    readonly direction: import("../projeter-face-f02.js").DirectionProjection;
+    readonly resultat: import("../projeter-face-f02.js").ResultatProjection;
+    readonly faceChoisie: boolean;
+    readonly aire: number | null;
+    readonly pente: number | null;
+    readonly projetees: number | null;
+    readonly coupees: number | null;
+    readonly distance: number | null;
+    readonly pret: boolean;
+  };
+  /** (F02, lot 5) Panneau « Déformer ». */
+  readonly deformer?: {
+    readonly mode: import("../deformer-f02.js").ModeDeformer;
+    readonly profil: import("../deformer-f02.js").ProfilEffiler;
+    readonly axe: import("../deformer-f02.js").AxeDeformer | null;
+    readonly axeParDefaut: boolean;
+    readonly glissement: import("../deformer-f02.js").AxeDeformer | null;
+    readonly valeur: string;
+    readonly valeurLue: number | null;
+    readonly tranches: string;
+    readonly tranchesEffectives: number;
+    readonly pointFixeClique: boolean;
+    readonly sommets: number | null;
+    readonly pliees: number;
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
   readonly coplanaire?: {
     readonly mode: import("../modification-f02.js").ModePlan;
     readonly altitude: string;

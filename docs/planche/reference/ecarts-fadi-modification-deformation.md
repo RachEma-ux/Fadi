@@ -1,4 +1,4 @@
-# Écarts Fadi — modification et déformation (famille F02, lots 0 à 4)
+# Écarts Fadi — modification et déformation (famille F02, lots 0 à 5)
 
 Référence des outils de la famille F02 « Modification et déformation » de l'analyse des extensions (dossier
 `analyses/familles/F02-Modification/` du projet : `Mission.md`, feuille de route, maquettes `f02-lot0-porte-modification.png`,
@@ -146,3 +146,39 @@ sans raccourci (règle des réglages).
 - **Application** : un seul pas d'historique (« Pousser/Tirer », « Épaissir ») ; une valeur retapée juste après corrige avec
   les mêmes réglages ; un refus ne modifie rien et s'affiche dès l'aperçu. Sans dépouille, avec la normale (ou un axe
   parallèle à chaque normale), c'est le Pousser/Tirer d'aujourd'hui, inchangé.
+
+## § 7 — Projeter sur une face et Déformer (lot 5, D2-F1-029 et D2-F1-009)
+
+Maquettes `f02-lot5a-projeter.png`, `f02-lot5b-effiler.png`, `f02-lot5c-tordre-cisailler.png`, validées le 30 novembre 2026
+(point 85, sous délégation du maître d'ouvrage), avec les cinq premières options : projection en groupe d'arêtes posé sur la
+face intacte par défaut, direction perpendiculaire par défaut, un seul outil Déformer à trois modes, axe le plus long et point
+fixe au bas de la boîte par défaut avec 12 tranches réglables de 1 à 512, poignée dans la vue en plus de Mesures. SketchUp
+n'a aucun des deux outils : ils sont **déclarés** au catalogue avec le statut `fadi`.
+
+- **Raccourcis** : Ctrl+Maj+Espace, Maj+Q, S (Projeter sur une face) et Ctrl+Maj+Espace, Maj+Q, D (Déformer) ; icônes et
+  entrées dans la liste Outils, famille Modification (Projeter : barres Surfaces et Volumes ; Déformer : barre Volumes).
+  Tous les réglages se choisissent dans le panneau, sans raccourci.
+- **Projeter sur une face** : les arêtes, faces (leur contour) ou objets (leurs arêtes, imbriquées comprises) sont
+  présélectionnés ; le survol d'une face en montre l'aperçu, un clic la choisit comme cible. Direction : perpendiculaire à la
+  face (défaut) ou direction de la vue au moment du clic (refus motivé si elle est parallèle à la face). Chaque arête est
+  coupée au bord de la face (trous compris) ; une arête qui ne tombe pas sur la face est ignorée, et si aucune n'y tombe,
+  refus motivé. Résultat : un groupe « Projection » posé sur la face, qui reste intacte (défaut), ou des arêtes tracées dans
+  la face, qui la découpent. Le panneau donne l'aire et la pente de la face cible, le nombre d'arêtes projetées et coupées et
+  la plus longue distance parcourue.
+- **Déformer** : sur l'objet présélectionné (géométrie libre, groupe ou composant). Trois modes : **Effiler** (l'extrémité
+  opposée au point fixe prend l'échelle tapée en %, profil droit, en S ou renflé), **Tordre** (chaque section tourne autour
+  de l'axe, de 0° au point fixe jusqu'à l'angle tapé), **Cisailler** (l'extrémité glisse du décalage tapé le long d'un autre
+  axe, rouge ou vert par défaut le premier autre). Axe par défaut : le plus long de la boîte de la sélection ; point fixe par
+  défaut : le bas de la boîte le long de l'axe, un clic en choisit un autre (l'extrémité la plus éloignée prend la valeur).
+- **Tranches** : les profils En S et Renflé et la torsion redécoupent l'objet en tranches perpendiculaires à l'axe (12 par
+  défaut, comme Suivez-moi ; de 1 à 512), dont les arêtes de coupe sont adoucies ; Effiler droit et Cisailler, déformations
+  affines, ne coupent rien. Une torsion forte est appliquée par pas de 45° au plus, pour que chaque facette garde son sens ;
+  les faces devenues gauches sont pliées par le socle d'Étirer.
+- **Poignée** : une pastille à l'extrémité, sur le bord de la boîte ; glissée, elle donne l'échelle (rapport des distances à
+  l'axe), l'angle (rotation autour de l'axe) ou le décalage (le long de l'axe de glissement), relus au champ Mesures. Mesures
+  donne la valeur exacte (« 50 % », « 90° », « 0,60 m ») et l'applique.
+- **Composants** : la définition est déformée, toutes les occurrences changent (décision 2 du maître d'ouvrage).
+- **Application** : aperçu en pointillé ; Entrée ou le bouton appliquent en un pas (« Projeter sur une face », « Déformer ») ;
+  refus motivés et atomiques (rien de sélectionné, échelle nulle, objet sans épaisseur le long de l'axe, tranches hors de 1 à
+  512, valeur illisible ou sans effet). Échap rechoisit la face (Projeter) ou remet le point fixe par défaut (Déformer), puis
+  quitte l'outil.

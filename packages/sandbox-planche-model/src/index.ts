@@ -36,6 +36,8 @@ export * from "./modification-f02.js";
 export * from "./etirer-f02.js";
 export * from "./copier-chemin-f02.js";
 export * from "./pousser-etendu-f02.js";
+export * from "./deformer-f02.js";
+export * from "./projeter-face-f02.js";
 export * from "./toitures.js";
 export * from "./escaliers.js";
 export * from "./variantes.js";

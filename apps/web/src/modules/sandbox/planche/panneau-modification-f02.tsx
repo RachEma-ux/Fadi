@@ -3,7 +3,8 @@
  * `f02-lot1c-coplanaire.png`, validées par le maître d'ouvrage le 29 novembre 2026, point 23) : « Lire la pente » (lecture
  * seule) et « Rendre coplanaire » (plan visé, altitude, aperçu, appliquer ou annuler) ; lot 2 « Étirer » (maquettes
  * `f02-lot2a-etirer-deux-plans.png`, `f02-lot2b-etirer-fenetre.png`, `f02-lot2c-etirer-cible.png`, point 71 du 30 novembre 2026 :
- * mode choisi dans le panneau, cible par deux coins opposés, mur étiré par son axe). Tout l'état vient de la vue de l'outil.
+ * mode choisi dans le panneau, cible par deux coins opposés, mur étiré par son axe) ; lot 3 « Copier le long d'un chemin » ;
+ * lot 5 « Projeter sur une face » et « Déformer » (point 85). Tout l'état vient de la vue de l'outil.
  */
 import { AXES_CIBLE, dixieme, entreeOutil, MODES_ETIRER, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
@@ -503,6 +504,196 @@ export function PanneauCopierChemin({ vue, sep, configurer, appliquer, lecture }
           </button>
         </div>
         <p className="planche-f02-note">{t(`planche.f02.chemin.note.${c.repartition}` as CleMessage)}</p>
+      </div>
+    </section>
+  );
+}
+
+/** Tableau de choix (boutons radio), le défaut marqué « par défaut ». */
+function Choix<T extends string>({ titre, nom, valeurs, courant, defaut, libelle, configurer, option, lecture, data }: { titre: string; nom: string; valeurs: readonly T[]; courant: T | null; defaut: T | null; libelle: (v: T) => string; configurer: (option: string, valeur: string) => void; option: string; lecture: boolean; data: string }) {
+  return (
+    <table className="planche-f02-table">
+      <thead>
+        <tr>
+          <th colSpan={2}>{titre}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {valeurs.map((v) => (
+          <tr key={v} className={courant === v ? "planche-f02-courante" : undefined}>
+            <td>
+              <label className="planche-f02-choix">
+                <input type="radio" name={`planche-f02-${nom}`} checked={courant === v} disabled={lecture} onChange={() => configurer(option, v)} {...{ [`data-planche-${data}`]: v }} />
+                {libelle(v)}
+              </label>
+            </td>
+            <td className="planche-f02-vide">{v === defaut ? t("planche.f02.etirer.defaut") : null}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** « Projeter sur une face » (F02, lot 5, point 85) : direction, résultat, aperçu. */
+export function PanneauProjeterFace({ vue, sep, configurer, appliquer, lecture }: { vue: VueOutil; sep: "." | ","; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const p = vue.projeterFace;
+  if (!p) return null;
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.projeter.titre")} data-planche-panneau="projeter-face" data-planche-projeter-face={p.faceChoisie ? "choisie" : "aucune"}>
+      <Tete id="projeter-face" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t("planche.f02.projeter.aide")}</p>
+        <Choix titre={t("planche.f02.projeter.direction")} nom="projeter-direction" valeurs={["face", "vue"] as const} courant={p.direction} defaut="face" libelle={(v) => t(`planche.f02.projeter.direction.${v}` as CleMessage)} configurer={configurer} option="direction" lecture={lecture} data="projeter-direction" />
+        <Choix titre={t("planche.f02.projeter.resultat")} nom="projeter-resultat" valeurs={["groupe", "dans"] as const} courant={p.resultat} defaut="groupe" libelle={(v) => t(`planche.f02.projeter.resultat.${v}` as CleMessage)} configurer={configurer} option="resultat" lecture={lecture} data="projeter-resultat" />
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.etirer.apercu")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.f02.projeter.face")}</td>
+              <td data-planche-projeter-aire>{p.aire === null || p.pente === null ? "—" : t("planche.f02.projeter.face.valeur", { aire: deux(p.aire, sep), pente: dixieme(p.pente, sep) })}</td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.projeter.projetees")}</td>
+              <td data-planche-projeter-projetees={p.projetees ?? undefined}>
+                {p.projetees === null ? "—" : (
+                  <>
+                    <b>{p.projetees}</b> · {t("planche.f02.projeter.coupees", { n: String(p.coupees ?? 0) })}
+                  </>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.projeter.distance")}</td>
+              <td>{p.distance === null ? "—" : `${deux(p.distance, sep)} m`}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-projeter-appliquer>
+            {t("planche.f02.projeter.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-projeter-annuler>
+            {t("planche.f02.etirer.annuler")}
+          </button>
+        </div>
+        <p className="planche-f02-note">{t("planche.f02.projeter.note")}</p>
+      </div>
+    </section>
+  );
+}
+
+const AXES_PANNEAU = ["z", "x", "y"] as const;
+
+/** « Déformer » (F02, lot 5, point 85) : mode, profil, axe, point fixe, tranches, aperçu. */
+export function PanneauDeformer({ vue, sep, configurer, appliquer, lecture }: { vue: VueOutil; sep: "." | ","; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const d = vue.deformer;
+  if (!d) return null;
+  const courbe = d.mode === "tordre" || (d.mode === "effiler" && d.profil !== "droit");
+  const valeur = (() => {
+    if (d.valeurLue === null) return "—";
+    if (d.mode === "effiler") return `${dixieme(d.valeurLue * 100, sep)} %`;
+    if (d.mode === "tordre") return `${dixieme(d.valeurLue, sep)}°`;
+    return `${deux(d.valeurLue, sep)} m`;
+  })();
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.deformer.titre")} data-planche-panneau="deformer" data-planche-deformer-mode={d.mode}>
+      <Tete id="deformer" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t("planche.f02.deformer.aide")}</p>
+        <Choix titre={t("planche.f02.deformer.mode")} nom="deformer-mode" valeurs={["effiler", "tordre", "cisailler"] as const} courant={d.mode} defaut="effiler" libelle={(v) => t(`planche.f02.deformer.mode.${v}` as CleMessage)} configurer={configurer} option="mode" lecture={lecture} data="deformer-choix" />
+        {d.mode === "effiler" && (
+          <Choix titre={t("planche.f02.deformer.profil")} nom="deformer-profil" valeurs={["droit", "s", "renfle"] as const} courant={d.profil} defaut="droit" libelle={(v) => t(`planche.f02.deformer.profil.${v}` as CleMessage)} configurer={configurer} option="profil" lecture={lecture} data="deformer-profil" />
+        )}
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.deformer.axe-point")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.f02.deformer.axe")}</td>
+              <td>
+                {AXES_PANNEAU.map((a) => (
+                  <label key={a} className="planche-f02-choix">
+                    <input type="radio" name="planche-f02-deformer-axe" checked={d.axe === a} disabled={lecture} onChange={() => configurer("axe", a)} data-planche-deformer-axe={a} />
+                    {d.axe === a ? <b>{t(`planche.f02.deformer.axe.${a}` as CleMessage)}</b> : t(`planche.f02.deformer.axe.${a}` as CleMessage)}
+                  </label>
+                ))}
+                {d.axeParDefaut && <span className="planche-f02-vide"> {t("planche.f02.deformer.axe.defaut")}</span>}
+              </td>
+            </tr>
+            {d.mode === "cisailler" && (
+              <tr>
+                <td>{t("planche.f02.deformer.glissement")}</td>
+                <td>
+                  {AXES_PANNEAU.filter((a) => a !== d.axe).map((a) => (
+                    <label key={a} className="planche-f02-choix">
+                      <input type="radio" name="planche-f02-deformer-glissement" checked={d.glissement === a} disabled={lecture} onChange={() => configurer("glissement", a)} data-planche-deformer-glissement={a} />
+                      {t(`planche.f02.deformer.axe.${a}` as CleMessage)}
+                    </label>
+                  ))}
+                </td>
+              </tr>
+            )}
+            <tr>
+              <td>{t("planche.f02.deformer.point-fixe")}</td>
+              <td data-planche-deformer-point-fixe={d.pointFixeClique ? "clic" : "defaut"}>
+                {t(d.pointFixeClique ? "planche.f02.deformer.point-fixe.clic" : "planche.f02.deformer.point-fixe.defaut")} <span className="planche-f02-vide">· {t("planche.f02.chemin.base.aide")}</span>
+              </td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.deformer.tranches")}</td>
+              <td>
+                {courbe ? (
+                  <>
+                    <label className="planche-f02-altitude">
+                      <input value={d.tranches} inputMode="numeric" disabled={lecture} aria-label={t("planche.f02.deformer.tranches")} onKeyDown={arreter} onChange={(ev) => configurer("tranches", ev.target.value)} data-planche-deformer-tranches />
+                    </label>{" "}
+                    <span className="planche-f02-vide">{t("planche.f02.deformer.tranches.aide")}</span>
+                  </>
+                ) : (
+                  <>
+                    1 <span className="planche-f02-vide">{t(d.mode === "cisailler" ? "planche.f02.deformer.tranches.cisailler" : "planche.f02.deformer.tranches.droit")}</span>
+                  </>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.etirer.apercu")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t(`planche.f02.deformer.valeur.${d.mode}` as CleMessage)}</td>
+              <td data-planche-deformer-valeur>
+                <b>{valeur}</b>
+              </td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.deformer.redecoupees")}</td>
+              <td data-planche-deformer-tranches-effectives={d.tranchesEffectives}>{d.tranchesEffectives > 1 ? t("planche.f02.deformer.redecoupees.n", { n: String(d.tranchesEffectives) }) : "0"}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!d.pret} onClick={appliquer} data-planche-deformer-appliquer>
+            {t("planche.f02.deformer.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-deformer-annuler>
+            {t("planche.f02.etirer.annuler")}
+          </button>
+        </div>
+        <p className="planche-f02-note">{t(d.mode === "cisailler" ? "planche.f02.deformer.note.cisailler" : "planche.f02.deformer.note")}</p>
       </div>
     </section>
   );
