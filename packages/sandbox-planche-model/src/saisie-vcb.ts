@@ -446,18 +446,28 @@ function formePointDepuis(t: string, loc: Locale): ResultatSaisie | null {
   return { genre: "point", reference: "depuis", point: v3(vals[0] as number, vals[1] as number, vals[2] ?? 0) };
 }
 
-/** (Cas 2, lot 2) Chanfrein : « pente ; hauteur », la pente en rapport « 1:3 » ou en pourcentage « 33 % ». */
+/**
+ * (Cas 2, lot 2) Chanfrein : « pente ; hauteur », la pente en rapport « 1:3 » ou en pourcentage « 33 % ».
+ * (F02, lot 1b) Ligne à pente imposée : la pente peut aussi s'écrire en degrés « 2,9° » et porter un signe (« -2 % »
+ * descend) ; l'outil Ligne lit le second champ comme une hauteur ou comme une longueur (Tab).
+ */
 function formeChanfrein(t: string, loc: Locale): ResultatSaisie | null {
   const parts = decouperListe(t, loc);
   if (parts.length !== 2) return null;
   const [p, h] = parts as [string, string];
   let pente: number | null = null;
-  const rapport = /^(\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)$/.exec(p);
-  const pourcent = /^(\d+(?:[.,]\d+)?)\s*%$/.exec(p);
-  if (rapport) pente = Number((rapport[1] ?? "").replace(",", ".")) / Number((rapport[2] ?? "").replace(",", "."));
-  else if (pourcent) pente = Number((pourcent[1] ?? "").replace(",", ".")) / 100;
-  else return null;
-  if (!Number.isFinite(pente) || pente <= 0) return erreur("Pente nulle : un chanfrein demande une pente positive.");
+  const nombre = (x: string | undefined) => Number((x ?? "").replace(",", "."));
+  const rapport = /^([+-]?\d+(?:[.,]\d+)?)\s*:\s*(\d+(?:[.,]\d+)?)$/.exec(p);
+  const pourcent = /^([+-]?\d+(?:[.,]\d+)?)\s*%$/.exec(p);
+  const degres = /^([+-]?\d+(?:[.,]\d+)?)\s*°$/.exec(p);
+  if (rapport) pente = nombre(rapport[1]) / nombre(rapport[2]);
+  else if (pourcent) pente = nombre(pourcent[1]) / 100;
+  else if (degres) {
+    const d = nombre(degres[1]);
+    if (Math.abs(d) >= 90) return erreur("Pente invalide : l'angle doit rester sous 90°.");
+    pente = Math.tan((d * Math.PI) / 180);
+  } else return null;
+  if (!Number.isFinite(pente) || pente === 0) return erreur("Pente nulle : un chanfrein demande une pente positive.");
   const l = lireLongueur(h, loc);
   if (l === null) return erreur(MSG_LONGUEUR(h));
   if (estErreur(l)) return l;

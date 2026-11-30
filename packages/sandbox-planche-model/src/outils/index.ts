@@ -9,7 +9,9 @@ import { MACHINES_PROFILES } from "./registre-profiles.js";
 import { MACHINES_INTERACTION } from "./interagir.js";
 import { MACHINE_OUTIL_EXTENSION, PREFIXE_OUTIL_EXTENSION } from "./outil-extension.js";
 import { MACHINES_POINTAGE_L8 } from "./pointage-l8.js";
-import { MACHINE_COURSE_SOLAIRE } from "./pointage-l5.js";
+import { MACHINE_COTE_FOND_DAO, MACHINE_COURSE_SOLAIRE } from "./pointage-l5.js";
+import { MACHINE_ALTITUDE_TERRAIN } from "./pointage-terrain.js";
+import { MACHINES_F02 } from "./registre-f02.js";
 
 export * from "./machine.js";
 export { poignees, type Poignee } from "./echelle.js";
@@ -17,16 +19,16 @@ export { distanceAuContour } from "./decalage.js";
 export { separerDiagnostic, OUTILS_PLAN_VERROUILLABLE } from "./commun-formes.js";
 export { modifierPlanDeCoupe, couleurPlan } from "./plan-de-coupe.js";
 export { repereDepuis, REPERE_MODELE } from "./axes.js";
-export { formaterAire } from "./metre.js";
+export { formaterAire, mesureSurvolee, texteMesureSurvolee, TEINTE_HORS_TOUT, TEINTE_ARETE_MESUREE, type MesureSurvolee, type EtatMetre } from "./metre.js";
 export { TEXTE_PAR_DEFAUT_ECRAN } from "./texte.js";
 export { configurerTexte3D, facesDuTexte3D, planDePose, lireAlignementTexte3D, PLAN_SOL, HAUTEUR_TEXTE_3D, EXTRUSION_TEXTE_3D, type AlignementTexte3D, type PlanTexte3D, type ParametresTexte3D, type EtatTexte3D } from "./texte-3d.js";
-export { opererSolides, type OperationSolide, type EtatSolide } from "./solides.js";
+export { opererSolides, OUTILS_VOLUME_MODIFIABLE, estOperationVolume, type OperationSolide, type EtatSolide } from "./solides.js";
 export { materiauVise } from "./peinture.js";
 export { viser, viserAnnotation, cibleDans, cheminOccurrence, cheminContexte, etendreSelection, type Cible, type ModeSelectionEtendue } from "./selection.js";
 export { formaterAire as _formaterAire } from "./metre.js";
 
 export const MACHINES: ReadonlyMap<string, MachineOutil<any>> = new Map(
-  [...MACHINES_TRACE, ...MACHINES_FORMES, ...MACHINES_MODIFICATION, ...MACHINES_MESURE, ...MACHINES_MATERIAU, ...MACHINES_PROFILES, ...MACHINES_INTERACTION, ...MACHINES_POINTAGE_L8, MACHINE_COURSE_SOLAIRE].map((m) => [m.id, m] as const),
+  [...MACHINES_TRACE, ...MACHINES_FORMES, ...MACHINES_MODIFICATION, ...MACHINES_MESURE, ...MACHINES_MATERIAU, ...MACHINES_PROFILES, ...MACHINES_INTERACTION, ...MACHINES_POINTAGE_L8, MACHINE_COURSE_SOLAIRE, MACHINE_ALTITUDE_TERRAIN, MACHINE_COTE_FOND_DAO, ...MACHINES_F02].map((m) => [m.id, m] as const),
 );
 
 export function machineParId(id: string): MachineOutil<any> | undefined {
@@ -34,8 +36,10 @@ export function machineParId(id: string): MachineOutil<any> | undefined {
   return id.startsWith(PREFIXE_OUTIL_EXTENSION) ? MACHINE_OUTIL_EXTENSION : MACHINES.get(id);
 }
 export * from "./outil-extension.js";
+export * from "./mesure-survol.js";
 export { ID_CALER, ID_BOITE, ID_MIROIR, ID_POSER_BAIE, ID_POSER_GARDE_CORPS, IDS_POINTAGE_L8, CONSIGNES_CALER, CONSIGNES_BOITE, CONSIGNES_BOITE_HAUTEUR, CONSIGNES_MIROIR, CONSIGNES_BAIE, CONSIGNES_GARDE_CORPS, ERREUR_CALER_SELECTION, ERREUR_MIROIR_SELECTION, ERREUR_POSE_SANS_COMPOSANT, type EtatPointage } from "./pointage-l8.js";
-export { ID_COURSE_SOLAIRE, CONSIGNES_COURSE_SOLAIRE } from "./pointage-l5.js";
+export { ID_COURSE_SOLAIRE, CONSIGNES_COURSE_SOLAIRE, ID_COTE_FOND_DAO, CONSIGNES_COTE_FOND_DAO } from "./pointage-l5.js";
+export { ID_ALTITUDE_TERRAIN, CONSIGNES_ALTITUDE_TERRAIN } from "./pointage-terrain.js";
 export { ERREUR_ALTITUDE_SELECTION } from "./deplacer.js";
 export { ERREUR_ALTITUDE_SANS_FACE } from "./pousser-tirer.js";
 export { ID_INTERAGIR, ERREUR_INTERAGIR_AUCUN, type EtatInteragir } from "./interagir.js";
@@ -50,3 +54,6 @@ export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
 export { ID_CALAGE, CONSIGNE_CALAGE, type EtatCalage, fondVise } from "./calage.js";
 export { ERREUR_SANS_SECTION, CONSIGNE_PROFILE_1, CONSIGNE_PROFILE_2, type EtatProfile } from "./profile.js";
 export { ERREUR_SANS_ARETES, CONSIGNE_PROFILES_ARETES, type EtatProfilesAretes } from "./profiles-aretes.js";
+export { MACHINES_F02 } from "./registre-f02.js";
+export { ID_LIRE_PENTE, CONSIGNE_LIRE_PENTE, LIBELLES_GENRE, texteBulle, consigneLecture, type EtatLirePente } from "./lire-pente.js";
+export { ID_RENDRE_COPLANAIRE, MESSAGES_COPLANAIRE, lireAltitude as lireAltitudeCoplanaire, type EtatRendreCoplanaire } from "./rendre-coplanaire.js";

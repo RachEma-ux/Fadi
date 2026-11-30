@@ -30,8 +30,33 @@ Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisatio
    une PR GeoData compte dans la file comme les autres.
 9. **Ok avant toute PR** (Roch, 29.11 19 h 05, point 5) : chaque fil prépare son travail en local et demande l'Ok du
    coordinateur avant de pousser une branche et d'ouvrir une PR. La veille tient la liste des branches prêtes (§ 4 bis),
-   propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, et signale toute PR ouverte sans Ok.
+   propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, dit à chaque fil quand ouvrir sa PR (au plus 3 PR en CI), et signale
+   toute PR ouverte sans Ok.
    Un correctif de rouge de main ou de test intermittent demande aussi l'Ok, mais passe en premier.
+10. **JOURNAL et DECISIONS par dépôt d'entrées** (Roch, 29.11 21 h 31, point 51, option A) : aucun fil ne modifie plus
+   `analyses/capitalisation/hq/00-Pilotage/JOURNAL.md` ni `DECISIONS.md` dans sa PR (ces deux fichiers causaient la
+   plupart des reports). Chaque fil écrit ses lignes dans **son** fichier d'entrées du dossier partagé, hors git :
+   `/mnt/project-files/analyses/capitalisation/hq/00-Pilotage/entrees/<fil>.md` (`<fil>` = titre du fil en minuscules,
+   mots reliés par des tirets, sans accents : `f04-solides-et-booleens.md`, `cas-4.md`, `discuter-du-projet-avec-roch.md`).
+   Format, ajout en fin de fichier, jamais de réécriture des lignes d'un autre :
+   ```
+   JOURNAL | 29.11 21 h 40 | <texte de la ligne, au style du JOURNAL> | PR #nnn (ou branche)
+   DECISIONS | 29.11 21 h 40 | <texte de la décision, avec l'auteur et l'heure de l'accord> | PR #nnn (ou —)
+   ```
+   La veille **verse** les entrées dans JOURNAL / DECISIONS par une **PR de pilotage**, une à deux fois par jour (vers
+   12 h et 23 h, heure de Zurich) et en fin de session, dans l'ordre chronologique ; elle déplace ensuite les lignes
+   versées dans `entrees/versees/<jj-mm>.md`, avec le numéro de la PR de pilotage. Une entrée dont la PR n'est pas encore
+   fusionnée attend le versement suivant. Les PR déjà ouvertes au 29.11 21 h 31 gardent leurs lignes ; une branche pas
+   encore en PR retire les siennes (et les dépose en entrées) si cela évite un report. La règle 8 de CLAUDE.md
+   (contrôle « JOURNAL au moins ») se lit désormais : une entrée JOURNAL du fil, versée ou en attente.
+11. **Contrôles d'ouverture d'une PR** (coordinateur, 30.11 11 h 05, E-FADI-42 ; leçons de la nuit du 30.11) : au report de
+   main fait en local avant l'ouverture, le fil vérifie (a) que `ci.yml` reste valide (chaque étape a sa commande ; #603
+   n'a lancé aucun job après un report) ; (b) que **chaque nouveau pictogramme** de sa PR n'est déjà pris ni sur main
+   (`git grep -n "<icone>" origin/main -- packages/sandbox-planche-model/src/registre-sandbox.ts`) ni dans une PR ouverte
+   (`git grep` sur la tête de chaque PR ouverte) : deux PR vertes séparément ont cassé l'unicité des pictogrammes une fois
+   fusionnées (#612 et #614, `tabler:chart-area-line`, main dbce08d) ; (c) que toute recette e2e qui ouvre un sélecteur
+   de fichier pose `page.on("filechooser", …)` dès la création de la page (#606). Une relance de job d'une PR rejoue
+   l'ancien commit de fusion, sans les correctifs fusionnés depuis : pour profiter d'un E-16, il faut un report de main.
 
 ## 2. Ordre de priorité de la file
 
@@ -76,6 +101,20 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
   `branche | fil | objet | prête à (heure Zurich) | dépend de | Ok (heure, ou vide) | PR`.
   Le fil y inscrit sa branche quand il demande l'Ok ; le coordinateur (ou la veille, sur son Ok écrit) remplit « Ok » ;
   le fil remplit « PR » à l'ouverture.
+- **Régulation (coordinateur, 29.11 19 h 40)** : les fils de famille poussent leur branche avec l'Ok du coordinateur,
+  l'inscrivent au registre et préviennent la veille ; **c'est la veille qui dit à chaque fil quand ouvrir sa PR**, pour
+  garder **au plus 3 PR en CI en même temps** (hors CI de main), et aucune ouverture tant qu'un job attend un runner depuis
+  plus de 20 min. Un push de relecture compte comme une nouvelle CI : les corrections se groupent en un seul push.
+  Ordre fixé le 29.11 : #582, #584, #588 (F23), #589 (F04), les quatre PR de la suite C1 du cas 4 (points 3, 4, 5a, 5b,
+  une à une), #590 (F06), puis les branches de famille dans leur ordre d'arrivée au registre (F10 la première).
+- **E2E_DEFAUT calculé depuis ci.yml** (coordinateur, 29.11 20 h 10) : `fadi-preprod` lit la recette complète dans
+  le `ci.yml` du commit approuvé. Une recette e2e ajoutée à la CI n'oblige plus à toucher `deploy/preprod/fadi-preprod`
+  (au report, garder la version de main) ; le job `deployment-sources` vérifie toujours l'égalité. La préprod
+  automatique ne joue que `E2E_COURT` (`fadi-preprod-auto`). Après la fusion de cette PR, **une seule réinstallation**
+  du script par Roch (empreinte de la tête de main, commandes de RB-04), annoncée par la veille au coordinateur ;
+  liste : `analyses/suivi/outils/reinstallation-preprod.txt`.
+- **Ouverture à deux places de la fusion** (coordinateur, 29.11 20 h 40) : une PR de famille n'est ouverte que lorsqu'elle
+  est à deux places de sa fusion ; une PR ouverte plus tôt referait report et CI à son tour.
 - Ordre d'ouverture proposé à chaque passage, quand la porte (§ 4) est ouverte : correctifs d'abord ; puis une branche dont
   la base est déjà dans main avant une branche empilée ; puis l'ordre « prête à » ; au plus **2 PR en CI en même temps**
   hors file, pour garder des runners à la CI de main.
@@ -92,6 +131,7 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
 - prévenir le fil auteur d'une remarque Codex sans réponse, d'un conflit, d'une base de pile qui a bougé ;
 - proposer l'ordre de fusion au fil qui tient la file, et l'ordre d'ouverture des PR au coordinateur (§ 4 bis) ;
 - tenir le journal `analyses/suivi/outils/veille-journal.txt` (dossier partagé).
+- verser les entrées de JOURNAL / DECISIONS des fils (règle 10) par une PR de pilotage, une à deux fois par jour.
 
 **Ce qu'elle remonte au coordinateur (règle 7 de CLAUDE.md : signaler, investiguer, rendre l'analyse et la proposition) :**
 - tout rouge de main, tout rouge qui revient après une relance, tout seuil du § 4 franchi ;
@@ -123,4 +163,6 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
-- 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06).
+- 30.11.2026 11 h 05 : règle 11, contrôles d'ouverture d'une PR (ci.yml, pictogrammes uniques, filechooser), E-FADI-42 (coordinateur).
+- 29.11.2026 21 h 31 : règle 10, entrées de JOURNAL / DECISIONS versées par la veille (Roch, point 51, option A).
+- 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).

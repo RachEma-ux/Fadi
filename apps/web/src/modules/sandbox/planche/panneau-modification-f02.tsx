@@ -1,0 +1,171 @@
+/**
+ * Panneaux des outils de la famille F02 « Modification » (lots 0 et 1 ; maquettes `f02-lot1a-pente.png` et
+ * `f02-lot1c-coplanaire.png`, validées par le maître d'ouvrage le 29 novembre 2026, point 23) : « Lire la pente » (lecture
+ * seule) et « Rendre coplanaire » (plan visé, altitude, aperçu, appliquer ou annuler). Tout l'état vient de la vue de l'outil.
+ */
+import { dixieme, entreeOutil, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
+import type { ReactNode } from "react";
+import { t, type CleMessage } from "../messages";
+import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { afficherRaccourci, nomOutil } from "./outils-planche";
+import "./panneau-modification-f02.css";
+
+const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
+
+function Tete({ id }: { id: string }) {
+  const outil = entreeOutil(id);
+  const touches = afficherRaccourci(outil.raccourci ?? "")
+    .split(", ")
+    .map((temps) => temps.split("+"));
+  return (
+    <header className="canevas-panneau-tete planche-f02-tete">
+      <h3>
+        <Pictogramme picto={outil.pictogramme} /> {nomOutil(outilParId(id)!)}{" "}
+        <span className="planche-f02-raccourci" translate="no" aria-label={afficherRaccourci(outil.raccourci ?? "")}>
+          (
+          {touches.map((temps, i) => (
+            <span key={i}>
+              {i > 0 && ", "}
+              {temps.map((k, j) => (
+                <span key={j}>
+                  {j > 0 && "+"}
+                  <kbd>{k}</kbd>
+                </span>
+              ))}
+            </span>
+          ))}
+          )
+        </span>
+      </h3>
+    </header>
+  );
+}
+
+const degres = (pourcent: number, sep: "." | ",") => `${dixieme((Math.atan(pourcent / 100) * 180) / Math.PI, sep)}°`;
+
+export function PanneauLirePente({ vue, sep }: { vue: VueOutil; sep: "." | "," }) {
+  const l = vue.pente ?? null;
+  const pente = !l ? "" : l.gauche ? t("planche.f02.pente.plage", { min: `${dixieme(l.gauche.min, sep)} %`, max: `${dixieme(l.gauche.max, sep)} %` }) : l.pente === null ? "—" : `${dixieme(l.pente, sep)} %`;
+  const angle = !l ? "" : l.gauche ? t("planche.f02.pente.plage", { min: degres(l.gauche.min, sep), max: degres(l.gauche.max, sep) }) : l.pente === null ? t("planche.f02.pente.verticale", { angle: `${dixieme(90, sep)}°` }) : `${dixieme(l.angle, sep)}°`;
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.pente.titre")} data-planche-panneau="lire-pente">
+      <Tete id="lire-pente" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t("planche.f02.pente.aide")}</p>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th>{t("planche.f02.pente.survole")}</th>
+              <th>{t("planche.f02.pente.pente")}</th>
+              <th>{t("planche.f02.pente.angle")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {l ? (
+              <tr className="planche-f02-courante" data-planche-pente-lecture={l.genre} data-planche-pente-epinglee={l.epinglee || undefined}>
+                <td>
+                  {t(`planche.f02.pente.genre.${l.genre}` as CleMessage)}
+                  {l.epinglee && <small> · {t("planche.f02.pente.epinglee")}</small>}
+                </td>
+                <td data-planche-pente-valeur>{pente}</td>
+                <td data-planche-pente-angle>{angle}</td>
+              </tr>
+            ) : (
+              <tr>
+                <td colSpan={3} className="planche-f02-vide">{t("planche.f02.pente.rien")}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+        {l?.gauche && (
+          <p className="planche-f02-encart planche-f02-encart-orange" data-planche-pente-gauche>
+            {t("planche.f02.pente.gauche.debut")} <b>{t("planche.f02.pente.gauche.plage", { plage: pente })}</b>
+            {t("planche.f02.pente.gauche.fin")}
+          </p>
+        )}
+        <p className="planche-f02-note">{t("planche.f02.pente.note")}</p>
+      </div>
+    </section>
+  );
+}
+
+export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }: { vue: VueOutil; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const c = vue.coplanaire;
+  if (!c) return null;
+  const ligne = (mode: "moyen" | "face" | "altitude", contenu: ReactNode) => (
+    <tr className={c.mode === mode ? "planche-f02-courante" : undefined}>
+      <td>
+        <label className="planche-f02-choix">
+          <input type="radio" name="planche-f02-plan" checked={c.mode === mode} disabled={lecture} onChange={() => configurer("plan", mode)} data-planche-coplanaire-plan={mode} />
+          {t(`planche.f02.coplanaire.plan.${mode}` as CleMessage)}
+        </label>
+      </td>
+      <td>{contenu}</td>
+    </tr>
+  );
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.coplanaire.titre")} data-planche-panneau="rendre-coplanaire">
+      <Tete id="rendre-coplanaire" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t("planche.f02.coplanaire.aide")}</p>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.coplanaire.plan-vise")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ligne("moyen", t("planche.f02.coplanaire.defaut"))}
+            {ligne("face", c.faceDesignee ? t("planche.f02.coplanaire.face-designee") : null)}
+            {ligne(
+              "altitude",
+              <label className="planche-f02-altitude">
+                <input
+                  value={c.altitude}
+                  inputMode="decimal"
+                  disabled={lecture}
+                  aria-label={t("planche.f02.coplanaire.altitude")}
+                  onKeyDown={arreter}
+                  onChange={(e) => configurer("altitude", e.target.value)}
+                  data-planche-coplanaire-altitude
+                />
+                <span aria-hidden="true">m</span>
+              </label>,
+            )}
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.coplanaire.apercu")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.f02.coplanaire.deplaces")}</td>
+              <td data-planche-coplanaire-deplaces>{t("planche.f02.coplanaire.sur", { n: String(c.deplaces), total: String(c.sommets) })}</td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.coplanaire.maximum")}</td>
+              <td className="planche-f02-valeur-forte" data-planche-coplanaire-maximum>{`${Math.round(c.maximum * 1000)} mm`}</td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.coplanaire.pliees")}</td>
+              <td data-planche-coplanaire-pliees>{c.pliees}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!c.pret} onClick={appliquer} data-planche-coplanaire-appliquer>
+            {t("planche.f02.coplanaire.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-coplanaire-annuler>
+            {t("planche.f02.coplanaire.annuler")}
+          </button>
+        </div>
+        {c.composantPartage && <p className="planche-f02-encart" data-planche-coplanaire-composant>{t("planche.f02.coplanaire.composant")}</p>}
+        <p className="planche-f02-note">{t("planche.f02.coplanaire.note")}</p>
+      </div>
+    </section>
+  );
+}
