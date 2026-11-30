@@ -14,7 +14,7 @@
  */
 import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Annotations } from "./annotations.js";
 import { sha256Hex } from "./empreinte.js";
-import { type Contexte, type Definition, type Id, type Occurrence, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Id, type Occurrence, effacerEntites, modeleVide, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -463,8 +463,23 @@ const TABLES_PAR_OBJET = ["murs", "dalles", "toitures", "escaliers"] as const;
  * `null` si l'objet n'est pas dans `source` ou plus dans `cible`.
  */
 export function retablirObjet(source: Modele, cible: Modele, id: Id): Modele | null {
+  return cible.racine.occurrences[id] ? poserObjet(source, cible, id) : null;
+}
+
+/**
+ * (F19, lot 3) « Extraire en Planche liée » : les objets `ids` de la racine forment une nouvelle Planche (mêmes
+ * identifiants et positions, numérotation reprise) et quittent celle-ci. `null` si l'un n'est pas un objet de la racine.
+ */
+export function extraireObjets(m: Modele, ids: readonly Id[]): { readonly extrait: Modele; readonly reste: Modele } | null {
+  if (!ids.length || ids.some((id) => !m.racine.occurrences[id])) return null;
+  let extrait: Modele = { ...modeleVide(), prochainId: m.prochainId };
+  for (const id of ids) extrait = poserObjet(m, extrait, id)!;
+  return { extrait, reste: effacerEntites(m, ids).modele };
+}
+
+function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {
   const o = source.racine.occurrences[id];
-  if (!o || !cible.racine.occurrences[id]) return null;
+  if (!o) return null;
   // Définitions de l'objet, imbriquées comprises (telles que dans `source`).
   const definitions: Record<Id, Definition> = { ...cible.definitions };
   const vues = new Set<Id>();

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ENTREE_DEUX_TEMPS, normaliserRaccourci, secondTemps } from "./catalogue-outils.js";
 import { lireModelePlanche } from "./delta.js";
 import { type Id, ajouterSegments, grouperVide, modeleVide } from "./geometrie-libre.js";
-import { afficherReference, ajouterReference, controlerRecolement, deplacerReference, distancePointTriangle, estReference, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
+import { afficherReference, ajouterReference, controlerRecolement, deplacerReference, distancePointTriangle, estReference, planchesReferencees, rechargerReference, referencesDe, sommetsDuDessin, reglerTolerance, supprimerReference, verrouillerReference, versProjet } from "./references.js";
 
 const F = { id: "sbxref_123e4567-e89b-12d3-a456-426614174000", empreinte: "a".repeat(64), taille: 1234 };
 const ajout = () => {
@@ -109,5 +109,35 @@ describe("Raccourcis en deux temps", () => {
     expect(secondTemps("Ctrl+Maj+R")).toBeNull();
     expect(secondTemps("Ctrl+Espace, R")).toBeNull();
     expect(ENTREE_DEUX_TEMPS).toBe("Ctrl+Maj+Espace");
+  });
+});
+
+describe("F19, lot 3 : Planche du compte prise en référence", () => {
+  const source = { planche: "p1abc", version: 7, modifieLe: "2026-11-30T15:40:00.000Z" };
+  const fichierP = { id: "sbxref_00000000-0000-4000-8000-000000000002", empreinte: "b".repeat(64), taille: 4096 };
+  it("format « planche » avec sa source ; validée à la relecture ; listée", () => {
+    const r = ajouterReference(modeleVide(), { nom: "Maison Morel", format: "planche", fichier: fichierP, echelle: 1, triangles: 12, date: "2026-11-30", source });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const ref = r.modele.annotations!.references[r.id]!;
+    expect(ref.source).toEqual(source);
+    expect(estReference(r.id, JSON.parse(JSON.stringify(ref)))).toBe(true);
+    expect(estReference(r.id, { ...ref, source: undefined })).toBe(false);
+    expect(planchesReferencees(r.modele)).toEqual(["p1abc"]);
+  });
+  it("source et format vont ensemble", () => {
+    expect(ajouterReference(modeleVide(), { nom: "X", format: "planche", fichier: fichierP, echelle: 1, triangles: 1, date: "2026-11-30" }).ok).toBe(false);
+    expect(ajouterReference(modeleVide(), { nom: "X", format: "stl", fichier: fichierP, echelle: 1, triangles: 1, date: "2026-11-30", source }).ok).toBe(false);
+  });
+  it("recharger : la même Planche, version plus récente, placement gardé", () => {
+    const r = ajouterReference(modeleVide(), { nom: "Maison Morel", format: "planche", fichier: fichierP, echelle: 1, triangles: 12, date: "2026-11-30", source, placement: { x: 1, y: 2, z: 0, rotation: 0 } });
+    if (!r.ok) throw new Error();
+    const f2 = { ...fichierP, empreinte: "c".repeat(64) };
+    const ok = rechargerReference(r.modele, r.id, { nom: "Maison Morel", fichier: f2, echelle: 1, triangles: 20, date: "2026-11-30", source: { ...source, version: 9 } });
+    expect(ok.ok && ok.modele.annotations!.references[r.id]!.source!.version).toBe(9);
+    expect(ok.ok && ok.modele.annotations!.references[r.id]!.placement.x).toBe(1);
+    expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, version: 7 } }).ok).toBe(false);
+    expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, planche: "autre", version: 9 } }).ok).toBe(false);
+    expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30" }).ok).toBe(false);
   });
 });
