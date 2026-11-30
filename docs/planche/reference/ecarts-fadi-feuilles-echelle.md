@@ -263,3 +263,20 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   une face qui passe derrière l'œil n'occulte rien ; le PDF et le SVG gardent l'aplat noir, le DXF le rend en aplat gris
   (couleur 9).
 - Recette : `apps/web/e2e/planche-axonometries.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3c/`.
+
+## D3d : profil en long et profils en travers, plan de toiture (point 69)
+- Commande « Profil en long » (porte Maj+M, lettre N, icône et bouton de la barre du panneau Feuilles) : nouvelle
+  fenêtre de nature « Profil » sur la chaîne d'arêtes sélectionnée, à 1:100. Coupe verticale le long de chaque segment,
+  dépliée en distance cumulée ; points P1…Pn repérés ; tableau sous le dessin (point, distance, z relatif, altitude).
+  Altitude = altitude de l'Emplacement + z ; Emplacement sans altitude → « non évaluée ». Référence altimétrique écrite
+  seulement si elle est saisie. Profils en travers optionnels (pas et largeur saisis, rien par défaut), posés à droite
+  du profil en long, étiquetés « Tn · s m ». **Écarts** : pas d'exagération verticale (même échelle en long et en
+  hauteur) ; le chemin se prend sur les arêtes du contexte racine seulement ; la chaîne se lit depuis son extrémité la
+  plus à l'ouest ; une chaîne perdue (arête effacée) passe en erreur nommée.
+- Nature « Toiture » (réglage de la fenêtre, sans raccourci) : vue de dessus au trait caché ; faces de toit = normale
+  vers le haut et pente lisible (≥ 0,5 %), pente lue sur la géométrie, en % (défaut) ou en degrés, flèche dans le sens
+  de l'écoulement ; arêtes nommées faîtage, noue, arêtier, égout ; descentes (EP) tirées d'une balise désignée,
+  sinon aucune. **Écarts** : les rives (arête inclinée bordant une seule face de toit) ne sont pas nommées ; une
+  descente n'est lue que sur une arête quasi verticale portant la balise ; une face de toit retournée (normale vers le
+  bas) n'est pas annotée ; les étiquettes s'écartent du trait d'un écart fixe sur le papier (1,2 mm).
+- Recette : `apps/web/e2e/planche-profils-toiture.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3d/`.

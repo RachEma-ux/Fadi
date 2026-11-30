@@ -103,3 +103,4 @@ export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
 export * from "./volume-compose.js";
+export * from "./vues-profils-toiture.js";

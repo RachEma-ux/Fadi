@@ -517,6 +517,10 @@ export interface FenetreVue {
   readonly axo?: import("./vues-derivees.js").AxoVue;
   /** (C2, D3c) Coupe perspective pochée (nature « perspective ») : scène en perspective, plan de coupe, aplat. */
   readonly perspective?: import("./vues-derivees.js").PerspectiveVue;
+  /** (C2, D3d) Profil en long (nature « profil ») : chemin, profils en travers, référence altimétrique saisie. */
+  readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
+  /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
+  readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {

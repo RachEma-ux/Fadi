@@ -10,8 +10,8 @@ import { type P2, type PlanProjete, type PocheProjetee, type TraitProjete, type 
 import { type Vec3, add, cross, dot, len, normalize, scale, sub } from "./vecteur.js";
 
 /** Nature d'une fenêtre ; absente = scène (ou vue de dessus). Les autres natures viennent avec les lots D3c et D3d. */
-export type NatureVue = "plan-etage" | "coupe" | "detail" | "axonometrie" | "perspective";
-export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail", "axonometrie", "perspective"];
+export type NatureVue = "plan-etage" | "coupe" | "detail" | "axonometrie" | "perspective" | "profil" | "toiture";
+export const NATURES_VUE: readonly NatureVue[] = ["plan-etage", "coupe", "detail", "axonometrie", "perspective", "profil", "toiture"];
 
 /** Zone à hauteur de coupe locale (contour en mètres, plan XY du modèle). */
 export interface ZoneCoupe {

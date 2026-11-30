@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -221,7 +221,84 @@ function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }
   return <input value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
 }
 
-const NATURES_FENETRE = ["scene", "plan-etage", "coupe", "axonometrie", "perspective"] as const;
+const NATURES_FENETRE = ["scene", "plan-etage", "coupe", "axonometrie", "perspective", "toiture"] as const;
+
+/** (C2, D3d) Réglages d'un profil en long : chemin (lu), profils en travers, référence altimétrique saisie. */
+function ProfilFenetre({ p, modele, altitude, lecture, onModifier }: { p: ProfilVue; modele: Modele | null; altitude: boolean; lecture: boolean; onModifier: (p: ProfilVue) => void }) {
+  const pts = modele ? pointsDuChemin(modele, p.chemin) : null;
+  const longueur = pts ? pts.slice(1).reduce((s, q, i) => s + Math.hypot(q.x - pts[i]!.x, q.y - pts[i]!.y), 0) : 0;
+  const [pas, setPas] = useState(p.travers ? String(p.travers.pas).replace(".", separateur()) : "");
+  const [largeur, setLargeur] = useState(p.travers ? String(p.travers.largeur).replace(".", separateur()) : "");
+  const [reference, setReference] = useState(p.reference ?? "");
+  const lire = (v: string) => {
+    const n = Number(v.trim().replace(",", "."));
+    return v.trim() && Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const sans = (q: ProfilVue, k: "travers" | "reference"): ProfilVue => {
+    const r = { ...q };
+    delete (r as { travers?: unknown; reference?: unknown })[k];
+    return r;
+  };
+  const validerTravers = () => {
+    const a = lire(pas);
+    const b = lire(largeur);
+    if (!pas.trim() && !largeur.trim()) return p.travers && onModifier(sans(p, "travers"));
+    if (a !== null && b !== null) onModifier({ ...p, travers: { pas: a, largeur: b } });
+  };
+  const validerReference = () => {
+    const r = reference.trim();
+    if (r === (p.reference ?? "")) return;
+    onModifier(r ? { ...p, reference: r } : sans(p, "reference"));
+  };
+  return (
+    <div className="planche-feuilles-etage" data-planche-profil={p.chemin.length}>
+      <p className="planche-feuilles-champ est-large" data-planche-profil-chemin={pts ? pts.length : 0}>
+        <span>{t("planche.feuilles.profil.chemin")}</span>
+        <span>{pts ? t("planche.feuilles.profil.chemin-lu", { points: String(pts.length), longueur: nombre(longueur) }) : t("planche.feuilles.profil.chemin-perdu")}</span>
+      </p>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.profil.pas")}</span>
+        <input value={pas} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setPas(e.target.value)} data-planche-profil-champ="pas" />
+      </label>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.profil.largeur")}</span>
+        <input value={largeur} placeholder={t("planche.feuilles.profil.sans-travers")} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerTravers(); }} onBlur={validerTravers} onChange={(e) => setLargeur(e.target.value)} data-planche-profil-champ="largeur" />
+      </label>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.profil.reference")}</span>
+        <input value={reference} placeholder={t("planche.feuilles.profil.reference-vide")} maxLength={40} disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerReference(); }} onBlur={validerReference} onChange={(e) => setReference(e.target.value)} data-planche-profil-champ="reference" />
+      </label>
+      <p className="inspecteur-aide" data-planche-profil-altitude={altitude ? "oui" : "non"}>{t(altitude ? "planche.feuilles.profil.aide-altitude" : "planche.feuilles.profil.aide-sans-altitude")}</p>
+    </div>
+  );
+}
+
+/** (C2, D3d) Réglages d'un plan de toiture : unité de pente, balise des descentes. */
+function ToitureFenetre({ v, balises, lecture, onModifier }: { v: ToitureVue; balises: readonly Balise[]; lecture: boolean; onModifier: (v: ToitureVue) => void }) {
+  return (
+    <div className="planche-feuilles-etage" data-planche-toiture={v.unite}>
+      <div className="planche-feuilles-champ est-large">
+        <span>{t("planche.feuilles.toiture.unite")}</span>
+        <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.toiture.unite")}>
+          {UNITES_PENTE.map((u) => (
+            <label key={u} className={u === v.unite ? "est-choisie" : undefined}>
+              <input type="radio" name="planche-toiture-unite" value={u} checked={u === v.unite} disabled={lecture} onKeyDown={arreter} onChange={() => onModifier({ ...v, unite: u })} data-planche-toiture-unite={u} />
+              {t(`planche.feuilles.toiture.${u}`)}
+            </label>
+          ))}
+        </div>
+      </div>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.toiture.descentes")}</span>
+        <select value={v.descentes ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier(e.target.value ? { ...v, descentes: e.target.value } : { unite: v.unite })} data-planche-toiture-champ="descentes">
+          <option value="">{t("planche.feuilles.coupe.non-designe")}</option>
+          {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+        </select>
+      </label>
+      <p className="inspecteur-aide" data-planche-toiture-aide>{t("planche.feuilles.toiture.aide")}</p>
+    </div>
+  );
+}
 
 /** (C2, D3c) Réglages d'une axonométrie : genre (pastilles), angle, rapport ou verticales selon le genre. */
 function AxoFenetre({ a, lecture, onModifier }: { a: AxoVue; lecture: boolean; onModifier: (a: AxoVue) => void }) {
@@ -394,7 +471,7 @@ function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue;
  * (C2, D3a) Nature de la vue (réglage de la fenêtre, sans raccourci) : Scène ou Plan d'étage (niveau, hauteur de coupe,
  * éléments hauts en tirets, zones à hauteur locale), sections ouvertes signalées, objet selon l'échelle.
  */
-function NatureVueFenetre({ w, niveaux, plans, scenes, numeroSource, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax, onChoisirSource }: { w: FenetreVue; niveaux: readonly Niveau[]; plans: readonly PlanDeCoupe[]; scenes: readonly Scene[]; numeroSource: number; balises: readonly Balise[]; lecture: boolean; onChoisirSource: (id: string) => void; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
+function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplacement, numeroSource, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax, onChoisirSource }: { w: FenetreVue; niveaux: readonly Niveau[]; plans: readonly PlanDeCoupe[]; scenes: readonly Scene[]; modele: Modele | null; altitudeEmplacement: boolean; numeroSource: number; balises: readonly Balise[]; lecture: boolean; onChoisirSource: (id: string) => void; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
   const nature = w.nature ?? "scene";
   const e = w.nature === "plan-etage" ? w.etage : undefined;
   const niveau = e ? niveaux.find((n) => n.id === e.niveau) : undefined;
@@ -417,7 +494,8 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, numeroSource, balises, le
   };
   const modifierZone = (i: number, z: ZoneCoupe | null) => regler({ zones: (e?.zones ?? []).flatMap((x, j) => (j !== i ? [x] : z ? [z] : [])) });
   const choisir = (v: (typeof NATURES_FENETRE)[number]) => {
-    const rien = { etage: undefined, coupeVue: undefined, axo: undefined, perspective: undefined } as const;
+    const rien = { etage: undefined, coupeVue: undefined, axo: undefined, perspective: undefined, profil: undefined, toiture: undefined } as const;
+    if (v === "toiture") return onModifier({ ...rien, nature: "toiture", toiture: { unite: "pourcent" } });
     if (v === "scene") return onModifier({ nature: undefined, ...rien });
     if (v === "coupe") return plans[0] && onModifier({ ...rien, nature: "coupe", coupeVue: { plans: [plans[0].id] } });
     if (v === "axonometrie") return onModifier({ ...rien, nature: "axonometrie", axo: axoParDefaut("isometrique") });
@@ -437,10 +515,10 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, numeroSource, balises, le
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {w.nature === "detail" ? (
+          {w.nature === "detail" || w.nature === "profil" ? (
             <label className="est-choisie">
-              <input type="radio" name="planche-nature-vue" value="detail" checked disabled data-planche-nature-choix="detail" />
-              {t("planche.feuilles.nature.detail")}
+              <input type="radio" name="planche-nature-vue" value={w.nature} checked disabled data-planche-nature-choix={w.nature} />
+              {t(`planche.feuilles.nature.${w.nature}`)}
             </label>
           ) : (
             NATURES_FENETRE.map((v) => (
@@ -455,6 +533,8 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, numeroSource, balises, le
       {nature === "scene" && niveaux.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-niveau>{t("planche.feuilles.nature.sans-niveau")}</p>}
       {nature === "scene" && plans.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-plan>{t("planche.feuilles.nature.sans-plan")}</p>}
       {nature === "scene" && plans.length > 0 && enPerspective.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-perspective>{t("planche.feuilles.nature.sans-perspective")}</p>}
+      {w.profil && <ProfilFenetre key={w.id} p={w.profil} modele={modele} altitude={altitudeEmplacement} lecture={lecture} onModifier={(p) => onModifier({ profil: p })} />}
+      {w.toiture && <ToitureFenetre v={w.toiture} balises={balises} lecture={lecture} onModifier={(x) => onModifier({ toiture: x })} />}
       {w.axo && <AxoFenetre a={w.axo} lecture={lecture} onModifier={(a) => onModifier({ axo: a })} />}
       {w.perspective && <PerspectiveFenetre v={w.perspective} scenes={enPerspective} plans={plans} lecture={lecture} onModifier={(p) => onModifier({ perspective: p })} />}
       {w.coupeVue && <CoupeFenetre c={w.coupeVue} plans={plans} balises={balises} lecture={lecture} onModifier={(c) => onModifier({ coupeVue: c })} />}
@@ -639,6 +719,8 @@ export function PanneauFeuilles({
   fenetre,
   cochees,
   scenes,
+  modele,
+  altitudeEmplacement,
   plans,
   motifNoms,
   lecture,
@@ -685,6 +767,9 @@ export function PanneauFeuilles({
   fenetre: string | null;
   cochees: ReadonlySet<Id>;
   scenes: readonly Scene[];
+  /** (C2, D3d) Modèle courant (chemin d'un profil) et altitude de l'Emplacement saisie ou non. */
+  modele: Modele | null;
+  altitudeEmplacement: boolean;
   plans: readonly PlanDeCoupe[];
   motifNoms: string;
   lecture: boolean;
@@ -982,7 +1067,7 @@ export function PanneauFeuilles({
                   )}
                 </legend>
                 {!w.elevation && (
-                  <NatureVueFenetre w={w} niveaux={niveaux} plans={plans} scenes={scenes} numeroSource={w.detail ? choisie.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0} onChoisirSource={onChoisirFenetre} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
+                  <NatureVueFenetre w={w} niveaux={niveaux} plans={plans} scenes={scenes} modele={modele} altitudeEmplacement={altitudeEmplacement} numeroSource={w.detail ? choisie.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0} onChoisirSource={onChoisirFenetre} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
                 )}
                 {w.elevation ? (
                   <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>
@@ -1210,6 +1295,7 @@ export function PanneauFeuilles({
         {bouton("proposer-echelle-format", "", {}, true)}
         {bouton("lier-fenetres", "", {}, true)}
         {bouton("extraire-detail", "", {}, true)}
+        {bouton("profil-en-long", "", {}, true)}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
         {bouton("exporter-feuille-svg", "", {}, true)}

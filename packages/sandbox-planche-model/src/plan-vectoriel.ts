@@ -132,7 +132,7 @@ interface Bord {
 }
 
 /** Segments d'intersection d'une face plane (contour et trous) avec un plan : pairs de points de franchissement. */
-function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bord[] {
+export function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bord[] {
   const pts: Vec3[] = [];
   const signe = (v: number): -1 | 0 | 1 => (v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0);
   for (const b of boucles) {

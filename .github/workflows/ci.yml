@@ -1225,6 +1225,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-axonometries node apps/web/e2e/planche-axonometries.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Profils et plan de toiture » (C2, D3d) — profil en long sur une chaîne d'arêtes (porte Maj+M, N), tableau à altitude non évaluée, profils en travers, référence saisie ; plan de toiture, pentes en % et en degrés, faîtage et égouts (apps/web/e2e/planche-profils-toiture.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-profils-toiture node apps/web/e2e/planche-profils-toiture.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

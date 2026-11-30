@@ -414,6 +414,7 @@ const commandes: EntreeSandbox[] = [
   c("lier-fenetres", "feuille", "arrows-join", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
   // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
   c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
+  c("profil-en-long", "feuille", "chart-area-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),
