@@ -239,6 +239,18 @@ import {
   reglagesControle,
   changerReglagesControle,
   preparerFondDao,
+  pointsFondDao,
+  souderEcartFondDao,
+  diagnostiquerSolide,
+  reparerSolide,
+  ReparationRefusee,
+  MOTIFS_REPARATION,
+  type MotifReparation,
+  type DiagnosticSolide,
+  segmentsDiagnostic,
+  objetsLourds,
+  type OrdreLourds,
+  type PointFondDao,
   coteDuPoint,
   fusionnerVolumes,
   lireReglesPieces,
@@ -681,6 +693,7 @@ import { PanneauProfiles, type ChoixSection } from "./panneau-profiles";
 import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
+import { motifResteSolide } from "./motif-solide";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
 import type { PanneauEmplacement as TypePanneauEmplacement } from "./panneau-emplacement";
 import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
@@ -853,6 +866,8 @@ interface CrochetRecette {
       /** Chantier Axes (AX-1) : contexte de travail courant (repère, plan, verrou) et nombre de contextes précédents. */
       contexteTravail: () => { contexte: ContexteTravail; precedents: number };
       differences: () => { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } | null;
+      /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
+      defautsSolide: () => Readonly<Record<string, number>> | null;
       consultation: () => string | null;
       /** Cas 2, lot 8 : choisir des entités (recette), projection rendue (caméra) et modèle affiché par la vue. */
       choisir: (ids: readonly string[]) => void;
@@ -1199,9 +1214,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
+  const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
+  const [surlignerSolide, setSurlignerSolide] = useState(true);
+  // F06, lot 4 : objets les plus lourds (ordre du classement, ligne choisie).
+  const [ordreLourds, setOrdreLourds] = useState<OrdreLourds>("total");
+  const [choisiLourd, setChoisiLourd] = useState<string | null>(null);
   const [indiceControle, setIndiceControle] = useState(-1);
   // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
   const [indiceBatiment, setIndiceBatiment] = useState(-1);
+  // F06, lot 2 : point parcouru parmi ce qui empêche une face dans le fond DAO (-1 : aucun).
+  const [indiceFondDao, setIndiceFondDao] = useState(-1);
   const [optionsFondDao, setOptionsFondDao] = useState<OptionsFondDao>({ aplatir: true, souder: 0.005, faces: true });
   // Le panneau rouvert (colonne) montre le relevé ; la vue choisie par une commande ne survit pas à sa fermeture.
   useEffect(() => {
@@ -3137,6 +3160,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
       differences: () => vueRef.current?.differencesAffichees() ?? null,
+      defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
         setSelection(ids);
@@ -4188,7 +4212,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Points du bâtiment numérotés sur le dessin, panneau ouvert sur le relevé : rouge (maquette) ou orange (niveau).
   useEffect(() => {
     const points = panneau === "controle" && vueControle === "releve" ? (pointsBatiment ?? []) : [];
-    vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
+    if (points.length || !(panneau === "controle" && vueControle === "fond-dao"))
+      vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointsBatiment, panneau, vueControle, indiceBatiment]);
   const objetsSelectionnes = dans === undefined ? (vue.selection ?? []).filter((id) => hist.present.modele.racine.occurrences[id]) : [];
@@ -4205,6 +4230,42 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return null;
     }
   }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele]);
+  // F06, lot 2 (point 65) : bouts ouverts et écarts de l'import préparé, relevés panneau ouvert sur le fond DAO.
+  const pointsDao = useMemo<readonly PointFondDao[]>(() => {
+    if (panneau !== "controle" || vueControle !== "fond-dao" || cibleFondDao === undefined) return [];
+    try {
+      return pointsFondDao(hist.present.modele, optionsDao, cibleFondDao, dans !== undefined ? cheminRef.current : [cibleFondDao]);
+    } catch {
+      return [];
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele, dans]);
+  const parcoursFondDao = panneau === "controle" && vueControle === "fond-dao";
+  const pointDaoCourant = parcoursFondDao && indiceFondDao >= 0 ? pointsDao[indiceFondDao] : undefined;
+  const longueurCourte = (v: number) => (v < 0.05 ? `${String(Math.round(v * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : `${String(Math.round(v * 1e3) / 10).replace(".", SEPARATEUR_DECIMAL)} cm`);
+  const decrirePointDao = (q: PointFondDao, i: number) =>
+    q.genre === "ecart" ? t("planche.fond-dao.point.ecart", { n: String(i + 1), total: String(pointsDao.length), valeur: longueurCourte(q.valeur) }) : t("planche.fond-dao.point.bout-ouvert", { n: String(i + 1), total: String(pointsDao.length) });
+  /** Cadre la vue sur un point du fond DAO ; la sélection (l'import) ne change pas, rien n'est modifié. */
+  const montrerPointDao = (i: number) => {
+    const q = pointsDao[i];
+    setIndiceFondDao(q ? i : -1);
+    if (!q) return;
+    const r = 0.6;
+    vueRef.current?.cadrer({ min: { x: q.position.x - r, y: q.position.y - r, z: q.position.z - r }, max: { x: q.position.x + r, y: q.position.y + r, z: q.position.z + r } }, margesVue(racineRef.current));
+    setNoteControle(null);
+    setMessage(decrirePointDao(q, i));
+    rafraichir();
+  };
+  // Le relevé change (import préparé, options) : le point courant garde sa place s'il existe encore.
+  useEffect(() => {
+    setIndiceFondDao((i) => (i < pointsDao.length ? i : -1));
+  }, [pointsDao]);
+  // Points du fond DAO marqués sur l'import, panneau ouvert sur le fond DAO : rouge (bout ouvert), orange (écart).
+  useEffect(() => {
+    if (!parcoursFondDao) return;
+    vueRef.current?.poserMarquesControle(pointsDao.map((q, i) => ({ point: q.position, numero: i + 1, gravite: q.genre === "ecart" ? "niveau" : "maquette", courant: i === indiceFondDao, motif: decrirePointDao(q, i) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsDao, parcoursFondDao, indiceFondDao]);
   surPointDesigneRef.current = (point) => {
     try {
       const cote = Math.round(coteDuPoint(histRef.current.present.modele, point, cibleFondDao, dans !== undefined ? cheminRef.current : cibleFondDao !== undefined ? [cibleFondDao] : undefined) * 1e4) / 1e4;
@@ -4225,14 +4286,84 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [panneau, vueControle, objetsSelectionnes.join("|"), hist.present.modele]);
+  // F06, lot 3 (point 67) : diagnostic du groupe ou composant seul sélectionné à la racine, et réparation annoncée.
+  const vueSolide = panneau === "controle" && vueControle === "solide";
+  const cibleSolide = dans === undefined && objetsSelectionnes.length === 1 ? objetsSelectionnes[0] : undefined;
+  const diagnosticSolide = useMemo(() => (vueSolide && cibleSolide !== undefined ? diagnostiquerSolide(hist.present.modele, cibleSolide) : undefined), [vueSolide, cibleSolide, hist.present.modele]);
+  const resteSolide = useMemo<DiagnosticSolide | null | undefined>(() => {
+    if (!vueSolide || cibleSolide === undefined) return undefined;
+    try {
+      reparerSolide(hist.present.modele, cibleSolide, motifsSolide);
+      return null;
+    } catch (e) {
+      return e instanceof ReparationRefusee ? e.reste : diagnosticSolide;
+    }
+  }, [vueSolide, cibleSolide, motifsSolide, hist.present.modele, diagnosticSolide]);
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!vueSolide || !surlignerSolide || cibleSolide === undefined || !diagnosticSolide) {
+      v.poserDefautsSolide(null);
+      return;
+    }
+    const segs = segmentsDiagnostic(hist.present.modele, cibleSolide, diagnosticSolide);
+    const M = matriceMonde(hist.present.modele, cibleSolide);
+    const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
+    v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
+  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  const classementLourds = useMemo(() => (panneau === "controle" && vueControle === "releve" ? objetsLourds(hist.present.modele, ordreLourds) : null), [panneau, vueControle, hist.present.modele, ordreLourds]);
+  /** Un toucher sur une ligne : toutes les occurrences posées à la racine sélectionnées et cadrées. */
+  const choisirLourd = (definition: string) => {
+    const o = classementLourds?.objets.find((x) => x.definition === definition);
+    if (!o) return;
+    setChoisiLourd(definition);
+    if (dans !== undefined || o.racine.length === 0) {
+      setNoteControle(t("planche.lourds.imbrique", { nom: o.nom }));
+      return;
+    }
+    const m = histRef.current.present.modele;
+    const boites = o.racine.map((id) => boiteOccurrence(m, id)).filter((b): b is NonNullable<typeof b> => b !== null);
+    setSelection([...o.racine]);
+    if (boites.length) {
+      const min = { x: Math.min(...boites.map((b) => b.min.x)), y: Math.min(...boites.map((b) => b.min.y)), z: Math.min(...boites.map((b) => b.min.z)) };
+      const max = { x: Math.max(...boites.map((b) => b.max.x)), y: Math.max(...boites.map((b) => b.max.y)), z: Math.max(...boites.map((b) => b.max.z)) };
+      vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current));
+    }
+    const message = t("planche.lourds.choisi", { nom: o.nom, n: String(o.racine.length) });
+    setNoteControle(message);
+    setMessage(message);
+    rafraichir();
+  };
+  /** « Réduire le maillage » sur la ligne choisie : sa première occurrence de la racine sélectionnée, panneau du cas 4. */
+  const reduireLourd = (): (() => void) | null => {
+    const o = choisiLourd ? classementLourds?.objets.find((x) => x.definition === choisiLourd) : undefined;
+    const occ = dans === undefined ? o?.racine[0] : undefined;
+    if (!o || occ === undefined || readOnly) return null;
+    return () => {
+      setSelection([occ]);
+      setPanneau("reduire-maillage");
+      setMessage(t("planche.reduire-maillage.intro"));
+      rafraichir();
+    };
+  };
+  const nomObjetSolide = (id: string) => {
+    const m = hist.present.modele;
+    const occ = m.racine.occurrences[id];
+    if (!occ) return t("planche.controle.objet");
+    const def = m.definitions[occ.definition];
+    const nom = occ.nom || def?.nom || t("planche.controle.objet");
+    if (def?.genre !== "composant") return t("planche.solide.objet.groupe", { nom });
+    const n = Object.values(m.racine.occurrences).filter((x) => x.definition === occ.definition).length;
+    return n > 1 ? t("planche.solide.objet.occurrences", { nom, n: String(n) }) : t("planche.solide.objet.composant", { nom });
+  };
   const disponibiliteCommandeControle = (id: IdCommandeControle) =>
     disponibiliteControle(id, {
       aNettoyer: id === "nettoyer" && rapportNettoyage !== null && !rienANettoyer(rapportNettoyage, choixNettoyage),
       dansObjet: dans !== undefined,
       lecture: readOnly,
       // Panneau fermé : le relevé est fait à la demande du parcours.
-      defauts: panneau === "controle" ? defautsControle.length : 1,
-      corrigeable: dans === undefined && defautCourant?.correction !== undefined,
+      defauts: parcoursFondDao ? pointsDao.length : panneau === "controle" ? defautsControle.length : 1,
+      corrigeable: parcoursFondDao ? pointDaoCourant?.genre === "ecart" : dans === undefined && defautCourant?.correction !== undefined,
       objetsSelectionnes: objetsSelectionnes.length,
     });
   /** Cadre la vue sur un défaut et sélectionne ce qui le porte. */
@@ -4257,6 +4388,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (batimentPresent(m)) setMessage(t("planche.controle.batiment.note.releve", { batiment: String(releverBatiment(m).length), dessin: String(releverDefauts(m).length) }));
       return;
     }
+    if ((id === "defaut-suivant" || id === "defaut-precedent") && parcoursFondDao) {
+      montrerPointDao(indiceDefaut(pointsDao.length, indiceFondDao, id === "defaut-suivant" ? 1 : -1));
+      return;
+    }
+    if (id === "corriger-defaut" && parcoursFondDao) {
+      const q = pointDaoCourant;
+      if (!q || q.genre !== "ecart") return;
+      const cible = cibleFondDao;
+      const faces = optionsDao.faces;
+      operer(t("planche.fond-dao.souder-ecart"), (m) => {
+        const r = souderEcartFondDao(m, q, { faces }, cible);
+        const message = t("planche.fond-dao.note.ecart");
+        setNoteControle(message);
+        return { modele: r.modele, message };
+      });
+      // Le relevé change : le point suivant prend la même place dans la liste.
+      setIndiceFondDao((i) => Math.min(i, Math.max(-1, pointsDao.length - 2)));
+      return;
+    }
     if (id === "defaut-suivant" || id === "defaut-precedent") {
       setVueControle("releve");
       setPanneau("controle");
@@ -4277,6 +4427,40 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       });
       // Le relevé change : le défaut suivant prend la même place dans la liste.
       setIndiceControle((i) => Math.min(i, Math.max(-1, defautsControle.length - 2)));
+      return;
+    }
+    if (id === "objets-lourds") {
+      setNoteControle(null);
+      setVueControle("releve");
+      setPanneau("controle");
+      // La section se montre une fois le panneau rendu.
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-lourds]")?.scrollIntoView({ block: "nearest" })));
+      return;
+    }
+    if (id === "reparer-solide") {
+      if (panneau !== "controle" || vueControle !== "solide") {
+        setNoteControle(null);
+        setVueControle("solide");
+        setPanneau("controle");
+        return;
+      }
+      const cible = cibleSolide;
+      if (cible === undefined) return;
+      const motifs = motifsSolide;
+      operer(t("planche.controle.reparer-solide"), (m) => {
+        try {
+          const r = reparerSolide(m, cible, motifs);
+          const b = r.bilan;
+          const message = t("planche.solide.note", { soudures: String(b.soudures), trous: String(b.trous), interieures: String(b.interieures), isolees: String(b.isolees), retournees: String(b.retournees) });
+          setNoteControle(message);
+          return { modele: r.modele, message };
+        } catch (e) {
+          if (!(e instanceof ReparationRefusee)) throw e;
+          const message = t("planche.solide.refus", { motif: motifResteSolide(e.reste) });
+          setNoteControle(message);
+          return { modele: m, message };
+        }
+      });
       return;
     }
     if (id === "pieces-permis") {
@@ -12009,7 +12193,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 part={reduirePart}
                 ecartMax={reduireEcart}
                 angle={reduireAngle}
-                apercu={apercuReduction ? { facesAvant: apercuReduction.facesAvant, facesApres: apercuReduction.facesApres, ecartMm: apercuReduction.ecart * 1000, vives: apercuReduction.aretesVives, vivesGardees: apercuReduction.aretesVivesGardees } : cibleReduction?.ok ? { facesAvant: Object.keys(cibleReduction.contenu.faces).length, facesApres: null, ecartMm: null, vives: null, vivesGardees: null } : null}
+                apercu={apercuReduction ? { facesAvant: apercuReduction.facesAvant, facesApres: apercuReduction.facesApres, ecartMm: apercuReduction.ecart * 1000, vives: apercuReduction.aretesVives, vivesGardees: apercuReduction.aretesVivesGardees, matieres: (apercuReduction.matieres ?? []).map((id) => (id === "" ? t("planche.reduire-maillage.matiere-defaut") : (hist.present.modele.annotations?.materiaux[id]?.nom ?? id))), frontieres: apercuReduction.frontieres ?? null } : cibleReduction?.ok ? { facesAvant: Object.keys(cibleReduction.contenu.faces).length, facesApres: null, ecartMm: null, vives: null, vivesGardees: null } : null}
                 calcul={!!cleReduction && !issueCourante}
                 refusEcart={!!resultatReduction && !resultatReduction.ok && resultatReduction.erreur === "ecart"}
                 erreur={erreurReduction}
@@ -12673,6 +12857,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 optionsFondDao={optionsFondDao}
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
+                pointsFondDao={pointsDao}
+                lourds={classementLourds ? { classement: classementLourds, ordre: ordreLourds, onOrdre: setOrdreLourds, choisi: choisiLourd, onChoisir: choisirLourd, onReduire: reduireLourd() } : null}
+                solide={vueSolide ? { objet: cibleSolide !== undefined ? nomObjetSolide(cibleSolide) : undefined, diagnostic: diagnosticSolide, motifs: motifsSolide, onMotifs: setMotifsSolide, reste: resteSolide, tolerance: reglagesControle(hist.present.modele).confondus, surligner: surlignerSolide, onSurligner: setSurlignerSolide } : null}
+                indiceFondDao={indiceFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
                 volumes={apercuVolumes}
                 regles={reglesPieces}

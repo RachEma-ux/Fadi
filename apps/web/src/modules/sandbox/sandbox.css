@@ -4001,6 +4001,85 @@
   font-size: 0.76rem;
   color: #6b7672;
 }
+/* F06, lot 3 : case de réparation sous chaque motif du diagnostic de solide. */
+.sandbox-planche .planche-controle-solide-case {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.35rem 0.75rem;
+  text-align: left;
+  min-height: 30px;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sandbox-planche .planche-controle-solide-case input[type="checkbox"] {
+  width: 1.1rem;
+  height: 1.1rem;
+  min-height: 0;
+  margin: 0;
+}
+/* F06, lot 4 : objets les plus lourds (bascule de classement et tableau). */
+.sandbox-planche .planche-controle-bascule {
+  display: inline-flex;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.sandbox-planche .planche-controle-bascule button {
+  min-height: 30px;
+  padding: 0.15rem 0.55rem;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: #1b4d42;
+  font-weight: 600;
+}
+.sandbox-planche .planche-controle-bascule button[aria-pressed="true"] {
+  background: #1b4d42;
+  color: #fff;
+}
+.sandbox-planche .planche-controle-lourds-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.sandbox-planche .planche-controle-lourds-table th,
+.sandbox-planche .planche-controle-lourds-table td {
+  padding: 0.2rem 0.25rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+  text-align: left;
+}
+.sandbox-planche .planche-controle-lourds-table th {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #6b7672;
+}
+.sandbox-planche .planche-controle-lourds-table .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-controle-lourds-table tbody tr {
+  cursor: pointer;
+}
+.sandbox-planche .planche-controle-lourds-table tr.choisi td {
+  background: #e9edeb;
+  font-weight: 700;
+}
+.sandbox-planche .planche-controle-lourds-nom {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+.sandbox-planche .planche-controle-lourds-nom span {
+  color: #6b7672;
+  font-weight: 400;
+}
 
 /* Extension « Composants dynamiques » : options, paramètres et règles du composant sélectionné. */
 .sandbox-planche .planche-dynamique-bloc > summary {
@@ -8537,6 +8616,12 @@
   border-radius: 0.4rem;
   background: rgba(37, 99, 235, 0.05);
   padding: 0.4rem 0.6rem;
+}
+/* F06, lot 5 : aide sous les lignes des matières de l'aperçu. */
+.sandbox-planche .planche-reduire-frontieres-aide {
+  font-size: 0.76rem;
+  color: #6b7672;
+  white-space: normal;
 }
 
 /* Cotation sur la feuille (C2, volet D, D4a ; maquette c2-d4a-cotes.png) : accroches aux sommets projetés, cotes de contrôle. */
