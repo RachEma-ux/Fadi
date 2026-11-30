@@ -103,3 +103,4 @@ export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
 export * from "./agents-mcp.js";
 export * from "./volume-compose.js";
+export * from "./scene-presentation.js";
