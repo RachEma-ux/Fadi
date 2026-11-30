@@ -266,6 +266,10 @@ export interface ReglagesPlanche {
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
   /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
   readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
+  /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */
+  readonly plumesAgence?: readonly import("./sorties.js").LignePlume[];
+  /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque de sortie ; absente = noms des balises. */
+  readonly calquesAgence?: import("./sorties.js").TableCalques;
 }
 /** (Cas 2, lot 2) Unité d'affichage et de saisie. */
 export type UniteSaisie = "m" | "cm" | "mm" | "pieds-pouces";
@@ -485,6 +489,8 @@ export interface FenetreVue {
   readonly elevation?: ElevationVue;
   /** (C2, D1a) Échelle graphique et nord vrai posés sous la vue, à taille papier ; absent = non. */
   readonly symboles?: boolean;
+  /** (C2, D2b) Balises en demi-teinte (fond de plan : gris 40 %, trait fin) dans cette fenêtre ; absent = aucune. */
+  readonly demiTeinte?: readonly Id[];
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {
@@ -513,6 +519,10 @@ export interface Feuille {
   readonly fenetres: readonly FenetreVue[];
   /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
   readonly textes?: { readonly titres: number; readonly cotes: number };
+  /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
+  readonly mire?: boolean;
+  /** (C2, D2b) Style et couleurs de sortie ; absent = écran, noir et blanc (sortie d'origine). */
+  readonly sortie?: import("./sorties.js").SortieFeuille;
 }
 
 export interface MotifHachure {

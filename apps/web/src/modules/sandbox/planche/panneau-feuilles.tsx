@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type CompositionFeuille, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type PlanDeCoupe, type Scene, ECHELLES_NORMALISEES, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type CompositionFeuille, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -65,6 +65,98 @@ function LigneTableEchelles({ ligne, lecture, onChanger, onRetirer }: { ligne: L
   );
 }
 
+/** Gris d'une nouvelle ligne : celui que la sortie en niveaux de gris donne déjà à cette couleur (luminance), rien d'inventé. */
+const grisActuel = (c: string): number => {
+  const v = rvbDe(c);
+  return v ? Math.round((1 - luminance(v)) * 1000) / 10 : 100;
+};
+
+/** (C2, D2b) Choix exclusif en pastilles (boutons radio), appliqué en un pas. */
+function Pastilles<T extends string>({ nom, valeurs, valeur, lecture, libelle, onChoisir }: { nom: "style" | "couleurs"; valeurs: readonly T[]; valeur: T; lecture: boolean; libelle: (v: T) => string; onChoisir: (v: T) => void }) {
+  return (
+    <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t(`planche.feuilles.sortie.${nom}`)}>
+      {valeurs.map((v) => (
+        <label key={v} className={v === valeur ? "est-choisie" : undefined}>
+          <input type="radio" name={`planche-sortie-${nom}`} value={v} checked={v === valeur} disabled={lecture} onKeyDown={arreter} onChange={() => onChoisir(v)} data-planche-sortie={`${nom}:${v}`} />
+          {libelle(v)}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+/** (C2, D2b) Ligne de la table de plumes : couleur de balise, plume (vide = traits de l'échelle) et gris (% de noir). */
+function LigneTablePlumes({ ligne, noms, lecture, onChanger, onRetirer }: { ligne: LignePlume; noms: string; lecture: boolean; onChanger: (l: LignePlume) => void; onRetirer: () => void }) {
+  const texteDe = () => ({ plume: ligne.plume === undefined ? "" : String(ligne.plume).replace(".", separateur()), gris: String(ligne.gris).replace(".", separateur()) });
+  const [v, setV] = useState(texteDe);
+  useEffect(() => setV(texteDe()), [ligne.plume, ligne.gris]); // eslint-disable-line react-hooks/exhaustive-deps
+  const valider = (k: "plume" | "gris") => {
+    if (k === "plume") {
+      if (!v.plume.trim()) {
+        if (ligne.plume !== undefined) onChanger({ couleur: ligne.couleur, gris: ligne.gris });
+        return;
+      }
+      const n = lireMm(v.plume);
+      if (n !== null && n !== ligne.plume) onChanger({ ...ligne, plume: n });
+      return;
+    }
+    const n = lireMm(v.gris);
+    if (n !== null && n !== ligne.gris) onChanger({ ...ligne, gris: n });
+  };
+  return (
+    <tr data-planche-table-plume={ligne.couleur}>
+      <th scope="row">
+        <span className="planche-feuilles-pastille-couleur" style={{ background: ligne.couleur }} aria-hidden="true" /> <span translate="no">{ligne.couleur}</span>
+        {noms && <small> {noms}</small>}
+      </th>
+      {(["plume", "gris"] as const).map((k) => (
+        <td key={k}>
+          <input value={v[k]} disabled={lecture} inputMode="decimal" placeholder={k === "plume" ? t("planche.feuilles.plumes.plume-vide") : undefined} aria-label={t(`planche.feuilles.plumes.${k}`)} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(k); }} onBlur={() => valider(k)} onChange={(e) => setV({ ...v, [k]: e.target.value })} data-planche-plume-champ={k} />
+        </td>
+      ))}
+      <td>
+        <button type="button" disabled={lecture} title={t("planche.feuilles.plumes.retirer", { c: ligne.couleur })} aria-label={t("planche.feuilles.plumes.retirer", { c: ligne.couleur })} onClick={onRetirer} data-planche-plume-retirer={ligne.couleur}>
+          <Pictogramme picto={COMMANDES_FEUILLES.find((c) => c.id === "supprimer-fenetre")!.picto} />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+/** (C2, D2c) Ligne de la table des calques : une balise, son calque de sortie (libre ou en champs ISO 13567), vide = son nom. */
+function LigneTableCalques({ balise, calque, iso, lecture, onChanger }: { balise: string; calque: string; iso: boolean; lecture: boolean; onChanger: (calque: string) => void }) {
+  const [libre, setLibre] = useState(calque);
+  const [champs, setChamps] = useState(() => champsIso13567(calque) ?? { agent: "", element: "", presentation: "", statut: "" });
+  useEffect(() => {
+    setLibre(calque);
+    setChamps(champsIso13567(calque) ?? { agent: "", element: "", presentation: "", statut: "" });
+  }, [calque, iso]);
+  const validerLibre = () => libre.trim() !== calque && onChanger(libre.trim());
+  const validerIso = () => {
+    const vide = Object.values(champs).every((v) => !v.replace(/-/g, "").trim());
+    const nom = vide ? "" : nomIso13567(champs);
+    if (nom === null) return onChanger(`${champs.agent}${champs.element}${champs.presentation}${champs.statut}?`);
+    if (nom !== calque) onChanger(nom);
+  };
+  return (
+    <tr data-planche-table-calque={balise}>
+      <th scope="row">{balise}</th>
+      {iso ? (
+        CHAMPS_ISO_13567.map((c) => (
+          <td key={c.id}>
+            <input value={champs[c.id]} disabled={lecture} maxLength={c.longueur} size={c.longueur + 1} aria-label={`${balise} · ${t(`planche.feuilles.calques.iso.${c.id}`)}`} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerIso(); }} onBlur={validerIso} onChange={(e) => setChamps({ ...champs, [c.id]: e.target.value.toUpperCase() })} data-planche-calque-iso={c.id} />
+          </td>
+        ))
+      ) : (
+        <td colSpan={4}>
+          <input value={libre} disabled={lecture} placeholder={balise} aria-label={t("planche.feuilles.calques.nom-de", { balise })} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerLibre(); }} onBlur={validerLibre} onChange={(e) => setLibre(e.target.value)} data-planche-calque-nom />
+        </td>
+      )}
+      <td translate="no" data-planche-calque-sortie>{calque || balise}</td>
+    </tr>
+  );
+}
+
 export function PanneauFeuilles({
   feuilles,
   choisie,
@@ -83,6 +175,16 @@ export function PanneauFeuilles({
   onMotifNoms,
   tableEchelles,
   onTableEchelles,
+  tablePlumes,
+  onTablePlumes,
+  balises,
+  tableCalques,
+  onTableCalques,
+  lisibilite,
+  defautMontre,
+  onAllerDefaut,
+  onEmettreQuandMeme,
+  onRevenirCorriger,
   formatCote,
   executer,
   disponibilite,
@@ -107,6 +209,18 @@ export function PanneauFeuilles({
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
   tableEchelles: readonly LigneEchelle[];
   onTableEchelles: (lignes: readonly LigneEchelle[]) => void;
+  /** (C2, D2b) Table de plumes de l'agence (réglage de la Planche) et balises du modèle. */
+  tablePlumes: readonly LignePlume[];
+  onTablePlumes: (lignes: readonly LignePlume[]) => void;
+  balises: readonly Balise[];
+  /** (C2, D2c) Table des calques de l'agence, défauts de lisibilité de la dernière émission ou du dernier contrôle. */
+  tableCalques: TableCalques;
+  onTableCalques: (t: TableCalques) => void;
+  lisibilite: { readonly defauts: readonly (DefautLisibilite & { readonly feuille: string })[]; readonly peutEmettre: boolean } | null;
+  defautMontre: number | null;
+  onAllerDefaut: (i: number) => void;
+  onEmettreQuandMeme: () => void;
+  onRevenirCorriger: () => void;
   /** Format de cote effectif de la Planche (style par défaut ou réglage), repris par une ligne ajoutée. */
   formatCote: FormatCote;
   executer: (id: IdCommandeFeuille) => void;
@@ -141,6 +255,26 @@ export function PanneauFeuilles({
     onTableEchelles([...tableEchelles, { echelle: w.echelle, format: formatCote, precision: 2, plumes: { ...EPAISSEURS_TRAITS } }]);
   };
   const textes = choisie?.textes ?? TEXTES_DEFAUT;
+  // (C2, D2b) Sorties : style, couleurs, réglages du Plan de permis.
+  const style: StyleSortie = choisie?.sortie?.style ?? "ecran";
+  const couleurs: CouleursSortie = choisie?.sortie?.couleurs ?? "noir-blanc";
+  const permis: ReglagesPermis = choisie?.sortie?.permis ?? PERMIS_DEFAUT;
+  const regler = (v: Partial<NonNullable<Feuille["sortie"]>>) => onModifierFeuille({ sortie: { ...(choisie?.sortie ?? {}), ...v } });
+  const [coupePermis, setCoupePermis] = useState(String(permis.coupe).replace(".", separateur()));
+  useEffect(() => setCoupePermis(String(permis.coupe).replace(".", separateur())), [permis.coupe, choisie?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const validerCoupePermis = () => {
+    const n = lireMm(coupePermis);
+    if (n !== null && n !== permis.coupe) regler({ permis: { ...permis, coupe: n } });
+  };
+  const couleursBalises = [...new Set(balises.map((b) => b.couleur.toLowerCase()))].filter((c) => !tablePlumes.some((l) => l.couleur === c));
+  const nomsDeCouleur = (c: string) => balises.filter((b) => b.couleur.toLowerCase() === c).map((b) => b.nom).join(", ");
+  const [couleurAjout, setCouleurAjout] = useState("");
+  const defaut = lisibilite && defautMontre !== null ? lisibilite.defauts[defautMontre] : undefined;
+  const zoneMontree = defaut && defaut.feuille === choisie?.id ? defaut.zone : null;
+  const nomsBalises = [...new Set(balises.map((b) => b.nom))];
+  const calqueDe = (nom: string) => tableCalques.lignes.find((l) => l.balise === nom)?.calque ?? "";
+  const reglerCalque = (nom: string, calque: string) =>
+    onTableCalques({ ...tableCalques, lignes: calque ? [...tableCalques.lignes.filter((l) => l.balise !== nom), { balise: nom, calque }].sort((a, b) => a.balise.localeCompare(b.balise, "fr")) : tableCalques.lignes.filter((l) => l.balise !== nom) });
   const enregistrerChamps = () => {
     if (!choisie) return;
     const avant = champsDe(choisie);
@@ -201,7 +335,7 @@ export function PanneauFeuilles({
           </div>
         </div>
         <div className="planche-feuilles-scene">
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
         </div>
         {choisie && (
           <div className="planche-feuilles-props">
@@ -222,17 +356,52 @@ export function PanneauFeuilles({
                 </select>
               </label>
               {CHAMPS_FEUILLE.slice(3).map(champTexte)}
+              <label className="planche-feuilles-champ planche-feuilles-coche">
+                <input type="checkbox" checked={choisie.mire !== false} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ mire: e.target.checked })} data-planche-feuille-mire />
+                <span>{t("planche.feuilles.champ.mire")}</span>
+              </label>
               <div className="planche-feuilles-champ planche-feuilles-textes" role="group" aria-label={t("planche.feuilles.textes")}>
                 <span>{t("planche.feuilles.textes")}</span>
                 {(["titres", "cotes"] as const).map((k) => (
                   <label key={k}>
                     {t(`planche.feuilles.champ.textes-${k}`)}{" "}
-                    <select value={textes[k]} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ textes: { ...textes, [k]: Number(e.target.value) } })} data-planche-feuille-texte={k}>
+                    <select value={textes[k]} disabled={lecture || style === "permis"} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ textes: { ...textes, [k]: Number(e.target.value) } })} data-planche-feuille-texte={k}>
                       {HAUTEURS_ISO_3098.map((h) => <option key={h} value={h}>{nombre(h)}</option>)}
                     </select>
                   </label>
                 ))}
               </div>
+              {style === "permis" && <p className="inspecteur-aide" data-planche-feuille-textes-permis>{t("planche.feuilles.sortie.textes-permis")}</p>}
+            </fieldset>
+            <fieldset className="est-sorties" data-planche-sorties={`${style}:${couleurs}`}>
+              <legend>{t("planche.feuilles.sortie")}</legend>
+              <div className="planche-feuilles-champ est-large">
+                <span>{t("planche.feuilles.sortie.style")}</span>
+                <Pastilles nom="style" valeurs={STYLES_SORTIE} valeur={style} lecture={lecture} libelle={(v) => t(`planche.feuilles.sortie.style.${v}`)} onChoisir={(v) => regler({ style: v })} />
+              </div>
+              <p className="inspecteur-aide">{t(`planche.feuilles.sortie.aide.${style}`)}</p>
+              {style === "permis" && (
+                <div className="planche-feuilles-champ est-large planche-feuilles-permis" role="group" aria-label={t("planche.feuilles.sortie.permis")} data-planche-permis>
+                  <span>{t("planche.feuilles.sortie.permis")}</span>
+                  <label>
+                    {t("planche.feuilles.sortie.permis.coupe")}{" "}
+                    <input value={coupePermis} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerCoupePermis(); }} onBlur={validerCoupePermis} onChange={(e) => setCoupePermis(e.target.value)} data-planche-permis-champ="coupe" />
+                  </label>
+                  {(["titres", "cotes"] as const).map((k) => (
+                    <label key={k}>
+                      {t(`planche.feuilles.champ.textes-${k}`)}{" "}
+                      <select value={permis[k]} disabled={lecture} onKeyDown={arreter} onChange={(e) => regler({ permis: { ...permis, [k]: Number(e.target.value) } })} data-planche-permis-champ={k}>
+                        {HAUTEURS_ISO_3098.map((h) => <option key={h} value={h}>{nombre(h)}</option>)}
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <div className="planche-feuilles-champ est-large">
+                <span>{t("planche.feuilles.sortie.couleurs")}</span>
+                <Pastilles nom="couleurs" valeurs={COULEURS_SORTIE} valeur={couleurs} lecture={lecture} libelle={(v) => t(`planche.feuilles.sortie.couleurs.${v}`)} onChoisir={(v) => regler({ couleurs: v })} />
+              </div>
+              <p className="inspecteur-aide" data-planche-sortie-aide-couleurs>{t(tablePlumes.length ? "planche.feuilles.sortie.aide.table" : "planche.feuilles.sortie.aide.sans-table")}</p>
             </fieldset>
             {w && wc ? (
               <fieldset className="est-fenetre" data-planche-fenetre={w.id}>
@@ -289,6 +458,24 @@ export function PanneauFeuilles({
                   <input type="checkbox" checked={w.symboles === true} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFenetre({ symboles: e.target.checked })} data-planche-fenetre-champ="symboles" />
                   <span>{t("planche.feuilles.champ.symboles")}</span>
                 </label>
+                {!w.elevation && balises.length > 0 && (
+                  <div className="planche-feuilles-champ planche-feuilles-demi" role="group" aria-label={t("planche.feuilles.demi")} data-planche-fenetre-demi={(w.demiTeinte ?? []).join(" ")}>
+                    <span>{t("planche.feuilles.demi")}</span>
+                    <div>
+                      {balises.map((b) => {
+                        const coche = w.demiTeinte?.includes(b.id) ?? false;
+                        const suivantes = coche ? (w.demiTeinte ?? []).filter((x) => x !== b.id) : [...(w.demiTeinte ?? []), b.id];
+                        return (
+                          <label key={b.id} className="planche-feuilles-coche">
+                            <input type="checkbox" checked={coche} disabled={lecture} onKeyDown={arreter} onChange={() => onModifierFenetre({ demiTeinte: suivantes.length ? suivantes : undefined })} data-planche-fenetre-demi-balise={b.nom} />
+                            <span>{b.nom}</span>
+                          </label>
+                        );
+                      })}
+                      <small className="inspecteur-aide">{t("planche.feuilles.demi.aide")}</small>
+                    </div>
+                  </div>
+                )}
                 {wc.nord && <p className="inspecteur-aide" data-planche-fenetre-nord={wc.nord}>{t(`planche.feuilles.nord.${wc.nord}`)}</p>}
                 <p className="inspecteur-aide" data-planche-fenetre-table={ligneFenetre ? libelleEchelle(w.echelle) : ""}>{t(ligneFenetre ? "planche.feuilles.table.appliquee" : "planche.feuilles.table.sans-ligne", { e: libelleEchelle(w.echelle) })}</p>
                 {wc.depasse && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-depasse>{t("planche.feuilles.depasse")}</p>}
@@ -329,11 +516,95 @@ export function PanneauFeuilles({
           </button>
         )}
       </details>
+      <details className="planche-feuilles-table" data-planche-table-plumes={tablePlumes.length} open={tablePlumes.length > 0 || undefined}>
+        <summary>{t("planche.feuilles.plumes")}</summary>
+        <p className="inspecteur-aide">{t("planche.feuilles.plumes.aide")}</p>
+        {tablePlumes.length === 0 ? (
+          <p className="inspecteur-aide" data-planche-plumes-vide>{t("planche.feuilles.plumes.vide")}</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("planche.feuilles.plumes.couleur")}</th>
+                <th scope="col">{t("planche.feuilles.plumes.plume")}</th>
+                <th scope="col">{t("planche.feuilles.plumes.gris")}</th>
+                <th scope="col" aria-label={t("planche.feuilles.plumes.retirer", { c: "" })} />
+              </tr>
+            </thead>
+            <tbody>
+              {tablePlumes.map((l) => (
+                <LigneTablePlumes key={l.couleur} ligne={l} noms={nomsDeCouleur(l.couleur)} lecture={lecture} onChanger={(n) => onTablePlumes(tablePlumes.map((x) => (x === l ? n : x)))} onRetirer={() => onTablePlumes(tablePlumes.filter((x) => x !== l))} />
+              ))}
+            </tbody>
+          </table>
+        )}
+        {couleursBalises.length > 0 && (
+          <div className="planche-feuilles-motif">
+            <select value={couleurAjout} disabled={lecture} aria-label={t("planche.feuilles.plumes.choisir")} onKeyDown={arreter} onChange={(e) => setCouleurAjout(e.target.value)} data-planche-plumes-choix>
+              <option value="">{t("planche.feuilles.plumes.choisir")}</option>
+              {couleursBalises.map((c) => <option key={c} value={c}>{`${c} · ${nomsDeCouleur(c)}`}</option>)}
+            </select>
+            <button type="button" disabled={lecture || !couleurAjout} onClick={() => { onTablePlumes([...tablePlumes, { couleur: couleurAjout, gris: grisActuel(couleurAjout) }]); setCouleurAjout(""); }} data-planche-plumes-ajouter>
+              <Pictogramme picto={COMMANDES_FEUILLES.find((c) => c.id === "ajouter-fenetre")!.picto} /> {t("planche.feuilles.plumes.ajouter")}
+            </button>
+          </div>
+        )}
+      </details>
+      <details className="planche-feuilles-table" data-planche-table-calques={tableCalques.lignes.length} open={tableCalques.lignes.length > 0 || tableCalques.preregle !== undefined || undefined}>
+        <summary>{t("planche.feuilles.calques")}</summary>
+        <p className="inspecteur-aide">{t("planche.feuilles.calques.aide")}</p>
+        <label className="planche-feuilles-motif">
+          <span>{t("planche.feuilles.calques.preregle")}</span>
+          <select value={tableCalques.preregle ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onTableCalques({ ...(e.target.value ? { preregle: "iso-13567" as const } : {}), lignes: tableCalques.lignes })} data-planche-calques-preregle>
+            <option value="">{t("planche.feuilles.calques.preregle.libre")}</option>
+            <option value="iso-13567">{t("planche.feuilles.calques.preregle.iso")}</option>
+          </select>
+        </label>
+        {nomsBalises.length === 0 ? (
+          <p className="inspecteur-aide">{t("planche.feuilles.calques.sans-balise")}</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("planche.feuilles.calques.balise")}</th>
+                {tableCalques.preregle === "iso-13567" ? CHAMPS_ISO_13567.map((c) => <th key={c.id} scope="col">{t(`planche.feuilles.calques.iso.${c.id}`)}</th>) : <th scope="col" colSpan={4}>{t("planche.feuilles.calques.nom")}</th>}
+                <th scope="col">{t("planche.feuilles.calques.sortie")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {nomsBalises.map((nom) => (
+                <LigneTableCalques key={nom} balise={nom} calque={calqueDe(nom)} iso={tableCalques.preregle === "iso-13567"} lecture={lecture} onChanger={(c) => reglerCalque(nom, c)} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </details>
+      {lisibilite && (
+        <section className="planche-feuilles-lisibilite" role="alert" data-planche-lisibilite={lisibilite.defauts.length}>
+          <h4>{t("planche.feuilles.lisibilite.titre", { nombre: String(lisibilite.defauts.length) })}</h4>
+          <ol>
+            {lisibilite.defauts.map((d, i) => (
+              <li key={i} className={i === defautMontre ? "est-montre" : undefined} data-planche-defaut={d.genre}>
+                <span>{t(`planche.feuilles.lisibilite.${d.genre}`, { detail: d.detail.replace(/(\d)\.(\d+ mm)/g, `$1${separateur()}$2`) })}</span>
+                <button type="button" onClick={() => onAllerDefaut(i)} data-planche-defaut-aller={i}>{t("planche.feuilles.lisibilite.aller")}</button>
+              </li>
+            ))}
+          </ol>
+          <p className="inspecteur-aide">{t("planche.feuilles.lisibilite.aide")}</p>
+          <div className="planche-feuilles-motif">
+            {lisibilite.peutEmettre && <button type="button" onClick={onEmettreQuandMeme} data-planche-lisibilite-emettre>{t("planche.feuilles.lisibilite.emettre")}</button>}
+            <button type="button" onClick={onRevenirCorriger} data-planche-lisibilite-revenir>{t("planche.feuilles.lisibilite.revenir")}</button>
+          </div>
+        </section>
+      )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.feuilles.barre")}>
         {bouton("ajouter-fenetre")}
         {bouton("supprimer-fenetre")}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
+        {bouton("exporter-feuille-svg", "", {}, true)}
+        {bouton("exporter-feuille-html", "", {}, true)}
+        {bouton("controler-lisibilite", "", {}, true)}
         <label className="planche-feuilles-motif">
           <span>{t("planche.feuilles.motif-fichiers")}</span>
           <input value={motifNoms} onChange={(e) => onMotifNoms(e.target.value)} onKeyDown={arreter} data-planche-feuilles-motif />

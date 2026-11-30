@@ -268,11 +268,22 @@ import {
   type OperationDeclaree,
   BORNES_PLANCHE_SERVEUR,
   type LigneEchelle,
+  type LignePlume,
+  type TableCalques,
   libelleEchelle,
+  rapportPolicePdf,
+  type CompositionFeuille,
+  controlerLisibilite,
+  htmlHorsLigne,
+  type DefautLisibilite,
+  type PolicesPdf,
   reglerTableEchelles,
+  reglerTablePlumes,
+  reglerTableCalques,
   reglagesDe,
   styleEffectif,
 } from "@parcours/sandbox-planche-model";
+import { chargerPolicesPdf } from "./polices-pdf";
 import { etatUi, useEtatUi } from "../etat-ui";
 import { FilArianePlanche } from "../fil-ariane-planche";
 import { MenuPlanche, ECHELLE_UNITE, nomAffiche, type ActionsMenuPlanche, type ExtensionsMenu, type FormatEchange, type FormatsExtension, type UniteFichier } from "./menu-planche";
@@ -4670,7 +4681,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [motifNomsFeuilles, setMotifNomsFeuilles] = useState("{numero}-{nom}-{indice}");
   const [erreurFeuille, setErreurFeuille] = useState<string | null>(null);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") } });
+  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") } });
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -4686,18 +4697,60 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(libelle, () => ({ modele: r.modele, ...(message ? { message } : {}) }));
     return r;
   };
-  const emettrePdf = (feuilles: readonly Feuille[], fichier: string) => {
+  // (C2, D2c) Lisibilité avant émission : défauts signalés, rien n'est corrigé ; « Émettre quand même » reprend l'émission.
+  const [lisibilite, setLisibilite] = useState<{ readonly defauts: readonly DefautLisibilite[]; readonly feuilles: readonly string[]; readonly reprendre: (() => void) | null } | null>(null);
+  const [defautMontre, setDefautMontre] = useState<number | null>(null);
+  const controlerAvant = (feuilles: readonly Feuille[], pages: readonly CompositionFeuille[], polices: PolicesPdf | null, reprendre: (() => void) | null): boolean => {
+    const defauts = controlerLisibilite(pages, polices ? { polices } : {});
+    setDefautMontre(null);
+    if (!defauts.length) {
+      setLisibilite(null);
+      return true;
+    }
+    setLisibilite({ defauts, feuilles: feuilles.map((f) => f.id), reprendre });
+    setErreurFeuille(null);
+    setNoteFeuille(t("planche.feuilles.lisibilite.note", { nombre: String(defauts.length) }));
+    return false;
+  };
+  const controlerUneFeuille = async () => {
+    if (!feuilleChoisie) return;
+    const pages = [composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille())];
+    if (controlerAvant([feuilleChoisie], pages, await chargerPolicesPdf(), null)) setNoteFeuille(t("planche.feuilles.lisibilite.aucun"));
+  };
+  const emettreFeuilleTexte = async (format: "svg" | "html", f: Feuille, forcer = false) => {
+    const c = composerFeuille(hist.present.modele, f, libellesFeuille());
+    if (!forcer && !controlerAvant([f], [c], await chargerPolicesPdf(), () => void emettreFeuilleTexte(format, f, true))) return;
+    setLisibilite(null);
+    const fichier = nomFichierFeuille(motifNomsFeuilles, f, format);
+    const titre = [f.numero, f.nom].filter((x) => x.trim()).join(" ");
+    const texte =
+      format === "svg"
+        ? `<?xml version="1.0" encoding="UTF-8"?>\n${svgFeuille(c, { calques: true })}`
+        : htmlHorsLigne(c, titre, { langue: LANGUE_INTERFACE === "en" ? "en" : "fr", calques: t("planche.feuilles.hors-ligne.calques"), zoomPlus: t("planche.feuilles.hors-ligne.zoom-plus"), zoomMoins: t("planche.feuilles.hors-ligne.zoom-moins"), zoomAjuste: t("planche.feuilles.hors-ligne.zoom-ajuste"), recherche: t("planche.feuilles.hors-ligne.recherche"), resultats: t("planche.feuilles.hors-ligne.resultats"), note: t("planche.feuilles.hors-ligne.note") });
+    setErreurFeuille(null);
+    telechargerFichier(new Blob([texte], { type: format === "svg" ? "image/svg+xml" : "text/html" }), fichier);
+    setNoteFeuille(t(format === "svg" ? "planche.feuilles.note.svg" : "planche.feuilles.note.html", { fichier, calques: String(c.calques?.length ?? 0) }));
+  };
+  const emettrePdf = async (feuilles: readonly Feuille[], fichier: string, forcer = false) => {
     const pages = feuilles.map((f) => composerFeuille(hist.present.modele, f, libellesFeuille()));
     // Une hachure trop dense n'est jamais omise du PDF : l'export est refusé.
     const denses = hachuresTropDenses(pages);
     if (denses) return setErreurFeuille(t("planche.feuilles.erreur.densite", { familles: String(denses) }));
-    const octets = pdfFeuilles(pages, fichier.replace(/\.pdf$/, ""));
+    // (C2, D2a) Police libre incorporée, chargée à la première émission ; à défaut, Helvetica et la note le dit.
+    const polices = await chargerPolicesPdf();
+    if (!forcer && !controlerAvant(feuilles, pages, polices, () => void emettrePdf(feuilles, fichier, true))) return;
+    setLisibilite(null);
+    const octets = pdfFeuilles(pages, fichier.replace(/\.pdf$/, ""), polices ? { polices } : {});
+    const police = rapportPolicePdf(pages, polices ?? undefined);
     // Contrôle de l'échelle exacte : le fichier émis est relu, ses formats comparés aux feuilles.
     const relu = relirePdf(octets);
-    if (!relu || relu.pages.length !== pages.length || relu.pages.some((p, i) => Math.abs(p.largeur - pages[i]!.largeur) > 0.05 || Math.abs(p.hauteur - pages[i]!.hauteur) > 0.05)) return setErreurFeuille(t("planche.feuilles.erreur.pdf"));
+    // (C2, D1b) Les fenêtres non vides doivent être déclarées (Viewport, Measure) et l'impression sans ajustement.
+    const declarees = pages.reduce((n, p) => n + p.fenetres.filter((w) => !w.vide).length, 0);
+    if (!relu || relu.pages.length !== pages.length || relu.pages.some((p, i) => Math.abs(p.largeur - pages[i]!.largeur) > 0.05 || Math.abs(p.hauteur - pages[i]!.hauteur) > 0.05) || relu.echelles.length !== declarees || !relu.sansAjustement) return setErreurFeuille(t("planche.feuilles.erreur.pdf"));
     setErreurFeuille(null);
     telechargerFichier(new Blob([octets as BlobPart], { type: "application/pdf" }), fichier);
-    setNoteFeuille(t("planche.feuilles.note.pdf", { pages: String(relu.pages.length), formats: [...new Set(relu.pages.map((p) => `${p.largeur} × ${p.hauteur} mm`))].join(", ") }));
+    const mire = pages.some((p) => p.mire);
+    setNoteFeuille(t("planche.feuilles.note.pdf", { pages: String(relu.pages.length), formats: [...new Set(relu.pages.map((p) => `${p.largeur} × ${p.hauteur} mm`))].join(", ") }) + (relu.echelles.length ? ` ${t("planche.feuilles.note.pdf-mesurable", { echelles: [...new Set(relu.echelles)].join(", ") })}` : "") + (mire ? ` ${t("planche.feuilles.note.pdf-mire")}` : "") + ` ${polices ? t("planche.feuilles.note.pdf-police") : t("planche.feuilles.note.pdf-sans-police")}` + (police.remplaces.length ? ` ${t("planche.feuilles.note.pdf-remplaces", { caracteres: police.remplaces.join(" ") })}` : "") + (police.absents.length ? ` ${t("planche.feuilles.note.pdf-absents", { caracteres: police.absents.join(" ") })}` : ""));
   };
   /**
    * Feuilles en DXF (cas 4, lot C4, étape 5) : un fichier DXF R2000 par feuille cochée (feuille entière en millimètres
@@ -5431,11 +5484,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return;
     }
     if (id === "supprimer-fenetre") return void (fenetreChoisie && operationFeuille(supprimerFenetre(m, feuilleChoisie.id, fenetreChoisie), t("planche.feuilles.supprimer-fenetre"), null));
-    if (id === "exporter-feuille-pdf") return emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
+    if (id === "exporter-feuille-svg") return void emettreFeuilleTexte("svg", feuilleChoisie);
+    if (id === "exporter-feuille-html") return void emettreFeuilleTexte("html", feuilleChoisie);
+    if (id === "controler-lisibilite") return void controlerUneFeuille();
+    if (id === "exporter-feuille-pdf") return void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
     if (id === "exporter-jeu-pdf") {
       const jeu = feuillesListe.filter((f) => cocheesFeuilles.has(f.id));
       const premier = nomFichierFeuille(motifNomsFeuilles, jeu[0]!).replace(/\.pdf$/, "");
-      emettrePdf(jeu, `${premier}${jeu.length > 1 ? `-${jeu.length}` : ""}.pdf`);
+      void emettrePdf(jeu, `${premier}${jeu.length > 1 ? `-${jeu.length}` : ""}.pdf`);
     }
   };
   const modifierUneFeuille = (v: Partial<Omit<Feuille, "id" | "fenetres">>) => feuilleChoisie && operationFeuille(modifierFeuille(hist.present.modele, feuilleChoisie.id, v), t("planche.feuilles.feuilles"), null);
@@ -5445,6 +5501,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!r.ok) return setErreurFeuille(t(`planche.feuilles.table.erreur.${r.erreur}`));
     setErreurFeuille(null);
     operer(t("planche.feuilles.table.titre"), () => ({ modele: r.modele }));
+  };
+  const reglerUneTableCalques = (table: TableCalques) => {
+    const r = reglerTableCalques(hist.present.modele, table);
+    if (!r.ok) return setErreurFeuille(t(`planche.feuilles.calques.erreur.${r.erreur}`));
+    setErreurFeuille(null);
+    operer(t("planche.feuilles.calques.titre"), () => ({ modele: r.modele }));
+  };
+  const reglerUneTablePlumes = (lignes: readonly LignePlume[]) => {
+    const r = reglerTablePlumes(hist.present.modele, lignes);
+    if (!r.ok) return setErreurFeuille(t(`planche.feuilles.plumes.erreur.${r.erreur}`));
+    setErreurFeuille(null);
+    operer(t("planche.feuilles.plumes.titre"), () => ({ modele: r.modele }));
   };
   const modifierUneFenetre = (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => {
     if (!feuilleChoisie || !fenetreChoisie) return;
@@ -11159,6 +11227,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onMotifNoms={setMotifNomsFeuilles}
                 tableEchelles={hist.present.modele.annotations?.reglages?.echellesAgence ?? []}
                 onTableEchelles={reglerUneTableEchelles}
+                tablePlumes={hist.present.modele.annotations?.reglages?.plumesAgence ?? []}
+                onTablePlumes={reglerUneTablePlumes}
+                balises={Object.values(hist.present.modele.annotations?.balises ?? {}).sort((a, b) => a.nom.localeCompare(b.nom, "fr"))}
+                tableCalques={hist.present.modele.annotations?.reglages?.calquesAgence ?? { lignes: [] }}
+                onTableCalques={reglerUneTableCalques}
+                lisibilite={lisibilite ? { defauts: lisibilite.defauts.map((d) => ({ ...d, feuille: lisibilite.feuilles[d.page] ?? "" })), peutEmettre: lisibilite.reprendre !== null } : null}
+                defautMontre={defautMontre}
+                onAllerDefaut={(i) => {
+                  const d = lisibilite?.defauts[i];
+                  if (!d) return;
+                  setDefautMontre(i);
+                  setFeuilleChoisie(lisibilite!.feuilles[d.page] ?? null);
+                }}
+                onEmettreQuandMeme={() => lisibilite?.reprendre?.()}
+                onRevenirCorriger={() => { setLisibilite(null); setDefautMontre(null); }}
                 formatCote={styleEffectif(reglagesDe(hist.present.modele)).format}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}

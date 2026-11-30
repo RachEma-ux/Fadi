@@ -18,6 +18,8 @@ import { chaine, estElevationVue, projeterElevation, texteMillimetres, verifierE
 import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
 import { directionNord } from "./emplacement.js";
+import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -26,6 +28,8 @@ export const ECHELLES_SERIE: readonly number[] = [1, 5, 10, 20, 50, 100, 200, 50
 export const FORMATS_A: readonly (0 | 1 | 2 | 3 | 4)[] = [0, 1, 2, 3, 4];
 /** Cadre ISO 5457 : bande de reliure à gauche, marge ailleurs (mm). */
 export const CADRE = { reliure: 20, marge: 10 } as const;
+/** (C2, D1b) Longueur de la mire de contrôle d'impression (mm papier). */
+export const MIRE_MM = 100;
 /** Cartouche : trois rangs de 9 mm sur 180 mm, en bas à droite dans le cadre. */
 export const CARTOUCHE = { largeur: 180, rang: 9 } as const;
 const NUMERO_MAX = 20;
@@ -51,7 +55,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -59,7 +63,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean");
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"]));
 }
 
 /** Feuille reçue (document, delta) : jamais crue sur parole. */
@@ -84,7 +88,9 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     w["fenetres"].length <= FENETRES_MAX &&
     w["fenetres"].every(estFenetre) &&
     new Set((w["fenetres"] as FenetreVue[]).map((f) => f.id)).size === w["fenetres"].length &&
-    (w["textes"] === undefined || textesValides(w["textes"]))
+    (w["textes"] === undefined || textesValides(w["textes"])) &&
+    (w["mire"] === undefined || typeof w["mire"] === "boolean") &&
+    (w["sortie"] === undefined || estSortieFeuille(w["sortie"]))
   );
 }
 
@@ -112,6 +118,8 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (!FORMATS_A.includes(f.format) || (f.sens !== "paysage" && f.sens !== "portrait")) return "format";
   if (![f.cartouche.projet, f.cartouche.phase, f.cartouche.date].every((x) => texteBorne(x, CHAMP_MAX))) return "cartouche";
   if (f.textes !== undefined && !textesValides(f.textes)) return "textes";
+  if (f.mire !== undefined && typeof f.mire !== "boolean") return "mire";
+  if (f.sortie !== undefined && !estSortieFeuille(f.sortie)) return "sortie";
   return null;
 }
 
@@ -150,6 +158,7 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (f.coupe !== null && f.coupe !== "aucune" && !m.annotations?.plansDeCoupe[f.coupe]) return "coupe";
   if (!fini(f.x) || !fini(f.y) || Math.abs(f.x) > 5000 || Math.abs(f.y) > 5000) return "position";
   if (f.elevation !== undefined && (!estElevationVue(f.elevation) || verifierElevation(m, f.elevation))) return "elevation";
+  if (f.demiTeinte !== undefined && (!estDemiTeinte(f.demiTeinte) || f.demiTeinte.some((b) => !m.annotations?.balises[b]))) return "demi-teinte";
   return null;
 }
 
@@ -182,7 +191,7 @@ export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): Resul
 }
 
 /** Nom de fichier d'une feuille selon un motif ({numero}, {nom}, {indice}, {projet}, {phase}) ; caractères sûrs seulement. */
-export function nomFichierFeuille(motif: string, f: Feuille, extension: "pdf" | "dxf" = "pdf"): string {
+export function nomFichierFeuille(motif: string, f: Feuille, extension: "pdf" | "dxf" | "svg" | "html" = "pdf"): string {
   const valeurs: Record<string, string> = { numero: f.numero, nom: f.nom, indice: f.indice, projet: f.cartouche.projet, phase: f.cartouche.phase };
   const brut = motif.replace(/\{(numero|nom|indice|projet|phase)\}/g, (_t, k: string) => valeurs[k] ?? "");
   const sur = brut.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 120);
@@ -191,11 +200,25 @@ export function nomFichierFeuille(motif: string, f: Feuille, extension: "pdf" | 
 
 // ————————————————————————————————————————————————————————————— Composition
 
-export type PrimitiveFeuille =
-  | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux }
-  | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
-  | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux }
-  | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean };
+/** (C2, D2a) Champs communs : balise de l'objet tracé et calque de sortie (affecté par `composerFeuille`). */
+interface ChampsCalque {
+  readonly balise?: Id;
+  readonly calque?: string;
+}
+export type PrimitiveFeuille = ChampsCalque &
+  (
+    | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[] }
+    | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
+    | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux }
+    | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean }
+  );
+/** (C2, D2a) Calque de sortie : une balise, le dessin sans balise, les cotes sans balise, l'habillage (cadre, cartouche, titres). */
+export interface CalqueFeuille {
+  readonly id: string;
+  readonly nom: string;
+  /** (C2, D2c) Nom donné par la table des calques de l'agence (repris par le DXF) ; absent = nom de la balise. */
+  readonly table?: true;
+}
 
 export interface FenetreComposee {
   readonly id: string;
@@ -220,7 +243,15 @@ export interface CompositionFeuille {
   readonly primitives: readonly PrimitiveFeuille[];
   readonly fenetres: readonly FenetreComposee[];
   readonly echelles: readonly number[];
+  /** (C2, D1b) Mire de contrôle de l'impression (mm papier), ou `null` si la feuille n'en porte pas. */
+  readonly mire?: { readonly x: number; readonly y: number; readonly longueur: number } | null;
+  /** (C2, D2a) Calques de sortie dans l'ordre (dessin, balises par nom, cotes, habillage) ; absent = un seul calque. */
+  readonly calques?: readonly CalqueFeuille[];
 }
+export const CALQUE_DESSIN = "dessin";
+export const CALQUE_COTES = "cotes";
+export const CALQUE_HABILLAGE = "habillage";
+const LIBELLES_CALQUES = { dessin: "Dessin sans balise", cotes: "Cotes", habillage: "Cadre, cartouche et titres" };
 /** Libellés du cartouche et titre de la vue de dessus : fournis par l'interface (bilingue). */
 export interface LibellesFeuille {
   readonly projet: string;
@@ -233,6 +264,10 @@ export interface LibellesFeuille {
   readonly vueDessus: string;
   /** (C2, D1a) Titre d'échelle généré sous chaque vue ; `{e}` devient « 1:100 ». Absent = « {e} ». */
   readonly echelle?: string;
+  /** (C2, D2a) Noms des calques hors balise ; absent = français. */
+  readonly calques?: Partial<typeof LIBELLES_CALQUES>;
+  /** (C2, D1b) Libellé de la mire ; absent = « 100 mm ». */
+  readonly mire?: string;
   /** Séparateur décimal des cotes (langue de l'interface) ; « , » par défaut. */
   readonly separateur?: "." | ",";
   /** (D5-F6-032) Élévations développées : textes de la vue (référence des hauteurs, objet sans numéro, vue vide). */
@@ -256,6 +291,7 @@ export interface CoteProjetee {
   readonly lignes: readonly (readonly P2[])[];
   readonly etiquette: P2;
   readonly texte: string;
+  readonly balise?: Id;
 }
 
 /**
@@ -281,7 +317,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
     const xs = p2.map((p) => p.x);
     const ys = p2.map((p) => p.y);
     if (Math.max(...xs) - Math.min(...xs) < 1e-6 && Math.max(...ys) - Math.min(...ys) < 1e-6) continue;
-    cotes.push({ lignes: d.lignes.map((l) => l.map(pr)), etiquette: pr(d.etiquette), texte: d.texte });
+    cotes.push({ lignes: d.lignes.map((l) => l.map(pr)), etiquette: pr(d.etiquette), texte: d.texte, ...(c.balise ? { balise: c.balise } : {}) });
   }
   return { scene, plan: projeterPlan(m, vue, { plan }), cotes };
 }
@@ -319,8 +355,14 @@ const HAUTEUR_SYMBOLES = 12;
  * (C2, D1a) Titre d'une vue sous son cadre : « 1 — Nom » en gras à la hauteur des titres, « ÉCHELLE 1:100 » dessous à la
  * hauteur ISO 3098 inférieure, puis les symboles demandés. Renvoie l'ordonnée papier du bas de l'ensemble.
  */
-/** Pose le titre (et les symboles) sous la fenêtre ; rend le bas du bloc et le bord droit des symboles (mm papier). */
+/** Pose le titre (et les symboles) sous la fenêtre, au calque d'habillage ; rend le bas du bloc et le bord droit des symboles (mm papier). */
 function poserTitre(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): { readonly bas: number; readonly droite: number } {
+  const debut = prims.length;
+  const fin = poserTitreBrut(prims, w, titre, hw, st, nord);
+  for (let i = debut; i < prims.length; i++) prims[i] = { ...prims[i]!, calque: CALQUE_HABILLAGE };
+  return fin;
+}
+function poserTitreBrut(prims: PrimitiveFeuille[], w: FenetreVue, titre: string, hw: number, st: Pick<StyleFenetre, "textes" | "titreEchelle" | "sep">, nord: P2 | null): { readonly bas: number; readonly droite: number } {
   const h = st.textes.titres;
   const he = [...HAUTEURS_ISO_3098].reverse().find((x) => x < h - 1e-9) ?? h;
   const yt = w.y + hw + 1.5 + h;
@@ -376,15 +418,26 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const fenetres: FenetreComposee[] = [];
   const motifs = m.annotations?.motifs ?? {};
   const materiaux = m.annotations?.materiaux ?? {};
-  const textes = f.textes ?? TEXTES_DEFAUT;
+  // (C2, D2b) Style de sortie : « Plan de permis » prend sa plume de coupé et ses hauteurs de texte ; rien d'autre ne change.
+  const style = f.sortie?.style ?? "ecran";
+  const permis = style === "permis" ? (f.sortie?.permis ?? PERMIS_DEFAUT) : null;
+  const textes = permis ? { titres: permis.titres, cotes: permis.cotes } : (f.textes ?? TEXTES_DEFAUT);
+  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[] = [];
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
   f.fenetres.forEach((w, i) => {
     // (C2, D1a) Table des échelles du gabarit d'agence : plumes, unité et précision des cotes de cette échelle.
     const ligne = ligneDeLEchelle(m, w.echelle);
-    const plumes = ligne?.plumes ?? EPAISSEURS_TRAITS;
+    const plumes = permis ? { ...(ligne?.plumes ?? EPAISSEURS_TRAITS), coupe: permis.coupe } : (ligne?.plumes ?? EPAISSEURS_TRAITS);
+    const debut = prims.length;
+    if (w.demiTeinte?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte) });
+    const clore = () => {
+      const d = plagesFenetres[plagesFenetres.length - 1];
+      if (d && d.debut === debut && d.fin === -1) plagesFenetres[plagesFenetres.length - 1] = { ...d, fin: prims.length };
+    };
     if (w.elevation) {
       fenetres.push(composerElevation(m, w, i, prims, cadre, l.elevation ?? LIBELLES_ELEVATION, { plumes, textes, titreEchelle, sep }));
+      clore();
       return;
     }
     const { scene, plan: p, cotes } = projectionFenetre(m, w, { ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
@@ -393,14 +446,15 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const X = (q: P2): P2 => ({ x: w.x + (q.x - c.min.x) * k, y: w.y + (c.max.y - q.y) * k });
     for (const po of p.poches) {
       const motif = po.materiau ? materiaux[po.materiau]?.motif : undefined;
-      prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(po.statut ? { statut: po.statut } : {}) });
+      prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(po.statut ? { statut: po.statut } : {}), ...(po.balise ? { balise: po.balise } : {}) });
     }
     for (const cl of ["vu", "cache", "coupe"] as const)
-      for (const t of p.traits) if (t.classe === cl) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: plumes[cl], classe: cl, ...(cl === "cache" ? { tirets: ligne ? [plumes.cache * 8, plumes.cache * 6] : TIRETS_CACHE } : {}), ...(t.statut ? { statut: t.statut } : {}) });
+      for (const t of p.traits) if (t.classe === cl) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: plumes[cl], classe: cl, ...(cl === "cache" ? { tirets: ligne ? [plumes.cache * 8, plumes.cache * 6] : TIRETS_CACHE } : {}), ...(t.statut ? { statut: t.statut } : {}), ...(t.balise ? { balise: t.balise } : {}) });
     for (const ct of cotes) {
-      for (const li of ct.lignes) for (let j = 1; j < li.length; j++) prims.push({ genre: "trait", a: X(li[j - 1]!), b: X(li[j]!), epaisseur: 0.18, classe: "cote" });
+      const bc = ct.balise ? { balise: ct.balise } : {};
+      for (const li of ct.lignes) for (let j = 1; j < li.length; j++) prims.push({ genre: "trait", a: X(li[j - 1]!), b: X(li[j]!), epaisseur: 0.18, classe: "cote", ...bc });
       const e = X(ct.etiquette);
-      prims.push({ genre: "texte", x: e.x, y: e.y - 0.8, taille: textes.cotes, texte: ct.texte, ancre: "milieu", cote: true });
+      prims.push({ genre: "texte", x: e.x, y: e.y - 0.8, taille: textes.cotes, texte: ct.texte, ancre: "milieu", cote: true, ...bc });
     }
     const lw = (c.max.x - c.min.x) * k;
     const hw = (c.max.y - c.min.y) * k;
@@ -409,8 +463,12 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
     fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}) });
+    clore();
   });
+  // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
+  rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.map((w) => w.echelle))].sort((a, b) => a - b);
+  const debutCartouche = prims.length;
   // Cartouche : trois rangs de 9 mm ; libellé au-dessus de la valeur, un champ vide reste vide.
   const R = CARTOUCHE.rang;
   const x0 = cadre.x + cadre.largeur - CARTOUCHE.largeur;
@@ -430,7 +488,64 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   champ(x0, 2, l.date, f.cartouche.date);
   champ(x0 + 110, 2, l.numero, f.numero, true);
   champ(x0 + 145, 2, l.indice, f.indice, true);
-  return { largeur, hauteur, primitives: prims, fenetres, echelles };
+  // (C2, D1b) Mire de 100 mm au-dessus du cartouche : à vérifier au réglet sur le papier imprimé.
+  let mire: CompositionFeuille["mire"] = null;
+  if (f.mire !== false) {
+    const ym = y0 - 5;
+    mire = { x: x0, y: ym, longueur: MIRE_MM };
+    prims.push({ genre: "trait", a: { x: x0, y: ym }, b: { x: x0 + MIRE_MM, y: ym }, epaisseur: 0.25 });
+    for (let k = 0; k <= MIRE_MM; k += 10) prims.push({ genre: "trait", a: { x: x0 + k, y: ym - (k % 50 === 0 ? 2.5 : 1.5) }, b: { x: x0 + k, y: ym }, epaisseur: k % 50 === 0 ? 0.25 : 0.18 });
+    prims.push({ genre: "texte", x: x0 + MIRE_MM + 2, y: ym + 0.8, taille: 2, texte: l.mire ?? "100 mm", gris: true });
+  }
+  // (C2, D2a) Calques de sortie : cadre, cartouche, mire et titres en habillage ; le reste par balise, sinon dessin ou cotes.
+  for (let i = debutCartouche; i < prims.length; i++) prims[i] = { ...prims[i]!, calque: CALQUE_HABILLAGE };
+  prims[0] = { ...prims[0]!, calque: CALQUE_HABILLAGE };
+  const balises = m.annotations?.balises ?? {};
+  const avecCalque = prims.map((p) => (p.calque ? p : { ...p, calque: p.balise && balises[p.balise] ? `balise:${p.balise}` : (p.genre === "trait" && p.classe === "cote") || (p.genre === "texte" && p.cote) ? CALQUE_COTES : CALQUE_DESSIN }));
+  const noms = { ...LIBELLES_CALQUES, ...(l.calques ?? {}) };
+  const utilises = new Set(avecCalque.map((p) => p.calque!));
+  const parBalise = [...utilises]
+    .filter((c) => c.startsWith("balise:"))
+    .map((c): CalqueFeuille => {
+      const nom = balises[c.slice(7)]!.nom;
+      const table = calqueDeLaBalise(m, nom);
+      return table ? { id: c, nom: table, table: true } : { id: c, nom };
+    })
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const calques: CalqueFeuille[] = [
+    ...(utilises.has(CALQUE_DESSIN) ? [{ id: CALQUE_DESSIN, nom: noms.dessin }] : []),
+    ...parBalise,
+    ...(utilises.has(CALQUE_COTES) ? [{ id: CALQUE_COTES, nom: noms.cotes }] : []),
+    { id: CALQUE_HABILLAGE, nom: noms.habillage },
+  ];
+  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques };
+}
+
+/** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
+function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[]): void {
+  const balises = m.annotations?.balises ?? {};
+  const gris = grisDeNoir(DEMI_TEINTE.gris);
+  const demi = new Set<number>();
+  for (const pl of plages)
+    for (let i = pl.debut; i < pl.fin; i++) {
+      const p = prims[i]!;
+      if (p.genre === "trait" && p.balise && pl.demi.has(p.balise)) demi.add(i);
+    }
+  for (let i = 0; i < prims.length; i++) {
+    const p = prims[i]!;
+    if (p.genre !== "trait") continue;
+    let q = p;
+    const b = q.balise ? balises[q.balise] : undefined;
+    // Demi-teinte : gris 40 % et trait fin, quelles que soient les couleurs de sortie.
+    if (demi.has(i)) q = { ...q, couleur: gris, epaisseur: DEMI_TEINTE.epaisseur };
+    else if (b) {
+      const r = rendreBalise(b.couleur, mode, ligneDeLaCouleur(m, b.couleur));
+      q = { ...q, ...(r.couleur ? { couleur: r.couleur } : {}), ...(r.plume !== null && q.classe !== "cote" ? { epaisseur: r.plume } : {}) };
+    }
+    // Croquis : traits du dessin tremblés (vu, coupé, caché) ; cotes et symboles restent droits, la mesure reste exacte.
+    if (croquis && (q.classe === "vu" || q.classe === "coupe" || q.classe === "cache")) q = { ...q, trace: tracerCroquis(q.a, q.b) };
+    prims[i] = q;
+  }
 }
 
 /**
@@ -518,15 +633,29 @@ function composerElevation(m: Modele, w: FenetreVue, i: number, prims: Primitive
 const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
 const echapperXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const APLAT = "rgb(217,217,217)";
+const rgbSvg = (c: Rvb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
 /** Aperçu SVG de la feuille, en millimètres. `surligne` : fenêtre encadrée en bleu. */
-export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null } = {}): string {
+export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null } = {}): string {
   const defs: string[] = [];
   const corps: string[] = [];
   const vus = new Set<string>();
+  // (C2, D2a) Export : une suite de primitives du même calque forme un groupe nommé (calque Inkscape), ordre gardé.
+  const noms = new Map((c.calques ?? []).map((k) => [k.id, k.nom]));
+  let calque: string | undefined;
+  let groupes = 0;
   for (const p of c.primitives) {
+    if (o.calques && p.calque !== calque) {
+      if (calque !== undefined) corps.push("</g>");
+      calque = p.calque;
+      if (calque !== undefined) corps.push(`<g id="calque-${++groupes}" data-calque="${echapperXml(calque)}" inkscape:groupmode="layer" inkscape:label="${echapperXml(noms.get(calque) ?? calque)}">`);
+    }
     if (p.genre === "cadre") corps.push(`<rect x="${n3(p.x)}" y="${n3(p.y)}" width="${n3(p.largeur)}" height="${n3(p.hauteur)}" fill="none" stroke="rgb(0,0,0)" stroke-width="${n3(p.epaisseur)}"/>`);
-    else if (p.genre === "trait") corps.push(`<line x1="${n3(p.a.x)}" y1="${n3(p.a.y)}" x2="${n3(p.b.x)}" y2="${n3(p.b.y)}" stroke="rgb(0,0,0)" stroke-width="${n3(p.epaisseur)}" stroke-linecap="round"${p.tirets ? ` stroke-dasharray="${p.tirets.map(n3).join(" ")}"` : ""}/>`);
+    else if (p.genre === "trait") {
+      const trait = `stroke="${p.couleur ? rgbSvg(p.couleur) : "rgb(0,0,0)"}" stroke-width="${n3(p.epaisseur)}" stroke-linecap="round"${p.tirets ? ` stroke-dasharray="${p.tirets.map(n3).join(" ")}"` : ""}`;
+      if (p.trace) corps.push(`<polyline points="${p.trace.map((q) => `${n3(q.x)},${n3(q.y)}`).join(" ")}" fill="none" stroke-linejoin="round" ${trait}/>`);
+      else corps.push(`<line x1="${n3(p.a.x)}" y1="${n3(p.a.y)}" x2="${n3(p.b.x)}" y2="${n3(p.b.y)}" ${trait}/>`);
+    }
     else if (p.genre === "texte") corps.push(`<text x="${n3(p.x)}" y="${n3(p.y)}" font-family="Helvetica, Arial, sans-serif" font-size="${n3(p.taille)}"${p.gras ? ' font-weight="700"' : ""}${p.gris ? ' fill="rgb(110,110,110)"' : ""}${p.ancre === "fin" ? ' text-anchor="end"' : p.ancre === "milieu" ? ' text-anchor="middle"' : ""}>${echapperXml(p.texte)}</text>`);
     else {
       const d = p.boucles.map((b) => `M${b.map((q) => `${n3(q.x)} ${n3(q.y)}`).join(" L")} Z`).join(" ");
@@ -546,9 +675,12 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
       }
     }
   }
+  if (o.calques && calque !== undefined) corps.push("</g>");
   const s = c.fenetres.find((w) => w.id === o.surligne);
+  // (C2, D2c) Défaut de lisibilité montré : zone encadrée en rouge (aperçu seulement).
+  if (o.zone) corps.push(`<rect data-zone-defaut="" x="${n3(o.zone.x - 1.5)}" y="${n3(o.zone.y - 1.5)}" width="${n3(o.zone.largeur + 3)}" height="${n3(o.zone.hauteur + 3)}" fill="none" stroke="rgb(179,38,30)" stroke-width="0.8"/>`);
   if (s) corps.push(`<rect x="${n3(s.x - 2)}" y="${n3(s.y - 2)}" width="${n3(Math.max(s.largeur, 30) + 4)}" height="${n3(s.hauteur + 4)}" fill="none" stroke="rgb(26,95,214)" stroke-width="0.8" stroke-dasharray="3 2"/>`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${n3(c.largeur)}mm" height="${n3(c.hauteur)}mm" viewBox="0 0 ${n3(c.largeur)} ${n3(c.hauteur)}"><rect width="${n3(c.largeur)}" height="${n3(c.hauteur)}" fill="rgb(255,255,255)"/>${defs.length ? `<defs>${defs.join("")}</defs>` : ""}${corps.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg"${o.calques ? ' xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"' : ""} width="${n3(c.largeur)}mm" height="${n3(c.hauteur)}mm" viewBox="0 0 ${n3(c.largeur)} ${n3(c.hauteur)}"><rect width="${n3(c.largeur)}" height="${n3(c.hauteur)}" fill="rgb(255,255,255)"/>${defs.length ? `<defs>${defs.join("")}</defs>` : ""}${corps.join("")}</svg>`;
 }
 
 // ————————————————————————————————————————————————————————————— PDF vectoriel
@@ -574,6 +706,8 @@ function texteUnicode(t: string): string {
   return `${h}>`;
 }
 /** Largeur approchée d'un texte en Helvetica (chasse moyenne ; chiffres et deux-points exacts) pour l'alignement à droite. */
+/** (C2, D2c) Largeur approchée d'un texte de la feuille (mm), comme l'écrit le PDF en Helvetica. */
+export const largeurTexteFeuille = (t: string, taille: number): number => largeurTexte(t, taille);
 function largeurTexte(t: string, taille: number): number {
   let u = 0;
   for (const ch of t) u += /[0-9]/.test(ch) ? 0.556 : ch === ":" || ch === " " || ch === "." ? 0.278 : 0.56;
@@ -598,6 +732,22 @@ function rangsHachure(boucles: readonly (readonly P2[])[], f: FamilleHachure) {
  * Poches dont une famille de hachure demanderait plus de LIGNES_HACHURE_MAX lignes au PDF : l'export est alors refusé
  * (le PDF ne tronque ni n'omet jamais une hachure). Renvoie le nombre de familles en excès.
  */
+/** (C2, D2c) Emprise (mm papier) de chaque poche dont une famille de hachures dépasse LIGNES_HACHURE_MAX lignes. */
+export function pochesTropDenses(c: CompositionFeuille): { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }[] {
+  const zones: { x: number; y: number; largeur: number; hauteur: number }[] = [];
+  for (const p of c.primitives)
+    if (p.genre === "poche" && p.motif && p.motif.familles.some((f) => {
+      const r = rangsHachure(p.boucles, f);
+      return r.fin - r.debut > LIGNES_HACHURE_MAX;
+    })) {
+      const pts = p.boucles.flat();
+      const x = Math.min(...pts.map((q) => q.x));
+      const y = Math.min(...pts.map((q) => q.y));
+      zones.push({ x, y, largeur: Math.max(...pts.map((q) => q.x)) - x, hauteur: Math.max(...pts.map((q) => q.y)) - y });
+    }
+  return zones;
+}
+
 export function hachuresTropDenses(pages: readonly CompositionFeuille[]): number {
   let n = 0;
   for (const c of pages)
@@ -631,15 +781,90 @@ function hachures(boucles: readonly (readonly P2[])[], f: FamilleHachure): strin
   return s;
 }
 
-function contenuPage(c: CompositionFeuille): string {
+/** (C2, D2a) Polices incorporées au PDF : normale et grasse (fichiers TrueType chargés par l'interface). */
+export interface PolicesPdf {
+  readonly normale: PoliceTrueType;
+  readonly grasse: PoliceTrueType;
+}
+/** (C2, D2a) Caractère absent de la police remplacé par un équivalent typographique (signalé au rapport). */
+export const SUBSTITUTIONS_POLICE: Readonly<Record<string, string>> = { "⌀": "Ø" };
+
+interface ContextePdf {
+  readonly polices?: PolicesPdf;
+  /** Glyphes employés et leur texte Unicode, par police (0 normale, 1 grasse). */
+  readonly glyphes: readonly [Map<number, string>, Map<number, string>];
+  /** Numéro d'OCG (1…) par calque. */
+  readonly ocg: ReadonlyMap<string, number>;
+}
+
+/** Glyphes d'un texte dans une police, avec substitution ; glyphe 0 si le caractère reste absent. */
+function glyphesTexte(police: PoliceTrueType, texte: string): { readonly gid: number; readonly texte: string }[] {
+  return [...texte].map((ch) => {
+    const g = police.glyphe(ch.codePointAt(0)!);
+    if (g || !SUBSTITUTIONS_POLICE[ch]) return { gid: g, texte: ch };
+    return { gid: police.glyphe(SUBSTITUTIONS_POLICE[ch]!.codePointAt(0)!), texte: ch };
+  });
+}
+
+/**
+ * (C2, D2a) Rapport de police d'un jeu de feuilles : caractères remplacés (⌀ par Ø) et caractères absents (dessinés en
+ * glyphe vide). Sans polices incorporées : caractères hors WinAnsi (rendus « ? » par Helvetica).
+ */
+export function rapportPolicePdf(pages: readonly CompositionFeuille[], polices?: PolicesPdf): { readonly remplaces: readonly string[]; readonly absents: readonly string[] } {
+  const remplaces = new Set<string>();
+  const absents = new Set<string>();
+  for (const c of pages)
+    for (const p of c.primitives) {
+      if (p.genre !== "texte") continue;
+      for (const ch of p.texte) {
+        if (!ch.trim()) continue;
+        if (!polices) {
+          const code = ch.codePointAt(0)!;
+          if (!(WINANSI[ch] !== undefined || (code < 256 && !(code >= 0x80 && code < 0xa0)))) absents.add(ch);
+          continue;
+        }
+        const police = p.gras ? polices.grasse : polices.normale;
+        if (police.glyphe(ch.codePointAt(0)!)) continue;
+        const sub = SUBSTITUTIONS_POLICE[ch];
+        if (sub && police.glyphe(sub.codePointAt(0)!)) remplaces.add(ch);
+        else absents.add(ch);
+      }
+    }
+  return { remplaces: [...remplaces], absents: [...absents] };
+}
+
+function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
   // Unité : le millimètre, y vers le bas (1 mm = 72 / 25,4 pt).
   let s = `q ${n4(MM)} 0 0 ${n4(-MM)} 0 ${n4(c.hauteur * MM)} cm 1 J 1 j 0 G 0 g\n`;
+  let calque: string | undefined;
   for (const p of c.primitives) {
+    // (C2, D2a) Contenu marqué par calque optionnel (OCG) : une séquence par suite de primitives du même calque.
+    if (ctx.ocg.size && p.calque !== calque) {
+      if (calque !== undefined) s += "EMC\n";
+      calque = p.calque;
+      if (calque !== undefined) s += `/OC /oc${ctx.ocg.get(calque)} BDC\n`;
+    }
     if (p.genre === "cadre") s += `${n4(p.epaisseur)} w [] 0 d ${n4(p.x)} ${n4(p.y)} ${n4(p.largeur)} ${n4(p.hauteur)} re S\n`;
-    else if (p.genre === "trait") s += `${n4(p.epaisseur)} w ${p.tirets ? `[${p.tirets.map(n4).join(" ")}] 0 d` : "[] 0 d"} ${n4(p.a.x)} ${n4(p.a.y)} m ${n4(p.b.x)} ${n4(p.b.y)} l S\n`;
+    else if (p.genre === "trait") {
+      const chemin = p.trace ? p.trace.map((q, i) => `${n4(q.x)} ${n4(q.y)} ${i ? "l" : "m"}`).join(" ") : `${n4(p.a.x)} ${n4(p.a.y)} m ${n4(p.b.x)} ${n4(p.b.y)} l`;
+      s += `${p.couleur ? `${p.couleur.map(n4).join(" ")} RG ` : ""}${n4(p.epaisseur)} w ${p.tirets ? `[${p.tirets.map(n4).join(" ")}] 0 d` : "[] 0 d"} ${chemin} S${p.couleur ? " 0 G" : ""}\n`;
+    }
     else if (p.genre === "texte") {
-      const x = p.ancre === "fin" ? p.x - largeurTexte(p.texte, p.taille) : p.ancre === "milieu" ? p.x - largeurTexte(p.texte, p.taille) / 2 : p.x;
-      s += `${p.gris ? "0.43 g " : ""}BT /${p.gras ? "F2" : "F1"} ${n4(p.taille)} Tf 1 0 0 -1 ${n4(x)} ${n4(p.y)} Tm ${chainePdf(p.texte)} Tj ET${p.gris ? " 0 g" : ""}\n`;
+      let largeur: number;
+      let chaine: string;
+      if (ctx.polices) {
+        const police = p.gras ? ctx.polices.grasse : ctx.polices.normale;
+        const gl = glyphesTexte(police, p.texte);
+        const vus = ctx.glyphes[p.gras ? 1 : 0];
+        for (const g of gl) if (!vus.has(g.gid)) vus.set(g.gid, g.texte);
+        largeur = (gl.reduce((t, g) => t + police.chasse(g.gid), 0) / police.unitesParEm) * p.taille;
+        chaine = `<${gl.map((g) => g.gid.toString(16).toUpperCase().padStart(4, "0")).join("")}>`;
+      } else {
+        largeur = largeurTexte(p.texte, p.taille);
+        chaine = chainePdf(p.texte);
+      }
+      const x = p.ancre === "fin" ? p.x - largeur : p.ancre === "milieu" ? p.x - largeur / 2 : p.x;
+      s += `${p.gris ? "0.43 g " : ""}BT /${p.gras ? "F2" : "F1"} ${n4(p.taille)} Tf 1 0 0 -1 ${n4(x)} ${n4(p.y)} Tm ${chaine} Tj ET${p.gris ? " 0 g" : ""}\n`;
     } else {
       const chemin = p.boucles.map((b) => `${b.map((q, i) => `${n4(q.x)} ${n4(q.y)} ${i ? "l" : "m"}`).join(" ")} h`).join(" ");
       s += p.motif ? `1 g ${chemin} f* 0 g\n` : `0.851 g ${chemin} f* 0 g\n`;
@@ -650,30 +875,101 @@ function contenuPage(c: CompositionFeuille): string {
       }
     }
   }
+  if (ctx.ocg.size && calque !== undefined) s += "EMC\n";
   return `${s}Q\n`;
 }
 
-/** PDF vectoriel (1.4) : une page par feuille, à sa taille exacte ; polices standard Helvetica. */
-export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string): Uint8Array {
+/** Objets PDF d'une police incorporée (CIDFontType2, Identity-H) à partir du numéro `n` : police descendante, descripteur, fichier, ToUnicode. */
+function objetsPolice(police: PoliceTrueType, glyphes: ReadonlyMap<number, string>, n: number, etiquette: string): { readonly type0: string; readonly objets: readonly string[] } {
+  const nom = `${etiquette}+${police.nom}`;
+  const k = 1000 / police.unitesParEm;
+  const ids = [...glyphes.keys()].sort((a, b) => a - b);
+  const w = ids.map((g) => `${g} [${Math.round(police.chasse(g) * k)}]`).join(" ");
+  const fichier = sousEnsembleTrueType(police, ids);
+  let binaire = "";
+  for (let i = 0; i < fichier.length; i++) binaire += String.fromCharCode(fichier[i]!);
+  const utf16 = (t: string) => {
+    let h = "";
+    for (let i = 0; i < t.length; i++) h += t.charCodeAt(i).toString(16).toUpperCase().padStart(4, "0");
+    return h;
+  };
+  const lignes = ids.filter((g) => g !== 0).map((g) => `<${g.toString(16).toUpperCase().padStart(4, "0")}> <${utf16(glyphes.get(g)!)}>`);
+  let blocs = "";
+  for (let i = 0; i < lignes.length; i += 100) {
+    const b = lignes.slice(i, i + 100);
+    blocs += `${b.length} beginbfchar\n${b.join("\n")}\nendbfchar\n`;
+  }
+  const cmap = `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${blocs}endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n`;
+  const b = police.cadre.map((v) => Math.round(v * k)).join(" ");
+  const drapeaux = 32 + (police.angleItalique !== 0 ? 64 : 0);
+  return {
+    type0: `<< /Type /Font /Subtype /Type0 /BaseFont /${nom} /Encoding /Identity-H /DescendantFonts [${n} 0 R] /ToUnicode ${n + 3} 0 R >>`,
+    objets: [
+      `<< /Type /Font /Subtype /CIDFontType2 /BaseFont /${nom} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ${n + 1} 0 R /DW ${Math.round(police.chasse(0) * k)} /W [${w}] /CIDToGIDMap /Identity >>`,
+      `<< /Type /FontDescriptor /FontName /${nom} /Flags ${drapeaux} /FontBBox [${b}] /ItalicAngle ${n4(police.angleItalique)} /Ascent ${Math.round(police.ascendante * k)} /Descent ${Math.round(police.descendante * k)} /CapHeight ${Math.round(police.hauteurCapitales * k)} /StemV ${police.graisse >= 600 ? 120 : 80} /FontFile2 ${n + 2} 0 R >>`,
+      `<< /Length ${binaire.length} /Length1 ${binaire.length} >>\nstream\n${binaire}\nendstream`,
+      `<< /Length ${cmap.length} >>\nstream\n${cmap}endstream`,
+    ],
+  };
+}
+
+/**
+ * (C2, D1b) Fenêtres déclarées au PDF (ISO 32000, Viewport et Measure) : chaque fenêtre non vide est un viewport dont
+ * l'unité de mesure est le mètre réel à son échelle, pour qu'un lecteur PDF mesure en mètres. Vide si aucune.
+ */
+function viewportsPdf(c: CompositionFeuille): string {
+  const vps = c.fenetres.filter((w) => !w.vide).map((w) => {
+    const bbox = [w.x * MM, (c.hauteur - w.y - w.hauteur) * MM, (w.x + Math.max(w.largeur, 1)) * MM, (c.hauteur - w.y) * MM].map(n4).join(" ");
+    // 1 pt du PDF = 25,4 / 72 mm papier = (25,4 / 72) × échelle / 1000 m réels.
+    const facteur = ((25.4 / 72) * w.echelle) / 1000;
+    const nom = libelleEchelle(w.echelle);
+    return `<< /Type /Viewport /BBox [${bbox}] /Name ${chainePdf(`${w.titre} ${nom}`)} /Measure << /Type /Measure /Subtype /RL /R ${chainePdf(nom)} /X [<< /Type /NumberFormat /U (m) /C ${n6(facteur)} /D 100 >>] /D [<< /Type /NumberFormat /U (m) /C 1 /D 100 >>] /A [<< /Type /NumberFormat /U (m\\262) /C 1 /D 100 >>] >> >>`;
+  });
+  return vps.length ? ` /VP [${vps.join(" ")}]` : "";
+}
+const n6 = (v: number): string => (Math.round(v * 1e8) / 1e8).toString();
+
+/**
+ * PDF vectoriel (1.6) : une page par feuille, à sa taille exacte. (C2, D2a) Avec `polices`, textes en police TrueType
+ * incorporée en sous-ensemble (Identity-H, ToUnicode) ; sans, Helvetica standard. Un calque optionnel (OCG) par calque
+ * de sortie des feuilles (balises, dessin, cotes, habillage), nommé comme lui.
+ */
+export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string, o: { readonly polices?: PolicesPdf } = {}): Uint8Array {
+  // Calques : ordre de première apparition, nom du premier rencontré.
+  const calques = new Map<string, string>();
+  for (const c of pages) for (const k of c.calques ?? []) if (!calques.has(k.id)) calques.set(k.id, k.nom);
+  const ocg = new Map([...calques.keys()].map((id, i) => [id, i + 1] as const));
+  const ctx: ContextePdf = { ...(o.polices ? { polices: o.polices } : {}), glyphes: [new Map([[0, ""]]), new Map([[0, ""]])], ocg };
+  const contenus = pages.map((c) => contenuPage(c, ctx));
+  // Numéros : 1 catalogue, 2 pages, 3 et 4 polices, 5 infos, puis page / contenu par feuille, puis polices
+  // incorporées (4 objets chacune), puis OCG.
+  const apresPages = 6 + 2 * pages.length;
+  const premierOcg = apresPages + (o.polices ? 8 : 0);
+  const refOcg = [...ocg.values()].map((i) => `${premierOcg + i - 1} 0 R`).join(" ");
   const objets: string[] = [];
   const ajouter = (corps: string) => objets.push(corps);
-  // 1 catalogue, 2 pages, 3 police, 4 police grasse, 5 infos, puis page / contenu par feuille.
-  ajouter("<< /Type /Catalog /Pages 2 0 R >>");
+  // (C2, D1b) Impression sans mise à l'échelle par le lecteur (PDF 1.6, ViewerPreferences).
+  ajouter(`<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >>${ocg.size ? ` /OCProperties << /OCGs [${refOcg}] /D << /Order [${refOcg}] /ON [${refOcg}] >> >>` : ""} >>`);
   const kids = pages.map((_p, i) => `${6 + 2 * i} 0 R`).join(" ");
   ajouter(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
-  ajouter("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
-  ajouter("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  const incorporees = o.polices ? [objetsPolice(o.polices.normale, ctx.glyphes[0], apresPages, "FADIAA"), objetsPolice(o.polices.grasse, ctx.glyphes[1], apresPages + 4, "FADIAB")] : null;
+  ajouter(incorporees ? incorporees[0]!.type0 : "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  ajouter(incorporees ? incorporees[1]!.type0 : "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
   ajouter(`<< /Title ${texteUnicode(titre)} /Producer (Fadi) >>`);
   pages.forEach((c, i) => {
-    const contenu = contenuPage(c);
-    ajouter(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n4(c.largeur * MM)} ${n4(c.hauteur * MM)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`);
+    const contenu = contenus[i]!;
+    const vp = viewportsPdf(c);
+    const proprietes = (c.calques ?? []).map((k) => `/oc${ocg.get(k.id)} ${premierOcg + ocg.get(k.id)! - 1} 0 R`).join(" ");
+    ajouter(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n4(c.largeur * MM)} ${n4(c.hauteur * MM)}]${vp} /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${proprietes ? ` /Properties << ${proprietes} >>` : ""} >> /Contents ${7 + 2 * i} 0 R >>`);
     ajouter(`<< /Length ${contenu.length} >>\nstream\n${contenu}endstream`);
   });
-  let sortie = "%PDF-1.4\n%âãÏÓ\n";
+  for (const p of incorporees ?? []) for (const x of p.objets) ajouter(x);
+  for (const [, nom] of calques) ajouter(`<< /Type /OCG /Name ${texteUnicode(nom)} >>`);
+  let sortie = "%PDF-1.6\n%âãÏÓ\n";
   const positions: number[] = [];
-  objets.forEach((o, i) => {
+  objets.forEach((x, i) => {
     positions.push(sortie.length);
-    sortie += `${i + 1} 0 obj\n${o}\nendobj\n`;
+    sortie += `${i + 1} 0 obj\n${x}\nendobj\n`;
   });
   const xref = sortie.length;
   sortie += `xref\n0 ${objets.length + 1}\n0000000000 65535 f \n${positions.map((p) => `${String(p).padStart(10, "0")} 00000 n \n`).join("")}`;
@@ -684,10 +980,12 @@ export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string)
 }
 
 /** Relecture d'un PDF émis : formats des pages en millimètres (contrôle de l'échelle exacte), ou `null` si illisible. */
-export function relirePdf(octets: Uint8Array): { readonly pages: readonly { readonly largeur: number; readonly hauteur: number }[] } | null {
+export function relirePdf(octets: Uint8Array): { readonly pages: readonly { readonly largeur: number; readonly hauteur: number }[]; readonly echelles: readonly string[]; readonly sansAjustement: boolean } | null {
   let t = "";
   for (let i = 0; i < octets.length; i++) t += String.fromCharCode(octets[i]!);
   if (!t.startsWith("%PDF-") || !t.trimEnd().endsWith("%%EOF")) return null;
   const pages = [...t.matchAll(/\/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\]/g)].map((x) => ({ largeur: Math.round((Number(x[1]) / MM) * 100) / 100, hauteur: Math.round((Number(x[2]) / MM) * 100) / 100 }));
-  return pages.length ? { pages } : null;
+  // (C2, D1b) Échelles déclarées par les fenêtres (Measure /R) et impression sans ajustement.
+  const echelles = [...t.matchAll(/\/Subtype \/RL \/R \(([0-9]+:[0-9]+)\)/g)].map((x) => x[1]!);
+  return pages.length ? { pages, echelles, sansAjustement: t.includes("/PrintScaling /None") } : null;
 }
