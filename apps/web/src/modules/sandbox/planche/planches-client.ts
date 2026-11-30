@@ -5,7 +5,7 @@
  * les règles de ce navigateur (`lireEnregistrementPlanche`, `jugerOperationsDeclarees`) : elles sont d'abord appliquées
  * ici, pour ne pas envoyer ce qu'il refuserait.
  */
-import { lireEnregistrementPlanche, lireModelePlanche, type Modele, type OperationDeclaree, type OperationRefusee } from "@parcours/sandbox-planche-model";
+import { lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, type InfosPlancheCompte, type Modele, type OperationDeclaree, type OperationRefusee, type RegistreVersions } from "@parcours/sandbox-planche-model";
 
 export const ADRESSE_PLANCHES = "/sandbox/planches";
 
@@ -89,4 +89,48 @@ export async function envoyerPlanche(id: string, nom: string, modele: Modele, ve
 export async function retirerPlancheServeur(id: string, version: number): Promise<boolean> {
   const r = await appeler(`${ADRESSE_PLANCHES}/${encodeURIComponent(id)}?version=${version}`, { method: "DELETE" });
   return r !== null && (r.status === 204 || r.status === 404);
+}
+
+/** (F19, jalons sur le compte) Ce qui suit la Planche sur le serveur en plus de son dessin. */
+export interface VersionsServeur {
+  /** `null` : jamais envoyées (ou illisibles). */
+  readonly infos: InfosPlancheCompte | null;
+  readonly registre: RegistreVersions;
+  /** Identifiants des jalons dont le contenu est rangé sur le serveur. */
+  readonly jalons: readonly string[];
+}
+
+const lireVersions = (v: unknown): VersionsServeur | null => {
+  if (!estObjet(v)) return null;
+  const registre = lireRegistreCompte(v["registre"]);
+  if (!registre || !Array.isArray(v["jalons"])) return null;
+  return { infos: v["infos"] === null ? null : lireInfosPlancheCompte(v["infos"]), registre, jalons: v["jalons"].filter((x): x is string => typeof x === "string") };
+};
+const adresseVersions = (id: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/versions`;
+const adresseJalon = (id: string, jalon: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/jalons/${encodeURIComponent(jalon)}`;
+
+/** Informations et registre de la Planche sur le serveur ; `null` si elle n'y est pas ou si la lecture a échoué. */
+export async function lireVersionsServeur(id: string): Promise<VersionsServeur | null> {
+  const r = await appeler(adresseVersions(id));
+  return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
+}
+
+/** Envoie informations et registre ; le serveur répond avec le registre réuni. `null` : Planche absente ou hors ligne. */
+export async function envoyerVersionsServeur(id: string, infos: InfosPlancheCompte, registre: RegistreVersions): Promise<VersionsServeur | null> {
+  const r = await appeler(adresseVersions(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ infos, registre: registreCompte(registre) }) });
+  return r?.ok ? lireVersions(await r.json().catch(() => null)) : null;
+}
+
+/** Range le contenu figé d'un jalon ; `true` s'il est sur le serveur. */
+export async function envoyerJalonServeur(id: string, jalon: string, contenu: string): Promise<boolean> {
+  const r = await appeler(adresseJalon(id, jalon), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contenu }) });
+  return r !== null && (r.status === 200 || r.status === 201);
+}
+
+/** Contenu figé d'un jalon rangé sur le serveur (à contrôler par son empreinte) ; `null` sinon. */
+export async function lireJalonServeur(id: string, jalon: string): Promise<string | null> {
+  const r = await appeler(adresseJalon(id, jalon));
+  if (!r?.ok) return null;
+  const v: unknown = await r.json().catch(() => null);
+  return estObjet(v) && typeof v["contenu"] === "string" ? v["contenu"] : null;
 }
