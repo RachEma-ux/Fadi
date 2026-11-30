@@ -7,6 +7,8 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { estTableEchelles } from "./echelles.js";
+import { estTableCalques, estTablePlumes } from "./sorties.js";
 import { estEmplacement } from "./emplacement.js";
 import { estPointDeBase } from "./point-de-base.js";
 import { estComposantDynamique } from "./composants-dynamiques.js";
@@ -21,6 +23,7 @@ import { estVariante, variantesCoherentes, type Variante } from "./variantes.js"
 import { estTypeMur, type TypeMur } from "./types-murs.js";
 import { estMotif } from "./plan-vectoriel.js";
 import { estFeuille } from "./feuilles.js";
+import { estVolumeCompose, volumesCoherents } from "./volume-compose-refs.js";
 import { estReserve, type Reserve } from "./reserves.js";
 import { estFond, type Fond } from "./fonds.js";
 import { estReference, type Reference } from "./references.js";
@@ -340,7 +343,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"]));
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"]));
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {
@@ -349,6 +352,8 @@ export function lireModelePlanche(brut: unknown): Modele | null {
   for (const [id, d] of Object.entries(definitions)) if (!estDefinition(id, d)) return null;
   const occurrences = (c: Contexte) => Object.values(c.occurrences);
   for (const o of [...occurrences(brut["racine"]), ...Object.values(definitions).flatMap((d) => occurrences((d as Definition).contenu))]) if (!definitions[o.definition]) return null;
+  // (F04) Volumes composés : définitions citées présentes, aucun volume qui se contient.
+  if (!volumesCoherents(definitions as Readonly<Record<Id, Definition>>)) return null;
   const an = brut["annotations"];
   if (an !== undefined && !estObjet(an)) return null;
   if (an) {
@@ -372,7 +377,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
     if (an["planDeVol"] !== undefined && !estPlanDeVol(an["planDeVol"])) return null;
-    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])))) return null;
+    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])) && (an["reglages"]["plumesAgence"] === undefined || estTablePlumes(an["reglages"]["plumesAgence"])) && (an["reglages"]["calquesAgence"] === undefined || estTableCalques(an["reglages"]["calquesAgence"])))) return null;
   }
   return brut as unknown as Modele;
 }

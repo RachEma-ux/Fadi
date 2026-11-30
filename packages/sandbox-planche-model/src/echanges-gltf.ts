@@ -196,7 +196,8 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       const mi = matiere(p.materiau);
       sortie.push({ attributes: { POSITION: ap, NORMAL: an }, indices: ai, mode: 4, ...(mi !== undefined ? { material: mi } : {}) });
       const base = tousPos.length / 3;
-      tousPos.push(...p.positions);
+      // Ajout un à un : un étalement (`push(...)`) dépasse la limite d'arguments du moteur sur un gros maillage.
+      for (const x of p.positions) tousPos.push(x);
       for (const i of p.indices) tousTri.push(base + i);
     }
     if (!maillageFerme(tousPos, tousTri)) nonEtanches++;
@@ -205,7 +206,9 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
   };
 
   // Un maillage par (définition, matière héritée) : un composant posé plusieurs fois n'est écrit qu'une fois.
-  const parDefinition = new Map<string, number | null>();
+  // Chaque définition est ramenée près de l'origine comme la géométrie libre (précision float32 en coordonnées
+  // projetées) ; le décalage est porté par un nœud enfant qui tient le maillage, les enfants gardent leur pose.
+  const parDefinition = new Map<string, { mi: number | null; d: [number, number, number] }>();
   const poses = new Map<Id, number>();
   const noeud = (c: Contexte, herite: Id | null, profondeur: number): number[] => {
     if (profondeur > 32) return [];
@@ -218,11 +221,15 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       if (!d) continue;
       const mat = o.materiau ?? herite;
       const cle = `${d.id}|${mat ?? ""}`;
-      let mi = parDefinition.get(cle);
-      if (mi === undefined) {
-        mi = maillage(d.contenu, mat, d.nom);
-        parDefinition.set(cle, mi);
+      let ecrit = parDefinition.get(cle);
+      if (ecrit === undefined) {
+        const dec = coinBas(d.contenu);
+        ecrit = { mi: maillage(decaler(d.contenu, dec), mat, d.nom), d: dec };
+        parDefinition.set(cle, ecrit);
       }
+      const mi = ecrit.mi;
+      const [dx, dy, dz] = ecrit.d;
+      const decale = dx !== 0 || dy !== 0 || dz !== 0;
       if (mi !== null) {
         objets++;
         if (d.genre === "composant") poses.set(d.id, (poses.get(d.id) ?? 0) + 1);
@@ -230,10 +237,14 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
       }
       if (d.genre === "groupe") groupes++;
       const sous = noeud(d.contenu, mat, profondeur + 1);
+      if (mi !== null && decale) {
+        noeuds.push({ name: d.nom, mesh: mi, translation: [dx, dy, dz] });
+        sous.unshift(noeuds.length - 1);
+      }
       noeuds.push({
         name: o.nom ?? d.nom,
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
-        ...(mi !== null ? { mesh: mi } : {}),
+        ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
         extras: { genre: d.genre },
       });

@@ -114,4 +114,29 @@ describe("réduire le maillage (cas 4, lot C1, suite point 4)", () => {
     const imbrique: Modele = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...d.contenu, occurrences: { o77: { id: "o77", definition: d.id, transformation: IDENTITE } } } } } };
     expect(apercuReductionMaillage(imbrique, occs[0]!, { part: 0.5, ecartMax: 0.1, angleVif: 30 })).toMatchObject({ ok: false, erreur: "imbrique" });
   });
+  it("refuse un objet qui garde une arête ou un point hors de toute face (rien n'est perdu en silence)", () => {
+    const { m, occs } = poser(sphere(1, 16, 8));
+    const d = def(m, occs[0]!);
+    const c = d.contenu;
+    const libre: Modele = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...c, sommets: { ...c.sommets, s901: { id: "s901", position: v3(3, 0, 0) }, s902: { id: "s902", position: v3(4, 0, 0) } }, aretes: { ...c.aretes, e901: { id: "e901", a: "s901", b: "s902" } } } } } };
+    expect(apercuReductionMaillage(libre, occs[0]!, { part: 0.5, ecartMax: 0.1, angleVif: 30 })).toMatchObject({ ok: false, erreur: "libres" });
+    const point: Modele = { ...m, definitions: { ...m.definitions, [d.id]: { ...d, contenu: { ...c, sommets: { ...c.sommets, s903: { id: "s903", position: v3(3, 0, 0) } } } } } };
+    expect(apercuReductionMaillage(point, occs[0]!, { part: 0.5, ecartMax: 0.1, angleVif: 30 })).toMatchObject({ ok: false, erreur: "libres" });
+    expect(apercuReductionMaillage(m, occs[0]!, { part: 0.5, ecartMax: 0.1, angleVif: 30 }).ok).toBe(true);
+  });
+
+  it("compare l'écart dans le dessin : un objet agrandi 100 fois voit son écart multiplié par 100", () => {
+    const { m, occs } = poser(sphere(1, 32, 16));
+    const o = occs[0]!;
+    const base = apercuReductionMaillage(m, o, { part: 0.2, ecartMax: 1, angleVif: 30 });
+    expect(base.ok).toBe(true);
+    if (!base.ok) return;
+    const t = m.racine.occurrences[o]!.transformation;
+    const agrandi: Modele = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [o]: { ...m.racine.occurrences[o]!, transformation: [100 * t[0]!, 0, 0, t[3]!, 0, 100 * t[5]!, 0, t[7]!, 0, 0, 100 * t[10]!, t[11]!, 0, 0, 0, 1] } } } };
+    const r = apercuReductionMaillage(agrandi, o, { part: 0.2, ecartMax: base.ecart * 10, angleVif: 30 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.erreur).toBe("ecart");
+    expect(r.apercu!.ecart).toBeCloseTo(base.ecart * 100, 9);
+  });
 });

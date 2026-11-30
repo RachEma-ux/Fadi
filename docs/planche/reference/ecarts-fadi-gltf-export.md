@@ -19,7 +19,9 @@ seul à écrire ce format. Feuille de route : `analyses/familles/F15-Import-expo
   mêmes poses (recette). Octets reproductibles. Fichier contrôlé sans erreur ni avertissement par le validateur Khronos.
 - Coordonnées : modèle, repère de travail et coordonnées projetées comme pour l'OBJ ; la géométrie libre est ramenée
   près de l'origine et le décalage est porté par son nœud (double précision), pour garder le millimètre en coordonnées
-  projetées. L'unité d'origine est refusée avec son motif : le glTF est en mètres par définition.
+  projetées. Il en va de même pour chaque définition de groupe ou de composant : son maillage est ramené près de l'origine
+  et porté par un nœud enfant de l'occurrence qui tient le décalage (les objets imbriqués gardent leur pose, le maillage
+  reste partagé). L'unité d'origine est refusée avec son motif : le glTF est en mètres par définition.
 
 ## Écarts
 - Textures : non écrites (la Planche ne les porte pas encore, F12) ; la ligne Matières le dit.

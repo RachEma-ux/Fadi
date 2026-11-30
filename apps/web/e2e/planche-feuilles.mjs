@@ -140,7 +140,7 @@ const telecharger = async (action) => {
   return { nom: d.suggestedFilename(), texte: readFileSync(await d.path(), "latin1") };
 };
 let pdf = await telecharger(() => commande("exporter-feuille-pdf").click());
-check("PDF de la feuille : nommé selon le motif, A3 exact (1190,55 × 841,89 pt), vectoriel", pdf.nom === "A101-Plan_RDC-B.pdf" && pdf.texte.startsWith("%PDF-1.4") && pdf.texte.includes("/MediaBox [0 0 1190.5512 841.8898]") && pdf.texte.includes("/Count 1"), pdf.nom);
+check("PDF de la feuille : nommé selon le motif, A3 exact (1190,55 × 841,89 pt), vectoriel", pdf.nom === "A101-Plan_RDC-B.pdf" && pdf.texte.startsWith("%PDF-1.6") && pdf.texte.includes("/MediaBox [0 0 1190.5512 841.8898]") && pdf.texte.includes("/Count 1"), pdf.nom);
 check("PDF relu avant téléchargement : la note le dit", ((await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "").includes("420 × 297 mm"));
 
 // --- Jeu de deux feuilles -------------------------------------------------------------------------------------------------------
