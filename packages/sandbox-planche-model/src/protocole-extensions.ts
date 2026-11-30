@@ -197,6 +197,9 @@ function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>
     if (typeof second !== "string" || !(MOTIF_RACCOURCI.test(second) || estRaccourciTroisTemps(second)))
       return refuser(`${quoi} « ${id} » : second raccourci de la forme « Alt+Maj+U » ou, en trois temps, « Ctrl+Maj+Espace, Maj+B, C »`);
     if (normaliserRaccourci(second) === normaliserRaccourci(raccourci)) return refuser(`${quoi} « ${id} » : le second raccourci répète le premier`);
+    // Le menu par familles ne range qu'une séquence par entrée : un seul des deux raccourcis peut être en trois temps.
+    if (estRaccourciTroisTemps(raccourci) && estRaccourciTroisTemps(second))
+      return refuser(`${quoi} « ${id} » : un seul des deux raccourcis peut être en trois temps`);
   }
   const curseur = v["curseur"];
   if (curseur !== undefined && !estCurseurOutil(curseur)) return refuser(`${quoi} « ${id} » : curseur inconnu (${CURSEURS_OUTIL.join(", ")})`);

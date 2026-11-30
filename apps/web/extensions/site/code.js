@@ -97,6 +97,7 @@ var T = {
     baliseNaturel: "Terrain naturel",
     baliseFini: "Terrain fini",
     sansNaturel: "Aucun terrain naturel : tracez d'abord le terrain depuis les points.",
+    groupeOuvert: "Fermez le groupe ouvert en édition : le terrain fini se crée à la racine du dessin.",
     finiExiste: "Le terrain fini existe déjà.",
     naturelVide: "Le terrain naturel n'a aucune face : rien à copier.",
     finiCree: function (n) { return "Terrain fini créé : copie du terrain naturel (" + n + " triangles). Le terrain naturel est verrouillé et sa balise masquée ; les outils de terrassement agiront sur le terrain fini."; },
@@ -221,6 +222,7 @@ var T = {
     baliseNaturel: "Natural terrain",
     baliseFini: "Finished terrain",
     sansNaturel: "No natural terrain: first draw the terrain from the points.",
+    groupeOuvert: "Close the group open for editing: the finished terrain is created at the root of the drawing.",
     finiExiste: "The finished terrain already exists.",
     naturelVide: "The natural terrain has no face: nothing to copy.",
     finiCree: function (n) { return "Finished terrain created: copy of the natural terrain (" + n + " triangles). The natural terrain is locked and its tag hidden; the earthwork tools will act on the finished terrain."; },
@@ -720,7 +722,8 @@ async function tracerTerrain() {
 /** Terrains posés par l'extension, à la racine du dessin : naturel (donnée « terrain ») et fini (« terrain-fini »). */
 async function terrains() {
   var lus = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && o.genre === "groupe"; });
-  var r = { naturels: [], finis: [] };
+  // Groupe ou composant ouvert en édition : les terrains sont à la racine, le terrain fini s'y crée aussi.
+  var r = { naturels: [], finis: [], dans: (await planche.modele.lire()).dans || null };
   for (var i = 0; i < lus.length; i++) {
     var d = await planche.donnees.lire(lus[i].id).catch(function () { return null; });
     if (!d) continue;
@@ -733,6 +736,7 @@ async function terrains() {
 /** Motif qui empêche de créer le terrain fini, ou null. */
 function motifTerrainFini(t) {
   var x = tx();
+  if (t.dans) return x.groupeOuvert;
   if (!t.naturels.length) return x.sansNaturel;
   var n = t.naturels[0].objet.id;
   if (t.finis.some(function (f) { return f.donnee.source === n; })) return x.finiExiste;

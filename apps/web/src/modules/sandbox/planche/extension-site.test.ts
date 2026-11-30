@@ -69,7 +69,7 @@ interface Etat {
 }
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele) {
+function planche(modele: Modele, dans?: Id) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -77,7 +77,7 @@ function planche(modele: Modele) {
   const acces: AccesPlanche = {
     modele: () => etat.modele,
     selection: () => etat.selection,
-    dans: () => undefined,
+    dans: () => dans,
     appliquer: (travail, nom) => {
       etat.modele = travail;
       etat.pas.push(nom);
@@ -528,6 +528,18 @@ describe("extension « Site et terrain » — terrain fini (famille F09, lot 0)"
       { libelle: "Terrain fini", valeur: "2 triangles, balise « Terrain fini »" },
     ]);
     expect(e.inactifs["terrain-fini"]).toBe("Le terrain fini existe déjà.");
+  });
+
+  it("groupe ouvert en édition : refus motivé, bouton grisé, rien n'est modifié (relecture Codex)", async () => {
+    const t = await tracer();
+    const naturel = occurrences(t.etat.modele)[0]!;
+    const p = planche(t.etat.modele, naturel.id);
+    const e = (await p.action("terrain-fini", { onglet: "terrain" })) as Etat & { inactifs: Record<string, string | null> };
+    const motif = "Fermez le groupe ouvert en édition : le terrain fini se crée à la racine du dessin.";
+    expect(p.derniereAlerte()).toBe(motif);
+    expect(p.etat.pas).toEqual([]);
+    expect(e.inactifs["terrain-fini"]).toBe(motif);
+    expect(occurrences(p.etat.modele)).toHaveLength(1);
   });
 
   it("une seconde demande est refusée ; un seul pas d'annulation par création", async () => {

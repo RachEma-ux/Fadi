@@ -115,6 +115,8 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(refuse(avec("Ctrl+Alt+machin"))).toMatch(/second raccourci de la forme/);
     expect(refuse(avec(12))).toMatch(/second raccourci de la forme/);
     expect(refuse(avec("Ctrl+Maj+Espace, Maj+T, C"))).toMatch(/le second raccourci répète le premier/);
+    // Deux séquences en trois temps : la seconde ne serait jamais rangée dans sa famille, refusée.
+    expect(refuse(avec("Ctrl+Maj+Espace, Maj+B, C"))).toMatch(/un seul des deux raccourcis peut être en trois temps/);
     // Unique dans toute la fiche : le second d'une commande ne reprend pas le premier d'une autre.
     const deux = paquet({ pages: { "saluer.svg": ICONE, "autre.svg": ICONE } }, { protocole: "1.11", commandes: [
       { id: "saluer", libelle: { fr: "Saluer", en: "Greet" }, icone: "saluer.svg", raccourci: "Ctrl+Maj+Espace, Maj+T, C", raccourciSecond: "Alt+Maj+T" },
