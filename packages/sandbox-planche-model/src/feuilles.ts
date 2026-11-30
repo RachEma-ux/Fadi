@@ -19,7 +19,7 @@ import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
 import { directionNord } from "./emplacement.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
-import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -48,14 +48,110 @@ export function formatA(rang: number): { readonly court: number; readonly long: 
   for (let i = 0; i < rang; i++) [long, court] = [court, Math.floor(long / 2)];
   return { court, long };
 }
-export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readonly largeur: number; readonly hauteur: number } {
-  const d = formatA(f.format);
+/** (C2, D1d) Formats allongés permis (ISO 5457) : rang du format A et facteurs. */
+export const ALLONGES: Readonly<Record<number, readonly (3 | 4 | 5)[]>> = { 2: [3, 4], 3: [3, 4], 4: [3, 4, 5] };
+/** (C2, D1d) Largeurs de rouleau (mm) ; longueur calculée, bornée. */
+export const ROULEAUX: readonly (420 | 594 | 841 | 914)[] = [420, 594, 841, 914];
+/** Longueur de rouleau au plus (mm) : la page PDF est limitée à 14 400 pt (5 080 mm). */
+export const ROULEAU_LONGUEUR_MAX = 5000;
+
+/**
+ * Dimensions d'une feuille (mm). Allongé : petit côté = grand côté du format A, grand côté = facteur × son petit côté.
+ * Rouleau : petit côté = largeur du rouleau, grand côté = `longueur` (calculée par `longueurRouleau`), sinon √2 × largeur.
+ */
+export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens"> & Partial<Pick<Feuille, "allonge" | "rouleau">>, longueur?: number): { readonly largeur: number; readonly hauteur: number } {
+  const a = formatA(f.format);
+  const d = f.rouleau ? { court: f.rouleau, long: Math.max(f.rouleau, Math.round(longueur ?? f.rouleau * Math.SQRT2)) } : f.allonge ? { court: a.long, long: f.allonge * a.court } : a;
   return f.sens === "paysage" ? { largeur: d.long, hauteur: d.court } : { largeur: d.court, hauteur: d.long };
+}
+
+/**
+ * (C2, D1d) Longueur d'un rouleau (mm) : le dessin le plus éloigné (fenêtres, avec 25 mm pour le titre et les
+ * symboles) plus la marge du cadre, arrondie aux 10 mm supérieurs ; au moins la place du cartouche et la largeur.
+ */
+export function longueurRouleau(m: Modele, f: Feuille): number {
+  if (!f.rouleau) return 0;
+  let fin = 0;
+  for (const w of f.fenetres) {
+    if (w.elevation) {
+      fin = Math.max(fin, f.sens === "paysage" ? w.x + 60 : w.y + 31);
+      continue;
+    }
+    const c = projectionFenetre(m, w).plan.cadre;
+    const k = 1000 / w.echelle;
+    const lw = c ? (c.max.x - c.min.x) * k : 0;
+    const hw = c ? (c.max.y - c.min.y) * k : 0;
+    fin = Math.max(fin, f.sens === "paysage" ? w.x + Math.max(lw, 60) : w.y + hw + 25);
+  }
+  const minimum = f.sens === "paysage" ? CADRE.reliure + CARTOUCHE.largeur + CADRE.marge : 2 * CADRE.marge + 3 * CARTOUCHE.rang + 20;
+  return Math.min(ROULEAU_LONGUEUR_MAX, Math.max(f.rouleau, minimum, Math.ceil((fin + CADRE.marge + (f.sens === "paysage" ? 0 : 3 * CARTOUCHE.rang + 15)) / 10) * 10));
+}
+
+/** (C2, D1d) Zones de la feuille (mm papier) : dessin, texte (colonne au-dessus du cartouche) et cartouche. */
+export interface ZonesFeuille {
+  readonly dessin: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number };
+  readonly texte: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number };
+  readonly cartouche: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number };
+}
+function zonesDe(cadre: { x: number; y: number; largeur: number; hauteur: number }): ZonesFeuille {
+  const hc = 3 * CARTOUCHE.rang;
+  const xt = cadre.x + cadre.largeur - CARTOUCHE.largeur;
+  return {
+    dessin: { x: cadre.x, y: cadre.y, largeur: xt - cadre.x, hauteur: cadre.hauteur },
+    texte: { x: xt, y: cadre.y, largeur: CARTOUCHE.largeur, hauteur: cadre.hauteur - hc - 10 },
+    cartouche: { x: xt, y: cadre.y + cadre.hauteur - hc, largeur: CARTOUCHE.largeur, hauteur: hc },
+  };
+}
+
+/**
+ * (C2, D1d) Repères ISO 5457 posés dans la marge : centrage (0,7 mm, du bord du papier à 5 mm dans le cadre), grille de
+ * repérage (cases égales de 25 à 75 mm, en nombre pair : chiffres en haut et en bas, lettres à gauche et à droite) et
+ * marques de pliage au format A4 (bord bas et bord haut, depuis la droite : 190 mm puis 210 mm ; pli horizontal à 297 mm).
+ */
+function poserReperes(prims: PrimitiveFeuille[], largeur: number, hauteur: number, cadre: { x: number; y: number; largeur: number; hauteur: number }): void {
+  const xm = cadre.x + cadre.largeur / 2;
+  const ym = cadre.y + cadre.hauteur / 2;
+  for (const [a, b] of [
+    [{ x: xm, y: 0 }, { x: xm, y: cadre.y + 5 }],
+    [{ x: xm, y: hauteur }, { x: xm, y: cadre.y + cadre.hauteur - 5 }],
+    [{ x: 0, y: ym }, { x: cadre.x + 5, y: ym }],
+    [{ x: largeur, y: ym }, { x: cadre.x + cadre.largeur - 5, y: ym }],
+  ] as const)
+    prims.push({ genre: "trait", a, b, epaisseur: 0.7 });
+  const cases = (l: number) => Math.max(2, 2 * Math.round(l / 100));
+  const nx = cases(cadre.largeur);
+  const ny = cases(cadre.hauteur);
+  for (let i = 0; i <= nx; i++) {
+    const x = cadre.x + (i * cadre.largeur) / nx;
+    if (i > 0 && i < nx) for (const [y1, y2] of [[cadre.y - 5, cadre.y], [cadre.y + cadre.hauteur, cadre.y + cadre.hauteur + 5]] as const) prims.push({ genre: "trait", a: { x, y: y1 }, b: { x, y: y2 }, epaisseur: 0.35 });
+    if (i < nx) {
+      const xc = x + cadre.largeur / nx / 2;
+      prims.push({ genre: "texte", x: xc, y: cadre.y - 1.5, taille: 2.5, texte: String(i + 1), ancre: "milieu" });
+      prims.push({ genre: "texte", x: xc, y: cadre.y + cadre.hauteur + 4.2, taille: 2.5, texte: String(i + 1), ancre: "milieu" });
+    }
+  }
+  for (let j = 0; j <= ny; j++) {
+    const y = cadre.y + (j * cadre.hauteur) / ny;
+    if (j > 0 && j < ny) for (const [x1, x2] of [[cadre.x - 5, cadre.x], [cadre.x + cadre.largeur, cadre.x + cadre.largeur + 5]] as const) prims.push({ genre: "trait", a: { x: x1, y }, b: { x: x2, y }, epaisseur: 0.35 });
+    if (j < ny) {
+      const yc = y + cadre.hauteur / ny / 2 + 0.9;
+      const lettre = String.fromCharCode(65 + (j % 26));
+      prims.push({ genre: "texte", x: cadre.x - 2.5, y: yc, taille: 2.5, texte: lettre, ancre: "milieu" });
+      prims.push({ genre: "texte", x: cadre.x + cadre.largeur + 2.5, y: yc, taille: 2.5, texte: lettre, ancre: "milieu" });
+    }
+  }
+  // Pliage A4 : seulement au-delà du format A4.
+  if (largeur > 297 + 1 || hauteur > 297 + 1) {
+    for (let x = largeur - 190; x > CADRE.reliure + 1; x -= 210)
+      for (const [y1, y2] of [[0, 4], [hauteur - 4, hauteur]] as const) prims.push({ genre: "trait", a: { x, y: y1 }, b: { x, y: y2 }, epaisseur: 0.25 });
+    for (let y = hauteur - 297; y > 1; y -= 297)
+      for (const [x1, x2] of [[0, 4], [largeur - 4, largeur]] as const) prims.push({ genre: "trait", a: { x: x1, y }, b: { x: x2, y }, epaisseur: 0.25 });
+  }
 }
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -63,7 +159,15 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"]));
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"])) && (w["remplacements"] === undefined || estRemplacementsFenetre(w["remplacements"])) && (w["lien"] === undefined || (typeof w["lien"] === "string" && /^v[0-9]+$/.test(w["lien"]) && w["lien"] !== w["id"]));
+}
+/** (C2, D1d) Liens réciproques entre fenêtres existantes de même échelle. */
+function liensValides(fenetres: readonly FenetreVue[]): boolean {
+  return fenetres.every((w) => {
+    if (w.lien === undefined) return true;
+    const o = fenetres.find((x) => x.id === w.lien);
+    return !!o && o.lien === w.id && Math.abs(o.echelle - w.echelle) < 1e-9;
+  });
 }
 
 /** Feuille reçue (document, delta) : jamais crue sur parole. */
@@ -88,9 +192,13 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     w["fenetres"].length <= FENETRES_MAX &&
     w["fenetres"].every(estFenetre) &&
     new Set((w["fenetres"] as FenetreVue[]).map((f) => f.id)).size === w["fenetres"].length &&
+    liensValides(w["fenetres"] as FenetreVue[]) &&
     (w["textes"] === undefined || textesValides(w["textes"])) &&
     (w["mire"] === undefined || typeof w["mire"] === "boolean") &&
-    (w["sortie"] === undefined || estSortieFeuille(w["sortie"]))
+    (w["sortie"] === undefined || estSortieFeuille(w["sortie"])) &&
+    (w["allonge"] === undefined || (ALLONGES[w["format"] as number] ?? []).includes(w["allonge"] as 3)) &&
+    (w["rouleau"] === undefined || (ROULEAUX.includes(w["rouleau"] as 420) && w["allonge"] === undefined)) &&
+    (w["reperes"] === undefined || typeof w["reperes"] === "boolean")
   );
 }
 
@@ -120,6 +228,9 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (f.textes !== undefined && !textesValides(f.textes)) return "textes";
   if (f.mire !== undefined && typeof f.mire !== "boolean") return "mire";
   if (f.sortie !== undefined && !estSortieFeuille(f.sortie)) return "sortie";
+  if (f.allonge !== undefined && !(ALLONGES[f.format] ?? []).includes(f.allonge)) return "allonge";
+  if (f.rouleau !== undefined && (!ROULEAUX.includes(f.rouleau) || f.allonge !== undefined)) return "rouleau";
+  if (f.reperes !== undefined && typeof f.reperes !== "boolean") return "reperes";
   return null;
 }
 
@@ -137,13 +248,18 @@ export function creerFeuille(m: Modele, v: { readonly numero: string; readonly n
 }
 
 /** Modifie les champs d'une feuille (numéro, nom, indice, format, sens, cartouche) en un pas. */
-export function modifierFeuille(m: Modele, id: Id, v: Partial<Omit<Feuille, "id" | "fenetres">>): ResultatFeuille {
+/** Champs modifiables d'une feuille ; `undefined` retire l'allonge ou le rouleau (retour au format A). */
+export type ModificationFeuille = Partial<Omit<Feuille, "id" | "fenetres" | "allonge" | "rouleau">> & { readonly allonge?: Feuille["allonge"] | undefined; readonly rouleau?: Feuille["rouleau"] | undefined };
+export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): ResultatFeuille {
   const f = m.annotations?.feuilles?.[id];
   if (!f) return { ok: false, erreur: "absent" };
   const suivante = { ...f, ...v, ...(v.numero !== undefined ? { numero: v.numero.trim() } : {}), cartouche: { ...f.cartouche, ...(v.cartouche ?? {}) } };
-  const e = verifierFeuille(suivante);
+  // (C2, D1d) Revenir à un format A retire l'allonge et le rouleau : une clé valant `undefined` n'est pas gardée.
+  if (suivante.allonge === undefined) delete suivante.allonge;
+  if (suivante.rouleau === undefined) delete suivante.rouleau;
+  const e = verifierFeuille(suivante as Feuille);
   if (e) return { ok: false, erreur: e };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[id] = suivante)).modele, id };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[id] = suivante as Feuille)).modele, id };
 }
 
 export function supprimerFeuille(m: Modele, id: Id): ResultatFeuille {
@@ -159,6 +275,10 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (!fini(f.x) || !fini(f.y) || Math.abs(f.x) > 5000 || Math.abs(f.y) > 5000) return "position";
   if (f.elevation !== undefined && (!estElevationVue(f.elevation) || verifierElevation(m, f.elevation))) return "elevation";
   if (f.demiTeinte !== undefined && (!estDemiTeinte(f.demiTeinte) || f.demiTeinte.some((b) => !m.annotations?.balises[b]))) return "demi-teinte";
+  if (f.remplacements !== undefined) {
+    const r = f.remplacements;
+    if (!estRemplacementsFenetre(r) || [...(r.cachees ?? []), ...(r.plumes ?? []).map((x) => x.balise)].some((b) => !m.annotations?.balises[b])) return "remplacements";
+  }
   return null;
 }
 
@@ -167,6 +287,7 @@ export function ajouterFenetre(m: Modele, feuille: Id, v: Omit<FenetreVue, "id">
   const f = m.annotations?.feuilles?.[feuille];
   if (!f) return { ok: false, erreur: "absent" };
   if (f.fenetres.length >= FENETRES_MAX) return { ok: false, erreur: "limite" };
+  if ("lien" in v) return { ok: false, erreur: "lien" };
   const e = verifierFenetre(m, v);
   if (e) return { ok: false, erreur: e };
   const n = Math.max(0, ...f.fenetres.map((x) => Number(x.id.slice(1)))) + 1;
@@ -178,16 +299,83 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Part
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
   if (!f || !x) return { ok: false, erreur: "absent" };
+  if ("lien" in v) return { ok: false, erreur: "lien" };
   const suivante = { ...x, ...v };
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? suivante : w)) })).modele, id: fenetre };
+  // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
+  const lie = x.lien ? f.fenetres.find((w) => w.id === x.lien) : undefined;
+  if (lie && Math.abs(suivante.echelle - x.echelle) > 1e-9) return { ok: false, erreur: "lien-echelle" };
+  const dx = suivante.x - x.x;
+  const dy = suivante.y - x.y;
+  const autre = lie && (dx || dy) ? { ...lie, x: lie.x + dx, y: lie.y + dy } : lie;
+  if (autre && autre !== lie && verifierFenetre(m, autre)) return { ok: false, erreur: "position" };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? suivante : autre && w.id === autre.id ? autre : w)) })).modele, id: fenetre };
+}
+
+/**
+ * (C2, D1d) Lie deux fenêtres de même échelle (un pas) : la seconde est alignée sur la première le long de l'axe
+ * horizontal du dessin (un même point du modèle tombe à la même abscisse papier). Échelles différentes : refusé avec le
+ * motif ; élévation développée : refusée (pas d'axe commun).
+ */
+export function lierFenetres(m: Modele, feuille: Id, a: string, b: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const wa = f?.fenetres.find((w) => w.id === a);
+  const wb = f?.fenetres.find((w) => w.id === b);
+  if (!f || !wa || !wb || a === b) return { ok: false, erreur: "absent" };
+  if (Math.abs(wa.echelle - wb.echelle) > 1e-9) return { ok: false, erreur: "lien-echelle" };
+  if (wa.elevation || wb.elevation) return { ok: false, erreur: "lien" };
+  const ca = projectionFenetre(m, wa).plan.cadre;
+  const cb = projectionFenetre(m, wb).plan.cadre;
+  const k = 1000 / wa.echelle;
+  const x = ca && cb ? wa.x + (cb.min.x - ca.min.x) * k : wb.x;
+  const nb = { ...wb, x, lien: a };
+  if (verifierFenetre(m, nb)) return { ok: false, erreur: "position" };
+  const sans = (w: FenetreVue): FenetreVue => {
+    if (w.lien !== a && w.lien !== b) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  };
+  return {
+    ok: true,
+    modele: modifierAnnotations(m, (an) => void (an.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === a ? { ...sans(wa), lien: b } : w.id === b ? { ...sans(nb), lien: a } : sans(w))) })).modele,
+    id: b,
+  };
+}
+
+/** (C2, D1d) « Revenir à la scène » : efface les remplacements d'une fenêtre (un pas). */
+export function effacerRemplacements(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w0 = f?.fenetres.find((w) => w.id === fenetre);
+  if (!f || !w0?.remplacements) return { ok: false, erreur: "absent" };
+  const { remplacements: _r, ...sans } = w0;
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map((w) => (w.id === fenetre ? sans : w)) })).modele, id: fenetre };
+}
+
+/** (C2, D1d) Rompt le lien d'une fenêtre (un pas) ; les deux fenêtres restent où elles sont. */
+export function delierFenetre(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w0 = f?.fenetres.find((w) => w.id === fenetre);
+  if (!f || !w0?.lien) return { ok: false, erreur: "absent" };
+  const autre = w0.lien;
+  const sans = (w: FenetreVue): FenetreVue => {
+    if (w.id !== fenetre && w.id !== autre) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  };
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.map(sans) })).modele, id: fenetre };
 }
 
 export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   if (!f || !f.fenetres.some((w) => w.id === fenetre)) return { ok: false, erreur: "absent" };
-  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: f.fenetres.filter((w) => w.id !== fenetre) })).modele, id: fenetre };
+  // (C2, D1d) La fenêtre liée perd son lien.
+  const restantes = f.fenetres.filter((w) => w.id !== fenetre).map((w) => {
+    if (w.lien !== fenetre) return w;
+    const { lien: _l, ...r } = w;
+    return r;
+  });
+  return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[feuille] = { ...f, fenetres: restantes })).modele, id: fenetre };
 }
 
 /** Nom de fichier d'une feuille selon un motif ({numero}, {nom}, {indice}, {projet}, {phase}) ; caractères sûrs seulement. */
@@ -247,6 +435,8 @@ export interface CompositionFeuille {
   readonly mire?: { readonly x: number; readonly y: number; readonly longueur: number } | null;
   /** (C2, D2a) Calques de sortie dans l'ordre (dessin, balises par nom, cotes, habillage) ; absent = un seul calque. */
   readonly calques?: readonly CalqueFeuille[];
+  /** (C2, D1d) Zones de la feuille quand ses repères sont posés ; absent = non montrées. */
+  readonly zones?: ZonesFeuille;
 }
 export const CALQUE_DESSIN = "dessin";
 export const CALQUE_COTES = "cotes";
@@ -411,7 +601,7 @@ function poserSymboles(prims: PrimitiveFeuille[], x: number, y: number, echelle:
 
 /** Compose une feuille : cadre, fenêtres de vue (plan vectoriel à l'échelle), titres des vues, cartouche. */
 export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): CompositionFeuille {
-  const { largeur, hauteur } = dimensionsFeuille(f);
+  const { largeur, hauteur } = dimensionsFeuille(f, f.rouleau ? longueurRouleau(m, f) : undefined);
   const prims: PrimitiveFeuille[] = [];
   const cadre = { x: CADRE.reliure, y: CADRE.marge, largeur: largeur - CADRE.reliure - CADRE.marge, hauteur: hauteur - 2 * CADRE.marge };
   prims.push({ genre: "cadre", ...cadre, epaisseur: 0.7 });
@@ -422,7 +612,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const style = f.sortie?.style ?? "ecran";
   const permis = style === "permis" ? (f.sortie?.permis ?? PERMIS_DEFAUT) : null;
   const textes = permis ? { titres: permis.titres, cotes: permis.cotes } : (f.textes ?? TEXTES_DEFAUT);
-  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[] = [];
+  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[] = [];
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
   f.fenetres.forEach((w, i) => {
@@ -430,7 +620,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const ligne = ligneDeLEchelle(m, w.echelle);
     const plumes = permis ? { ...(ligne?.plumes ?? EPAISSEURS_TRAITS), coupe: permis.coupe } : (ligne?.plumes ?? EPAISSEURS_TRAITS);
     const debut = prims.length;
-    if (w.demiTeinte?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte) });
+    const rp = w.remplacements;
+    if (w.demiTeinte?.length || rp?.plumes?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte ?? []), ...(rp?.plumes?.length ? { plumes: new Map(rp.plumes.map((x) => [x.balise, x.plume])) } : {}) });
     const clore = () => {
       const d = plagesFenetres[plagesFenetres.length - 1];
       if (d && d.debut === debut && d.fin === -1) plagesFenetres[plagesFenetres.length - 1] = { ...d, fin: prims.length };
@@ -455,6 +646,12 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
       for (const li of ct.lignes) for (let j = 1; j < li.length; j++) prims.push({ genre: "trait", a: X(li[j - 1]!), b: X(li[j]!), epaisseur: 0.18, classe: "cote", ...bc });
       const e = X(ct.etiquette);
       prims.push({ genre: "texte", x: e.x, y: e.y - 0.8, taille: textes.cotes, texte: ct.texte, ancre: "milieu", cote: true, ...bc });
+    }
+    // (C2, D1d) Remplacements de la fenêtre : balises cachées, poché de la vue ; la scène source reste inchangée.
+    if (rp?.cachees?.length || rp?.poche) {
+      const cachees = new Set(rp.cachees ?? []);
+      const garde = prims.splice(debut).filter((q) => !(q.balise && cachees.has(q.balise)) && !(q.genre === "poche" && rp.poche === "aucun"));
+      for (const q of garde) prims.push(q.genre === "poche" && rp.poche === "gris" ? { ...q, motif: null } : q);
     }
     const lw = (c.max.x - c.min.x) * k;
     const hw = (c.max.y - c.min.y) * k;
@@ -497,6 +694,16 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     for (let k = 0; k <= MIRE_MM; k += 10) prims.push({ genre: "trait", a: { x: x0 + k, y: ym - (k % 50 === 0 ? 2.5 : 1.5) }, b: { x: x0 + k, y: ym }, epaisseur: k % 50 === 0 ? 0.25 : 0.18 });
     prims.push({ genre: "texte", x: x0 + MIRE_MM + 2, y: ym + 0.8, taille: 2, texte: l.mire ?? "100 mm", gris: true });
   }
+  // (C2, D1d) Zones et repères ISO 5457 ; une fenêtre qui entre dans la zone de texte sort de la zone de dessin.
+  const zones = f.reperes ? zonesDe(cadre) : null;
+  if (zones) {
+    poserReperes(prims, largeur, hauteur, cadre);
+    const d = zones.dessin;
+    for (let i = 0; i < fenetres.length; i++) {
+      const w = fenetres[i]!;
+      if (!w.depasse && w.x + Math.max(w.largeur, 0) > d.x + d.largeur && w.y < zones.texte.y + zones.texte.hauteur + zones.cartouche.hauteur) fenetres[i] = { ...w, depasse: true };
+    }
+  }
   // (C2, D2a) Calques de sortie : cadre, cartouche, mire et titres en habillage ; le reste par balise, sinon dessin ou cotes.
   for (let i = debutCartouche; i < prims.length; i++) prims[i] = { ...prims[i]!, calque: CALQUE_HABILLAGE };
   prims[0] = { ...prims[0]!, calque: CALQUE_HABILLAGE };
@@ -518,18 +725,21 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     ...(utilises.has(CALQUE_COTES) ? [{ id: CALQUE_COTES, nom: noms.cotes }] : []),
     { id: CALQUE_HABILLAGE, nom: noms.habillage },
   ];
-  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques };
+  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(zones ? { zones } : {}) };
 }
 
 /** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
-function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[]): void {
+function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[]): void {
   const balises = m.annotations?.balises ?? {};
   const gris = grisDeNoir(DEMI_TEINTE.gris);
   const demi = new Set<number>();
+  // (C2, D1d) Plume imposée par les remplacements de la fenêtre : elle l'emporte sur la table de plumes.
+  const plumeFenetre = new Map<number, number>();
   for (const pl of plages)
     for (let i = pl.debut; i < pl.fin; i++) {
       const p = prims[i]!;
       if (p.genre === "trait" && p.balise && pl.demi.has(p.balise)) demi.add(i);
+      if (p.genre === "trait" && p.balise && p.classe !== "cote" && pl.plumes?.has(p.balise)) plumeFenetre.set(i, pl.plumes.get(p.balise)!);
     }
   for (let i = 0; i < prims.length; i++) {
     const p = prims[i]!;
@@ -542,6 +752,7 @@ function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "g
       const r = rendreBalise(b.couleur, mode, ligneDeLaCouleur(m, b.couleur));
       q = { ...q, ...(r.couleur ? { couleur: r.couleur } : {}), ...(r.plume !== null && q.classe !== "cote" ? { epaisseur: r.plume } : {}) };
     }
+    if (!demi.has(i) && plumeFenetre.has(i)) q = { ...q, epaisseur: plumeFenetre.get(i)! };
     // Croquis : traits du dessin tremblés (vu, coupé, caché) ; cotes et symboles restent droits, la mesure reste exacte.
     if (croquis && (q.classe === "vu" || q.classe === "coupe" || q.classe === "cache")) q = { ...q, trace: tracerCroquis(q.a, q.b) };
     prims[i] = q;
@@ -636,7 +847,7 @@ const APLAT = "rgb(217,217,217)";
 const rgbSvg = (c: Rvb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
 /** Aperçu SVG de la feuille, en millimètres. `surligne` : fenêtre encadrée en bleu. */
-export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null } = {}): string {
+export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null; readonly zones?: boolean } = {}): string {
   const defs: string[] = [];
   const corps: string[] = [];
   const vus = new Set<string>();
@@ -676,6 +887,10 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
     }
   }
   if (o.calques && calque !== undefined) corps.push("</g>");
+  // (C2, D1d) Zones de la feuille (aperçu seulement) : dessin en bleu, texte en ocre, tiretés.
+  if (o.zones && c.zones)
+    for (const [z, couleur, nom] of [[c.zones.dessin, "rgb(26,95,214)", "dessin"], [c.zones.texte, "rgb(138,75,18)", "texte"]] as const)
+      corps.push(`<rect data-zone-feuille="${nom}" x="${n3(z.x + 1.5)}" y="${n3(z.y + 1.5)}" width="${n3(z.largeur - 3)}" height="${n3(z.hauteur - 3)}" fill="none" stroke="${couleur}" stroke-width="0.35" stroke-dasharray="2 1.5"/>`);
   const s = c.fenetres.find((w) => w.id === o.surligne);
   // (C2, D2c) Défaut de lisibilité montré : zone encadrée en rouge (aperçu seulement).
   if (o.zone) corps.push(`<rect data-zone-defaut="" x="${n3(o.zone.x - 1.5)}" y="${n3(o.zone.y - 1.5)}" width="${n3(o.zone.largeur + 3)}" height="${n3(o.zone.hauteur + 3)}" fill="none" stroke="rgb(179,38,30)" stroke-width="0.8"/>`);

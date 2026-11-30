@@ -491,6 +491,25 @@ export interface FenetreVue {
   readonly symboles?: boolean;
   /** (C2, D2b) Balises en demi-teinte (fond de plan : gris 40 %, trait fin) dans cette fenêtre ; absent = aucune. */
   readonly demiTeinte?: readonly Id[];
+  /**
+   * (C2, D1d) Fenêtre liée de la même feuille (lien réciproque, même échelle exigée) : alignées sur l'axe horizontal du
+   * modèle à la pose du lien, déplacer l'une déplace l'autre ; absent = libre.
+   */
+  readonly lien?: string;
+  /**
+   * (C2, D1d) Remplacements propres à la fenêtre : balises cachées, plume par balise, poché de la vue. La scène source
+   * reste inchangée ; absent = la fenêtre montre la scène telle quelle.
+   */
+  readonly remplacements?: RemplacementsFenetre;
+}
+/** (C2, D1d) Remplacements d'une fenêtre de feuille. */
+export interface RemplacementsFenetre {
+  /** Balises cachées dans cette fenêtre (traits et cotes). */
+  readonly cachees?: readonly Id[];
+  /** Plume (mm papier) imposée aux traits d'une balise dans cette fenêtre. */
+  readonly plumes?: readonly { readonly balise: Id; readonly plume: number }[];
+  /** Poché des coupes de la vue : aplat gris (sans hachure) ou aucun ; absent = matières de la scène. */
+  readonly poche?: "gris" | "aucun";
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {
@@ -523,6 +542,15 @@ export interface Feuille {
   readonly mire?: boolean;
   /** (C2, D2b) Style et couleurs de sortie ; absent = écran, noir et blanc (sortie d'origine). */
   readonly sortie?: import("./sorties.js").SortieFeuille;
+  /**
+   * (C2, D1d) Format allongé ISO 5457 : le grand côté du format A devient le petit, multiplié par ce facteur
+   * (A3×3 = 420 × 891 mm) ; combinaisons permises : A4×3 à ×5, A3×3 et ×4, A2×3 et ×4. Absent = format A simple.
+   */
+  readonly allonge?: 3 | 4 | 5;
+  /** (C2, D1d) Rouleau de cette largeur (mm) : la longueur est calculée d'après les fenêtres ; absent = feuille coupée. */
+  readonly rouleau?: 420 | 594 | 841 | 914;
+  /** (C2, D1d) Zones (dessin, texte, cartouche) et repères ISO 5457 (centrage, repérage, pliage A4) ; absent = non. */
+  readonly reperes?: boolean;
 }
 
 export interface MotifHachure {

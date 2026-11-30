@@ -56,8 +56,89 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   qui ne tournent pas en CI.
 - Lecteurs : la mesure par viewport est lue par Acrobat ; d'autres lecteurs l'ignorent sans erreur. « PrintScaling None »
   est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
-- « Imprimer à l'échelle » (Maj+M, K) vient dans la seconde partie de D1b, une fois la porte Maj+M (plan de vol, #597)
-  dans main.
+
+## D1b, seconde partie : imprimer à l'échelle (Maj+M, K)
+- Commande `imprimer-feuille` (pictogramme `printer`, Ctrl+Maj+Espace, Maj+M, K ; bouton de la barre du panneau
+  Feuilles). Elle ouvre un dialogue posé sur l'aperçu de la feuille : feuille (numéro, format, sens, mm), papier fixé au
+  format de la feuille (liste désactivée), ajustement « aucun (100 %) », puis trois contrôles avant l'envoi
+  (`controlesImpression`, pur) : échelles des fenêtres non vides déclarées au PDF, mire présente, aucune fenêtre hors
+  de la zone de dessin. Les contrôles renseignent sans bloquer ; rien n'est corrigé.
+- « Imprimer » passe d'abord le contrôle de lisibilité (D2c), puis envoie une page d'impression (`htmlImpression`, pure :
+  une page nommée par feuille, `@page { size: largeur × hauteur mm; margin: 0 }`, SVG en mm, aucune ressource externe)
+  au dialogue d'impression du navigateur par un cadre caché. Le rapport rappelle la mire à vérifier au réglet. Le pilote
+  garde la main sur l'échelle : la mire sert à le vérifier, le dialogue le dit.
+- « Exporter le PDF » émet le PDF mesurable de la feuille (première partie) ; « Annuler » (ou Échap) ferme sans rien
+  envoyer.
+- Le libellé orphelin « Imprimer (feuilles en PDF)… » (`menu.imprimer`, jamais affiché dans la Planche) est retiré des
+  messages du Sandbox : la commande Imprimer à l'échelle le remplace. Le libellé du même nom de l'Atelier reste.
+- Recette : `planche-feuilles-echelle.mjs` ouvre le dialogue par la porte, vérifie les contrôles, compte l'appel à
+  `print()` du cadre et imprime la page d'impression en PDF (Chromium, `preferCSSPageSize`) : une page de
+  1190,55 × 841,89 pt (A3 paysage), à 1 pt près. L'impression réelle sur papier n'est pas contrôlée en CI.
+- Écart à la maquette : le dialogue est posé sur l'aperçu de la feuille, dans le panneau, et non sur toute la Planche.
+
+## D1c : échelle vraie (Maj+M, W)
+- Commande `echelle-vraie` (pictogramme `device-desktop-check`, Ctrl+Maj+Espace, Maj+M, W ; bouton de la barre du
+  panneau Feuilles). Le corps du panneau montre la feuille choisie à sa taille papier (px CSS par mm × mm), défilable,
+  avec une carte en haut à droite : titre et raccourci, aide, étalonnage, « Étalonné le », Refaire / Revenir à la feuille.
+- Étalonnage : un cadre aux proportions de la carte ID-1 (ISO/IEC 7810, 85,60 × 53,98 mm) s'ajuste en glissant sa
+  poignée (ou aux flèches, Maj pour 5 px) aux bords d'une carte posée contre l'écran ; « Enregistrer l'étalonnage »
+  garde `{ pxParMm, date }` dans le navigateur (`localStorage`, clé `fadi.sandbox.planche.etalonnage-ecran`), préférence de
+  l'appareil **hors de la Planche** : aucun pas d'annulation, rien dans le delta. Bornes 1 à 20 px/mm. Avant tout
+  étalonnage, la référence CSS (96 px par pouce, 3,78 px/mm) sert, et la note le dit. Stockage indisponible : l'étalonnage
+  vaut pour la séance et un message le dit.
+- Réglet : 100 mm papier gradués au mm, posé au pointeur ; lecture en cm papier (tous les 2 cm) et, si le pointeur est
+  sur une fenêtre non vide, en mètres réels à l'échelle de cette fenêtre (`fenetreSousPoint`, `graduationsReglet`,
+  purs) ; hors fenêtre, lecture papier seule.
+- Écart à la maquette : la croix de fermeture de la carte est remplacée par « Revenir à la feuille » (même effet) ; le
+  cadre de la carte est à sa taille réelle étalonnée, la consigne passe dessous quand la carte du panneau est étroite.
+- Recette : `planche-feuilles-echelle.mjs` (étalonnage par glisser et flèche, relecture, taille de la feuille, réglet à
+  1:20 et hors fenêtre, modèle inchangé). La justesse physique de l'écran n'est pas contrôlable en CI.
+
+## D1d, première partie : proposer échelle et format, lier les fenêtres
+- « Proposer échelle et format » (`proposer-echelle-format`, pictogramme `scale-outline`, Ctrl+Maj+Espace, Maj+M,
+  Maj+E) : depuis l'encombrement réel de la fenêtre choisie, pour chaque format A0 à A4 (sens de la feuille gardé), la
+  plus grande échelle de la série normalisée qui tient dans la zone de dessin (cadre ISO 5457 moins cartouche, bande de
+  la mire 10 mm et place du titre 22 mm, `zoneDessin`) ; les trois couples les mieux remplis, en pastilles sous
+  l'échelle, avec leur taux (plus contrainte des deux directions). Rien n'est appliqué sans choix ; un couple choisi
+  règle l'échelle de la fenêtre et le format de la feuille en **un** pas.
+- « Lier les fenêtres » (`lier-fenetres`, pictogramme `arrows-join`, Ctrl+Maj+Espace, Maj+M, Maj+A) : lie la fenêtre
+  choisie à la première autre fenêtre de même échelle (élévations exclues) ; la fenêtre choisie s'aligne sur l'autre le
+  long de l'axe horizontal du dessin (un même point du modèle à la même abscisse papier). `FenetreVue.lien` réciproque,
+  validé à la lecture (lien vers une fenêtre existante, réciproque, même échelle). Déplacer l'une déplace l'autre du même
+  écart, en un pas ; changer l'échelle d'une seule est refusé avec le motif ; « Rompre le lien » (ou la même commande)
+  délie sans rien déplacer ; supprimer une fenêtre rompt son lien. Le panneau dit « Liée à la fenêtre n ».
+- Écarts à la maquette : l'alignement se fait sur l'axe horizontal du dessin projeté (l'axe ou le niveau nommé du modèle
+  n'est pas encore choisi) ; le lien se pose sur la première fenêtre de même échelle ; pas de pictogramme de chaîne sur
+  l'aperçu de la feuille.
+
+## D1d, deuxième partie : remplacements par fenêtre
+- Réglage de la fenêtre (sans raccourci) : `FenetreVue.remplacements { cachees?, plumes?, poche? }`. Une balise cachée
+  disparaît de cette fenêtre seule (traits et cotes) ; une plume (0,05 à 2 mm) s'impose aux traits d'une balise dans
+  cette fenêtre et l'emporte sur la table de plumes ; le poché de la vue passe en aplat gris ou disparaît. La scène
+  source et le modèle restent inchangés ; un pas par réglage ; porté par le delta (balises existantes, chacune une fois).
+- Un pictogramme (`layers-difference`) à côté du titre de la fenêtre signale qu'elle ne montre pas la scène telle
+  quelle ; « Revenir à la scène » efface les remplacements en un pas (`effacerRemplacements`).
+- Écart à la maquette : le poché se remplace pour toute la vue, pas par balise (les poches de coupe sont regroupées
+  par matière, sans balise) ; les élévations développées n'ont pas de remplacements.
+- Recette : `planche-feuilles-sorties.mjs` (balise cachée, plume 0,7 mm, poché gris, retour à la scène).
+
+## D1d, troisième partie : formats allongés, rouleau, zones et repères
+- Format de la feuille (réglage, sans raccourci) en trois groupes : formats A (ISO 216), formats allongés ISO 5457
+  (A2×3, A2×4, A3×3, A3×4, A4×3, A4×4, A4×5 ; petit côté = grand côté du format A, grand côté = facteur × son petit
+  côté, par exemple A3×3 = 420 × 891 mm) et rouleau (largeurs 420, 594, 841, 914 mm). La longueur d'un rouleau est
+  calculée d'après les fenêtres (dessin le plus éloigné, 25 mm de titre et symboles, marge du cadre, arrondi aux 10 mm
+  supérieurs ; au moins la largeur), bornée à 5 000 mm (limite de page PDF), et dite dans le panneau. Revenir à un
+  format A retire l'allonge et le rouleau. PDF, SVG, impression et hors ligne prennent la taille composée.
+- « Zones et repères » (case de la feuille, sans raccourci) : repères de centrage (0,7 mm) au milieu des quatre côtés,
+  repérage de la grille en chiffres (haut, bas) et en lettres (côtés), cases d'environ 50 mm en nombre pair, et repères
+  de pliage A4 (210 × 297 mm) au-delà du format A4. L'aperçu montre en tiretés la zone de dessin (bleu) et la zone de
+  texte au-dessus du cartouche (ocre). Une fenêtre qui sort de la zone de dessin est signalée comme débordant, avec
+  le motif « La fenêtre sort de la zone de dessin. ». Les tiretés ne sortent jamais dans un fichier.
+- Écarts à la maquette : le repérage suit la règle d'environ 50 mm par case, sans table propre à chaque format ; la
+  zone de texte n'est pas encore réservée aux notes (aucune note posée par Fadi) ; les rouleaux ne connaissent ni
+  coupe ni pagination.
+- Recette : `planche-feuilles-echelle.mjs` (A3×3, rouleau 594 mm, retour à A3, zones à l'aperçu) ; capture
+  `11-zones-reperes.png`.
 
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa

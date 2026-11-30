@@ -271,3 +271,29 @@ export function reglerTableCalques(m: Modele, t: TableCalques): { readonly ok: t
 export function calqueDeLaBalise(m: Modele, nomBalise: string): string | undefined {
   return m.annotations?.reglages?.calquesAgence?.lignes.find((l) => l.balise === nomBalise)?.calque;
 }
+
+// ————————————————————————————————————————————————————————————— Remplacements par fenêtre (C2, D1d)
+
+/** Balises au plus dans les remplacements d'une fenêtre. */
+export const REMPLACEMENTS_MAX = 64;
+
+/** Remplacements d'une fenêtre reçus (document, delta) : forme seulement ; l'existence des balises est vérifiée à part. */
+export function estRemplacementsFenetre(v: unknown): v is import("./annotations.js").RemplacementsFenetre {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  if (!Object.keys(r).every((k) => k === "cachees" || k === "plumes" || k === "poche")) return false;
+  const c = r["cachees"];
+  if (c !== undefined && !(Array.isArray(c) && c.length <= REMPLACEMENTS_MAX && c.every((x) => typeof x === "string" && x.length > 0 && x.length <= 64) && new Set(c).size === c.length)) return false;
+  const p = r["plumes"];
+  if (
+    p !== undefined &&
+    !(
+      Array.isArray(p) &&
+      p.length <= REMPLACEMENTS_MAX &&
+      p.every((x) => typeof x === "object" && x !== null && Object.keys(x).every((k) => k === "balise" || k === "plume") && typeof (x as { balise: unknown }).balise === "string" && typeof (x as { plume: unknown }).plume === "number" && Number.isFinite((x as { plume: number }).plume) && (x as { plume: number }).plume >= 0.05 && (x as { plume: number }).plume <= 2) &&
+      new Set(p.map((x) => (x as { balise: string }).balise)).size === p.length
+    )
+  )
+    return false;
+  return r["poche"] === undefined || r["poche"] === "gris" || r["poche"] === "aucun";
+}
