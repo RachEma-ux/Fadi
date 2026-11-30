@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { lireModelePlanche } from "./delta.js";
 import { ajouterFenetre, composerFeuille, creerFeuille, delierFenetre, dimensionsFeuille, effacerRemplacements, longueurRouleau, modifierFeuille, svgFeuille, lierFenetres, modifierFenetre, supprimerFenetre } from "./feuilles.js";
 import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
-import { proposerEchelleFormat, zoneDessin } from "./proposition-echelle.js";
+import { positionDansLaZone, proposerEchelleFormat, zoneDessin } from "./proposition-echelle.js";
 import { v3 } from "./vecteur.js";
 
 const L = { projet: "Projet", phase: "Phase", titre: "Titre", date: "Date", numero: "N°", indice: "Indice", echelles: "Échelles", vueDessus: "Vue de dessus" };
@@ -16,6 +16,15 @@ function composer(lx: number, ly: number) {
   if (!w.ok) throw new Error("fenêtre");
   return { c: composerFeuille(w.modele, w.modele.annotations!.feuilles![f.id]!, L), id: w.id, m: w.modele, f: f.id };
 }
+
+describe("Position ramenée dans la zone de dessin (proposition appliquée)", () => {
+  it("garde la fenêtre si elle tient, la pousse vers l'intérieur sinon, la pose à l'origine si elle est plus grande", () => {
+    // A3 paysage : zone de 390 mm de large à partir de la reliure (20 mm), jusqu'au cadre à 410 mm.
+    expect(positionDansLaZone({ format: 3, sens: "paysage" }, 40, 30, 200, 100)).toEqual({ x: 40, y: 30 });
+    expect(positionDansLaZone({ format: 3, sens: "paysage" }, 40, 30, 380, 100)).toEqual({ x: 30, y: 30 });
+    expect(positionDansLaZone({ format: 3, sens: "paysage" }, 40, 30, 500, 100)).toEqual({ x: 20, y: 30 });
+  });
+});
 
 describe("Proposer échelle et format", () => {
   it("zone de dessin : cadre moins cartouche, mire et titre", () => {

@@ -278,6 +278,7 @@ import {
   htmlImpression,
   controlesImpression,
   proposerEchelleFormat,
+  positionDansLaZone,
   type PropositionEchelleFormat,
   lierFenetres,
   delierFenetre,
@@ -4760,7 +4761,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /**
    * (C2, D1b) Imprimer à l'échelle : le dialogue montre les contrôles avant l'envoi ; « Imprimer » passe la lisibilité
    * puis envoie une page d'impression (`@page` à la taille de la feuille, SVG en mm, sans ajustement) au dialogue
-   * d'impression du navigateur, par un cadre caché.
+   * d'impression du navigateur, par une fenêtre d'impression dédiée.
    */
   const [impressionOuverte, setImpressionOuverte] = useState<string | null>(null);
   // (C2, D1c) Échelle vraie : la feuille choisie à sa taille papier, étalonnage de l'appareil (hors de la Planche).
@@ -4769,8 +4770,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [propositions, setPropositions] = useState<{ readonly fenetre: string; readonly couples: readonly PropositionEchelleFormat[] } | null>(null);
   const appliquerProposition = (p: PropositionEchelleFormat) => {
     if (!feuilleChoisie || !propositions) return;
-    const f1 = modifierFeuille(hist.present.modele, feuilleChoisie.id, { format: p.format });
-    const r = f1.ok ? modifierFenetre(f1.modele, feuilleChoisie.id, propositions.fenetre, { echelle: p.echelle }) : f1;
+    // Format A simple : l'allonge et le rouleau sont retirés ; la fenêtre est ramenée dans la zone de dessin du format.
+    const f1 = modifierFeuille(hist.present.modele, feuilleChoisie.id, { format: p.format, allonge: undefined, rouleau: undefined });
+    const wc = compositionFeuille?.fenetres.find((x) => x.id === propositions.fenetre);
+    const k = wc ? wc.echelle / p.echelle : 1;
+    const pos = wc ? positionDansLaZone({ format: p.format, sens: feuilleChoisie.sens }, wc.x, wc.y, wc.largeur * k, wc.hauteur * k) : null;
+    const r = f1.ok ? modifierFenetre(f1.modele, feuilleChoisie.id, propositions.fenetre, { echelle: p.echelle, ...(pos && (pos.x !== wc!.x || pos.y !== wc!.y) ? pos : {}) }) : f1;
     if (operationFeuille(r, t("planche.feuilles.proposer-echelle-format"), t("planche.feuilles.note.proposition-appliquee", { echelle: libelleEchelle(p.echelle), format: String(p.format) }))) setPropositions(null);
   };
   const controlesImpressionOuverte = impressionOuverte && compositionFeuille && feuilleChoisie?.id === impressionOuverte ? controlesImpression([compositionFeuille]) : null;
@@ -4781,15 +4786,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setImpressionOuverte(null);
     const titre = [f.numero, f.nom].filter((x) => x.trim()).join(" ");
     const html = htmlImpression([c], titre, LANGUE_INTERFACE === "en" ? "en" : "fr");
-    document.querySelector("iframe[data-planche-impression-cadre]")?.remove();
-    const cadre = document.createElement("iframe");
-    cadre.setAttribute("data-planche-impression-cadre", f.id);
-    cadre.setAttribute("aria-hidden", "true");
-    cadre.tabIndex = -1;
-    cadre.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden";
-    cadre.onload = () => cadre.contentWindow?.print();
-    cadre.srcdoc = html;
-    document.body.appendChild(cadre);
+    // Fenêtre d'impression dédiée (aucune iframe, ARC-10), comme la fiche GeoData : la page est écrite, imprimée, refermée.
+    const fenetre = window.open("", "_blank", "width=1200,height=900");
+    if (!fenetre) return setErreurFeuille(t("planche.feuilles.erreur.impression-bloquee"));
+    fenetre.document.open();
+    fenetre.document.write(html);
+    fenetre.document.close();
+    fenetre.focus();
+    fenetre.print();
+    fenetre.close();
     setErreurFeuille(null);
     setNoteFeuille(t(c.mire ? "planche.feuilles.note.impression" : "planche.feuilles.note.impression-sans-mire", { numero: f.numero, format: nomFormatFeuille(f) }));
   };
