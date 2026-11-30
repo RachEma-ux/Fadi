@@ -52,9 +52,9 @@ describe("F16 lot 3 : pinceau de propriétés", () => {
     expect(jeuxProprietesDe(r.modele, def).map((j) => [j.nom, j.proprietes.map((p) => p.nom)])).toEqual([["Pset_ColumnCommon", ["Reference", "LoadBearing"]], ["Fabricant", ["Nom"]]]);
     expect([r.classe, r.type, r.jeux]).toEqual(["IfcColumn", "Poteau 30×30", ["Pset_ColumnCommon"]]);
     // Jeux seuls : la classe de P2 reste générique.
-    const j = ok(peindreProprietesIfc(m, p1, p2, { classe: false, jeux: true, balise: false }));
+    const j = ok(peindreProprietesIfc(m, p1, p2, { classe: false, jeux: true, classification: false, balise: false }));
     expect(classeurIfc(j.modele)(p2).origine).toBe("generique");
-    expect(resumeModelePinceau(m, p1)).toEqual({ nom: "P1", classe: "IfcColumn", type: "Poteau 30×30", jeux: 1, proprietes: 2 });
+    expect(resumeModelePinceau(m, p1)).toEqual({ nom: "P1", classe: "IfcColumn", type: "Poteau 30×30", jeux: 1, proprietes: 2, codes: [] });
   });
 
   it("refus motivés, rien ne change : classe fixe, classe d'outil, même composant, aucune case", () => {
@@ -62,10 +62,10 @@ describe("F16 lot 3 : pinceau de propriétés", () => {
     expect(peindreProprietesIfc(m, p1, mur, OPTIONS_PINCEAU_DEFAUT)).toEqual({ ok: false, erreur: "fixe", classe: "IfcWall" });
     expect(peindreProprietesIfc(m, mur, p2, OPTIONS_PINCEAU_DEFAUT)).toEqual({ ok: false, erreur: "classe-outil", classe: "IfcWall" });
     expect(peindreProprietesIfc(m, p1, p1, OPTIONS_PINCEAU_DEFAUT)).toEqual({ ok: false, erreur: "meme" });
-    expect(peindreProprietesIfc(m, p1, p2, { classe: false, jeux: false, balise: false })).toEqual({ ok: false, erreur: "rien" });
+    expect(peindreProprietesIfc(m, p1, p2, { classe: false, jeux: false, classification: false, balise: false })).toEqual({ ok: false, erreur: "rien" });
     expect(peindreProprietesIfc(m, p1, "inconnu", OPTIONS_PINCEAU_DEFAUT)).toEqual({ ok: false, erreur: "objet" });
     // Classe décochée : les jeux vont sur le mur.
-    const r = ok(peindreProprietesIfc(m, p1, mur, { classe: false, jeux: true, balise: false }));
+    const r = ok(peindreProprietesIfc(m, p1, mur, { classe: false, jeux: true, classification: false, balise: false }));
     expect(jeuxProprietesDe(r.modele, r.modele.racine.occurrences[mur]!.definition).map((j) => j.nom)).toEqual(["Pset_ColumnCommon"]);
   });
 
@@ -87,7 +87,7 @@ describe("F16 lot 3 : pinceau de propriétés", () => {
     expect(p.vue().erreur).toContain("Refusé : la classe de cet objet est fixe (IfcWall)");
     // Case décochée : les jeux vont sur le mur.
     p.configurer("classe", "non");
-    expect(p.vue().pinceau?.options).toEqual({ classe: false, jeux: true, balise: false });
+    expect(p.vue().pinceau?.options).toEqual({ classe: false, jeux: true, classification: true, balise: false });
     p.jouer(clicVers(v3(2, 4, 2.6)));
     expect(p.operations).toHaveLength(2);
     // Maj+clic : nouveau modèle.

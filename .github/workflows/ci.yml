@@ -1370,6 +1370,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des tables de classification (F16 BIM, lot 4) — table sourcée jugée puis rangée par l'administrateur, recherche par code ou libellé dans la rubrique BIM, code posé sur le composant, pinceau, IfcClassification écrite et relue (apps/web/e2e/planche-classification.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-classification node apps/web/e2e/planche-classification.mjs 2>&1 | tee -a e2e.log
       - name: Recette des formats des fabricants (cas 4, lot C4, étape 7a) — glTF en objets (composant répété, matière posée, archivé), FBX refusé, relevé PLY en référence verrouillée (apps/web/e2e/planche-fabricants.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

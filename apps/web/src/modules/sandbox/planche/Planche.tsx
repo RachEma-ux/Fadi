@@ -399,6 +399,9 @@ import {
   relireIfcStructure,
   poserProprieteIfc,
   retirerProprieteIfc,
+  classerCode,
+  retirerCode,
+  type ClassificationObjet,
   type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
@@ -771,6 +774,7 @@ import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
+import { chercherClassification } from "./classifications-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -2783,6 +2787,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       retirerProprieteIfc: (id: string, jeu: string, nom: string) =>
         operer(t("planche.bim.retirer-propriete"), (m) => {
           const r = retirerProprieteIfc(m, id, jeu, nom);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      chercherClassification,
+      classerCode: (id: string, code: ClassificationObjet) =>
+        operer(t("planche.bim.classification.poser"), (m) => {
+          const r = classerCode(m, id, code);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      retirerCode: (id: string, table: string) =>
+        operer(t("planche.bim.classification.retirer-code"), (m) => {
+          const r = retirerCode(m, id, table);
           return r.ok ? { modele: r.modele } : null;
         }),
       modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
@@ -8666,7 +8681,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);

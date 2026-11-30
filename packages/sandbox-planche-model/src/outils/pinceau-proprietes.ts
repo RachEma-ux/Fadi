@@ -3,7 +3,7 @@
  * `f16-lot-3-pinceau.png`) — machine pure.
  *
  * Premier clic : prélève l'objet modèle (il est sélectionné) ; chaque clic suivant recopie les cases cochées dans la
- * barre de l'outil (`configurer` : classe, jeux, balise → « oui » / « non ») sur l'objet visé, en un pas ; Maj+clic : nouveau modèle ; Échap : termine
+ * barre de l'outil (`configurer` : classe, jeux, classification, balise → « oui » / « non ») sur l'objet visé, en un pas ; Maj+clic : nouveau modèle ; Échap : termine
  * (relâche le modèle, puis rend la main). Un refus est motivé et ne change rien.
  */
 import { type Id } from "../geometrie-libre.js";
@@ -57,7 +57,7 @@ export const machinePinceauProprietes: MachineOutil<EtatPinceauProprietes> = {
   initial: () => initial(),
 
   configurer(etat, option, valeur): Transition<EtatPinceauProprietes> {
-    if (option !== "classe" && option !== "jeux" && option !== "balise") return { etat };
+    if (option !== "classe" && option !== "jeux" && option !== "classification" && option !== "balise") return { etat };
     return { etat: { ...etat, options: { ...etat.options, [option]: valeur === "oui" }, erreur: null } };
   },
 
@@ -74,7 +74,7 @@ export const machinePinceauProprietes: MachineOutil<EtatPinceauProprietes> = {
         if (!r.ok) return { etat: { ...etat, erreur: messageRefusPinceau(r.erreur, r.classe), fait: null } };
         const nom = resumeModelePinceau(r.modele, id)?.nom ?? id;
         // Compte rendu fait de noms (classe, type, jeux) : seul « peint » se traduit.
-        const parties = [...(r.classe ? [r.type ? `${r.classe} « ${r.type} »` : r.classe] : []), ...r.jeux];
+        const parties = [...(r.classe ? [r.type ? `${r.classe} « ${r.type} »` : r.classe] : []), ...r.jeux, ...r.codes];
         return { etat: { ...etat, erreur: null, fait: parties.length > 0 ? `${nom} peint : ${parties.join(", ")}.` : `${nom} peint.` }, modele: r.modele, selection: [etat.modele], operation: "Pinceau de propriétés" };
       }
       case "touche":

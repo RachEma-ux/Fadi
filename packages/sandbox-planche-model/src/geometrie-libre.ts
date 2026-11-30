@@ -222,7 +222,27 @@ export interface MetadonneesDefinition {
    * partagent). Présent, il fait foi, jeux lus à l'import compris ; absent, les jeux lus à l'import valent.
    */
   readonly proprietesIfc?: readonly JeuProprietesIfc[];
+  /**
+   * (Famille F16, lot 4) Codes de classification du composant, un par table, copiés de la table rangée en base au moment
+   * du choix (table, édition, source, code, libellé) : l'export n'appelle pas le serveur.
+   */
+  readonly classifications?: readonly ClassificationObjet[];
 }
+
+/** (F16, lot 4) Code d'une table de classification posé sur un composant. */
+export interface ClassificationObjet {
+  readonly table: string;
+  readonly edition: string;
+  readonly source: string;
+  readonly code: string;
+  readonly libelle: string;
+}
+
+/** Codes de classification reçus (document, delta) : textes non vides, une seule entrée par table. */
+export const estClassifications = (v: unknown): v is readonly ClassificationObjet[] =>
+  Array.isArray(v) &&
+  v.every((c) => typeof c === "object" && c !== null && (["table", "edition", "source", "code", "libelle"] as const).every((k) => typeof (c as Record<string, unknown>)[k] === "string") && (c as { table: string }).table.length > 0 && (c as { code: string }).code.length > 0) &&
+  new Set(v.map((c) => (c as { table: string }).table.toLowerCase())).size === v.length;
 
 /** (F16, lot 2) Genre d'une propriété saisie. */
 export type GenreProprieteIfc = "texte" | "nombre" | "booleen" | "longueur";
@@ -749,7 +769,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "classifications"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];

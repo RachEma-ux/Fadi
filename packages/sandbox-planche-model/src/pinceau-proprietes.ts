@@ -7,19 +7,23 @@
  *   l'objet visé est fixe (mur, dalle, toiture, escalier, objet importé) et diffère, ou si celle du modèle vient de son
  *   outil (elle n'est pas dans la liste fermée).
  * - Jeux : sur la définition visée ; un jeu du même nom est remplacé, les autres jeux de l'objet visé restent.
+ * - (Lot 4, point 83) Codes de classification : sur la définition visée ; un code de la même table est remplacé.
  * - Un seul pas par objet peint ; un refus ne change rien.
  */
 import { baliserOccurrences, modifierDefinition, type Id, type JeuProprietesIfc, type Modele } from "./geometrie-libre.js";
 import { CLASSES_IFC_CHOISIES, classerObjetIfc, classeurIfc } from "./ifc-structure.js";
 import { jeuxProprietesDe } from "./proprietes-ifc.js";
+import { classificationsDe } from "./classification.js";
 
 /** Ce que recopie le pinceau (cases cochées dans la barre de l'outil). */
 export interface OptionsPinceau {
   readonly classe: boolean;
   readonly jeux: boolean;
+  /** (Lot 4) Codes de classification. */
+  readonly classification: boolean;
   readonly balise: boolean;
 }
-export const OPTIONS_PINCEAU_DEFAUT: OptionsPinceau = { classe: true, jeux: true, balise: false };
+export const OPTIONS_PINCEAU_DEFAUT: OptionsPinceau = { classe: true, jeux: true, classification: true, balise: false };
 
 export type RefusPinceau = "objet" | "meme" | "rien" | "fixe" | "classe-outil";
 
@@ -30,6 +34,8 @@ export interface ResumeModelePinceau {
   readonly type: string | null;
   readonly jeux: number;
   readonly proprietes: number;
+  /** (Lot 4) Codes de classification du modèle. */
+  readonly codes: readonly string[];
 }
 
 const nomDe = (m: Modele, occ: Id): string => {
@@ -42,7 +48,7 @@ export function resumeModelePinceau(m: Modele, occ: Id): ResumeModelePinceau | n
   if (!o) return null;
   const c = classeurIfc(m)(occ);
   const jeux = jeuxProprietesDe(m, o.definition);
-  return { nom: nomDe(m, occ), classe: c.classe, type: c.type ?? null, jeux: jeux.length, proprietes: jeux.reduce((s, j) => s + j.proprietes.length, 0) };
+  return { nom: nomDe(m, occ), classe: c.classe, type: c.type ?? null, jeux: jeux.length, proprietes: jeux.reduce((s, j) => s + j.proprietes.length, 0), codes: classificationsDe(m, o.definition).map((c) => c.code) };
 }
 
 /** Fusion des jeux : un jeu du même nom (sans casse) est remplacé, les autres restent, les nouveaux s'ajoutent. */
@@ -65,12 +71,12 @@ export function peindreProprietesIfc(
   modele: Id,
   vise: Id,
   o: OptionsPinceau,
-): { readonly ok: true; readonly modele: Modele; readonly classe: string | null; readonly type: string | null; readonly jeux: readonly string[]; readonly balise: boolean } | { readonly ok: false; readonly erreur: RefusPinceau; readonly classe?: string } {
+): { readonly ok: true; readonly modele: Modele; readonly classe: string | null; readonly type: string | null; readonly jeux: readonly string[]; readonly codes: readonly string[]; readonly balise: boolean } | { readonly ok: false; readonly erreur: RefusPinceau; readonly classe?: string } {
   const src = m.racine.occurrences[modele];
   const dst = m.racine.occurrences[vise];
   if (!src || !dst) return { ok: false, erreur: "objet" };
   if (src.definition === dst.definition) return { ok: false, erreur: "meme" };
-  if (!o.classe && !o.jeux && !o.balise) return { ok: false, erreur: "rien" };
+  if (!o.classe && !o.jeux && !o.classification && !o.balise) return { ok: false, erreur: "rien" };
   let x = m;
   let classe: string | null = null;
   let type: string | null = null;
@@ -99,6 +105,20 @@ export function peindreProprietesIfc(
       recopies.push(...source.map((j) => j.nom));
     }
   }
+  const codes: string[] = [];
+  if (o.classification) {
+    const source = classificationsDe(m, src.definition);
+    if (source.length > 0) {
+      const cible = [...classificationsDe(x, dst.definition)];
+      for (const c of source) {
+        const i = cible.findIndex((y) => y.table.toLowerCase() === c.table.toLowerCase());
+        if (i >= 0) cible[i] = c;
+        else cible.push(c);
+      }
+      x = modifierDefinition(x, dst.definition, { classifications: cible }).modele;
+      codes.push(...source.map((c) => c.code));
+    }
+  }
   if (o.balise) x = baliserOccurrences(x, [vise], src.balise ?? null).modele;
-  return { ok: true, modele: x, classe, type, jeux: recopies, balise: o.balise };
+  return { ok: true, modele: x, classe, type, jeux: recopies, codes, balise: o.balise };
 }
