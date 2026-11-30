@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.4.0";
+var VERSION = "1.5.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -513,6 +513,92 @@ var T = {
     res: { terrain: "Reference terrain", dxf: "Survey DXF", arbres: "Last trees" },
     resumeArbres: function (n, nd) { return n + " placed" + (nd ? ", " + nd + " not sized" : ""); },
   };
+})();
+// ——— Ratios d'urbanisme (famille F09, lot 4) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.ratios = "Ratios d'urbanisme";
+  en.onglets.ratios = "Planning ratios";
+  fr.champs.baliseProjet = "Volumes du projet (balise)";
+  en.champs.baliseProjet = "Project volumes (tag)";
+  fr.col.ratios = ["Ratio", "Projet", "Règle", "État"];
+  en.col.ratios = ["Ratio", "Project", "Rule", "Status"];
+  fr.note.ratios = "Chaque ratio du projet rapporté au terrain (l'unité foncière mesurée) est comparé à la règle de la table chargée : maximum pour l'emprise et la densité, minimum pour la pleine terre.";
+  en.note.ratios = "Each project ratio over the site (the measured land unit) is compared with the rule of the loaded table: a maximum for footprint and density, a minimum for open ground.";
+  fr.encart.ratios = "Aucune règle n'est fournie par défaut : la table (commune, version, date, source de chaque valeur) est chargée et archivée. La surface coupée des niveaux approche la densité ; ce n'est pas la surface de plancher au sens du code de l'urbanisme. Une valeur ou une règle absente est « non évaluée ».";
+  en.encart.ratios = "No rule is provided by default: the table (municipality, version, date, source of each value) is loaded and archived. The area cut at each storey approximates density; it is not the statutory floor area. A missing value or rule is « not assessed ».";
+  fr.vide.ratios = "Déclarez d'abord l'unité foncière (onglet « Unité foncière »).";
+  en.vide.ratios = "Declare the land unit first (« Land unit » tab).";
+  fr.op.reglesUrbanisme = "Table des règles d'urbanisme";
+  en.op.reglesUrbanisme = "Planning rules table";
+  var R = {
+    fr: {
+      ratios: { emprise: "Emprise au sol / terrain", densite: "Surface coupée des niveaux / terrain", pleineTerre: "Pleine terre / terrain" },
+      etats: { conforme: "Conforme", hors: "Hors règle", nonEvalue: "Non évalué" },
+      maximum: function (v) { return "≤ " + v; },
+      minimum: function (v) { return "≥ " + v; },
+      nonRelue: "non relue",
+      sansRegle: "–",
+      aucuneBalise: "–",
+      res: { terrain: "Terrain (unité foncière mesurée)", emprise: "Emprise au sol", surface: "Surface coupée des niveaux", pleineTerre: "Pleine terre", table: "Table de règles", hauteurCoupe: "Hauteur de coupe" },
+      table: function (t) { return (t.commune || "–") + (t.zone ? " · " + t.zone : "") + " · v" + t.version + " · " + t.date; },
+      sansTable: "aucune chargée",
+      raisons: { balise: "choisissez la balise des volumes du projet", niveaux: "aucun niveau déclaré", coupe: "hauteur de coupe absente de la table", pleineTerre: "revêtement de pleine terre non désigné (onglet « Pleine terre et biotope »)" },
+      reglesChargees: function (n) { return "Table de règles chargée et archivée : " + n + (n > 1 ? " règles lues." : " règle lue."); },
+      reglesRefusees: "Table de règles refusée : ",
+      archiveRefusee: "Le fichier n'a pas pu être archivé : la table n'est pas chargée.",
+      erreurs: {
+        json: "le fichier n'est pas un JSON lisible.",
+        format: "le format attendu est « fadi-regles-urbanisme/1 ».",
+        entete: "commune, version et date (AAAA-MM-JJ) sont obligatoires.",
+        regle: function (k) { return "la règle « " + k + " » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."; },
+        vide: "aucune règle n'a de valeur.",
+      },
+      modeleEnregistre: "Modèle de table enregistré : remplissez les valeurs et leurs sources, puis chargez-le.",
+      fichierModele: "modele-regles-urbanisme.json",
+      fichierCsv: "ratios-urbanisme.csv",
+      exporte: "Tableau des ratios exporté.",
+      csvEntete: "Ratio;Projet;Règle;Source;Relue;État",
+      csvQuantites: "Quantité;Valeur",
+      oui: "oui",
+      non: "non",
+      unites: { emprise: "% du terrain, maximum", densite: "m² de surface coupée par m² de terrain, maximum", pleineTerre: "% du terrain, minimum", hauteurCoupe: "m au-dessus de chaque niveau" },
+    },
+    en: {
+      ratios: { emprise: "Footprint / site", densite: "Area cut at each storey / site", pleineTerre: "Open ground / site" },
+      etats: { conforme: "Compliant", hors: "Outside the rule", nonEvalue: "Not assessed" },
+      maximum: function (v) { return "≤ " + v; },
+      minimum: function (v) { return "≥ " + v; },
+      nonRelue: "not reviewed",
+      sansRegle: "–",
+      aucuneBalise: "–",
+      res: { terrain: "Site (measured land unit)", emprise: "Footprint", surface: "Area cut at each storey", pleineTerre: "Open ground", table: "Rules table", hauteurCoupe: "Cut height" },
+      table: function (t) { return (t.commune || "–") + (t.zone ? " · " + t.zone : "") + " · v" + t.version + " · " + t.date; },
+      sansTable: "none loaded",
+      raisons: { balise: "choose the tag of the project volumes", niveaux: "no storey declared", coupe: "cut height missing from the table", pleineTerre: "open-ground finish not designated (« Open ground and biotope » tab)" },
+      reglesChargees: function (n) { return "Rules table loaded and archived: " + n + (n > 1 ? " rules read." : " rule read."); },
+      reglesRefusees: "Rules table refused: ",
+      archiveRefusee: "The file could not be archived: the table is not loaded.",
+      erreurs: {
+        json: "the file is not readable JSON.",
+        format: "the expected format is « fadi-regles-urbanisme/1 ».",
+        entete: "municipality, version and date (YYYY-MM-DD) are required.",
+        regle: function (k) { return "the rule « " + k + " » needs a value (a positive number, at most 100 for a percentage) and a source."; },
+        vide: "no rule has a value.",
+      },
+      modeleEnregistre: "Table template saved: fill in the values and their sources, then load it.",
+      fichierModele: "planning-rules-template.json",
+      fichierCsv: "planning-ratios.csv",
+      exporte: "Ratios table exported.",
+      csvEntete: "Ratio;Project;Rule;Source;Reviewed;Status",
+      csvQuantites: "Quantity;Value",
+      oui: "yes",
+      non: "no",
+      unites: { emprise: "% of the site, maximum", densite: "m² of cut area per m² of site, maximum", pleineTerre: "% of the site, minimum", hauteurCoupe: "m above each storey" },
+    },
+  };
+  fr.ratios = R.fr;
+  en.ratios = R.en;
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -2807,6 +2893,147 @@ async function etatPerimetre(sep) {
   return e;
 }
 
+// ——————————————————————————————————————————————— Ratios d'urbanisme (lot 4)
+
+var FORMAT_URBANISME = "fadi-regles-urbanisme/1";
+// Clés de la table : sens de la comparaison et pourcentage ou non (la hauteur de coupe n'est pas comparée).
+var REGLES_URBANISME = [
+  { cle: "emprise", sens: "max", pourcent: true },
+  { cle: "densite", sens: "max", pourcent: false },
+  { cle: "pleineTerre", sens: "min", pourcent: true },
+  { cle: "hauteurCoupe", sens: null, pourcent: false },
+];
+
+/** Table lue et vérifiée : chaque règle présente a une valeur et une source ; une règle vide du modèle est absente. */
+function lireTableUrbanisme(brut) {
+  var e = tx().ratios.erreurs;
+  var d;
+  try { d = JSON.parse(texte(brut).replace(/^﻿/, "")); } catch (err) { return { erreur: e.json }; }
+  if (!d || d.format !== FORMAT_URBANISME) return { erreur: e.format };
+  if (!["commune", "version"].every(function (k) { return typeof d[k] === "string" && d[k].trim(); }) || typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { erreur: e.entete };
+  var r = d.regles && typeof d.regles === "object" ? d.regles : {};
+  var regles = {};
+  var n = 0;
+  for (var i = 0; i < REGLES_URBANISME.length; i++) {
+    var k = REGLES_URBANISME[i];
+    var v = r[k.cle];
+    if (v === undefined || v === null || (v && (v.valeur === null || v.valeur === undefined) && !texte(v.source).trim())) continue;
+    var ok = v && typeof v.valeur === "number" && isFinite(v.valeur) && v.valeur >= 0 && (!k.pourcent || v.valeur <= 100) && typeof v.source === "string" && v.source.trim();
+    if (!ok) return { erreur: e.regle(k.cle) };
+    regles[k.cle] = { valeur: v.valeur, source: v.source.trim().slice(0, 160), relu: v.relu === true };
+    n++;
+  }
+  if (!n) return { erreur: e.vide };
+  return { table: { commune: d.commune.trim().slice(0, 60), zone: texte(d.zone).trim().slice(0, 40), article: texte(d.article).trim().slice(0, 120), version: d.version.trim().slice(0, 20), date: d.date, regles: regles }, n: n };
+}
+
+async function chargerReglesUrbanisme() {
+  var x = tx(), y = x.ratios;
+  var f = await planche.fichiers.ouvrir([".json"], { archiver: true });
+  if (!f) return;
+  if (!f.archive) return alerte(y.archiveRefusee);
+  var r = lireTableUrbanisme(f.texte);
+  if (r.erreur) return alerte(y.reglesRefusees + r.erreur);
+  r.table.archive = { id: f.archive.id, empreinte: f.archive.empreinte, nom: String(f.nom || "").slice(0, 80) };
+  await enUnPas(x.op.reglesUrbanisme, function () { return planche.donnees.ecrire("projet", "urbanisme.regles", r.table); });
+  return info(y.reglesChargees(r.n));
+}
+
+async function enregistrerModeleUrbanisme() {
+  var y = tx().ratios;
+  var vide = function () { return { valeur: null, source: "", relu: false }; };
+  var modele = { format: FORMAT_URBANISME, commune: "", zone: "", article: "", version: "1", date: new Date().toISOString().slice(0, 10), unites: y.unites, regles: { emprise: vide(), densite: vide(), pleineTerre: vide(), hauteurCoupe: vide() } };
+  if (await planche.fichiers.enregistrer(y.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(y.modeleEnregistre);
+}
+
+/** Quantités mesurées en direct : terrain, emprise et surface coupée des volumes de la balise choisie, pleine terre. */
+async function quantitesUrbanisme(table) {
+  var u = await uniteFonciere();
+  var q = { terrain: u.parcelles.length ? u.mesuree : null, emprise: null, surface: null, pleineTerre: null, raisons: {} };
+  var balise = valeurs.baliseProjet;
+  var ids = [];
+  if (balise) {
+    var p = await planche.geometrie.projection(null, []);
+    ids = p.solides.filter(function (s) { return s.balise === balise; }).map(function (s) { return s.id; });
+    q.emprise = ids.length ? (await planche.geometrie.projection(ids)).aire : 0;
+  } else q.raisons.emprise = q.raisons.surface = "balise";
+  var h = table && table.regles.hauteurCoupe ? table.regles.hauteurCoupe.valeur : null;
+  var niveaux = (await planche.niveaux.lire()).niveaux;
+  if (balise && h === null) q.raisons.surface = "coupe";
+  else if (balise && !niveaux.length) q.raisons.surface = "niveaux";
+  else if (balise) {
+    q.surface = 0;
+    for (var k = 0; k < niveaux.length && ids.length; k++) q.surface += (await planche.geometrie.coupe(niveaux[k].altitude + h, ids)).aire;
+  }
+  var b = await biotopeGarde();
+  if (b.pleineTerre) {
+    var rv = (await revetements()).filter(function (r) { return r.id === b.pleineTerre; })[0];
+    q.pleineTerre = rv ? rv.surface : 0;
+  } else q.raisons.pleineTerre = "pleineTerre";
+  return q;
+}
+
+/** Une ligne par ratio : valeur du projet, règle citée, état « conforme / hors règle / non évalué ». */
+function lignesRatios(q, table, sep) {
+  var y = tx().ratios;
+  var l = [];
+  var vals = { emprise: q.emprise, densite: q.surface, pleineTerre: q.pleineTerre };
+  REGLES_URBANISME.forEach(function (k) {
+    if (!k.sens) return;
+    var regle = table ? table.regles[k.cle] || null : null;
+    var ratio = q.terrain > 0 && vals[k.cle] !== null ? vals[k.cle] / q.terrain : null;
+    var projet = ratio === null ? tx().nonEvalue : k.pourcent ? fixe(ratio * 100, 1, sep) + " %" : fixe(ratio, 2, sep);
+    var texteRegle = regle ? (k.sens === "max" ? y.maximum : y.minimum)(k.pourcent ? fixe(regle.valeur, 1, sep) + " %" : fixe(regle.valeur, 2, sep)) + (regle.relu ? "" : " · " + y.nonRelue) : y.sansRegle;
+    var etat = "nonEvalue";
+    if (ratio !== null && regle) {
+      var cible = k.pourcent ? regle.valeur / 100 : regle.valeur;
+      etat = (k.sens === "max" ? ratio <= cible + 1e-9 : ratio >= cible - 1e-9) ? "conforme" : "hors";
+    }
+    l.push({ cle: k.cle, regle: regle, ratio: ratio, etat: etat, cellules: [y.ratios[k.cle], projet, texteRegle, y.etats[etat]], ton: etat === "conforme" ? "ok" : etat === "hors" ? "alerte" : "gris" });
+  });
+  return l;
+}
+
+async function tableUrbanisme() {
+  var t = await planche.donnees.lire("projet", "urbanisme.regles");
+  return t && t.regles ? t : null;
+}
+
+async function etatRatios(sep) {
+  var x = tx(), y = x.ratios;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var balises = await planche.balises.lire();
+  if (valeurs.baliseProjet && !balises.some(function (b) { return b.id === valeurs.baliseProjet; })) valeurs.baliseProjet = "";
+  e.formulaire.push({ id: "baliseProjet", libelle: x.champs.baliseProjet, valeur: valeurs.baliseProjet, choix: [{ valeur: "", libelle: y.aucuneBalise }].concat(balises.map(function (b) { return { valeur: b.id, libelle: b.nom.slice(0, 60) }; })) });
+  var table = await tableUrbanisme();
+  var q = await quantitesUrbanisme(table);
+  if (q.terrain === null) { e.vide = x.vide.ratios; e.inactifs["exporter-ratios"] = x.vide.ratios; }
+  else lignesRatios(q, table, sep).forEach(function (r) { e.lignes.push({ genre: "ligne", ton: r.ton, cellules: r.cellules }); });
+  var m2 = function (v, cle) { return v === null ? x.nonEvaluee + (q.raisons[cle] ? " (" + y.raisons[q.raisons[cle]] + ")" : "") : aire(v, sep); };
+  e.resultats.push({ libelle: y.res.terrain, valeur: m2(q.terrain, "terrain") });
+  e.resultats.push({ libelle: y.res.emprise, valeur: m2(q.emprise, "emprise") });
+  e.resultats.push({ libelle: y.res.surface, valeur: m2(q.surface, "surface") });
+  e.resultats.push({ libelle: y.res.pleineTerre, valeur: m2(q.pleineTerre, "pleineTerre") });
+  e.resultats.push({ libelle: y.res.table, valeur: table ? y.table(table) : y.sansTable });
+  return e;
+}
+
+async function exporterRatios() {
+  var x = tx(), y = x.ratios;
+  var sep = (await planche.unites.lire()).separateur;
+  var table = await tableUrbanisme();
+  var q = await quantitesUrbanisme(table);
+  if (q.terrain === null) return alerte(x.vide.ratios);
+  var champ = function (s) { return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  var lignes = [y.csvEntete].concat(lignesRatios(q, table, sep).map(function (r) {
+    return [r.cellules[0], r.cellules[1], r.regle ? r.cellules[2].split(" · ")[0] : "", r.regle ? r.regle.source : "", r.regle ? (r.regle.relu ? y.oui : y.non) : "", r.cellules[3]].map(champ).join(";");
+  }));
+  var v = function (n) { return n === null ? x.nonEvaluee : fixe(n, 2, sep); };
+  lignes.push("", y.csvQuantites, [y.res.terrain + " (m²)", v(q.terrain)].map(champ).join(";"), [y.res.emprise + " (m²)", v(q.emprise)].map(champ).join(";"), [y.res.surface + " (m²)", v(q.surface)].map(champ).join(";"), [y.res.pleineTerre + " (m²)", v(q.pleineTerre)].map(champ).join(";"));
+  if (table) lignes.push([y.res.table, y.table(table)].map(champ).join(";"));
+  if (await planche.fichiers.enregistrer(y.fichierCsv, lignes.join("\n") + "\n")) await info(y.exporte);
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -2834,6 +3061,10 @@ async function etat() {
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "perimetre") {
     e = await etatPerimetre(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "ratios") {
+    e = await etatRatios(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "draper") {
@@ -2931,6 +3162,9 @@ action("poser-selection", poserSelection);
 action("profil-voirie", tracerVoirie);
 action("rogner-perimetre", rognerPerimetre);
 action("poser-arbres", poserArbres);
+action("exporter-ratios", exporterRatios);
+action("charger-regles-urbanisme", chargerReglesUrbanisme);
+action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -2947,6 +3181,7 @@ commande("courbes", "courbes");
 commande("unite-fonciere", "unite");
 commande("biotope", "biotope");
 commande("volumes", "volumes");
+commande("ratios-urbanisme", "ratios");
 // Analyse du terrain (lot 1) : la commande ouvre l'onglet, choisit la valeur et lance le calcul ; un réglage absent est
 // dit par son motif, le panneau ouvert sur le champ à remplir.
 var commandeAnalyse = function (nom, fn, valeur, ong) {

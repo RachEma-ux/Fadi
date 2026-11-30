@@ -25,6 +25,9 @@
       { action: "profil-voirie", nom: t("Tracer le profil de voirie", "Draw the road profile") }] },
     { id: "perimetre", nom: t("Périmètre et arbres", "Perimeter and trees"), boutons: [premier({ action: "rogner-perimetre", nom: t("Rogner au périmètre", "Trim to the perimeter") }),
       { action: "poser-arbres", nom: t("Poser les arbres", "Place the trees") }] },
+    { id: "ratios", nom: t("Ratios d'urbanisme", "Planning ratios"), boutons: [premier({ action: "exporter-ratios", nom: t("Exporter le tableau (CSV)", "Export the table (CSV)") }),
+      { action: "charger-regles-urbanisme", nom: t("Charger la table de règles", "Load the rules table") },
+      { action: "modele-regles-urbanisme", nom: t("Modèle de table", "Table template") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

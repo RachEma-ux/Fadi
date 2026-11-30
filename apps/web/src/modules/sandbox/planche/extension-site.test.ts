@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, ajouterSegment, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ANNOTATIONS_VIDES, ajouterNiveau, ajouterRectangle, ajouterSegment, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, grouper, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -70,6 +71,24 @@ interface Etat {
   pages: number;
 }
 
+/** Moteur plan simulé (ratios d'urbanisme, lot 4) : chaque solide vaut son rectangle englobant. */
+const boiteXY = (m: Maillage) => {
+  const xs: number[] = [], ys: number[] = [], zs: number[] = [];
+  for (let i = 0; i < m.positions.length; i += 3) xs.push(m.positions[i]!), ys.push(m.positions[i + 1]!), zs.push(m.positions[i + 2]!);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: Math.min(...zs), z1: Math.max(...zs) };
+};
+const rectXY = (b: ReturnType<typeof boiteXY>): PolygonePlan => ({ exterieur: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]], trous: [] });
+const MOTEUR: AdaptateurBooleens = {
+  union: (a) => a,
+  difference: (a) => a,
+  intersection: (a) => a,
+  plans: {
+    coupe: (ms, h) => ms.map(boiteXY).filter((b) => b.z0 < h && h < b.z1).map(rectXY),
+    projection: (ms) => ms.map(boiteXY).map(rectXY),
+    union: (ps) => [...ps],
+  },
+};
+
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
 function planche(modele: Modele, dans?: Id) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
@@ -86,6 +105,7 @@ function planche(modele: Modele, dans?: Id) {
       return true;
     },
     selectionner: (ids) => void (etat.selection = [...ids]),
+    booleens: () => MOTEUR,
   };
   const h = creerHoteExtension(PAQUET, {
     creer: creerFaux,
@@ -101,6 +121,7 @@ function planche(modele: Modele, dans?: Id) {
         etat.fichiers.push({ nom: d.nom, texte: d.texte });
         return { reponse: Promise.resolve(true), fermer: () => {} };
       },
+      archiver: async () => ({ ok: true, archive: { id: "archive-essai", empreinte: "a".repeat(64), ajouteLe: "2026-11-30T19:00:00.000Z" } }),
     },
     panneau: { envoyer: (_p, d) => (etat.envois.push(d), true), ouvrir: (p) => (etat.ouverts.push(p), true) },
   });
@@ -167,9 +188,9 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W.
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I.
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
@@ -177,7 +198,7 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(20);
+    expect(new Set(actions).size).toBe(23);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1026,5 +1047,96 @@ describe("extension « Site et terrain » — périmètre et arbres (famille F09
     const sol = Math.min(...pts.map((q) => q[2]));
     expect(arrondi(Math.max(...pts.map((q) => q[2])) - sol)).toBe(8);
     expect(Object.values(m.annotations?.textes ?? {}).map((t) => (t as { texte: string }).texte)).toEqual(["Arbre non dimensionné"]);
+  });
+});
+
+describe("extension « Site et terrain » — ratios d'urbanisme (famille F09, lot 4)", () => {
+  const SOURCE = "Essai, pas un texte réglementaire";
+  /** Parcelle 20 × 15 m, pleine terre 10 × 9 m peinte à part, bâtiment 10 × 10 × 6 m balisé « Projet » (posé à part pour ne pas découper la parcelle), deux niveaux. */
+  function projet() {
+    const base = rectangles([[0, 0, 20, 15], [40, 0, 10, 9]]);
+    const r = modifierAnnotations(base.modele, (a, id) => { const m = id("m"); a.materiaux[m] = { id: m, nom: "Pleine terre", couleur: "#cde5c8" }; return m; });
+    let m = peindreFaces(r.modele, [base.faces[1]!], r.extra).modele;
+    const f = creerFonctionsPlanche(m);
+    const g = f.api.grouper(f.api.boite([60, 0, 0], 10, 10, 6) as Id[], "Bâtiment") as Id;
+    m = f.modele();
+    const an = m.annotations ?? ANNOTATIONS_VIDES;
+    m = { ...m, annotations: { ...an, balises: { ...an.balises, bp: { id: "bp", nom: "Projet", couleur: "#888888", visible: true } } } };
+    m = baliserOccurrences(m, [g], "bp").modele;
+    for (const [nom, altitude] of [["RDC", 0], ["R+1", 3]] as const) {
+      const n = ajouterNiveau(m, { nom, altitude, hauteur: 3 });
+      if (!n.ok) throw new Error(n.erreur);
+      m = n.modele;
+    }
+    return { modele: m, parcelle: base.faces[0]!, pleine: r.extra };
+  }
+  const TABLE = {
+    format: "fadi-regles-urbanisme/1", commune: "Essai", zone: "UA", version: "2", date: "2026-11-30",
+    regles: { emprise: { valeur: 30, source: SOURCE, relu: true }, densite: { valeur: 1, source: SOURCE, relu: true }, pleineTerre: { valeur: 20, source: SOURCE }, hauteurCoupe: { valeur: 1, source: SOURCE, relu: true } },
+  };
+
+  it("sans unité foncière, sans table : rien n'est évalué, c'est dit ; la commande Maj+T, I ouvre l'onglet", async () => {
+    const p = planche(projet().modele);
+    const r = await p.h.appeler("demande", "commande.ratios-urbanisme", { langue: "fr" });
+    expect(r.genre).toBe("fini");
+    const e = p.etat.envois.at(-1) as Etat;
+    expect(e.onglet).toBe("ratios");
+    expect(e.vide).toBe("Déclarez d'abord l'unité foncière (onglet « Unité foncière »).");
+    expect(e.resultats.map((x) => x.valeur)).toEqual(["non évaluée", "non évaluée (choisissez la balise des volumes du projet)", "non évaluée (choisissez la balise des volumes du projet)", "non évaluée (revêtement de pleine terre non désigné (onglet « Pleine terre et biotope »))", "aucune chargée"]);
+  });
+
+  it("table sourcée : chaque ratio comparé à sa règle, badge conforme / hors règle, export CSV avec les sources", async () => {
+    const pr = projet();
+    const p = planche(pr.modele);
+    p.repondre([{ reference: "123", contenance: "300" }, { c0: "1", pleine: pr.pleine, article: "", seuil: "" }]);
+    p.etat.selection = [pr.parcelle];
+    await p.action("declarer-parcelle", { onglet: "unite" });
+    await p.action("saisir-coefficients", { onglet: "biotope" });
+    let e = await p.action("etat", { onglet: "ratios", valeurs: { baliseProjet: "bp" } });
+    expect(e.colonnes).toEqual(["Ratio", "Projet", "Règle", "État"]);
+    // Sans table : la surface coupée attend la hauteur de coupe ; aucun badge.
+    expect(e.lignes.map((l) => l.cellules)).toEqual([["Emprise au sol / terrain", "33,3 %", "–", "Non évalué"], ["Surface coupée des niveaux / terrain", "non évalué", "–", "Non évalué"], ["Pleine terre / terrain", "30,0 %", "–", "Non évalué"]]);
+    p.fichierAOuvrir({ nom: "regles.json", texte: JSON.stringify(TABLE) });
+    e = await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+    expect(p.derniereAlerte()).toBe("");
+    expect(e.lignes.map((l) => [...l.cellules, l.ton])).toEqual([
+      ["Emprise au sol / terrain", "33,3 %", "≤ 30,0 %", "Hors règle", "alerte"],
+      ["Surface coupée des niveaux / terrain", "0,67", "≤ 1,00", "Conforme", "ok"],
+      ["Pleine terre / terrain", "30,0 %", "≥ 20,0 % · non relue", "Conforme", "ok"],
+    ]);
+    expect(e.resultats.map((x) => x.valeur)).toEqual(["300,0 m²", "100,0 m²", "200,0 m²", "90,0 m²", "Essai · UA · v2 · 2026-11-30"]);
+    await p.action("exporter-ratios", { onglet: "ratios" });
+    const csv = p.etat.fichiers.at(-1)!;
+    expect(csv.nom).toBe("ratios-urbanisme.csv");
+    expect(csv.texte.split("\n").slice(0, 4)).toEqual([
+      "Ratio;Projet;Règle;Source;Relue;État",
+      `Emprise au sol / terrain;33,3 %;≤ 30,0 %;${SOURCE};oui;Hors règle`,
+      `Surface coupée des niveaux / terrain;0,67;≤ 1,00;${SOURCE};oui;Conforme`,
+      `Pleine terre / terrain;30,0 %;≥ 20,0 %;${SOURCE};non;Conforme`,
+    ]);
+    expect(csv.texte).toContain("Terrain (unité foncière mesurée) (m²);300,00");
+  });
+
+  it("table refusée : format, règle sans source, pourcentage au-delà de 100 ; le modèle ne contient aucune valeur", async () => {
+    const p = planche(projet().modele);
+    const essais: [unknown, string][] = [
+      [{ ...TABLE, format: "autre" }, "le format attendu est « fadi-regles-urbanisme/1 »."],
+      [{ ...TABLE, regles: { emprise: { valeur: 30, source: "" } } }, "la règle « emprise » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."],
+      [{ ...TABLE, regles: { pleineTerre: { valeur: 120, source: SOURCE } } }, "la règle « pleineTerre » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."],
+      [{ ...TABLE, date: "30.11.2026" }, "commune, version et date (AAAA-MM-JJ) sont obligatoires."],
+    ];
+    for (const [t, motif] of essais) {
+      p.fichierAOuvrir({ nom: "r.json", texte: JSON.stringify(t) });
+      await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+      expect(p.derniereAlerte()).toBe(`Table de règles refusée : ${motif}`);
+    }
+    await p.action("modele-regles-urbanisme", { onglet: "ratios" });
+    const modele = JSON.parse(p.etat.fichiers.at(-1)!.texte);
+    expect(modele.format).toBe("fadi-regles-urbanisme/1");
+    expect(Object.values(modele.regles).every((r) => (r as { valeur: unknown }).valeur === null)).toBe(true);
+    // Le modèle vide rechargé tel quel : aucune règle n'a de valeur.
+    p.fichierAOuvrir({ nom: "m.json", texte: JSON.stringify({ ...modele, commune: "Essai" }) });
+    await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+    expect(p.derniereAlerte()).toBe("Table de règles refusée : aucune règle n'a de valeur.");
   });
 });
