@@ -809,6 +809,36 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "lire-pente",
+    libelle: "Lire la pente",
+    libelleSketchUp: "Read Slope",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Hover a face or an edge; click: pin; Esc: quit.", "Survolez une face ou une arête ; clic : épingler ; Échap : quitter.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Lecture seule : la pente de la face ou de l'arête survolée s'affiche en pourcentage et en degrés, avec le sens de la descente ; un clic l'épingle jusqu'à Échap. Rien n'est modifié.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "rendre-coplanaire",
+    libelle: "Rendre coplanaire",
+    libelleSketchUp: "Make Coplanar",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the vertices (faces, edges), choose the target plane; Enter: apply.", "Sélectionnez les sommets (faces, arêtes), choisissez le plan visé ; Entrée : appliquer.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Les sommets de la sélection vont sur le plan visé (plan moyen, face désignée ou altitude saisie) en un pas ; les faces voisines qui ne restent pas planes sont pliées ; un composant posé plusieurs fois change partout.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 2",
+    statutReleve: "fadi",
+  },
+  {
     id: "toiture",
     libelle: "Toiture",
     libelleSketchUp: "—",
@@ -2512,7 +2542,7 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
-export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
+export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
   { id: "echanges", porte: "Maj+I" },
   { id: "batiment", porte: "Maj+B" },
@@ -2520,6 +2550,7 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "rendu", porte: "Maj+M" },
   { id: "mise-en-page", porte: "Maj+S" },
   { id: "collaboration", porte: "Maj+L" },
+  { id: "modification", porte: "Maj+Q" },
 ]);
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {

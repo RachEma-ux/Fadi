@@ -6,6 +6,11 @@ describe("retour au dossier après renouvellement de session", () => {
     expect(safeDossierReturnTo("/projets/303-bcf2_1.0")).toBe("/projets/303-bcf2_1.0");
     expect(safeDossierReturnTo("/projets/5c7aef3f-f069-47e5-8fd4-6f1ca21e7ef1")).toBe("/projets/5c7aef3f-f069-47e5-8fd4-6f1ca21e7ef1");
   });
+  it("conserve une présentation publiée (jeton de 32 signes), rien d'autre sous /presentation", () => {
+    const jeton = "Ab_-".repeat(8);
+    expect(safeDossierReturnTo(`/presentation/${jeton}`)).toBe(`/presentation/${jeton}`);
+    for (const v of [`/presentation/${jeton}x`, `/presentation/${jeton.slice(1)}`, `/presentation/${jeton}/x`, `//presentation/${jeton}`, `/presentation/${jeton}\n`, `/presentation/../${jeton.slice(3)}`]) expect(safeDossierReturnTo(v), v).toBeNull();
+  });
   it.each([
     "https://example.test/projets/303", "//example.test/projets/303", "\\\\example.test\\projets\\303",
     "/\\example.test/projets/303", "/projets/303\\other", "javascript:alert(1)",

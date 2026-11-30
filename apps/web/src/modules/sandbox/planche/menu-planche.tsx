@@ -40,7 +40,8 @@ export interface ActionsMenuPlanche {
   liensConsultation(): Promise<void>;
   /** Fonds calés (cas 4, lot C4, étape 1) : ouvre le panneau « Fonds calés » et le choix d'une image. */
   importerFond(): Promise<void>;
-  exporter(format: FormatEchange): Promise<void>;
+  /** F15, lot 4b : « glb » (glTF binaire) s'exporte seulement (l'import glTF passe par Formats des fabricants). */
+  exporter(format: FormatEchange | "glb"): Promise<void>;
   importer(format: FormatEchange, fichier: File, unite: UniteFichier): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
@@ -455,6 +456,9 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
                       <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={f} onClick={() => void executer(() => actions.exporter(f))}>{t("planche.sb.format-exporter", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  <li role="none">
+                    <button type="button" role="menuitem" disabled={occupe} data-planche-exporter="glb" onClick={() => void executer(() => actions.exporter("glb"))}>{t("planche.sb.exporter-gltf")}</button>
+                  </li>
                   {formatsDxf?.exporter.map((x) => (
                     <li key={x.cle} role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
