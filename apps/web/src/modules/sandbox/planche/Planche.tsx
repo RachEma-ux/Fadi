@@ -452,6 +452,10 @@ import {
   lireVolume,
   joindreMurs,
   longueurAxe as longueurAxeMur,
+  lignesMenuiseries,
+  traceBaie,
+  csvMenuiseries,
+  type LigneMenuiserie,
   mursDuType,
   epaisseurType,
   couchesDuMur,
@@ -715,7 +719,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -765,6 +769,7 @@ import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } fro
 import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauTypesMurs } from "./panneau-types-murs";
+import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
@@ -960,7 +965,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -975,7 +980,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -10838,6 +10843,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(t("planche.reduire-maillage.operation"), (m, d) => ({ modele: appliquerReductionMaillage(m, occ, r, optionsReduction.angleVif, d), selection: [occ], message }));
     setPanneau(null);
   };
+  // --- Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25) ------------------------------------------------
+  // Lecture seule du modèle : une ligne par baie des murs. La baie montrée est un état de la vue, hors historique.
+  const [baieMontree, setBaieMontree] = useState<{ readonly mur: string; readonly repere: string } | null>(null);
+  const lignesMenuiseriesUi = panneau === "menuiseries" ? lignesMenuiseries(hist.present.modele) : [];
+  const executerMenuiseries = () => {
+    if (panneau === "menuiseries") return setPanneau(null);
+    setPanneau("menuiseries");
+    setBaieMontree(null);
+    setMessage(t("planche.menuiseries.statut", { nombre: String(lignesMenuiseries(hist.present.modele).length) }));
+  };
+  const montrerBaie = (l: LigneMenuiserie | null) => {
+    setBaieMontree(l ? { mur: l.mur, repere: l.repere } : null);
+    const n = String(lignesMenuiseries(hist.present.modele).length);
+    setMessage(l ? t("planche.menuiseries.statut.montree", { nombre: n, repere: l.repere }) : t("planche.menuiseries.statut", { nombre: n }));
+  };
+  const selectionnerMursHotes = (lignes: readonly LigneMenuiserie[]) => {
+    if (cheminRef.current.length > 0) return setMessage(t("planche.menuiseries.selection.ailleurs"));
+    const occurrences = [...new Set(lignes.map((l) => l.occurrence))];
+    setSelection(occurrences);
+    rafraichir();
+    setMessage(t("planche.menuiseries.selection", { nombre: String(occurrences.length) }));
+  };
+  const exporterMenuiseries = (lignes: readonly LigneMenuiserie[]) => {
+    const csv = csvMenuiseries(lignes, {
+      entetes: (["repere", "niveau", "genre", "largeur", "hauteur", "allege", "vantaux", "main", "poussee", "mur", "type", "epaisseur"] as const).map((c) => t(`planche.menuiseries.csv.${c}`)),
+      genre: { fenetre: t("planche.menuiseries.genre.fenetre"), porte: t("planche.menuiseries.genre.porte"), "porte-fenetre": t("planche.menuiseries.genre.porte-fenetre"), ouverture: t("planche.menuiseries.genre.ouverture") },
+      cote: { gauche: t("planche.menuiseries.cote.gauche"), droite: t("planche.menuiseries.cote.droite") },
+    });
+    telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${t("planche.menuiseries.fichier")}.csv`);
+    setMessage(t("planche.menuiseries.exporte", { nombre: String(lignes.length) }));
+  };
+  // Baie montrée dans la vue : contour de son trou, recalculé quand le modèle change ; effacée hors du panneau ou si la
+  // baie n'existe plus.
+  useEffect(() => {
+    const m = hist.present.modele;
+    const w = baieMontree && panneau === "menuiseries" ? m.annotations?.murs?.[baieMontree.mur] : undefined;
+    const b = w?.baies?.find((x) => x.id === baieMontree?.repere);
+    const tr = w && b ? traceBaie(m, w, b) : null;
+    vueRef.current?.poserBaieMontree(tr && b ? { trou: tr.trou, repere: b.id } : null);
+  }, [baieMontree, panneau, hist.present.modele]);
   const cleMur = (m: { epaisseur: string; hauteur: string }, reference: string) => `${m.epaisseur}|${m.hauteur}|${reference}`;
   const cleBaie = (b: SaisieBaieBarre) => `${b.genre}|${b.largeur}|${b.hauteur}|${b.allege}|${b.vantaux}`;
   const poserElement = (e: ElementLu) => {
@@ -11168,6 +11213,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "volume-batiment") executerVolumeBatiment();
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
+    else if (c.famille === "menuiserie") executerMenuiseries();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -11335,6 +11381,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.murs-scan.motif.fond"), executer: () => executerMursScan() };
         }),
+        ...COMMANDES_MENUISERIES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerMenuiseries() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -12788,6 +12835,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onJoindre={validerJoindre}
                 onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "menuiseries" && (
+              <PanneauMenuiseries
+                lignes={lignesMenuiseriesUi}
+                niveaux={niveauxTries(hist.present.modele).map((n) => ({ id: n.id, nom: n.nom }))}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                montree={baieMontree?.repere ?? null}
+                onMontrer={montrerBaie}
+                onSelectionner={selectionnerMursHotes}
+                onExporter={exporterMenuiseries}
               />
             )}
             {panneau === "types-murs" && (

@@ -31,6 +31,7 @@ export * from "./murs-scan.js";
 export * from "./conges-2d.js";
 export * from "./conges-3d.js";
 export * from "./volume-batiment.js";
+export * from "./menuiseries.js";
 export * from "./dalles.js";
 export * from "./modification-f02.js";
 export * from "./toitures.js";

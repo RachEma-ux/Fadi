@@ -7723,43 +7723,6 @@
   width: max-content;
   margin-top: 0.15rem;
 }
-/* Garde-corps rouvert (famille F07, lot 1, point 45 ; maquette f07-lot01b-rouvert.png) : valeurs en deux colonnes. */
-.sandbox-planche .planche-panneau[data-planche-panneau="garde-corps"] {
-  width: min(28rem, calc(100% - 2rem));
-}
-.sandbox-planche .planche-garde-corps-titre {
-  margin: 0 0 0.4rem;
-}
-.sandbox-planche .planche-garde-corps-valeurs {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.85rem;
-}
-.sandbox-planche .planche-garde-corps-valeurs th {
-  text-align: left;
-  font-weight: 400;
-  color: var(--atelier-doux);
-  white-space: nowrap;
-  vertical-align: top;
-  padding: 0.3rem 0.5rem 0.3rem 0;
-  width: 8.5rem;
-}
-.sandbox-planche .planche-garde-corps-valeurs td {
-  padding: 0.3rem 0;
-  border-top: 1px solid var(--atelier-ligne);
-}
-.sandbox-planche .planche-garde-corps-valeurs tr:first-child td {
-  border-top: none;
-}
-.sandbox-planche .planche-garde-corps-champ {
-  width: 3.6rem;
-}
-.sandbox-planche .planche-garde-corps-lu {
-  font-size: 0.75rem;
-  color: var(--atelier-doux);
-}
-.sandbox-planche .planche-garde-corps-actions {
-  margin: 0.5rem 0 0.25rem;
 /* Terrain du site depuis GeoData (cas 4, lot C3, étape 1 ; maquettes c3-etape-1a-terrain.png et c3-etape-1b-altitude-grille.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="terrain-site"] {
   width: min(34rem, calc(100% - 2rem));
@@ -9403,4 +9366,118 @@
 .sandbox-planche .planche-volume-recours .est-principal {
   background: #1b4d42;
   color: #ffffff;
+}
+/* Garde-corps rouvert (famille F07, lot 1, point 45 ; maquette f07-lot01b-rouvert.png) : valeurs en deux colonnes. */
+.sandbox-planche .planche-panneau[data-planche-panneau="garde-corps"] {
+  width: min(28rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-garde-corps-titre {
+  margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--atelier-doux);
+  white-space: nowrap;
+  vertical-align: top;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  width: 8.5rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs td {
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-garde-corps-valeurs tr:first-child td {
+  border-top: none;
+}
+.sandbox-planche .planche-garde-corps-champ {
+  width: 3.6rem;
+}
+.sandbox-planche .planche-garde-corps-lu {
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-garde-corps-actions {
+  margin: 0.5rem 0 0.25rem;
+}
+/* Tableau des menuiseries (famille F07, lot 2 : D4-F5-008 ; maquette f07-lot2a-tableau.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="menuiseries"] {
+  width: min(42rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-menuiseries-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+.sandbox-planche .planche-menuiseries-filtres label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-intro {
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-menuiseries-filtres select {
+  width: auto;
+}
+.sandbox-planche .planche-menuiseries-defile {
+  overflow-x: auto;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.sandbox-planche .planche-menuiseries-liste {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-menuiseries-liste th {
+  text-align: left;
+  border-bottom: 2px solid var(--atelier-ligne);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-liste th button {
+  background: none;
+  border: 0;
+  padding: 0.2rem 0.3rem;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  min-height: 0;
+}
+.sandbox-planche .planche-menuiseries-liste td {
+  padding: 0.25rem 0.3rem;
+  border-top: 1px solid var(--atelier-ligne);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-liste tbody tr {
+  cursor: pointer;
+}
+.sandbox-planche .planche-menuiseries-liste tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-menuiseries-sans-type {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-menuiseries-pied {
+  margin: 0.5rem 0 0.25rem;
+}
+.sandbox-planche .planche-marque-baie {
+  position: absolute;
+  transform: translate(-50%, -140%);
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: #1a5fd6;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+  pointer-events: none;
 }
