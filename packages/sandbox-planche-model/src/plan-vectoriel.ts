@@ -121,7 +121,7 @@ function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bo
 const memeP = (a: Vec3, b: Vec3) => len(sub(a, b)) <= 1e-6;
 
 /** Enchaîne des segments en boucles fermées (les chaînes ouvertes sont abandonnées : rien de faux n'est poché). */
-function enBoucles(bords: readonly Bord[], ouvertes?: Vec3[][]): { points: Vec3[]; bords: Bord[] }[] {
+function enBoucles(bords: readonly Bord[], ouvertes?: { points: Vec3[]; bords: Bord[] }[]): { points: Vec3[]; bords: Bord[] }[] {
   const restants = [...bords];
   const boucles: { points: Vec3[]; bords: Bord[] }[] = [];
   while (restants.length) {
@@ -154,10 +154,11 @@ function enBoucles(bords: readonly Bord[], ouvertes?: Vec3[][]): { points: Vec3[
       if (i >= 0) {
         const s = restants.splice(i, 1)[0]!;
         chaine.unshift(memeP(s.a, bout) ? s.b : s.a);
+        utilises.push(s);
         progres = true;
       }
     }
-    ouvertes.push(chaine);
+    ouvertes.push({ points: chaine, bords: utilises });
   }
   return boucles;
 }
@@ -167,7 +168,7 @@ function enBoucles(bords: readonly Bord[], ouvertes?: Vec3[][]): { points: Vec3[
  * matière est la matière déclarée qui en borde la plus grande longueur (une paroi peinte sur une seule face reste pochée
  * entière de sa matière) ; sans matière déclarée, aplat.
  */
-export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null, ouvertes?: Vec3[][]): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
+export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null, ouvertes?: Vec3[][], terrain?: { readonly balises: readonly Id[]; readonly chaines: { points: Vec3[]; balise: Id }[] }): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
   const bords: Bord[] = [];
   // (Cas 4, lot C1, étape 1a) Étage isolé : seuls ses objets (et ceux sans niveau) sont pochés.
   for (const f of geometrieVisible(m, { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
@@ -182,7 +183,15 @@ export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" 
     for (const b of boucle.bords) longueurs.set(f(b), (longueurs.get(f(b)) ?? 0) + len(sub(b.b, b.a)));
     return [...longueurs.entries()].sort((x, y) => (prefere(x[0]) ? 0 : 1) - (prefere(y[0]) ? 0 : 1) || y[1] - x[1])[0]![0];
   };
-  for (const boucle of enBoucles(bords, ouvertes)) {
+  const brutes: { points: Vec3[]; bords: Bord[] }[] = [];
+  const boucles = enBoucles(bords, ouvertes ? brutes : undefined);
+  // (C2, D3b, D7-F11-073) Une chaîne ouverte d'une balise de terrain désignée est le terrain coupé, pas une section ouverte.
+  for (const o of brutes) {
+    const balise = dominant(o, (b) => b.balise, (k) => k !== undefined);
+    if (balise && terrain?.balises.includes(balise)) terrain.chaines.push({ points: o.points, balise });
+    else ouvertes?.push(o.points);
+  }
+  for (const boucle of boucles) {
     const materiau = dominant(boucle, (b) => b.materiau ?? null, (k) => k !== null);
     const statut = dominant(boucle, (b) => b.statut, (k) => k !== undefined);
     const balise = dominant(boucle, (b) => b.balise, (k) => k !== undefined);
@@ -220,7 +229,7 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
  * Projette le modèle selon la vue : traits vus et cachés (les arêtes adoucies ne sont pas tracées), contour et poché de
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
-export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete" } = {}): PlanProjete {
+export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[] } = {}): PlanProjete {
   const plan = o.plan === undefined ? planDeCoupeActif(m) : o.plan;
   const R = repereVue(vue);
   const pr = (p: Vec3): P2 => ({ x: dot(p, R.x), y: dot(p, R.y) });
@@ -314,11 +323,16 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   const poches: PocheProjetee[] = [];
   const brutes: Vec3[][] = [];
   if (plan) {
-    for (const s of sectionsDeCoupe(m, plan, o.etat, null, brutes)) {
+    const terrain = { balises: o.terrains ?? [], chaines: [] as { points: Vec3[]; balise: Id }[] };
+    for (const s of sectionsDeCoupe(m, plan, o.etat, null, brutes, terrain)) {
       const boucles = s.boucles.map((bo) => bo.map(pr));
       const st = { ...(s.statut ? { statut: s.statut } : {}), ...(s.balise ? { balise: s.balise } : {}) };
       poches.push({ boucles, materiau: s.materiau, ...st });
       for (const bo of boucles) for (let i = 0; i < bo.length; i++) traits.push({ a: bo[i]!, b: bo[(i + 1) % bo.length]!, classe: "coupe", ...st });
+    }
+    for (const c of terrain.chaines) {
+      const pts = c.points.map(pr);
+      for (let i = 0; i + 1 < pts.length; i++) traits.push({ a: pts[i]!, b: pts[i + 1]!, classe: "coupe", balise: c.balise });
     }
   }
   const pts = traits.flatMap((t) => [t.a, t.b]);

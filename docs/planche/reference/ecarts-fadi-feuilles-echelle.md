@@ -221,3 +221,27 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   par la balise et le gabarit d'agence : au-delà, traits, poché et cotes de la balise sont cachés. **Écart** : le seuil de
   détail omis n'est pas encore une valeur du gabarit (fenêtre seulement). Le modèle ne change jamais.
 - Recette : `apps/web/e2e/planche-vues-derivees.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3a/`.
+
+## D3b : coupe de feuille, coupe décrochée, terrain, gabarit de la coupe de rue, détail lié (point 69)
+- Nature « Coupe » : réglage de la fenêtre (pastille, sans raccourci), offerte dès qu'un plan de coupe existe ; le premier
+  plan est pris par défaut. Titre : noms des plans (« Plan 1 + Plan 2 »). Scène et plan de coupe de la fenêtre sont
+  ignorés (champs masqués). Profondeur de vue par fenêtre (m), celle du plan sinon.
+- Coupe décrochée : jusqu'à quatre plans **parallèles et de même sens**, cochés (la maquette montrait une liste
+  déroulante) ; sinon refus « Plans de coupe : parallèles, de même sens, quatre au plus. ». Chaque plan garde sa bande
+  le long de la coupe, triée selon son étendue. **Écarts** : le poché suit la bande qui contient son centre (pas de
+  découpe booléenne au changement de bande) ; le symbole de coupe brisée sur le plan de repérage n'est pas tracé : il
+  vient avec les repères de D4b.
+- Terrain : balises désignées par fenêtre (terrain naturel, terrain fini), deux balises distinctes de la scène. Les
+  coupes ouvertes de faces portant la balise TN sont tracées en tirets, celles de TF en trait de coupe. Sans
+  désignation, rien n'est distingué et l'aide le dit. Aucun terrain n'est inventé.
+- Gabarit de la coupe de rue : lignes saisies dans la fenêtre Coupe (hauteur limite, retrait, prospect H/L avec pied),
+  **chacune avec sa source** ; sans source, tracée en tirets et écrite « non évaluée ». Aucune règle ni valeur n'est
+  fournie par Fadi. La fenêtre s'agrandit pour contenir les lignes (marge 0,5 m). **Écart** : la coupe de rue n'est pas
+  une nature à part : c'est une coupe qui porte un gabarit ; le cartouche ne reprend pas encore la mention.
+- Détail lié : Maj+M, C (« Extraire un détail », icône propre, barre Feuilles) sur une fenêtre Coupe ou Plan d'étage ;
+  cadre dessiné sur l'aperçu par deux coins ; fenêtre « Détail n, lié à la fenêtre m » au 1:5, posée à droite de la
+  source, ou dessous si elle n'y tient pas ; repère tracé sur la source (cadre tireté, cercle repère / numéro de feuille).
+  La source est un réglage du détail (bouton « Choisir la source ») ; supprimer la source supprime ses détails, en un pas.
+  **Écarts** : pas de tableau « Détails tirés de cette fenêtre » dans la fenêtre source (le repère est sur le dessin) ;
+  le dessin 2D posé sur le détail (isolant, annotations) vient avec D5 « Planche liée au modèle ».
+- Recette : `apps/web/e2e/planche-coupes-details.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3b/`.

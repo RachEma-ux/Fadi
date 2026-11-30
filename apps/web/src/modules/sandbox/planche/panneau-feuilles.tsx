@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -221,13 +221,94 @@ function ChampNombre({ valeur, indication, lecture, onValider, donnee, libelle }
   return <input value={v} placeholder={indication} aria-label={libelle} disabled={lecture} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") valider(); }} onBlur={valider} onChange={(e) => setV(e.target.value)} data-planche-etage-champ={donnee} />;
 }
 
-const NATURES_FENETRE = ["scene", "plan-etage"] as const;
+const NATURES_FENETRE = ["scene", "plan-etage", "coupe"] as const;
+
+/** (C2, D3b) Réglages d'une fenêtre « Coupe » : plans (à décrochement si plusieurs), profondeur, terrain, gabarit. */
+function CoupeFenetre({ c, plans, balises, lecture, onModifier }: { c: CoupeVue; plans: readonly PlanDeCoupe[]; balises: readonly Balise[]; lecture: boolean; onModifier: (c: CoupeVue) => void }) {
+  const regler = (v: Partial<CoupeVue>) => {
+    const n: { -readonly [K in keyof CoupeVue]?: CoupeVue[K] } = { ...c, ...v };
+    for (const k of ["profondeur", "tn", "tf", "gabarit"] as const) if (n[k] === undefined || (k === "gabarit" && !n.gabarit?.length)) delete n[k];
+    onModifier(n as CoupeVue);
+  };
+  const [ajout, setAjout] = useState<{ genre: GenreGabarit; valeur: string; pied: string; source: string }>({ genre: "hauteur", valeur: "", pied: "", source: "" });
+  const [ajoutRefuse, setAjoutRefuse] = useState(false);
+  const ajouterLigne = () => {
+    const valeur = lireMm(ajout.valeur);
+    const pied = ajout.pied.trim() ? lireMm(ajout.pied) : undefined;
+    if (valeur === null || pied === null || (ajout.genre === "prospect" && !(valeur > 0))) return setAjoutRefuse(true);
+    const l: LigneGabarit = { genre: ajout.genre, valeur, source: ajout.source.trim(), ...(ajout.genre === "prospect" && pied !== undefined ? { pied } : {}) };
+    setAjout({ genre: ajout.genre, valeur: "", pied: "", source: "" });
+    setAjoutRefuse(false);
+    regler({ gabarit: [...(c.gabarit ?? []), l] });
+  };
+  const choixBalise = (k: "tn" | "tf") => (
+    <label className="planche-feuilles-champ">
+      <span>{t(`planche.feuilles.coupe.${k}`)}</span>
+      <select value={c[k] ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => regler({ [k]: e.target.value || undefined })} data-planche-coupe-champ={k}>
+        <option value="">{t("planche.feuilles.coupe.non-designe")}</option>
+        {balises.map((b) => <option key={b.id} value={b.id}>{b.nom}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <div className="planche-feuilles-etage" data-planche-coupe={c.plans.join(" ")}>
+      <div className="planche-feuilles-champ est-large planche-feuilles-demi" role="group" aria-label={t("planche.feuilles.coupe.plans")}>
+        <span>{t("planche.feuilles.coupe.plans")}</span>
+        <div>
+          {plans.map((p) => {
+            const coche = c.plans.includes(p.id);
+            const suivants = coche ? c.plans.filter((x) => x !== p.id) : [...c.plans, p.id];
+            return (
+              <label key={p.id} className="planche-feuilles-coche">
+                <input type="checkbox" checked={coche} disabled={lecture || (coche && c.plans.length === 1)} onKeyDown={arreter} onChange={() => regler({ plans: suivants })} data-planche-coupe-plan={p.nom} />
+                <span>{p.nom}</span>
+              </label>
+            );
+          })}
+          <small className="inspecteur-aide">{t(c.plans.length > 1 ? "planche.feuilles.coupe.decrochement" : "planche.feuilles.coupe.plans-aide")}</small>
+        </div>
+      </div>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.coupe.profondeur")}</span>
+        <ChampNombre valeur={c.profondeur} indication={t("planche.feuilles.coupe.profondeur-plan")} lecture={lecture} onValider={(v) => regler({ profondeur: v })} donnee="profondeur" libelle={t("planche.feuilles.coupe.profondeur")} />
+      </label>
+      {choixBalise("tn")}
+      {choixBalise("tf")}
+      <p className="inspecteur-aide" data-planche-coupe-terrain={c.tn || c.tf ? "designe" : "non-designe"}>{t(c.tn || c.tf ? "planche.feuilles.coupe.terrain-aide" : "planche.feuilles.coupe.terrain-absent")}</p>
+      <div className="planche-feuilles-champ est-large planche-feuilles-zones" role="group" aria-label={t("planche.feuilles.coupe.gabarit")} data-planche-coupe-gabarit={c.gabarit?.length ?? 0}>
+        <span>{t("planche.feuilles.coupe.gabarit")}</span>
+        <div>
+          {(c.gabarit ?? []).map((l, i) => (
+            <div key={i} className="planche-feuilles-zone" data-planche-gabarit-ligne={i}>
+              <span>
+                {t(`planche.feuilles.coupe.gabarit.${l.genre}`)} {String(l.valeur).replace(".", separateur())}
+                {l.genre === "prospect" ? "" : " m"} <small>{l.source || t("planche.feuilles.coupe.non-evaluee")}</small>
+              </span>
+              <button type="button" disabled={lecture} onClick={() => regler({ gabarit: (c.gabarit ?? []).filter((_, j) => j !== i) })} data-planche-gabarit-retirer={i}>{t("planche.feuilles.etage.zone-retirer")}</button>
+            </div>
+          ))}
+          <div className="planche-feuilles-zone">
+            <select value={ajout.genre} disabled={lecture} aria-label={t("planche.feuilles.coupe.gabarit-genre")} onKeyDown={arreter} onChange={(e) => setAjout({ ...ajout, genre: e.target.value as GenreGabarit })} data-planche-gabarit-champ="genre">
+              {GENRES_GABARIT.map((g) => <option key={g} value={g}>{t(`planche.feuilles.coupe.gabarit.${g}`)}</option>)}
+            </select>
+            <input value={ajout.valeur} placeholder={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} aria-label={t(`planche.feuilles.coupe.gabarit-valeur.${ajout.genre}`)} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => { setAjout({ ...ajout, valeur: e.target.value }); setAjoutRefuse(false); }} data-planche-gabarit-champ="valeur" />
+            {ajout.genre === "prospect" && <input value={ajout.pied} placeholder={t("planche.feuilles.coupe.gabarit-pied")} aria-label={t("planche.feuilles.coupe.gabarit-pied")} disabled={lecture} inputMode="decimal" onKeyDown={arreter} onChange={(e) => setAjout({ ...ajout, pied: e.target.value })} data-planche-gabarit-champ="pied" />}
+            <input value={ajout.source} placeholder={t("planche.feuilles.coupe.gabarit-source")} aria-label={t("planche.feuilles.coupe.gabarit-source")} disabled={lecture} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") ajouterLigne(); }} onChange={(e) => setAjout({ ...ajout, source: e.target.value })} data-planche-gabarit-champ="source" />
+            <button type="button" disabled={lecture || !ajout.valeur.trim()} onClick={ajouterLigne} data-planche-gabarit-ajouter>{t("planche.feuilles.coupe.gabarit-ajouter")}</button>
+          </div>
+          {ajoutRefuse && <small role="alert" className="planche-feuilles-alerte">{t("planche.feuilles.coupe.gabarit-refuse")}</small>}
+          <small className="inspecteur-aide">{t("planche.feuilles.coupe.gabarit-aide")}</small>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /**
  * (C2, D3a) Nature de la vue (réglage de la fenêtre, sans raccourci) : Scène ou Plan d'étage (niveau, hauteur de coupe,
  * éléments hauts en tirets, zones à hauteur locale), sections ouvertes signalées, objet selon l'échelle.
  */
-function NatureVueFenetre({ w, niveaux, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax }: { w: FenetreVue; niveaux: readonly Niveau[]; balises: readonly Balise[]; lecture: boolean; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
+function NatureVueFenetre({ w, niveaux, plans, numeroSource, balises, lecture, ouvertes, dessin, onDessiner, onModifier, onEchelleMax, onChoisirSource }: { w: FenetreVue; niveaux: readonly Niveau[]; plans: readonly PlanDeCoupe[]; numeroSource: number; balises: readonly Balise[]; lecture: boolean; onChoisirSource: (id: string) => void; ouvertes: number; dessin: boolean; onDessiner: () => void; onModifier: (v: ModificationFenetre) => void; onEchelleMax: (balise: Id, echelle: number | null) => void }) {
   const nature = w.nature ?? "scene";
   const e = w.nature === "plan-etage" ? w.etage : undefined;
   const niveau = e ? niveaux.find((n) => n.id === e.niveau) : undefined;
@@ -250,10 +331,13 @@ function NatureVueFenetre({ w, niveaux, balises, lecture, ouvertes, dessin, onDe
   };
   const modifierZone = (i: number, z: ZoneCoupe | null) => regler({ zones: (e?.zones ?? []).flatMap((x, j) => (j !== i ? [x] : z ? [z] : [])) });
   const choisir = (v: (typeof NATURES_FENETRE)[number]) => {
-    if (v === "scene") return onModifier({ nature: undefined, etage: undefined });
+    const rien = { etage: undefined, coupeVue: undefined } as const;
+    if (v === "scene") return onModifier({ nature: undefined, ...rien });
+    if (v === "coupe") return plans[0] && onModifier({ ...rien, nature: "coupe", coupeVue: { plans: [plans[0].id] } });
     const bas = niveaux[niveaux.length - 1];
-    if (bas) onModifier({ nature: "plan-etage", etage: { niveau: bas.id } });
+    if (bas) onModifier({ ...rien, nature: "plan-etage", etage: { niveau: bas.id } });
   };
+  const indisponible = (v: (typeof NATURES_FENETRE)[number]) => (v === "plan-etage" && niveaux.length === 0) || (v === "coupe" && plans.length === 0);
   const etendue = (z: ZoneCoupe) => {
     const xs = z.contour.map((p) => p.x);
     const ys = z.contour.map((p) => p.y);
@@ -264,15 +348,33 @@ function NatureVueFenetre({ w, niveaux, balises, lecture, ouvertes, dessin, onDe
       <div className="planche-feuilles-champ est-large" data-planche-nature={nature}>
         <span>{t("planche.feuilles.nature")}</span>
         <div className="planche-feuilles-pastilles" role="radiogroup" aria-label={t("planche.feuilles.nature")}>
-          {NATURES_FENETRE.map((v) => (
-            <label key={v} className={v === nature ? "est-choisie" : undefined}>
-              <input type="radio" name="planche-nature-vue" value={v} checked={v === nature} disabled={lecture || (v === "plan-etage" && niveaux.length === 0)} onKeyDown={arreter} onChange={() => choisir(v)} data-planche-nature-choix={v} />
-              {t(`planche.feuilles.nature.${v}`)}
+          {w.nature === "detail" ? (
+            <label className="est-choisie">
+              <input type="radio" name="planche-nature-vue" value="detail" checked disabled data-planche-nature-choix="detail" />
+              {t("planche.feuilles.nature.detail")}
             </label>
-          ))}
+          ) : (
+            NATURES_FENETRE.map((v) => (
+              <label key={v} className={v === nature ? "est-choisie" : undefined}>
+                <input type="radio" name="planche-nature-vue" value={v} checked={v === nature} disabled={lecture || indisponible(v)} onKeyDown={arreter} onChange={() => choisir(v)} data-planche-nature-choix={v} />
+                {t(`planche.feuilles.nature.${v}`)}
+              </label>
+            ))
+          )}
         </div>
       </div>
       {nature === "scene" && niveaux.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-niveau>{t("planche.feuilles.nature.sans-niveau")}</p>}
+      {nature === "scene" && plans.length === 0 && <p className="inspecteur-aide" data-planche-nature-sans-plan>{t("planche.feuilles.nature.sans-plan")}</p>}
+      {w.coupeVue && <CoupeFenetre c={w.coupeVue} plans={plans} balises={balises} lecture={lecture} onModifier={(c) => onModifier({ coupeVue: c })} />}
+      {w.detail && (
+        <div className="planche-feuilles-champ est-large planche-feuilles-lien" data-planche-detail={w.detail.repere}>
+          <span>
+            {t("planche.feuilles.detail.lie", { repere: String(w.detail.repere), fenetre: String(numeroSource) })}
+            <small>{t("planche.feuilles.detail.aide")}</small>
+          </span>
+          <button type="button" onClick={() => onChoisirSource(w.detail!.source)} data-planche-detail-source>{t("planche.feuilles.detail.source")}</button>
+        </div>
+      )}
       {e && (
         <div className="planche-feuilles-etage" data-planche-etage={niveau?.nom ?? ""}>
           <label className="planche-feuilles-champ">
@@ -476,6 +578,9 @@ export function PanneauFeuilles({
   onAppliquerProposition,
   onEffacerRemplacements,
   niveaux,
+  cadrageDetail,
+  onCadrerDetail,
+  onAnnulerCadrage,
   onEchelleMaxBalise,
   executer,
   disponibilite,
@@ -528,6 +633,10 @@ export function PanneauFeuilles({
   /** (C2, D3a) Niveaux du document (plan d'étage) et échelle maximale d'une balise (objet selon l'échelle). */
   niveaux: readonly Niveau[];
   onEchelleMaxBalise: (balise: Id, echelle: number | null) => void;
+  /** (C2, D3b) Fenêtre source d'un détail en cours de cadrage (deux coins sur l'aperçu). */
+  cadrageDetail: string | null;
+  onCadrerDetail: (cadre: { readonly min: { readonly x: number; readonly y: number }; readonly max: { readonly x: number; readonly y: number } }) => void;
+  onAnnulerCadrage: () => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -598,11 +707,24 @@ export function PanneauFeuilles({
   // (C2, D3a) Zone à hauteur locale dessinée sur l'aperçu : deux clics dans la fenêtre « Plan d'étage » (coins opposés).
   const [dessinZone, setDessinZone] = useState<{ readonly premier: { readonly x: number; readonly y: number } | null } | null>(null);
   useEffect(() => setDessinZone(null), [choisie?.id, w?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [premierCoinDetail, setPremierCoinDetail] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  useEffect(() => setPremierCoinDetail(null), [cadrageDetail]);
   const choisirSurApercu = (e: React.MouseEvent<HTMLImageElement>) => {
     if (!composition) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * composition.largeur;
     const y = ((e.clientY - r.top) / r.height) * composition.hauteur;
+    // (C2, D3b) Cadrage d'un détail : deux coins dans la fenêtre source.
+    const source = cadrageDetail ? composition.fenetres.find((f) => f.id === cadrageDetail) : undefined;
+    if (source?.repere) {
+      const q = { x: source.repere.x0 + (x - source.x) / source.repere.k, y: source.repere.y1 - (y - source.y) / source.repere.k };
+      if (!premierCoinDetail) return setPremierCoinDetail(q);
+      const a = premierCoinDetail;
+      setPremierCoinDetail(null);
+      if (Math.abs(q.x - a.x) < 1e-3 || Math.abs(q.y - a.y) < 1e-3) return;
+      const arrondi = (v: number) => Math.round(v * 1000) / 1000;
+      return onCadrerDetail({ min: { x: arrondi(Math.min(a.x, q.x)), y: arrondi(Math.min(a.y, q.y)) }, max: { x: arrondi(Math.max(a.x, q.x)), y: arrondi(Math.max(a.y, q.y)) } });
+    }
     if (dessinZone && w?.etage && wc?.repere) {
       const q = { x: wc.repere.x0 + (x - wc.x) / wc.repere.k, y: wc.repere.y1 - (y - wc.y) / wc.repere.k };
       if (!dessinZone.premier) return setDessinZone({ premier: q });
@@ -660,7 +782,12 @@ export function PanneauFeuilles({
         </div>
         <div className="planche-feuilles-scene">
           {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone || cadrageDetail ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} data-planche-apercu-detail={cadrageDetail ? (premierCoinDetail ? "second" : "premier") : undefined} />}
+          {cadrageDetail && (
+            <p className="inspecteur-aide" data-planche-cadrage-detail>
+              {t("planche.feuilles.note.cadrer-detail")} <button type="button" onClick={onAnnulerCadrage} data-planche-cadrage-annuler>{t("planche.feuilles.detail.annuler")}</button>
+            </p>
+          )}
         </div>
         {choisie && (
           <div className="planche-feuilles-props">
@@ -763,11 +890,11 @@ export function PanneauFeuilles({
                   )}
                 </legend>
                 {!w.elevation && (
-                  <NatureVueFenetre w={w} niveaux={niveaux} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
+                  <NatureVueFenetre w={w} niveaux={niveaux} plans={plans} numeroSource={w.detail ? choisie.fenetres.findIndex((x) => x.id === w.detail!.source) + 1 : 0} onChoisirSource={onChoisirFenetre} balises={balises} lecture={lecture} ouvertes={(composition?.ouvertes ?? []).filter((o) => o.fenetre === w.id).length} dessin={dessinZone !== null} onDessiner={() => setDessinZone(dessinZone ? null : { premier: null })} onModifier={onModifierFenetre} onEchelleMax={onEchelleMaxBalise} />
                 )}
                 {w.elevation ? (
                   <p className="planche-feuilles-champ" data-planche-fenetre-elevation={w.elevation.nom}>{t("planche.feuilles.fenetre.elevation", { nom: w.elevation.nom })}</p>
-                ) : w.nature === "plan-etage" ? null : (
+                ) : w.nature ? null : (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.scene")}</span>
                   <select value={w.scene ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ scene: e.target.value || null })} onKeyDown={arreter} data-planche-fenetre-champ="scene">
@@ -811,7 +938,7 @@ export function PanneauFeuilles({
                     <button type="button" disabled={lecture} onClick={confirmerAutre} data-planche-fenetre-autre-confirmer>{t("planche.feuilles.echelle.confirmer")}</button>
                   </div>
                 )}
-                {!w.elevation && w.nature !== "plan-etage" && (
+                {!w.elevation && !w.nature && (
                 <label className="planche-feuilles-champ">
                   <span>{t("planche.feuilles.champ.coupe")}</span>
                   <select value={w.coupe ?? ""} disabled={lecture} onChange={(e) => onModifierFenetre({ coupe: (e.target.value || null) as FenetreVue["coupe"] })} onKeyDown={arreter} data-planche-fenetre-champ="coupe">
@@ -990,6 +1117,7 @@ export function PanneauFeuilles({
         {bouton("supprimer-fenetre")}
         {bouton("proposer-echelle-format", "", {}, true)}
         {bouton("lier-fenetres", "", {}, true)}
+        {bouton("extraire-detail", "", {}, true)}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
         {bouton("exporter-feuille-svg", "", {}, true)}

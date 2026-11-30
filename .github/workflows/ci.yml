@@ -1215,6 +1215,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-vues-derivees node apps/web/e2e/planche-vues-derivees.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Coupes et détails » (C2, D3b) — nature Coupe, coupe décrochée, plan de sens opposé refusé, terrain naturel en tirets et fini en coupe, gabarit avec source ou « non évaluée », détail extrait par Maj+M, C et lié à sa source (apps/web/e2e/planche-coupes-details.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coupes-details node apps/web/e2e/planche-coupes-details.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

@@ -509,6 +509,10 @@ export interface FenetreVue {
   readonly etage?: import("./vues-derivees.js").PlanEtageVue;
   /** (C2, D3a) Détail omis sous ce seuil (mm papier) ; absent = rien d'omis (plan d'étage : 0,2 mm). */
   readonly detailOmis?: number;
+  /** (C2, D3b) Réglages de la coupe (nature « coupe ») : plans, profondeur, terrain, gabarit. */
+  readonly coupeVue?: import("./vues-derivees.js").CoupeVue;
+  /** (C2, D3b) Détail lié (nature « detail ») : fenêtre source, cadre, repère. */
+  readonly detail?: import("./vues-derivees.js").DetailVue;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {

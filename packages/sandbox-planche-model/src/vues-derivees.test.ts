@@ -5,11 +5,12 @@
 import { describe, expect, it } from "vitest";
 import { modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
-import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, svgFeuille } from "./feuilles.js";
-import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
+import { ajouterFenetre, composerFeuille, creerFeuille, estFeuille, extraireDetail, modifierFenetre, supprimerFenetre, svgFeuille } from "./feuilles.js";
+import type { PlanDeCoupe } from "./annotations.js";
+import { type Id, type Modele, ajouterRectangle, baliserEntites, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
 import { controlerLisibilite } from "./lisibilite.js";
 import { ajouterNiveau } from "./niveaux.js";
-import { DESSUS_DEFAUT, baliseCacheeALEchelle, estPlanEtageVue, estZoneCoupe, hauteurCoupe, omettreDetails, projeterPlanEtage, verifierPlanEtage } from "./vues-derivees.js";
+import { DESSUS_DEFAUT, baliseCacheeALEchelle, estCoupeVue, projeterCoupe, verifierCoupe, estPlanEtageVue, estZoneCoupe, hauteurCoupe, omettreDetails, projeterPlanEtage, verifierPlanEtage } from "./vues-derivees.js";
 import { v3 } from "./vecteur.js";
 
 const L = { projet: "Projet", phase: "Phase", titre: "Titre", date: "Date", numero: "N°", indice: "Indice", echelles: "Échelles", vueDessus: "Vue de dessus" };
@@ -182,5 +183,118 @@ describe("Objet selon l'échelle (D7-F11-065)", () => {
     expect(() => modifierBalise(m0, balise, { echelleMax: 20000 })).toThrow();
     expect(lireModelePlanche(JSON.parse(JSON.stringify(m)))?.annotations?.balises[balise]?.echelleMax).toBe(100);
     expect(baliseCacheeALEchelle(modifierBalise(m, balise, { echelleMax: null }).modele, balise, 5000)).toBe(false);
+  });
+});
+
+// ————————————————————————————————————————————————————————————— D3b
+
+const plan = (id: string, x: number, y: number, demiU: number, nom: string): PlanDeCoupe => ({ id, origine: v3(x, y, 1), normale: v3(0, 1, 0), u: v3(1, 0, 0), w: v3(0, 0, 1), demiU, demiW: 3, actif: false, inverse: false, nom });
+
+/** Boîte 4 × 3 × 2, petit bloc 1 × 1 × 1 posé dessus à cheval sur y = 1 ; plans A (y = 1, x 0..1) et B (y = 2, x 1..4). */
+function coupes(): Modele {
+  let m = boite(modeleVide(), 0, 0, 0, 4, 3, 2);
+  m = boite(m, 0, 0.5, 2, 1, 1, 1);
+  return modifierAnnotations(m, (a) => {
+    a.plansDeCoupe["pa"] = plan("pa", 0.5, 1, 0.5, "A");
+    a.plansDeCoupe["pb"] = plan("pb", 2.5, 2, 1.5, "B");
+    a.plansDeCoupe["pz"] = { ...plan("pz", 0, 0, 1, "Z"), normale: v3(0, 0, 1), u: v3(1, 0, 0), w: v3(0, 1, 0) };
+  }).modele;
+}
+const hauts = (p: ReturnType<typeof projeterCoupe>) => p.traits.filter((t) => t.classe === "coupe" && Math.min(t.a.y, t.b.y) > 2 + 1e-6).length;
+
+describe("Coupe et décrochement (D7-F11-046)", () => {
+  it("valide les plans : existants, parallèles et de même sens", () => {
+    const m = coupes();
+    expect(estCoupeVue({ plans: [] })).toBe(false);
+    expect(verifierCoupe(m, { plans: ["pa", "pb"] as Id[] })).toBeNull();
+    expect(verifierCoupe(m, { plans: ["pa", "pz"] as Id[] })).toBe("plans");
+    expect(verifierCoupe(m, { plans: ["pa", "p9"] as Id[] })).toBe("plans");
+  });
+
+  it("à décrochement, chaque plan garde sa bande : le bloc coupé par A apparaît, B seul ne le voit pas coupé", () => {
+    const m = coupes();
+    expect(hauts(projeterCoupe(m, { plans: ["pb"] as Id[] }))).toBe(0);
+    expect(hauts(projeterCoupe(m, { plans: ["pa"] as Id[] }))).toBeGreaterThan(0);
+    const d = projeterCoupe(m, { plans: ["pa", "pb"] as Id[] });
+    expect(hauts(d)).toBeGreaterThan(0);
+    // Les morceaux se suivent : la boîte coupée garde toute sa longueur (4 m) le long de la coupe.
+    const xs = d.traits.filter((t) => t.classe === "coupe").flatMap((t) => [t.a.x, t.b.x]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(4, 6);
+  });
+});
+
+describe("Terrain naturel et fini (D7-F11-073)", () => {
+  function avecTerrain(): { m: Modele; tn: Id } {
+    const avant = new Set(Object.keys(coupes().racine.faces));
+    let m = ajouterRectangle(coupes(), v3(-2, -2, -0.5), v3(8, 0, 0), v3(0, 7, 0)).modele;
+    const faces = Object.keys(m.racine.faces).filter((f) => !avant.has(f)) as Id[];
+    let tn = "" as Id;
+    m = modifierAnnotations(m, (a, id) => {
+      tn = id("b");
+      a.balises[tn] = { id: tn, nom: "TN", couleur: "#808080", visible: true };
+    }).modele;
+    m = baliserEntites(m, faces, tn).modele;
+    return { m, tn };
+  }
+
+  it("sans balise désignée, le terrain coupé est une section ouverte ; désigné, il est tracé en tirets", () => {
+    const { m, tn } = avecTerrain();
+    expect(projeterCoupe(m, { plans: ["pb"] as Id[] }).ouvertes?.length).toBe(1);
+    const p = projeterCoupe(m, { plans: ["pb"] as Id[], tn });
+    expect(p.ouvertes).toBeUndefined();
+    const t = p.traits.filter((x) => x.balise === tn);
+    expect(t.length).toBeGreaterThan(0);
+    expect(t.every((x) => x.classe === "cache")).toBe(true);
+    expect(projeterCoupe(m, { plans: ["pb"] as Id[], tf: tn }).traits.filter((x) => x.balise === tn).every((x) => x.classe === "coupe")).toBe(true);
+    expect(verifierCoupe(m, { plans: ["pb"] as Id[], tn, tf: tn })).toBe("terrain");
+    expect(verifierCoupe(m, { plans: ["pb"] as Id[], tn: "b99" as Id })).toBe("terrain");
+  });
+});
+
+describe("Détail lié (D7-F11-060) et gabarit (D7-F11-232)", () => {
+  function feuilleCoupe(gabarit?: { genre: "hauteur"; valeur: number; source: string }[]): { m: Modele; id: Id; w: string } {
+    const f = creerFeuille(coupes(), { numero: "A02", nom: "Coupes" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 40, y: 30, nature: "coupe", coupeVue: { plans: ["pa", "pb"] as Id[], ...(gabarit ? { gabarit } : {}) } });
+    if (!w.ok) throw new Error(w.erreur);
+    return { m: w.modele, id: f.id, w: w.id };
+  }
+
+  it("crée une fenêtre liée à 1:5 rognée à son cadre, pose les deux repères, part avec sa source", () => {
+    const { m, id, w } = feuilleCoupe();
+    const c0 = composerFeuille(m, m.annotations!.feuilles![id]!, L);
+    expect(c0.fenetres[0]!.titre).toContain("A + B");
+    expect(c0.fenetres[0]!.repere).toBeDefined();
+    const cadre = { min: { x: -1, y: 1.5 }, max: { x: 1, y: 3.2 } };
+    const r = extraireDetail(m, id, w, cadre, { x: 200, y: 30 });
+    if (!r.ok) throw new Error(r.erreur);
+    const f = r.modele.annotations!.feuilles![id]!;
+    const d = f.fenetres.find((x) => x.id === r.id)!;
+    expect(d.echelle).toBe(5);
+    expect(d.detail).toEqual({ source: w, cadre, repere: 1 });
+    const c = composerFeuille(r.modele, f, L);
+    const fd = c.fenetres.find((x) => x.id === r.id)!;
+    expect(fd.titre).toBe("Détail 1, lié à 1");
+    // Cadre de 2 × 1,7 m à 1:5 : 400 × 340 mm.
+    expect(fd.largeur).toBeCloseTo(400, 6);
+    expect(c.primitives.some((p) => p.genre === "texte" && p.texte === "A02")).toBe(true);
+    expect(estFeuille(id, JSON.parse(JSON.stringify(f)))).toBe(true);
+    expect(estFeuille(id, { ...f, fenetres: f.fenetres.filter((x) => x.id === r.id) })).toBe(false);
+    expect(modifierFenetre(r.modele, id, w, { nature: undefined, coupeVue: undefined })).toEqual({ ok: false, erreur: "detail-source" });
+    const s = supprimerFenetre(r.modele, id, w);
+    expect(s.ok && s.modele.annotations!.feuilles![id]!.fenetres.length).toBe(0);
+    // Le second détail prend le repère suivant ; un détail d'un détail est refusé.
+    const r2 = extraireDetail(r.modele, id, w, cadre, { x: 200, y: 120 });
+    expect(r2.ok && r2.modele.annotations!.feuilles![id]!.fenetres.find((x) => x.id === r2.id)!.detail!.repere).toBe(2);
+    expect(extraireDetail(r.modele, id, r.id, cadre, { x: 0, y: 0 })).toEqual({ ok: false, erreur: "detail-source" });
+  });
+
+  it("gabarit : une ligne sans source est dessinée « non évaluée » en tirets, avec sa source sinon", () => {
+    const sans = feuilleCoupe([{ genre: "hauteur", valeur: 2.5, source: "" }]);
+    const c = composerFeuille(sans.m, sans.m.annotations!.feuilles![sans.id]!, L);
+    expect(c.primitives.some((p) => p.genre === "texte" && p.texte.includes("Hauteur limite 2,5 m · non évaluée"))).toBe(true);
+    const avec = feuilleCoupe([{ genre: "hauteur", valeur: 2.5, source: "Règlement saisi, art. 10" }]);
+    const c2 = composerFeuille(avec.m, avec.m.annotations!.feuilles![avec.id]!, L);
+    expect(c2.primitives.some((p) => p.genre === "texte" && p.texte.includes("art. 10"))).toBe(true);
   });
 });
