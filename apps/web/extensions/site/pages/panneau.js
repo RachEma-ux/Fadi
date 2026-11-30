@@ -6,7 +6,8 @@
   // Onglets : un par entrée du catalogue ; boutons : action du code.
   var ONGLETS = [
     { id: "terrain", nom: t("Terrain depuis des points", "Terrain from points"), boutons: [premier({ action: "tracer-terrain", nom: t("Tracer le terrain", "Draw the terrain") }),
-      { action: "charger-releve", nom: t("Charger le relevé", "Load the survey") }] },
+      { action: "charger-releve", nom: t("Charger le relevé", "Load the survey") },
+      { action: "terrain-fini", nom: t("Créer le terrain fini", "Create the finished terrain") }] },
     { id: "courbes", nom: t("Courbes de niveau", "Contour lines"), boutons: [premier({ action: "poser-courbes", nom: t("Poser les courbes", "Lay the contour lines") }),
       { action: "charger-dxf", nom: t("Charger le DXF", "Load the DXF") }] },
     { id: "unite", nom: t("Unité foncière", "Land unit"), boutons: [premier({ action: "declarer-parcelle", nom: t("Déclarer la parcelle", "Declare the parcel") }),
@@ -68,6 +69,9 @@
       x.textContent = b.nom;
       if (b.principal) x.className = "principal";
       if (b.ligne) x.disabled = !choisie;
+      // Action impossible pour l'instant : grisée, avec son motif en titre.
+      var motif = dernier && dernier.inactifs && dernier.inactifs[b.action];
+      if (motif) { x.disabled = true; x.title = motif; }
       x.addEventListener("click", function () {
         if (b.ligne) { if (choisie) appeler(b.action, { id: choisie }); }
         else appeler(b.action).then(function () { formulaireDe = null; appeler("etat"); });
