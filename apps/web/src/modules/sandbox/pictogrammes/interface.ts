@@ -47,6 +47,8 @@ export const ICONES_INTERFACE = {
   menuExtensions: "puzzle",
   menuRetour: "arrow-left",
   menuHistorique: "history",
+  // F19, lot 1 : Planche du compte enregistrée depuis un autre appareil (« serveur »).
+  menuServeur: "cloud-download",
   // Barre d'état (pied de page façon SketchUp) : langue et périphérique en icônes, la liste s'ouvre au clic.
   langue: "world",
   peripherique: "mouse",
@@ -71,6 +73,8 @@ export const ICONES_INTERFACE = {
   lecteurSuivant: "chevron-right",
   lecteurSon: "volume",
   lecteurMuet: "volume-off",
+  // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
+  retirerPoint: "arrow-back-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

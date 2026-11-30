@@ -2911,6 +2911,46 @@
   margin: 0;
   padding: 0;
 }
+/* F19, lot 1 : « Ouvrir une Planche » en deux groupes (ce navigateur, puis le compte) ; version, badge, « serveur ». */
+.sandbox-planche .planche-menu-groupe {
+  margin: 0.45rem 0 0.15rem;
+  font-weight: 700;
+}
+.sandbox-planche .planche-menu-liste:has(.planche-menu-groupe) {
+  max-width: min(32rem, calc(100vw - 1rem));
+}
+.sandbox-planche .planche-menu-sous-liste button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.4rem;
+}
+.sandbox-planche .planche-menu-sous-liste button > span {
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menu-version {
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-menu-plus-recente {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  background: #fdf0d8;
+  color: #6b4206;
+  border: 1px solid #e3c48a;
+}
+.sandbox-planche .planche-menu-serveur {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--atelier-accent, #1f7a57);
+}
 .sandbox-planche .planche-menu-unite {
   display: grid;
   gap: 0.2rem;

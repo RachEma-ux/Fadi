@@ -17,7 +17,7 @@
  */
 import { type Id, type Matrice4, type Modele, composer, contexte, copier, eclater, grouper, rotation, transformer, translation } from "./geometrie-libre.js";
 import { boiteSelection } from "./etirer-f02.js";
-import { type Vec3, add, dist, len, scale, sub, v3 } from "./vecteur.js";
+import { type Vec3, add, dist, scale, sub, v3 } from "./vecteur.js";
 
 export class ErreurCopierChemin extends Error {}
 
@@ -238,5 +238,3 @@ export function copierLeLongDuChemin(m: Modele, selection: readonly Id[], chemin
   };
 }
 
-/** Longueur d'une polyligne (utilitaire des aperçus). */
-export const longueurPolyligne = (p: readonly Vec3[]) => p.slice(1).reduce((s, q, i) => s + len(sub(q, p[i]!)), 0);

@@ -63,7 +63,14 @@ export type EvenementOutil =
     }
   /** Début / fin d'un glisser (sélection fenêtre, gomme glissée, main levée). */
   | { readonly genre: "appui"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
-  | { readonly genre: "glisser"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
+  | {
+      readonly genre: "glisser";
+      readonly rayon: Rayon;
+      readonly tolerance: number;
+      readonly ecran: { x: number; y: number };
+      /** (F03, lot 1, optionnel) Au doigt : millisecondes écoulées depuis l'appui (« toucher, garder, glisser »). */
+      readonly toucherDepuis?: number;
+    }
   | { readonly genre: "relache"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
   | { readonly genre: "touche"; readonly touche: Touche; readonly etat: "enfoncee" | "relachee" }
   /** Texte validé (Entrée) dans le champ Mesures. */

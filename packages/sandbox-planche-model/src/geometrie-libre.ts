@@ -54,6 +54,7 @@ import {
 } from "./vecteur.js";
 
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
+import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
@@ -112,7 +113,8 @@ export interface Face {
   readonly balise?: Id;
 }
 
-export type GenreCourbe = "cercle" | "polygone" | "arc";
+/** (F03, lot 0) « libre » : courbe de Bézier ou courbe par points, qui garde sa définition (`controle`). */
+export type GenreCourbe = "cercle" | "polygone" | "arc" | "libre";
 
 export interface Courbe {
   readonly id: Id;
@@ -121,6 +123,8 @@ export interface Courbe {
   readonly centre: Vec3;
   readonly rayon: number;
   readonly normale: Vec3;
+  /** (F03, lot 0) Définition d'une courbe libre : ancres et poignées, ou points de passage ; absente = courbe figée. */
+  readonly controle?: ControleCourbe;
 }
 
 /** Matrice 4×4 en lignes (m[4*ligne + colonne]), transformation affine. */
@@ -1392,6 +1396,7 @@ interface SegmentSource {
     readonly centre: Vec3;
     readonly rayon: number;
     readonly normale: Vec3;
+    readonly controle?: ControleCourbe;
   };
 }
 
@@ -1413,7 +1418,7 @@ function insererGeometrie(
         courbe = t.id("c");
         courbes.set(sg.courbe.cle, courbe);
         const k = sg.courbe;
-        c.courbes.set(courbe, { id: courbe, genre: k.genre, aretes: [], centre: k.centre, rayon: k.rayon, normale: k.normale });
+        c.courbes.set(courbe, { id: courbe, genre: k.genre, aretes: [], centre: k.centre, rayon: k.rayon, normale: k.normale, ...(k.controle ? { controle: k.controle } : {}) });
       }
     }
     const attrs: AttributsArete = {
@@ -2526,7 +2531,10 @@ export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsCont
         const a = c.aretes.get(aid);
         return a !== undefined && bouges.has(a.a) && bouges.has(a.b);
       });
-      if (tous) c.courbes.set(k.id, { ...k, centre: add(k.centre, dep) });
+      if (tous) c.courbes.set(k.id, { ...k, centre: add(k.centre, dep), ...(k.controle ? { controle: transformerControle(k.controle, (p) => add(p, dep)) } : {}) });
+      // (F03) Courbe libre déformée en partie : sa définition ne la décrit plus, elle devient figée (une courbe dont aucun
+      // sommet ne bouge garde la sienne).
+      else if (k.controle && touchee(c, k, bouges)) c.courbes.set(k.id, sansControle(k));
     }
   });
 }
@@ -2804,7 +2812,7 @@ export const ERREUR_RECALCUL_LIEN = "Modification refusée : la surface liée à
 function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3, symetrique: boolean): void {
   for (const kid of new Set([...ids].map((id) => c.aretes.get(id)?.courbe).filter((k): k is Id => k !== undefined))) {
     const k = c.courbes.get(kid) as Courbe;
-    if (k.genre !== "arc" && Math.abs(dot(normalize(k.normale), vecteur)) < 1e-9 * len(vecteur)) {
+    if ((k.genre === "cercle" || k.genre === "polygone") && Math.abs(dot(normalize(k.normale), vecteur)) < 1e-9 * len(vecteur)) {
       throw erreurPlanche("EX_SELF_INTERSECTION", "Une courbe fermée tirée dans son propre plan se recouvrirait : utilisez le Décalage pour une couronne.");
     }
   }
@@ -2834,7 +2842,7 @@ function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3,
     const B1 = add(B0, course);
     const k = a.courbe ? c.courbes.get(a.courbe) : undefined;
     const translatee = (cle: string, d: Vec3): SegmentSource["courbe"] =>
-      k ? { cle: `${k.id}${cle}`, genre: k.genre, centre: add(k.centre, d), rayon: k.rayon, normale: k.normale } : undefined;
+      k ? { cle: `${k.id}${cle}`, genre: k.genre, centre: add(k.centre, d), rayon: k.rayon, normale: k.normale, ...(k.controle ? { controle: transformerControle(k.controle, (p) => add(p, d)) } : {}) } : undefined;
     const fin = translatee("+", add(depart, course));
     segments.push({ a: A1, b: B1, ...(fin ? { courbe: fin } : {}) });
     if (symetrique) {
@@ -2848,7 +2856,8 @@ function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3,
     }
     // Surface orientée vers l'extérieur d'une courbe (centre), sinon selon le sens de l'arête.
     let nn = normalize(n);
-    if (k) {
+    // (F03) Courbe libre : pas de centre, la surface suit le sens de l'arête.
+    if (k && k.genre !== "libre") {
       const milieu = scale(add(A, B), 0.5);
       const radial = sub(milieu, k.centre);
       const r = sub(radial, scale(normalize(course), dot(radial, normalize(course))));
@@ -2935,7 +2944,7 @@ function couronneInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, distance: num
   const kids = new Set([...ids].map((id) => c.aretes.get(id)?.courbe));
   const k = kids.size === 1 ? c.courbes.get([...kids][0] as Id) : undefined;
   const courbeDe = (boucle: Vec3[], cle: string): SegmentSource["courbe"] => {
-    if (!k || k.genre === "arc" || k.aretes.length !== ids.size) return undefined;
+    if (!k || k.genre === "arc" || k.genre === "libre" || k.aretes.length !== ids.size) return undefined;
     const apotheme = k.rayon * Math.cos(Math.PI / k.aretes.length);
     const decalage = dot(sub(boucle[0] as Vec3, pts[0] as Vec3), normalize(sub(pts[0] as Vec3, k.centre)));
     const rayon = (k.rayon * (apotheme + decalage * Math.cos(Math.PI / k.aretes.length))) / apotheme;
@@ -3234,8 +3243,11 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
     if (!k.aretes.every((e) => {
       const a = c.aretes.get(e);
       return a !== undefined && S.has(a.a) && S.has(a.b);
-    })) continue;
-    c.courbes.set(k.id, { ...k, centre: appliquer(M, k.centre), normale: transformerNormale(M, k.normale) });
+    })) {
+      if (k.controle && touchee(c, k, S)) c.courbes.set(k.id, sansControle(k));
+      continue;
+    }
+    c.courbes.set(k.id, { ...k, centre: appliquer(M, k.centre), normale: transformerNormale(M, k.normale), ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(M, p)) } : {}) });
   }
   fusionnerSommets(c, S);
 }
@@ -3281,6 +3293,7 @@ function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: 
                 centre: appliquer(M, kc.centre),
                 rayon: kc.rayon * echelleL,
                 normale: transformerNormale(M, kc.normale),
+                ...(kc.controle ? { controle: transformerControle(kc.controle, (p) => appliquer(M, p)) } : {}),
               },
             }
           : {}),
@@ -3544,7 +3557,7 @@ export function grouper(
     if (coin && (Math.abs(coin.x) > EPS || Math.abs(coin.y) > EPS || Math.abs(coin.z) > EPS)) {
       const retour = translation(scale(coin, -1));
       for (const [id, sm] of g.sommets) g.sommets.set(id, { ...sm, position: sub(sm.position, coin) });
-      for (const [id, k] of g.courbes) g.courbes.set(id, { ...k, centre: sub(k.centre, coin) });
+      for (const [id, k] of g.courbes) g.courbes.set(id, { ...k, centre: sub(k.centre, coin), ...(k.controle ? { controle: transformerControle(k.controle, (p) => sub(p, coin)) } : {}) });
       for (const [id, io] of g.occurrences) g.occurrences.set(id, { ...io, transformation: composer(retour, io.transformation) });
       c.occurrences.set(occ, { id: occ, definition: def, transformation: translation(coin) });
     } else c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
@@ -3602,6 +3615,7 @@ export function eclater(m: Modele, occurrence: Id, o: OptionsContexte = {}): Res
                 centre: appliquer(M, k.centre),
                 rayon: k.rayon * Math.cbrt(Math.abs(determinant3(M))),
                 normale: transformerNormale(M, k.normale),
+                ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(M, p)) } : {}),
               },
             }
           : {}),
@@ -3685,7 +3699,7 @@ export function redefinirReperesDefinitions(m: Modele, operations: readonly { re
     const c = t.salir(d.contenu);
     for (const so of c.sommets.values()) c.sommets.set(so.id, { ...so, position: appliquer(Finv, so.position) });
     for (const f of c.faces.values()) c.faces.set(f.id, { ...f, normale: normalize(transformerNormale(Finv, f.normale)) });
-    for (const k of c.courbes.values()) c.courbes.set(k.id, { ...k, centre: appliquer(Finv, k.centre), normale: normalize(transformerNormale(Finv, k.normale)) });
+    for (const k of c.courbes.values()) c.courbes.set(k.id, { ...k, centre: appliquer(Finv, k.centre), normale: normalize(transformerNormale(Finv, k.normale)), ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(Finv, p)) } : {}) });
     for (const o of c.occurrences.values()) c.occurrences.set(o.id, { ...o, transformation: composer(Finv, o.transformation) });
     for (const ctx of t.tousContextes()) {
       if (ctx === c) continue;
@@ -4009,7 +4023,7 @@ export function redimensionner(m: Modele, facteur: number): Resultat {
     for (const c of t.tousContextes()) {
       t.salir(c);
       for (const s of c.sommets.values()) c.sommets.set(s.id, { ...s, position: e(s.position) });
-      for (const kc of c.courbes.values()) c.courbes.set(kc.id, { ...kc, centre: e(kc.centre), rayon: kc.rayon * k });
+      for (const kc of c.courbes.values()) c.courbes.set(kc.id, { ...kc, centre: e(kc.centre), rayon: kc.rayon * k, ...(kc.controle ? { controle: transformerControle(kc.controle, e) } : {}) });
       for (const o of c.occurrences.values()) {
         const M = [...o.transformation];
         M[3] = (M[3] as number) * k;
@@ -4143,6 +4157,150 @@ export function ajouterCourbeLibre(m: Modele, points: readonly Vec3[], o: Option
   return operer(m, o.dans, (t, c) => {
     insererGeometrie(t, c, segs, [], o.fermee === true);
   });
+}
+
+/** (F03) Vrai si au moins un sommet de la courbe fait partie des sommets transformés. */
+function touchee(c: { readonly aretes: { get(id: Id): Arete | undefined } }, k: Courbe, sommets: { has(id: Id): boolean }): boolean {
+  return k.aretes.some((e) => {
+    const a = c.aretes.get(e);
+    return a !== undefined && (sommets.has(a.a) || sommets.has(a.b));
+  });
+}
+
+/** (F03) Courbe sans sa définition (déformée autrement que par une transformation de toute la courbe). */
+function sansControle(k: Courbe): Courbe {
+  const { controle: _c, ...reste } = k;
+  return reste;
+}
+
+/**
+ * (F03, lot 0) Courbe libre (Bézier ou par points) : `segments` segments répartis selon la courbure, enregistrés comme
+ * UNE courbe de genre « libre » qui garde sa définition. Fermée : elle doit être plane et reçoit sa face. Une courbe
+ * qui se croise est refusée. Lève une `RangeError` (motif en français) sans rien changer.
+ */
+export function ajouterCourbeControlee(m: Modele, controle: ControleCourbe, segments: number, o: OptionsContexte = {}): Resultat {
+  const pts = echantillonner(controle, segments);
+  const n = normaleDesPoints(pts);
+  if (controle.fermee && !estPlane(pts, n)) throw new RangeError(MSG_COURBE_NON_PLANE);
+  if (seCroise(pts, controle.fermee, estPlane(pts, n) ? n : null)) throw new RangeError(MSG_COURBE_CROISEE);
+  const courbe = { cle: "k", genre: "libre" as const, centre: pts[0] as Vec3, rayon: 0, normale: n ?? AXE_Z, controle };
+  const boucle = controle.fermee ? [...pts, pts[0] as Vec3] : pts;
+  const segs: SegmentSource[] = [];
+  for (let i = 0; i + 1 < boucle.length; i++) {
+    const a = boucle[i] as Vec3;
+    const b = boucle[i + 1] as Vec3;
+    if (dist(a, b) > TOL) segs.push({ a, b, courbe });
+  }
+  return operer(m, o.dans, (t, c) => {
+    insererGeometrie(t, c, segs, [], controle.fermee);
+  });
+}
+
+export const MSG_SEGMENTS_FIGEE = "Cette courbe n'a plus sa définition (déformée) : ses segments ne se changent plus.";
+export const MSG_SEGMENTS_VOLUME = "Cette courbe a servi à un volume : ses segments ne se changent plus.";
+
+/**
+ * (F03, lot 0) Change le nombre de segments d'une courbe libre (Info entité) : la courbe est retracée depuis sa
+ * définition, en un pas ; sa face, si elle est fermée, est recréée. Refusé si la courbe est figée ou si une de ses
+ * arêtes borde plus d'une face (la courbe a servi à un volume).
+ */
+export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe];
+  if (!k) throw new RangeError("Courbe introuvable.");
+  if (!k.controle) throw new RangeError(MSG_SEGMENTS_FIGEE);
+  const min = segmentsMinimum(k.controle);
+  if (!Number.isInteger(segments) || segments < min || segments > SEGMENTS_LIBRE_MAX) throw new RangeError(msgSegmentsLibre(min));
+  const faces = Object.values(c.faces);
+  for (const a of k.aretes) {
+    const ar = c.aretes[a];
+    if (!ar) continue;
+    const n = faces.filter((f) => [f.exterieur, ...f.trous].some((b) => b.some((s, i) => { const s2 = b[(i + 1) % b.length]; return (s === ar.a && s2 === ar.b) || (s === ar.b && s2 === ar.a); }))).length;
+    if (n > 1) throw new RangeError(MSG_SEGMENTS_VOLUME);
+  }
+  // Attributs gardés : ceux de la première arête (balise, masquée, adoucie) et ceux de la face bordée par la courbe fermée
+  // (matières, balise, masquée) ; changer la résolution ne change ni l'aspect ni la visibilité par balise.
+  const a0 = c.aretes[k.aretes[0] ?? ""];
+  const attrsArete = a0 ? { ...(a0.balise !== undefined ? { balise: a0.balise } : {}), ...(a0.masquee ? { masquee: true } : {}), ...(a0.adoucie ? { adoucie: true } : {}) } : {};
+  const sommetsCourbe = new Set(k.aretes.flatMap((e) => { const a = c.aretes[e]; return a ? [a.a, a.b] : []; }));
+  const faceAvant = faces.find((f) => f.trous.length === 0 && f.exterieur.length > 0 && f.exterieur.every((x) => sommetsCourbe.has(x)));
+  const attrsFace = faceAvant
+    ? { ...(faceAvant.materiauRecto !== undefined ? { materiauRecto: faceAvant.materiauRecto } : {}), ...(faceAvant.materiauVerso !== undefined ? { materiauVerso: faceAvant.materiauVerso } : {}), ...(faceAvant.balise !== undefined ? { balise: faceAvant.balise } : {}), ...(faceAvant.masquee ? { masquee: true } : {}) }
+    : {};
+  const efface = effacerAretes(m, k.aretes, o);
+  const r = ajouterCourbeControlee(efface.modele, k.controle, segments, o);
+  const apres = contexte(r.modele, o.dans);
+  const neuve = Object.values(apres.courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
+  if (!neuve || (Object.keys(attrsArete).length === 0 && Object.keys(attrsFace).length === 0)) return { ...r, courbe: neuve ? neuve.id : null };
+  const facesNeuves = Object.values(apres.faces).filter((f) => !c.faces[f.id]).map((f) => f.id);
+  const r2 = operer(r.modele, o.dans, (_t, c2) => {
+    for (const e of neuve.aretes) {
+      const a = c2.aretes.get(e);
+      if (a) c2.aretes.set(e, { ...a, ...attrsArete });
+    }
+    for (const id of facesNeuves) {
+      const f = c2.faces.get(id);
+      if (f) c2.faces.set(id, { ...f, ...attrsFace });
+    }
+  });
+  return { ...r2, courbe: neuve.id };
+}
+
+/** (F03, lot 0) Courbe libre dont la sélection est faite : son identifiant, ou toutes ses arêtes et rien d'autre ; sinon null. */
+export function courbeLibreDeLaSelection(m: Modele, ids: readonly Id[], o: OptionsContexte = {}): Id | null {
+  const c = contexte(m, o.dans);
+  if (ids.length === 0) return null;
+  const k = c.courbes[ids[0]!] ?? (c.aretes[ids[0]!]?.courbe ? c.courbes[c.aretes[ids[0]!]!.courbe!] : undefined);
+  if (!k || k.genre !== "libre") return null;
+  if (ids.length === 1 && ids[0] === k.id) return k.id;
+  const aretes = new Set(k.aretes);
+  return ids.length === aretes.size && ids.every((id) => aretes.has(id)) ? k.id : null;
+}
+
+/** (F03, lot 0) Ce que l'Info entité montre d'une courbe libre (maquette `f03-lot0-info-entite.png`). */
+export interface InfoCourbeLibre {
+  /** « figee » : déformée en partie, la courbe a perdu sa définition. */
+  readonly genre: "bezier" | "points" | "figee";
+  readonly points: { readonly total: number; readonly angles: number; readonly lisses: number } | null;
+  readonly segments: number;
+  readonly segmentsMin: number | null;
+  readonly longueur: number;
+  readonly fermee: boolean;
+  /** Orientation du plan de la courbe ; altitude (m) d'un plan horizontal. */
+  readonly plan: { readonly orientation: "horizontal" | "vertical" | "incline"; readonly altitude: number | null };
+  /** Balise commune des arêtes : identifiant, null sans balise, « multiple » si elles diffèrent. */
+  readonly balise: Id | null | "multiple";
+}
+
+export function infoCourbeLibre(m: Modele, courbe: Id, o: OptionsContexte = {}): InfoCourbeLibre | null {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe];
+  if (!k || k.genre !== "libre") return null;
+  const aretes = k.aretes.map((a) => c.aretes[a]).filter((a): a is Arete => a !== undefined);
+  const longueur = aretes.reduce((s, a) => s + dist(c.sommets[a.a]!.position, c.sommets[a.b]!.position), 0);
+  const ctl = k.controle;
+  const degre = new Map<Id, number>();
+  for (const a of aretes) for (const v of [a.a, a.b]) degre.set(v, (degre.get(v) ?? 0) + 1);
+  const fermee = ctl ? ctl.fermee : aretes.length > 2 && [...degre.values()].every((d) => d === 2);
+  const n = normalize(k.normale);
+  const vertical = Math.abs(n.z);
+  const orientation = vertical > 1 - 1e-6 ? "horizontal" : vertical < 1e-6 ? "vertical" : "incline";
+  const balises = new Set(aretes.map((a) => a.balise ?? null));
+  let points: InfoCourbeLibre["points"] = null;
+  if (ctl) {
+    const { angles, lisses } = compterAncres(ctl);
+    points = { total: angles + lisses, angles, lisses };
+  }
+  return {
+    genre: ctl ? ctl.type : "figee",
+    points,
+    segments: k.aretes.length,
+    segmentsMin: ctl ? segmentsMinimum(ctl) : null,
+    longueur,
+    fermee,
+    plan: { orientation, altitude: orientation === "horizontal" ? (c.sommets[aretes[0]?.a ?? ""]?.position.z ?? k.centre.z) : null },
+    balise: balises.size > 1 ? "multiple" : ([...balises][0] ?? null),
+  };
 }
 
 /** Arêtes bordant une face (boucle extérieure et trous). */

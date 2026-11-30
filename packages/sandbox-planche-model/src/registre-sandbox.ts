@@ -93,6 +93,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "arc-2-points": "vector-bezier-2",
   "arc-3-points": "vector-bezier-circle",
   secteur: "chart-pie",
+  "courbe-bezier": "vector-bezier",
+  "courbe-points": "ease-in-out-control-points",
   "texte-3d": "badge-3d",
   profile: "fadi:profile",
   "profiles-aretes": "frame",
@@ -207,6 +209,10 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
+  // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
+  // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
+  "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
+  "courbe-points": "Ctrl+Maj+Espace, Maj+Q, T",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).

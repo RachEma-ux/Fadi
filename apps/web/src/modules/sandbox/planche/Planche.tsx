@@ -156,6 +156,7 @@ import {
   MACHINE_OUTIL_EXTENSION,
   avecDescription,
   cleOutilExtension,
+  raccourcisAffiches,
   lireCleOutilExtension,
   lireDescriptionOutil,
   nomAppelOutil,
@@ -472,6 +473,7 @@ import {
   retirerTremie,
   modifierToiture,
   modifierEscalier,
+  resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
   empreinteEscalier,
@@ -688,7 +690,10 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { envoyerPlanche, listerPlanchesServeur, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
+import { empreinteDessin } from "./empreinte-dessin";
+import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from "./serveur-planche";
 import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
@@ -1282,6 +1287,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [etroit, setEtroit] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
   const etroitRef = useRef(etroit);
   etroitRef.current = etroit;
+  // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
+  // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») ne s'affichent qu'au téléphone.
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? o.valeurs.some((v) => v.disponible) || !!o.champ?.disponible : o.id !== "trace"));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -1415,6 +1423,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
+      // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
+      envoye: (id, nom, modele) => void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
     });
     synchroRef.current = s;
     return s;
@@ -1783,14 +1793,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     (option: string, valeur: string) => {
       const m = machineParId(outilRef.current);
       if (!m?.configurer) return;
-      etatMachineRef.current = m.configurer(etatMachineRef.current, option, valeur, contexte()).etat;
+      const ctx = contexte();
+      const tr = m.configurer(etatMachineRef.current, option, valeur, ctx);
+      etatMachineRef.current = tr.etat;
+      // F03, lot 1 : une option peut créer (boutons « Fermer » et « Terminer » du tracé des courbes libres) : un pas.
+      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
+      if (tr.selection) setSelection(tr.selection);
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
       if (outilRef.current === "metre" && option === "axes") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, axesMesureMetre: lireAxesMesure(valeur) } }));
       rafraichir();
       hoteRef.current?.focus({ preventScroll: true });
     },
-    [contexte, rafraichir],
+    [contexte, poserHistorique, rafraichir, readOnly, setSelection],
   );
 
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
@@ -2841,6 +2856,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
+      // F03, lot 0 : segments d'une courbe libre, retracée en un pas (face recréée si elle est fermée) ; refus motivés du modèle.
+      segmentsCourbe: (courbe: string, texte: string) =>
+        operer(t("planche.courbe-libre.segments"), (m) => {
+          const n = /^\d+$/.test(texte) ? Number(texte) : Number.NaN;
+          const r = resegmenterCourbe(m, courbe, n, o());
+          const k = r.courbe ? contexteDe(r.modele, dansRef.current).courbes[r.courbe] : undefined;
+          return { modele: r.modele, ...(k ? { selection: [...k.aretes] } : {}) };
+        }),
       // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, reconstruit en un pas ; trémie percée sur accord.
       escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }) =>
         operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m) => {
@@ -3138,7 +3161,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           envoyer(ev);
         },
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
-        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte",
+        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
         // Outils de caméra temporaires (§4.34) : Zoom fenêtre rend l'outil précédent, Positionner la caméra enchaîne
@@ -3338,6 +3361,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       await enregistrerBrouillon(s.modele, id);
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
+      const empreinte = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
       setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
       idx = avecInfo(idx, id, { nom: s.nom, modifieA: new Date().toISOString() });
       indexRef.current = idx;
@@ -3353,6 +3379,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setConflitOccupe(false);
     }
   };
+  /** (F19, lot 1) Dernière liste réunie lue pour « Ouvrir une Planche » (versions plus récentes sur le serveur). */
+  const listeCompteRef = useRef<ListePlanches | null>(null);
   const actionsMenu = useMemo<ActionsMenuPlanche>(() => {
     const courante = () => plancheDe(indexRef.current);
     const poserIndex = async (idx: IndexPlanches) => {
@@ -3392,16 +3420,77 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       await poserIndex(idx);
       setChargeId((n) => n + 1);
     };
+    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
+    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
+      await enregistrerBrouillon(s.modele, id);
+      await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      const e = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
+      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
+    };
+    const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
         try {
-          if (id === indexRef.current.courante) return;
+          // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
+          // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
+          // ouverte (revue Codex de #630) : son dessin à l'écran est d'abord écrit, puis comparé.
+          const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
+          const dejaOuverte = id === indexRef.current.courante;
+          if (dejaOuverte && !plusRecente) return;
           await ecrireCourante();
+          if (plusRecente) {
+            const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
+            if (s && local) {
+              // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
+              const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              if (choix === "serveur") {
+                await adopterServeur(id, s);
+                journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
+                await enregistrerJournal(id, journalRef.current).catch(() => undefined);
+                const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
+                await basculerVers(idx);
+                return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+              }
+              if (choix === "conflit") {
+                const idx = avecCourante(indexRef.current, id);
+                await basculerVers(idx);
+                setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
+                // Le dessin d'ici part sur sa version connue : le serveur répond « conflit », le dialogue à trois choix s'ouvre.
+                return void synchro.enregistre(id, nomAffiche(plancheDe(idx)).slice(0, BORNES_PLANCHE_SERVEUR.nom), local);
+              }
+            }
+          }
+          if (dejaOuverte) return;
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        }
+      },
+      listerCompte: async () => {
+        const l = reunirPlanches(indexRef.current.planches, await listerPlanchesServeur(), (await lireSuivi()).versions);
+        listeCompteRef.current = l;
+        return l;
+      },
+      ouvrirDuCompte: async (id) => {
+        try {
+          // Déjà dans ce navigateur (liste périmée) : rien n'est copié, la Planche d'ici est montrée.
+          if (indexRef.current.planches.some((p) => p.id === id)) return void (await ecrireCourante(), await basculerVers(avecCourante(indexRef.current, id)));
+          const s = await lirePlancheServeur(id);
+          if (!s) return setMessage(t("planche.sb.ouvrir-compte.echec"));
+          await ecrireCourante();
+          const maintenant = new Date().toISOString();
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: null, creeA: maintenant, modifieA: maintenant });
+          await adopterServeur(id, s);
+          await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
+          await basculerVers(idx);
+          setMessage(t("planche.sb.ouverte-compte", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+        } catch (e) {
+          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
+          else echec(e);
         }
       },
       creer: async (nom, altitude, modele) => {
@@ -8259,7 +8348,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           picto: PICTO_EXTENSION_INSTALLEE,
           ...(image ? { image } : {}),
           nom: texteFiche(c.libelle),
-          raccourci: c.raccourci,
+          ...raccourcisAffiches(c),
           motif: extensionsEnCours.has(p.fiche.id) ? t("extensions.installee.encours") : null,
           executer: () => lancerCommandeExtension(p, c),
         };
@@ -8267,7 +8356,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // Outils interactifs (lot 6) : dans la même famille, ils s'activent comme un outil de la Planche.
         p.fiche.outils.map((o): CommandeListe => {
           const image = imageIcone(p, o.icone);
-          return { id: cleOutilExtension(p.fiche.id, o.id), picto: PICTO_EXTENSION_INSTALLEE, ...(image ? { image } : {}), nom: texteFiche(o.libelle), raccourci: o.raccourci, motif: null, executer: () => choisirOutil(cleOutilExtension(p.fiche.id, o.id)) };
+          return { id: cleOutilExtension(p.fiche.id, o.id), picto: PICTO_EXTENSION_INSTALLEE, ...(image ? { image } : {}), nom: texteFiche(o.libelle), ...raccourcisAffiches(o), motif: null, executer: () => choisirOutil(cleOutilExtension(p.fiche.id, o.id)) };
         }),
       ),
     }));
@@ -8341,7 +8430,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Raccourci d'une commande d'extension : résolu après ceux de la Planche (refusés à l'import s'ils se recouvrent). */
   commandeExtensionDuClavierRef.current = (e) => {
     const r = raccourciClavier(e);
-    return (r && commandesInstallees.find((c) => normaliserRaccourci(c.raccourci) === r)) || null;
+    return (r && commandesInstallees.find((c) => normaliserRaccourci(c.raccourci) === r || (c.raccourciSecond !== undefined && normaliserRaccourci(c.raccourciSecond) === r))) || null;
   };
 
   /** Extension « Composants dynamiques » : définition du composant sélectionné seul dans le contexte ouvert, ou `null`. */
@@ -11825,9 +11914,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const porteDe = (f: FamilleDeuxTemps) => FAMILLES_DEUX_TEMPS.find((x) => x.id === f)!.porte;
           // Protocole 1.8 : les commandes des extensions installées rangées dans une famille s'y listent après celles de
           // la Planche, et la recherche les trouve aussi ; une commande indisponible (motif) ne se lance pas.
-          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void };
+          type EntreeMenu = { readonly id: string; readonly raccourci: string; readonly nom: string; readonly lancer: () => void; readonly aussi?: string };
           const duRegistre = (c: EntreeRegistre): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: t(c.libelle), lancer: () => executerCommandeRef.current(c) });
-          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()) });
+          const deLExtension = (c: CommandeListe): EntreeMenu => ({ id: c.id, raccourci: c.raccourci, nom: c.nom, lancer: () => void (!c.motif && c.executer()), ...(c.raccourciSecond !== undefined ? { aussi: c.raccourciSecond } : {}) });
           const duCatalogue = (o: { readonly id: string; readonly raccourci: string }): EntreeMenu => ({ id: `outil:${o.id}`, raccourci: o.raccourci, nom: nomOutil(outilParId(o.id)!), lancer: () => choisirOutil(o.id) });
           const nomDe = (c: EntreeMenu) => c.nom;
           const resultats = rechercheDT === null ? [] : [...rechercherCommandes(rechercheDT, (c) => t(c.libelle), familleDT).map(duRegistre), ...rechercherCommandes(rechercheDT, nomDe, familleDT, OUTILS_TROIS_TEMPS.map(duCatalogue)), ...rechercherCommandes(rechercheDT, nomDe, familleDT, commandesExtTroisTemps.map(deLExtension))];
@@ -11890,6 +11979,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
                     <li key={c.id} data-planche-deux-temps-commande={c.id}>
                       <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
+                      {c.aussi && <small className="planche-deux-temps-aussi" data-planche-deux-temps-aussi> · {t("planche.deux-temps.aussi", { raccourci: afficherRaccourci(c.aussi) })}</small>}
                     </li>
                   ))}
                 </ul>
@@ -13866,12 +13956,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
-          {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
-          {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible) || o.champ?.disponible).map((o) => (
+          {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
-              <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>
+              {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
+              {o.id !== "trace" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
               {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
               {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
               {o.valeurs.map((v) => {
@@ -13887,6 +13977,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     data-planche-option-valeur={`${o.id}:${v.id}`}
                     onClick={() => configurerOutil(o.id, v.id)}
                   >
+                    {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
                     {nom}
                   </button>
                 );
