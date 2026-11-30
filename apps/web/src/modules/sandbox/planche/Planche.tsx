@@ -226,6 +226,9 @@ import {
   reglagesControle,
   changerReglagesControle,
   preparerFondDao,
+  pointsFondDao,
+  souderEcartFondDao,
+  type PointFondDao,
   coteDuPoint,
   fusionnerVolumes,
   lireReglesPieces,
@@ -1104,6 +1107,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [indiceControle, setIndiceControle] = useState(-1);
   // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
   const [indiceBatiment, setIndiceBatiment] = useState(-1);
+  // F06, lot 2 : point parcouru parmi ce qui empêche une face dans le fond DAO (-1 : aucun).
+  const [indiceFondDao, setIndiceFondDao] = useState(-1);
   const [optionsFondDao, setOptionsFondDao] = useState<OptionsFondDao>({ aplatir: true, souder: 0.005, faces: true });
   // Le panneau rouvert (colonne) montre le relevé ; la vue choisie par une commande ne survit pas à sa fermeture.
   useEffect(() => {
@@ -3973,7 +3978,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Points du bâtiment numérotés sur le dessin, panneau ouvert sur le relevé : rouge (maquette) ou orange (niveau).
   useEffect(() => {
     const points = panneau === "controle" && vueControle === "releve" ? (pointsBatiment ?? []) : [];
-    vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
+    if (points.length || !(panneau === "controle" && vueControle === "fond-dao"))
+      vueRef.current?.poserMarquesControle(points.map((p, i) => ({ point: p.position, numero: i + 1, gravite: graviteBatiment(p.rubrique), courant: i === indiceBatiment, motif: decrirePointBatiment(p) })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointsBatiment, panneau, vueControle, indiceBatiment]);
   const objetsSelectionnes = dans === undefined ? (vue.selection ?? []).filter((id) => hist.present.modele.racine.occurrences[id]) : [];
@@ -3990,6 +3996,42 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return null;
     }
   }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele]);
+  // F06, lot 2 (point 65) : bouts ouverts et écarts de l'import préparé, relevés panneau ouvert sur le fond DAO.
+  const pointsDao = useMemo<readonly PointFondDao[]>(() => {
+    if (panneau !== "controle" || vueControle !== "fond-dao" || cibleFondDao === undefined) return [];
+    try {
+      return pointsFondDao(hist.present.modele, optionsDao, cibleFondDao, dans !== undefined ? cheminRef.current : [cibleFondDao]);
+    } catch {
+      return [];
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panneau, vueControle, cibleFondDao, optionsDao, hist.present.modele, dans]);
+  const parcoursFondDao = panneau === "controle" && vueControle === "fond-dao";
+  const pointDaoCourant = parcoursFondDao && indiceFondDao >= 0 ? pointsDao[indiceFondDao] : undefined;
+  const longueurCourte = (v: number) => (v < 0.05 ? `${String(Math.round(v * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : `${String(Math.round(v * 1e3) / 10).replace(".", SEPARATEUR_DECIMAL)} cm`);
+  const decrirePointDao = (q: PointFondDao, i: number) =>
+    q.genre === "ecart" ? t("planche.fond-dao.point.ecart", { n: String(i + 1), total: String(pointsDao.length), valeur: longueurCourte(q.valeur) }) : t("planche.fond-dao.point.bout-ouvert", { n: String(i + 1), total: String(pointsDao.length) });
+  /** Cadre la vue sur un point du fond DAO ; la sélection (l'import) ne change pas, rien n'est modifié. */
+  const montrerPointDao = (i: number) => {
+    const q = pointsDao[i];
+    setIndiceFondDao(q ? i : -1);
+    if (!q) return;
+    const r = 0.6;
+    vueRef.current?.cadrer({ min: { x: q.position.x - r, y: q.position.y - r, z: q.position.z - r }, max: { x: q.position.x + r, y: q.position.y + r, z: q.position.z + r } }, margesVue(racineRef.current));
+    setNoteControle(null);
+    setMessage(decrirePointDao(q, i));
+    rafraichir();
+  };
+  // Le relevé change (import préparé, options) : le point courant garde sa place s'il existe encore.
+  useEffect(() => {
+    setIndiceFondDao((i) => (i < pointsDao.length ? i : -1));
+  }, [pointsDao]);
+  // Points du fond DAO marqués sur l'import, panneau ouvert sur le fond DAO : rouge (bout ouvert), orange (écart).
+  useEffect(() => {
+    if (!parcoursFondDao) return;
+    vueRef.current?.poserMarquesControle(pointsDao.map((q, i) => ({ point: q.position, numero: i + 1, gravite: q.genre === "ecart" ? "niveau" : "maquette", courant: i === indiceFondDao, motif: decrirePointDao(q, i) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pointsDao, parcoursFondDao, indiceFondDao]);
   surPointDesigneRef.current = (point) => {
     try {
       const cote = Math.round(coteDuPoint(histRef.current.present.modele, point, cibleFondDao, dans !== undefined ? cheminRef.current : cibleFondDao !== undefined ? [cibleFondDao] : undefined) * 1e4) / 1e4;
@@ -4016,8 +4058,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       dansObjet: dans !== undefined,
       lecture: readOnly,
       // Panneau fermé : le relevé est fait à la demande du parcours.
-      defauts: panneau === "controle" ? defautsControle.length : 1,
-      corrigeable: dans === undefined && defautCourant?.correction !== undefined,
+      defauts: parcoursFondDao ? pointsDao.length : panneau === "controle" ? defautsControle.length : 1,
+      corrigeable: parcoursFondDao ? pointDaoCourant?.genre === "ecart" : dans === undefined && defautCourant?.correction !== undefined,
       objetsSelectionnes: objetsSelectionnes.length,
     });
   /** Cadre la vue sur un défaut et sélectionne ce qui le porte. */
@@ -4040,6 +4082,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setPanneau("controle");
       const m = histRef.current.present.modele;
       if (batimentPresent(m)) setMessage(t("planche.controle.batiment.note.releve", { batiment: String(releverBatiment(m).length), dessin: String(releverDefauts(m).length) }));
+      return;
+    }
+    if ((id === "defaut-suivant" || id === "defaut-precedent") && parcoursFondDao) {
+      montrerPointDao(indiceDefaut(pointsDao.length, indiceFondDao, id === "defaut-suivant" ? 1 : -1));
+      return;
+    }
+    if (id === "corriger-defaut" && parcoursFondDao) {
+      const q = pointDaoCourant;
+      if (!q || q.genre !== "ecart") return;
+      const cible = cibleFondDao;
+      const faces = optionsDao.faces;
+      operer(t("planche.fond-dao.souder-ecart"), (m) => {
+        const r = souderEcartFondDao(m, q, { faces }, cible);
+        const message = t("planche.fond-dao.note.ecart");
+        setNoteControle(message);
+        return { modele: r.modele, message };
+      });
+      // Le relevé change : le point suivant prend la même place dans la liste.
+      setIndiceFondDao((i) => Math.min(i, Math.max(-1, pointsDao.length - 2)));
       return;
     }
     if (id === "defaut-suivant" || id === "defaut-precedent") {
@@ -11034,6 +11095,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 optionsFondDao={optionsFondDao}
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
+                pointsFondDao={pointsDao}
+                indiceFondDao={indiceFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
                 volumes={apercuVolumes}
                 regles={reglesPieces}

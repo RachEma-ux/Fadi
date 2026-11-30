@@ -1295,6 +1295,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-fond-dao-cote node apps/web/e2e/planche-fond-dao-cote.mjs 2>&1 | tee -a e2e.log
+      - name: Recette fond DAO, bouts ouverts et écarts (F06 Réparation et nettoyage, lot 2) — ce qui empêche une face, marques, parcours, Souder cet écart en un pas (apps/web/e2e/planche-fond-dao-ouverts.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fond-dao-ouverts node apps/web/e2e/planche-fond-dao-ouverts.mjs 2>&1 | tee -a e2e.log
       - name: Recette balises, scènes et gabarit (cas 2, lot 4) — balise courante, verrou, phases, plan de coupe, scènes, gabarit d'agence (apps/web/e2e/planche-balises-scenes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

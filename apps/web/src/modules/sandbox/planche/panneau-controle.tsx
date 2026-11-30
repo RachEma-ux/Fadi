@@ -19,6 +19,8 @@ import {
   type EtatCritere,
   type LigneSite,
   type OptionsFondDao,
+  type PointFondDao,
+  TOLERANCE_FOND_DAO,
   type ReglagesControle,
   type ReglesPieces,
   type RubriqueControle,
@@ -47,10 +49,10 @@ const SEUILS: Partial<Record<RubriqueControle, { cle: keyof ReglagesControle; un
 };
 const nombre = (v: number, sep: "." | ",") => String(Number(v.toFixed(6))).replace(".", sep);
 
-function Bouton({ c, d, executer, principal }: { c: (typeof COMMANDES_CONTROLE)[number]; d: Disponibilite; executer: (id: IdCommandeControle) => void; principal?: boolean }) {
+function Bouton({ c, d, executer, principal, court }: { c: (typeof COMMANDES_CONTROLE)[number]; d: Disponibilite; executer: (id: IdCommandeControle) => void; principal?: boolean; court?: string }) {
   return (
     <button type="button" className={principal ? "planche-controle-principal" : undefined} disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-planche-commande={c.id}>
-      <Pictogramme picto={c.picto} /> {t(c.court)}
+      <Pictogramme picto={c.picto} /> {court ?? t(c.court)}
     </button>
   );
 }
@@ -117,6 +119,9 @@ export interface ProprietesPanneauControle {
   apercuFondDao?: BilanFondDao | null;
   /** (F06, lot 1) Arêtes de l'import : choisies (0 = tout l'import) et total ; absent hors d'un import. */
   aretesFondDao?: { readonly choisies: number; readonly total: number } | null;
+  /** (F06, lot 2) Ce qui empêche une face dans l'import préparé, et le point parcouru (-1 : aucun). */
+  pointsFondDao?: readonly PointFondDao[];
+  indiceFondDao?: number;
   volumes?: { readonly selectionnes: number; readonly interieures: number; readonly cloisons: number } | null;
   regles?: ReglesPieces | null;
   pieces?: readonly BilanPiece[] | null;
@@ -364,6 +369,55 @@ export function valeurDefaut(d: Defaut, sep: "." | ","): string {
   return String(d.valeur);
 }
 
+/** Longueur courte affichée en mm (moins de 5 cm), cm (moins de 1 m) ou m. */
+const longueur = (v: number, sep: "." | ",") => (v < 0.05 ? `${nombre(Math.round(v * 1e4) / 10, sep)} mm` : v < 1 ? `${nombre(Math.round(v * 1e3) / 10, sep)} cm` : `${nombre(Math.round(v * 1e3) / 1e3, sep)} m`);
+
+/** Texte d'un point du fond DAO (F06, lot 2) : « Écart 2 / 13 · 12 mm entre deux extrémités » ou « Bout ouvert 1 / 13 ». */
+export function decrirePointFondDao(q: PointFondDao, i: number, total: number, sep: "." | ","): string {
+  return q.genre === "ecart" ? t("planche.fond-dao.point.ecart", { n: String(i + 1), total: String(total), valeur: longueur(q.valeur, sep) }) : t("planche.fond-dao.point.bout-ouvert", { n: String(i + 1), total: String(total) });
+}
+
+/** F06, lot 2 (point 65) : bouts ouverts et écarts de l'import préparé, parcourus avec les commandes de défaut existantes. */
+function ObstaclesFondDao(p: ProprietesPanneauControle & { sep: "." | ","; points: readonly PointFondDao[] }) {
+  const o = p.optionsFondDao ?? { aplatir: true, souder: TOLERANCE_FOND_DAO, faces: true };
+  const total = p.points.length;
+  const i = p.indiceFondDao ?? -1;
+  const courant = i >= 0 ? p.points[i] : undefined;
+  const bouts = p.points.filter((q) => q.genre === "bout-ouvert").length;
+  const min = o.souder ?? 0;
+  const max = 10 * (o.souder ?? TOLERANCE_FOND_DAO);
+  return (
+    <div data-planche-fond-dao-obstacles>
+      <h4>{t("planche.fond-dao.obstacles")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.fond-dao.bouts")}</dt>
+          <dd data-planche-fond-dao-bouts>{bouts}</dd>
+        </div>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.fond-dao.ecarts", { min: longueur(min, p.sep), max: longueur(max, p.sep) })}</dt>
+          <dd data-planche-fond-dao-ecarts>{total - bouts}</dd>
+        </div>
+      </dl>
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.fond-dao.obstacles")}>
+        <Bouton c={commande("defaut-precedent")} d={p.disponibilite("defaut-precedent")} executer={p.executer} />
+        <span className="planche-controle-position" data-planche-fond-dao-position>
+          {total === 0 ? t("planche.fond-dao.aucun-point") : courant ? decrirePointFondDao(courant, i, total, p.sep) : t("planche.fond-dao.parcourir", { n: String(total) })}
+        </span>
+        <Bouton c={commande("defaut-suivant")} d={p.disponibilite("defaut-suivant")} executer={p.executer} />
+      </div>
+      {courant?.genre === "ecart" && (
+        <div className="planche-debit-barre">
+          <Bouton c={commande("corriger-defaut")} d={p.disponibilite("corriger-defaut")} executer={p.executer} court={t("planche.fond-dao.souder-ecart")} />
+        </div>
+      )}
+      <p className="inspecteur-aide" data-planche-fond-dao-aide-obstacles>
+        {t("planche.fond-dao.aide.obstacles")}
+      </p>
+    </div>
+  );
+}
+
 function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
   const o = p.optionsFondDao ?? { aplatir: true, souder: 0.005, faces: true };
   const [tolerance, setTolerance] = useState<string | null>(null);
@@ -434,6 +488,7 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
         />
       </label>
       {a && <dl>{ligne("planche.fond-dao.faces.nombre", a.faces, "data-planche-fond-dao-faces")}</dl>}
+      {a && p.pointsFondDao && <ObstaclesFondDao {...p} points={p.pointsFondDao} />}
       <div className="planche-debit-barre">
         {(["aplatir", "souder", "faces"] as const).map((k) => (
           <label key={k} className="planche-controle-case">
