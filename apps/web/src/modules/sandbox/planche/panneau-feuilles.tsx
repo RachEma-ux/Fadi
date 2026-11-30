@@ -1018,7 +1018,7 @@ export function PanneauFeuilles({
   const [premierCoinDetail, setPremierCoinDetail] = useState<{ readonly x: number; readonly y: number } | null>(null);
   // (C2, D4a) Premier sommet d'une cote posée dans la fenêtre.
   const [premierSommet, setPremierSommet] = useState<Id | null>(null);
-  useEffect(() => setPremierSommet(null), [cotation?.fenetre, cotation?.mode]);
+  useEffect(() => setPremierSommet(null), [choisie?.id, cotation?.fenetre, cotation?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   const toucherSommet = (id: Id) => {
     if (cotation?.mode === "niveaux") {
       const cible = composition?.fenetres.find((f) => f.id === cotation.fenetre);
