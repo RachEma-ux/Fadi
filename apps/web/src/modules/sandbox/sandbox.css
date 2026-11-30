@@ -8580,3 +8580,56 @@
   flex-wrap: wrap;
   gap: 0.4rem;
 }
+/* Repérage sur la feuille (C2, volet D, D4c ; maquette c2-d4c-coordonnees-notes-surfaces.png) : aide du mode, tracé en
+   cours, listes de points, notes, symboles et flèches. */
+.sandbox-planche .planche-feuilles-reperage-aide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+}
+.sandbox-planche .planche-feuilles-reperage-aide label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-trace span {
+  position: absolute;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem 0 0 -0.25rem;
+  border-radius: 50%;
+  background: rgba(37, 99, 235, 0.85);
+}
+.sandbox-planche .planche-feuilles-reperage-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.3rem 0;
+  padding: 0;
+  list-style: none;
+}
+.sandbox-planche .planche-feuilles-reperage-liste li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-feuilles-reperage-liste li > span {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-feuilles-reperage-feuille {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0.6rem 0;
+}
+.sandbox-planche .planche-feuilles-reperage-feuille h4 {
+  margin: 0;
+}
+.sandbox-planche .planche-feuilles-reperage-feuille table input,
+.sandbox-planche .planche-feuilles-reperage table input {
+  width: 100%;
+  min-width: 4rem;
+  box-sizing: border-box;
+}

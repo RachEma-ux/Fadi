@@ -1064,7 +1064,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     }
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
-    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
+    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
@@ -1710,7 +1710,8 @@ function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: Li
       for (const n of lot.notes) lignes.push({ texte: `${n.code}  ${n.texte} (${n.article})` });
     }
     const x0 = cadre.x + cadre.largeur - CARTOUCHE.largeur;
-    const y0 = cadre.y + cadre.hauteur - 3 * CARTOUCHE.rang - 3 - lignes.length * rang;
+    // Au-dessus de la mire de contrôle (5 à 7,5 mm sous elle) quand la feuille la porte.
+    const y0 = cadre.y + cadre.hauteur - 3 * CARTOUCHE.rang - (f.mire !== false ? 12 : 3) - lignes.length * rang;
     lignes.forEach((li, i) => prims.push({ genre: "texte", x: x0 + 2, y: y0 + (i + 1) * rang - 0.5, taille, texte: li.texte, ...(li.gras ? { gras: true } : {}) }));
   }
   const bib = f.symboles?.length ? symbolesGabarit(m) : [];

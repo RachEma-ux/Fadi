@@ -325,3 +325,27 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   hauteurs de la série ISO 3098. **Écarts** : l'aperçu SVG suit la police ; le PDF et le DXF gardent Helvetica ; la vue
   3D suit police, taille relative et alignement sur l'étiquette.
 - Recette : `apps/web/e2e/planche-annotations-vues.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4b/`.
+
+## D4c : points coordonnés, carroyage, notes repérées, surfaces hachurées, symboles 2D (point 70, lot D4c)
+- Commandes dans la porte Maj+M : Point coordonné (Y), Note repérée (Z), Hachurer une surface (Maj+H), Poser un symbole
+  (Maj+S) ; chacune ouvre un mode sur l'aperçu de la feuille, fermé par « Terminer ». Carroyage : puce de la fenêtre
+  (vue de dessus et plan d'étage), sans raccourci.
+- Points coordonnés (212) : un sommet du modèle touché sur l'aperçu reçoit le numéro suivant (P1, P2…) ; un point retiré
+  garde la place de son numéro. Tableau posé d'un toucher, en repère local ou projeté ; le projeté est refusé sans point
+  de base déclaré ; H « non évaluée » sans altitude de référence. Export CSV (séparateur « ; », système et origine en
+  première ligne). **Écarts** : seuls les sommets du modèle s'accrochent (pas un point libre ni un point d'arête) ; le
+  tableau ne se déplace qu'en le reposant.
+- Carroyage (110) : croisillons et valeurs E, N au cadre de la fenêtre, pas de 10, 50 ou 100 m selon l'échelle ; sans
+  point de base : « système non déclaré », rien tracé. **Écart** : le pas suit l'échelle, il ne se choisit pas.
+- Notes repérées (R-003) : table des notes du projet (code unique, texte, lot, article facultatif) dans le panneau
+  Feuilles ; la note proposée d'office est celle de la matière (ou du type de mur) de l'objet sélectionné ; bulle reliée
+  au point visé ; légende de la feuille au-dessus du cartouche, seulement les notes posées, par lot, « article non lié »
+  sans article. **Écarts** : la bulle se pose à 10 mm du point, sans glisser ; le lien avec un descriptif reste un texte.
+- Surfaces hachurées (100) : contour touché dans une fenêtre de dessus (accrochage aux sommets à 2 mm), légende et aire
+  calculée (« Emprise · 200,00 m² »), motif du document ou contour seul ; légende, motif et retrait en un pas.
+  **Écarts** : pas de prise directe d'une face ; contour sans arc.
+- Symboles 2D et flèches (159) : symboles du gabarit d'agence seulement (SVG : ligne, polyligne, polygone, rectangle,
+  cercle, chemin droit ; une courbe est ignorée et comptée), taille en mm papier ou en mètres réels à l'échelle de la
+  fenêtre touchée ; rotation par pas de 90° ; flèche de principe le long d'une polyligne, pointe au dernier point.
+  **Écart** : aucun déplacement à la souris d'un symbole posé (le reposer).
+- Recette : `apps/web/e2e/planche-reperage-feuille.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4c/`.
