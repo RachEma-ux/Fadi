@@ -41,6 +41,8 @@ export interface OperationSession {
   readonly libelle: string;
   readonly delta: DeltaPlanche;
   readonly annule: number | null;
+  /** Date d'enregistrement (ISO), donnée par le serveur ; lue par l'historique d'un objet (F19, lot 2). */
+  readonly creeLe?: string;
 }
 
 /** Session où l'on est (état d'interface de la Planche). */
@@ -258,6 +260,8 @@ export class SuiviSession {
 
   get seq(): number { return this.modeles.length - 1; }
   get operations(): readonly OperationSession[] { return this.ops; }
+  /** (F19, lot 2) Dessin enregistré après chaque opération : `etats[n]` = après l'opération n (0 = départ). */
+  get etats(): readonly Modele[] { return this.modeles; }
   get dessin(): Modele { return this.modeles[this.modeles.length - 1]!; }
   get enAttente(): number { return this.file.length; }
 

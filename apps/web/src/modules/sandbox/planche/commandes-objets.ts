@@ -1231,6 +1231,18 @@ export interface CommandeAgents {
 }
 export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
 
+/**
+ * Historique d'un objet (famille F19, lot 2 ; point 73 du 30.11.2026) : ouvre Info entité sur la section « Historique de
+ * cet objet ». Disponible avec un seul groupe ou composant de la racine choisi.
+ */
+export interface CommandeHistorique {
+  readonly id: "historique-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_HISTORIQUE: readonly CommandeHistorique[] = [{ id: "historique-objet", ...depuisRegistre("historique-objet"), libelle: "planche.historique.commande" }];
+
 /** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
 export interface CommandeReductionMaillage {
   readonly id: "reduire-maillage";

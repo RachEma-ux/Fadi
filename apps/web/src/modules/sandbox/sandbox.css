@@ -9367,3 +9367,17 @@
   background: #1b4d42;
   color: #ffffff;
 }
+
+/* F19, lot 2 : section « Historique de cet objet » d'Info entité (maquette f19-lot2a-historique.png). */
+.sandbox-planche .planche-historique-objet { border-top: 1px solid var(--atelier-ligne, #dce5df); margin-top: 0.875rem; padding-top: 0.625rem; }
+.sandbox-planche .planche-historique-objet h4 { margin: 0 0 0.375rem; font-size: 0.95rem; }
+.sandbox-planche .planche-historique-aide { margin: 0 0 0.5rem; color: var(--atelier-doux, #5b7468); font-size: 0.8rem; }
+.sandbox-planche .planche-historique-objet ul { list-style: none; margin: 0; padding: 0; }
+.sandbox-planche .planche-historique-ligne { display: grid; grid-template-columns: 1fr auto; column-gap: 0.625rem; row-gap: 0.125rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--atelier-ligne, #dce5df); }
+.sandbox-planche .planche-historique-qui { grid-column: 1; }
+.sandbox-planche .planche-historique-qui b { font-weight: 600; }
+.sandbox-planche .planche-historique-actuel, .sandbox-planche .planche-historique-quoi { color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-historique-quoi { grid-column: 1; font-size: 0.8rem; }
+.sandbox-planche .planche-historique-ligne button { grid-row: 1 / 3; grid-column: 2; }
+.sandbox-planche .planche-historique-pastille { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: middle; }
+.sandbox-planche .planche-historique-ligne.est-indisponible, .sandbox-planche .planche-historique-ligne.est-attente { color: var(--atelier-doux, #5b7468); }

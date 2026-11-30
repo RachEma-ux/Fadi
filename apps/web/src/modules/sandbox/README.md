@@ -176,6 +176,15 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
 - **Historique** (`planche/journal-planche.ts`) : journal des modifications par Planche, dans ce navigateur (200 entrées
   au plus, les 5 dernières affichées : `jj.mm.aaaa hh.mm, auteur, description`). L'auteur est « Vous » : le Sandbox ne peut
   pas lire le compte (frontières). Deux entrées identiques à moins d'une minute sont fusionnées.
+- **Historique d'un objet** (F19, lot 2, point 73 du 30.11.2026 ; `planche/historique-objet.ts`,
+  `planche/section-historique-objet.tsx`, `changementObjet` / `retablirObjet` de `versions-l7.ts`) : section en bas d'Info
+  entité pour un groupe ou un composant de la racine (Ctrl+Maj+Espace, Maj+L, H ; clic droit « Historique de l'objet »).
+  Une ligne par changement : hors session les pas de cette séance (« Vous », sans date), en session de dessin les
+  opérations enregistrées (auteur, couleur, date), puis les jalons ; au-delà du plus ancien jalon où l'objet figure déjà,
+  « non disponible ». « Rétablir cet état » remet l'objet seul (occurrence, définitions, entrées de bâtiment rattachées)
+  en une opération ; en session, un refus dit qui a changé l'objet entre-temps. Écarts déclarés : les lignes de la séance
+  (sans date) viennent avant les jalons quel que soit leur ordre réel ; un composant rétabli change ses autres
+  occurrences (même définition).
 
 ## Menu « Sites » (sites de projet, 27 novembre 2026)
 

@@ -5,7 +5,7 @@ import { OUTILS, RACCOURCIS_NAVIGATEUR, REGISTRE_SANDBOX, normaliserRaccourci, o
 import { OUTILS_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
 import { BARRES, FAMILLES, OBJET_DE, SECTIONS, barreDe, groupesOutils, libelleOperation, premierOutil } from "./barres-outils";
 import { CATALOGUE } from "../messages";
-import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, commandeObjet, raccourcisObjets } from "./commandes-objets";
+import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, COMMANDES_HISTORIQUE, commandeObjet, raccourcisObjets } from "./commandes-objets";
 import { RACCOURCIS_FADI, afficherRaccourci, commenceSaisie, nomOutil, outilDuClavier, outilsBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
 import { ICONES_INTERFACE, type IconeInterface } from "../pictogrammes/interface";
@@ -222,7 +222,8 @@ describe("Règle d'or — commandes du menu de la Planche (D-202)", () => {
     expect(ids.size).toBeGreaterThan(0);
     // Chantier Axes : « Aligner les axes » et « Changer les axes » sont les commandes de repère aligner-repere et
     // origine-composant (icône, barre « Axes et repères », raccourci).
-    const livrees = new Set<string>([...COMMANDES_OBJETS, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_REPERES].map((c) => c.id));
+    // F19, lot 2 : « Historique de l'objet » (icône, « Outils ▾ », Ctrl+Maj+Espace, Maj+L, H).
+    const livrees = new Set<string>([...COMMANDES_OBJETS, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_REPERES, ...COMMANDES_HISTORIQUE].map((c) => c.id));
     // Lot 6 : « Diviser » du menu lance l'outil Diviser, qui a son icône, sa barre et son raccourci (règle d'or des outils).
     const outils = new Set<string>(["diviser"].filter((id) => OUTILS.some((o) => o.id === id)));
     expect(source).toContain('entrees.push({ id: "diviser", libelle: t("planche.menu.diviser"), grise: readOnly, action: () => choisirOutil("diviser") });');
