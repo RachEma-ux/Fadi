@@ -4,13 +4,13 @@
  * mur ; un objet sans classe reste générique, compté et nommé.
  */
 import { describe, expect, it } from "vitest";
-import { poserBaie, type SaisieBaie } from "./baies.js";
+import { poserBaie, repererBaie, type SaisieBaie } from "./baies.js";
 import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
-import { type Id, type Modele, ajouterRectangle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau } from "./geometrie-libre.js";
+import { type Id, type Matrice4, type Modele, ajouterRectangle, echelle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau, transformer } from "./geometrie-libre.js";
 import { lireStep, texteDe } from "./ifc-step.js";
-import { SCHEMAS_IFC, baiesIfc, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
-import { poserMurs } from "./murs.js";
+import { SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { mursDuModele, poserMurs } from "./murs.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -122,5 +122,43 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
       generiques: 1,
     });
     expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "generiques")).toEqual({ cle: "generiques", niveau: "attention", nombre: 1, noms: "Armoire" });
+  });
+
+  it("le repère saisi dans le panneau des baies est le Name et le Tag écrits ; le GlobalId reste lié à la baie", () => {
+    const { m } = maison();
+    const w = mursDuModele(m)[0]!;
+    const avant = baiesIfc(m).find((x) => x.repere === "F1")!;
+    const r = ok(repererBaie(m, w.id, "F1", "W-101"));
+    const apres = baiesIfc(r.modele).find((x) => x.genre === "fenetre")!;
+    expect(apres.repere).toBe("W-101");
+    expect(apres.globalId).toBe(avant.globalId);
+    const x = exporterIfcStructure(r.modele, { schema: "IFC4", georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    const fenetre = [...lireStep(x.contenu).entites.values()].find((e) => e.type === "IFCWINDOW")!;
+    expect([texteDe(fenetre.args[2]), texteDe(fenetre.args[7])]).toEqual(["W-101", "W-101"]);
+  });
+
+  it("un mur mis à l'échelle emporte ses baies : position et dimensions suivent le maillage du mur", () => {
+    const { m, mur } = maison();
+    const r = transformer(m, [mur], echelle(v3(0, 0, 0), v3(2, 2, 2)));
+    const f = baiesIfc(r.modele).find((x) => x.repere === "F1")!;
+    expect(f.origine.x).toBeCloseTo(4, 9);
+    expect(f.origine.z).toBeCloseTo(1.9, 9);
+    expect(f.largeur).toBeCloseTo(2.4, 9);
+    expect(f.hauteur).toBeCloseTo(2.7, 9);
+    expect(baiesHorsPlanIfc(r.modele)).toEqual([]);
+  });
+
+  it("un mur couché hors du plan : ses baies ne sont pas écrites détachées, le contrôle les nomme", () => {
+    const { m, mur } = maison();
+    // Rotation d'un quart de tour autour de l'axe x : le mur se couche.
+    const couche: Matrice4 = [1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1];
+    const r = transformer(m, [mur], couche);
+    expect(baiesIfc(r.modele)).toEqual([]);
+    expect(baiesHorsPlanIfc(r.modele)).toEqual(["P1", "F1", "PF1"]);
+    const c = controlerAvantEmissionIfc(r.modele, { schema: "IFC4", georef: false, reference: null }).find((x) => x.cle === "baies-hors-plan");
+    expect(c).toEqual({ cle: "baies-hors-plan", niveau: "attention", nombre: 3, noms: "P1, F1, PF1" });
+    const x = exporterIfcStructure(r.modele, { schema: "IFC4", georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(x.baies).toBe(0);
+    expect(relireIfcStructure(x, "IFC4", x.contenu).ecarts).toEqual([]);
   });
 });

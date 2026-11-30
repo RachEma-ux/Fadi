@@ -15,7 +15,7 @@
  */
 import { ajouterNiveau } from "./niveaux.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
-import { identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
+import { appliquer as appliquerMatrice, identifierOccurrencesIfc, modifierAnnotations, rattacherOccurrencesNiveau, type Id, type IdentiteIfc, type Modele } from "./geometrie-libre.js";
 import { type ArgStep, type EntiteIfcStep, ErreurStep, enumDe, listeDe, lireStep, nombreDe, refDe, refsDe, texteDe } from "./ifc-step.js";
 import { chaineIfc, guidIfc } from "./echanges-ifc.js";
 import { construireImport, poserImport, type MaillageLu } from "./echanges-import.js";
@@ -651,34 +651,65 @@ export interface BaieIfc {
   readonly globalId: string;
 }
 
-/** Baies des murs exportés, dans l'ordre des murs puis des baies ; une « ouverture » n'est que le trou du mur. */
+/**
+ * Baies des murs exportés, dans l'ordre des murs puis des baies ; une « ouverture » n'est que le trou du mur.
+ * La transformation que garde l'occurrence du mur (mise à l'échelle, rotation hors du plan : un déplacement en plan
+ * reconstruit le mur) s'applique à la baie comme au maillage du mur. Une baie qui n'en sort plus debout (montant
+ * vertical, linteau horizontal) ne peut pas être placée sans corps : elle n'est pas écrite et le contrôle la nomme
+ * (`baiesHorsPlanIfc`), au lieu d'un élément détaché de son mur.
+ */
 export function baiesIfc(m: Modele, murs: ReadonlySet<Id> | null = null): BaieIfc[] {
+  return releveBaies(m, murs).baies;
+}
+
+/** Repères des baies que l'export n'écrit pas : leur mur a été incliné ou déformé hors du plan. */
+export function baiesHorsPlanIfc(m: Modele, murs: ReadonlySet<Id> | null = null): string[] {
+  return releveBaies(m, murs).horsPlan;
+}
+
+function releveBaies(m: Modele, murs: ReadonlySet<Id> | null): { baies: BaieIfc[]; horsPlan: string[] } {
   const r: BaieIfc[] = [];
+  const horsPlan: string[] = [];
   for (const w of [...mursDuModele(m)].sort((a, b) => a.occurrence.localeCompare(b.occurrence))) {
     const occ = m.racine.occurrences[w.occurrence];
     if (!occ || occ.masquee || (murs && !murs.has(w.occurrence))) continue;
+    const T = occ.transformation;
     for (const b of w.baies ?? []) {
       if (b.genre === "ouverture") continue;
       const t = traceBaie(m, w, b);
       if (!t) continue;
-      const [p0, p1] = [t.trou[0]!, t.trou[1]!];
-      const lg = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-      if (!(lg > 0)) continue;
+      // Repère saisi dans le panneau des baies (celui des dessins), sinon le repère attribué (P1, F1, PF1).
+      const repere = b.repere ?? b.id;
+      const [a0, a1] = [t.trou[0]!, t.trou[1]!];
+      const p0 = appliquerMatrice(T, a0);
+      const p1 = appliquerMatrice(T, a1);
+      const ph = appliquerMatrice(T, { x: a0.x, y: a0.y, z: a0.z + b.hauteur });
+      const largeur = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+      const hauteur = Math.hypot(ph.x - p0.x, ph.y - p0.y, ph.z - p0.z);
+      if (!(largeur > 0) || !(hauteur > 0)) continue;
+      const tol = 1e-6 * Math.max(1, largeur, hauteur);
+      const debout = Math.abs(p1.z - p0.z) <= tol && Math.hypot(ph.x - p0.x, ph.y - p0.y) <= tol && ph.z > p0.z;
+      if (!debout) {
+        horsPlan.push(repere);
+        continue;
+      }
+      // Une transformation identique (cas courant) rend les dimensions saisies telles quelles.
+      const arrondi = (v: number, saisi: number) => (Math.abs(v - saisi) <= 1e-9 ? saisi : v);
       r.push({
-        repere: b.id,
+        repere,
         classe: b.genre === "fenetre" ? "IfcWindow" : "IfcDoor",
         genre: b.genre,
         mur: w.occurrence,
         niveau: occ.niveau,
-        largeur: b.largeur,
-        hauteur: b.hauteur,
+        largeur: arrondi(largeur, b.largeur),
+        hauteur: arrondi(hauteur, b.hauteur),
         origine: { x: p0.x, y: p0.y, z: p0.z },
-        direction: { x: (p1.x - p0.x) / lg, y: (p1.y - p0.y) / lg },
+        direction: { x: (p1.x - p0.x) / largeur, y: (p1.y - p0.y) / largeur },
         globalId: guidIfc(`baie|${w.id}|${b.id}`),
       });
     }
   }
-  return r;
+  return { baies: r, horsPlan };
 }
 
 /** Fin des arguments après `Tag`, par classe et par schéma (PredefinedType et attributs propres). */
@@ -936,7 +967,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -970,6 +1001,9 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   const classeDe = classeurIfc(m);
   const generiques = maillages.filter((x) => classeDe(x.id).origine === "generique");
   if (generiques.length > 0) r.push({ cle: "generiques", niveau: "attention", nombre: generiques.length, noms: nomsCourts(generiques.map((x) => x.nom)) });
+  // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
+  const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));
+  if (horsPlan.length > 0) r.push({ cle: "baies-hors-plan", niveau: "attention", nombre: horsPlan.length, noms: nomsCourts(horsPlan) });
   return r;
 }
 
