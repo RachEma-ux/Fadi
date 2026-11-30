@@ -542,6 +542,15 @@ export interface Feuille {
   readonly mire?: boolean;
   /** (C2, D2b) Style et couleurs de sortie ; absent = écran, noir et blanc (sortie d'origine). */
   readonly sortie?: import("./sorties.js").SortieFeuille;
+  /**
+   * (C2, D1d) Format allongé ISO 5457 : le grand côté du format A devient le petit, multiplié par ce facteur
+   * (A3×3 = 420 × 891 mm) ; combinaisons permises : A4×3 à ×5, A3×3 et ×4, A2×3 et ×4. Absent = format A simple.
+   */
+  readonly allonge?: 3 | 4 | 5;
+  /** (C2, D1d) Rouleau de cette largeur (mm) : la longueur est calculée d'après les fenêtres ; absent = feuille coupée. */
+  readonly rouleau?: 420 | 594 | 841 | 914;
+  /** (C2, D1d) Zones (dessin, texte, cartouche) et repères ISO 5457 (centrage, repérage, pliage A4) ; absent = non. */
+  readonly reperes?: boolean;
 }
 
 export interface MotifHachure {

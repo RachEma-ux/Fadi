@@ -360,6 +360,30 @@ await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().anno
 check("« Rompre le lien » d'un clic : les fenêtres restent en place", (await feuilleD1d()).fenetres.every((w) => !w.lien) && Math.abs((await feuilleD1d()).fenetres[1].x - w2.x) < 0.01 && (await feuilleD1d()).fenetres[0].x === 30);
 await commande("supprimer-fenetre").click();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 1);
+// --- D1d (3/3) : formats allongés, rouleau, zones et repères ---------------------------------------------------------
+const champFormat = panneau.locator("[data-planche-feuille-champ='format']");
+await champFormat.selectOption("A3x3");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].allonge === 3);
+check("format allongé A3×3 (ISO 5457) : 891 × 420 mm en paysage, dans le résumé", ((await panneau.textContent()) ?? "").includes("A3×3") && ((await panneau.textContent()) ?? "").includes("420 × 891"));
+await champFormat.selectOption("R594");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].rouleau === 594);
+const longueur = Number(await panneau.locator("[data-planche-feuille-rouleau]").getAttribute("data-planche-feuille-rouleau"));
+check("rouleau 594 mm : longueur calculée d'après les fenêtres, dite dans le panneau, bornée à 5 000 mm", longueur >= 594 && longueur <= 5000 && !("allonge" in (await feuilleD1d())), String(longueur));
+await champFormat.selectOption("A3");
+await page.waitForFunction(() => { const f = Object.values(window.fadiPlanche.modele().annotations.feuilles)[0]; return f.format === 3 && !("rouleau" in f) && !("allonge" in f); });
+check("retour au format A3 : allonge et rouleau retirés", true);
+await panneau.locator("[data-planche-feuille-reperes]").check();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].reperes === true);
+const srcZones = decodeURIComponent((await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")) ?? "");
+check("repères : zones de dessin et de texte montrées à l'aperçu", ["dessin", "texte"].every((z) => srcZones.includes(`data-zone-feuille="${z}"`)), srcZones.match(/data-zone-feuille="[^"]+"/g)?.join(" "));
+const zoomR = await context.newPage();
+await zoomR.setViewportSize({ width: 1680, height: 1188 });
+await zoomR.setContent(`<body style="margin:0;background:#fff"><img style="width:1680px" src="${await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")}"></body>`);
+await zoomR.waitForTimeout(200);
+await zoomR.screenshot({ path: `${OUT}/11-zones-reperes.png` });
+await zoomR.close();
+await panneau.locator("[data-planche-feuille-reperes]").uncheck();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].reperes !== true);
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
 await zoom.setViewportSize({ width: 1680, height: 1188 });

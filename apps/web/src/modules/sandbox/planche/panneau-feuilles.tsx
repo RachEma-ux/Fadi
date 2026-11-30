@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -162,9 +162,9 @@ function LigneTableCalques({ balise, calque, iso, lecture, onChanger }: { balise
  * (C2, D1b) Dialogue « Imprimer à l'échelle » : papier fixé au format de la feuille, ajustement aucun, contrôles avant
  * l'envoi (échelles déclarées, mire, cadre). Les contrôles renseignent : rien n'est corrigé, rien n'est bloqué.
  */
-function DialogueImpression({ feuille, controles, onImprimer, onPdf, onAnnuler }: { feuille: Feuille; controles: ControlesImpression; onImprimer: () => void; onPdf: () => void; onAnnuler: () => void }) {
-  const d = formatA(feuille.format);
-  const [largeur, hauteur] = feuille.sens === "paysage" ? [d.long, d.court] : [d.court, d.long];
+function DialogueImpression({ feuille, dimensions, controles, onImprimer, onPdf, onAnnuler }: { feuille: Feuille; dimensions: { readonly largeur: number; readonly hauteur: number }; controles: ControlesImpression; onImprimer: () => void; onPdf: () => void; onAnnuler: () => void }) {
+  const { largeur, hauteur } = dimensions;
+  const format = nomFormatFeuille(feuille);
   const commande = COMMANDES_FEUILLES.find((x) => x.id === "imprimer-feuille")!;
   const ligne = (cle: "echelles" | "mire" | "cadre", ok: boolean, texte: string) => (
     <li className={ok ? "est-ok" : "est-alerte"} data-planche-impression-controle={cle} data-ok={ok ? "oui" : "non"}>
@@ -182,11 +182,11 @@ function DialogueImpression({ feuille, controles, onImprimer, onPdf, onAnnuler }
       <p className="inspecteur-aide">{t("planche.feuilles.impression.aide")}</p>
       <dl>
         <dt>{t("planche.feuilles.impression.feuille")}</dt>
-        <dd data-planche-impression-feuille>{t("planche.feuilles.impression.feuille-valeur", { numero: feuille.numero, format: String(feuille.format), sens: t(`planche.feuilles.sens.${feuille.sens}`), largeur: String(largeur), hauteur: String(hauteur) })}</dd>
+        <dd data-planche-impression-feuille>{t("planche.feuilles.impression.feuille-valeur", { numero: feuille.numero, format, sens: t(`planche.feuilles.sens.${feuille.sens}`), largeur: String(largeur), hauteur: String(hauteur) })}</dd>
         <dt>{t("planche.feuilles.impression.papier")}</dt>
         <dd>
           <select disabled value="feuille" aria-label={t("planche.feuilles.impression.papier")} data-planche-impression-papier>
-            <option value="feuille">{t("planche.feuilles.impression.papier-valeur", { format: String(feuille.format), largeur: String(largeur), hauteur: String(hauteur) })}</option>
+            <option value="feuille">{t("planche.feuilles.impression.papier-valeur", { format, largeur: String(largeur), hauteur: String(hauteur) })}</option>
           </select>
         </dd>
         <dt>{t("planche.feuilles.impression.ajustement")}</dt>
@@ -285,6 +285,17 @@ function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }:
   );
 }
 
+/** Nom affiché du format d'une feuille : « A3 », « A3×4 » (allongé) ou « Rouleau 594 mm ». */
+export const nomFormatFeuille = (f: Feuille): string => (f.rouleau ? t("planche.feuilles.format.rouleau", { largeur: String(f.rouleau) }) : f.allonge ? `A${f.format}×${f.allonge}` : `A${f.format}`);
+/** (C2, D1d) Valeur du choix de format : « A3 », « A3x3 » (allongé) ou « R594 » (rouleau). */
+const valeurFormat = (f: Feuille) => (f.rouleau ? `R${f.rouleau}` : f.allonge ? `A${f.format}x${f.allonge}` : `A${f.format}`);
+function depuisValeurFormat(v: string): ModificationFeuille {
+  const r = /^R(\d+)$/.exec(v);
+  if (r) return { rouleau: Number(r[1]) as NonNullable<Feuille["rouleau"]>, allonge: undefined };
+  const a = /^A(\d)(?:x(\d))?$/.exec(v)!;
+  return { format: Number(a[1]) as Feuille["format"], allonge: a[2] ? (Number(a[2]) as NonNullable<Feuille["allonge"]>) : undefined, rouleau: undefined };
+}
+
 export function PanneauFeuilles({
   feuilles,
   choisie,
@@ -339,7 +350,7 @@ export function PanneauFeuilles({
   onChoisir: (id: Id) => void;
   onCocher: (id: Id, coche: boolean) => void;
   onChoisirFenetre: (id: string | null) => void;
-  onModifierFeuille: (v: Partial<Omit<Feuille, "id" | "fenetres">>) => void;
+  onModifierFeuille: (v: ModificationFeuille) => void;
   onModifierFenetre: (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => void;
   onMotifNoms: (v: string) => void;
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
@@ -452,8 +463,9 @@ export function PanneauFeuilles({
     </label>
   );
   const resume = (f: Feuille) => {
-    const d = formatA(f.format);
-    return t("planche.feuilles.resume", { format: `A${f.format}`, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + ` · ${d.court} × ${d.long}`;
+    const d = dimensionsFeuille(f);
+    const nom = nomFormatFeuille(f);
+    return t("planche.feuilles.resume", { format: nom, sens: t(`planche.feuilles.sens.${f.sens}`), nombre: String(f.fenetres.length), indice: f.indice ? t("planche.feuilles.resume.indice", { indice: f.indice }) : "" }) + (f.rouleau ? "" : ` · ${Math.min(d.largeur, d.hauteur)} × ${Math.max(d.largeur, d.hauteur)}`);
   };
   return (
     <div className="planche-controle planche-feuilles" data-planche-feuilles={feuilles.length}>
@@ -484,8 +496,8 @@ export function PanneauFeuilles({
           </div>
         </div>
         <div className="planche-feuilles-scene">
-          {impression && choisie && <DialogueImpression feuille={choisie} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
+          {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
         </div>
         {choisie && (
           <div className="planche-feuilles-props">
@@ -494,10 +506,26 @@ export function PanneauFeuilles({
               {CHAMPS_FEUILLE.slice(0, 3).map(champTexte)}
               <label className="planche-feuilles-champ">
                 <span>{t("planche.feuilles.champ.format")}</span>
-                <select value={choisie.format} disabled={lecture} onChange={(e) => onModifierFeuille({ format: Number(e.target.value) as Feuille["format"] })} onKeyDown={arreter} data-planche-feuille-champ="format">
-                  {FORMATS_A.map((r) => <option key={r} value={r}>{`A${r} · ${formatA(r).long} × ${formatA(r).court} mm`}</option>)}
+                <select value={valeurFormat(choisie)} disabled={lecture} onChange={(e) => onModifierFeuille(depuisValeurFormat(e.target.value))} onKeyDown={arreter} data-planche-feuille-champ="format">
+                  <optgroup label={t("planche.feuilles.format.groupe-a")}>
+                    {FORMATS_A.map((r) => <option key={r} value={`A${r}`}>{`A${r} · ${formatA(r).long} × ${formatA(r).court} mm`}</option>)}
+                  </optgroup>
+                  <optgroup label={t("planche.feuilles.format.groupe-allonges")}>
+                    {FORMATS_A.flatMap((r) => (ALLONGES[r] ?? []).map((k) => {
+                      const d = dimensionsFeuille({ format: r, sens: "portrait", allonge: k });
+                      return <option key={`${r}x${k}`} value={`A${r}x${k}`}>{`A${r}×${k} · ${d.largeur} × ${d.hauteur} mm`}</option>;
+                    }))}
+                  </optgroup>
+                  <optgroup label={t("planche.feuilles.format.groupe-rouleau")}>
+                    {ROULEAUX.map((l) => <option key={l} value={`R${l}`}>{t("planche.feuilles.format.rouleau", { largeur: String(l) })}</option>)}
+                  </optgroup>
                 </select>
               </label>
+              {choisie.rouleau && composition && (
+                <p className="inspecteur-aide" data-planche-feuille-rouleau={choisie.sens === "paysage" ? composition.largeur : composition.hauteur}>
+                  {t("planche.feuilles.format.longueur", { longueur: String(choisie.sens === "paysage" ? composition.largeur : composition.hauteur) })}
+                </p>
+              )}
               <label className="planche-feuilles-champ">
                 <span>{t("planche.feuilles.champ.sens")}</span>
                 <select value={choisie.sens} disabled={lecture} onChange={(e) => onModifierFeuille({ sens: e.target.value as Feuille["sens"] })} onKeyDown={arreter} data-planche-feuille-champ="sens">
@@ -509,6 +537,13 @@ export function PanneauFeuilles({
               <label className="planche-feuilles-champ planche-feuilles-coche">
                 <input type="checkbox" checked={choisie.mire !== false} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ mire: e.target.checked })} data-planche-feuille-mire />
                 <span>{t("planche.feuilles.champ.mire")}</span>
+              </label>
+              <label className="planche-feuilles-champ planche-feuilles-coche">
+                <input type="checkbox" checked={choisie.reperes === true} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ reperes: e.target.checked })} data-planche-feuille-reperes />
+                <span>
+                  {t("planche.feuilles.reperes")}
+                  <small className="inspecteur-aide">{t("planche.feuilles.reperes.aide")}</small>
+                </span>
               </label>
               <div className="planche-feuilles-champ planche-feuilles-textes" role="group" aria-label={t("planche.feuilles.textes")}>
                 <span>{t("planche.feuilles.textes")}</span>
@@ -664,7 +699,7 @@ export function PanneauFeuilles({
                 )}
                 {wc.nord && <p className="inspecteur-aide" data-planche-fenetre-nord={wc.nord}>{t(`planche.feuilles.nord.${wc.nord}`)}</p>}
                 <p className="inspecteur-aide" data-planche-fenetre-table={ligneFenetre ? libelleEchelle(w.echelle) : ""}>{t(ligneFenetre ? "planche.feuilles.table.appliquee" : "planche.feuilles.table.sans-ligne", { e: libelleEchelle(w.echelle) })}</p>
-                {wc.depasse && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-depasse>{t("planche.feuilles.depasse")}</p>}
+                {wc.depasse && <p className="inspecteur-aide planche-feuilles-alerte" role="alert" data-planche-fenetre-depasse>{t(choisie.reperes ? "planche.feuilles.depasse-zone" : "planche.feuilles.depasse")}</p>}
                 {wc.vide && <p className="inspecteur-aide">{t("planche.feuilles.vide-fenetre")}</p>}
               </fieldset>
             ) : (

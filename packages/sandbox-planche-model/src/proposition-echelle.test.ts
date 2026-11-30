@@ -1,7 +1,7 @@
 /** Proposer échelle et format, lot D1d (C2, volet D : D7-F11-063, -149). */
 import { describe, expect, it } from "vitest";
 import { lireModelePlanche } from "./delta.js";
-import { ajouterFenetre, composerFeuille, creerFeuille, delierFenetre, effacerRemplacements, lierFenetres, modifierFenetre, supprimerFenetre } from "./feuilles.js";
+import { ajouterFenetre, composerFeuille, creerFeuille, delierFenetre, dimensionsFeuille, effacerRemplacements, longueurRouleau, modifierFeuille, svgFeuille, lierFenetres, modifierFenetre, supprimerFenetre } from "./feuilles.js";
 import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { proposerEchelleFormat, zoneDessin } from "./proposition-echelle.js";
 import { v3 } from "./vecteur.js";
@@ -14,7 +14,7 @@ function composer(lx: number, ly: number) {
   if (!f.ok) throw new Error("feuille");
   const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 100, coupe: "aucune", x: 40, y: 30 });
   if (!w.ok) throw new Error("fenêtre");
-  return { c: composerFeuille(w.modele, w.modele.annotations!.feuilles![f.id]!, L), id: w.id };
+  return { c: composerFeuille(w.modele, w.modele.annotations!.feuilles![f.id]!, L), id: w.id, m: w.modele, f: f.id };
 }
 
 describe("Proposer échelle et format", () => {
@@ -133,5 +133,59 @@ describe("Remplacements par fenêtre", () => {
     expect(modifierFenetre(m, f, w, { remplacements: { cachees: ["zz"] } })).toEqual({ ok: false, erreur: "remplacements" });
     expect(modifierFenetre(m, f, w, { remplacements: { plumes: [{ balise: "b1", plume: 5 }] } })).toEqual({ ok: false, erreur: "remplacements" });
     expect(modifierFenetre(m, f, w, { remplacements: { poche: "bleu" } as never })).toEqual({ ok: false, erreur: "remplacements" });
+  });
+});
+
+describe("Formats allongés, rouleau, zones et repères", () => {
+  it("allongés ISO 5457 : A3×3 = 420 × 891 mm ; combinaison non permise refusée", () => {
+    expect(dimensionsFeuille({ format: 3, sens: "portrait", allonge: 3 })).toEqual({ largeur: 420, hauteur: 891 });
+    expect(dimensionsFeuille({ format: 2, sens: "paysage", allonge: 4 })).toEqual({ largeur: 1680, hauteur: 594 });
+    const { m, f } = (() => { const r = composer(4, 3); return { m: r.m, f: r.f }; })();
+    expect(modifierFeuille(m, f, { format: 0, allonge: 3 })).toEqual({ ok: false, erreur: "allonge" });
+    const ok = modifierFeuille(m, f, { format: 3, allonge: 3 });
+    if (!ok.ok) throw new Error(ok.erreur);
+    expect(composerFeuille(ok.modele, ok.modele.annotations!.feuilles![f]!, L).largeur).toBe(891);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(ok.modele)))?.annotations?.feuilles?.[f]?.allonge).toBe(3);
+    // Revenir au format A retire l'allonge (aucune clé laissée à `undefined`).
+    const retour = modifierFeuille(ok.modele, f, { format: 3, allonge: undefined });
+    if (!retour.ok) throw new Error(retour.erreur);
+    expect("allonge" in retour.modele.annotations!.feuilles![f]!).toBe(false);
+  });
+
+  it("rouleau : largeur choisie, longueur calculée d'après les fenêtres, bornée", () => {
+    const { m, f } = composer(12, 8);
+    const r = modifierFeuille(m, f, { rouleau: 594 });
+    if (!r.ok) throw new Error(r.erreur);
+    const feuille = r.modele.annotations!.feuilles![f]!;
+    const L1 = longueurRouleau(r.modele, feuille);
+    // Fenêtre à x = 40 mm, 120 mm de large au 1:100 : 170 mm suffiraient ; la longueur ne descend pas sous la largeur.
+    expect(L1).toBe(594);
+    const c = composerFeuille(r.modele, feuille, L);
+    expect([c.largeur, c.hauteur]).toEqual([L1, 594]);
+    const loin = modifierFenetre(r.modele, f, feuille.fenetres[0]!.id, { x: 2000 });
+    if (!loin.ok) throw new Error(loin.erreur);
+    expect(longueurRouleau(loin.modele, loin.modele.annotations!.feuilles![f]!)).toBe(2130);
+    expect(modifierFeuille(m, f, { rouleau: 700 as 594 })).toEqual({ ok: false, erreur: "rouleau" });
+  });
+
+  it("zones et repères : centrage, repérage 1…n / A…, pliage A4 ; une fenêtre dans la zone de texte est signalée", () => {
+    const { m, f } = composer(4, 3);
+    const r = modifierFeuille(m, f, { reperes: true });
+    if (!r.ok) throw new Error(r.erreur);
+    const feuille = r.modele.annotations!.feuilles![f]!;
+    const c = composerFeuille(r.modele, feuille, L);
+    expect(c.zones?.texte.largeur).toBe(180);
+    const textes = c.primitives.filter((p) => p.genre === "texte").map((p) => (p as { texte: string }).texte);
+    expect(textes).toEqual(expect.arrayContaining(["1", "8", "A", "F"]));
+    expect(c.primitives.filter((p) => p.genre === "trait" && p.epaisseur === 0.7)).toHaveLength(4);
+    expect(svgFeuille(c, { zones: true })).toContain('data-zone-feuille="texte"');
+    expect(c.fenetres[0]!.depasse).toBe(false);
+    const dansTexte = modifierFenetre(r.modele, f, feuille.fenetres[0]!.id, { x: 300 });
+    if (!dansTexte.ok) throw new Error(dansTexte.erreur);
+    expect(composerFeuille(dansTexte.modele, dansTexte.modele.annotations!.feuilles![f]!, L).fenetres[0]!.depasse).toBe(true);
+    // Sans repères, la même position n'est pas signalée (cadre seul).
+    const sans = modifierFeuille(dansTexte.modele, f, { reperes: false });
+    if (!sans.ok) throw new Error(sans.erreur);
+    expect(composerFeuille(sans.modele, sans.modele.annotations!.feuilles![f]!, L).fenetres[0]!.depasse).toBe(false);
   });
 });

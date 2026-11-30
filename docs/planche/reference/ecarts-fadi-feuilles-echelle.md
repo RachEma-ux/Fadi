@@ -122,6 +122,24 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   par matière, sans balise) ; les élévations développées n'ont pas de remplacements.
 - Recette : `planche-feuilles-sorties.mjs` (balise cachée, plume 0,7 mm, poché gris, retour à la scène).
 
+## D1d, troisième partie : formats allongés, rouleau, zones et repères
+- Format de la feuille (réglage, sans raccourci) en trois groupes : formats A (ISO 216), formats allongés ISO 5457
+  (A2×3, A2×4, A3×3, A3×4, A4×3, A4×4, A4×5 ; petit côté = grand côté du format A, grand côté = facteur × son petit
+  côté, par exemple A3×3 = 420 × 891 mm) et rouleau (largeurs 420, 594, 841, 914 mm). La longueur d'un rouleau est
+  calculée d'après les fenêtres (dessin le plus éloigné, 25 mm de titre et symboles, marge du cadre, arrondi aux 10 mm
+  supérieurs ; au moins la largeur), bornée à 5 000 mm (limite de page PDF), et dite dans le panneau. Revenir à un
+  format A retire l'allonge et le rouleau. PDF, SVG, impression et hors ligne prennent la taille composée.
+- « Zones et repères » (case de la feuille, sans raccourci) : repères de centrage (0,7 mm) au milieu des quatre côtés,
+  repérage de la grille en chiffres (haut, bas) et en lettres (côtés), cases d'environ 50 mm en nombre pair, et repères
+  de pliage A4 (210 × 297 mm) au-delà du format A4. L'aperçu montre en tiretés la zone de dessin (bleu) et la zone de
+  texte au-dessus du cartouche (ocre). Une fenêtre qui sort de la zone de dessin est signalée comme débordant, avec
+  le motif « La fenêtre sort de la zone de dessin. ». Les tiretés ne sortent jamais dans un fichier.
+- Écarts à la maquette : le repérage suit la règle d'environ 50 mm par case, sans table propre à chaque format ; la
+  zone de texte n'est pas encore réservée aux notes (aucune note posée par Fadi) ; les rouleaux ne connaissent ni
+  coupe ni pagination.
+- Recette : `planche-feuilles-echelle.mjs` (A3×3, rouleau 594 mm, retour à A3, zones à l'aperçu) ; capture
+  `11-zones-reperes.png`.
+
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
   licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour
