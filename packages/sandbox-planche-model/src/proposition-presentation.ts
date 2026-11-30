@@ -45,7 +45,7 @@ export interface PropositionPresentation {
   readonly hypotheses?: readonly string[];
 }
 
-export type MotifProposition =
+export type MotifPropositionPresentation =
   | "format"
   | "demande"
   | "essai"
@@ -61,8 +61,8 @@ export type MotifProposition =
   | "hypothese"
   | "vide";
 
-export interface ProblemeProposition {
-  readonly motif: MotifProposition;
+export interface ProblemePropositionPresentation {
+  readonly motif: MotifPropositionPresentation;
   /** Plan concerné, s'il y en a un. */
   readonly plan?: number;
   /** Interrupteur concerné (`ambiance`), ou nombres non tirés du modèle (`texte-valeur`). */
@@ -194,10 +194,10 @@ const estVec3 = (v: unknown): v is Vec3 => typeof v === "object" && v !== null &
  * personne). Les règles sont celles des corrections à la main de l'étape 1 : durée positive, station et visée
  * distinctes, texte de 280 signes au plus.
  */
-export function controlerProposition(m: Modele, v: unknown): ProblemeProposition[] {
+export function controlerProposition(m: Modele, v: unknown): ProblemePropositionPresentation[] {
   if (typeof v !== "object" || v === null) return [{ motif: "format" }];
   const o = v as Record<string, unknown>;
-  const r: ProblemeProposition[] = [];
+  const r: ProblemePropositionPresentation[] = [];
   if (typeof o["demande"] !== "string" || o["demande"].trim() === "" || o["demande"].length > DEMANDE_MAX) r.push({ motif: "demande" });
   if (!Number.isInteger(o["essai"]) || (o["essai"] as number) < 1 || (o["essai"] as number) > ESSAIS_MAX) r.push({ motif: "essai" });
   if (!Array.isArray(o["plans"])) return [...r, { motif: "format" }];
@@ -274,7 +274,7 @@ export function ambianceProposee(m: Modele, p: PropositionPresentation): Record<
  * Accepte la proposition : plan de vol et interrupteurs écrits ensemble (le modèle rendu est un seul pas d'annulation).
  * Refusée (modèle inchangé, problèmes rendus) si elle ne passe pas le contrôle sur le modèle courant.
  */
-export function appliquerProposition(m: Modele, p: PropositionPresentation): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly problemes: readonly ProblemeProposition[] } {
+export function appliquerProposition(m: Modele, p: PropositionPresentation): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly problemes: readonly ProblemePropositionPresentation[] } {
   const problemes = controlerProposition(m, p);
   if (problemes.length > 0) return { ok: false, problemes };
   let r = m;
@@ -284,10 +284,10 @@ export function appliquerProposition(m: Modele, p: PropositionPresentation): { r
   return { ok: true, modele: r };
 }
 
-export type ChampChange = "duree" | "station" | "visee" | "texte";
+export type ChampChangePresentation = "duree" | "station" | "visee" | "texte";
 
-export interface BilanProposition {
-  readonly plans: readonly { readonly plan: number; readonly nature: string; readonly champs: readonly ChampChange[]; readonly partAvant: number; readonly partApres: number; readonly texte: string | null }[];
+export interface BilanPropositionPresentation {
+  readonly plans: readonly { readonly plan: number; readonly nature: string; readonly champs: readonly ChampChangePresentation[]; readonly partAvant: number; readonly partApres: number; readonly texte: string | null }[];
   readonly ambiance: readonly { readonly interrupteur: InterrupteurAmbiance; readonly allume: boolean }[];
   /** Nombre de changements réels (champs de plans et interrupteurs). */
   readonly changements: number;
@@ -300,16 +300,16 @@ const parts = (pv: PlanDeVol) => {
 };
 
 /** Bilan montré à la personne : ce qui change vraiment, plan par plan (part de la durée avant et après) et ambiance. */
-export function bilanProposition(m: Modele, p: PropositionPresentation): BilanProposition {
+export function bilanProposition(m: Modele, p: PropositionPresentation): BilanPropositionPresentation {
   const avant = planDeVolDe(m);
   const apres = planDeVolPropose(m, p);
-  const plans: BilanProposition["plans"][number][] = [];
+  const plans: BilanPropositionPresentation["plans"][number][] = [];
   if (avant && apres) {
     const pa = parts(avant);
     const pb = parts(apres);
     avant.plans.forEach((x, i) => {
       const y = apres.plans[i]!;
-      const champs: ChampChange[] = [];
+      const champs: ChampChangePresentation[] = [];
       if (Math.abs(x.duree - y.duree) > 1e-9) champs.push("duree");
       if (!memeVec(x.position, y.position)) champs.push("station");
       if (!memeVec(x.cible, y.cible)) champs.push("visee");
