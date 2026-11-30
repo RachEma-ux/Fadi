@@ -651,7 +651,7 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
-import { calculerReduction, type IssueReduction } from "./reduction-hors-fil";
+import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
@@ -9294,10 +9294,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (panneau !== "reduire-maillage" || !objetAReduire) return null;
     return cibleReductionMaillage(hist.present.modele, objetAReduire, optionsReduction ?? { part: -1, ecartMax: 0, angleVif: 0 }, dans);
   }, [panneau, objetAReduire, hist.present.modele, dans, optionsReduction?.part, optionsReduction?.ecartMax, optionsReduction?.angleVif]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cleReduction = cibleReduction?.ok && optionsReduction ? `${objetAReduire}|${optionsReduction.part}|${optionsReduction.ecartMax}|${optionsReduction.angleVif}|${hist.present.modele.prochainId}` : null;
+  // La clé suit le contenu lui-même (le modèle est immuable : toute modification du contenu en change l'identité), pas
+  // seulement les identifiants : une modification à plusieurs sans nouvel identifiant relance le calcul et rend l'aperçu
+  // précédent inapplicable.
+  const cleReduction = cibleReduction?.ok && optionsReduction ? `${objetAReduire}|${optionsReduction.part}|${optionsReduction.ecartMax}|${optionsReduction.angleVif}|${revisionContenu(cibleReduction.contenu)}|${cibleReduction.echelle}` : null;
   useEffect(() => {
     if (!cleReduction || !cibleReduction?.ok || !optionsReduction) return;
-    const calcul = calculerReduction(cibleReduction.contenu, cibleReduction.nom, optionsReduction, cibleReduction.occurrences);
+    const calcul = calculerReduction(cibleReduction.contenu, cibleReduction.nom, optionsReduction, cibleReduction.occurrences, cibleReduction.echelle);
     setIssueReduction({ cle: cleReduction, issue: null });
     void calcul.issue.then((issue) => {
       if (issue) setIssueReduction({ cle: cleReduction, issue });

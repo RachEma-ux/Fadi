@@ -10,6 +10,8 @@ export interface DemandeReduction {
   readonly nom: string;
   readonly options: OptionsReduction;
   readonly occurrences: number;
+  /** Plus grand agrandissement de la définition dans le dessin (écart comparé dans le dessin). */
+  readonly echelle: number;
 }
 
 export interface ReponseReduction {
@@ -20,6 +22,6 @@ export interface ReponseReduction {
 self.onmessage = (e: MessageEvent<DemandeReduction>) => {
   const t0 = performance.now();
   const d = e.data;
-  const resultat = apercuReductionContenu(d.contenu, d.nom, d.options, d.occurrences);
+  const resultat = apercuReductionContenu(d.contenu, d.nom, d.options, d.occurrences, d.echelle);
   (self as unknown as Worker).postMessage({ resultat, ms: Math.round(performance.now() - t0) } satisfies ReponseReduction);
 };
