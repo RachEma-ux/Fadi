@@ -35,6 +35,9 @@ const CUBE = Buffer.from("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv 0 0 1\nv 1 0 1\n
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
 const page = await context.newPage();
+// Interception du sélecteur de fichier active dès la création de la page : sans cet écouteur, Playwright ne l'active
+// qu'à l'appel de waitForEvent, et sous charge le raccourci part avant (sélecteur jamais reçu, planche-fonds sur main 5713a28).
+page.on("filechooser", () => {});
 page.setDefaultTimeout(60000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
