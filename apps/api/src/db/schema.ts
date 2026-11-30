@@ -1727,6 +1727,22 @@ export const studioAgentProposals = pgTable("studio_agent_proposals", {
   decidedAt: timestamp("decided_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("studio_agent_proposals_request_unique").on(t.variantId, t.userId, t.requestId), index("studio_agent_proposals_user_idx").on(t.projectId, t.userId, t.createdAt)]);
 
+/**
+ * Jetons d'agent de la Planche (famille F23, lot 1 ; miroir de `sandbox_agents_jetons` dans init.sql) : déclarés ici
+ * pour que la révocation de tous les jetons d'un compte (`revokeUserAgentTokens`) les couvre dans la même transaction.
+ */
+export const sandboxAgentsJetons = pgTable("sandbox_agents_jetons", {
+  id: text("id").primaryKey(),
+  proprietaireId: text("proprietaire_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  nom: text("nom").notNull(),
+  empreinte: text("empreinte").notNull(),
+  plancheId: text("planche_id"),
+  creeLe: timestamp("cree_le", { withTimezone: true }).defaultNow().notNull(),
+  expireLe: timestamp("expire_le", { withTimezone: true }).notNull(),
+  revoqueLe: timestamp("revoque_le", { withTimezone: true }),
+  dernierUsageLe: timestamp("dernier_usage_le", { withTimezone: true }),
+}, (t) => [uniqueIndex("sandbox_agents_jetons_empreinte_unique").on(t.empreinte), index("sandbox_agents_jetons_proprietaire_idx").on(t.proprietaireId, t.creeLe)]);
+
 export type StudioAgentEventAction = "jeton.creer" | "jeton.revoquer" | "outil.appeler" | "proposition.creer" | "proposition.confirmer" | "proposition.refuser" | "proposition.echec";
 export const studioAgentEvents = pgTable("studio_agent_events", {
   id: text("id").primaryKey(),

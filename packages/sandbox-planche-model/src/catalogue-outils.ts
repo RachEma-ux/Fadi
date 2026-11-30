@@ -2550,7 +2550,6 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "rendu", porte: "Maj+M" },
   { id: "mise-en-page", porte: "Maj+S" },
   { id: "collaboration", porte: "Maj+L" },
-  // Famille F02 (décision de Roch du 29 novembre 2026, règle 21a) : Modification et déformation, porte Maj+Q.
   { id: "modification", porte: "Maj+Q" },
 ]);
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */

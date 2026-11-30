@@ -3,7 +3,7 @@ import { FAMILLES_DEUX_TEMPS, normaliserRaccourci, secondTemps, texteRecherche, 
 import { REGISTRE_SANDBOX } from "./registre-sandbox.js";
 
 describe("raccourcis en trois temps : menu par familles (28 novembre 2026)", () => {
-  it("sept familles (Modification, F02, le 29 novembre), portes Maj + lettre distinctes", () => {
+  it("sept familles, portes Maj + lettre distinctes", () => {
     expect(FAMILLES_DEUX_TEMPS.map((f) => `${f.porte} ${f.id}`)).toEqual([
       "Maj+I echanges", "Maj+B batiment", "Maj+T site", "Maj+M rendu", "Maj+S mise-en-page", "Maj+L collaboration", "Maj+Q modification",
     ]);

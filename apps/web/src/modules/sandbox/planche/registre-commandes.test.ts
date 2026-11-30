@@ -111,7 +111,6 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
     expect(familleDeLaPorte(cle("I", true), FAMILLES_DEUX_TEMPS)).toBe("echanges");
     expect(familleDeLaPorte(cle("b", true), FAMILLES_DEUX_TEMPS)).toBe("batiment");
     expect(familleDeLaPorte(cle("i"), FAMILLES_DEUX_TEMPS)).toBeNull();
-    // F02 (29 novembre 2026) : Maj+Q ouvre la famille Modification ; Maj+Y reste en réserve.
     expect(familleDeLaPorte(cle("Q", true), FAMILLES_DEUX_TEMPS)).toBe("modification");
     expect(familleDeLaPorte(cle("Y", true), FAMILLES_DEUX_TEMPS)).toBeNull();
   });
