@@ -3,11 +3,11 @@
  * étiquettes des locaux, extras du format, version allégée au budget de triangles et à l'écart admis, reproductibilité.
  */
 import { describe, expect, it } from "vitest";
-import { type Modele, ajouterRectangle, modeleVide } from "./geometrie-libre.js";
+import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations, peindreFacesCote } from "./geometrie-libre.js";
 import { creerLocal } from "./locaux.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, proposerPlanDeVol } from "./plan-de-vol.js";
-import { FORMAT_SCENE_PRESENTATION, decomposerGlb, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
+import { FORMAT_SCENE_PRESENTATION, decomposerGlb, echellesMaillages, glbDeScene, preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -111,6 +111,29 @@ describe("scène de présentation", () => {
     expect(s.rapport.trianglesAllegee).toBeLessThan(s.rapport.trianglesComplete);
     expect(s.rapport.budgetAtteint).toBe(false);
     expect(s.rapport.ecartAllegee).toBeLessThanOrEqual(0.02);
+  });
+
+  it("l'écart se mesure dans la scène : échelles des poses composées, la plus grande retenue par maillage", () => {
+    const echelle = (k: number) => [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1];
+    const json = {
+      scenes: [{ nodes: [0] }],
+      nodes: [{ children: [1, 2] }, { mesh: 0, matrix: echelle(100) }, { matrix: echelle(2), children: [3] }, { mesh: 0, scale: [3, 1, 1] }, { mesh: 1 }],
+      meshes: [{ primitives: [] }, { primitives: [] }],
+    };
+    // Maillage 0 : posé à 100 et à 2 × 3 = 6, le plus grand compte ; maillage 1 hors scène : 1.
+    expect(echellesMaillages(json)).toEqual([100, 1]);
+  });
+
+  it("verso omis par l'export : compté au rapport de la scène", () => {
+    let mat = "";
+    const a = modifierAnnotations(modeleVide(), (an, id) => {
+      mat = id("m");
+      an.materiaux[mat] = { id: mat, nom: "Rouge", couleur: "#c03030" };
+    }).modele;
+    const r = ajouterRectangle(a, v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    expect(preparerScenePresentation(r).rapport.versoOmis).toBe(0);
+    const verso = peindreFacesCote(r, [Object.keys(r.racine.faces)[0]!], "verso", mat).modele;
+    expect(preparerScenePresentation(verso).rapport.versoOmis).toBe(1);
   });
 
   it("reproductible : même modèle, mêmes octets", () => {

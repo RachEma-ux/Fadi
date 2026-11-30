@@ -85,7 +85,7 @@ export function PanneauScenePresentation({
     <div className="planche-controle planche-scene-presentation" data-planche-scene-presentation={calcul ? "calcul" : r ? "prete" : "attente"}>
       <p className="inspecteur-aide">{t("planche.presentation.aide")}</p>
       <h3 className="planche-scene-p-section">{t("planche.presentation.contenu")}</h3>
-      <Ligne attr="maquette" titre={t("planche.presentation.maquette")} valeur={r ? (r.objets === 1 ? t("planche.presentation.maquette.valeur.un") : t("planche.presentation.maquette.valeur", { n: nombre(r.objets) })) : tiret} detail={t("planche.presentation.maquette.detail", { omis: r ? nombre(r.omis) : tiret })} />
+      <Ligne attr="maquette" titre={t("planche.presentation.maquette")} valeur={r ? (r.objets === 1 ? t("planche.presentation.maquette.valeur.un") : t("planche.presentation.maquette.valeur", { n: nombre(r.objets) })) : tiret} detail={t("planche.presentation.maquette.detail", { omis: r ? nombre(r.omis) : tiret }) + (r && r.versoOmis > 0 ? ` ${t("planche.presentation.maquette.verso", { n: nombre(r.versoOmis) })}` : "")} />
       <Ligne
         attr="plan"
         titre={t("planche.presentation.plan")}
