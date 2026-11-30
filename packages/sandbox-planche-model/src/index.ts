@@ -109,3 +109,4 @@ export * from "./agents-mcp.js";
 export * from "./volume-compose.js";
 export * from "./vues-profils-toiture.js";
 export * from "./cotes-feuille.js";
+export * from "./annotations-vues.js";

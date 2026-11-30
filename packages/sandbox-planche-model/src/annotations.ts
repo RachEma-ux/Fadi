@@ -26,9 +26,9 @@ import type { Vec3 } from "./vecteur.js";
 
 export type Guide =
   /** Ligne de guide infinie (depuis une arête) : point et direction unitaire. */
-  | { readonly id: Id; readonly genre: "ligne"; readonly origine: Vec3; readonly direction: Vec3 }
+  | { readonly id: Id; readonly genre: "ligne"; readonly origine: Vec3; readonly direction: Vec3; /** (C2, D4b, D7-F11-197) Nom de file de trame (lettre ou chiffre saisi) ; absent = simple guide. */ readonly nom?: string }
   /** Guide fini (depuis un point) : segment. */
-  | { readonly id: Id; readonly genre: "segment"; readonly origine: Vec3; readonly fin: Vec3 }
+  | { readonly id: Id; readonly genre: "segment"; readonly origine: Vec3; readonly fin: Vec3; readonly nom?: string }
   /** Point de guide. */
   | { readonly id: Id; readonly genre: "point"; readonly origine: Vec3 };
 
@@ -37,7 +37,19 @@ export type Guide =
  * mesurée reste lisible dans l'Info entité), style de cote nommé (`ReglagesPlanche.stylesCote`), chemin du contexte
  * ouvert à la création (association aux sommets d'un groupe ou d'un composant ouvert ; absent = racine).
  */
-export interface ChampsCote {
+/**
+ * (C2, D4b, D7-F11-186) Style d'un texte ou d'une cote : police de l'application (aucune police téléchargée), hauteur
+ * sur le papier (mm, série ISO 3098) et alignement. Absent = style par défaut.
+ */
+export type PoliceTexte = "sans" | "serif" | "mono";
+export type AlignementTexte = "gauche" | "centre" | "droite";
+export interface StyleTexte {
+  readonly police?: PoliceTexte;
+  readonly hauteurTexte?: number;
+  readonly alignement?: AlignementTexte;
+}
+
+export interface ChampsCote extends StyleTexte {
   readonly texteForce?: string;
   readonly style?: Id;
   readonly chemin?: readonly Id[];
@@ -110,7 +122,7 @@ export type Cote =
 
 export type TexteAnnotation =
   /** Texte avec repère : ancre sur une entité (ou un point), position du texte, ligne de rappel entre les deux. */
-  | {
+  | (StyleTexte & {
       readonly id: Id;
       readonly genre: "repere";
       readonly ancre: Vec3;
@@ -122,9 +134,9 @@ export type TexteAnnotation =
       readonly etiquettePiece?: boolean;
       /** (Protocole 1.3, cas 2 lot 4) Balise du texte : la balise cachée, le texte l'est aussi ; absent = toujours montré. */
       readonly balise?: Id;
-    }
+    })
   /** Texte écran : fixé en pixels, ne suit pas la caméra. */
-  | { readonly id: Id; readonly genre: "ecran"; readonly ecran: { readonly x: number; readonly y: number }; readonly texte: string; readonly balise?: Id };
+  | (StyleTexte & { readonly id: Id; readonly genre: "ecran"; readonly ecran: { readonly x: number; readonly y: number }; readonly texte: string; readonly balise?: Id });
 
 export interface PlanDeCoupe {
   readonly id: Id;
@@ -454,6 +466,8 @@ export interface BaieMur {
   readonly vantaux: 1 | 2;
   readonly main: "gauche" | "droite";
   readonly cote: "gauche" | "droite";
+  /** (C2, D4b, D7-F11-195) Repère de menuiserie saisi (« F1 », « P2 » …) ; absent = « ? » sur l'étiquette. */
+  readonly repere?: string;
 }
 
 /**
@@ -529,6 +543,16 @@ export interface FenetreVue {
   readonly chainesNiveaux?: readonly number[];
   /** (C2, D4a, D7-F11-074) Hauteur de la construction depuis le terrain naturel, sur une coupe. */
   readonly hauteurTN?: true;
+  /** (C2, D4b, D7-F11-047) Repères des coupes du jeu sur cette vue en plan ; absent = montrés, `false` = masqués. */
+  readonly reperesCoupe?: false;
+  /** (C2, D4b, D7-F11-195) Étiquettes des baies (repère, largeur × hauteur, allège). */
+  readonly etiquettesBaies?: true;
+  /** (C2, D4b, D7-F11-190) Escaliers en plan : foulée, flèche numérotée, coupe oblique, partie haute en tirets. */
+  readonly escaliersPlan?: true;
+  /** (C2, D4b) Escaliers dont le sens est inversé dans cette fenêtre (flèche de descente). */
+  readonly escaliersInverses?: readonly Id[];
+  /** (C2, D4b, D7-F11-197) Files de trame : guides nommés, bulles au bord du dessin. */
+  readonly filesTrame?: true;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {
