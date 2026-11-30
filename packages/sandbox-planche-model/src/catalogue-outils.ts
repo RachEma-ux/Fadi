@@ -2512,7 +2512,7 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
-export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration";
+export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
   { id: "echanges", porte: "Maj+I" },
   { id: "batiment", porte: "Maj+B" },
@@ -2520,6 +2520,7 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "rendu", porte: "Maj+M" },
   { id: "mise-en-page", porte: "Maj+S" },
   { id: "collaboration", porte: "Maj+L" },
+  { id: "modification", porte: "Maj+Q" },
 ]);
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {

@@ -1,11 +1,11 @@
 import { COMMANDES_REPERES } from "./commandes-reperes";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { OUTILS, RACCOURCIS_NAVIGATEUR, normaliserRaccourci, outilParId, troisTemps } from "@parcours/sandbox-planche-model";
+import { OUTILS, RACCOURCIS_NAVIGATEUR, REGISTRE_SANDBOX, normaliserRaccourci, outilParId, troisTemps } from "@parcours/sandbox-planche-model";
 import { OUTILS_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
 import { BARRES, FAMILLES, OBJET_DE, SECTIONS, barreDe, groupesOutils, libelleOperation, premierOutil } from "./barres-outils";
 import { CATALOGUE } from "../messages";
-import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, commandeObjet, raccourcisObjets } from "./commandes-objets";
+import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, commandeObjet, raccourcisObjets } from "./commandes-objets";
 import { RACCOURCIS_FADI, afficherRaccourci, commenceSaisie, nomOutil, outilDuClavier, outilsBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
 import { ICONES_INTERFACE, type IconeInterface } from "../pictogrammes/interface";
@@ -347,5 +347,22 @@ describe("Règle d'or — commandes de vue (Objets O-5, D-207)", () => {
     expect(source).toContain("...commandesVue(),");
     expect(source).toContain('.filter((c) => c.id === "isoler" && c.motif === null)');
     expect(source).toContain('COMMANDES_VUE.filter((c) => c.id === "masquer-reste")');
+  });
+});
+
+describe("Règle d'or — Finaliser le volume composé (famille F04, lot 1, relecture Codex)", () => {
+  it("icône propre, bouton nommé dans la barre d'état (recours), « Outils ▾ », raccourci de la porte Modification", () => {
+    const autres = REGISTRE_SANDBOX.filter((e) => e.id !== COMMANDE_FINALISER_VOLUME.id);
+    expect(autres.map((e) => k(e.pictogramme))).not.toContain(k(COMMANDE_FINALISER_VOLUME.picto));
+    expect(troisTemps(COMMANDE_FINALISER_VOLUME.raccourci)).toEqual({ famille: "modification", touche: "F" });
+    const r = normaliserRaccourci(COMMANDE_FINALISER_VOLUME.raccourci);
+    expect(autres.map((e) => (e.raccourci === null ? null : normaliserRaccourci(e.raccourci)))).not.toContain(r);
+    expect(RESERVES_PLANCHE).not.toContain(r);
+    const ui = readFileSync(new URL("./volume-compose-ui.tsx", import.meta.url), "utf8");
+    expect(ui).toContain("data-planche-commande={COMMANDE_FINALISER_VOLUME.id}");
+    expect(ui).toContain("<Pictogramme picto={COMMANDE_FINALISER_VOLUME.picto} />");
+    const source = readFileSync(new URL("./Planche.tsx", import.meta.url), "utf8");
+    expect(source).toContain("{ id: COMMANDE_FINALISER_VOLUME.id, picto: COMMANDE_FINALISER_VOLUME.picto");
+    expect(source).toContain('c.famille === "volume-compose"');
   });
 });

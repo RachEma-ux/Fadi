@@ -15226,5 +15226,20 @@
 "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.": "The straight stair is placed in one step, from the finished departure level to the finished arrival level; it is selected and the tool stays active.",
 "Graphique": "Chart",
 "Milieu du graphique": "Area of residence (chart)",
-"Pyramide des âges : {0}": "Age pyramid: {0}"
+"Pyramide des âges : {0}": "Age pyramid: {0}",
+"Sélectionnez le premier solide. Les volumes resteront modifiables.": "Select first solid. The volumes will stay editable.",
+"Sélectionnez le deuxième solide. Les volumes resteront modifiables.": "Select second solid. The volumes will stay editable.",
+"Volume composé : ouvrez-le pour modifier ses volumes sources, ou finalisez-le pour le retoucher directement.": "Composite volume: open it to edit its source volumes, or finalize it to edit it directly.",
+"Un mur se régénère lui-même : il ne peut pas devenir un volume source.": "A wall regenerates itself: it cannot become a source volume.",
+"Cet objet est verrouillé.": "This object is locked.",
+"Objet introuvable dans ce contexte.": "Object not found in this context.",
+"Cet objet n'est pas un volume composé.": "This object is not a composite volume.",
+"Ce volume composé est déjà ouvert.": "This composite volume is already open.",
+"Ce volume composé est fermé : ouvrez-le d'abord.": "This composite volume is closed: open it first.",
+"Le volume contient de la géométrie libre : groupez-la ou effacez-la avant de fermer.": "The volume contains loose geometry: group it or erase it before closing.",
+"Il faut au moins un volume source actif.": "At least one active source volume is needed.",
+"Le résultat est vide : les volumes ne se recouvrent pas comme il faut.": "The result is empty: the volumes do not overlap as needed.",
+"Volume source introuvable : {0}.": "Source volume not found: {0}.",
+"Fermez le volume composé avant de le finaliser.": "Close the composite volume before finalizing it.",
+"Un volume composé ne peut pas se contenir lui-même.": "A composite volume cannot contain itself."
 }

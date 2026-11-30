@@ -113,6 +113,20 @@ export interface CommandeLien {
 }
 export const COMMANDE_DETACHER_LIEN: CommandeLien = { id: "detacher-lien", ...depuisRegistre("detacher-lien"), libelle: "planche.lien.detacher", court: "planche.lien.detacher.court" };
 
+/**
+ * Famille F04, lot 1 (maquette f04-lot1c) : Finaliser le volume composé — il devient un groupe ordinaire (son résultat),
+ * ses sources sont retirées. Sa barre est la barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi
+ * dans « Outils ▾ » et se lance au clavier (porte Modification, lettre F) sur un volume composé fermé sélectionné.
+ */
+export interface CommandeVolume {
+  readonly id: "finaliser-volume";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume", ...depuisRegistre("finaliser-volume"), libelle: "planche.volume.finaliser.operation", court: "planche.volume.finaliser" };
+
 
 /**
  * Commandes du Navigateur (Objets O-4) : Nouveau groupe vide, Déplacer vers un groupe…, Renommer. Leur barre est celle du

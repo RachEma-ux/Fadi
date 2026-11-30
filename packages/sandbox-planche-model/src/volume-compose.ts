@@ -18,11 +18,12 @@
  * le finalise (`finaliserVolume`, le résultat devient un groupe ordinaire).
  * Les définitions sources ne sont jamais purgées tant qu'un volume les cite (`Travail.fermer`, `definitionsCitees`).
  */
-import { type Contexte, type Definition, type FacesPolygonales, type Id, type Matrice4, type Modele, type Occurrence, creerGroupeDepuisFaces, IDENTITE } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type FacesPolygonales, type Id, type Matrice4, type Modele, type Occurrence, appliquer, creerGroupeDepuisFaces, IDENTITE, matriceChemin } from "./geometrie-libre.js";
+import type { Vec3 } from "./vecteur.js";
 import { type Maillage, PasUnSolide, facesDuMaillage, maillageDuSolide, motifNonSolide, volumeDuMaillage } from "./maillage.js";
 import { booleenRecentre, plansOrigine, recalerFaces } from "./modelisation-l8.js";
 import type { AdaptateurBooleens } from "./outils/machine.js";
-import { facesOrigine, materiauxDuResultat } from "./outils/solides.js";
+import { facesOrigine, materiauxDuResultat } from "./outils/report-matieres.js";
 import { definitionsCitees, volumeEnBoucle } from "./volume-compose-refs.js";
 
 export { definitionsCitees, estVolumeCompose, MOTIF_RETOUCHE_VOLUME, OPERATIONS_VOLUME, volumeEnBoucle, volumesCoherents } from "./volume-compose-refs.js";
@@ -346,6 +347,7 @@ function retirerDefinitionsOrphelines(m: Modele, candidates: readonly (Id | unde
  * le résultat est rangé dans une définition `resultat`. L'appelant entre ensuite dans l'occurrence pour éditer.
  */
 export function ouvrirVolume(m0: Modele, occ: Id): Modele {
+  if (trouver(m0, occ)?.occurrence.verrouille) throw new ErreurVolume("verrouille");
   const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
@@ -407,6 +409,7 @@ export function fermerVolume(m0: Modele, moteur: AdaptateurBooleens, occ: Id): {
 
 /** Finalise un volume composé fermé : il devient un groupe ordinaire (son résultat) ; les sources sont retirées. */
 export function finaliserVolume(m0: Modele, occ: Id): Modele {
+  if (trouver(m0, occ)?.occurrence.verrouille) throw new ErreurVolume("verrouille");
   const m = volumePrive(m0, occ);
   const v = volumeDe(m, occ);
   if (!v) throw new ErreurVolume("pas-volume");
@@ -415,4 +418,50 @@ export function finaliserVolume(m0: Modele, occ: Id): Modele {
   void _v;
   const m1: Modele = { ...m, definitions: { ...m.definitions, [d.id]: d } };
   return retirerDefinitionsOrphelines(m1, [...definitionsCitees(m.definitions, [d.id])]);
+}
+
+// ————————————————————————————————————————————————————————————— Interface (lot 1)
+
+/**
+ * Chemin (racine → volume) du volume composé ouvert le plus profond, ou null. Sert après une annulation, un
+ * rétablissement ou un chargement : le contexte d'édition revient sur le volume resté ouvert dans le modèle.
+ */
+export function cheminVolumeOuvert(m: Modele): Id[] | null {
+  let meilleur: Id[] | null = null;
+  const visiter = (c: Contexte, ch: readonly Id[], prof: number): void => {
+    if (prof > 32) return;
+    for (const o of Object.values(c.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (!d) continue;
+      const ici = [...ch, o.id];
+      if (d.volumeCompose?.ouvert && (!meilleur || ici.length > meilleur.length)) meilleur = ici;
+      visiter(d.contenu, ici, prof + 1);
+    }
+  };
+  visiter(m.racine, [], 0);
+  return meilleur;
+}
+
+/** Arêtes monde du dernier résultat d'un volume ouvert (chemin racine → volume), tracées estompées pendant l'édition. */
+export function aretesDernierResultat(m: Modele, chemin: readonly Id[]): [Vec3, Vec3][] {
+  const occ = chemin[chemin.length - 1];
+  const v = occ ? volumeDe(m, occ) : null;
+  const r = v?.volume.ouvert && v.volume.resultat ? m.definitions[v.volume.resultat] : undefined;
+  if (!r) return [];
+  const M = matriceChemin(m, chemin) ?? IDENTITE;
+  const out: [Vec3, Vec3][] = [];
+  for (const a of Object.values(r.contenu.aretes)) {
+    const A = r.contenu.sommets[a.a];
+    const B = r.contenu.sommets[a.b];
+    if (A && B && !a.adoucie) out.push([appliquer(M, A.position), appliquer(M, B.position)]);
+  }
+  return out;
+}
+
+/** Volumes sources d'un volume, dans l'ordre, avec leur nom et leur rôle (base, unie, retirée, intersectée). */
+export function sourcesAffichees(m: Modele, occ: Id): { readonly id: Id; readonly nom: string; readonly role: "base" | OperationVolume; readonly active: boolean }[] {
+  const v = volumeDe(m, occ);
+  if (!v) return [];
+  const base = v.volume.sources.find((s) => s.active)?.id;
+  return v.volume.sources.map((s) => ({ id: s.id, nom: m.definitions[s.definition]?.nom ?? s.id, role: s.id === base ? "base" : s.operation, active: s.active }));
 }
