@@ -136,7 +136,7 @@ const echapperHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;
  * Fichier .html hors ligne : une page sans aucune ressource extérieure, qui porte le lecteur (script et feuille construits
  * à part), la publication figée en JSON et la racine du lecteur. Les textes embarqués ne peuvent pas fermer leur balise.
  */
-export function htmlHorsLigne(o: { readonly publication: PublicationPresentation; readonly script: string; readonly feuille: string; readonly langue: string }): string {
+export function htmlPresentationHorsLigne(o: { readonly publication: PublicationPresentation; readonly script: string; readonly feuille: string; readonly langue: string }): string {
   const donnees = JSON.stringify(o.publication).replace(/</g, "\\u003c");
   const script = o.script.replace(/<\/(script)/gi, "<\\/$1");
   const feuille = o.feuille.replace(/<\/(style)/gi, "<\\/$1");

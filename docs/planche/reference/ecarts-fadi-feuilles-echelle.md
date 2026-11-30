@@ -1,0 +1,201 @@
+# Écarts déclarés — Échelle et planche à l'échelle, lot D1a (C2, volet D)
+
+Maquette : `analyses/familles/C2-Presentation/maquettes/d1/c2-d1a-feuille-echelle.png` (point 64). Catalogue :
+D7-F11-063, D7-F11-204, D7-F11-033, D7-F11-062, D7-F11-149. Le lot complète le panneau Feuilles existant (cas 4,
+étape 6) ; il n'ajoute ni panneau, ni porte, ni raccourci (tout est réglage du panneau). Les lots D1b (PDF mesurable,
+mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, gabarit et formats) suivent.
+
+## Série d'échelles
+- Série normalisée : 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, 1:100, 1:200, 1:500, 1:1000, 1:2000, 1:5000
+  (`ECHELLES_NORMALISEES`, `packages/sandbox-planche-model/src/echelles.ts`). L'échelle reste le dénominateur : 0,5 = 2:1.
+- Hors série : de 10:1 à 1:10 000, dénominateur entier ou agrandissement entier (1:75, 4:1). « Autre échelle… » ouvre
+  une saisie ; une saisie illisible est refusée avec son motif ; l'échelle lue est annoncée « hors série » et n'est
+  appliquée qu'au clic « Confirmer l'échelle hors série ». La liste la montre ensuite « 1:75 (hors série) ».
+- La relecture d'un document accepte désormais toute échelle dans ces bornes (avant : la série 1:1 à 1:500 seulement) ;
+  les documents antérieurs restent lisibles.
+
+## Titres générés
+- Sous chaque vue : « 1 — Nom » en gras, puis « ÉCHELLE 1:100 » dessous (« SCALE 1:100 » en anglais), à la hauteur
+  ISO 3098 inférieure à celle des titres. Avant, « 1:100 » était aligné à droite sur la ligne du titre et chevauchait le
+  nom d'une vue étroite. Le champ « Échelles » du cartouche reste généré, avec les agrandissements (« 2:1 · 1:100 »).
+
+## Table des échelles (gabarit d'agence)
+- Réglage de la Planche (`reglages.echellesAgence`), porté par le delta, « Dessiner à plusieurs » et le gabarit d'agence
+  (`echelles` dans le fichier `fadi-gabarit/1`, lu, appliqué à la création, repris par « Enregistrer comme gabarit »).
+  Un pas d'annulation par réglage.
+- Une ligne par échelle (20 au plus) : unité des cotes (m, m + mm, cm), décimales (0 à 4, sans objet hors mètres),
+  plumes coupé / vu / caché de 0,05 à 2 mm.
+- **Fadi n'en fournit aucune valeur.** Une échelle sans ligne garde les traits d'origine (0,5 · 0,18 · 0,13 mm) et les
+  cotes du style. « Ajouter l'échelle 1:100 » crée une ligne qui reprend ces réglages actuels, à régler par l'agence.
+- Les élévations développées prennent les plumes de la table ; leurs cotes restent au millimètre (convention propre de la
+  vue d'élévation).
+- Le DXF de feuille garde ses calques à épaisseurs fixes (FADI_COUPE 0,50 mm…) : la table n'y est pas reportée.
+
+## Textes ISO 3098
+- Par feuille : hauteur des titres et des cotes dans la série 1,8 ; 2,5 ; 3,5 ; 5 ; 7 mm (défaut 3,5 et 2,5, valeurs
+  d'origine). Les petits textes du cartouche et des graduations ne changent pas.
+- Police du PDF : Helvetica standard en WinAnsi, qui couvre les diacritiques français ; pas de police intégrée.
+
+## Échelle graphique et nord vrai
+- Case « Échelle graphique et nord vrai » par fenêtre. Barre de la plus grande longueur ronde (1, 2 ou 5 × 10ⁿ m) qui
+  tient dans 60 mm de papier (elle en mesure alors plus de 24) : 0 à 5 m à 1:100, 0 à 1 m à 1:20 ; 5 graduations
+  (4 pour une longueur en 2). Segments alternés en aplat gris (même aplat que les poches sans motif), pas en noir plein.
+- Nord vrai : seulement pour une vue en plan (vue de dessus ou scène qui regarde à la verticale), orienté d'après le nord
+  vrai de l'Emplacement. Sans Emplacement saisi, rien n'est posé et le panneau le dit ; pour une perspective ou une
+  élévation, le panneau dit « sans objet ».
+
+## D1b, première partie : mire et PDF mesurable
+- Mire de 100 mm (graduée tous les 10 mm) posée au-dessus du cartouche, à gauche ; une case par feuille la retire
+  (`Feuille.mire`, absent = posée). La note d'émission rappelle de la vérifier au réglet.
+- PDF passé de 1.4 à 1.6 : catalogue `/ViewerPreferences << /PrintScaling /None >>` ; chaque fenêtre non vide est
+  déclarée par un `/VP` de page (Viewport, `/BBox` en points, `/Name` « titre 1:100 ») et sa mesure (`/Measure /RL`,
+  `/R (1:100)`, unité `m`, facteur 1 pt = 25,4/72 mm × échelle / 1000). Une élévation est déclarée comme les autres
+  fenêtres (mesure horizontale et verticale en mètres).
+- Le fichier émis est relu avant téléchargement : formats, nombre de fenêtres déclarées, impression sans ajustement ;
+  un écart refuse le téléchargement. Contrôlé localement avec pdfinfo (poppler) et pypdf en lecture stricte, contrôles
+  qui ne tournent pas en CI.
+- Lecteurs : la mesure par viewport est lue par Acrobat ; d'autres lecteurs l'ignorent sans erreur. « PrintScaling None »
+  est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
+
+## D1b, seconde partie : imprimer à l'échelle (Maj+M, K)
+- Commande `imprimer-feuille` (pictogramme `printer`, Ctrl+Maj+Espace, Maj+M, K ; bouton de la barre du panneau
+  Feuilles). Elle ouvre un dialogue posé sur l'aperçu de la feuille : feuille (numéro, format, sens, mm), papier fixé au
+  format de la feuille (liste désactivée), ajustement « aucun (100 %) », puis trois contrôles avant l'envoi
+  (`controlesImpression`, pur) : échelles des fenêtres non vides déclarées au PDF, mire présente, aucune fenêtre hors
+  de la zone de dessin. Les contrôles renseignent sans bloquer ; rien n'est corrigé.
+- « Imprimer » passe d'abord le contrôle de lisibilité (D2c), puis envoie une page d'impression (`htmlImpression`, pure :
+  une page nommée par feuille, `@page { size: largeur × hauteur mm; margin: 0 }`, SVG en mm, aucune ressource externe)
+  au dialogue d'impression du navigateur par un cadre caché. Le rapport rappelle la mire à vérifier au réglet. Le pilote
+  garde la main sur l'échelle : la mire sert à le vérifier, le dialogue le dit.
+- « Exporter le PDF » émet le PDF mesurable de la feuille (première partie) ; « Annuler » (ou Échap) ferme sans rien
+  envoyer.
+- Le libellé orphelin « Imprimer (feuilles en PDF)… » (`menu.imprimer`, jamais affiché dans la Planche) est retiré des
+  messages du Sandbox : la commande Imprimer à l'échelle le remplace. Le libellé du même nom de l'Atelier reste.
+- Recette : `planche-feuilles-echelle.mjs` ouvre le dialogue par la porte, vérifie les contrôles, compte l'appel à
+  `print()` du cadre et imprime la page d'impression en PDF (Chromium, `preferCSSPageSize`) : une page de
+  1190,55 × 841,89 pt (A3 paysage), à 1 pt près. L'impression réelle sur papier n'est pas contrôlée en CI.
+- Écart à la maquette : le dialogue est posé sur l'aperçu de la feuille, dans le panneau, et non sur toute la Planche.
+
+## D1c : échelle vraie (Maj+M, W)
+- Commande `echelle-vraie` (pictogramme `device-desktop-check`, Ctrl+Maj+Espace, Maj+M, W ; bouton de la barre du
+  panneau Feuilles). Le corps du panneau montre la feuille choisie à sa taille papier (px CSS par mm × mm), défilable,
+  avec une carte en haut à droite : titre et raccourci, aide, étalonnage, « Étalonné le », Refaire / Revenir à la feuille.
+- Étalonnage : un cadre aux proportions de la carte ID-1 (ISO/IEC 7810, 85,60 × 53,98 mm) s'ajuste en glissant sa
+  poignée (ou aux flèches, Maj pour 5 px) aux bords d'une carte posée contre l'écran ; « Enregistrer l'étalonnage »
+  garde `{ pxParMm, date }` dans le navigateur (`localStorage`, clé `fadi.sandbox.planche.etalonnage-ecran`), préférence de
+  l'appareil **hors de la Planche** : aucun pas d'annulation, rien dans le delta. Bornes 1 à 20 px/mm. Avant tout
+  étalonnage, la référence CSS (96 px par pouce, 3,78 px/mm) sert, et la note le dit. Stockage indisponible : l'étalonnage
+  vaut pour la séance et un message le dit.
+- Réglet : 100 mm papier gradués au mm, posé au pointeur ; lecture en cm papier (tous les 2 cm) et, si le pointeur est
+  sur une fenêtre non vide, en mètres réels à l'échelle de cette fenêtre (`fenetreSousPoint`, `graduationsReglet`,
+  purs) ; hors fenêtre, lecture papier seule.
+- Écart à la maquette : la croix de fermeture de la carte est remplacée par « Revenir à la feuille » (même effet) ; le
+  cadre de la carte est à sa taille réelle étalonnée, la consigne passe dessous quand la carte du panneau est étroite.
+- Recette : `planche-feuilles-echelle.mjs` (étalonnage par glisser et flèche, relecture, taille de la feuille, réglet à
+  1:20 et hors fenêtre, modèle inchangé). La justesse physique de l'écran n'est pas contrôlable en CI.
+
+## D1d, première partie : proposer échelle et format, lier les fenêtres
+- « Proposer échelle et format » (`proposer-echelle-format`, pictogramme `scale-outline`, Ctrl+Maj+Espace, Maj+M,
+  Maj+E) : depuis l'encombrement réel de la fenêtre choisie, pour chaque format A0 à A4 (sens de la feuille gardé), la
+  plus grande échelle de la série normalisée qui tient dans la zone de dessin (cadre ISO 5457 moins cartouche, bande de
+  la mire 10 mm et place du titre 22 mm, `zoneDessin`) ; les trois couples les mieux remplis, en pastilles sous
+  l'échelle, avec leur taux (plus contrainte des deux directions). Rien n'est appliqué sans choix ; un couple choisi
+  règle l'échelle de la fenêtre et le format de la feuille en **un** pas.
+- « Lier les fenêtres » (`lier-fenetres`, pictogramme `arrows-join`, Ctrl+Maj+Espace, Maj+M, Maj+A) : lie la fenêtre
+  choisie à la première autre fenêtre de même échelle (élévations exclues) ; la fenêtre choisie s'aligne sur l'autre le
+  long de l'axe horizontal du dessin (un même point du modèle à la même abscisse papier). `FenetreVue.lien` réciproque,
+  validé à la lecture (lien vers une fenêtre existante, réciproque, même échelle). Déplacer l'une déplace l'autre du même
+  écart, en un pas ; changer l'échelle d'une seule est refusé avec le motif ; « Rompre le lien » (ou la même commande)
+  délie sans rien déplacer ; supprimer une fenêtre rompt son lien. Le panneau dit « Liée à la fenêtre n ».
+- Écarts à la maquette : l'alignement se fait sur l'axe horizontal du dessin projeté (l'axe ou le niveau nommé du modèle
+  n'est pas encore choisi) ; le lien se pose sur la première fenêtre de même échelle ; pas de pictogramme de chaîne sur
+  l'aperçu de la feuille.
+
+## D1d, deuxième partie : remplacements par fenêtre
+- Réglage de la fenêtre (sans raccourci) : `FenetreVue.remplacements { cachees?, plumes?, poche? }`. Une balise cachée
+  disparaît de cette fenêtre seule (traits et cotes) ; une plume (0,05 à 2 mm) s'impose aux traits d'une balise dans
+  cette fenêtre et l'emporte sur la table de plumes ; le poché de la vue passe en aplat gris ou disparaît. La scène
+  source et le modèle restent inchangés ; un pas par réglage ; porté par le delta (balises existantes, chacune une fois).
+- Un pictogramme (`layers-difference`) à côté du titre de la fenêtre signale qu'elle ne montre pas la scène telle
+  quelle ; « Revenir à la scène » efface les remplacements en un pas (`effacerRemplacements`).
+- Écart à la maquette : le poché se remplace pour toute la vue, pas par balise (les poches de coupe sont regroupées
+  par matière, sans balise) ; les élévations développées n'ont pas de remplacements.
+- Recette : `planche-feuilles-sorties.mjs` (balise cachée, plume 0,7 mm, poché gris, retour à la scène).
+
+## D1d, troisième partie : formats allongés, rouleau, zones et repères
+- Format de la feuille (réglage, sans raccourci) en trois groupes : formats A (ISO 216), formats allongés ISO 5457
+  (A2×3, A2×4, A3×3, A3×4, A4×3, A4×4, A4×5 ; petit côté = grand côté du format A, grand côté = facteur × son petit
+  côté, par exemple A3×3 = 420 × 891 mm) et rouleau (largeurs 420, 594, 841, 914 mm). La longueur d'un rouleau est
+  calculée d'après les fenêtres (dessin le plus éloigné, 25 mm de titre et symboles, marge du cadre, arrondi aux 10 mm
+  supérieurs ; au moins la largeur), bornée à 5 000 mm (limite de page PDF), et dite dans le panneau. Revenir à un
+  format A retire l'allonge et le rouleau. PDF, SVG, impression et hors ligne prennent la taille composée.
+- « Zones et repères » (case de la feuille, sans raccourci) : repères de centrage (0,7 mm) au milieu des quatre côtés,
+  repérage de la grille en chiffres (haut, bas) et en lettres (côtés), cases d'environ 50 mm en nombre pair, et repères
+  de pliage A4 (210 × 297 mm) au-delà du format A4. L'aperçu montre en tiretés la zone de dessin (bleu) et la zone de
+  texte au-dessus du cartouche (ocre). Une fenêtre qui sort de la zone de dessin est signalée comme débordant, avec
+  le motif « La fenêtre sort de la zone de dessin. ». Les tiretés ne sortent jamais dans un fichier.
+- Écarts à la maquette : le repérage suit la règle d'environ 50 mm par case, sans table propre à chaque format ; la
+  zone de texte n'est pas encore réservée aux notes (aucune note posée par Fadi) ; les rouleaux ne connaissent ni
+  coupe ni pagination.
+- Recette : `planche-feuilles-echelle.mjs` (A3×3, rouleau 594 mm, retour à A3, zones à l'aperçu) ; capture
+  `11-zones-reperes.png`.
+
+## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
+- Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
+  licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour
+  la session ; si le chargement échoue, le PDF reste en Helvetica standard et la note le dit.
+- Incorporation : CIDFontType2, Identity-H, CIDToGIDMap Identity, largeurs `/W` réelles, ToUnicode (le texte se copie et
+  se cherche), sous-ensemble écrit pour Fadi (`police-pdf.ts`) : glyphes employés et composants gardés, autres vidés,
+  numéros inchangés ; tables gardées : cvt, fpgm, glyf, head, hhea, hmtx, loca, maxp, prep. Flux non compressés (environ
+  50 ko de police par PDF). Contrôlé localement par pdffonts, pdftotext et pypdf strict (hors CI).
+- Liberation Sans n'a pas le signe diamètre ⌀ (U+2300) : il est dessiné avec Ø, relu ⌀ par ToUnicode, et la note
+  d'émission le signale. Un caractère absent sans équivalent est dessiné en glyphe vide et signalé.
+- Calques : un calque optionnel (OCG) par balise présente sur la feuille, nommé comme elle, plus « Dessin sans balise »,
+  « Cotes » (cotes sans balise) et « Cadre, cartouche et titres ». Le contenu est marqué par suites (BDC/EMC), l'ordre de
+  tracé est gardé. Une cote balisée va dans le calque de sa balise.
+- SVG : `svgFeuille(c, { calques: true })` en millimètres papier, un groupe par suite de primitives du même calque
+  (calque Inkscape nommé) : un calque interrompu par un autre apparaît en plusieurs groupes du même nom.
+- Le bouton « Exporter la feuille en SVG » (Maj+M, X) vient avec la porte Maj+M (#597), comme Imprimer à l'échelle.
+- La table de correspondance des noms de calques (ISO 13567) est au lot D2c.
+
+## D2b : couleurs, demi-teinte, styles de sortie (deuxième lot de D2, point 66)
+- Réglages de la feuille (`Feuille.sortie` : style, couleurs, réglages du Plan de permis) et de la fenêtre
+  (`FenetreVue.demiTeinte`) ; portés par le delta, un pas par réglage. Le modèle et l'échelle ne changent jamais.
+- Sortie d'origine = « Écran » en « Noir et blanc » (réglage absent) : les feuilles existantes sortent comme avant. La
+  maquette montrait « Écran (couleur) » ; la couleur est un choix du panneau, pas la valeur par défaut.
+- Couleurs : seuls les traits balisés prennent la couleur de leur balise ; cadre, cartouche, titres, textes et hachures
+  restent noirs. Les aplats gris des poches et les textes gris sont inchangés.
+- Table de plumes de l'agence (`reglages.plumesAgence`, gabarit `plumes`) : couleur de balise `#rrggbb`, plume
+  facultative (0,05 à 2 mm ; absente = épaisseurs de l'échelle) et gris en % de noir. **Fadi n'en fournit aucune
+  valeur.** Sans ligne, « Niveaux de gris » convertit par la luminance (Rec. 709 sur les composantes sRGB telles quelles)
+  et « Noir et blanc » met tout en noir. Une ligne ajoutée reprend le gris que la sortie donne déjà à cette couleur
+  (au dixième de %), sans plume. La plume de la table s'applique aux traits du dessin de la balise, pas à ses cotes.
+- Demi-teinte : gris 40 % et trait de 0,25 mm (valeurs de la maquette), quelles que soient les couleurs de sortie ; les
+  élévations développées n'ont pas de balise, la case n'y est pas proposée.
+- Plan de permis : plume du coupé 0,7 mm et textes 5 / 3,5 mm, réglages modifiables. La maquette disait « textes 4,2 mm » ;
+  la feuille reste dans la série ISO 3098 (D1a), le cran suivant est retenu. « Projeté hachuré » : les hachures des
+  matières restent telles quelles ; « couleurs en noir » : le style ne force pas les couleurs, elles se choisissent à
+  côté. Pendant le style, les hauteurs de texte de la feuille sont suspendues (le panneau le dit).
+- Croquis : traits vus, coupés et cachés tremblés (écart de 0,35 mm au plus, extrémités exactes, même dessin à chaque
+  sortie) ; cotes, symboles et habillage restent droits. Le DXF de feuille garde des traits droits.
+
+## D2c : noms des calques, fichier hors ligne, lisibilité (troisième lot de D2, point 66)
+- Commandes de la porte Maj+M (famille « Matières et rendu », famille de commandes « feuille ») : Exporter la feuille en
+  SVG (X), Exporter en fichier hors ligne (H), Contrôler la lisibilité (T). Icônes : `file-type-svg`, `world-off` et
+  `zoom-check` (`file-type-html` et `eye-check` sont déjà pris par la visionneuse et la vue d'état). Elles sont aussi dans
+  la barre du panneau Feuilles.
+- Table des calques (`reglages.calquesAgence`, gabarit `calques`) : balise désignée par son nom vers un nom de calque
+  (lettres ASCII, chiffres, « - », « _ », « . », « $ », espace ; 64 au plus, la contrainte du DXF). Préréglage
+  « ISO 13567 » : quatre champs (agent 2, élément 6, présentation 2, statut 1 facultatif) complétés par « - » ; aucun
+  code n'est fourni. Elle nomme les calques du PDF, du SVG, du fichier hors ligne et du DXF de feuille (traits et textes
+  de la balise ; l'épaisseur du calque DXF est celle de la classe du premier trait posé). Le DXF de vue (en mètres) garde
+  ses calques fixes. Une balise sans ligne garde son nom.
+- Lisibilité : textes sous 1,8 mm, traits sous 0,13 mm (regroupés par épaisseur), textes de cote qui se chevauchent
+  (boîte approchée en Helvetica), fenêtres hors du cadre, hachures trop denses, caractères absents de la police. Elle
+  tourne avant chaque émission (PDF, jeu PDF, SVG, fichier hors ligne) et par Maj+M, T. Un défaut ouvre la liste :
+  « Aller au défaut » encadre la zone sur l'aperçu (feuille choisie au besoin), « Émettre quand même », « Revenir
+  corriger ». Rien n'est corrigé. Une hachure trop dense reste refusée pour le PDF (règle d'avant). Le DXF n'est pas
+  contrôlé (autre panneau).
+- Fichier hors ligne : un `.html` seul, sans réseau ni compte ni ressource externe : la feuille en SVG millimétrique, un
+  calque par case à cocher, zoom (boutons, Ctrl + molette, Ajuster) et recherche de texte sans casse ni accents. Les
+  libellés suivent la langue de l'interface.

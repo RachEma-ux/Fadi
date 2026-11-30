@@ -118,6 +118,7 @@ export function estReglagesPresentation(v: unknown): v is ReglagesPresentation {
       const q = x as Record<string, unknown>;
       if (typeof q["nom"] !== "string" || typeof q["type"] !== "string" || typeof q["donnees"] !== "string" || typeof q["taille"] !== "number") return false;
       if (q["origine"] !== "fichiers" && q["origine"] !== "bibliotheque") return false;
+      if ((q["source"] !== undefined && typeof q["source"] !== "string") || (q["licence"] !== undefined && typeof q["licence"] !== "string")) return false;
       if (controlerSon(x as SonPlan) !== null) return false;
     }
   }

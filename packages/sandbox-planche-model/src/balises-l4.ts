@@ -12,6 +12,8 @@
  *
  * Aucune épaisseur, aucun type de trait ni aucune couleur n'est imposé : ils sont saisis ou repris du gabarit.
  */
+import { type LigneEchelle, estTableEchelles } from "./echelles.js";
+import { type LignePlume, type TableCalques, estTableCalques, estTablePlumes } from "./sorties.js";
 import type { Balise, Cote, PlanDeCoupe, ReglagesPlanche, Scene, StyleCote, TexteAnnotation, UniteSaisie } from "./annotations.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import type { ArchiveFichier, MotifRefusArchive } from "./fichiers-extensions.js";
@@ -513,6 +515,12 @@ export interface Gabarit {
   readonly parametres?: readonly { readonly nom: string; readonly valeur: number }[];
   /** (Cas 2, lot 7) Statuts de la Planche proposés par l'agence (« Esquisse », « Permis »…), dans l'ordre. */
   readonly statuts?: readonly string[];
+  /** (C2, D1a) Table des échelles de l'agence : unité de cote, précision et plumes par échelle (rien n'est fourni par Fadi). */
+  readonly echelles?: readonly LigneEchelle[];
+  /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris (rien n'est fourni par Fadi). */
+  readonly plumes?: readonly LignePlume[];
+  /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque ; préréglage ISO 13567 facultatif. */
+  readonly calques?: TableCalques;
 }
 export interface GabaritApplique {
   readonly nom: string;
@@ -582,6 +590,15 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
   const stt = j["statuts"];
   if (stt !== undefined && (!Array.isArray(stt) || stt.some((x) => typeof x !== "string" || !x.trim() || x.trim().length > 60)))
     return { ok: false, erreur: "Statuts : liste de libellés (60 caractères au plus) attendue." };
+  const ech = j["echelles"];
+  if (ech !== undefined && !estTableEchelles(ech))
+    return { ok: false, erreur: "Table des échelles : pour chaque échelle (une fois), format de cote, précision de 0 à 4 et plumes coupé, vu, caché (0,05 à 2 mm) attendus." };
+  const cal = j["calques"];
+  if (cal !== undefined && !estTableCalques(cal))
+    return { ok: false, erreur: "Table des calques : pour chaque balise (une fois), un nom de calque en lettres ASCII, chiffres, « - », « _ », « . » (64 au plus ; 10 ou 11 caractères A-Z, 0-9, « - » avec le préréglage ISO 13567) attendu." };
+  const plu = j["plumes"];
+  if (plu !== undefined && !estTablePlumes(plu))
+    return { ok: false, erreur: "Table de plumes : pour chaque couleur (#rrggbb, une fois), gris de 0 à 100 % et plume facultative (0,05 à 2 mm) attendus." };
   return {
     ok: true,
     gabarit: {
@@ -596,6 +613,9 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(sc !== undefined ? { stylesCote: sc as NonNullable<Gabarit["stylesCote"]> } : {}),
       ...(pa !== undefined ? { parametres: (pa as { nom: string; valeur: number }[]).map((p) => ({ nom: p.nom.trim(), valeur: p.valeur })) } : {}),
       ...(stt !== undefined ? { statuts: [...new Set((stt as string[]).map((x) => x.trim()))] } : {}),
+      ...(ech !== undefined && (ech as LigneEchelle[]).length ? { echelles: ech as LigneEchelle[] } : {}),
+      ...(cal !== undefined ? { calques: cal as TableCalques } : {}),
+      ...(plu !== undefined && (plu as LignePlume[]).length ? { plumes: (plu as LignePlume[]).map((l) => ({ ...l, couleur: l.couleur.toLowerCase() })) } : {}),
     },
   };
 }
@@ -633,6 +653,9 @@ export function modeleDepuisGabarit(g: Gabarit, fichier: { readonly nom: string;
       ...(Object.keys(reservees).length ? { balisesReservees: reservees } : {}),
       ...(Object.keys(styles).length ? { stylesCote: styles } : {}),
       ...(Object.keys(parametres).length ? { parametres } : {}),
+      ...(g.echelles?.length ? { echellesAgence: [...g.echelles].sort((x, y) => x.echelle - y.echelle) } : {}),
+      ...(g.plumes?.length ? { plumesAgence: g.plumes } : {}),
+      ...(g.calques && (g.calques.lignes.length || g.calques.preregle) ? { calquesAgence: g.calques } : {}),
       gabarit: { nom: g.nom, source: g.source, nomFichier: fichier.nom, texte: fichier.texte, scenesTypes: g.scenesTypes ?? [], ...(archive?.archive ? { archive: archive.archive } : {}), ...(archive?.refusArchive ? { refusArchive: archive.refusArchive } : {}) },
     };
     a.reglages = reglages;
@@ -660,5 +683,8 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     ...(r?.gabarit?.scenesTypes.length ? { scenesTypes: r.gabarit.scenesTypes } : {}),
     ...(r?.stylesCote && Object.keys(r.stylesCote).length ? { stylesCote: Object.values(r.stylesCote).map(({ id: _i, ...s }) => s) } : {}),
     ...(r?.parametres && Object.keys(r.parametres).length ? { parametres: Object.values(r.parametres).map((p) => ({ nom: p.nom, valeur: p.valeur })) } : {}),
+    ...(r?.echellesAgence?.length ? { echelles: r.echellesAgence } : {}),
+    ...(r?.plumesAgence?.length ? { plumes: r.plumesAgence } : {}),
+    ...(r?.calquesAgence ? { calques: r.calquesAgence } : {}),
   };
 }

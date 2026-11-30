@@ -33,6 +33,22 @@ Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisatio
    propose au coordinateur l'ordre d'ouverture selon la charge de la CI et de la file, dit à chaque fil quand ouvrir sa PR (au plus 3 PR en CI), et signale
    toute PR ouverte sans Ok.
    Un correctif de rouge de main ou de test intermittent demande aussi l'Ok, mais passe en premier.
+10. **JOURNAL et DECISIONS par dépôt d'entrées** (Roch, 29.11 21 h 31, point 51, option A) : aucun fil ne modifie plus
+   `analyses/capitalisation/hq/00-Pilotage/JOURNAL.md` ni `DECISIONS.md` dans sa PR (ces deux fichiers causaient la
+   plupart des reports). Chaque fil écrit ses lignes dans **son** fichier d'entrées du dossier partagé, hors git :
+   `/mnt/project-files/analyses/capitalisation/hq/00-Pilotage/entrees/<fil>.md` (`<fil>` = titre du fil en minuscules,
+   mots reliés par des tirets, sans accents : `f04-solides-et-booleens.md`, `cas-4.md`, `discuter-du-projet-avec-roch.md`).
+   Format, ajout en fin de fichier, jamais de réécriture des lignes d'un autre :
+   ```
+   JOURNAL | 29.11 21 h 40 | <texte de la ligne, au style du JOURNAL> | PR #nnn (ou branche)
+   DECISIONS | 29.11 21 h 40 | <texte de la décision, avec l'auteur et l'heure de l'accord> | PR #nnn (ou —)
+   ```
+   La veille **verse** les entrées dans JOURNAL / DECISIONS par une **PR de pilotage**, une à deux fois par jour (vers
+   12 h et 23 h, heure de Zurich) et en fin de session, dans l'ordre chronologique ; elle déplace ensuite les lignes
+   versées dans `entrees/versees/<jj-mm>.md`, avec le numéro de la PR de pilotage. Une entrée dont la PR n'est pas encore
+   fusionnée attend le versement suivant. Les PR déjà ouvertes au 29.11 21 h 31 gardent leurs lignes ; une branche pas
+   encore en PR retire les siennes (et les dépose en entrées) si cela évite un report. La règle 8 de CLAUDE.md
+   (contrôle « JOURNAL au moins ») se lit désormais : une entrée JOURNAL du fil, versée ou en attente.
 
 ## 2. Ordre de priorité de la file
 
@@ -107,6 +123,7 @@ aucun job en file depuis plus de 20 min ; sinon *fermée*. Une PR de correctif d
 - prévenir le fil auteur d'une remarque Codex sans réponse, d'un conflit, d'une base de pile qui a bougé ;
 - proposer l'ordre de fusion au fil qui tient la file, et l'ordre d'ouverture des PR au coordinateur (§ 4 bis) ;
 - tenir le journal `analyses/suivi/outils/veille-journal.txt` (dossier partagé).
+- verser les entrées de JOURNAL / DECISIONS des fils (règle 10) par une PR de pilotage, une à deux fois par jour.
 
 **Ce qu'elle remonte au coordinateur (règle 7 de CLAUDE.md : signaler, investiguer, rendre l'analyse et la proposition) :**
 - tout rouge de main, tout rouge qui revient après une relance, tout seuil du § 4 franchi ;
@@ -138,4 +155,5 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
+- 29.11.2026 21 h 31 : règle 10, entrées de JOURNAL / DECISIONS versées par la veille (Roch, point 51, option A).
 - 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).

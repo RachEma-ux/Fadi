@@ -39,9 +39,9 @@ describe("publication de la présentation", () => {
 
 describe("fichier hors ligne", () => {
   it("embarque lecteur, feuille et publication sans qu'un texte ferme sa balise", async () => {
-    const { htmlHorsLigne } = await import("./publication-presentation.js");
-    const p = pub({ nom: "Maison <b>&</b>" }) as Parameters<typeof htmlHorsLigne>[0]["publication"];
-    const h = htmlHorsLigne({ publication: p, script: 'var a="</script><img>";', feuille: "a{}</style>", langue: "fr" });
+    const { htmlPresentationHorsLigne } = await import("./publication-presentation.js");
+    const p = pub({ nom: "Maison <b>&</b>" }) as Parameters<typeof htmlPresentationHorsLigne>[0]["publication"];
+    const h = htmlPresentationHorsLigne({ publication: p, script: 'var a="</script><img>";', feuille: "a{}</style>", langue: "fr" });
     expect(h.startsWith("<!doctype html>")).toBe(true);
     expect(h).toContain("<title>Maison &lt;b&gt;&amp;&lt;/b&gt;</title>");
     expect(h.match(/<\/script>/g)).toHaveLength(2);
