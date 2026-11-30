@@ -1,0 +1,277 @@
+/**
+ * Boîte « Agents » de la Planche (famille F23, lot 1 ; maquettes `analyses/familles/F23-IA/maquettes/f23-lot-1a` à
+ * `1f`, points 44 et 47 accordés par le maître d'ouvrage le 29.11.2026) et son bouton du coin bas droit de la vue.
+ *
+ * L'agent est l'assistant de la personne (Claude sur son ordinateur, par exemple), branché par un jeton qu'elle crée
+ * ici : mot de passe redemandé, portée (cette Planche ou toutes ses Planches), validité 1 à 90 jours (30 par défaut) ;
+ * le jeton n'est montré qu'une fois, puis révocable. L'adresse du serveur et le relais local se copient ici ; le journal
+ * montre ce que l'agent a lu. Rien n'est écrit dans la Planche par l'agent.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
+import { t, type CleMessage } from "../messages";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { adresseServeurAgents, apiAgentsPlanche, commandeRelaisLocal, RefusAgents, type EvenementAgentLu, type JetonAgentCree, type JetonAgentLu } from "./agents-client";
+
+const deux = (n: number) => String(n).padStart(2, "0");
+/** « 15.12.2026 » */
+export const dateAgent = (iso: string): string => {
+  const d = new Date(iso);
+  return `${deux(d.getDate())}.${deux(d.getMonth() + 1)}.${d.getFullYear()}`;
+};
+/** « 18 h 52 » */
+export const heureAgent = (iso: string): string => {
+  const d = new Date(iso);
+  return t("planche.agents.heure", { h: String(d.getHours()), m: deux(d.getMinutes()) });
+};
+const memeJour = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+/** « aujourd'hui 18 h 52 », « 27.11.2026 », « jamais » */
+export const usageAgent = (iso: string | null, maintenant = new Date()): string => {
+  if (!iso) return t("planche.agents.jamais");
+  return memeJour(new Date(iso), maintenant) ? t("planche.agents.aujourdhui", { heure: heureAgent(iso) }) : dateAgent(iso);
+};
+
+const MESSAGES_REFUS: Readonly<Record<string, CleMessage>> = {
+  invalid_password: "planche.agents.erreur.mot-de-passe",
+  too_many_attempts: "planche.agents.erreur.essais",
+  authentication_required: "planche.agents.erreur.compte",
+  invalid_input: "planche.agents.erreur.champs",
+};
+const messageRefus = (e: unknown): string => t(e instanceof RefusAgents ? (MESSAGES_REFUS[e.code] ?? "planche.agents.erreur.serveur") : "planche.agents.erreur.serveur");
+
+/** Ce que l'agent a fait, en une ligne du journal. */
+export function ligneJournalAgent(e: EvenementAgentLu): string {
+  const quoi =
+    e.outil === "planche_lire"
+      ? e.plancheId === null
+        ? t("planche.agents.journal.hors-portee")
+        : t("planche.agents.journal.lire", { planche: e.nomPlanche ?? e.plancheId })
+      : e.outil === "planche_lister" ? t("planche.agents.journal.lister") : t("planche.agents.journal.autre", { outil: e.outil ?? "" });
+  return e.nomJeton ? `${heureAgent(e.le)} · ${e.nomJeton} : ${quoi}` : `${heureAgent(e.le)} · ${quoi}`;
+}
+
+const copier = (texte: string) => {
+  void navigator.clipboard?.writeText(texte).catch(() => undefined);
+};
+
+export interface PropsPanneauAgents {
+  /** Identifiant et nom de la Planche ouverte (portée « cette Planche »). */
+  readonly plancheId: string;
+  readonly nomPlanche: string;
+  readonly picto: PictogrammeRegistre;
+  readonly origine: string;
+  readonly onFermer: () => void;
+}
+
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer }: PropsPanneauAgents) {
+  const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
+  const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
+  const [nom, setNom] = useState("");
+  const [motDePasse, setMotDePasse] = useState("");
+  const [toutes, setToutes] = useState(false);
+  const [jours, setJours] = useState(String(JOURS_JETON_AGENT.defaut));
+  const [cree, setCree] = useState<JetonAgentCree | null>(null);
+  const [relais, setRelais] = useState(false);
+  const [occupe, setOccupe] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const charger = useCallback(async () => {
+    try {
+      const [j, e] = await Promise.all([apiAgentsPlanche.jetons(), apiAgentsPlanche.journal()]);
+      setJetons(j);
+      setJournal(e.filter((x) => x.acteur === "agent"));
+      setErreur(null);
+    } catch (e) {
+      setErreur(messageRefus(e));
+    }
+  }, []);
+  useEffect(() => {
+    void charger();
+  }, [charger]);
+
+  const n = Number(jours);
+  const joursValides = Number.isInteger(n) && n >= JOURS_JETON_AGENT.min && n <= JOURS_JETON_AGENT.max;
+  const peutCreer = nom.trim() !== "" && motDePasse !== "" && joursValides && !occupe;
+  const creer = async () => {
+    if (!peutCreer) return;
+    setOccupe(true);
+    try {
+      const r = await apiAgentsPlanche.creer(nom.trim(), motDePasse, toutes ? null : plancheId, n);
+      setCree(r);
+      setNom("");
+      setMotDePasse("");
+      await charger();
+    } catch (e) {
+      setErreur(messageRefus(e));
+    } finally {
+      setOccupe(false);
+    }
+  };
+  const revoquer = async (id: string) => {
+    try {
+      await apiAgentsPlanche.revoquer(id);
+      if (cree?.id === id) setCree(null);
+      await charger();
+    } catch (e) {
+      setErreur(messageRefus(e));
+    }
+  };
+  const portee = (j: Pick<JetonAgentLu, "plancheId" | "nomPlanche">) => (j.plancheId === null ? t("planche.agents.portee.toutes") : j.plancheId === plancheId ? nomPlanche : (j.nomPlanche ?? j.plancheId));
+  const adresse = adresseServeurAgents(origine);
+
+  return (
+    <section
+      className="planche-panneau planche-agents"
+      aria-label={t("panneau.agents")}
+      data-planche-panneau="agents"
+      data-planche-agents
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onFermer();
+        }
+      }}
+    >
+      <header className="canevas-panneau-tete">
+        <h3>
+          <Pictogramme picto={picto} />
+          {t("panneau.agents")}
+        </h3>
+        <button type="button" className="canevas-fermer" onClick={onFermer} aria-label={t("panneau.fermer", { titre: t("panneau.agents") })} data-planche-agents-fermer>
+          <IconeSandbox nom="fermer" />
+        </button>
+      </header>
+      <div className="canevas-panneau-corps planche-agents-corps">
+        <p className="planche-agents-note">{t("planche.agents.note")}</p>
+
+        {cree ? (
+          <div className="planche-agents-cree" role="status" data-planche-agents-cree>
+            <p>
+              <strong>{t("planche.agents.cree.titre", { nom: cree.nom })}</strong> {t("planche.agents.cree.copier")}
+            </p>
+            <p className="planche-agents-valeur">
+              <code translate="no" data-planche-agents-jeton>{cree.jeton}</code>{" "}
+              <button type="button" onClick={() => copier(cree.jeton)} data-planche-agents-copier-jeton>{t("planche.agents.copier")}</button>
+            </p>
+            <p className="planche-agents-avertissement">
+              {t("planche.agents.cree.avertissement", { cible: cree.plancheId === null ? t("planche.agents.cree.toutes") : cree.plancheId === plancheId ? nomPlanche : cree.plancheId })}
+            </p>
+          </div>
+        ) : (
+          <section aria-labelledby="planche-agents-creer">
+            <h4 id="planche-agents-creer">{t("planche.agents.creer.titre")}</h4>
+            <form
+              className="planche-agents-formulaire"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void creer();
+              }}
+            >
+              <label>
+                {t("planche.agents.creer.nom")} <input value={nom} maxLength={MAX_NOM_JETON_AGENT} onChange={(e) => setNom(e.target.value)} data-planche-agents-nom />
+              </label>
+              <label>
+                {t("planche.agents.creer.mot-de-passe")} <input type="password" autoComplete="current-password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} data-planche-agents-mot-de-passe />
+              </label>
+              <fieldset className="planche-agents-portee">
+                <legend>{t("planche.agents.creer.portee")}</legend>
+                <label>
+                  <input type="radio" name="planche-agents-portee" checked={!toutes} onChange={() => setToutes(false)} data-planche-agents-portee="une" /> {t("planche.agents.portee.une", { planche: nomPlanche })}
+                </label>
+                <label>
+                  <input type="radio" name="planche-agents-portee" checked={toutes} onChange={() => setToutes(true)} data-planche-agents-portee="toutes" /> {t("planche.agents.portee.toutes")}
+                </label>
+              </fieldset>
+              <div className="planche-agents-ligne">
+                <label>
+                  {t("planche.agents.creer.validite")}{" "}
+                  <input type="number" min={JOURS_JETON_AGENT.min} max={JOURS_JETON_AGENT.max} step={1} value={jours} onChange={(e) => setJours(e.target.value)} aria-invalid={!joursValides} data-planche-agents-jours />{" "}
+                  {t("planche.agents.creer.jours", { min: String(JOURS_JETON_AGENT.min), max: String(JOURS_JETON_AGENT.max) })}
+                </label>
+                <button type="submit" className="planche-agents-principal" disabled={!peutCreer} data-planche-agents-creer>
+                  {t("planche.agents.creer.bouton")}
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
+
+        <section aria-labelledby="planche-agents-jetons">
+          <h4 id="planche-agents-jetons">{t("planche.agents.jetons.titre")}</h4>
+          {jetons.length === 0 ? (
+            <p className="planche-agents-vide">{t("planche.agents.jetons.aucun")}</p>
+          ) : (
+            <table className="planche-agents-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("planche.agents.jetons.nom")}</th>
+                  <th scope="col">{t("planche.agents.jetons.portee")}</th>
+                  <th scope="col">{t("planche.agents.jetons.expire")}</th>
+                  <th scope="col">{t("planche.agents.jetons.usage")}</th>
+                  <th scope="col"><span className="sr-only">{t("planche.agents.jetons.revoquer")}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {jetons.map((j) => (
+                  <tr key={j.id} className={j.revoqueLe ? "planche-agents-revoque" : cree?.id === j.id ? "planche-agents-nouveau" : undefined} data-planche-agents-ligne={j.id}>
+                    <td>{j.nom}</td>
+                    <td>{portee(j)}</td>
+                    <td>{j.revoqueLe ? "—" : dateAgent(j.expireLe)}</td>
+                    <td>{j.revoqueLe ? t("planche.agents.jetons.revoque-le", { date: dateAgent(j.revoqueLe).slice(0, 5) }) : usageAgent(j.dernierUsageLe)}</td>
+                    <td>
+                      {!j.revoqueLe && (
+                        <button type="button" onClick={() => void revoquer(j.id)} data-planche-agents-revoquer={j.id}>
+                          {t("planche.agents.jetons.revoquer")}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
+
+        <section aria-labelledby="planche-agents-brancher">
+          <h4 id="planche-agents-brancher">{t("planche.agents.brancher.titre")}</h4>
+          <p className="planche-agents-valeur">
+            {t("planche.agents.brancher.adresse")} <code translate="no" data-planche-agents-adresse>{adresse}</code>{" "}
+            <button type="button" onClick={() => copier(adresse)} data-planche-agents-copier-adresse>{t("planche.agents.copier")}</button>
+          </p>
+          <p className="planche-agents-valeur">
+            {t("planche.agents.brancher.relais")}{" "}
+            <button type="button" aria-expanded={relais} onClick={() => setRelais(!relais)} data-planche-agents-relais>{t("planche.agents.brancher.ouvrir")}</button>
+          </p>
+          {relais && (
+            <div className="planche-agents-relais" data-planche-agents-mode-emploi>
+              <p>{t("planche.agents.brancher.mode-emploi")}</p>
+              <code translate="no">{commandeRelaisLocal(origine)}</code>
+            </div>
+          )}
+        </section>
+
+        <section aria-labelledby="planche-agents-journal">
+          <h4 id="planche-agents-journal">{t("planche.agents.journal.titre")}</h4>
+          {journal.length === 0 ? (
+            <p className="planche-agents-vide">{t("planche.agents.journal.aucun")}</p>
+          ) : (
+            <ul className="planche-agents-journal" data-planche-agents-journal>
+              {journal.slice(0, 50).map((e) => <li key={e.id}>{ligneJournalAgent(e)}</li>)}
+            </ul>
+          )}
+        </section>
+        {erreur && <p role="alert" className="planche-agents-erreur" data-planche-agents-erreur>{erreur}</p>}
+      </div>
+    </section>
+  );
+}
+
+/** Bouton « Agents » du coin bas droit de la vue (maquettes 1d, 1f) : un clic ouvre ou ferme la boîte. */
+export function BoutonAgents({ picto, ouvert, onBasculer }: { readonly picto: PictogrammeRegistre; readonly ouvert: boolean; readonly onBasculer: () => void }) {
+  return (
+    <button type="button" className="planche-bouton-agents" aria-pressed={ouvert} aria-label={t("panneau.agents")} title={t("panneau.agents")} onClick={onBasculer} data-planche-bouton-agents>
+      <Pictogramme picto={picto} />
+      <span className="planche-bouton-agents-texte">{t("panneau.agents")}</span>
+    </button>
+  );
+}

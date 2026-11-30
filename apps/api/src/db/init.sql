@@ -4558,6 +4558,34 @@ CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_operations (
   PRIMARY KEY (session_id, seq),
   UNIQUE (session_id, auteur_id, request_id)
 );
+-- Agents de la Planche (famille F23, lot 1 ; point 44 accordé par le maître d'ouvrage le 29 novembre 2026) : jetons
+-- d'agent créés par la personne (mot de passe redemandé), montrés une seule fois, gardés en empreinte SHA-256 seulement,
+-- expirants (1 à 90 jours) et révocables ; portée : une Planche (`planche_id`) ou toutes celles du compte (NULL). Le
+-- journal garde ce que l'agent a fait (lire, lister) et les gestes de la personne sur ses jetons. Additive.
+CREATE TABLE IF NOT EXISTS sandbox_agents_jetons (
+  id text PRIMARY KEY,
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 80),
+  empreinte text NOT NULL CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+  planche_id text CHECK (planche_id IS NULL OR planche_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  expire_le timestamptz NOT NULL,
+  revoque_le timestamptz,
+  dernier_usage_le timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sandbox_agents_jetons_empreinte_unique ON sandbox_agents_jetons (empreinte);
+CREATE INDEX IF NOT EXISTS sandbox_agents_jetons_proprietaire_idx ON sandbox_agents_jetons (proprietaire_id, cree_le);
+CREATE TABLE IF NOT EXISTS sandbox_agents_journal (
+  id text PRIMARY KEY,
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  jeton_id text REFERENCES sandbox_agents_jetons (id) ON DELETE SET NULL,
+  acteur text NOT NULL CHECK (acteur IN ('agent', 'humain')),
+  action text NOT NULL CHECK (action IN ('jeton.creer', 'jeton.revoquer', 'outil.appeler')),
+  outil text CHECK (outil IS NULL OR length(outil) <= 64),
+  planche_id text CHECK (planche_id IS NULL OR planche_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  le timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sandbox_agents_journal_proprietaire_idx ON sandbox_agents_journal (proprietaire_id, le);
 DO $$
 DECLARE
   r record;
