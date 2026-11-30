@@ -420,6 +420,9 @@ const commandes: EntreeSandbox[] = [
   // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
   c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
   c("profil-en-long", "feuille", "chart-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
+  c("coter-fenetre", "feuille", "viewport-wide", "Ctrl+Maj+Espace, Maj+M, Maj+D", "panneau-feuilles", true),
+  c("coter-niveaux", "feuille", "line-height", "Ctrl+Maj+Espace, Maj+M, Q", "panneau-feuilles", true),
+  c("cote-controle", "feuille", "clipboard-check", "Ctrl+Maj+Espace, Maj+M, Maj+K", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),
@@ -525,7 +528,7 @@ const commandes: EntreeSandbox[] = [
   // hors ligne), copier le lien, révoquer.
   c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),
   c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
-  c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+K", "panneau-publication", true),
+  c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+L", "panneau-publication", true),
   c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
   // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
   // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».

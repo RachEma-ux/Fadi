@@ -1265,6 +1265,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-profils-toiture node apps/web/e2e/planche-profils-toiture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Cotation sur la feuille » (C2, D4a) — cotes du modèle reprises ou non reprises, cote posée sur la feuille (porte Maj+M, Maj+D), chaîne des niveaux sur une coupe (Maj+M, Q), hauteur depuis le TN non évaluée, cote de contrôle (Maj+M, Maj+K) (apps/web/e2e/planche-cotes-feuille.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-cotes-feuille node apps/web/e2e/planche-cotes-feuille.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

@@ -295,6 +295,12 @@ import {
   type PropositionEchelleFormat,
   lierFenetres,
   extraireDetail,
+  poserCoteFeuille,
+  retirerCotesFeuille,
+  ajouterChaineNiveaux,
+  ajouterControle,
+  modifierControle,
+  retirerControle,
   delierFenetre,
   effacerRemplacements,
   type DefautLisibilite,
@@ -4898,7 +4904,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [motifNomsFeuilles, setMotifNomsFeuilles] = useState("{numero}-{nom}-{indice}");
   const [erreurFeuille, setErreurFeuille] = useState<string | null>(null);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") } });
+  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") } });
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -4907,7 +4913,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const w = feuilleChoisie?.fenetres.find((x) => x.id === fenetreChoisie);
     const liable = !!w && (!!w.lien || (!w.elevation && !!feuilleChoisie?.fenetres.some((x) => x.id !== w.id && !x.elevation && Math.abs(x.echelle - w.echelle) < 1e-9)));
     const derivable = w?.nature === "coupe" || w?.nature === "plan-etage";
-    return disponibiliteFeuille(id, { feuille: feuilleChoisie !== null, fenetre: fenetreChoisie !== null, cochees: cocheesFeuilles.size, lecture: readOnly, liable, derivable });
+    const arete = selectionRef.current.length === 1 && !!hist.present.modele.racine.aretes[selectionRef.current[0]!];
+    return disponibiliteFeuille(id, { feuille: feuilleChoisie !== null, fenetre: fenetreChoisie !== null, cochees: cocheesFeuilles.size, lecture: readOnly, liable, derivable, coupe: w?.nature === "coupe", arete });
   };
   const operationFeuille = (r: ResultatFeuille, libelle: string, message: string | null): ResultatFeuille | null => {
     if (!r.ok) {
@@ -4975,6 +4982,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const position = wc ? (aDroite ? { x: Math.round(wc.x + wc.largeur + 15), y: Math.round(wc.y) } : { x: Math.round(wc.x), y: Math.round(wc.y + wc.hauteur + 15) }) : { x: 30, y: 20 };
     const r = operationFeuille(extraireDetail(hist.present.modele, feuilleChoisie.id, source, cadre, position), t("planche.feuilles.extraire-detail"), t("planche.feuilles.note.detail-extrait"));
     if (r?.ok) setFenetreChoisie(r.id);
+  };
+  // (C2, D4a) Cotation sur l'aperçu : cote entre deux sommets, ou verticale d'une chaîne des niveaux.
+  const [cotation, setCotation] = useState<{ readonly fenetre: string; readonly mode: "cote" | "niveaux" } | null>(null);
+  // Une cote en cours appartient à sa feuille : changer de feuille l'annule (les identifiants de fenêtre se répètent d'une feuille à l'autre).
+  useEffect(() => setCotation(null), [feuilleChoisie?.id]);
+  const poserCoteSurApercu = (a: string, b: string) => {
+    if (!feuilleChoisie || !cotation) return;
+    operationFeuille(poserCoteFeuille(hist.present.modele, feuilleChoisie.id, cotation.fenetre, a, b), t("planche.feuilles.coter-fenetre"), t("planche.feuilles.note.cote-posee"));
+  };
+  const poserChaineSurApercu = (x: number) => {
+    if (!feuilleChoisie || !cotation) return;
+    const fenetre = cotation.fenetre;
+    setCotation(null);
+    operationFeuille(ajouterChaineNiveaux(hist.present.modele, feuilleChoisie.id, fenetre, x), t("planche.feuilles.coter-niveaux"), t("planche.feuilles.note.chaine-posee"));
   };
   const [propositions, setPropositions] = useState<{ readonly fenetre: string; readonly couples: readonly PropositionEchelleFormat[] } | null>(null);
   const appliquerProposition = (p: PropositionEchelleFormat) => {
@@ -5785,6 +5806,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const r = operationFeuille(ajouterFenetre(m, feuilleChoisie.id, { scene: null, echelle: 100, coupe: null, x: 30 + 10 * n, y: 20 + 10 * n, nature: "profil", profil: { chemin } }), t("planche.feuilles.profil-en-long"), t("planche.feuilles.note.profil"));
       if (r?.ok) setFenetreChoisie(r.id);
       return;
+    }
+    // (C2, D4a) Coter dans la fenêtre, coter les niveaux (sur l'aperçu), cote de contrôle sur l'arête sélectionnée.
+    if (id === "coter-fenetre" || id === "coter-niveaux") {
+      if (!fenetreChoisie) return;
+      setErreurFeuille(null);
+      setCotation({ fenetre: fenetreChoisie, mode: id === "coter-fenetre" ? "cote" : "niveaux" });
+      return setNoteFeuille(t(id === "coter-fenetre" ? "planche.feuilles.note.coter-fenetre" : "planche.feuilles.note.coter-niveaux"));
+    }
+    if (id === "cote-controle") {
+      const ar = m.racine.aretes[selectionRef.current[0] ?? ""];
+      if (!ar) return;
+      setErreurFeuille(null);
+      return void operationFeuille(ajouterControle(m, feuilleChoisie.id, ar.a, ar.b, t("planche.feuilles.controles.nom-defaut", { n: String((feuilleChoisie.controles?.length ?? 0) + 1) })), t("planche.feuilles.cote-controle"), t("planche.feuilles.note.controle"));
     }
     if (id === "extraire-detail") {
       if (!fenetreChoisie) return;
@@ -12175,6 +12209,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 cadrageDetail={cadrageDetail}
                 onCadrerDetail={cadrerDetail}
                 onAnnulerCadrage={() => { setCadrageDetail(null); setNoteFeuille(null); }}
+                cotation={cotation}
+                onPoserCote={poserCoteSurApercu}
+                onPoserChaine={poserChaineSurApercu}
+                onTerminerCotation={() => { setCotation(null); setNoteFeuille(null); }}
+                onRetirerCotes={(orphelines) => feuilleChoisie && fenetreChoisie && void operationFeuille(retirerCotesFeuille(hist.present.modele, feuilleChoisie.id, fenetreChoisie, orphelines), t("planche.feuilles.cotes.retirer"), null)}
+                onModifierControle={(id, v) => feuilleChoisie && void operationFeuille(modifierControle(hist.present.modele, feuilleChoisie.id, id, v), t("planche.feuilles.cote-controle"), null)}
+                onRetirerControle={(id) => feuilleChoisie && void operationFeuille(retirerControle(hist.present.modele, feuilleChoisie.id, id), t("planche.feuilles.controles.retirer"), null)}
                 onEchelleMaxBalise={(id, echelle) => void modifierBaliseL4(id, { echelleMax: echelle })}
                 onEffacerRemplacements={() => feuilleChoisie && fenetreChoisie && void operationFeuille(effacerRemplacements(hist.present.modele, feuilleChoisie.id, fenetreChoisie), t("planche.feuilles.remplacements.revenir"), t("planche.feuilles.note.remplacements-effaces"))}
                 onQuitterEchelleVraie={() => { setEchelleVraie(false); setNoteFeuille(null); }}

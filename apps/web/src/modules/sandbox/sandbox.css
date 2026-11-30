@@ -8539,6 +8539,49 @@
   padding: 0.4rem 0.6rem;
 }
 
+/* Cotation sur la feuille (C2, volet D, D4a ; maquette c2-d4a-cotes.png) : accroches aux sommets projetés, cotes de contrôle. */
+.sandbox-planche .planche-feuilles-scene > .planche-feuilles-accroches {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 100%;
+  align-self: center;
+  pointer-events: none;
+}
+.sandbox-planche .planche-feuilles-accroches button {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 2px solid rgba(37, 99, 235, 0.85);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.sandbox-planche .planche-feuilles-accroches button.est-choisi {
+  background: rgba(37, 99, 235, 0.85);
+}
+.sandbox-planche .planche-feuilles-controles table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.sandbox-planche .planche-feuilles-controles td,
+.sandbox-planche .planche-feuilles-controles th {
+  padding: 0.2rem 0.3rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+  text-align: left;
+  vertical-align: top;
+}
+.sandbox-planche .planche-feuilles-controles input {
+  width: 100%;
+  min-width: 5rem;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-feuilles-controles tr[data-planche-controle] {
+  cursor: pointer;
+}
 /* Scène de présentation (cas 4, lot C2, volet P, étape 2 ; maquette c2-p2-scene-presentation.png). */
 .sandbox-planche .planche-scene-p-section {
   margin: 0.9rem 0 0.2rem;
