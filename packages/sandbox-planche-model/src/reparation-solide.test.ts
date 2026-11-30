@@ -114,4 +114,26 @@ describe("F06, lot 3 : réparer un solide ouvert", () => {
     expect(r.bilan.soudures).toBeGreaterThan(0);
     expect(estSolide(r.modele, occ)).toBe(true);
   });
+
+  it("oriente chaque coque à part : une face retournée sur le second de deux cubes d'un même groupe est réparée", () => {
+    const segs: [Vec3, Vec3][] = [];
+    for (const dx of [0, 3]) {
+      const P = [v3(dx, 0, 0), v3(dx + 1, 0, 0), v3(dx + 1, 1, 0), v3(dx, 1, 0)];
+      const Q = P.map((p) => v3(p.x, p.y, 1));
+      for (let i = 0; i < 4; i++) segs.push([P[i]!, P[(i + 1) % 4]!], [Q[i]!, Q[(i + 1) % 4]!], [P[i]!, Q[i]!]);
+    }
+    const m0 = ajouterSegments(modeleVide(), segs).modele;
+    const g = grouper(m0, [...Object.keys(m0.racine.faces), ...Object.keys(m0.racine.aretes)]);
+    const occ = g.occurrence;
+    const m = reparerSolide(g.modele, occ, ["orienter"]).modele;
+    expect(diagnostiquerSolide(m, occ).retournees).toEqual([]);
+    expect(volume(m, occ)).toBeCloseTo(2, 9);
+    const bas2 = faceOu(m, occ, (ps) => ps.every((p) => p.z === 0 && p.x >= 3));
+    const retourne = inverserFaces(m, [bas2], { dans: occ }).modele;
+    expect(diagnostiquerSolide(retourne, occ).retournees).toEqual([bas2]);
+    const r = reparerSolide(retourne, occ, ["orienter"]);
+    expect(r.bilan.retournees).toBe(1);
+    expect(diagnostiquerSolide(r.modele, occ).retournees).toEqual([]);
+    expect(volume(r.modele, occ)).toBeCloseTo(2, 9);
+  });
 });

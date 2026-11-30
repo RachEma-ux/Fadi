@@ -242,10 +242,39 @@ function normaleContour(ps: readonly Vec3[]): Vec3 {
   return normalize(n);
 }
 
+/** Coques : faces reliées par leurs arêtes partagées, chacune orientée à part (deux sphères d'un même groupe). */
+function coquesDe(c: Contexte): Id[][] {
+  const parArete = new Map<string, Id[]>();
+  for (const f of Object.values(c.faces) as Face[])
+    for (const b of [f.exterieur, ...f.trous])
+      b.forEach((u, i) => {
+        const w = b[(i + 1) % b.length] as Id;
+        const k = u < w ? `${u}|${w}` : `${w}|${u}`;
+        parArete.set(k, [...(parArete.get(k) ?? []), f.id]);
+      });
+  const voisins = new Map<Id, Set<Id>>();
+  for (const l of parArete.values()) for (const a of l) for (const b of l) if (a !== b) (voisins.get(a) ?? voisins.set(a, new Set()).get(a)!).add(b);
+  const vues = new Set<Id>();
+  const coques: Id[][] = [];
+  for (const depart of Object.keys(c.faces).sort()) {
+    if (vues.has(depart)) continue;
+    vues.add(depart);
+    const coque = [depart];
+    for (let i = 0; i < coque.length; i++)
+      for (const g of voisins.get(coque[i] as Id) ?? []) if (!vues.has(g)) {
+        vues.add(g);
+        coque.push(g);
+      }
+    coques.push(coque.sort());
+  }
+  return coques;
+}
+
 /** Volume signé (normale × aire × distance) : positif quand les faces regardent vers l'extérieur. */
-function volumeSigne(c: Contexte): number {
+function volumeSigne(c: Contexte, ids?: readonly Id[]): number {
   let v = 0;
-  for (const f of Object.values(c.faces) as Face[]) {
+  const liste = ids ? ids.map((id) => c.faces[id]).filter((f): f is Face => !!f) : (Object.values(c.faces) as Face[]);
+  for (const f of liste) {
     const p = positionsFace(c, f);
     const boucles = [p.exterieur, ...p.trous];
     let a = 0;
@@ -310,14 +339,23 @@ export function reparerSolide(
   let retournees = 0;
   if (choisis.has("orienter")) {
     const d = diagnostiquerSolide(r.modele, occurrence, tolerance);
-    const ref = Object.keys(contexte(r.modele, occurrence).faces).sort()[0];
-    if (ref !== undefined && d.retournees.length) r = orienterFaces(r.modele, d.retournees.includes(ref) ? (Object.keys(contexte(r.modele, occurrence).faces).sort().find((f) => !d.retournees.includes(f)) ?? ref) : ref, opt);
+    const aRetourner = new Set(d.retournees);
+    // Chaque coque est orientée à part, depuis une de ses faces bien orientées (sinon la première).
+    const coques = coquesDe(contexte(r.modele, occurrence));
+    for (const coque of coques) {
+      if (!coque.some((f) => aRetourner.has(f))) continue;
+      r = orienterFaces(r.modele, coque.find((f) => !aRetourner.has(f)) ?? (coque[0] as Id), opt);
+    }
     retournees = d.retournees.length;
-    // Une fois fermé et cohérent, l'extérieur est défini : tout retourner si les faces regardent vers l'intérieur.
-    if (estSolide(r.modele, occurrence) && volumeSigne(contexte(r.modele, occurrence)) < 0) {
-      const toutes = Object.keys(contexte(r.modele, occurrence).faces);
-      r = inverserFaces(r.modele, toutes, opt);
-      retournees = toutes.length - retournees;
+    // Une fois fermé et cohérent, l'extérieur est défini : retourner toute coque dont les faces regardent vers l'intérieur.
+    if (estSolide(r.modele, occurrence)) {
+      for (const coque of coques) {
+        const c = contexte(r.modele, occurrence);
+        if (volumeSigne(c, coque) >= 0) continue;
+        r = inverserFaces(r.modele, coque, opt);
+        const dedans = coque.filter((f) => aRetourner.has(f)).length;
+        retournees += coque.length - 2 * dedans;
+      }
     }
   }
   const fin = diagnostiquerSolide(r.modele, occurrence, tolerance);

@@ -616,7 +616,10 @@ export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduc
   const ecart = ecartMaillages(mi.positions, mi.triangles, r.triangles) * echelle;
   const avant = aretesVivesDe(mi, o.angleVif);
   const sommetsFrontiere = new Set([...avant.frontieres].flatMap((k) => k.split("|").map(Number)));
-  const contenu = cles.length > 1 && r.matieres ? contenuParMatieres(nom, mi.positions, r.triangles, r.matieres, sommetsFrontiere) : construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
+  const brut = cles.length > 1 && r.matieres ? contenuParMatieres(nom, mi.positions, r.triangles, r.matieres, sommetsFrontiere) : construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
+  // Une seule paire recto / verso avec un verso : chaque face réduite la reprend (sinon les deux matières se perdraient).
+  const verso = une?.materiauVerso;
+  const contenu: Contexte = verso ? { ...brut, faces: Object.fromEntries(Object.entries(brut.faces).map(([id, f]) => [id, { ...f, ...(une.materiauRecto ? { materiauRecto: une.materiauRecto } : {}), materiauVerso: verso }])) } : brut;
   const vivesAvant = avant.vives;
   const vivesApres = aretesVivesDe({ positions: mi.positions, triangles: r.triangles }, o.angleVif).vives;
   let gardees = 0;

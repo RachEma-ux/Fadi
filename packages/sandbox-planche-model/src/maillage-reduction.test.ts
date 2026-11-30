@@ -185,4 +185,20 @@ describe("réduire le maillage (cas 4, lot C1, suite point 4)", () => {
     expect(Object.values(contexte(r.modele, occ).faces).filter((f) => f.materiauVerso === "enduit").length).toBeGreaterThan(0);
     expect(estSolide(r.modele, occ)).toBe(true);
   });
+
+  it("(F06, lot 5) une seule paire recto / verso sur toutes les faces : chaque face réduite la garde", () => {
+    const { m: m0, occs } = poser(sphere(1, 32, 16));
+    const occ = occs[0]!;
+    const toutes = Object.keys(contexte(m0, occ).faces);
+    let m = peindreFaces(m0, toutes, "pierre", { dans: occ }).modele;
+    m = peindreFacesCote(m, toutes, "verso", "enduit", { dans: occ }).modele;
+    const r = reduireMaillage(m, occ, { part: 0.3, ecartMax: 0.1, angleVif: 30 });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.apercu.frontieres).toBe(0);
+    expect([...r.apercu.matieres].sort()).toEqual(["enduit", "pierre"]);
+    const faces = Object.values(contexte(r.modele, occ).faces);
+    expect(faces.length).toBeGreaterThan(0);
+    expect(faces.every((f) => f.materiauRecto === "pierre" && f.materiauVerso === "enduit")).toBe(true);
+  });
 });
