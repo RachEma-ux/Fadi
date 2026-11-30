@@ -398,6 +398,7 @@ import {
   ifczip,
   relireIfcStructure,
   controlerAvantEmissionIfc,
+  classerObjetIfc,
   classesAExporter,
   type ConstatIfc,
   type LectureIfcStructure,
@@ -2763,6 +2764,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const actionsInfo = useMemo(
     () => ({
       renommerOccurrence: (id: string, nom: string) => operer(t("planche.info.nom"), (m) => ({ modele: renommerOccurrence(m, id, nom, o()).modele })),
+      // (F16, lot 1) Classe IFC choisie (liste fermée) et type, posés sur la définition, en un pas ; refus : rien ne change.
+      classerIfc: (id: string, classe: string, type: string) =>
+        operer(t("planche.ifc.classer-objet-ifc"), (m) => {
+          const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
       modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
       verrouiller: (id: string, verrou: boolean) => operer(t(verrou ? "planche.menu.verrouiller" : "planche.menu.deverrouiller"), (m) => ({ modele: verrouillerOccurrences(m, [id], verrou, o()).modele })),
       masquer: (ids: string[], masquee: boolean) => operer(t(masquee ? "planche.menu.masquer" : "planche.menu.afficher"), (m, dans) => {
@@ -8603,8 +8610,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ? { possible: false, texte: t("planche.ifc.georef.sans-reference") }
       : { possible: true, texte: t("planche.ifc.georef.valeurs", { systeme: pointDeBaseIfc.systeme, e: texteCoordonnee(pointDeBaseIfc.e, SEPARATEUR_DECIMAL), n: texteCoordonnee(pointDeBaseIfc.n, SEPARATEUR_DECIMAL), h: texteCoordonnee(referenceIfc, SEPARATEUR_DECIMAL), rotation: String(pointDeBaseIfc.rotation).replace(".", SEPARATEUR_DECIMAL) }) };
   const controlerIfc = () => controlerAvantEmissionIfc(histRef.current.present.modele, { schema: schemaIfc, georef: georefIfc && georefIfcTexte.possible, reference: referenceIfc });
-  const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly });
+  const disponibiliteCommandeIfc = (id: IdCommandeIfc) => disponibiliteIfc(id, { bloquant: id === "exporter-ifc" && controlerIfc().some((c) => c.niveau === "bloquant"), lu: luIfc !== null, lecture: readOnly, objets: objetsSelectionnes.length });
   const executerIfc = async (id: IdCommandeIfc) => {
+    // (F16, lot 1) Classer l'objet : Info entité s'ouvre sur la rubrique BIM (liste des classes, ou classe fixe montrée).
+    if (id === "classer-objet-ifc") {
+      if (!disponibiliteCommandeIfc(id).disponible) return;
+      setPanneau("info-entite");
+      requestAnimationFrame(() => {
+        const r = document.querySelector<HTMLElement>("[data-planche-info-bim]");
+        r?.scrollIntoView({ block: "nearest" });
+        document.querySelector<HTMLSelectElement>("[data-planche-info-bim-choix]")?.focus();
+      });
+      return;
+    }
     if (id === "import-ifc") return setPanneau("import-ifc");
     if (id === "importer-ifc") {
       setPanneau("import-ifc");

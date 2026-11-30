@@ -6255,6 +6255,32 @@
   margin-top: 8px;
   font-weight: 600;
 }
+/* (F16, lot 1) Rubrique BIM d'Info entité : un filet et un titre, puis des blocs repliables (maquette f16-lot-1). */
+.sandbox-planche .planche-info dt.planche-info-bim {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+  padding-top: 0.35rem;
+  border-top: 2px solid var(--atelier-accent, #1b4d42);
+  color: inherit;
+  font-weight: 600;
+}
+.sandbox-planche .planche-info dt.planche-info-bim small {
+  font-weight: 400;
+  color: var(--atelier-texte-faible, #556);
+}
+/* La liste des classes porte une mention longue (dernière option) : elle se plie à la largeur du panneau. */
+.sandbox-planche .planche-info [data-planche-info-bim-choix],
+.sandbox-planche .planche-info [data-planche-info-bim-type] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-info details > summary {
+  cursor: pointer;
+  padding: 0.15rem 0;
+}
 .sandbox-planche .planche-info-large {
   grid-column: 1 / -1;
 }

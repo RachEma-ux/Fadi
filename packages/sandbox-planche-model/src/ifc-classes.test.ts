@@ -9,8 +9,10 @@ import { poserDalle } from "./dalles.js";
 import { poserEscalier } from "./escaliers.js";
 import { type Id, type Matrice4, type Modele, ajouterRectangle, echelle, grouper, modeleVide, pousserTirer, renommerOccurrence, rattacherOccurrencesNiveau, transformer } from "./geometrie-libre.js";
 import { lireStep, texteDe } from "./ifc-step.js";
-import { SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
+import { CLASSES_IFC_CHOISIES, SCHEMAS_IFC, baiesHorsPlanIfc, baiesIfc, classerObjetIfc, classeModifiable, rubriqueBim, classeurIfc, classesAExporter, controlerAvantEmissionIfc, exporterIfcStructure, lireIfcStructure, relireIfcStructure } from "./ifc-structure.js";
 import { mursDuModele, poserMurs } from "./murs.js";
+import { typeDepuisMur } from "./types-murs.js";
+import { lireModelePlanche } from "./delta.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { poserToiture } from "./toitures.js";
 import { v3 } from "./vecteur.js";
@@ -120,6 +122,8 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
       locaux: 0,
       total: 8,
       generiques: 1,
+      typesMurs: 0,
+      choisies: {},
     });
     expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "generiques")).toEqual({ cle: "generiques", niveau: "attention", nombre: 1, noms: "Armoire" });
   });
@@ -160,5 +164,81 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
     const x = exporterIfcStructure(r.modele, { schema: "IFC4", georef: false, nom: "Maison", maintenant: DATE, reference: null });
     expect(x.baies).toBe(0);
     expect(relireIfcStructure(x, "IFC4", x.contenu).ecarts).toEqual([]);
+  });
+});
+
+describe("F16 lot 1 : classe choisie, type et types de murs", () => {
+  it("un objet générique se classe dans la liste fermée ; la classe et le type vont sur la définition", () => {
+    const { m, armoire, mur } = maison();
+    expect(classeModifiable(m, armoire)).toBe(true);
+    expect(classeModifiable(m, mur)).toBe(false);
+    expect(classerObjetIfc(m, mur, "IfcColumn", "")).toEqual({ ok: false, erreur: "fixe" });
+    expect(classerObjetIfc(m, armoire, "IfcWall", "")).toEqual({ ok: false, erreur: "classe" });
+    expect(classerObjetIfc(m, armoire, "IfcColumn", "x".repeat(65))).toEqual({ ok: false, erreur: "type" });
+    const r = ok(classerObjetIfc(m, armoire, "IfcColumn", " Poteau 30×30 "));
+    const def = r.modele.definitions[r.modele.racine.occurrences[armoire]!.definition]!;
+    expect(def.classeIfc).toEqual({ classe: "IfcColumn", type: "Poteau 30×30" });
+    expect(classeurIfc(r.modele)(armoire)).toEqual({ classe: "IfcColumn", origine: "choisie", ramenee: false, type: "Poteau 30×30" });
+    // Relu tel quel d'un document (brouillon, delta).
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))?.definitions[def.id]?.classeIfc).toEqual(def.classeIfc);
+    // Retour au générique sans type : la classe choisie est retirée.
+    const g = ok(classerObjetIfc(r.modele, armoire, "IfcBuildingElementProxy", ""));
+    expect(g.modele.definitions[def.id]!.classeIfc).toBeUndefined();
+    expect(classeurIfc(g.modele)(armoire).origine).toBe("generique");
+    expect(CLASSES_IFC_CHOISIES).not.toContain("IfcWall");
+  });
+
+  it.each(SCHEMAS_IFC)("%s : classe choisie écrite avec son type (ObjectType, USERDEFINED) ; l'objet n'est plus générique", (schema) => {
+    const { m, armoire } = maison();
+    const r = ok(classerObjetIfc(m, armoire, "IfcColumn", "Poteau 30×30"));
+    const x = exporterIfcStructure(r.modele, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(x.classes["IfcColumn"]).toBe(1);
+    expect(x.generiques).toBe(0);
+    const col = [...lireStep(x.contenu).entites.values()].find((e) => e.type === "IFCCOLUMN")!;
+    expect(texteDe(col.args[4])).toBe("Poteau 30×30");
+    if (schema !== "IFC2X3") expect(x.contenu).toMatch(/IFCCOLUMN\([^;]*\.USERDEFINED\.\);/);
+    expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+    expect(controlerAvantEmissionIfc(r.modele, { schema, georef: false, reference: null }).find((c) => c.cle === "generiques")).toBeUndefined();
+  });
+
+  it.each(SCHEMAS_IFC)("%s : un mur d'un type est rattaché à son IfcWallType, couches en IfcMaterialLayerSet", (schema) => {
+    const { m } = maison();
+    const w = mursDuModele(m)[0]!;
+    const t = typeDepuisMur(m, w.id, "Mur béton 20");
+    if (!t.ok) throw new Error(JSON.stringify(t));
+    expect(classesAExporter(t.modele).typesMurs).toBe(1);
+    const x = exporterIfcStructure(t.modele, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(x.typesMurs).toBe(1);
+    const f = lireStep(x.contenu);
+    const ents = [...f.entites.values()];
+    const type = ents.find((e) => e.type === "IFCWALLTYPE")!;
+    expect(texteDe(type.args[2])).toBe("Mur béton 20");
+    const def = ents.find((e) => e.type === "IFCRELDEFINESBYTYPE")!;
+    const murs = (def.args[4] as { ref: number }[]).map((r) => f.entites.get(r.ref)!.type);
+    expect(murs).toEqual(["IFCWALL"]);
+    const couche = ents.find((e) => e.type === "IFCMATERIALLAYER")!;
+    expect(couche.args.length).toBe(schema === "IFC2X3" ? 3 : 7);
+    expect(couche.args[1]).toBeCloseTo(0.2, 9);
+    expect(ents.some((e) => e.type === "IFCRELASSOCIATESMATERIAL")).toBe(true);
+    expect(relireIfcStructure(x, schema, x.contenu).ecarts).toEqual([]);
+    // Un IfcWallType perdu est relevé à la relecture.
+    const tronque = x.contenu.replace(/#\d+=IFCWALLTYPE\([^;]*;\n/, "");
+    expect(relireIfcStructure(x, schema, tronque).ecarts).toContainEqual({ cle: "types", attendu: "1", lu: "0" });
+  });
+
+  it("rubrique BIM : classe fixe du mur avec son type et ses baies ; objet générique modifiable ; rien sans occurrence", () => {
+    const { m, armoire } = maison();
+    const w = mursDuModele(m)[0]!;
+    const t = typeDepuisMur(m, w.id, "Mur béton 20");
+    if (!t.ok) throw new Error(JSON.stringify(t));
+    const murOcc = t.modele.annotations!.murs![w.id]!.occurrence;
+    const r = rubriqueBim(t.modele, murOcc)!;
+    expect([r.classe, r.origine, r.modifiable, r.typeMur, r.type]).toEqual(["IfcWall", "mur", false, "Mur béton 20", null]);
+    expect(r.baies.map((b) => [b.repere, b.classe])).toEqual([["P1", "IfcDoor"], ["F1", "IfcWindow"], ["PF1", "IfcDoor"]]);
+    const x = exporterIfcStructure(t.modele, { schema: "IFC4", georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(x.globalIds).toContain(r.globalId);
+    const a = rubriqueBim(m, armoire)!;
+    expect([a.classe, a.origine, a.modifiable, a.occurrences, a.proprietes, a.donnees, a.baies]).toEqual(["IfcBuildingElementProxy", "generique", true, 1, [], [], []]);
+    expect(rubriqueBim(m, "inconnue")).toBeNull();
   });
 });

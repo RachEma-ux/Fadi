@@ -212,7 +212,22 @@ export interface MetadonneesDefinition {
   readonly composantAgence?: ComposantAgenceDefinition;
   /** (Famille F04, lot 0) Volume composé : booléen qui garde ses volumes sources (`volume-compose.ts`). */
   readonly volumeCompose?: VolumeCompose;
+  /**
+   * (Famille F16, lot 1) Classe IFC choisie à la main pour un objet qui n'en a pas d'office (ni mur, dalle, toiture,
+   * escalier, ni objet importé) ; posée sur la définition : toutes les occurrences d'un composant changent ensemble.
+   */
+  readonly classeIfc?: ClasseIfcDefinition;
 }
+
+/** (F16, lot 1) Classe IFC d'une définition et nom de type facultatif (écrit en ObjectType, PredefinedType USERDEFINED). */
+export interface ClasseIfcDefinition {
+  readonly classe: string;
+  readonly type?: string;
+}
+
+/** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
+export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
+  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string");
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
@@ -698,7 +713,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
