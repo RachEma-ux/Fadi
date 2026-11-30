@@ -629,6 +629,7 @@ import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
 import { PanneauFeuilles } from "./panneau-feuilles";
+import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
 import { PanneauEnveloppe } from "./panneau-enveloppe";
 import { PanneauConsultations } from "./panneau-consultations";
@@ -4736,6 +4737,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
    * d'impression du navigateur, par un cadre caché.
    */
   const [impressionOuverte, setImpressionOuverte] = useState<string | null>(null);
+  // (C2, D1c) Échelle vraie : la feuille choisie à sa taille papier, étalonnage de l'appareil (hors de la Planche).
+  const [echelleVraie, setEchelleVraie] = useState(false);
   const controlesImpressionOuverte = impressionOuverte && compositionFeuille && feuilleChoisie?.id === impressionOuverte ? controlesImpression([compositionFeuille]) : null;
   const imprimerFeuille = async (f: Feuille, forcer = false) => {
     const c = composerFeuille(hist.present.modele, f, libellesFeuille());
@@ -5487,7 +5490,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
   };
   const executerFeuille = (id: IdCommandeFeuille) => {
-    if (id === "feuilles") return setPanneau("feuilles");
+    if (id === "feuilles") {
+      setEchelleVraie(false);
+      return setPanneau("feuilles");
+    }
     if (!disponibiliteCommandeFeuille(id).disponible) return;
     setPanneau("feuilles");
     const m = hist.present.modele;
@@ -5515,6 +5521,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "imprimer-feuille") {
       setLisibilite(null);
       return setImpressionOuverte(feuilleChoisie.id);
+    }
+    if (id === "echelle-vraie") {
+      setImpressionOuverte(null);
+      setEchelleVraie(true);
+      return setNoteFeuille(t(lireEtalonnage() ? "planche.feuilles.note.echelle-vraie" : "planche.feuilles.note.echelle-vraie-sans", { numero: feuilleChoisie.numero }));
     }
     if (id === "exporter-feuille-pdf") return void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
     if (id === "exporter-jeu-pdf") {
@@ -11260,6 +11271,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
                 }}
                 onAnnulerImpression={() => setImpressionOuverte(null)}
+                echelleVraie={echelleVraie}
+                onQuitterEchelleVraie={() => { setEchelleVraie(false); setNoteFeuille(null); }}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}
                 erreur={erreurFeuille}

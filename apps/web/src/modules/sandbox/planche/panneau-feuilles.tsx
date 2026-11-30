@@ -11,6 +11,7 @@ import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FEUILLES, type Disponibilite, type IdCommandeFeuille } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import { VueEchelleVraie } from "./echelle-vraie-vue";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
@@ -238,6 +239,8 @@ export function PanneauFeuilles({
   onImprimer,
   onImpressionPdf,
   onAnnulerImpression,
+  echelleVraie,
+  onQuitterEchelleVraie,
   executer,
   disponibilite,
   erreur,
@@ -278,6 +281,9 @@ export function PanneauFeuilles({
   onImprimer: () => void;
   onImpressionPdf: () => void;
   onAnnulerImpression: () => void;
+  /** (C2, D1c) Échelle vraie ouverte sur la feuille choisie. */
+  echelleVraie: boolean;
+  onQuitterEchelleVraie: () => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -366,6 +372,9 @@ export function PanneauFeuilles({
   return (
     <div className="planche-controle planche-feuilles" data-planche-feuilles={feuilles.length}>
       <p className="inspecteur-aide">{t("planche.feuilles.aide")}</p>
+      {echelleVraie && choisie && composition ? (
+        <VueEchelleVraie feuille={choisie} composition={composition} onRevenir={onQuitterEchelleVraie} />
+      ) : (
       <div className="planche-feuilles-corps">
         <div className="planche-feuilles-gauche">
           {feuilles.length === 0 ? (
@@ -542,6 +551,7 @@ export function PanneauFeuilles({
           </div>
         )}
       </div>
+      )}
       <details className="planche-feuilles-table" data-planche-table-echelles={tableEchelles.length} open={tableEchelles.length > 0 || undefined}>
         <summary>{t("planche.feuilles.table")}</summary>
         <p className="inspecteur-aide">{t("planche.feuilles.table.aide")}</p>
@@ -661,6 +671,7 @@ export function PanneauFeuilles({
         {bouton("exporter-feuille-html", "", {}, true)}
         {bouton("controler-lisibilite", "", {}, true)}
         {bouton("imprimer-feuille", "", {}, true)}
+        {bouton("echelle-vraie", "", {}, true)}
         <label className="planche-feuilles-motif">
           <span>{t("planche.feuilles.motif-fichiers")}</span>
           <input value={motifNoms} onChange={(e) => onMotifNoms(e.target.value)} onKeyDown={arreter} data-planche-feuilles-motif />

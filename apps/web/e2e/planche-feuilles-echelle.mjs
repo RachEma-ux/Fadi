@@ -8,6 +8,7 @@
  *   Emplacement saisi (nord 90°) : la flèche est posée ;
  * - table des échelles du gabarit d'agence : ligne ajoutée depuis les réglages actuels, plume réglée, un pas par réglage,
  *   Annuler ;
+ * - (D1c) échelle vraie (Maj+M, W : étalonnage par carte ID-1 gardé dans l'appareil, réglet en cm papier et m réels) ;
  * - (D1b) impression à l'échelle (Maj+M, K : dialogue, contrôles, page au format de la feuille) ; mire de 100 mm retirable ; PDF 1.6 avec fenêtres déclarées (Viewport, Measure en mètres) et impression sans
  *   ajustement, rappel du réglet dans la note ;
  * - (D2a) police libre incorporée en sous-ensemble, calques optionnels nommés ; aucune erreur JavaScript.
@@ -247,6 +248,51 @@ check("page imprimée au format de la feuille (A3 paysage, 1190,55 × 841,89 pt)
 await commande("imprimer-feuille").click();
 await dialogue.locator("[data-planche-impression-annuler]").click();
 check("« Annuler » ferme le dialogue sans rien envoyer", (await panneau.locator("[data-planche-impression]").count()) === 0 && (await page.evaluate(() => window.__impressions)) === 1);
+// --- D1c : échelle vraie (Maj+M, W), étalonnage de l'appareil hors de la Planche -----------------------------------------
+await page.evaluate(() => { try { localStorage.removeItem("fadi.sandbox.planche.etalonnage-ecran"); } catch {} });
+const pasAvantEchelle = await pas();
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+M");
+await page.locator("[data-planche-deux-temps-commande='echelle-vraie']").waitFor();
+await page.keyboard.press("w");
+const vraie = panneau.locator("[data-planche-echelle-vraie]");
+await vraie.waitFor();
+const pxCss = 96 / 25.4;
+const largeurImg = async () => (await vraie.locator("[data-planche-echelle-vraie-feuille] img").boundingBox()).width;
+check("Maj+M, W : feuille à sa taille papier, référence CSS avant étalonnage", (await vraie.locator("[data-planche-etalonnage]").getAttribute("data-planche-etalonnage")) === "aucun" && Math.abs((await largeurImg()) - 420 * pxCss) < 1.5 && (await vraie.locator("[data-planche-etalon-poignee]").count()) === 1);
+const cadre0 = Number(await vraie.locator("[data-planche-etalon-cadre]").getAttribute("data-planche-etalon-cadre"));
+check("cadre de la carte ID-1 à 85,60 mm de la référence CSS", Math.abs(cadre0 - 85.6 * pxCss) < 0.2, String(cadre0));
+const poignee = await vraie.locator("[data-planche-etalon-poignee]").boundingBox();
+await page.mouse.move(poignee.x + poignee.width / 2, poignee.y + poignee.height / 2);
+await page.mouse.down();
+await page.mouse.move(poignee.x + poignee.width / 2 + 20, poignee.y + poignee.height / 2, { steps: 5 });
+await page.mouse.up();
+await vraie.locator("[data-planche-etalon-poignee]").press("ArrowRight");
+const cadre1 = Number(await vraie.locator("[data-planche-etalon-cadre]").getAttribute("data-planche-etalon-cadre"));
+check("le cadre s'ajuste à la carte en glissant la poignée, puis aux flèches", Math.abs(cadre1 - cadre0 - 20.5) < 0.3, `${cadre0} → ${cadre1}`);
+await vraie.locator("[data-planche-etalon-enregistrer]").click();
+const pxMm = Number(await vraie.locator("[data-planche-etalonnage]").getAttribute("data-planche-etalonnage"));
+const garde = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("fadi.sandbox.planche.etalonnage-ecran") ?? "null"); } catch { return null; } });
+check("étalonnage enregistré dans l'appareil (px/mm, date), la feuille suit", Math.abs(pxMm - cadre1 / 85.6) < 0.002 && garde?.pxParMm === pxMm && /^\d{4}-\d{2}-\d{2}$/.test(garde?.date ?? "") && Math.abs((await largeurImg()) - 420 * pxMm) < 1.5, `${pxMm} px/mm`);
+check("l'étalonnage n'entre pas dans la Planche (aucun pas d'annulation)", (await pas()) === pasAvantEchelle && !JSON.stringify(await modele()).includes("pxParMm"));
+const zoneFeuille = vraie.locator("[data-planche-echelle-vraie-feuille]");
+const fen = Object.values((await modele()).annotations.feuilles)[0].fenetres[0];
+await zoneFeuille.hover({ position: { x: (fen.x + 3) * pxMm, y: (fen.y + 3) * pxMm } });
+const reglet = vraie.locator("[data-planche-reglet]");
+await reglet.waitFor();
+const texteReglet = (await reglet.textContent()) ?? "";
+check("réglet sous la fenêtre : cm papier et m réels à son échelle (1:20)", (await reglet.getAttribute("data-planche-reglet")) === "20" && texteReglet.includes("2 cm") && texteReglet.includes("0,40 m") && texteReglet.includes("2 m"), texteReglet);
+await vraie.screenshot({ path: `${OUT}/7-echelle-vraie.png` });
+await zoneFeuille.hover({ position: { x: 4 * pxMm, y: 4 * pxMm } });
+check("hors de toute fenêtre : lecture papier seule", (await reglet.getAttribute("data-planche-reglet")) === "papier" && !((await reglet.textContent()) ?? "").includes(" m"));
+const noteVraie = (await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "";
+check("la note dit l'échelle vraie et le réglet", noteVraie.includes("Échelle vraie") && noteVraie.includes("Le réglet suit la souris"), noteVraie);
+await vraie.locator("[data-planche-echelle-vraie-revenir]").click();
+check("« Revenir à la feuille » rend le panneau", (await panneau.locator("[data-planche-echelle-vraie]").count()) === 0 && (await panneau.locator("[data-planche-feuille-apercu]").count()) === 1);
+await commande("echelle-vraie").click();
+check("étalonnage relu à la réouverture", (await vraie.locator("[data-planche-etalonnage]").getAttribute("data-planche-etalonnage")) === String(pxMm) && (await vraie.locator("[data-planche-etalon-refaire]").count()) === 1);
+await vraie.locator("[data-planche-echelle-vraie-revenir]").click();
 
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
@@ -263,4 +309,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Échelle et planche à l'échelle » (D1a, D1b) : tous les contrôles passent.");
+console.log("Recette « Échelle et planche à l'échelle » (D1a, D1b, D1c) : tous les contrôles passent.");

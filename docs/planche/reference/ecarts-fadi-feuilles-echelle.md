@@ -76,6 +76,24 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   1190,55 × 841,89 pt (A3 paysage), à 1 pt près. L'impression réelle sur papier n'est pas contrôlée en CI.
 - Écart à la maquette : le dialogue est posé sur l'aperçu de la feuille, dans le panneau, et non sur toute la Planche.
 
+## D1c : échelle vraie (Maj+M, W)
+- Commande `echelle-vraie` (pictogramme `device-desktop-check`, Ctrl+Maj+Espace, Maj+M, W ; bouton de la barre du
+  panneau Feuilles). Le corps du panneau montre la feuille choisie à sa taille papier (px CSS par mm × mm), défilable,
+  avec une carte en haut à droite : titre et raccourci, aide, étalonnage, « Étalonné le », Refaire / Revenir à la feuille.
+- Étalonnage : un cadre aux proportions de la carte ID-1 (ISO/IEC 7810, 85,60 × 53,98 mm) s'ajuste en glissant sa
+  poignée (ou aux flèches, Maj pour 5 px) aux bords d'une carte posée contre l'écran ; « Enregistrer l'étalonnage »
+  garde `{ pxParMm, date }` dans le navigateur (`localStorage`, clé `fadi.sandbox.planche.etalonnage-ecran`), préférence de
+  l'appareil **hors de la Planche** : aucun pas d'annulation, rien dans le delta. Bornes 1 à 20 px/mm. Avant tout
+  étalonnage, la référence CSS (96 px par pouce, 3,78 px/mm) sert, et la note le dit. Stockage indisponible : l'étalonnage
+  vaut pour la séance et un message le dit.
+- Réglet : 100 mm papier gradués au mm, posé au pointeur ; lecture en cm papier (tous les 2 cm) et, si le pointeur est
+  sur une fenêtre non vide, en mètres réels à l'échelle de cette fenêtre (`fenetreSousPoint`, `graduationsReglet`,
+  purs) ; hors fenêtre, lecture papier seule.
+- Écart à la maquette : la croix de fermeture de la carte est remplacée par « Revenir à la feuille » (même effet) ; le
+  cadre de la carte est à sa taille réelle étalonnée, la consigne passe dessous quand la carte du panneau est étroite.
+- Recette : `planche-feuilles-echelle.mjs` (étalonnage par glisser et flèche, relecture, taille de la feuille, réglet à
+  1:20 et hors fenêtre, modèle inchangé). La justesse physique de l'écran n'est pas contrôlable en CI.
+
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
   licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour

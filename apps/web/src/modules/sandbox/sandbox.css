@@ -7867,3 +7867,149 @@
   background: #1b4d42;
   border-color: #1b4d42;
 }
+
+/* C2, D1c : échelle vraie (feuille à sa taille papier, réglet, étalonnage de l'appareil). */
+.sandbox-planche .planche-echelle-vraie {
+  position: relative;
+  min-height: 24rem;
+}
+.sandbox-planche .planche-echelle-vraie-defilement {
+  max-height: 72vh;
+  overflow: auto;
+  border-radius: 8px;
+  background: rgba(27, 77, 66, 0.08);
+}
+.sandbox-planche .planche-echelle-vraie-feuille {
+  position: relative;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sandbox-planche .planche-echelle-vraie-feuille img {
+  display: block;
+  max-width: none;
+  background: #ffffff;
+}
+.sandbox-planche .planche-echelle-vraie-suiveur {
+  position: absolute;
+  pointer-events: none;
+  transform: translateX(-12px);
+}
+.sandbox-planche .planche-echelle-vraie-reglet {
+  display: block;
+  overflow: visible;
+}
+.sandbox-planche .planche-echelle-vraie-reglet rect {
+  fill: rgba(233, 196, 106, 0.9);
+  stroke: rgba(138, 75, 18, 1);
+  stroke-width: 1;
+}
+.sandbox-planche .planche-echelle-vraie-reglet line {
+  stroke: rgba(29, 42, 37, 1);
+  stroke-width: 1;
+}
+.sandbox-planche .planche-echelle-vraie-reglet text {
+  fill: rgba(29, 42, 37, 1);
+  font-size: 11px;
+}
+.sandbox-planche .planche-echelle-vraie-reglet text.est-reel {
+  fill: #1a5fd6;
+}
+.sandbox-planche .planche-echelle-vraie-carte {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 2;
+  width: min(25rem, calc(100% - 1.2rem));
+  max-height: calc(100% - 1.2rem);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 0.8rem 1rem 0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.sandbox-planche .planche-echelle-vraie-carte h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.3rem;
+  color: #1b4d42;
+  font-size: 1.05rem;
+}
+.sandbox-planche .planche-echelle-vraie-carte h4 kbd {
+  padding: 0 0.3rem;
+  border: 1px solid rgba(27, 77, 66, 0.4);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+.sandbox-planche .planche-echelle-vraie-carte h5 {
+  margin: 0.6rem 0 0.3rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-echelle-vraie-etalon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+.sandbox-planche .planche-echelle-vraie-etalon > p {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+.sandbox-planche .planche-echelle-vraie-cadre {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px dashed #1a5fd6;
+  border-radius: 6px;
+  color: #1a5fd6;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.sandbox-planche .planche-echelle-vraie-cadre.est-en-cours {
+  background: rgba(26, 95, 214, 0.06);
+}
+.sandbox-planche .planche-echelle-vraie-poignee {
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #1a5fd6;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.sandbox-planche .planche-echelle-vraie-carte dl {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.35rem 0.6rem;
+  align-items: center;
+  margin: 0.6rem 0;
+}
+.sandbox-planche .planche-echelle-vraie-carte dd {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-echelle-vraie-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.6rem -1rem 0;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.sandbox-planche .planche-echelle-vraie-actions .est-principal {
+  margin-left: auto;
+  color: #ffffff;
+  background: #1b4d42;
+  border-color: #1b4d42;
+}
