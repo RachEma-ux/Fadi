@@ -5,7 +5,8 @@
  *   importé comme fond ; non calé, la commande refuse et le dit ;
  * - calé par deux points (longueur), la commande (Ctrl+Maj+Espace, Maj+B, Q) détecte hors du fil principal : 5 murs
  *   proposés un par un, épaisseur au cm, écart au trait au mm, propositions dessinées sur le fond ;
- * - Entrée accepte (un mur et sa fenêtre, un pas), Suppr rejette, Tab passe ; réglage illisible refusé ; Annuler revient ;
+ * - Entrée accepte (un mur et sa fenêtre, un pas), Suppr rejette, Tab passe ; réglage illisible refusé ; Annuler revient
+ *   (la proposition redevient à accepter, Rétablir la rend acceptée) ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-murs-scan node apps/web/e2e/planche-murs-scan.mjs
@@ -205,6 +206,15 @@ await vue.focus();
 await page.keyboard.press("Control+Z");
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 1);
 check("Annuler : le dernier mur accepté est retiré", (await murs()).length === 1);
+// Relecture #620 : la décision suit l'historique ; le mur annulé redevient une proposition à accepter, Rétablir la rend acceptée.
+await ouvrir();
+await page.waitForSelector("[data-planche-murs-scan='pret']", { timeout: 20000 });
+let apresAnnuler = await lignes();
+check("Annuler : la proposition du mur retiré n'est plus « acceptée », le mur 1 l'est toujours", apresAnnuler[0].etat === "accepte" && apresAnnuler[3].etat !== "accepte", JSON.stringify(apresAnnuler.map((x) => [x.id, x.etat])));
+await page.locator("[data-planche-retablir]").click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.murs ?? {}).length === 2);
+await page.waitForFunction(() => document.querySelector("[data-planche-murs-scan-ligne='m4']")?.getAttribute("data-etat") === "accepte");
+check("Rétablir : le mur revient et sa proposition est de nouveau « acceptée »", (await lignes())[3].etat === "accepte");
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

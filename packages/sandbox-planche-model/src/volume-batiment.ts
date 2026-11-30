@@ -29,7 +29,7 @@ export interface ParametresVolumeBatiment {
   readonly premiereAltitude: number;
 }
 
-export type ErreurVolumeBatiment = "absent" | "verrouille" | "pas-un-volume" | "trous" | "reglage" | "trop-bas" | "nom-pris" | "construction";
+export type ErreurVolumeBatiment = "absent" | "verrouille" | "pas-un-volume" | "trous" | "face-percee" | "reglage" | "trop-bas" | "nom-pris" | "construction";
 
 export interface EtageVolume {
   readonly nom: string;
@@ -73,6 +73,8 @@ export function lireVolume(m: Modele, occurrence: Id): VolumeLu | { readonly err
   const dessus = faces.filter((f) => plate(f, haut));
   if (dessous.length !== 1 || dessus.length !== 1) return { erreur: "pas-un-volume" };
   if (dessous[0]!.trous || dessus[0]!.trous) return { erreur: "trous" };
+  // Une face latérale percée (ouverture) serait perdue par la conversion : refus dit plutôt qu'une reconstruction infidèle.
+  if (faces.some((f) => f.trous)) return { erreur: "face-percee" };
   // Les autres faces sont verticales : chacune ne touche que les altitudes du bas et du haut, ou s'étend entre elles.
   for (const f of faces) {
     if (f === dessous[0] || f === dessus[0]) continue;

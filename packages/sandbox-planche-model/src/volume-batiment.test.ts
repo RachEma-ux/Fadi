@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, boiteOccurrence, grouper, modeleVide, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, boiteOccurrence, effacerEntites, grouper, modeleVide, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, niveauxTries } from "./niveaux.js";
 import { mursDuModele } from "./murs.js";
 import { dallesDuModele } from "./dalles.js";
-import { apercuVolumeBatiment, creerBatimentDepuisVolume, etagesDuVolume, nomDuNiveau, type ParametresVolumeBatiment } from "./volume-batiment.js";
+import { apercuVolumeBatiment, creerBatimentDepuisVolume, etagesDuVolume, lireVolume, nomDuNiveau, type ParametresVolumeBatiment } from "./volume-batiment.js";
 import { v3 } from "./vecteur.js";
 
 /** Volume d'esquisse : rectangle L × l à z = 0, tiré de h, groupé. */
@@ -19,6 +19,21 @@ function volume(L: number, l: number, h: number): { m: Modele; occ: string } {
 const P: ParametresVolumeBatiment = { hauteurEtage: 2.8, epaisseurMurs: 0.2, coteMurs: "interieur", epaisseurDalles: 0.2, premierNom: "R", premiereAltitude: 0 };
 
 describe("volume vers bâtiment (cas 4, lot C1, suite point 5a)", () => {
+  it("face latérale percée (ouverture) : refus dit, rien n'est converti (relecture #620)", () => {
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const f = Object.keys(m.racine.faces)[0]!;
+    m = pousserTirer(m, f, m.racine.faces[f]!.normale.z >= 0 ? 9 : -9).modele;
+    const avant = new Set(Object.keys(m.racine.faces));
+    m = ajouterRectangle(m, v3(1, 0, 2), v3(2, 0, 0), v3(0, 0, 3)).modele;
+    const ouverture = Object.keys(m.racine.faces).filter((k) => !avant.has(k));
+    expect(ouverture).toHaveLength(1);
+    m = effacerEntites(m, ouverture).modele;
+    const g = grouper(m, [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)], { nom: "Esquisse" });
+    expect(lireVolume(g.modele, g.occurrence)).toEqual({ erreur: "face-percee" });
+    const r = creerBatimentDepuisVolume(g.modele, g.occurrence, P);
+    expect(r.ok).toBe(false);
+  });
+
   it("noms et étages : R → R+1, R+2 ; le dernier étage prend le reste (20c)", () => {
     expect([0, 1, 2].map((k) => nomDuNiveau("R", k))).toEqual(["R", "R+1", "R+2"]);
     expect(nomDuNiveau("RDC", 2)).toBe("R+2");

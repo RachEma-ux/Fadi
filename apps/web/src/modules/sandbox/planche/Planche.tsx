@@ -9618,7 +9618,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [scanReglages, setScanReglages] = useState({ epaisseurMin: "0,08", epaisseurMax: "0,50", longueur: "0,50" });
   const [imageScan, setImageScan] = useState<{ cle: string; image: ImageGrise | null } | null>(null);
   const [issueScan, setIssueScan] = useState<{ cle: string; issue: IssueScan | null } | null>(null);
-  const [decisionsScan, setDecisionsScan] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; curseur: string | null } | null>(null);
+  /** Décisions sur les propositions du scan ; un « accepté » retient le mur posé, pour suivre Annuler / Rétablir (relecture #620). */
+  const [decisionsScan, setDecisionsScan] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; murs: Readonly<Record<string, string>>; curseur: string | null } | null>(null);
   const fondScan = panneau === "murs-scan" ? fondChoisi : null;
   const fondScanLu = fondScan ? fondPourScan(hist.present.modele, fondScan.id) : null;
   const cleImageScan = fondScan && fondScanLu && !("erreur" in fondScanLu) ? `${fondScan.id}|${fondScan.image.length}|${fondScan.largeurPx}|${fondScan.hauteurPx}` : null;
@@ -9652,7 +9653,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [cleScan]); // eslint-disable-line react-hooks/exhaustive-deps
   const issueScanCourante = issueScan && issueScan.cle === cleScan ? issueScan.issue : null;
   const propositionsScan: readonly PropositionScan[] | null = issueScanCourante?.genre === "fini" && issueScanCourante.resultat.ok ? issueScanCourante.resultat.propositions : null;
-  const decisionsCourantes = decisionsScan && decisionsScan.cle === cleScan ? decisionsScan : { cle: cleScan ?? "", decisions: {}, curseur: null };
+  const decisionsCourantes = (() => {
+    const d = decisionsScan && decisionsScan.cle === cleScan ? decisionsScan : { cle: cleScan ?? "", decisions: {}, murs: {}, curseur: null };
+    // Un « accepté » dont le mur n'est plus au modèle (Annuler) redevient en attente ; Rétablir le rend de nouveau accepté.
+    const mursPoses = hist.present.modele.annotations?.murs ?? {};
+    const decisions: Record<string, "accepte" | "rejete"> = {};
+    for (const [id, g] of Object.entries(d.decisions)) if (g === "rejete" || (d.murs[id] !== undefined && mursPoses[d.murs[id]!] !== undefined)) decisions[id] = g;
+    return { ...d, decisions };
+  })();
   /** Proposition en cours : celle du curseur si elle attend, sinon la première qui attend. */
   const propositionCourante = (() => {
     if (!propositionsScan) return null;
@@ -9695,19 +9703,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const suivante = suiteScan(decisions, p);
       const message = `${t("planche.murs-scan.accepte", { n: String(numeroScan(p)), e: texteScan(p.epaisseur), l: texteScan(p.longueur), ecart: String(Math.round(p.ecart * 1000)) })} · ${texteSuite(suivante)}.`;
       operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, message }));
-      setDecisionsScan({ cle: cleScan, decisions, curseur: suivante?.id ?? null });
+      setDecisionsScan({ cle: cleScan, decisions, murs: { ...decisionsCourantes.murs, [p.id]: r.mur }, curseur: suivante?.id ?? null });
       return;
     }
     const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
     const suivante = suiteScan(decisions, p);
-    setDecisionsScan({ cle: cleScan, decisions, curseur: suivante?.id ?? null });
+    setDecisionsScan({ cle: cleScan, decisions, murs: decisionsCourantes.murs, curseur: suivante?.id ?? null });
     setMessage(`${t("planche.murs-scan.rejete", { n: String(numeroScan(p)) })} · ${texteSuite(suivante)}.`);
   };
   const passerScan = () => {
     const p = propositionCourante;
     if (!p || !cleScan) return;
     const suivante = suiteScan({ ...decisionsCourantes.decisions, [p.id]: "rejete" }, p) ?? p;
-    setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, curseur: suivante.id });
+    setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, murs: decisionsCourantes.murs, curseur: suivante.id });
     setMessage(texteSuite(suivante));
   };
   const executerMursScan = () => {
