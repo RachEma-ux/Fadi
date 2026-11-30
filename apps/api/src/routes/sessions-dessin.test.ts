@@ -1,0 +1,137 @@
+/**
+ * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) — intégration contre PostgreSQL : session
+ * ouverte par l'hôte sur un projet, membres seuls, droit de dessiner lié au droit d'écrire au projet, opérations dans
+ * l'ordre d'arrivée et reportées, conflit refusé, chacun n'annule que les siennes, clôture.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, pousserTirer, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { createApp } from "../app.js";
+import { pool } from "../db/client.js";
+import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { inscrire } from "../test-helpers/inscription.js";
+import { partager } from "../test-helpers/partage.js";
+
+const app = createApp();
+const avant = process.env["FADI_TEMPS_REEL"];
+beforeAll(() => { process.env["FADI_TEMPS_REEL"] = "1"; });
+afterAll(async () => {
+  if (avant === undefined) delete process.env["FADI_TEMPS_REEL"]; else process.env["FADI_TEMPS_REEL"] = avant;
+  await pool.end();
+});
+beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
+
+async function compte(email: string) {
+  const client = request.agent(app);
+  const r = await inscrire(client, email, "correct-horse-battery");
+  expect(r.status).toBe(201);
+  return { client, id: r.body.id as string };
+}
+const json = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const rectangle = (m: Modele, x: number) => ajouterRectangle(m, v3(x, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+
+async function decor() {
+  const hote = await compte("dessin-hote@example.com");
+  const editeur = await compte("dessin-editeur@example.com");
+  const lecteur = await compte("dessin-lecteur@example.com");
+  const tiers = await compte("dessin-tiers@example.com");
+  const p = await hote.client.post("/projects").send({ code: "DES-1", name: "Dessin à plusieurs" });
+  expect(p.status).toBe(201);
+  const projet = p.body.id as string;
+  expect((await partager(hote.client, projet, "dessin-editeur@example.com", "editeur")).status).toBe(201);
+  expect((await partager(hote.client, projet, "dessin-lecteur@example.com", "lecteur")).status).toBe(201);
+  const base = json(rectangle(modeleVide(), 0));
+  const o = await hote.client.post(`/projects/${projet}/sessions-dessin`).send({ plancheId: "brouillon", nom: "Cuisine", modele: base, requestId: "req-1" });
+  expect(o.status).toBe(201);
+  return { hote, editeur, lecteur, tiers, projet, base, session: o.body.session.id as string };
+}
+
+describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
+  it("dessin de départ de plus de 256 ko : lu par la limite dédiée de 8 Mo, pas refusé par la limite générale (codex PR #578)", async () => {
+    const d = await decor();
+    let gros = modeleVide();
+    for (let i = 0; JSON.stringify(gros).length < 300_000; i++) gros = rectangle(gros, i * 2);
+    const r = await d.hote.client.post(`/projects/${d.projet}/sessions-dessin`).send({ plancheId: "grande", nom: "Grande", modele: json(gros), requestId: "req-gros" });
+    expect(r.status).toBe(201);
+  });
+
+  it("ouverture idempotente ; membres seuls invités ; un lecteur du projet suit en lecture ; tiers : 404", async () => {
+    const d = await decor();
+    const url = `/projects/${d.projet}/sessions-dessin`;
+    const rejeu = await d.hote.client.post(url).send({ plancheId: "brouillon", nom: "Cuisine", modele: d.base, requestId: "req-1" });
+    expect(rejeu.status).toBe(200);
+    expect(rejeu.body.session.id).toBe(d.session);
+    expect((await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.tiers.id })).status).toBe(422);
+    expect((await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id, droit: "dessine" })).status).toBe(422);
+    const l = await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id });
+    expect(l.body.participants.find((p: { userId: string }) => p.userId === d.lecteur.id).droit).toBe("lecture");
+    const e = await d.hote.client.post(`${url}/${d.session}/participants`).send({ userId: d.editeur.id });
+    expect(e.body.participants.find((p: { userId: string }) => p.userId === d.editeur.id).droit).toBe("dessine");
+    // Un participant ne gère pas la session ; un tiers ne la voit pas.
+    expect((await d.editeur.client.post(`${url}/${d.session}/participants`).send({ userId: d.lecteur.id })).status).toBe(403);
+    expect((await d.tiers.client.get(`${url}/${d.session}`)).status).toBe(404);
+    const g = await d.editeur.client.get(`${url}/${d.session}`);
+    expect(g.status).toBe(200);
+    expect(g.body).toMatchObject({ droit: "dessine", operations: [] });
+    expect(Object.keys(g.body.modeleBase.racine.faces)).toHaveLength(1);
+    expect((await d.editeur.client.get(url)).body.sessions.map((s: { id: string }) => s.id)).toEqual([d.session]);
+  });
+
+  it("opérations dans l'ordre d'arrivée : la seconde, tracée sur la même base, est reportée ; conflit refusé ; lecture seule refusée", async () => {
+    const d = await decor();
+    const url = `/projects/${d.projet}/sessions-dessin/${d.session}`;
+    await d.hote.client.post(`${url}/participants`).send({ userId: d.editeur.id });
+    await d.hote.client.post(`${url}/participants`).send({ userId: d.lecteur.id });
+    const a = differencePlanche(d.base, rectangle(d.base, 2))!;
+    const b = differencePlanche(d.base, rectangle(d.base, 5))!;
+    const r1 = await d.hote.client.post(`${url}/operations`).send({ baseSeq: 0, delta: a, libelle: "Rectangle", requestId: "op-1" });
+    expect(r1.status).toBe(201);
+    expect(r1.body.seq).toBe(1);
+    const r2 = await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 0, delta: b, libelle: "Rectangle", requestId: "op-1" });
+    expect(r2.status).toBe(201);
+    expect(r2.body.seq).toBe(2);
+    expect(r2.body.delta).not.toEqual(b);
+    // Rejeu de la même requête : même réponse, rien de plus.
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 0, delta: b, libelle: "Rectangle", requestId: "op-1" })).body).toMatchObject({ seq: 2, rejoue: true });
+    const g = await d.lecteur.client.get(url);
+    let m = g.body.modeleBase as Modele;
+    for (const o of g.body.operations) m = appliquerDeltaPlanche(m, o.delta);
+    expect(Object.keys(m.racine.faces)).toHaveLength(3);
+    expect(g.body.operations.map((o: { auteurId: string }) => o.auteurId)).toEqual([d.hote.id, d.editeur.id]);
+    // La même face poussée des deux côtés depuis la même base : la seconde est refusée, rien n'est écrit.
+    const face = Object.keys(m.racine.faces)[0]!;
+    const p1 = differencePlanche(m, pousserTirer(m, face, 1).modele)!;
+    const p2 = differencePlanche(m, pousserTirer(m, face, 2).modele)!;
+    expect((await d.hote.client.post(`${url}/operations`).send({ baseSeq: 2, delta: p1, libelle: "Pousser", requestId: "op-2" })).status).toBe(201);
+    const k = await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 2, delta: p2, libelle: "Pousser", requestId: "op-2" });
+    expect(k.status).toBe(409);
+    expect(k.body).toMatchObject({ error: "conflit", seq: 3 });
+    expect(k.body.entrees.length).toBeGreaterThan(0);
+    // Un lecteur du projet ne dessine pas.
+    expect((await d.lecteur.client.post(`${url}/operations`).send({ baseSeq: 3, delta: a, libelle: "x", requestId: "op-9" })).status).toBe(403);
+    // Le droit retiré à l'éditeur : ses opérations sont refusées.
+    expect((await d.hote.client.patch(`${url}/participants/${d.editeur.id}`).send({ droit: "lecture" })).status).toBe(200);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 3, delta: a, libelle: "x", requestId: "op-3" })).status).toBe(403);
+  });
+
+  it("chacun n'annule que ses opérations ; une annulation ne se rejoue pas ; rétablir puis annuler de nouveau ; clôture par l'hôte", async () => {
+    const d = await decor();
+    const url = `/projects/${d.projet}/sessions-dessin/${d.session}`;
+    await d.hote.client.post(`${url}/participants`).send({ userId: d.editeur.id });
+    const apres = rectangle(d.base, 3);
+    const a = differencePlanche(d.base, apres)!;
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 0, delta: a, libelle: "Rectangle", requestId: "op-1" })).status).toBe(201);
+    const inverse = differencePlanche(apres, d.base)!;
+    expect((await d.hote.client.post(`${url}/operations`).send({ baseSeq: 1, delta: inverse, libelle: "Annuler", requestId: "u-1", annule: 1 })).status).toBe(403);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 1, delta: inverse, libelle: "Annuler", requestId: "u-1", annule: 1 })).status).toBe(201);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 2, delta: inverse, libelle: "Annuler", requestId: "u-2", annule: 1 })).status).toBe(409);
+    // Rétablir = annuler son annulation ; l'opération rétablie peut de nouveau être annulée.
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 2, delta: a, libelle: "Rétablir", requestId: "r-1", annule: 2 })).status).toBe(201);
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 3, delta: inverse, libelle: "Annuler", requestId: "u-3", annule: 1 })).status).toBe(201);
+    expect((await d.editeur.client.post(`${url}/clore`).send({})).status).toBe(403);
+    const c = await d.hote.client.post(`${url}/clore`).send({});
+    expect(c.body.session.statut).toBe("close");
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(403);
+    expect((await d.editeur.client.get(`/projects/${d.projet}/sessions-dessin`)).body.sessions).toEqual([]);
+  });
+});

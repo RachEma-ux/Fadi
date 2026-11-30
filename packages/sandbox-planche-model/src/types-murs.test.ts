@@ -131,4 +131,41 @@ describe("types de murs", () => {
     // Le type sans mur n'est pas exporté.
     expect(ifc.match(/=IFCWALLTYPE\(/g)).toHaveLength(1);
   });
+
+  it("deux murs du type raccordés en L : la couche changée les reconstruit tous les deux (voisin relu après régénération)", () => {
+    const { m: base, brique } = deuxTypes();
+    let m = ok(poserMurs(base, [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.28, hauteur: 2.5, reference: "axe", couches: BRIQUE, type: brique })).modele;
+    m = ok(poserMurs(m, [[v3(4, 0, 0), v3(4, 3, 0)]], { epaisseur: 0.28, hauteur: 2.5, reference: "axe", couches: BRIQUE, type: brique })).modele;
+    const r = modifierTypeMur(m, brique, { couches: BETON });
+    if (!r.ok) throw new Error(r.erreur);
+    expect(r.reconstruits).toHaveLength(2);
+    expect(r.nonReconstruits).toEqual([]);
+    for (const w of mursDuType(r.modele, brique)) expect(w.epaisseur).toBeCloseTo(0.29, 9);
+  });
+
+  it("type depuis un mur avec des couches changées dans l'éditeur : le type les prend et le mur est reconstruit avec elles", () => {
+    let m = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.28, hauteur: 2.5, reference: "axe", couches: BRIQUE })).modele;
+    const [w] = mursDuModele(m);
+    const t = ok(typeDepuisMur(m, w!.id, "Béton", BETON));
+    m = t.modele;
+    expect(m.annotations!.typesMurs![t.id]!.couches.map((c) => c.nom)).toEqual(BETON.map((c) => c.nom));
+    const apres = m.annotations!.murs![w!.id]!;
+    expect(apres.type).toBe(t.id);
+    expect(apres.epaisseur).toBeCloseTo(0.29, 9);
+    expect(murConformeAuType(m, apres)).toBe(true);
+  });
+
+  it("export IFC : un mur du type resté sur ses anciennes couches (non reconstruit) n'est pas déclaré de ce type", () => {
+    const { m: base, brique } = deuxTypes();
+    let m = ok(poserMurs(base, [[v3(0, 0, 0), v3(4, 0, 0)]], { epaisseur: 0.28, hauteur: 2.5, reference: "axe", couches: BRIQUE, type: brique })).modele;
+    m = ok(poserMurs(m, [[v3(0, 3, 0), v3(4, 3, 0)]], { epaisseur: 0.28, hauteur: 2.5, reference: "axe", couches: BRIQUE, type: brique })).modele;
+    const [, b] = mursDuModele(m);
+    m = toucher(m, b!.occurrence);
+    const r = modifierTypeMur(m, brique, { couches: BETON });
+    if (!r.ok) throw new Error(r.erreur);
+    const ifc = exporterIfc(r.modele, "Essai", new Date("2026-11-29T12:00:00Z")).contenu;
+    expect(ifc.match(/=IFCWALL\(/g)).toHaveLength(1);
+    expect(ifc.match(/=IFCBUILDINGELEMENTPROXY\(/g)).toHaveLength(1);
+    expect(ifc).toMatch(/IFCMATERIALLAYER\(#\d+,0\.13,\$,'isolant'/);
+  });
 });

@@ -252,7 +252,7 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -268,6 +268,8 @@ export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
   { id: "defaut-suivant", ...depuisRegistre("defaut-suivant"), libelle: "planche.controle.defaut-suivant", court: "planche.controle.court.defaut-suivant" },
   { id: "corriger-defaut", ...depuisRegistre("corriger-defaut"), libelle: "planche.controle.corriger-defaut", court: "planche.controle.court.corriger-defaut" },
   { id: "preparer-fond-dao", ...depuisRegistre("preparer-fond-dao"), libelle: "planche.controle.preparer-fond-dao", court: "planche.controle.court.preparer-fond-dao" },
+  // F06, lot 1 : cote d'aplatissement relevée sur un point désigné dans la vue.
+  { id: "designer-cote-fond-dao", ...depuisRegistre("designer-cote-fond-dao"), libelle: "planche.controle.designer-cote-fond-dao", court: "planche.controle.court.designer-cote-fond-dao" },
   { id: "fusionner-volumes", ...depuisRegistre("fusionner-volumes"), libelle: "planche.controle.fusionner-volumes", court: "planche.controle.court.fusionner-volumes" },
   { id: "pieces-permis", ...depuisRegistre("pieces-permis"), libelle: "planche.controle.pieces-permis", court: "planche.controle.court.pieces-permis" },
 ];
@@ -282,7 +284,7 @@ export function disponibiliteControle(
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
   // Le fond DAO se prépare dans l'objet ouvert (l'import) ou dans l'import sélectionné à la racine.
-  if (id === "preparer-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
+  if (id === "preparer-fond-dao" || id === "designer-cote-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
   if (s.dansObjet) return { disponible: false, motif: "planche.controle.motif.objet" };
   if (id === "fusionner-volumes") return (s.objetsSelectionnes ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.volumes" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
@@ -846,8 +848,8 @@ export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["ve
 export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
-export type IdCommandeEchange = "natif-image";
-export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["natif-image"] as const).map(lot4<IdCommandeEchange>("echange"));
+export type IdCommandeEchange = "exporter-gltf" | "natif-image";
+export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image"] as const).map(lot4<IdCommandeEchange>("echange"));
 /** Le fichier natif et l'image se lisent et s'écrivent toujours, même en consultation. */
 export const disponibiliteEchange = (_id: IdCommandeEchange): Disponibilite => ({ disponible: true, motif: null });
 /** Cas 2, lot 7 : versions, jalons et brouillon (raccourcis en deux temps : Ctrl+Maj+Espace, puis une touche). */
@@ -1174,6 +1176,31 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
   return s.murs === 2 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.joindre-murs.motif.selection" };
 }
 
+/**
+ * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
+ * `c1-etape-6b-session.png`) : une commande, toujours disponible ; elle ouvre le panneau de la session.
+ */
+export interface CommandeSessionDessin {
+  readonly id: "session-dessin";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
+
+/**
+ * Agents de la Planche (famille F23, lot 1 ; points 44 et 47 du 29.11.2026) : une commande, toujours disponible, qui
+ * ouvre la boîte « Agents » (jetons de l'assistant de la personne, adresse du serveur, journal). Le bouton du coin bas
+ * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
+ */
+export interface CommandeAgents {
+  readonly id: "agents";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
+
 /** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
 export interface CommandeReductionMaillage {
   readonly id: "reduire-maillage";
@@ -1193,4 +1220,25 @@ export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boo
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
+}
+
+/**
+ * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
+ * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
+ * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
+ */
+export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol";
+export interface CommandePlanDeVol {
+  readonly id: IdCommandePlanDeVol;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+
+export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean }): Disponibilite {
+  if (id === "plan-de-vol") return { disponible: true, motif: null };
+  if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
+  if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  return { disponible: true, motif: null };
 }

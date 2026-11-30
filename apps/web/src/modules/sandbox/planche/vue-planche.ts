@@ -54,6 +54,8 @@ const COULEUR_POINT_CHOISI = "#e8a33d";
 const boiteDe = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ xmin: Math.min(a.x, b.x), ymin: Math.min(a.y, b.y), xmax: Math.max(a.x, b.x), ymax: Math.max(a.y, b.y) });
 const COULEUR_FOND = "#f4f6f8";
 const COULEUR_SOL = "#e4e3de";
+/** Trajectoire du plan de vol (cas 4, lot C2, étape P1 ; maquette `c2-p1a-plan-de-vol.png`) : l'or du jeton `--gold`. */
+const COULEUR_PLAN_DE_VOL = "#b3872f";
 /** Aperçu noir hors inférence ; couleur de l'axe ou de la direction quand une inférence linéaire est active (§5.1). */
 const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "perpendiculaire", "perpendiculaire-face", "prolonger", "tangente"]);
 
@@ -325,6 +327,11 @@ export class VuePlanche {
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
+  /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
+  private readonly groupeParticipants = new THREE.Group();
+  private curseursParticipants: Etiquette[] = [];
+  private readonly groupePlanDeVol = new THREE.Group();
+  private stationsVol: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -433,7 +440,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1325,6 +1332,203 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; maquette `c1-etape-6a-a-plusieurs.png`) : le curseur de
+   * chaque autre participant, nommé et coloré, avec l'inférence qu'il vise et ce qu'il tape dans Mesures ; son tracé en
+   * cours en tirets à sa couleur, son volume en cours en transparence. Liste vide : rien.
+   */
+  poserParticipants(liste: readonly { readonly userId: string; readonly nom: string; readonly couleur: string; readonly point: Vec3 | null; readonly inference: string | null; readonly saisie: string | null; readonly trace: { readonly genre: "trait" | "volume"; readonly points: readonly Vec3[] } | null }[]): void {
+    vider(this.groupeParticipants);
+    for (const e of this.curseursParticipants) e.el.remove();
+    this.curseursParticipants = [];
+    const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    for (const q of liste) {
+      const t = q.trace;
+      if (t && t.points.length >= 2) {
+        const pts = t.genre === "volume" ? [...t.points, t.points[0]!] : [...t.points];
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(v)), new THREE.LineDashedMaterial({ color: new THREE.Color(q.couleur), dashSize: 0.15, gapSize: 0.1, depthTest: false }));
+        l.computeLineDistances();
+        l.renderOrder = 5;
+        l.name = `participant:${q.userId}`;
+        this.groupeParticipants.add(l);
+        if (t.genre === "volume" && t.points.length >= 3) {
+          const position: number[] = [];
+          for (let i = 1; i + 1 < t.points.length; i++) for (const p of [t.points[0]!, t.points[i]!, t.points[i + 1]!]) position.push(p.x, p.y, p.z);
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+          const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(q.couleur), transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+          f.renderOrder = 5;
+          this.groupeParticipants.add(f);
+        }
+      }
+      if (!q.point) continue;
+      const el = document.createElement("div");
+      el.className = "planche-curseur-participant";
+      el.style.setProperty("--planche-participant", q.couleur);
+      el.dataset["plancheParticipant"] = q.userId;
+      const fleche = document.createElement("span");
+      fleche.className = "planche-curseur-participant-fleche";
+      fleche.setAttribute("aria-hidden", "true");
+      const nom = document.createElement("span");
+      nom.className = "planche-curseur-participant-nom";
+      nom.textContent = q.nom;
+      el.append(fleche, nom);
+      if (q.inference) {
+        const i = document.createElement("span");
+        i.className = "planche-curseur-participant-inference";
+        i.dataset["plancheParticipantInference"] = "";
+        i.textContent = q.inference;
+        el.append(i);
+      }
+      if (q.saisie) {
+        const s = document.createElement("span");
+        s.className = "planche-curseur-participant-saisie";
+        s.dataset["plancheParticipantSaisie"] = "";
+        s.textContent = q.saisie;
+        el.append(s);
+      }
+      this.etiquettesDom.append(el);
+      this.curseursParticipants.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
+  /**
+   * Plan de vol (cas 4, lot C2, volet P, étape 1 ; maquette `c2-p1a-plan-de-vol.png`) : trajectoire dorée, une station
+   * numérotée par plan et, pour le plan courant, la pointe de sa visée. On glisse une station pour déplacer la caméra
+   * (dans son plan horizontal), sa pointe pour changer la visée ; `surGlisser` est appelé au lâcher. `null` : rien.
+   */
+  poserPlanDeVol(
+    d: {
+      readonly trajectoire: readonly Vec3[];
+      readonly stations: readonly { readonly position: Vec3; readonly cible: Vec3; readonly titre: string; readonly courant: boolean }[];
+      readonly aide: string;
+      readonly surChoisir: (i: number) => void;
+      readonly surGlisser: (i: number, genre: "station" | "visee", p: Vec3) => void;
+    } | null,
+  ): void {
+    vider(this.groupePlanDeVol);
+    for (const e of this.stationsVol) e.el.remove();
+    this.stationsVol = [];
+    if (!d) return this.rendre();
+    const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    if (d.trajectoire.length >= 2) {
+      // Tube plutôt qu'un trait : WebGL trace les lignes à 1 pixel ; la maquette montre un ruban lisible.
+      const courbe = new THREE.CatmullRomCurve3(d.trajectoire.map(v));
+      const l = new THREE.Mesh(new THREE.TubeGeometry(courbe, Math.max(32, d.trajectoire.length * 2), 0.06, 6, false), new THREE.MeshBasicMaterial({ color: COULEUR_PLAN_DE_VOL, depthTest: false, transparent: true, opacity: 0.9 }));
+      l.renderOrder = 6;
+      l.name = "plan-de-vol";
+      this.groupePlanDeVol.add(l);
+    }
+    d.stations.forEach((s, i) => {
+      if (s.courant) {
+        const visee = new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(s.position), v(s.cible)]), new THREE.LineDashedMaterial({ color: COULEUR_PLAN_DE_VOL, dashSize: 0.2, gapSize: 0.12, depthTest: false }));
+        visee.computeLineDistances();
+        visee.renderOrder = 6;
+        this.groupePlanDeVol.add(visee);
+      }
+      const station = this.poignee(`${i + 1}`, s.titre + (s.courant ? ` · ${d.aide}` : ""), s.courant ? "planche-station-vol planche-station-vol-courante" : "planche-station-vol", s.position, i, "station", d);
+      station.dataset["plancheStationVol"] = String(i + 1);
+      if (s.courant) {
+        const pointe = this.poignee("", s.titre, "planche-visee-vol", s.cible, i, "visee", d);
+        pointe.dataset["plancheViseeVol"] = String(i + 1);
+      }
+    });
+    this.rendre();
+  }
+
+  /** Poignée HTML d'une station ou d'une visée : un clic choisit le plan, un glisser le déplace (plan horizontal du point). */
+  private poignee(texte: string, titre: string, classe: string, point: Vec3, i: number, genre: "station" | "visee", d: { readonly surChoisir: (i: number) => void; readonly surGlisser: (i: number, genre: "station" | "visee", p: Vec3) => void }): HTMLDivElement {
+    const el = document.createElement("div");
+    el.className = classe;
+    el.textContent = texte;
+    el.title = titre;
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", titre);
+    this.etiquettesDom.append(el);
+    const entree: { el: HTMLDivElement; point: Vec3 } = { el, point };
+    this.stationsVol.push(entree);
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      const cadre = this.canvas.getBoundingClientRect();
+      let bouge = false;
+      const surPlan = (ev: PointerEvent): Vec3 | null => {
+        const r = this.rayon({ x: ev.clientX - cadre.left, y: ev.clientY - cadre.top });
+        if (Math.abs(r.direction.z) < 1e-6) return null;
+        const k = (point.z - r.origine.z) / r.direction.z;
+        if (!(k > 0)) return null;
+        return { x: r.origine.x + r.direction.x * k, y: r.origine.y + r.direction.y * k, z: point.z };
+      };
+      const deplacer = (ev: PointerEvent) => {
+        const p = surPlan(ev);
+        if (!p) return;
+        bouge = true;
+        entree.point = p;
+        this.placerEtiquettes();
+      };
+      const lacher = (ev: PointerEvent) => {
+        el.removeEventListener("pointermove", deplacer);
+        el.removeEventListener("pointerup", lacher);
+        el.removeEventListener("pointercancel", lacher);
+        if (bouge && ev.type === "pointerup") d.surGlisser(i, genre, entree.point);
+        else d.surChoisir(i);
+      };
+      el.addEventListener("pointermove", deplacer);
+      el.addEventListener("pointerup", lacher);
+      el.addEventListener("pointercancel", lacher);
+    });
+    return el;
+  }
+
+  /**
+   * Vignettes du story-board : la vue rendue depuis chaque caméra, réduite (image JPEG en `data:`), puis la caméra de
+   * travail est rendue telle quelle. Synchrone : chaque image est lue juste après son rendu.
+   */
+  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }[], largeur = 128, hauteur = 80): string[] {
+    const avant = this.etatCamera();
+    const toile = document.createElement("canvas");
+    toile.width = largeur;
+    toile.height = hauteur;
+    const ctx = toile.getContext("2d");
+    const sortie: string[] = [];
+    const masque = this.groupePlanDeVol.visible;
+    this.groupePlanDeVol.visible = false;
+    try {
+      for (const c of cameras) {
+        this.appliquerScene({ ...c, projection: "perspective" });
+        this.camera.updateMatrixWorld();
+        this.eclairerDepuisCamera();
+        this.moteur.render(this.scene, this.cameraRendue());
+        if (!ctx) {
+          sortie.push("");
+          continue;
+        }
+        const src = this.moteur.domElement;
+        const ratio = largeur / hauteur;
+        const sw = Math.min(src.width, src.height * ratio);
+        const sh = sw / ratio;
+        ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, largeur, hauteur);
+        sortie.push(toile.toDataURL("image/jpeg", 0.8));
+      }
+    } finally {
+      this.groupePlanDeVol.visible = masque;
+      this.appliquerScene(avant);
+    }
+    return sortie;
+  }
+
+  /** Stations du plan de vol posées dans la vue (recette). */
+  stationsPlanDeVol(): number {
+    return this.stationsVol.filter((e) => e.el.dataset["plancheStationVol"]).length;
+  }
+
+  /** Curseurs (texte affiché) et tracés des autres participants (recette). */
+  participantsAffiches(): { readonly curseurs: readonly string[]; readonly traces: number } {
+    return { curseurs: this.curseursParticipants.map((e) => e.el.textContent ?? ""), traces: this.groupeParticipants.children.filter((c) => c instanceof THREE.Line).length };
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1341,7 +1545,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

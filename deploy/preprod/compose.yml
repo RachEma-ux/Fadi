@@ -96,6 +96,10 @@ services:
       MIGRATE_ON_START: "0"
       FADI_ADMIN_ENABLED: ${PREPROD_FADI_ADMIN_ENABLED:-false}
       FADI_ENCRYPTION_KEY: ${PREPROD_FADI_ENCRYPTION_KEY:-}
+      # Temps réel (Issue #283, RTC-1 à RTC-5) : canal WebSocket du Studio et sessions de dessin de la Planche. Activé en
+      # préproduction seulement (accord du maître d'ouvrage du 29 novembre 2026) ; « 0 » dans .env.preprod le coupe. La
+      # production n'est pas concernée (son compose ne pose pas ce drapeau).
+      FADI_TEMPS_REEL: ${PREPROD_FADI_TEMPS_REEL:-1}
       ARCHIVE_SIGNING_KEY: ${PREPROD_ARCHIVE_SIGNING_KEY:?PREPROD_ARCHIVE_SIGNING_KEY manquant}
       AUTH_RATE_LIMIT: ${PREPROD_AUTH_RATE_LIMIT:-500}
       API_RATE_LIMIT: ${PREPROD_API_RATE_LIMIT:-5000}
