@@ -147,7 +147,7 @@ check("PDF relu avant téléchargement : la note le dit", ((await panneau.locato
 pas0 = await pas();
 await commande("nouvelle-feuille").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
-await panneau.locator("[data-planche-feuille-champ='format']").selectOption("4");
+await panneau.locator("[data-planche-feuille-champ='format']").selectOption("A4");
 await panneau.locator("[data-planche-feuille-champ='sens']").selectOption("portrait");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles).some((f) => f.format === 4 && f.sens === "portrait"));
 pdf = await telecharger(async () => { await vue.focus(); await page.keyboard.press("Control+Alt+Shift+Digit7"); });

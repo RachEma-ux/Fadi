@@ -5193,6 +5193,8 @@
   gap: 0.3rem;
 }
 .sandbox-planche .planche-feuilles-pastilles label {
+  /* Le bouton radio masqué suit sa pastille quand le panneau défile. */
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 28px;
