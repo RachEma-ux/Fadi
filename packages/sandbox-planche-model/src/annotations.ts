@@ -512,6 +512,8 @@ export interface Feuille {
   readonly fenetres: readonly FenetreVue[];
   /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
   readonly textes?: { readonly titres: number; readonly cotes: number };
+  /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
+  readonly mire?: boolean;
 }
 
 export interface MotifHachure {

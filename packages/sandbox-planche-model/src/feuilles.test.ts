@@ -107,12 +107,15 @@ describe("Composition, SVG et PDF", () => {
     const a4 = { ...f, format: 4 as const, sens: "portrait" as const };
     const octets = pdfFeuilles([composerFeuille(m, f, L), composerFeuille(m, a4, L)], "Jeu — essai");
     const texte = new TextDecoder("latin1").decode(octets);
-    expect(texte.startsWith("%PDF-1.4")).toBe(true);
+    expect(texte.startsWith("%PDF-1.6")).toBe(true);
     expect(texte).toContain("/Count 2");
     expect(texte).toContain("2.8346 0 0 -2.8346 0");
     expect(texte).toContain("/Title <FEFF004A0065007500202014002000650073007300610069>");
     expect(texte).toContain("(1 \\227 Vue de dessus) Tj");
-    expect(relirePdf(octets)).toEqual({ pages: [{ largeur: 420, hauteur: 297 }, { largeur: 210, hauteur: 297 }] });
+    expect(relirePdf(octets)).toEqual({ pages: [{ largeur: 420, hauteur: 297 }, { largeur: 210, hauteur: 297 }], echelles: ["1:50", "1:50"], sansAjustement: true });
+    // (C2, D1b) Fenêtre déclarée : 1 pt = 25,4 / 72 mm papier = 0,017638889 m réels à 1:50.
+    expect(texte).toContain("/Type /Viewport /BBox [113.3858 ");
+    expect(texte).toContain("/X [<< /Type /NumberFormat /U (m) /C 0.01763889 /D 100 >>]");
     // Table des renvois : chaque objet à sa position.
     const xref = Number(/startxref\n(\d+)/.exec(texte)![1]);
     expect(texte.slice(xref, xref + 4)).toBe("xref");
@@ -163,5 +166,30 @@ describe("relecture #495 : borne des fenêtres", () => {
     const r = ajouterFenetre(m, id, { ...v, x: 10, y: 10 });
     expect(r).toEqual({ ok: false, erreur: "limite" });
     expect(lireModelePlanche(JSON.parse(JSON.stringify(m)))).not.toBeNull();
+  });
+});
+
+describe("(C2, D1b) Mire et PDF mesurable", () => {
+  it("mire de 100 mm au-dessus du cartouche, retirable ; valeur reçue contrôlée", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const c = composerFeuille(m, f, L);
+    // A3 paysage : cartouche de 180 mm calé à droite du cadre (x = 410 - 180), 27 mm au-dessus du bas du cadre.
+    expect(c.mire).toEqual({ x: 230, y: 287 - 27 - 5, longueur: 100 });
+    const traits = c.primitives.filter((p) => p.genre === "trait" && p.a.y <= 255 && p.a.y >= 252 && p.a.x >= 230 && p.a.x <= 330);
+    expect(traits.length).toBe(12);
+    const sans = modifierFeuille(m, id, { mire: false });
+    if (!sans.ok) throw new Error("mire");
+    expect(composerFeuille(sans.modele, sans.modele.annotations!.feuilles![id]!, L).mire).toBeNull();
+    expect(estFeuille(id, { ...f, mire: "oui" })).toBe(false);
+    expect(estFeuille(id, { ...f, mire: false })).toBe(true);
+  });
+
+  it("une fenêtre vide n'est pas déclarée ; sans fenêtre, pas de /VP", () => {
+    const { m, id } = feuilleAvecVue();
+    const f = m.annotations!.feuilles![id]!;
+    const vide = new TextDecoder("latin1").decode(pdfFeuilles([composerFeuille(m, { ...f, fenetres: [] }, L)], "x"));
+    expect(vide).not.toContain("/VP");
+    expect(vide).toContain("/PrintScaling /None");
   });
 });

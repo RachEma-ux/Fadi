@@ -26,6 +26,8 @@ export const ECHELLES_SERIE: readonly number[] = [1, 5, 10, 20, 50, 100, 200, 50
 export const FORMATS_A: readonly (0 | 1 | 2 | 3 | 4)[] = [0, 1, 2, 3, 4];
 /** Cadre ISO 5457 : bande de reliure à gauche, marge ailleurs (mm). */
 export const CADRE = { reliure: 20, marge: 10 } as const;
+/** (C2, D1b) Longueur de la mire de contrôle d'impression (mm papier). */
+export const MIRE_MM = 100;
 /** Cartouche : trois rangs de 9 mm sur 180 mm, en bas à droite dans le cadre. */
 export const CARTOUCHE = { largeur: 180, rang: 9 } as const;
 const NUMERO_MAX = 20;
@@ -51,7 +53,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -84,7 +86,8 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     w["fenetres"].length <= FENETRES_MAX &&
     w["fenetres"].every(estFenetre) &&
     new Set((w["fenetres"] as FenetreVue[]).map((f) => f.id)).size === w["fenetres"].length &&
-    (w["textes"] === undefined || textesValides(w["textes"]))
+    (w["textes"] === undefined || textesValides(w["textes"])) &&
+    (w["mire"] === undefined || typeof w["mire"] === "boolean")
   );
 }
 
@@ -112,6 +115,7 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (!FORMATS_A.includes(f.format) || (f.sens !== "paysage" && f.sens !== "portrait")) return "format";
   if (![f.cartouche.projet, f.cartouche.phase, f.cartouche.date].every((x) => texteBorne(x, CHAMP_MAX))) return "cartouche";
   if (f.textes !== undefined && !textesValides(f.textes)) return "textes";
+  if (f.mire !== undefined && typeof f.mire !== "boolean") return "mire";
   return null;
 }
 
@@ -220,6 +224,8 @@ export interface CompositionFeuille {
   readonly primitives: readonly PrimitiveFeuille[];
   readonly fenetres: readonly FenetreComposee[];
   readonly echelles: readonly number[];
+  /** (C2, D1b) Mire de contrôle de l'impression (mm papier), ou `null` si la feuille n'en porte pas. */
+  readonly mire?: { readonly x: number; readonly y: number; readonly longueur: number } | null;
 }
 /** Libellés du cartouche et titre de la vue de dessus : fournis par l'interface (bilingue). */
 export interface LibellesFeuille {
@@ -233,6 +239,8 @@ export interface LibellesFeuille {
   readonly vueDessus: string;
   /** (C2, D1a) Titre d'échelle généré sous chaque vue ; `{e}` devient « 1:100 ». Absent = « {e} ». */
   readonly echelle?: string;
+  /** (C2, D1b) Libellé de la mire ; absent = « 100 mm ». */
+  readonly mire?: string;
   /** Séparateur décimal des cotes (langue de l'interface) ; « , » par défaut. */
   readonly separateur?: "." | ",";
   /** (D5-F6-032) Élévations développées : textes de la vue (référence des hauteurs, objet sans numéro, vue vide). */
@@ -425,7 +433,16 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   champ(x0, 2, l.date, f.cartouche.date);
   champ(x0 + 110, 2, l.numero, f.numero, true);
   champ(x0 + 145, 2, l.indice, f.indice, true);
-  return { largeur, hauteur, primitives: prims, fenetres, echelles };
+  // (C2, D1b) Mire de 100 mm au-dessus du cartouche : à vérifier au réglet sur le papier imprimé.
+  let mire: CompositionFeuille["mire"] = null;
+  if (f.mire !== false) {
+    const ym = y0 - 5;
+    mire = { x: x0, y: ym, longueur: MIRE_MM };
+    prims.push({ genre: "trait", a: { x: x0, y: ym }, b: { x: x0 + MIRE_MM, y: ym }, epaisseur: 0.25 });
+    for (let k = 0; k <= MIRE_MM; k += 10) prims.push({ genre: "trait", a: { x: x0 + k, y: ym - (k % 50 === 0 ? 2.5 : 1.5) }, b: { x: x0 + k, y: ym }, epaisseur: k % 50 === 0 ? 0.25 : 0.18 });
+    prims.push({ genre: "texte", x: x0 + MIRE_MM + 2, y: ym + 0.8, taille: 2, texte: l.mire ?? "100 mm", gris: true });
+  }
+  return { largeur, hauteur, primitives: prims, fenetres, echelles, mire };
 }
 
 /**
@@ -648,12 +665,29 @@ function contenuPage(c: CompositionFeuille): string {
   return `${s}Q\n`;
 }
 
-/** PDF vectoriel (1.4) : une page par feuille, à sa taille exacte ; polices standard Helvetica. */
+/**
+ * (C2, D1b) Fenêtres déclarées au PDF (ISO 32000, Viewport et Measure) : chaque fenêtre non vide est un viewport dont
+ * l'unité de mesure est le mètre réel à son échelle, pour qu'un lecteur PDF mesure en mètres. Vide si aucune.
+ */
+function viewportsPdf(c: CompositionFeuille): string {
+  const vps = c.fenetres.filter((w) => !w.vide).map((w) => {
+    const bbox = [w.x * MM, (c.hauteur - w.y - w.hauteur) * MM, (w.x + Math.max(w.largeur, 1)) * MM, (c.hauteur - w.y) * MM].map(n4).join(" ");
+    // 1 pt du PDF = 25,4 / 72 mm papier = (25,4 / 72) × échelle / 1000 m réels.
+    const facteur = ((25.4 / 72) * w.echelle) / 1000;
+    const nom = libelleEchelle(w.echelle);
+    return `<< /Type /Viewport /BBox [${bbox}] /Name ${chainePdf(`${w.titre} ${nom}`)} /Measure << /Type /Measure /Subtype /RL /R ${chainePdf(nom)} /X [<< /Type /NumberFormat /U (m) /C ${n6(facteur)} /D 100 >>] /D [<< /Type /NumberFormat /U (m) /C 1 /D 100 >>] /A [<< /Type /NumberFormat /U (m\\262) /C 1 /D 100 >>] >> >>`;
+  });
+  return vps.length ? ` /VP [${vps.join(" ")}]` : "";
+}
+const n6 = (v: number): string => (Math.round(v * 1e8) / 1e8).toString();
+
+/** PDF vectoriel (1.6) : une page par feuille, à sa taille exacte ; polices standard Helvetica. */
 export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string): Uint8Array {
   const objets: string[] = [];
   const ajouter = (corps: string) => objets.push(corps);
   // 1 catalogue, 2 pages, 3 police, 4 police grasse, 5 infos, puis page / contenu par feuille.
-  ajouter("<< /Type /Catalog /Pages 2 0 R >>");
+  // (C2, D1b) Impression sans mise à l'échelle par le lecteur (PDF 1.6, ViewerPreferences).
+  ajouter("<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>");
   const kids = pages.map((_p, i) => `${6 + 2 * i} 0 R`).join(" ");
   ajouter(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
   ajouter("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
@@ -661,10 +695,11 @@ export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string)
   ajouter(`<< /Title ${texteUnicode(titre)} /Producer (Fadi) >>`);
   pages.forEach((c, i) => {
     const contenu = contenuPage(c);
-    ajouter(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n4(c.largeur * MM)} ${n4(c.hauteur * MM)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`);
+    const vp = viewportsPdf(c);
+    ajouter(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${n4(c.largeur * MM)} ${n4(c.hauteur * MM)}]${vp} /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`);
     ajouter(`<< /Length ${contenu.length} >>\nstream\n${contenu}endstream`);
   });
-  let sortie = "%PDF-1.4\n%âãÏÓ\n";
+  let sortie = "%PDF-1.6\n%âãÏÓ\n";
   const positions: number[] = [];
   objets.forEach((o, i) => {
     positions.push(sortie.length);
@@ -679,10 +714,12 @@ export function pdfFeuilles(pages: readonly CompositionFeuille[], titre: string)
 }
 
 /** Relecture d'un PDF émis : formats des pages en millimètres (contrôle de l'échelle exacte), ou `null` si illisible. */
-export function relirePdf(octets: Uint8Array): { readonly pages: readonly { readonly largeur: number; readonly hauteur: number }[] } | null {
+export function relirePdf(octets: Uint8Array): { readonly pages: readonly { readonly largeur: number; readonly hauteur: number }[]; readonly echelles: readonly string[]; readonly sansAjustement: boolean } | null {
   let t = "";
   for (let i = 0; i < octets.length; i++) t += String.fromCharCode(octets[i]!);
   if (!t.startsWith("%PDF-") || !t.trimEnd().endsWith("%%EOF")) return null;
   const pages = [...t.matchAll(/\/MediaBox \[0 0 ([0-9.]+) ([0-9.]+)\]/g)].map((x) => ({ largeur: Math.round((Number(x[1]) / MM) * 100) / 100, hauteur: Math.round((Number(x[2]) / MM) * 100) / 100 }));
-  return pages.length ? { pages } : null;
+  // (C2, D1b) Échelles déclarées par les fenêtres (Measure /R) et impression sans ajustement.
+  const echelles = [...t.matchAll(/\/Subtype \/RL \/R \(([0-9]+:[0-9]+)\)/g)].map((x) => x[1]!);
+  return pages.length ? { pages, echelles, sansAjustement: t.includes("/PrintScaling /None") } : null;
 }

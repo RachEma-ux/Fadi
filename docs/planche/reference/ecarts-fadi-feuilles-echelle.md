@@ -43,3 +43,18 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
 - Nord vrai : seulement pour une vue en plan (vue de dessus ou scène qui regarde à la verticale), orienté d'après le nord
   vrai de l'Emplacement. Sans Emplacement saisi, rien n'est posé et le panneau le dit ; pour une perspective ou une
   élévation, le panneau dit « sans objet ».
+
+## D1b, première partie : mire et PDF mesurable
+- Mire de 100 mm (graduée tous les 10 mm) posée au-dessus du cartouche, à gauche ; une case par feuille la retire
+  (`Feuille.mire`, absent = posée). La note d'émission rappelle de la vérifier au réglet.
+- PDF passé de 1.4 à 1.6 : catalogue `/ViewerPreferences << /PrintScaling /None >>` ; chaque fenêtre non vide est
+  déclarée par un `/VP` de page (Viewport, `/BBox` en points, `/Name` « titre 1:100 ») et sa mesure (`/Measure /RL`,
+  `/R (1:100)`, unité `m`, facteur 1 pt = 25,4/72 mm × échelle / 1000). Une élévation est déclarée comme les autres
+  fenêtres (mesure horizontale et verticale en mètres).
+- Le fichier émis est relu avant téléchargement : formats, nombre de fenêtres déclarées, impression sans ajustement ;
+  un écart refuse le téléchargement. Contrôlé localement avec pdfinfo (poppler) et pypdf en lecture stricte, contrôles
+  qui ne tournent pas en CI.
+- Lecteurs : la mesure par viewport est lue par Acrobat ; d'autres lecteurs l'ignorent sans erreur. « PrintScaling None »
+  est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
+- « Imprimer à l'échelle » (Maj+M, K) vient dans la seconde partie de D1b, une fois la porte Maj+M (plan de vol, #597)
+  dans main.

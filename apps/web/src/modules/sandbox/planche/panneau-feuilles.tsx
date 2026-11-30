@@ -218,6 +218,10 @@ export function PanneauFeuilles({
                 </select>
               </label>
               {CHAMPS_FEUILLE.slice(3).map(champTexte)}
+              <label className="planche-feuilles-champ planche-feuilles-coche">
+                <input type="checkbox" checked={choisie.mire !== false} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifierFeuille({ mire: e.target.checked })} data-planche-feuille-mire />
+                <span>{t("planche.feuilles.champ.mire")}</span>
+              </label>
               <div className="planche-feuilles-champ planche-feuilles-textes" role="group" aria-label={t("planche.feuilles.textes")}>
                 <span>{t("planche.feuilles.textes")}</span>
                 {(["titres", "cotes"] as const).map((k) => (
