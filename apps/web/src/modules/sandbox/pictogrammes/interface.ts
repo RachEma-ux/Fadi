@@ -28,6 +28,8 @@ export const ICONES_INTERFACE = {
   visible: "circle-dot",
   masque: "circle-dashed",
   verrou: "lock",
+  // (F02, lot 2) « avant → après » des dimensions du panneau Étirer.
+  vers: "arrow-narrow-right",
   // Menu de la Planche (Ouvrir, Enregistrer, Partager, Exporter, Informations…).
   menuOuvrir: "folder-open",
   menuNouvelle: "file-plus",

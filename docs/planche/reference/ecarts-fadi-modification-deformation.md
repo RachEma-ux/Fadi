@@ -1,4 +1,4 @@
-# Écarts Fadi — modification et déformation (famille F02, lots 0 et 1)
+# Écarts Fadi — modification et déformation (famille F02, lots 0 à 2)
 
 Référence des outils de la famille F02 « Modification et déformation » de l'analyse des extensions (dossier
 `analyses/familles/F02-Modification/` du projet : `Mission.md`, feuille de route, maquettes `f02-lot0-porte-modification.png`,
@@ -57,3 +57,35 @@ la géométrie ou de l'altitude saisie.
 - Un pas d'historique par ligne ; une saisie retapée avant tout mouvement du curseur corrige la ligne (même départ, même
   direction). La ligne s'enchaîne comme toute ligne.
 - En mode hauteur, une pente négative est refusée avec son motif (une hauteur négative fait descendre).
+
+## § 4 — Étirer (lot 2, D2-F1-003 et D2-F1-155)
+
+Maquettes `f02-lot2a-etirer-deux-plans.png`, `f02-lot2b-etirer-fenetre.png`, `f02-lot2c-etirer-cible.png`, validées le
+30 novembre 2026 (point 71, sous délégation du maître d'ouvrage) : mode choisi dans le panneau, cible par deux coins
+opposés, mur pris dans la fenêtre étiré par son axe et régénéré. SketchUp n'a pas d'« Étirer » : l'outil est **déclaré** au
+catalogue avec le statut `fadi`.
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+Q, E ; icône et entrée dans la liste Outils, famille Modification (barres Surfaces et
+  Volumes, Modifier). Les trois modes se choisissent dans le panneau, sans raccourci (règle des réglages).
+- **Entre deux plans** (par défaut) : deux clics posent deux plans perpendiculaires à l'axe (rouge par défaut ; →, ← et ↑
+  donnent rouge, vert et bleu). Les sommets entre les plans sont étirés proportionnellement ; au-delà du second plan tout
+  glisse de l'allongement ; avant le premier, rien ne bouge. L'allongement suit le curseur, se tape dans Mesures ou dans le
+  panneau (signe − : raccourcir) ; un raccourcissement qui atteint la zone est refusé avec son motif.
+- **Par fenêtre** : une fenêtre tracée dans la vue (glisser, ou deux clics) prend les sommets dont la projection y tombe ;
+  puis un point de base et une cible, une longueur (dans la direction du curseur) ou « x;y;z ». Un objet entièrement pris
+  est déplacé, à cheval étiré, dehors immobile.
+- **Jusqu'à une cible** : deux clics sur deux coins opposés de la cible ; la boîte englobante de la sélection s'y cale, axe
+  par axe (p' = coin bas de la cible + facteur × (p − coin bas de la boîte)). Un axe verrouillé (case du panneau) ou dont
+  les deux coins sont au même niveau garde sa taille. « 3,6;2;0,8 » donne les dimensions depuis le coin bas de la boîte.
+- **Groupes et composants** : l'outil les traverse ; un objet dont tous les sommets bougent de la même façon est déplacé
+  (sa transformation change), sinon sa définition est étirée. Un composant posé plusieurs fois change partout ; s'il est
+  pris deux fois à des places différentes avec des résultats différents, l'étirement est refusé.
+- **Murs** : un mur pris (non uniformément) s'allonge par son axe à mi-hauteur et se régénère (couches, jonctions voisines) ;
+  le centre de chaque baie suit la règle ; une baie qui ne tient plus est refusée. Étirer un mur verticalement est refusé
+  (sa hauteur se change dans Info entité).
+- **Géométrie libre** : les sommets passent par le socle « déplacer des sommets » (§ 0) : faces voisines non planes
+  pliées, face qui se recouperait refusée.
+- **Aperçu et application** : arêtes qui bougent en pointillé, plans et flèche d'allongement, boîtes en mode cible ; le
+  panneau donne les comptes (sommets étirés · déplacés · fixes, objets, murs suivis, baies déplacées · gardées, faces
+  pliées) ou les facteurs. Entrée ou le bouton « Étirer » appliquent en un pas d'historique « Étirer » ; « Annuler » ou
+  Échap abandonnent l'aperçu, puis Échap quitte l'outil.

@@ -138,6 +138,32 @@ export interface VueOutil {
     readonly gauche: { readonly min: number; readonly max: number } | null;
     readonly epinglee: boolean;
   } | null;
+  /** (F02, lot 2) État de « Étirer » (panneau de droite) : mode, plans ou fenêtre ou cible, aperçu. */
+  readonly etirer?: {
+    readonly mode: import("./etirer.js").ModeEtirer;
+    readonly axe: import("../etirer-f02.js").AxeCible;
+    /** Zone entre les plans (m) ; null tant que les deux plans ne sont pas posés. */
+    readonly zone: number | null;
+    /** Allongement affiché dans le champ du panneau (texte). */
+    readonly allongement: string;
+    readonly etires: number;
+    readonly deplaces: number;
+    readonly fixes: number;
+    readonly longueurAvant: number | null;
+    readonly longueurApres: number | null;
+    readonly pliees: number;
+    readonly objetsDeplaces: number;
+    readonly objetsEtires: number;
+    readonly murs: readonly { readonly id: string; readonly avant: number; readonly apres: number }[];
+    readonly baiesDeplacees: number;
+    readonly baiesGardees: number;
+    readonly facteurs: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly avant: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly apres: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly verrous: readonly import("../etirer-f02.js").AxeCible[];
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
   /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
   readonly coplanaire?: {
     readonly mode: import("../modification-f02.js").ModePlan;
@@ -171,6 +197,8 @@ export interface ContexteOutil {
   readonly separateurDecimal: "." | ",";
   /** Sélection de cadre : l'interface fournit les ids dont la projection écran est dans / touche le cadre. */
   readonly entitesDansCadre?: (de: { x: number; y: number }, a: { x: number; y: number }, genre: "fenetre" | "croisee") => readonly string[];
+  /** (F02, lot 2) Projection écran (pixels) d'un point monde, `null` hors champ : fenêtre de l'outil Étirer. */
+  readonly projeterEcran?: (p: Vec3) => { x: number; y: number } | null;
   /** (Ajout lot 2, optionnel) Même chose pour un contour polygonal quelconque (Lasso). */
   readonly entitesDansContour?: (contour: readonly { x: number; y: number }[], genre: "fenetre" | "croisee") => readonly string[];
   /** (Ajout lot 2, optionnel) Occurrence (groupe / composant) en cours d'édition ; absent = racine (§5.6). */

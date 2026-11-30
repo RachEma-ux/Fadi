@@ -1,12 +1,14 @@
 /**
  * Panneaux des outils de la famille F02 « Modification » (lots 0 et 1 ; maquettes `f02-lot1a-pente.png` et
  * `f02-lot1c-coplanaire.png`, validées par le maître d'ouvrage le 29 novembre 2026, point 23) : « Lire la pente » (lecture
- * seule) et « Rendre coplanaire » (plan visé, altitude, aperçu, appliquer ou annuler). Tout l'état vient de la vue de l'outil.
+ * seule) et « Rendre coplanaire » (plan visé, altitude, aperçu, appliquer ou annuler) ; lot 2 « Étirer » (maquettes
+ * `f02-lot2a-etirer-deux-plans.png`, `f02-lot2b-etirer-fenetre.png`, `f02-lot2c-etirer-cible.png`, point 71 du 30 novembre 2026 :
+ * mode choisi dans le panneau, cible par deux coins opposés, mur étiré par son axe). Tout l'état vient de la vue de l'outil.
  */
-import { dixieme, entreeOutil, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
+import { AXES_CIBLE, dixieme, entreeOutil, MODES_ETIRER, outilParId, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReactNode } from "react";
 import { t, type CleMessage } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { afficherRaccourci, nomOutil } from "./outils-planche";
 import "./panneau-modification-f02.css";
 
@@ -165,6 +167,216 @@ export function PanneauRendreCoplanaire({ vue, configurer, appliquer, lecture }:
         </div>
         {c.composantPartage && <p className="planche-f02-encart" data-planche-coplanaire-composant>{t("planche.f02.coplanaire.composant")}</p>}
         <p className="planche-f02-note">{t("planche.f02.coplanaire.note")}</p>
+      </div>
+    </section>
+  );
+}
+
+const deux = (n: number, sep: "." | ",") => n.toFixed(2).replace(".", sep);
+
+/** « Étirer » (F02, lot 2) : mode, réglages du mode, aperçu, appliquer ou annuler. */
+export function PanneauEtirer({ vue, sep, configurer, appliquer, lecture }: { vue: VueOutil; sep: "." | ","; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const e = vue.etirer;
+  if (!e) return null;
+  const champ = (unite: string) => (
+    <label className="planche-f02-altitude">
+      <input
+        value={e.allongement}
+        inputMode="decimal"
+        disabled={lecture}
+        aria-label={t(e.mode === "plans" ? "planche.f02.etirer.allongement" : "planche.f02.etirer.deplacement")}
+        onKeyDown={arreter}
+        onChange={(ev) => configurer("allongement", ev.target.value)}
+        data-planche-etirer-allongement
+      />
+      <span aria-hidden="true">{unite}</span>
+    </label>
+  );
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.etirer.titre")} data-planche-panneau="etirer" data-planche-etirer-mode={e.mode}>
+      <Tete id="etirer" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t(`planche.f02.etirer.aide.${e.mode}` as CleMessage)}</p>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.etirer.mode")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {MODES_ETIRER.map((m) => (
+              <tr key={m} className={e.mode === m ? "planche-f02-courante" : undefined}>
+                <td>
+                  <label className="planche-f02-choix">
+                    <input type="radio" name="planche-f02-etirer-mode" checked={e.mode === m} disabled={lecture} onChange={() => configurer("mode", m)} data-planche-etirer-choix={m} />
+                    {t(`planche.f02.etirer.mode.${m}` as CleMessage)}
+                  </label>
+                </td>
+                <td className="planche-f02-vide">{m === "plans" ? t("planche.f02.etirer.defaut") : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {e.mode === "plans" && (
+          <table className="planche-f02-table">
+            <thead>
+              <tr>
+                <th colSpan={2}>{t("planche.f02.etirer.mode.plans")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{t("planche.f02.etirer.axe")}</td>
+                <td data-planche-etirer-axe={e.axe}>
+                  <b className={`planche-f02-axe-${e.axe}`}>{t(`planche.f02.etirer.axe.${e.axe}` as CleMessage)}</b>{" "}
+                  <span className="planche-f02-vide">· {t("planche.f02.etirer.fleches")}</span>
+                </td>
+              </tr>
+              <tr>
+                <td>{t("planche.f02.etirer.zone")}</td>
+                <td data-planche-etirer-zone>{e.zone === null ? "—" : `${deux(e.zone, sep)} m`}</td>
+              </tr>
+              <tr>
+                <td>{t("planche.f02.etirer.allongement")}</td>
+                <td>
+                  {champ("m")} <span className="planche-f02-vide">{t("planche.f02.etirer.raccourcir")}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        {e.mode === "fenetre" && (
+          <table className="planche-f02-table">
+            <thead>
+              <tr>
+                <th colSpan={2}>{t("planche.f02.etirer.mode.fenetre")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{t("planche.f02.etirer.deplacement")}</td>
+                <td>
+                  {champ("m")} <span className="planche-f02-vide">· {t("planche.f02.etirer.vers-curseur")}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        {e.mode === "cible" ? (
+          <>
+            <table className="planche-f02-table">
+              <thead>
+                <tr>
+                  <th>{t("planche.f02.etirer.axe")}</th>
+                  <th>{t("planche.f02.etirer.facteur")}</th>
+                  <th>{t("planche.f02.etirer.dimension")}</th>
+                  <th>{t("planche.f02.etirer.verrou")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {AXES_CIBLE.map((a) => (
+                  <tr key={a} data-planche-etirer-ligne={a}>
+                    <td className={`planche-f02-axe-${a}`}>{a.toUpperCase()}</td>
+                    <td data-planche-etirer-facteur={a}>{e.facteurs ? deux(e.facteurs[a], sep) : "—"}</td>
+                    <td>
+                      {e.avant && e.apres ? (
+                        <>
+                          {deux(e.avant[a], sep)} <IconeSandbox nom="vers" className="planche-f02-vers" /> <b>{deux(e.apres[a], sep)} m</b>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        checked={e.verrous.includes(a)}
+                        disabled={lecture}
+                        aria-label={t("planche.f02.etirer.verrouiller", { axe: a.toUpperCase() })}
+                        onChange={() => configurer("verrou", a)}
+                        data-planche-etirer-verrou={a}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="planche-f02-note">{t("planche.f02.etirer.verrou-aide")}</p>
+          </>
+        ) : (
+          <table className="planche-f02-table">
+            <thead>
+              <tr>
+                <th colSpan={2}>{t("planche.f02.etirer.apercu")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {e.mode === "plans" ? (
+                <>
+                  <tr>
+                    <td>{t("planche.f02.etirer.sommets")}</td>
+                    <td data-planche-etirer-sommets>{`${e.etires} · ${e.deplaces} · ${e.fixes}`}</td>
+                  </tr>
+                  <tr>
+                    <td>{t("planche.f02.etirer.longueur")}</td>
+                    <td data-planche-etirer-longueur>
+                      {e.longueurAvant === null ? (
+                        "—"
+                      ) : (
+                        <>
+                          {deux(e.longueurAvant, sep)} <IconeSandbox nom="vers" className="planche-f02-vers" /> <b>{deux(e.longueurApres ?? e.longueurAvant, sep)} m</b>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                </>
+              ) : (
+                <>
+                  <tr>
+                    <td>{t("planche.f02.etirer.objets")}</td>
+                    <td data-planche-etirer-objets>{`${e.objetsDeplaces} · ${e.objetsEtires}`}</td>
+                  </tr>
+                  <tr>
+                    <td>{t("planche.f02.etirer.murs")}</td>
+                    <td data-planche-etirer-murs>
+                      {e.murs.length}
+                      {e.murs.length > 0 && (
+                        <>
+                          {" ("}
+                          {e.murs.map((m, i) => (
+                            <span key={m.id}>
+                              {i > 0 && ", "}
+                              {deux(m.avant, sep)} <IconeSandbox nom="vers" className="planche-f02-vers" /> <b>{deux(m.apres, sep)} m</b>
+                            </span>
+                          ))}
+                          {")"}
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>{t("planche.f02.etirer.baies")}</td>
+                    <td data-planche-etirer-baies>{`${e.baiesDeplacees} · ${e.baiesGardees}`}</td>
+                  </tr>
+                </>
+              )}
+              <tr>
+                <td>{t("planche.f02.etirer.pliees")}</td>
+                <td data-planche-etirer-pliees>{e.pliees}</td>
+              </tr>
+            </tbody>
+          </table>
+        )}
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!e.pret} onClick={appliquer} data-planche-etirer-appliquer>
+            {t("planche.f02.etirer.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-etirer-annuler>
+            {t("planche.f02.etirer.annuler")}
+          </button>
+        </div>
+        {e.composantPartage && <p className="planche-f02-encart" data-planche-etirer-composant>{t("planche.f02.coplanaire.composant")}</p>}
+        <p className="planche-f02-note">{t(`planche.f02.etirer.note.${e.mode}` as CleMessage)}</p>
       </div>
     </section>
   );
