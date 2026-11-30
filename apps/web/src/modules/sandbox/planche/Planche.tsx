@@ -1209,6 +1209,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [poserColle, setPoserColle] = useState<PoserSur>("travail");
   // F15, lot 1 : fichier SVG ouvert (nom avec extension ; `null` : contenu collé) et case « Garder les groupes du fichier ».
   const [fichierColle, setFichierColle] = useState<string | null>(null);
+  /** F15, lot 1 : le fichier SVG ouvert, archivé tel quel en base avant la pose (D-GD-29). */
+  const fichierSvgRef = useRef<File | null>(null);
   const [garderGroupesColle, setGarderGroupesColle] = useState(true);
   const importSvgRef = useRef<HTMLInputElement | null>(null);
   const attenteCollerRef = useRef(0);
@@ -7136,6 +7138,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const l = lireTraceColle(await f.text());
     if (!l || l.type !== "svg") return setMessage(t("planche.echange.svg.illisible", { fichier: f.name }));
     ouvrirCollageRef.current(l, f.name);
+    fichierSvgRef.current = f;
   };
   /** Édition > Coller : la copie interne d'abord ; sinon le presse-papiers du système, s'il contient un tracé. */
   const collerDepuisMenu = () => {
@@ -7151,9 +7154,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     })();
   };
   const echelleColleLue = lireEchelleColle(echelleColle);
-  const collerTrace = () => {
+  const collerTrace = async () => {
     const l = colle;
     if (!l || uniteColle === "" || echelleColleLue === null) return;
+    // Un fichier SVG ouvert est d'abord rangé tel quel en base ; sans archive, rien n'est posé.
+    const svg = fichierColle !== null ? fichierSvgRef.current : null;
+    if (svg) {
+      try {
+        await archiverFichierReference(svg, "svg");
+      } catch (e) {
+        return setMessage(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
+      }
+    }
     const unite = uniteColle;
     const sol = poserColle === "sol";
     operer(t(fichierColle !== null ? "planche.echange.svg.operation" : "planche.echange.coller.operation"), (m, d) => {
@@ -7183,6 +7195,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setPanneau(null);
     setColle(null);
     setFichierColle(null);
+    fichierSvgRef.current = null;
   };
   const objetIfcChoisi = (() => {
     if (panneau !== "echange-import") return null;
@@ -8750,7 +8763,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [apercuAllegement, setApercuAllegement] = useState<{ readonly cle: string; readonly scene: SceneConstruite; readonly bilan: BilanAllegement } | null>(null);
   const allegerMm = lireNombreSaisi(allegerEcart);
   const optionsAllegement: OptionsAllegement | null = allegerCoche && allegerMm !== null && allegerMm > 0 ? { part: allegerPart / 100, ecartMax: allegerMm / 1000, angleVif: ANGLE_VIF_ALLEGEMENT } : null;
-  const cleAllegement = luFabricant && optionsAllegement ? `${luFabricant.nom}|${luFabricant.octets.byteLength}|${uniteFabricant}|${axeFabricant}|${optionsAllegement.part}|${optionsAllegement.ecartMax}` : null;
+  // Chaque choix de fichier compte : un fichier révisé de même nom et de même taille ne reprend pas l'aperçu du précédent.
+  const [choixFabricant, setChoixFabricant] = useState(0);
+  const cleAllegement = luFabricant && optionsAllegement ? `${choixFabricant}|${luFabricant.nom}|${luFabricant.octets.byteLength}|${uniteFabricant}|${axeFabricant}|${optionsAllegement.part}|${optionsAllegement.ecartMax}` : null;
   useEffect(() => {
     if (!cleAllegement || !luFabricant || !optionsAllegement || apercuAllegement?.cle === cleAllegement) return;
     let arrete = false;
@@ -8778,6 +8793,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurFabricant(null);
     setNoteFabricant(null);
     setPanneau("import-fabricant");
+    setChoixFabricant((n) => n + 1);
     const octets = new Uint8Array(await f.arrayBuffer());
     const format = formatDuFichier(f.name, octets);
     if (format === null || estFormatRefuse(format)) {
@@ -13353,7 +13369,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onEchelle={setEchelleColle}
                 poserSur={poserColle}
                 onPoserSur={setPoserColle}
-                onColler={collerTrace}
+                onColler={() => void collerTrace()}
                 onAnnuler={() => { setPanneau(null); setColle(null); setFichierColle(null); }}
                 echelleValide={echelleColleLue !== null}
                 fichier={fichierColle}

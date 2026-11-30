@@ -59,6 +59,11 @@ async function choixFichier(action) {
   return selecteurs[avant];
 }
 const erreurs = [];
+// Archivage du fichier SVG avant la pose (D-GD-29) : formats annoncés à /sandbox/references.
+const archives = [];
+page.on("request", (r) => {
+  if (r.method() === "POST" && new URL(r.url()).pathname.endsWith("/sandbox/references")) archives.push(r.headers()["x-fadi-format"]);
+});
 page.on("pageerror", (e) => erreurs.push(e.message));
 await inscrireDansLaPage(page, `svg-fichier-${Date.now()}@example.com`, "planche-svg-fichier-ci-123", BASE);
 await page.waitForURL(/\/(accueil|projets)$/);
@@ -113,6 +118,7 @@ await page.screenshot({ path: `${OUT}/2-ouvrir-svg.png` });
 check("bouton « Poser »", ((await panneau.locator("[data-planche-coller-valider]").textContent()) ?? "").trim() === "Poser");
 await panneau.locator("[data-planche-coller-valider]").click();
 await panneau.waitFor({ state: "detached" });
+check("fichier SVG archivé tel quel en base avant la pose", archives.filter((f) => f === "svg").length === 1, archives.join(","));
 
 // --- Pose : groupes imbriqués dans le groupe du fichier ------------------------------------------------------------------
 let m = await modele();
@@ -164,6 +170,7 @@ await panneau.waitFor({ state: "detached" });
 m = await modele();
 check("collage : Symbole et Lettres au premier niveau, sans groupe englobant", occ(m).map((o) => nom(m, o)).join(",") === "Symbole,Lettres", occ(m).map((o) => nom(m, o)).join(","));
 
+check("collage : rien n'est archivé (pas de fichier)", archives.filter((f) => f === "svg").length === 2, archives.join(","));
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs) {

@@ -8,6 +8,8 @@ Feuille de route : `analyses/familles/F15-Import-export/Feuille de Route - F15 I
 - Menu Planche > Importer : « Importer un fichier SVG… » après STL ; le titre devient « Importer en IFC, OBJ, STL, SVG »
   (« …, SVG, DXF » avec l'extension Échanges DXF). Commande Ctrl+Maj+Espace, Maj+I, S (famille Échanges), icône
   `file-code-2` (`file-type-svg` est pris par « Exporter la feuille en SVG », C2 D2).
+- Le fichier choisi est archivé tel quel en base (`/sandbox/references`, format `svg`) au moment de Poser ; sans archive,
+  rien n'est posé et le motif est affiché (D-GD-29).
 - Le fichier choisi est lu par le lecteur de « Coller un tracé » (#511) et ouvre le même panneau, intitulé « Ouvrir un
   fichier SVG » : fichier, type, groupes (« 3, dont 1 imbriqué »), tracés, sommets, courbes approchées, éléments refusés
   par genre (« 1 (texte) »), case « Garder les groupes du fichier » et arbre des groupes, unité (demandée si le fichier
