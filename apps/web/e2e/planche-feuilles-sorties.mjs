@@ -32,6 +32,8 @@ const check = (nom, ok, detail = "") => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
 const page = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -156,6 +158,30 @@ await panneau.screenshot({ path: `${OUT}/1-couleur-demi-teinte.png` });
 await demi.uncheck();
 await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].demiTeinte);
 
+// --- D1d : remplacements de la fenêtre (balise cachée, plume, poché) ; la scène reste inchangée -------------------------------
+const fenetreRemplacee = () => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements;
+const remplacements = panneau.locator("[data-planche-remplacements]");
+if (!(await remplacements.evaluate((d) => d.open))) await remplacements.locator("summary").click();
+const pasR = await pas();
+await remplacements.locator("[data-planche-remplacement-cacher='Projeté']").check();
+await page.waitForFunction(fenetreRemplacee);
+svg = await apercu();
+check("remplacement : « Projeté » caché dans cette fenêtre seule, en un pas ; le signe le dit", !svg.includes('stroke="rgb(29,42,37)"') && svg.includes(ROUGE) && (await pas()) === pasR + 1 && (await panneau.locator("[data-planche-fenetre-remplacee]").count()) === 1);
+check("la scène source reste inchangée", Object.values((await modele()).racine.aretes).filter((a) => a.balise === projete.id).length === 4 && (await modele()).annotations.balises[projete.id].visible !== false);
+await remplacements.locator("[data-planche-remplacement-cacher='Projeté']").uncheck();
+const plumeExistant = remplacements.locator("[data-planche-remplacement-plume='Existant']");
+await plumeExistant.fill("0,7");
+await plumeExistant.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements?.plumes?.[0]?.plume === 0.7);
+await remplacements.locator("[data-planche-remplacement-poche]").selectOption("gris");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements?.poche === "gris");
+svg = await apercu();
+check("plume 0,7 mm imposée à « Existant » dans la fenêtre ; poché gris", svg.includes(`${ROUGE} stroke-width="0.7"`));
+await panneau.locator("[data-planche-fenetre]").screenshot({ path: `${OUT}/9-remplacements.png` });
+await remplacements.locator("[data-planche-remplacements-revenir]").click();
+await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].remplacements);
+check("« Revenir à la scène » efface les remplacements", !(await apercu()).includes(`${ROUGE} stroke-width="0.7"`) && (await panneau.locator("[data-planche-fenetre-remplacee]").count()) === 0);
+
 // --- Niveaux de gris et table de plumes de l'agence ----------------------------------------------------------------------------
 await sortie("couleurs:gris").check({ force: true });
 await attendreSortie("ecran:gris");
@@ -262,6 +288,8 @@ await dlHtml.saveAs(cheminHtml);
 const html = readFileSync(cheminHtml, "utf8");
 check("Maj+M, H : un seul .html sans ressource externe", dlHtml.suggestedFilename().endsWith(".html") && !/<script[^>]+src=|<link[^>]+href=/.test(html));
 const horsLigne = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+horsLigne.on("filechooser", () => {});
 await horsLigne.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.abort()));
 await horsLigne.goto(`file://${resolve(cheminHtml)}`);
 const groupes = () => horsLigne.evaluate(() => [...document.querySelectorAll('g[data-calque="balise:' + document.querySelector('input[data-calque^="balise:"]').dataset.calque.slice(7) + '"]')].map((g) => g.style.display));
@@ -295,6 +323,8 @@ check("« Émettre quand même » émet le PDF", dlForce.suggestedFilename().end
 
 // Quatre sorties de la même feuille côte à côte (aperçus SVG en millimètres).
 const planche = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+planche.on("filechooser", () => {});
 await planche.setViewportSize({ width: 1700, height: 1240 });
 const case_ = (titre, s) => `<figure style="margin:0"><figcaption style="font:600 18px sans-serif;margin:0 0 6px">${titre}</figcaption><img style="width:820px;border:1px solid #ccc" src="${s}"></figure>`;
 await planche.setContent(`<body style="margin:16px;background:#fff;display:grid;grid-template-columns:820px 820px;gap:16px">${case_("Écran (couleur)", src.couleur)}${case_("Plan de permis, noir et blanc", src.permis)}${case_("Croquis, même échelle", src.croquis)}${case_("Existant en demi-teinte", src.demi)}</body>`);
@@ -308,4 +338,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Sorties de la feuille » (D2b, D2c) : tous les contrôles passent.");
+console.log("Recette « Sorties de la feuille » (D2b, D2c, D1d remplacements) : tous les contrôles passent.");

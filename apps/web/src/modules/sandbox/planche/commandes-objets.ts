@@ -537,7 +537,7 @@ export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: bool
  * Feuilles (cas 4 du catalogue, étape 6) : ouvrir le panneau, créer et supprimer une feuille, ajouter et supprimer une
  * fenêtre de vue, exporter la feuille ou le jeu coché en PDF vectoriel (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite";
+export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole";
 export interface CommandeFeuille {
   readonly id: IdCommandeFeuille;
   readonly picto: Pictogramme;
@@ -545,16 +545,26 @@ export interface CommandeFeuille {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
+export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; exporter avec une feuille (ou des feuilles cochées) ; modifier hors lecture. */
-export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean }): Disponibilite {
   if (id === "feuilles") return { disponible: true, motif: null };
-  if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite" || id === "imprimer-feuille" || id === "echelle-vraie") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if (id === "exporter-jeu-pdf") return s.cochees > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.cochees" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if ((id === "supprimer-feuille" || id === "ajouter-fenetre") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
-  if (id === "supprimer-fenetre" && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if ((id === "supprimer-feuille" || id === "ajouter-fenetre" || id === "profil-en-long") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if ((id === "supprimer-fenetre" || id === "proposer-echelle-format" || id === "lier-fenetres") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "lier-fenetres" && !s.liable) return { disponible: false, motif: "planche.feuilles.motif.lier" };
+  if (id === "extraire-detail" && !s.derivable) return { disponible: false, motif: "planche.feuilles.motif.detail" };
+  // (C2, D4a) Coter dans une fenêtre ; chaîne des niveaux sur une coupe ; cote de contrôle sur l'arête sélectionnée.
+  if ((id === "coter-fenetre" || id === "coter-niveaux") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "coter-niveaux" && !s.coupe) return { disponible: false, motif: "planche.feuilles.motif.coupe" };
+  if (id === "cote-controle" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "cote-controle" && !s.arete) return { disponible: false, motif: "planche.feuilles.motif.arete" };
+  // (C2, D4c) Repérage : points, notes et surfaces dans une fenêtre ; symboles et flèches sur la feuille.
+  if ((id === "points-coordonnes" || id === "noter-objet" || id === "surface-hachuree") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "poser-symbole" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
   return { disponible: true, motif: null };
 }
 
@@ -1229,6 +1239,26 @@ export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boo
 }
 
 /**
+ * Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50) : chargement du
+ * terrain, altitude au point, grille de cotes NGF ; les trois ouvrent le panneau « Terrain du site ».
+ */
+export type IdCommandeTerrain = "terrain-site" | "altitude-terrain" | "grille-cotes-terrain";
+export interface CommandeTerrain {
+  readonly id: IdCommandeTerrain;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TERRAIN: readonly CommandeTerrain[] = (["terrain-site", "altitude-terrain", "grille-cotes-terrain"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.terrain.commande.${id}` as CleMessage }));
+
+/** Charger : hors lecture. Altitude et grille : un terrain GeoData chargé (la grille, hors lecture). */
+export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrain: boolean; readonly lecture: boolean }): Disponibilite {
+  if (id === "terrain-site") return s.lecture ? { disponible: false, motif: "planche.debit.motif.lecture" } : { disponible: true, motif: null };
+  if (id === "grille-cotes-terrain" && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.terrain ? { disponible: true, motif: null } : { disponible: false, motif: "planche.terrain.motif.terrain" };
+}
+
+/**
  * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
  * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
  * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
@@ -1246,5 +1276,70 @@ export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly pl
   if (id === "plan-de-vol") return { disponible: true, motif: null };
   if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
   if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Scène de présentation (cas 4, lot C2, volet P, étape 2 ; maquette `c2-p2-scene-presentation.png`, point 58 validé le
+ * 29.11.2026) : préparer exige un dessin non vide ; télécharger exige une scène préparée. Rien n'est écrit dans la
+ * Planche : la lecture seule ne bloque ni l'un ni l'autre.
+ */
+export type IdCommandeScenePresentation = "scene-presentation" | "telecharger-scene";
+export interface CommandeScenePresentation {
+  readonly id: IdCommandeScenePresentation;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SCENE_PRESENTATION: readonly CommandeScenePresentation[] = (["scene-presentation", "telecharger-scene"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.presentation.${id}` as CleMessage }));
+
+export function disponibiliteScenePresentation(id: IdCommandeScenePresentation, s: { readonly vide: boolean; readonly preparee: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.presentation.motif.vide" };
+  if (id === "telecharger-scene" && !s.preparee) return { disponible: false, motif: "planche.presentation.motif.preparer" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `C2-Presentation/maquettes/p3/`, point 59 validé
+ * le 29.11.2026) : exige un dessin non vide et un plan de vol accepté ; ne modifie pas la Planche.
+ */
+export type IdCommandeLecteur = "lire-presentation";
+export interface CommandeLecteur {
+  readonly id: IdCommandeLecteur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_LECTEUR: readonly CommandeLecteur[] = [{ id: "lire-presentation", ...depuisRegistre("lire-presentation"), libelle: "planche.lecteur.lire-presentation" }];
+
+export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planAccepte: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.lecteur.motif.vide" };
+  if (!s.planAccepte) return { disponible: false, motif: "planche.lecteur.motif.plan" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Publication de la présentation (cas 4, lot C2, volet P, étape 5 ; maquettes `C2-Presentation/maquettes/p5/`, point 61
+ * validé le 30.11.2026) : publier exige un dessin non vide et un plan de vol accepté ; copier et révoquer exigent une
+ * publication active choisie. Rien n'est écrit dans la Planche.
+ */
+export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation";
+export interface CommandePublication {
+  readonly id: IdCommandePublication;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
+
+export function disponibilitePublication(id: IdCommandePublication, s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean }): Disponibilite {
+  if (id === "publier-presentation") return { disponible: true, motif: null };
+  if (s.occupe) return { disponible: false, motif: "planche.publication.motif.occupe" };
+  if (id === "envoyer-publication") {
+    if (s.vide) return { disponible: false, motif: "planche.publication.motif.vide" };
+    if (!s.planAccepte) return { disponible: false, motif: "planche.publication.motif.plan" };
+    return { disponible: true, motif: null };
+  }
+  if (!s.choisie) return { disponible: false, motif: "planche.publication.motif.aucune" };
   return { disponible: true, motif: null };
 }

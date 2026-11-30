@@ -7,7 +7,7 @@
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
@@ -318,6 +318,8 @@ export class VuePlanche {
   /** (Cas 2, lot 7, n° 48) Différences entre deux états : ajoutés, modifiés, supprimés (en pointillé). */
   private readonly groupeDifferences = new THREE.Group();
   private readonly groupeSolide = new THREE.Group();
+  /** (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger, en tirets bleus. */
+  private readonly groupeTerrain = new THREE.Group();
   /** Contrôle de l'enveloppe (cas 4, étape 7c) : faces hors enveloppe hachurées et colorées, point le plus défavorable. */
   private readonly groupeEnveloppe = new THREE.Group();
   /** Références verrouillées (cas 4, lot C4, étape 3) : maquettes reçues dessinées d'un bloc, jamais fusionnées au dessin. */
@@ -444,7 +446,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSolide, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -711,6 +713,37 @@ export class VuePlanche {
         ligne.computeLineDistances();
       }
     }
+  }
+
+  /**
+   * (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger : rectangle en tirets bleus centré sur l'origine (là où est
+   * l'Emplacement), avec ses quatre coins. `null` efface.
+   */
+  poserEmpriseTerrain(e: { readonly largeur: number; readonly profondeur: number } | null): void {
+    vider(this.groupeTerrain);
+    if (e) {
+      const x = e.largeur / 2;
+      const y = e.profondeur / 2;
+      const coins = [new THREE.Vector3(-x, -y, 0), new THREE.Vector3(x, -y, 0), new THREE.Vector3(x, y, 0), new THREE.Vector3(-x, y, 0)];
+      const geo = new THREE.BufferGeometry().setFromPoints([...coins, coins[0]!]);
+      const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: "#2f6fd6", dashSize: Math.max(e.largeur, e.profondeur) / 60, gapSize: Math.max(e.largeur, e.profondeur) / 120, depthTest: false }));
+      l.computeLineDistances();
+      l.renderOrder = 4;
+      l.name = "emprise";
+      l.userData["largeur"] = e.largeur;
+      l.userData["profondeur"] = e.profondeur;
+      this.groupeTerrain.add(l);
+      const pts = new THREE.Points(new THREE.BufferGeometry().setFromPoints(coins), new THREE.PointsMaterial({ color: "#2f6fd6", size: 8, sizeAttenuation: false, depthTest: false }));
+      pts.renderOrder = 4;
+      this.groupeTerrain.add(pts);
+    }
+    this.rendre();
+  }
+
+  /** Emprise affichée (recette) : dimensions, ou `null`. */
+  empriseTerrainAffichee(): { readonly largeur: number; readonly profondeur: number } | null {
+    const l = this.groupeTerrain.children.find((x) => x.name === "emprise");
+    return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
   }
 
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
@@ -1209,6 +1242,15 @@ export class VuePlanche {
       this.etiquettesFixes.push({ el, point });
     };
     const cs = (id: string, defaut: string): string => (sel.has(id) ? COULEUR_SELECTION : defaut);
+    // (C2, D4b) Police, hauteur (relative aux 2,5 mm par défaut) et alignement d'un texte ou d'une cote, sur l'étiquette.
+    const styler = (st: StyleTexte): void => {
+      const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
+      if (!el) return;
+      if (st.police) el.style.fontFamily = st.police === "serif" ? "serif" : st.police === "mono" ? "monospace" : "sans-serif";
+      if (st.hauteurTexte) el.style.fontSize = `${st.hauteurTexte / 2.5}em`;
+      if (st.alignement) el.style.textAlign = st.alignement === "gauche" ? "left" : st.alignement === "droite" ? "right" : "center";
+      if (st.police) el.dataset["plancheStylePolice"] = st.police;
+    };
     for (const g of Object.values(a.guides)) {
       if (!this.options.guides) break;
       const c = cs(g.id, "#222222");
@@ -1216,7 +1258,12 @@ export class VuePlanche {
         const L = 1000;
         const d = v3(g.direction);
         this.groupeAnnotations.add(tirets(c, [{ x: g.origine.x - d.x * L, y: g.origine.y - d.y * L, z: g.origine.z - d.z * L }, { x: g.origine.x + d.x * L, y: g.origine.y + d.y * L, z: g.origine.z + d.z * L }]));
-      } else if (g.genre === "segment") this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      } else if (g.genre === "segment") {
+        this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        // (C2, D4b) Une file de trame nommée porte son nom à son origine.
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      }
       else {
         const r = pas * 5;
         const o = g.origine;
@@ -1256,18 +1303,21 @@ export class VuePlanche {
         el.dataset["planchePlein"] = d.plein;
         el.dataset["plancheCote"] = c.id;
       }
+      styler(c);
     }
     for (const t of Object.values(a.textes)) {
       if (baliseMasquee(modele, t.balise)) continue;
       if (t.genre === "repere") {
         this.groupeAnnotations.add(plein(cs(t.id, "#333333"), [t.ancre, t.position]));
         etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`);
+        styler(t);
       } else {
         const el = document.createElement("div");
         el.className = `planche-etiquette planche-etiquette-texte planche-etiquette-ecran${sel.has(t.id) ? " est-selectionne" : ""}`;
         el.textContent = t.texte;
         this.etiquettesDom.append(el);
         this.etiquettesFixes.push({ el, ecran: t.ecran });
+        styler(t);
       }
     }
     // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.

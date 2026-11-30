@@ -12,7 +12,8 @@
  *
  * Aucune épaisseur, aucun type de trait ni aucune couleur n'est imposé : ils sont saisis ou repris du gabarit.
  */
-import { type LigneEchelle, estTableEchelles } from "./echelles.js";
+import { type SymboleGabarit, estSymbolesGabarit } from "./reperage-feuille.js";
+import { type LigneEchelle, echelleValide, estTableEchelles } from "./echelles.js";
 import { type LignePlume, type TableCalques, estTableCalques, estTablePlumes } from "./sorties.js";
 import type { Balise, Cote, PlanDeCoupe, ReglagesPlanche, Scene, StyleCote, TexteAnnotation, UniteSaisie } from "./annotations.js";
 import { REGLAGES_DEFAUT } from "./annotations.js";
@@ -61,6 +62,8 @@ export interface ChangementBalise {
   readonly trait?: TraitBalise | null;
   readonly verrouillee?: boolean;
   readonly phase?: PhaseBalise | null;
+  /** (C2, D3a) Échelle maximale (dénominateur) ; `null` = toujours dessinée. */
+  readonly echelleMax?: number | null;
 }
 
 /** Modifie une balise (nom, couleur, épaisseur, trait, verrou, phase) ; une valeur invalide est refusée. */
@@ -72,8 +75,10 @@ export function modifierBalise(m: Modele, id: Id, v: ChangementBalise): Resultat
   if (v.epaisseur !== undefined && v.epaisseur !== null && !(v.epaisseur > 0 && v.epaisseur <= 10)) throw new RangeError("Épaisseur de trait : saisissez une valeur entre 0 et 10 mm.");
   if (v.trait !== undefined && v.trait !== null && !TRAITS_BALISE.includes(v.trait)) throw new RangeError("Type de trait inconnu.");
   if (v.phase !== undefined && v.phase !== null && !PHASES_BALISE.includes(v.phase)) throw new RangeError("Phase inconnue.");
+  if (v.echelleMax !== undefined && v.echelleMax !== null && !echelleValide(v.echelleMax)) throw new RangeError("Échelle maximale hors de la série.");
   return modifierAnnotations(m, (a) => {
-    const { epaisseur, trait, verrouillee, phase, ...reste } = b;
+    const { epaisseur, trait, verrouillee, phase, echelleMax, ...reste } = b;
+    const em = v.echelleMax === undefined ? echelleMax : v.echelleMax ?? undefined;
     const e = v.epaisseur === undefined ? epaisseur : v.epaisseur ?? undefined;
     const t = v.trait === undefined ? trait : v.trait ?? undefined;
     const ph = v.phase === undefined ? phase : v.phase ?? undefined;
@@ -86,6 +91,7 @@ export function modifierBalise(m: Modele, id: Id, v: ChangementBalise): Resultat
       ...(t !== undefined ? { trait: t } : {}),
       ...(ver ? { verrouillee: true } : {}),
       ...(ph !== undefined ? { phase: ph } : {}),
+      ...(em !== undefined ? { echelleMax: em } : {}),
     };
   });
 }
@@ -498,6 +504,8 @@ export interface BaliseGabarit {
   readonly trait?: TraitBalise;
   readonly phase?: PhaseBalise;
   readonly verrouillee?: boolean;
+  /** (C2, D3a) Échelle maximale où la balise est dessinée. */
+  readonly echelleMax?: number;
 }
 export interface Gabarit {
   readonly format: typeof FORMAT_GABARIT;
@@ -521,6 +529,8 @@ export interface Gabarit {
   readonly plumes?: readonly LignePlume[];
   /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque ; préréglage ISO 13567 facultatif. */
   readonly calques?: TableCalques;
+  /** (C2, D4c) Symboles 2D de l'agence (SVG, taille en mm papier ou en mètres réels) ; aucun n'est fourni par Fadi. */
+  readonly symboles?: readonly SymboleGabarit[];
 }
 export interface GabaritApplique {
   readonly nom: string;
@@ -562,6 +572,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
     if (e !== undefined && !(typeof e === "number" && e > 0 && e <= 10)) return { ok: false, erreur: `Balise « ${b["nom"]} » : épaisseur entre 0 et 10 mm.` };
     if (b["trait"] !== undefined && !TRAITS_BALISE.includes(b["trait"] as TraitBalise)) return { ok: false, erreur: `Balise « ${b["nom"]} » : type de trait inconnu.` };
     if (b["phase"] !== undefined && !PHASES_BALISE.includes(b["phase"] as PhaseBalise)) return { ok: false, erreur: `Balise « ${b["nom"]} » : phase inconnue.` };
+    if (b["echelleMax"] !== undefined && !echelleValide(b["echelleMax"])) return { ok: false, erreur: `Balise « ${b["nom"]} » : échelle maximale hors de la série.` };
     balises.push({
       nom: b["nom"].trim(),
       couleur: b["couleur"].toLowerCase(),
@@ -569,6 +580,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(b["trait"] !== undefined ? { trait: b["trait"] as TraitBalise } : {}),
       ...(b["phase"] !== undefined ? { phase: b["phase"] as PhaseBalise } : {}),
       ...(b["verrouillee"] === true ? { verrouillee: true } : {}),
+      ...(b["echelleMax"] !== undefined ? { echelleMax: b["echelleMax"] as number } : {}),
     });
   }
   const noms = new Set(balises.map((b) => b.nom));
@@ -596,6 +608,9 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
   const cal = j["calques"];
   if (cal !== undefined && !estTableCalques(cal))
     return { ok: false, erreur: "Table des calques : pour chaque balise (une fois), un nom de calque en lettres ASCII, chiffres, « - », « _ », « . » (64 au plus ; 10 ou 11 caractères A-Z, 0-9, « - » avec le préréglage ISO 13567) attendu." };
+  const sy = j["symboles"];
+  if (sy !== undefined && !estSymbolesGabarit(sy))
+    return { ok: false, erreur: "Symboles : pour chaque symbole (nom unique), un dessin SVG et une taille positive (mm papier, ou mètres réels avec « reel »)." };
   const plu = j["plumes"];
   if (plu !== undefined && !estTablePlumes(plu))
     return { ok: false, erreur: "Table de plumes : pour chaque couleur (#rrggbb, une fois), gris de 0 à 100 % et plume facultative (0,05 à 2 mm) attendus." };
@@ -615,6 +630,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(stt !== undefined ? { statuts: [...new Set((stt as string[]).map((x) => x.trim()))] } : {}),
       ...(ech !== undefined && (ech as LigneEchelle[]).length ? { echelles: ech as LigneEchelle[] } : {}),
       ...(cal !== undefined ? { calques: cal as TableCalques } : {}),
+      ...(sy !== undefined && (sy as SymboleGabarit[]).length ? { symboles: (sy as SymboleGabarit[]).map((x) => ({ nom: x.nom.trim(), svg: x.svg, taille: x.taille, ...(x.reel ? { reel: true as const } : {}) })) } : {}),
       ...(plu !== undefined && (plu as LignePlume[]).length ? { plumes: (plu as LignePlume[]).map((l) => ({ ...l, couleur: l.couleur.toLowerCase() })) } : {}),
     },
   };
@@ -635,7 +651,7 @@ export function modeleDepuisGabarit(g: Gabarit, fichier: { readonly nom: string;
     for (const b of g.balises) {
       const k = id("b");
       parNom.set(b.nom, k);
-      a.balises[k] = { id: k, nom: b.nom, couleur: b.couleur, visible: true, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}) };
+      a.balises[k] = { id: k, nom: b.nom, couleur: b.couleur, visible: true, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}), ...(b.echelleMax !== undefined ? { echelleMax: b.echelleMax } : {}) };
     }
     const reservees = Object.fromEntries(Object.entries(g.reservees ?? {}).map(([genre, nom]) => [genre, parNom.get(nom!)!])) as BalisesReservees;
     const styles = Object.fromEntries((g.stylesCote ?? []).map((s, i) => {
@@ -678,7 +694,7 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     source: source.trim(),
     ...(r?.uniteSaisie ? { unite: r.uniteSaisie } : {}),
     ...(r?.accrochageLongueur ? { pas: r.accrochageLongueur } : {}),
-    balises: balises.map((b) => ({ nom: b.nom, couleur: b.couleur, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}) })),
+    balises: balises.map((b) => ({ nom: b.nom, couleur: b.couleur, ...(b.epaisseur !== undefined ? { epaisseur: b.epaisseur } : {}), ...(b.trait ? { trait: b.trait } : {}), ...(b.phase ? { phase: b.phase } : {}), ...(b.verrouillee ? { verrouillee: true } : {}), ...(b.echelleMax !== undefined ? { echelleMax: b.echelleMax } : {}) })),
     ...(Object.keys(reservees).length ? { reservees } : {}),
     ...(r?.gabarit?.scenesTypes.length ? { scenesTypes: r.gabarit.scenesTypes } : {}),
     ...(r?.stylesCote && Object.keys(r.stylesCote).length ? { stylesCote: Object.values(r.stylesCote).map(({ id: _i, ...s }) => s) } : {}),
@@ -687,4 +703,12 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     ...(r?.plumesAgence?.length ? { plumes: r.plumesAgence } : {}),
     ...(r?.calquesAgence ? { calques: r.calquesAgence } : {}),
   };
+}
+
+/** (C2, D4c) Symboles 2D du gabarit appliqué à la Planche ; aucun sans gabarit ou si le gabarit n'en déclare pas. */
+export function symbolesGabarit(m: Modele): readonly SymboleGabarit[] {
+  const t = m.annotations?.reglages?.gabarit?.texte;
+  if (!t) return [];
+  const g = lireGabarit(t);
+  return g.ok ? (g.gabarit.symboles ?? []) : [];
 }
