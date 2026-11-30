@@ -63,8 +63,21 @@ describe("F02 lot 5 — Projeter sur une face", () => {
     const occ = c.occurrences[r.extra.occurrence!]!;
     const def = r.modele.definitions[occ.definition]!;
     expect(Object.keys(def.contenu.aretes)).toHaveLength(4);
+    // Groupe d'arêtes seulement : le contour fermé ne porte pas de face (relecture Codex, #639).
+    expect(Object.keys(def.contenu.faces)).toHaveLength(0);
     // Chaque point est sur le plan du pan : -y/√5 + 2z/√5 = 0.
     for (const s of Object.values(def.contenu.sommets)) expect(-s.position.y + 2 * s.position.z).toBeCloseTo(0, 9);
+  });
+
+  it("arêtes posées le long du bord de la face : gardées toutes les quatre (relecture Codex, #639)", () => {
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const sol = Object.keys(contexte(m).faces)[0]!;
+    m = ajouterSegments(m, [[v3(0, 0, 1), v3(2, 0, 1)], [v3(2, 0, 1), v3(2, 2, 1)], [v3(2, 2, 1), v3(0, 2, 1)], [v3(0, 2, 1), v3(0, 0, 1)]]).modele;
+    const c = contexte(m);
+    const carre = Object.values(c.aretes).filter((x) => c.sommets[x.a]!.position.z > 0.5).map((x) => x.id);
+    const r = projeterSurFace(m, carre, sol, { direction: "face", resultat: "groupe" });
+    expect(r.extra.projetees).toBe(4);
+    expect(r.extra.coupees).toBe(0);
   });
 
   it("dans la face : les arêtes découpent le pan (2 faces)", () => {
@@ -162,6 +175,16 @@ describe("F02 lot 5 — Déformer", () => {
     const def = r.modele.definitions[g.definition]!;
     const ps = Object.values(def.contenu.sommets).map((s) => s.position);
     expect(pres(ps, v3(0.25, 0.25, 3))).toBe(true);
+  });
+
+  it("groupe imbriqué : la géométrie du groupe intérieur est aussi tranchée (relecture Codex, #639)", () => {
+    const b = boite(1, 1, 3);
+    const g1 = grouper(b, tous(b));
+    const g2 = grouper(g1.modele, [g1.occurrence]);
+    const r = deformer(g2.modele, [g2.occurrence], R({ mode: "tordre", valeur: 90 }));
+    const def = r.modele.definitions[g1.definition]!;
+    expect(Object.keys(def.contenu.sommets)).toHaveLength(52);
+    expect(pres(Object.values(def.contenu.sommets).map((x) => x.position), v3(1, 0, 3), 1e-9)).toBe(true);
   });
 
   it("refus motivés : échelle nulle, sans épaisseur le long de l'axe, tranches hors de 1 à 512 — rien n'est modifié", () => {

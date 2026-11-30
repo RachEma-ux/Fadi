@@ -197,16 +197,19 @@ function trancher(m0: Modele, selection: readonly Id[], axe: AxeDeformer, plans:
   const c = contexte(m, dans);
   const facesLibres = Object.values(c.faces).filter((f) => [f.exterieur, ...f.trous].flat().every((s) => libres.has(s))).map((f) => f.id);
   if (facesLibres.length) decouper(o, null, facesLibres, true);
-  // Objets : le contenu de leur définition (une seule fois par définition).
+  // Objets : le contenu de leur définition (une seule fois par définition), objets imbriqués compris, chacun dans le
+  // repère que lui donnent les transformations composées depuis le contexte d'édition.
   const faites = new Set<Id>();
-  for (const id of selection) {
-    const occ = contexte(m, dans).occurrences[id];
-    if (!occ || faites.has(occ.definition)) continue;
+  const objet = (id: Id, parent: Matrice4, parents: readonly Id[]) => {
+    const occ = contexte(m, parents.length ? parents[parents.length - 1] : dans).occurrences[id];
+    if (!occ || faites.has(occ.definition)) return;
     faites.add(occ.definition);
-    const def = m.definitions[occ.definition];
-    if (!def) continue;
-    decouper({ dans: id }, composer(IDENTITE_, occ.transformation), Object.keys(def.contenu.faces), false);
-  }
+    const M = composer(parent, occ.transformation);
+    if (!m.definitions[occ.definition]) return;
+    decouper({ dans: id }, M, Object.keys(m.definitions[occ.definition]!.contenu.faces), false);
+    for (const x of Object.keys(m.definitions[occ.definition]!.contenu.occurrences)) objet(x, M, [...parents, id]);
+  };
+  for (const id of selection) objet(id, IDENTITE_, []);
   return { modele: m, selection: [...sel] };
 }
 

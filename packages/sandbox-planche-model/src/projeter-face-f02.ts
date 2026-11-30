@@ -6,7 +6,7 @@
  * groupe d'arêtes posé sur la face, qui reste intacte (défaut), ou des arêtes tracées dans la face (elles la découpent).
  * Un seul pas ; refus motivés, rien n'est modifié.
  */
-import { type Id, type Matrice4, type Modele, type Resultat, ajouterSegments, appliquer, composer, contexte, grouperVide } from "./geometrie-libre.js";
+import { type Id, type Matrice4, type Modele, type Resultat, ajouterSegments, appliquer, composer, contexte, effacerEntites, grouperVide } from "./geometrie-libre.js";
 import { type Vec3, add, cross, dist, dot, normalize, scale, sub, v3 } from "./vecteur.js";
 
 export type DirectionProjection = "face" | "vue";
@@ -91,7 +91,21 @@ export function projeter(m: Modele, face: Id, segments: readonly (readonly [Vec3
   // Aire (formule du lacet) : extérieur moins trous.
   const lacet = (b: [number, number][]) => Math.abs(b.reduce((s, q, i) => s + q[0] * b[(i + 1) % b.length]![1] - b[(i + 1) % b.length]![0] * q[1], 0)) / 2;
   const aire = lacet(boucles[0]!) - boucles.slice(1).reduce((s, b) => s + lacet(b), 0);
+  // Un point sur le bord (à la tolérance près) compte comme dedans : une arête posée le long du bord est gardée.
+  const surLeBord = (q: [number, number]): boolean =>
+    boucles.some((b) =>
+      b.some((P, i) => {
+        const Q = b[(i + 1) % b.length]!;
+        const dx = Q[0] - P[0];
+        const dy = Q[1] - P[1];
+        const l2 = dx * dx + dy * dy;
+        if (l2 < 1e-18) return Math.hypot(q[0] - P[0], q[1] - P[1]) < 1e-7;
+        const t = Math.max(0, Math.min(1, ((q[0] - P[0]) * dx + (q[1] - P[1]) * dy) / l2));
+        return Math.hypot(q[0] - P[0] - t * dx, q[1] - P[1] - t * dy) < 1e-7;
+      }),
+    );
   const dedans = (q: [number, number]): boolean => {
+    if (surLeBord(q)) return true;
     let x = false;
     for (const b of boucles) {
       for (let i = 0, j = b.length - 1; i < b.length; j = i++) {
@@ -174,5 +188,8 @@ export function projeterSurFace(m: Modele, selection: readonly Id[], face: Id, r
   }
   const g = grouperVide(m, { ...o, nom: "Projection" });
   const res = ajouterSegments(g.modele, p.segments, { dans: g.occurrence });
-  return { modele: res.modele, rapport: { ...res.rapport, crees: [...g.rapport.crees, ...res.rapport.crees] }, extra: { ...p, occurrence: g.occurrence } };
+  // Groupe d'arêtes seulement : les faces qu'un contour fermé crée de lui-même sont retirées, leurs arêtes restent.
+  const faces = Object.keys(contexte(res.modele, g.occurrence).faces);
+  const fin = faces.length ? effacerEntites(res.modele, faces, { dans: g.occurrence }).modele : res.modele;
+  return { modele: fin, rapport: { ...res.rapport, crees: [...g.rapport.crees, ...res.rapport.crees.filter((id) => !faces.includes(id))] }, extra: { ...p, occurrence: g.occurrence } };
 }
