@@ -27,8 +27,8 @@ export interface DependancesSynchro {
   readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
   readonly ecrireVersions: (v: Readonly<Record<string, number>>) => Promise<void>;
   readonly annoncer: (id: string, etat: EtatServeur) => void;
-  /** (F19, lot 1) Dessin accepté par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
-  readonly envoye?: (id: string, modele: Modele) => void;
+  /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
+  readonly envoye?: (id: string, nom: string, modele: Modele) => void;
 }
 
 interface Demande {
@@ -61,7 +61,7 @@ export function creerSynchroServeur(d: DependancesSynchro) {
       case "enregistre":
         v[id] = issue.version;
         demande.accepte?.();
-        d.envoye?.(id, demande.modele);
+        d.envoye?.(id, demande.nom, demande.modele);
         await d.ecrireVersions(v).catch(() => undefined);
         // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
         if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe });

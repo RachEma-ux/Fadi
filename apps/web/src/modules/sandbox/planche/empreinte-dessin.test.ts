@@ -9,4 +9,10 @@ describe("F19, lot 1 : empreinte d'un dessin", () => {
     const inverse = Object.fromEntries(Object.entries(m).reverse()) as typeof m;
     expect(await empreinteDessin(inverse)).toBe(empreinteModele(m));
   });
+  it("avec le nom envoyé : un autre nom donne une autre empreinte", async () => {
+    const m = modeleVide();
+    expect(await empreinteDessin(m, "Maison")).toBe(await empreinteDessin(m, "Maison"));
+    expect(await empreinteDessin(m, "Maison")).not.toBe(await empreinteDessin(m, "Garage"));
+    expect(await empreinteDessin(m, "Maison")).not.toBe(await empreinteDessin(m));
+  });
 });

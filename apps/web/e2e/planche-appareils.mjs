@@ -165,6 +165,37 @@ try {
   await page.screenshot({ path: `${OUT}/5-conflit.png` });
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb1);
+
+  // ——— 4 bis (revue Codex de #630). La Planche déjà ouverte prend aussi sa version plus récente du serveur.
+  const e4 = await ecrireAilleurs(id, "Relevé atelier", m2, 3);
+  check("autre appareil : version 4 de la Planche ouverte ici", e4.status === 200 && e4.corps.version === 4, JSON.stringify(e4));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  const msg4 = await message("ouverte dans sa version du serveur : version 4");
+  check("Planche déjà ouverte : version 4 du serveur prise", msg4.includes("version 4"), msg4);
+
+  // ——— 4 ter (revue Codex de #630). Renommée ici sans envoi : la version plus récente ne l'écrase pas, conflit.
+  await page.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='renommer']").click();
+  await page.locator("[data-planche-volet-nom]").fill("Relevé renommé ici");
+  await page.locator("[data-planche-volet-valider]").click();
+  await page.waitForFunction(() => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === "Relevé renommé ici", null, { timeout: 10000 });
+  await fermerMenu();
+  await page.waitForTimeout(1500);
+  const e5 = await ecrireAilleurs(id, "Relevé atelier", m1, 4);
+  check("autre appareil : version 5 pendant un renommage non envoyé", e5.status === 200 && e5.corps.version === 5, JSON.stringify(e5));
+  await page.unroute("**/sandbox/planches/*");
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await dialogue.waitFor();
+  check("renommage non envoyé : le conflit s'ouvre, le nom n'est pas remplacé", (await faces()) === nb2 && (await page.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom")) === "Relevé renommé ici", `${await faces()} faces`);
+  await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
 
   // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
   await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));

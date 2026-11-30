@@ -56,7 +56,7 @@ export const CLE_SERVEUR = "sandbox-planche-brouillon:serveur";
 export interface SuiviServeur {
   readonly versions: Readonly<Record<string, number>>;
   readonly envois: Readonly<Record<string, string>>;
-  /** (F19, lot 1) Empreinte du dernier dessin accepté par le serveur, par Planche. */
+  /** (F19, lot 1) Empreinte du dernier nom et dessin acceptés par le serveur, par Planche. */
   readonly empreintes?: Readonly<Record<string, string>>;
 }
 export function lireSuiviServeur(texte: string | null): SuiviServeur {

@@ -1415,8 +1415,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
-      // F19, lot 1 : empreinte du dessin accepté, pour reconnaître à l'ouverture une copie restée telle quelle ici.
-      envoye: (id, modele) => void empreinteDessin(modele).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
+      // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
+      envoye: (id, nom, modele) => void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
     });
     synchroRef.current = s;
     return s;
@@ -3330,6 +3330,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       await enregistrerBrouillon(s.modele, id);
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
+      const empreinte = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
       setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
       idx = avecInfo(idx, id, { nom: s.nom, modifieA: new Date().toISOString() });
       indexRef.current = idx;
@@ -3387,10 +3390,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setChargeId((n) => n + 1);
     };
     /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
-    const adopterServeur = async (id: string, s: { readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
+    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
       await enregistrerBrouillon(s.modele, id);
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
-      const e = await empreinteDessin(s.modele);
+      const e = await empreinteDessin(s.modele, s.nom);
       await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
       setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
     };
@@ -3398,14 +3401,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return {
       ouvrir: async (id) => {
         try {
-          if (id === indexRef.current.courante) return;
-          await ecrireCourante();
           // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
-          // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence.
-          if (listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null)) {
+          // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
+          // ouverte (revue Codex de #630) : son dessin à l'écran est d'abord écrit, puis comparé.
+          const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
+          const dejaOuverte = id === indexRef.current.courante;
+          if (dejaOuverte && !plusRecente) return;
+          await ecrireCourante();
+          if (plusRecente) {
             const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
             if (s && local) {
-              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
+              const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
               if (choix === "serveur") {
                 await adopterServeur(id, s);
                 journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
@@ -3423,6 +3431,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               }
             }
           }
+          if (dejaOuverte) return;
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
