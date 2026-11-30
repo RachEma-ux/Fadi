@@ -8,7 +8,7 @@
  *   Emplacement saisi (nord 90°) : la flèche est posée ;
  * - table des échelles du gabarit d'agence : ligne ajoutée depuis les réglages actuels, plume réglée, un pas par réglage,
  *   Annuler ;
- * - (D1b) mire de 100 mm retirable ; PDF 1.6 avec fenêtres déclarées (Viewport, Measure en mètres) et impression sans
+ * - (D1b) impression à l'échelle (Maj+M, K : dialogue, contrôles, page au format de la feuille) ; mire de 100 mm retirable ; PDF 1.6 avec fenêtres déclarées (Viewport, Measure en mètres) et impression sans
  *   ajustement, rappel du réglet dans la note ;
  * - (D2a) police libre incorporée en sous-ensemble, calques optionnels nommés ; aucune erreur JavaScript.
  *
@@ -215,6 +215,38 @@ check("la note d'émission dit les échelles déclarées et rappelle la vérific
 check("PDF : police Liberation Sans incorporée en sous-ensemble (Identity-H, ToUnicode)", pdf.includes("/FADIAA+LiberationSans") && pdf.includes("/FontFile2") && pdf.includes("/ToUnicode") && !pdf.includes("/BaseFont /Helvetica"));
 check("PDF : calques optionnels nommés (habillage au moins)", pdf.includes("/OCProperties") && pdf.includes("/Type /OCG") && pdf.includes("/OC /oc1 BDC"));
 check("la note dit la police incorporée et les calques", notePdf.includes("Police Liberation Sans incorporée"), notePdf);
+// --- D1b : imprimer à l'échelle (Maj+M, K) -------------------------------------------------------------------------------
+await page.addInitScript(() => {
+  if (window.top !== window) window.print = () => void (window.top.__impressions = (window.top.__impressions ?? 0) + 1);
+});
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+M");
+await page.locator("[data-planche-deux-temps-commande='imprimer-feuille']").waitFor();
+await page.keyboard.press("k");
+const dialogue = panneau.locator("[data-planche-impression]");
+await dialogue.waitFor();
+const controlesOk = await dialogue.locator("[data-planche-impression-controle]").evaluateAll((l) => l.map((x) => `${x.getAttribute("data-planche-impression-controle")}:${x.getAttribute("data-ok")}`));
+check("Maj+M, K : dialogue ouvert, papier fixé au format de la feuille, ajustement aucun", ((await dialogue.locator("[data-planche-impression-feuille]").textContent()) ?? "").includes("420 × 297 mm") && ((await dialogue.locator("[data-planche-impression-ajustement]").textContent()) ?? "").includes("100 %") && (await dialogue.locator("[data-planche-impression-papier]").isDisabled()));
+check("contrôles avant l'envoi : échelles, mire, cadre", controlesOk.join(" ") === "echelles:oui mire:oui cadre:oui", controlesOk.join(" "));
+check("le contrôle des échelles cite l'échelle déclarée", ((await dialogue.locator("[data-planche-impression-controle='echelles']").textContent()) ?? "").includes("1:20"));
+await dialogue.screenshot({ path: `${OUT}/5-imprimer-dialogue.png` });
+await page.screenshot({ path: `${OUT}/6-imprimer-planche.png` });
+await dialogue.locator("[data-planche-impression-imprimer]").click();
+await page.waitForFunction(() => window.__impressions === 1, null, { timeout: 15000 }).catch(() => {});
+check("« Imprimer » envoie la page d'impression au dialogue du navigateur", (await page.evaluate(() => window.__impressions)) === 1 && (await panneau.locator("[data-planche-impression]").count()) === 0);
+const noteImpression = (await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "";
+check("le rapport rappelle la mire à vérifier au réglet", noteImpression.includes("au format A3, à 100 %") && noteImpression.includes("mire à vérifier au réglet"), noteImpression);
+const pageImpression = await page.locator("iframe[data-planche-impression-cadre]").getAttribute("srcdoc");
+const imprimee = await context.newPage();
+await imprimee.setContent(pageImpression ?? "");
+const pdfImprime = Buffer.from(await imprimee.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+await imprimee.close();
+const boitePage = /\/MediaBox \[\s*0 0 ([\d.]+) ([\d.]+)\s*\]/.exec(pdfImprime);
+check("page imprimée au format de la feuille (A3 paysage, 1190,55 × 841,89 pt), sans ajustement", !!boitePage && Math.abs(Number(boitePage[1]) - 1190.55) < 1 && Math.abs(Number(boitePage[2]) - 841.89) < 1 && (pdfImprime.match(/\/Type \/Page\b/g) ?? []).length === 1, boitePage ? `${boitePage[1]} × ${boitePage[2]}` : "MediaBox absente");
+await commande("imprimer-feuille").click();
+await dialogue.locator("[data-planche-impression-annuler]").click();
+check("« Annuler » ferme le dialogue sans rien envoyer", (await panneau.locator("[data-planche-impression]").count()) === 0 && (await page.evaluate(() => window.__impressions)) === 1);
 
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
@@ -231,4 +263,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Échelle et planche à l'échelle » (D1a) : tous les contrôles passent.");
+console.log("Recette « Échelle et planche à l'échelle » (D1a, D1b) : tous les contrôles passent.");

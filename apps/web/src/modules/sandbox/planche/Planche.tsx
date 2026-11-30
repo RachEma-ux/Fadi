@@ -275,6 +275,8 @@ import {
   type CompositionFeuille,
   controlerLisibilite,
   htmlHorsLigne,
+  htmlImpression,
+  controlesImpression,
   type DefautLisibilite,
   type PolicesPdf,
   reglerTableEchelles,
@@ -4728,6 +4730,32 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     telechargerFichier(new Blob([texte], { type: format === "svg" ? "image/svg+xml" : "text/html" }), fichier);
     setNoteFeuille(t(format === "svg" ? "planche.feuilles.note.svg" : "planche.feuilles.note.html", { fichier, calques: String(c.calques?.length ?? 0) }));
   };
+  /**
+   * (C2, D1b) Imprimer à l'échelle : le dialogue montre les contrôles avant l'envoi ; « Imprimer » passe la lisibilité
+   * puis envoie une page d'impression (`@page` à la taille de la feuille, SVG en mm, sans ajustement) au dialogue
+   * d'impression du navigateur, par un cadre caché.
+   */
+  const [impressionOuverte, setImpressionOuverte] = useState<string | null>(null);
+  const controlesImpressionOuverte = impressionOuverte && compositionFeuille && feuilleChoisie?.id === impressionOuverte ? controlesImpression([compositionFeuille]) : null;
+  const imprimerFeuille = async (f: Feuille, forcer = false) => {
+    const c = composerFeuille(hist.present.modele, f, libellesFeuille());
+    if (!forcer && !controlerAvant([f], [c], await chargerPolicesPdf(), () => void imprimerFeuille(f, true))) return;
+    setLisibilite(null);
+    setImpressionOuverte(null);
+    const titre = [f.numero, f.nom].filter((x) => x.trim()).join(" ");
+    const html = htmlImpression([c], titre, LANGUE_INTERFACE === "en" ? "en" : "fr");
+    document.querySelector("iframe[data-planche-impression-cadre]")?.remove();
+    const cadre = document.createElement("iframe");
+    cadre.setAttribute("data-planche-impression-cadre", f.id);
+    cadre.setAttribute("aria-hidden", "true");
+    cadre.tabIndex = -1;
+    cadre.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden";
+    cadre.onload = () => cadre.contentWindow?.print();
+    cadre.srcdoc = html;
+    document.body.appendChild(cadre);
+    setErreurFeuille(null);
+    setNoteFeuille(t(c.mire ? "planche.feuilles.note.impression" : "planche.feuilles.note.impression-sans-mire", { numero: f.numero, format: String(f.format) }));
+  };
   const emettrePdf = async (feuilles: readonly Feuille[], fichier: string, forcer = false) => {
     const pages = feuilles.map((f) => composerFeuille(hist.present.modele, f, libellesFeuille()));
     // Une hachure trop dense n'est jamais omise du PDF : l'export est refusé.
@@ -5484,6 +5512,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "exporter-feuille-svg") return void emettreFeuilleTexte("svg", feuilleChoisie);
     if (id === "exporter-feuille-html") return void emettreFeuilleTexte("html", feuilleChoisie);
     if (id === "controler-lisibilite") return void controlerUneFeuille();
+    if (id === "imprimer-feuille") {
+      setLisibilite(null);
+      return setImpressionOuverte(feuilleChoisie.id);
+    }
     if (id === "exporter-feuille-pdf") return void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
     if (id === "exporter-jeu-pdf") {
       const jeu = feuillesListe.filter((f) => cocheesFeuilles.has(f.id));
@@ -11220,6 +11252,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 }}
                 onEmettreQuandMeme={() => lisibilite?.reprendre?.()}
                 onRevenirCorriger={() => { setLisibilite(null); setDefautMontre(null); }}
+                impression={controlesImpressionOuverte}
+                onImprimer={() => feuilleChoisie && void imprimerFeuille(feuilleChoisie)}
+                onImpressionPdf={() => {
+                  if (!feuilleChoisie) return;
+                  setImpressionOuverte(null);
+                  void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
+                }}
+                onAnnulerImpression={() => setImpressionOuverte(null)}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}
                 erreur={erreurFeuille}

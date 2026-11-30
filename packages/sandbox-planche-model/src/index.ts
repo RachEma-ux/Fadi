@@ -66,6 +66,7 @@ export * from "./feuilles.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
 export * from "./lisibilite.js";
+export * from "./impression.js";
 export * from "./police-pdf.js";
 export * from "./elevations.js";
 export * from "./dessin-a-plusieurs.js";

@@ -5,10 +5,10 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type CompositionFeuille, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type CompositionFeuille, type ControlesImpression, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import { Pictogramme } from "../pictogrammes/Pictogramme";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FEUILLES, type Disponibilite, type IdCommandeFeuille } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
@@ -157,6 +157,55 @@ function LigneTableCalques({ balise, calque, iso, lecture, onChanger }: { balise
   );
 }
 
+/**
+ * (C2, D1b) Dialogue « Imprimer à l'échelle » : papier fixé au format de la feuille, ajustement aucun, contrôles avant
+ * l'envoi (échelles déclarées, mire, cadre). Les contrôles renseignent : rien n'est corrigé, rien n'est bloqué.
+ */
+function DialogueImpression({ feuille, controles, onImprimer, onPdf, onAnnuler }: { feuille: Feuille; controles: ControlesImpression; onImprimer: () => void; onPdf: () => void; onAnnuler: () => void }) {
+  const d = formatA(feuille.format);
+  const [largeur, hauteur] = feuille.sens === "paysage" ? [d.long, d.court] : [d.court, d.long];
+  const commande = COMMANDES_FEUILLES.find((x) => x.id === "imprimer-feuille")!;
+  const ligne = (cle: "echelles" | "mire" | "cadre", ok: boolean, texte: string) => (
+    <li className={ok ? "est-ok" : "est-alerte"} data-planche-impression-controle={cle} data-ok={ok ? "oui" : "non"}>
+      <span>
+        <IconeSandbox nom={ok ? "constatOk" : "constatAttention"} /> {t(`planche.feuilles.impression.${cle}`)}
+      </span>
+      <small>{texte}</small>
+    </li>
+  );
+  return (
+    <section className="planche-feuilles-impression" role="dialog" aria-modal="false" aria-labelledby="planche-impression-titre" data-planche-impression={feuille.id} onKeyDown={(e) => { arreter(e); if (e.key === "Escape") onAnnuler(); }}>
+      <h4 id="planche-impression-titre">
+        {t("planche.feuilles.impression.titre")} <kbd>{afficherRaccourci(commande.raccourci).replace(/^.*?,\s*(?=Maj\+M|Shift\+M)/, "")}</kbd>
+      </h4>
+      <p className="inspecteur-aide">{t("planche.feuilles.impression.aide")}</p>
+      <dl>
+        <dt>{t("planche.feuilles.impression.feuille")}</dt>
+        <dd data-planche-impression-feuille>{t("planche.feuilles.impression.feuille-valeur", { numero: feuille.numero, format: String(feuille.format), sens: t(`planche.feuilles.sens.${feuille.sens}`), largeur: String(largeur), hauteur: String(hauteur) })}</dd>
+        <dt>{t("planche.feuilles.impression.papier")}</dt>
+        <dd>
+          <select disabled value="feuille" aria-label={t("planche.feuilles.impression.papier")} data-planche-impression-papier>
+            <option value="feuille">{t("planche.feuilles.impression.papier-valeur", { format: String(feuille.format), largeur: String(largeur), hauteur: String(hauteur) })}</option>
+          </select>
+        </dd>
+        <dt>{t("planche.feuilles.impression.ajustement")}</dt>
+        <dd data-planche-impression-ajustement>{t("planche.feuilles.impression.ajustement-aucun")}</dd>
+      </dl>
+      <h5>{t("planche.feuilles.impression.controles")}</h5>
+      <ul>
+        {ligne("echelles", controles.echelles.length > 0, controles.echelles.length ? t("planche.feuilles.impression.echelles-ok", { echelles: controles.echelles.join(", ") }) : t("planche.feuilles.impression.echelles-aucune"))}
+        {ligne("mire", controles.mire, t(controles.mire ? "planche.feuilles.impression.mire-ok" : "planche.feuilles.impression.mire-absente"))}
+        {ligne("cadre", controles.horsCadre.length === 0, controles.horsCadre.length ? t("planche.feuilles.impression.cadre-hors", { fenetres: controles.horsCadre.join(", ") }) : t("planche.feuilles.impression.cadre-ok"))}
+      </ul>
+      <div className="planche-feuilles-impression-actions">
+        <button type="button" onClick={onAnnuler} data-planche-impression-annuler>{t("planche.feuilles.impression.annuler")}</button>
+        <button type="button" onClick={onPdf} data-planche-impression-pdf>{t("planche.feuilles.impression.exporter")}</button>
+        <button type="button" className="est-principal" onClick={onImprimer} data-planche-impression-imprimer autoFocus>{t("planche.feuilles.impression.imprimer")}</button>
+      </div>
+    </section>
+  );
+}
+
 export function PanneauFeuilles({
   feuilles,
   choisie,
@@ -185,6 +234,10 @@ export function PanneauFeuilles({
   onAllerDefaut,
   onEmettreQuandMeme,
   onRevenirCorriger,
+  impression,
+  onImprimer,
+  onImpressionPdf,
+  onAnnulerImpression,
   executer,
   disponibilite,
   erreur,
@@ -220,6 +273,11 @@ export function PanneauFeuilles({
   onAllerDefaut: (i: number) => void;
   onEmettreQuandMeme: () => void;
   onRevenirCorriger: () => void;
+  /** (C2, D1b) Dialogue « Imprimer à l'échelle » ouvert sur la feuille choisie : contrôles avant l'envoi. */
+  impression: ControlesImpression | null;
+  onImprimer: () => void;
+  onImpressionPdf: () => void;
+  onAnnulerImpression: () => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -331,6 +389,7 @@ export function PanneauFeuilles({
           </div>
         </div>
         <div className="planche-feuilles-scene">
+          {impression && choisie && <DialogueImpression feuille={choisie} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
           {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
         </div>
         {choisie && (
@@ -601,6 +660,7 @@ export function PanneauFeuilles({
         {bouton("exporter-feuille-svg", "", {}, true)}
         {bouton("exporter-feuille-html", "", {}, true)}
         {bouton("controler-lisibilite", "", {}, true)}
+        {bouton("imprimer-feuille", "", {}, true)}
         <label className="planche-feuilles-motif">
           <span>{t("planche.feuilles.motif-fichiers")}</span>
           <input value={motifNoms} onChange={(e) => onMotifNoms(e.target.value)} onKeyDown={arreter} data-planche-feuilles-motif />

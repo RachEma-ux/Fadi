@@ -7779,3 +7779,91 @@
   color: inherit;
   opacity: 0.8;
 }
+
+/* C2, D1b : dialogue « Imprimer à l'échelle », posé sur l'aperçu de la feuille. */
+.sandbox-planche .planche-feuilles-scene > img,
+.sandbox-planche .planche-feuilles-scene > .planche-feuilles-impression {
+  grid-area: 1 / 1;
+}
+.sandbox-planche .planche-feuilles-impression {
+  position: relative;
+  z-index: 2;
+  width: min(32rem, calc(100% - 1.2rem));
+  margin: 0.6rem 0;
+  box-sizing: border-box;
+  padding: 0.8rem 1rem 0;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+}
+.sandbox-planche .planche-feuilles-impression h4 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.3rem;
+  color: #1b4d42;
+  font-size: 1.05rem;
+}
+.sandbox-planche .planche-feuilles-impression h4 kbd {
+  padding: 0 0.3rem;
+  border: 1px solid rgba(27, 77, 66, 0.4);
+  border-radius: 4px;
+  font-size: 0.7rem;
+  font-weight: 400;
+}
+.sandbox-planche .planche-feuilles-impression dl {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.35rem 0.6rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-feuilles-impression dd {
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-feuilles-impression dd select {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 1;
+}
+.sandbox-planche .planche-feuilles-impression h5 {
+  margin: 0.6rem 0 0.2rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+}
+.sandbox-planche .planche-feuilles-impression ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sandbox-planche .planche-feuilles-impression li {
+  display: grid;
+  grid-template-columns: 7rem 1fr;
+  gap: 0.6rem;
+  padding: 0.15rem 0;
+}
+.sandbox-planche .planche-feuilles-impression li.est-ok > span {
+  color: #1b4d42;
+}
+.sandbox-planche .planche-feuilles-impression li.est-alerte > span {
+  color: rgba(138, 75, 18, 1);
+}
+.sandbox-planche .planche-feuilles-impression-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.6rem -1rem 0;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.sandbox-planche .planche-feuilles-impression-actions .est-principal {
+  margin-left: auto;
+  color: #ffffff;
+  background: #1b4d42;
+  border-color: #1b4d42;
+}

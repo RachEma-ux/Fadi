@@ -408,6 +408,7 @@ const commandes: EntreeSandbox[] = [
   c("exporter-feuille-svg", "feuille", "file-type-svg", "Ctrl+Maj+Espace, Maj+M, X", "panneau-feuilles", true),
   c("exporter-feuille-html", "feuille", "world-off", "Ctrl+Maj+Espace, Maj+M, H", "panneau-feuilles", true),
   c("controler-lisibilite", "feuille", "zoom-check", "Ctrl+Maj+Espace, Maj+M, T", "panneau-feuilles", true),
+  c("imprimer-feuille", "feuille", "printer", "Ctrl+Maj+Espace, Maj+M, K", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),

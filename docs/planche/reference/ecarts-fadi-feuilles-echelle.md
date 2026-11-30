@@ -56,8 +56,25 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   qui ne tournent pas en CI.
 - Lecteurs : la mesure par viewport est lue par Acrobat ; d'autres lecteurs l'ignorent sans erreur. « PrintScaling None »
   est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
-- « Imprimer à l'échelle » (Maj+M, K) vient dans la seconde partie de D1b, une fois la porte Maj+M (plan de vol, #597)
-  dans main.
+
+## D1b, seconde partie : imprimer à l'échelle (Maj+M, K)
+- Commande `imprimer-feuille` (pictogramme `printer`, Ctrl+Maj+Espace, Maj+M, K ; bouton de la barre du panneau
+  Feuilles). Elle ouvre un dialogue posé sur l'aperçu de la feuille : feuille (numéro, format, sens, mm), papier fixé au
+  format de la feuille (liste désactivée), ajustement « aucun (100 %) », puis trois contrôles avant l'envoi
+  (`controlesImpression`, pur) : échelles des fenêtres non vides déclarées au PDF, mire présente, aucune fenêtre hors
+  de la zone de dessin. Les contrôles renseignent sans bloquer ; rien n'est corrigé.
+- « Imprimer » passe d'abord le contrôle de lisibilité (D2c), puis envoie une page d'impression (`htmlImpression`, pure :
+  une page nommée par feuille, `@page { size: largeur × hauteur mm; margin: 0 }`, SVG en mm, aucune ressource externe)
+  au dialogue d'impression du navigateur par un cadre caché. Le rapport rappelle la mire à vérifier au réglet. Le pilote
+  garde la main sur l'échelle : la mire sert à le vérifier, le dialogue le dit.
+- « Exporter le PDF » émet le PDF mesurable de la feuille (première partie) ; « Annuler » (ou Échap) ferme sans rien
+  envoyer.
+- Le libellé orphelin « Imprimer (feuilles en PDF)… » (`menu.imprimer`, jamais affiché dans la Planche) est retiré des
+  messages du Sandbox : la commande Imprimer à l'échelle le remplace. Le libellé du même nom de l'Atelier reste.
+- Recette : `planche-feuilles-echelle.mjs` ouvre le dialogue par la porte, vérifie les contrôles, compte l'appel à
+  `print()` du cadre et imprime la page d'impression en PDF (Chromium, `preferCSSPageSize`) : une page de
+  1190,55 × 841,89 pt (A3 paysage), à 1 pt près. L'impression réelle sur papier n'est pas contrôlée en CI.
+- Écart à la maquette : le dialogue est posé sur l'aperçu de la feuille, dans le panneau, et non sur toute la Planche.
 
 ## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
 - Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
