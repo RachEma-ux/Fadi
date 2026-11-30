@@ -80,6 +80,7 @@ export * from "./zip.js";
 export * from "./compression.js";
 export * from "./references.js";
 export * from "./enveloppe.js";
+export * from "./plan-de-vol.js";
 export * from "./controle-l3.js";
 export * from "./controle-batiment.js";
 export * from "./balises-l4.js";
