@@ -23,7 +23,7 @@ export type ResultatReport =
   | { readonly ok: false; readonly motif: RefusReport; readonly entrees: readonly string[] };
 
 const ID = /^([a-z]+)(\d+)$/;
-const REGLAGES_UNIQUES = ["repere", "reglages", "enveloppe", "planDeVol"] as const;
+const REGLAGES_UNIQUES = ["repere", "reglages", "enveloppe", "planDeVol", "presentation"] as const;
 
 /** Entrées touchées par un delta : « table:clé » (racine, définitions, annotations) et les réglages uniques. */
 export function entreesTouchees(d: DeltaPlanche): Set<string> {

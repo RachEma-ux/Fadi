@@ -5,10 +5,13 @@
  * scène et Télécharger (.glb). Les valeurs viennent de la préparation ; rien n'est écrit dans la Planche.
  */
 import type { RapportScene } from "@parcours/sandbox-planche-model";
+import type { ReactNode } from "react";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_SCENE_PRESENTATION, type Disponibilite, type IdCommandeScenePresentation } from "./commandes-objets";
+import { COMMANDES_SCENE_PRESENTATION, type CommandeScenePresentation, type Disponibilite, type IdCommandeScenePresentation } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+
+type PictogrammeCommande = CommandeScenePresentation["picto"];
 
 const commande = (id: IdCommandeScenePresentation) => COMMANDES_SCENE_PRESENTATION.find((c) => c.id === id)!;
 
@@ -62,6 +65,8 @@ export function PanneauScenePresentation({
   erreur,
   executer,
   disponibilite,
+  children,
+  lecture,
 }: {
   rapport: RapportScene | null;
   /** Taille du .glb de chaque version, compressée ou non selon l'interrupteur. */
@@ -75,6 +80,10 @@ export function PanneauScenePresentation({
   erreur: string | null;
   executer: (id: IdCommandeScenePresentation) => void;
   disponibilite: (id: IdCommandeScenePresentation) => Disponibilite;
+  /** Étape 4 : sections Ambiance et Son par plan. */
+  children?: ReactNode;
+  /** Étape 4 (maquette p4) : bouton « Lire la présentation » du panneau. */
+  lecture?: { readonly picto: PictogrammeCommande; readonly libelle: string; readonly motif: string | null; readonly onLire: () => void };
 }) {
   const tiret = "—";
   const nombre = (n: number) => n.toLocaleString();
@@ -120,10 +129,16 @@ export function PanneauScenePresentation({
         </span>
         <small>{t("planche.presentation.compresser.detail")}</small>
       </button>
+      {children}
       <p className="inspecteur-aide" role="status" data-planche-scene-note>
         {erreur ?? t(calcul ? "planche.presentation.calcul" : r ? "planche.presentation.note" : "planche.presentation.note.attente")}
       </p>
       <div className="planche-debit-barre planche-scene-p-barre" role="toolbar" aria-label={t("panneau.scene-presentation")}>
+        {lecture && (
+          <button type="button" disabled={lecture.motif !== null} title={lecture.motif ?? lecture.libelle} onClick={lecture.onLire} data-planche-commande="lire-presentation">
+            <Pictogramme picto={lecture.picto} /> {lecture.libelle}
+          </button>
+        )}
         <Bouton id="scene-presentation" executer={executer} disponibilite={disponibilite} principal />
         <Bouton id="telecharger-scene" executer={executer} disponibilite={disponibilite} />
       </div>

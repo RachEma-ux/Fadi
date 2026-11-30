@@ -108,3 +108,5 @@ export * from "./terrain-site.js";
 export * from "./agents-mcp.js";
 export * from "./volume-compose.js";
 export * from "./scene-presentation.js";
+export * from "./lecteur-presentation.js";
+export * from "./presentation.js";
