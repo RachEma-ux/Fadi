@@ -158,7 +158,7 @@ function poserReperes(prims: PrimitiveFeuille[], largeur: number, hauteur: numbe
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source" | "perspective" | "chemin" | "descentes" | "cotes" | "controles" | "points" | "point-de-base" | "note" | "surface" | "symbole" | "fleche";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source" | "perspective" | "chemin" | "descentes" | "cotes" | "controles" | "points" | "point-de-base" | "note" | "surface" | "symbole" | "symbole-incomplet" | "fleche";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -1854,7 +1854,10 @@ export function modifierSurface(m: Modele, feuille: Id, fenetre: string, id: str
 export function poserSymbole(m: Modele, feuille: Id, v: Omit<SymbolePose, "id">): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   if (!f) return { ok: false, erreur: "absent" };
-  if (!symbolesGabarit(m).some((x) => x.nom === v.nom)) return { ok: false, erreur: "symbole" };
+  const def = symbolesGabarit(m).find((x) => x.nom === v.nom);
+  if (!def) return { ok: false, erreur: "symbole" };
+  // Rien d'omis en silence : un symbole dont le SVG porte des éléments non lus (courbes, texte…) n'est pas posé.
+  if (traitsSymbole(def.svg).ignores > 0) return { ok: false, erreur: "symbole-incomplet" };
   if (v.fenetre && !f.fenetres.some((w) => w.id === v.fenetre)) return { ok: false, erreur: "symbole" };
   const id = idSuivant("y", (f.symboles ?? []).map((x) => x.id));
   const r = modifierFeuille(m, feuille, { symboles: [...(f.symboles ?? []), { id, ...v, rotation: ((v.rotation % 360) + 360) % 360 }] });

@@ -4,7 +4,7 @@
  * Interface seulement : les opérations sont celles du modèle (`feuilles.ts`), passées par la Planche.
  */
 import { useEffect, useState } from "react";
-import { aireSurfaceFenetre, pasCarroyage } from "@parcours/sandbox-planche-model";
+import { aireSurfaceFenetre, pasCarroyage, traitsSymbole } from "@parcours/sandbox-planche-model";
 import type { Feuille, FenetreVue, FenetreComposee, Id, ModificationFenetre, MotifHachure, NoteProjet, SymboleGabarit, Modele } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 
@@ -60,7 +60,8 @@ export function useSaisieReperage(etat: EtatReperage | null, donnees: DonneesRep
   useEffect(() => {
     if (etat?.mode === "note") setNote(donnees.noteProposee ?? donnees.notes[0]?.id ?? null);
   }, [etat?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
-  const symboleChoisi = donnees.symboles.find((s) => s.nom === symbole) ?? donnees.symboles[0] ?? null;
+  // Un symbole aux éléments non lus n'est pas posable : le choix par défaut est le premier symbole lu en entier.
+  const symboleChoisi = donnees.symboles.find((s) => s.nom === symbole) ?? donnees.symboles.find((s) => traitsSymbole(s.svg).ignores === 0) ?? donnees.symboles[0] ?? null;
   return { note, setNote, points, setPoints, legende, setLegende, motif, setMotif, symboleChoisi, setSymbole, systeme, setSysteme };
 }
 export type SaisieReperage = ReturnType<typeof useSaisieReperage>;
@@ -170,9 +171,14 @@ export function AideReperage({ etat, s, donnees, actions }: { etat: EtatReperage
                 <label>
                   <span>{t("planche.feuilles.reperage.bibliotheque")}</span>
                   <select value={s.symboleChoisi?.nom ?? ""} onChange={(e) => s.setSymbole(e.target.value)} onKeyDown={arreter} data-planche-reperage-symbole>
-                    {donnees.symboles.map((x) => (
-                      <option key={x.nom} value={x.nom}>{`${x.nom} · ${x.reel ? t("planche.feuilles.reperage.taille-reelle", { t: deux(x.taille) }) : t("planche.feuilles.reperage.taille-papier", { t: deux(x.taille) })}`}</option>
-                    ))}
+                    {donnees.symboles.map((x) => {
+                      const nonLus = traitsSymbole(x.svg).ignores;
+                      return (
+                        <option key={x.nom} value={x.nom} disabled={nonLus > 0} data-planche-reperage-non-lus={nonLus}>
+                          {`${x.nom} · ${x.reel ? t("planche.feuilles.reperage.taille-reelle", { t: deux(x.taille) }) : t("planche.feuilles.reperage.taille-papier", { t: deux(x.taille) })}${nonLus > 0 ? ` · ${t("planche.feuilles.reperage.symbole-incomplet", { n: String(nonLus) })}` : ""}`}
+                        </option>
+                      );
+                    })}
                   </select>
                 </label>
                 <span>{t("planche.feuilles.reperage.aide.symbole")}</span>

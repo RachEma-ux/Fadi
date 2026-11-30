@@ -118,7 +118,8 @@ describe("surfaces hachurées (100)", () => {
 
 describe("symboles 2D et flèches (159)", () => {
   const svgArbre = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/><line x1="0" y1="5" x2="10" y2="5"/><path d="M5 0 L5 10 C 1 1 2 2 3 3"/></svg>';
-  const gabarit = JSON.stringify({ format: "fadi-gabarit/1", nom: "Agence", source: "Essai", balises: [{ nom: "A", couleur: "#000000" }], symboles: [{ nom: "Arbre", svg: svgArbre, taille: 6, reel: true }] });
+  const svgArbreSimple = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/><line x1="0" y1="5" x2="10" y2="5"/></svg>';
+  const gabarit = JSON.stringify({ format: "fadi-gabarit/1", nom: "Agence", source: "Essai", balises: [{ nom: "A", couleur: "#000000" }], symboles: [{ nom: "Arbre", svg: svgArbre, taille: 6, reel: true }, { nom: "Arbre simple", svg: svgArbreSimple, taille: 6, reel: true }] });
 
   it("SVG lu en traits (cercle, ligne, chemin) ; une courbe est signalée ignorée", () => {
     const t = traitsSymbole(svgArbre);
@@ -132,7 +133,9 @@ describe("symboles 2D et flèches (159)", () => {
     const { m, f, w } = base();
     expect(poserSymbole(m, f, { nom: "Arbre", x: 100, y: 100, rotation: 0, taille: 6, fenetre: w })).toEqual({ ok: false, erreur: "symbole" });
     const g = modifierAnnotations(m, (a) => void (a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), gabarit: { nom: "Agence", source: "Essai", nomFichier: "agence.json", texte: gabarit, scenesTypes: [] } })).modele;
-    const s = ok(poserSymbole(g, f, { nom: "Arbre", x: 100, y: 100, rotation: 0, taille: 6, fenetre: w }));
+    // Rien d'omis en silence : le symbole dont une courbe n'est pas lue est refusé, nommément.
+    expect(poserSymbole(g, f, { nom: "Arbre", x: 100, y: 100, rotation: 0, taille: 6, fenetre: w })).toEqual({ ok: false, erreur: "symbole-incomplet" });
+    const s = ok(poserSymbole(g, f, { nom: "Arbre simple", x: 100, y: 100, rotation: 0, taille: 6, fenetre: w }));
     const c = composerFeuille(s.modele, feuille(s.modele, f), L);
     // 6 m au 1:200 = 30 mm : la ligne horizontale du symbole va de x = 85 à x = 115.
     expect(c.primitives.some((p) => p.genre === "trait" && Math.abs(p.a.x - 85) < 1e-6 && Math.abs(p.b.x - 115) < 1e-6)).toBe(true);

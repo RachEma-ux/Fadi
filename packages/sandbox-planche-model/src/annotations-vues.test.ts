@@ -70,6 +70,13 @@ describe("Repères de coupe (D7-F11-047)", () => {
     expect(textesDe(sans.modele, f).textes.includes("A")).toBe(false);
     const une = avecFenetres(m, { scene: null, echelle: 100, coupe: "aucune", x: 30, y: 30 });
     expect(textesDe(une.m, une.f).textes.includes("A")).toBe(false);
+    // Deux feuilles dont la première fenêtre est une coupe (même identifiant local) : deux repères, A puis B.
+    const coupe = { scene: null, echelle: 100, coupe: null, x: 30, y: 30, nature: "coupe", coupeVue: { plans: ["pa" as Id] } } as const;
+    const f1 = avecFenetres(m, coupe);
+    const f2 = ok(creerFeuille(f1.m, { numero: "A-03", nom: "Coupes" }));
+    const w2 = ok(ajouterFenetre(f2.modele, f2.id, coupe));
+    expect(w2.id).toBe(f1.ids[0]);
+    expect([...reperesDesCoupes(w2.modele).values()].map((x) => [x.lettre, x.feuille])).toEqual([["A", "A-02"], ["B", "A-03"]]);
   });
 
   it("un plan horizontal n'a pas de trace en plan", () => {

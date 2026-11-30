@@ -80,8 +80,9 @@ export function lettreRang(i: number): string {
  */
 export function reperesDesCoupes(m: Modele): Map<string, { readonly lettre: string; readonly feuille: string; readonly coupe: CoupeVue }> {
   const r = new Map<string, { lettre: string; feuille: string; coupe: CoupeVue }>();
-  for (const f of Object.values(m.annotations?.feuilles ?? {}))
-    for (const w of f.fenetres) if (w.nature === "coupe" && w.coupeVue) r.set(w.id, { lettre: lettreRang(r.size), feuille: f.numero, coupe: w.coupeVue });
+  // Clé « feuille/fenêtre » : les identifiants de fenêtre se répètent d'une feuille à l'autre (v1 sur A01 et sur A02).
+  for (const [idF, f] of Object.entries(m.annotations?.feuilles ?? {}))
+    for (const w of f.fenetres) if (w.nature === "coupe" && w.coupeVue) r.set(`${idF}/${w.id}`, { lettre: lettreRang(r.size), feuille: f.numero, coupe: w.coupeVue });
   return r;
 }
 
