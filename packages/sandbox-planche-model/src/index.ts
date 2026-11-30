@@ -110,3 +110,4 @@ export * from "./volume-compose.js";
 export * from "./vues-profils-toiture.js";
 export * from "./cotes-feuille.js";
 export * from "./annotations-vues.js";
+export * from "./reperage-feuille.js";

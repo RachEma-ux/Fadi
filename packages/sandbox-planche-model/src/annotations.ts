@@ -553,6 +553,14 @@ export interface FenetreVue {
   readonly escaliersInverses?: readonly Id[];
   /** (C2, D4b, D7-F11-197) Files de trame : guides nommés, bulles au bord du dessin. */
   readonly filesTrame?: true;
+  /** (C2, D4c, D7-F11-212) Points coordonnés posés dans la fenêtre (P1, P2… uniques sur la feuille). */
+  readonly pointsCoordonnes?: readonly import("./reperage-feuille.js").PointCoordonne[];
+  /** (C2, D4c, D7-F11-110) Carroyage de la vue de dessus, lu du point de base déclaré. */
+  readonly carroyage?: true;
+  /** (C2, D4c, D7-R-003) Notes du projet posées dans la fenêtre (bulles reliées). */
+  readonly notes?: readonly import("./reperage-feuille.js").NotePosee[];
+  /** (C2, D4c, D7-F11-100) Surfaces hachurées de la fenêtre (contour, motif, légende, aire calculée). */
+  readonly surfaces?: readonly import("./reperage-feuille.js").SurfaceFenetre[];
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {
@@ -605,6 +613,12 @@ export interface Feuille {
   readonly reperes?: boolean;
   /** (C2, D4a, D7-F11-145) Cotes de contrôle (plan de masse) : formule et source saisies, aucune règle fournie. */
   readonly controles?: readonly import("./cotes-feuille.js").CoteControle[];
+  /** (C2, D4c, D7-F11-212) Tableau des points coordonnés posé sur la feuille ; absent = non posé. */
+  readonly tableauPoints?: import("./reperage-feuille.js").TableauPoints;
+  /** (C2, D4c, D7-F11-159) Symboles 2D du gabarit posés sur la feuille. */
+  readonly symboles?: readonly import("./reperage-feuille.js").SymbolePose[];
+  /** (C2, D4c, D7-F11-159) Flèches de principe (polylignes, mm papier). */
+  readonly fleches?: readonly import("./reperage-feuille.js").FlechePrincipe[];
 }
 
 export interface MotifHachure {
@@ -656,6 +670,8 @@ export interface Annotations {
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
   readonly typesMurs?: Readonly<Record<Id, TypeMur>>;
   readonly motifs?: Readonly<Record<Id, MotifHachure>>;
+  /** (C2, D4c, D7-R-003) Table des notes du projet (code, texte, lot, article du descriptif) ; absent = aucune. */
+  readonly notes?: Readonly<Record<Id, import("./reperage-feuille.js").NoteProjet>>;
   readonly feuilles?: Readonly<Record<Id, Feuille>>;
   /** (Cas 4, étape 7b) Réserves de chantier épinglées ; absent = aucune. */
   readonly reserves?: Readonly<Record<Id, Reserve>>;
@@ -702,6 +718,7 @@ export interface AnnotationsMutables {
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
+  notes: Record<Id, import("./reperage-feuille.js").NoteProjet>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
   fonds: Record<Id, Fond>;

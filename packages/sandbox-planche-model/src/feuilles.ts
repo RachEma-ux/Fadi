@@ -21,6 +21,8 @@ import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide
 import { directionNord } from "./emplacement.js";
 import { type CoteDessinee, LIBELLES_HAUTEUR_TN, type LibellesHauteurTN, chaineNiveaux, dessinerControles, dessinerCoteFeuille, estChainesNiveaux, estControles, estCotesFeuille, hauteurDepuisTN } from "./cotes-feuille.js";
 import { type AnnotationsVue, LIBELLES_D4B, annotationsDeVue, estEscaliersInverses } from "./annotations-vues.js";
+import { LIBELLES_D4C, type LibellesD4c, type NotePosee, type SurfaceFenetre, type SymbolePose, estFleches, estNotesPosees, estPointsCoordonnes, estSurfacesFenetre, estSymbolesPoses, estTableauPoints, legendeNotes, lignesPoints, numeroPointSuivant, pointDeBaseDe, taillePapierSymbole, traitsSymbole } from "./reperage-feuille.js";
+import { symbolesGabarit } from "./balises-l4.js";
 import { type HabillageVue, type LigneProfil, estProfilVue, estToitureVue, projeterProfil, projeterToiture, verifierProfil, verifierToiture } from "./vues-profils-toiture.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
 import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estRemplacementsFenetre, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
@@ -155,7 +157,7 @@ function poserReperes(prims: PrimitiveFeuille[], largeur: number, hauteur: numbe
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source" | "perspective" | "chemin" | "descentes" | "cotes" | "controles";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte" | "lien" | "lien-echelle" | "remplacements" | "allonge" | "rouleau" | "reperes" | "nature" | "niveau" | "dessus" | "detail" | "plans" | "terrain" | "detail-source" | "perspective" | "chemin" | "descentes" | "cotes" | "controles" | "points" | "point-de-base" | "note" | "surface" | "symbole" | "fleche";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -175,6 +177,11 @@ function cotesD4aValides(w: Record<string, unknown>): boolean {
   if (w["reperesCoupe"] !== undefined && w["reperesCoupe"] !== false) return false;
   for (const k of ["etiquettesBaies", "escaliersPlan", "filesTrame"]) if (w[k] !== undefined && w[k] !== true) return false;
   if (w["escaliersInverses"] !== undefined && !estEscaliersInverses(w["escaliersInverses"])) return false;
+  // (C2, D4c) Repérage : points coordonnés, carroyage, notes posées, surfaces.
+  if (w["pointsCoordonnes"] !== undefined && !estPointsCoordonnes(w["pointsCoordonnes"])) return false;
+  if (w["carroyage"] !== undefined && w["carroyage"] !== true) return false;
+  if (w["notes"] !== undefined && !estNotesPosees(w["notes"])) return false;
+  if (w["surfaces"] !== undefined && !estSurfacesFenetre(w["surfaces"])) return false;
   return true;
 }
 /** (C2, D3a, D3b) Nature et ses réglages : chaque nature porte les siens, et seulement les siens. */
@@ -242,8 +249,18 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     (w["allonge"] === undefined || (ALLONGES[w["format"] as number] ?? []).includes(w["allonge"] as 3)) &&
     (w["rouleau"] === undefined || (ROULEAUX.includes(w["rouleau"] as 420) && w["allonge"] === undefined)) &&
     (w["reperes"] === undefined || typeof w["reperes"] === "boolean") &&
-    (w["controles"] === undefined || estControles(w["controles"]))
+    (w["controles"] === undefined || estControles(w["controles"])) &&
+    reperageFeuilleValide(w)
   );
+}
+
+/** (C2, D4c) Tableau des points, symboles, flèches ; numéros de points uniques sur toute la feuille. */
+function reperageFeuilleValide(w: Record<string, unknown>): boolean {
+  if (w["tableauPoints"] !== undefined && !estTableauPoints(w["tableauPoints"])) return false;
+  if (w["symboles"] !== undefined && !estSymbolesPoses(w["symboles"])) return false;
+  if (w["fleches"] !== undefined && !estFleches(w["fleches"])) return false;
+  const numeros = (w["fenetres"] as FenetreVue[]).flatMap((f) => (f.pointsCoordonnes ?? []).map((p) => p.numero));
+  return new Set(numeros).size === numeros.length;
 }
 
 /** Hauteurs des textes d'une feuille : deux valeurs de la série ISO 3098. */
@@ -276,6 +293,9 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (f.rouleau !== undefined && (!ROULEAUX.includes(f.rouleau) || f.allonge !== undefined)) return "rouleau";
   if (f.reperes !== undefined && typeof f.reperes !== "boolean") return "reperes";
   if (f.controles !== undefined && !estControles(f.controles)) return "controles";
+  if (f.tableauPoints !== undefined && !estTableauPoints(f.tableauPoints)) return "points";
+  if (f.symboles !== undefined && !estSymbolesPoses(f.symboles)) return "symbole";
+  if (f.fleches !== undefined && !estFleches(f.fleches)) return "fleche";
   return null;
 }
 
@@ -294,7 +314,7 @@ export function creerFeuille(m: Modele, v: { readonly numero: string; readonly n
 
 /** Modifie les champs d'une feuille (numéro, nom, indice, format, sens, cartouche) en un pas. */
 /** Champs modifiables d'une feuille ; `undefined` retire l'allonge ou le rouleau (retour au format A). */
-export type ModificationFeuille = Partial<Omit<Feuille, "id" | "fenetres" | "allonge" | "rouleau">> & { readonly allonge?: Feuille["allonge"] | undefined; readonly rouleau?: Feuille["rouleau"] | undefined };
+export type ModificationFeuille = Partial<Omit<Feuille, "id" | "fenetres" | "allonge" | "rouleau" | "tableauPoints" | "symboles" | "fleches">> & { readonly allonge?: Feuille["allonge"] | undefined; readonly rouleau?: Feuille["rouleau"] | undefined; readonly tableauPoints?: Feuille["tableauPoints"] | undefined; readonly symboles?: Feuille["symboles"] | undefined; readonly fleches?: Feuille["fleches"] | undefined };
 export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): ResultatFeuille {
   const f = m.annotations?.feuilles?.[id];
   if (!f) return { ok: false, erreur: "absent" };
@@ -302,6 +322,9 @@ export function modifierFeuille(m: Modele, id: Id, v: ModificationFeuille): Resu
   // (C2, D1d) Revenir à un format A retire l'allonge et le rouleau : une clé valant `undefined` n'est pas gardée.
   if (suivante.allonge === undefined) delete suivante.allonge;
   if (suivante.rouleau === undefined) delete suivante.rouleau;
+  if (suivante.tableauPoints === undefined) delete suivante.tableauPoints;
+  if (suivante.symboles === undefined) delete suivante.symboles;
+  if (suivante.fleches === undefined) delete suivante.fleches;
   const e = verifierFeuille(suivante as Feuille);
   if (e) return { ok: false, erreur: e };
   return { ok: true, modele: modifierAnnotations(m, (a) => void (a.feuilles[id] = suivante as Feuille)).modele, id };
@@ -377,7 +400,7 @@ export function extraireDetail(m: Modele, feuille: Id, source: string, cadre: De
 }
 
 /** (C2, D3a, D3b) Modification d'une fenêtre : `undefined` retire la nature, ses réglages ou le seuil de détail. */
-export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "cotesModele" | "cotesFeuille" | "chainesNiveaux" | "hauteurTN" | "reperesCoupe" | "etiquettesBaies" | "escaliersPlan" | "escaliersInverses" | "filesTrame">> & { readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined; readonly axo?: FenetreVue["axo"] | undefined; readonly perspective?: FenetreVue["perspective"] | undefined; readonly profil?: FenetreVue["profil"] | undefined; readonly toiture?: FenetreVue["toiture"] | undefined; readonly cotesModele?: FenetreVue["cotesModele"] | undefined; readonly cotesFeuille?: FenetreVue["cotesFeuille"] | undefined; readonly chainesNiveaux?: FenetreVue["chainesNiveaux"] | undefined; readonly hauteurTN?: FenetreVue["hauteurTN"] | undefined; readonly reperesCoupe?: FenetreVue["reperesCoupe"] | undefined; readonly etiquettesBaies?: FenetreVue["etiquettesBaies"] | undefined; readonly escaliersPlan?: FenetreVue["escaliersPlan"] | undefined; readonly escaliersInverses?: FenetreVue["escaliersInverses"] | undefined; readonly filesTrame?: FenetreVue["filesTrame"] | undefined };
+export type ModificationFenetre = Partial<Omit<FenetreVue, "id" | "nature" | "etage" | "detailOmis" | "coupeVue" | "detail" | "axo" | "perspective" | "profil" | "toiture" | "cotesModele" | "cotesFeuille" | "chainesNiveaux" | "hauteurTN" | "reperesCoupe" | "etiquettesBaies" | "escaliersPlan" | "escaliersInverses" | "filesTrame" | "pointsCoordonnes" | "carroyage" | "notes" | "surfaces">> & { readonly pointsCoordonnes?: FenetreVue["pointsCoordonnes"] | undefined; readonly carroyage?: FenetreVue["carroyage"] | undefined; readonly notes?: FenetreVue["notes"] | undefined; readonly surfaces?: FenetreVue["surfaces"] | undefined; readonly nature?: FenetreVue["nature"] | undefined; readonly etage?: FenetreVue["etage"] | undefined; readonly detailOmis?: FenetreVue["detailOmis"] | undefined; readonly coupeVue?: FenetreVue["coupeVue"] | undefined; readonly detail?: FenetreVue["detail"] | undefined; readonly axo?: FenetreVue["axo"] | undefined; readonly perspective?: FenetreVue["perspective"] | undefined; readonly profil?: FenetreVue["profil"] | undefined; readonly toiture?: FenetreVue["toiture"] | undefined; readonly cotesModele?: FenetreVue["cotesModele"] | undefined; readonly cotesFeuille?: FenetreVue["cotesFeuille"] | undefined; readonly chainesNiveaux?: FenetreVue["chainesNiveaux"] | undefined; readonly hauteurTN?: FenetreVue["hauteurTN"] | undefined; readonly reperesCoupe?: FenetreVue["reperesCoupe"] | undefined; readonly etiquettesBaies?: FenetreVue["etiquettesBaies"] | undefined; readonly escaliersPlan?: FenetreVue["escaliersPlan"] | undefined; readonly escaliersInverses?: FenetreVue["escaliersInverses"] | undefined; readonly filesTrame?: FenetreVue["filesTrame"] | undefined };
 export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: ModificationFenetre): ResultatFeuille {
   const f = m.annotations?.feuilles?.[feuille];
   const x = f?.fenetres.find((w) => w.id === fenetre);
@@ -390,7 +413,7 @@ export function modifierFenetre(m: Modele, feuille: Id, fenetre: string, v: Modi
     delete (suivante as { hauteurTN?: unknown }).hauteurTN;
   }
   // (C2, D3a) Revenir à la scène retire les réglages du plan d'étage ; une clé valant `undefined` n'est pas gardée.
-  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "cotesModele", "cotesFeuille", "chainesNiveaux", "hauteurTN", "reperesCoupe", "etiquettesBaies", "escaliersPlan", "escaliersInverses", "filesTrame"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
+  for (const k of ["nature", "etage", "detailOmis", "coupeVue", "detail", "axo", "perspective", "profil", "toiture", "cotesModele", "cotesFeuille", "chainesNiveaux", "hauteurTN", "reperesCoupe", "etiquettesBaies", "escaliersPlan", "escaliersInverses", "filesTrame", "pointsCoordonnes", "carroyage", "notes", "surfaces"] as const) if (suivante[k] === undefined) delete (suivante as { -readonly [K in keyof FenetreVue]?: FenetreVue[K] })[k];
   const e = verifierFenetre(m, suivante);
   if (e) return { ok: false, erreur: e };
   // (C2, D1d) Fenêtres liées : même échelle exigée ; un déplacement déplace l'autre du même écart (un seul pas).
@@ -582,6 +605,8 @@ export interface LibellesFeuille {
   readonly hauteurTN?: Partial<LibellesHauteurTN>;
   /** (C2, D4b) Libellés des annotations dérivées (étiquette de baie, allège). */
   readonly annotations?: Partial<typeof LIBELLES_D4B>;
+  /** (C2, D4c) Libellés du repérage (système non déclaré, article non lié, tableau, légende, aire). */
+  readonly reperage?: Partial<LibellesD4c>;
 }
 /** (C2, D3b) Libellés des vues dérivées (français, langue source). `{repere}` et `{fenetre}` sont remplacés. */
 export const LIBELLES_D3B = {
@@ -720,7 +745,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
   if (dessus && o.controles?.length) for (const d of dessinerControles(m, { controles: o.controles } as Feuille, pr, pas, precision, sep)) ajout(d);
   // (C2, D4b) Annotations dérivées des vues en plan et des coupes, selon les réglages de la fenêtre.
   const annotations = annotationsDeVue({ m, w, pr, cadre: dessin.cadre, enPlan: dessus, coupe: coupeV, sep });
-  const avecAnnotations = annotations.traits.length || annotations.textes.length || annotations.cercles.length;
+  const avecAnnotations = annotations.traits.length || annotations.textes.length || annotations.cercles.length || annotations.poches.length;
   return { scene, plan: dessin, cotes, nonReprises, reprises, versVue: pr, ...(avecAnnotations ? { annotations } : {}) };
 }
 
@@ -954,7 +979,9 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const an = brut.annotations;
     const escaliersComposes: { id: Id; x: number; y: number; inverse: boolean }[] = [];
     if (an) {
-      const ld4 = { ...LIBELLES_D4B, ...(l.annotations ?? {}) };
+      const ld4 = { ...LIBELLES_D4C, ...(l.reperage ?? {}), ...LIBELLES_D4B, ...(l.annotations ?? {}) };
+      // (C2, D4c) Surfaces de la fenêtre : poché au motif du document (aplat gris sans motif).
+      for (const po of an.poches) prims.push({ genre: "poche", boucles: [po.boucle.map(X)], motif: po.motif ? (motifs[po.motif] ?? null) : null });
       for (const t of an.traits) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: t.epais ? plumes.coupe : 0.18, classe: "vu", ...(t.tirets ? { tirets: [...t.tirets] } : {}) });
       for (const ce of an.cercles) {
         const q = X(ce.c);
@@ -1041,6 +1068,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
+  // (C2, D4c) Tableau des points, légende des notes, symboles du gabarit et flèches de principe : habillage de la feuille.
+  reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre);
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective").map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
@@ -1654,4 +1683,205 @@ export function retirerControle(m: Modele, feuille: Id, id: string): ResultatFeu
   if (!f?.controles?.some((c) => c.id === id)) return { ok: false, erreur: "absent" };
   const reste = f.controles.filter((c) => c.id !== id);
   return modifierFeuille(m, feuille, { controles: reste });
+}
+
+// ————————————————————————————————————————————————————————————— (C2, D4c) Repérage sur la feuille
+
+/** Tableau des points, légende des notes (au-dessus du cartouche), symboles du gabarit, flèches de principe. */
+function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }): void {
+  const rang = taille * 1.8;
+  if (f.tableauPoints) {
+    const t = lignesPoints(m, f, f.tableauPoints.systeme, sep, l);
+    if (t) {
+      const { x, y } = f.tableauPoints;
+      const cols = [0, 14, 44, 74];
+      prims.push({ genre: "texte", x, y: y + taille, taille, texte: l.points, gras: true });
+      prims.push({ genre: "texte", x, y: y + taille + rang, taille: taille * 0.85, texte: t.origine, gris: true });
+      t.entete.forEach((e, j) => prims.push({ genre: "texte", x: x + cols[j]!, y: y + taille + 2 * rang, taille, texte: e, gras: true }));
+      t.lignes.forEach((li, i) => li.forEach((v, j) => prims.push({ genre: "texte", x: x + cols[j]!, y: y + taille + (3 + i) * rang, taille, texte: v })));
+      prims.push({ genre: "cadre", x: x - 1.5, y: y - 1.5, largeur: 104, hauteur: (3 + t.lignes.length) * rang + 3, epaisseur: 0.18 });
+    }
+  }
+  const legende = legendeNotes(m, f, l);
+  if (legende.length) {
+    const lignes: { texte: string; gras?: boolean }[] = [{ texte: l.notes, gras: true }];
+    for (const lot of legende) {
+      lignes.push({ texte: lot.lot, gras: true });
+      for (const n of lot.notes) lignes.push({ texte: `${n.code}  ${n.texte} (${n.article})` });
+    }
+    const x0 = cadre.x + cadre.largeur - CARTOUCHE.largeur;
+    const y0 = cadre.y + cadre.hauteur - 3 * CARTOUCHE.rang - 3 - lignes.length * rang;
+    lignes.forEach((li, i) => prims.push({ genre: "texte", x: x0 + 2, y: y0 + (i + 1) * rang - 0.5, taille, texte: li.texte, ...(li.gras ? { gras: true } : {}) }));
+  }
+  const bib = f.symboles?.length ? symbolesGabarit(m) : [];
+  for (const sp of f.symboles ?? []) {
+    const def = bib.find((x) => x.nom === sp.nom);
+    if (!def) continue;
+    const t = taillePapierSymbole(f, sp);
+    const c = Math.cos((sp.rotation * Math.PI) / 180);
+    const sn = Math.sin((sp.rotation * Math.PI) / 180);
+    const P = (q: P2): P2 => ({ x: sp.x + (q.x * c - q.y * sn) * t, y: sp.y + (q.x * sn + q.y * c) * t });
+    for (const [a, b] of traitsSymbole(def.svg).traits) prims.push({ genre: "trait", a: P(a), b: P(b), epaisseur: 0.25 });
+  }
+  for (const fl of f.fleches ?? []) {
+    for (let i = 1; i < fl.points.length; i++) prims.push({ genre: "trait", a: fl.points[i - 1]!, b: fl.points[i]!, epaisseur: 0.35 });
+    const b = fl.points[fl.points.length - 1]!;
+    const a = fl.points[fl.points.length - 2]!;
+    const d = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const u = { x: (b.x - a.x) / d, y: (b.y - a.y) / d };
+    for (const s of [1, -1]) prims.push({ genre: "trait", a: b, b: { x: b.x - u.x * 3 + s * u.y * 1.2, y: b.y - u.y * 3 - s * u.x * 1.2 }, epaisseur: 0.35 });
+  }
+}
+
+const idSuivant = (prefixe: string, ids: readonly string[]): string => `${prefixe}${Math.max(0, ...ids.map((x) => Number(x.slice(1)) || 0)) + 1}`;
+
+/** (212) Pose un point coordonné dans la fenêtre (numéro suivant de la feuille), un pas. */
+export function poserPointCoordonne(m: Modele, feuille: Id, fenetre: string, p: { readonly x: number; readonly y: number; readonly z: number }): ResultatFeuille & { readonly numero?: number } {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w = f?.fenetres.find((x) => x.id === fenetre);
+  if (!f || !w) return { ok: false, erreur: "absent" };
+  const numero = numeroPointSuivant(f);
+  const r = modifierFenetre(m, feuille, fenetre, { pointsCoordonnes: [...(w.pointsCoordonnes ?? []), { numero, p: { x: p.x, y: p.y, z: p.z } }] });
+  return r.ok ? { ...r, numero } : r;
+}
+
+/** (212) Retire un point coordonné de la feuille (les autres gardent leur numéro), un pas. */
+export function retirerPointCoordonne(m: Modele, feuille: Id, numero: number): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const w = f?.fenetres.find((x) => x.pointsCoordonnes?.some((p) => p.numero === numero));
+  if (!f || !w) return { ok: false, erreur: "absent" };
+  const reste = w.pointsCoordonnes!.filter((p) => p.numero !== numero);
+  return modifierFenetre(m, feuille, w.id, { pointsCoordonnes: reste.length ? reste : undefined });
+}
+
+/** (212) Pose, déplace ou retire (`null`) le tableau des points ; projeté refusé sans point de base déclaré. */
+export function poserTableauPoints(m: Modele, feuille: Id, t: { readonly x: number; readonly y: number; readonly systeme: "local" | "projete" } | null): ResultatFeuille {
+  if (t && t.systeme === "projete" && !pointDeBaseDe(m)) return { ok: false, erreur: "point-de-base" };
+  return modifierFeuille(m, feuille, { tableauPoints: t ? { x: t.x, y: t.y, systeme: t.systeme } : undefined });
+}
+
+/** (R-003) Crée ou modifie une note du projet (code unique, texte, lot ; article, matière et type facultatifs), un pas. */
+export function definirNote(m: Modele, v: { readonly code: string; readonly texte: string; readonly lot: string; readonly article?: string; readonly materiau?: Id; readonly typeMur?: Id }, id?: Id): ResultatFeuille {
+  const code = v.code.trim();
+  const note = { code, texte: v.texte.trim(), lot: v.lot.trim(), ...(v.article?.trim() ? { article: v.article.trim() } : {}), ...(v.materiau ? { materiau: v.materiau } : {}), ...(v.typeMur ? { typeMur: v.typeMur } : {}) };
+  const notes = m.annotations?.notes ?? {};
+  if (id && !notes[id]) return { ok: false, erreur: "absent" };
+  if (Object.values(notes).some((n) => n.code === code && n.id !== id)) return { ok: false, erreur: "note" };
+  let nouvel = id ?? ("" as Id);
+  const modele = modifierAnnotations(m, (a, ident) => {
+    if (!nouvel) nouvel = ident("nt");
+    a.notes[nouvel] = { id: nouvel, ...note };
+  }).modele;
+  const lue = modele.annotations?.notes?.[nouvel];
+  if (!lue || !(code && note.texte && note.lot) || code.length > 16 || note.texte.length > 400 || note.lot.length > 60 || (note.article?.length ?? 0) > 120) return { ok: false, erreur: "note" };
+  return { ok: true, modele, id: nouvel };
+}
+
+/** (R-003) Retire une note du projet et ses bulles sur toutes les feuilles, un pas. */
+export function retirerNote(m: Modele, id: Id): ResultatFeuille {
+  if (!m.annotations?.notes?.[id]) return { ok: false, erreur: "absent" };
+  const modele = modifierAnnotations(m, (a) => {
+    delete a.notes[id];
+    for (const [k, f] of Object.entries(a.feuilles)) {
+      if (!f.fenetres.some((w) => w.notes?.some((n) => n.note === id))) continue;
+      a.feuilles[k] = {
+        ...f,
+        fenetres: f.fenetres.map((w) => {
+          if (!w.notes?.some((n) => n.note === id)) return w;
+          const reste = w.notes.filter((n) => n.note !== id);
+          const { notes: _n, ...r } = w;
+          return reste.length ? { ...r, notes: reste } : r;
+        }),
+      };
+    }
+  }).modele;
+  return { ok: true, modele, id };
+}
+
+/** (R-003) Pose la bulle d'une note dans la fenêtre, reliée au point visé (décalage en mm papier), un pas. */
+export function poserNote(m: Modele, feuille: Id, fenetre: string, note: Id, p: { readonly x: number; readonly y: number; readonly z: number }, decalage: P2 = { x: 10, y: 10 }): ResultatFeuille {
+  const w = m.annotations?.feuilles?.[feuille]?.fenetres.find((x) => x.id === fenetre);
+  if (!w) return { ok: false, erreur: "absent" };
+  if (!m.annotations?.notes?.[note]) return { ok: false, erreur: "note" };
+  const id = idSuivant("n", (w.notes ?? []).map((n) => n.id));
+  const r = modifierFenetre(m, feuille, fenetre, { notes: [...(w.notes ?? []), { id, note, p: { x: p.x, y: p.y, z: p.z }, decalage: { x: decalage.x, y: decalage.y } } satisfies NotePosee] });
+  return r.ok ? { ...r, id } : r;
+}
+
+/** (R-003) Retire une bulle de note de la fenêtre, un pas. */
+export function retirerNotePosee(m: Modele, feuille: Id, fenetre: string, id: string): ResultatFeuille {
+  const w = m.annotations?.feuilles?.[feuille]?.fenetres.find((x) => x.id === fenetre);
+  if (!w?.notes?.some((n) => n.id === id)) return { ok: false, erreur: "absent" };
+  const reste = w.notes.filter((n) => n.id !== id);
+  return modifierFenetre(m, feuille, fenetre, { notes: reste.length ? reste : undefined });
+}
+
+/** (100) Ajoute une surface hachurée à la fenêtre (contour dans le repère de la vue, motif du document, légende), un pas. */
+export function ajouterSurface(m: Modele, feuille: Id, fenetre: string, contour: readonly P2[], legende: string, motif?: Id): ResultatFeuille {
+  const w = m.annotations?.feuilles?.[feuille]?.fenetres.find((x) => x.id === fenetre);
+  if (!w) return { ok: false, erreur: "absent" };
+  if (motif && !m.annotations?.motifs?.[motif]) return { ok: false, erreur: "surface" };
+  const id = idSuivant("s", (w.surfaces ?? []).map((x) => x.id));
+  const s: SurfaceFenetre = { id, contour: contour.map((q) => ({ x: q.x, y: q.y })), legende: legende.trim(), ...(motif ? { motif } : {}) };
+  if (!estSurfacesFenetre([s])) return { ok: false, erreur: "surface" };
+  const r = modifierFenetre(m, feuille, fenetre, { surfaces: [...(w.surfaces ?? []), s] });
+  return r.ok ? { ...r, id } : r;
+}
+
+/** (100) Modifie la légende ou le motif d'une surface (`motif: null` = aplat), ou la retire (`null`), un pas. */
+export function modifierSurface(m: Modele, feuille: Id, fenetre: string, id: string, v: { readonly legende?: string; readonly motif?: Id | null } | null): ResultatFeuille {
+  const w = m.annotations?.feuilles?.[feuille]?.fenetres.find((x) => x.id === fenetre);
+  const s = w?.surfaces?.find((x) => x.id === id);
+  if (!w || !s) return { ok: false, erreur: "absent" };
+  if (v === null) {
+    const reste = w.surfaces!.filter((x) => x.id !== id);
+    return modifierFenetre(m, feuille, fenetre, { surfaces: reste.length ? reste : undefined });
+  }
+  if (v.motif && !m.annotations?.motifs?.[v.motif]) return { ok: false, erreur: "surface" };
+  const { motif: _m, ...base } = s;
+  const suivante: SurfaceFenetre = { ...base, ...(v.legende !== undefined ? { legende: v.legende.trim() } : {}), ...(v.motif === null ? {} : v.motif ? { motif: v.motif } : s.motif ? { motif: s.motif } : {}) };
+  if (!estSurfacesFenetre([suivante])) return { ok: false, erreur: "surface" };
+  return modifierFenetre(m, feuille, fenetre, { surfaces: w.surfaces!.map((x) => (x.id === id ? suivante : x)) });
+}
+
+/** (159) Pose un symbole du gabarit sur la feuille ; taille mm papier, ou mètres réels à l'échelle de la fenêtre. */
+export function poserSymbole(m: Modele, feuille: Id, v: Omit<SymbolePose, "id">): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  if (!f) return { ok: false, erreur: "absent" };
+  if (!symbolesGabarit(m).some((x) => x.nom === v.nom)) return { ok: false, erreur: "symbole" };
+  if (v.fenetre && !f.fenetres.some((w) => w.id === v.fenetre)) return { ok: false, erreur: "symbole" };
+  const id = idSuivant("y", (f.symboles ?? []).map((x) => x.id));
+  const r = modifierFeuille(m, feuille, { symboles: [...(f.symboles ?? []), { id, ...v, rotation: ((v.rotation % 360) + 360) % 360 }] });
+  return r.ok ? { ...r, id } : r;
+}
+
+/** (159) Déplace ou tourne un symbole posé, ou le retire (`null`), un pas. */
+export function modifierSymbole(m: Modele, feuille: Id, id: string, v: Partial<Pick<SymbolePose, "x" | "y" | "rotation" | "taille">> | null): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  const s = f?.symboles?.find((x) => x.id === id);
+  if (!f || !s) return { ok: false, erreur: "absent" };
+  if (v === null) {
+    const reste = f.symboles!.filter((x) => x.id !== id);
+    return modifierFeuille(m, feuille, { symboles: reste.length ? reste : undefined });
+  }
+  const suivant = { ...s, ...v, rotation: ((((v.rotation ?? s.rotation) % 360) + 360) % 360) };
+  return modifierFeuille(m, feuille, { symboles: f.symboles!.map((x) => (x.id === id ? suivant : x)) });
+}
+
+/** (159) Ajoute une flèche de principe (polyligne en mm papier, deux points au moins), un pas. */
+export function ajouterFleche(m: Modele, feuille: Id, points: readonly P2[]): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  if (!f) return { ok: false, erreur: "absent" };
+  if (points.length < 2) return { ok: false, erreur: "fleche" };
+  const id = idSuivant("a", (f.fleches ?? []).map((x) => x.id));
+  const r = modifierFeuille(m, feuille, { fleches: [...(f.fleches ?? []), { id, points: points.map((q) => ({ x: q.x, y: q.y })) }] });
+  return r.ok ? { ...r, id } : r;
+}
+
+/** (159) Retire une flèche de principe, un pas. */
+export function retirerFleche(m: Modele, feuille: Id, id: string): ResultatFeuille {
+  const f = m.annotations?.feuilles?.[feuille];
+  if (!f?.fleches?.some((x) => x.id === id)) return { ok: false, erreur: "absent" };
+  const reste = f.fleches.filter((x) => x.id !== id);
+  return modifierFeuille(m, feuille, { fleches: reste.length ? reste : undefined });
 }

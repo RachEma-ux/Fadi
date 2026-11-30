@@ -6,6 +6,7 @@
  */
 import type { AlignementTexte, BaieMur, FenetreVue, Guide, Mur, PoliceTexte, StyleTexte } from "./annotations.js";
 import { HAUTEURS_ISO_3098 } from "./echelles.js";
+import { reperageDeVue } from "./reperage-feuille.js";
 import { traceBaie } from "./baies.js";
 import { calculEscalier } from "./escaliers.js";
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
@@ -35,6 +36,8 @@ export interface AnnotationsVue {
   readonly cercles: { readonly c: P2; readonly r: number }[];
   /** Flèche de montée de chaque escalier (bout de la flèche, repère de la vue) : on la touche pour inverser le sens. */
   readonly escaliers: { readonly id: Id; readonly p: P2; readonly inverse: boolean }[];
+  /** (C2, D4c) Surfaces pochées de la fenêtre (contour, motif du document). */
+  readonly poches: { readonly boucle: readonly P2[]; readonly motif?: Id }[];
 }
 
 /** Libellés des annotations D4b (français, langue source). */
@@ -138,13 +141,14 @@ function sensDansVue(x: ContexteAnnotations, d: Vec3): P2 {
 
 /** Annotations dérivées d'une vue selon ses réglages. Vide si rien n'est demandé. */
 export function annotationsDeVue(x: ContexteAnnotations): AnnotationsVue {
-  const out: AnnotationsVue = { traits: [], textes: [], cercles: [], escaliers: [] };
+  const out: AnnotationsVue = { traits: [], textes: [], cercles: [], escaliers: [], poches: [] };
   const { w } = x;
   const mm = w.echelle / 1000;
   if (x.enPlan && w.reperesCoupe !== false) reperesCoupe(x, out, mm);
   if (x.enPlan && w.etiquettesBaies) etiquettesBaies(x, out, mm);
   if (x.enPlan && w.escaliersPlan) escaliersEnPlan(x, out, mm);
   if (w.filesTrame && (x.enPlan || x.coupe)) filesDeTrame(x, out, mm);
+  reperageDeVue(x, out, mm, x.sep);
   return out;
 }
 

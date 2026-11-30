@@ -12,6 +12,7 @@
  *
  * Aucune épaisseur, aucun type de trait ni aucune couleur n'est imposé : ils sont saisis ou repris du gabarit.
  */
+import { type SymboleGabarit, estSymbolesGabarit } from "./reperage-feuille.js";
 import { type LigneEchelle, echelleValide, estTableEchelles } from "./echelles.js";
 import { type LignePlume, type TableCalques, estTableCalques, estTablePlumes } from "./sorties.js";
 import type { Balise, Cote, PlanDeCoupe, ReglagesPlanche, Scene, StyleCote, TexteAnnotation, UniteSaisie } from "./annotations.js";
@@ -528,6 +529,8 @@ export interface Gabarit {
   readonly plumes?: readonly LignePlume[];
   /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque ; préréglage ISO 13567 facultatif. */
   readonly calques?: TableCalques;
+  /** (C2, D4c) Symboles 2D de l'agence (SVG, taille en mm papier ou en mètres réels) ; aucun n'est fourni par Fadi. */
+  readonly symboles?: readonly SymboleGabarit[];
 }
 export interface GabaritApplique {
   readonly nom: string;
@@ -605,6 +608,9 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
   const cal = j["calques"];
   if (cal !== undefined && !estTableCalques(cal))
     return { ok: false, erreur: "Table des calques : pour chaque balise (une fois), un nom de calque en lettres ASCII, chiffres, « - », « _ », « . » (64 au plus ; 10 ou 11 caractères A-Z, 0-9, « - » avec le préréglage ISO 13567) attendu." };
+  const sy = j["symboles"];
+  if (sy !== undefined && !estSymbolesGabarit(sy))
+    return { ok: false, erreur: "Symboles : pour chaque symbole (nom unique), un dessin SVG et une taille positive (mm papier, ou mètres réels avec « reel »)." };
   const plu = j["plumes"];
   if (plu !== undefined && !estTablePlumes(plu))
     return { ok: false, erreur: "Table de plumes : pour chaque couleur (#rrggbb, une fois), gris de 0 à 100 % et plume facultative (0,05 à 2 mm) attendus." };
@@ -624,6 +630,7 @@ export function lireGabarit(texte: string): { readonly ok: true; readonly gabari
       ...(stt !== undefined ? { statuts: [...new Set((stt as string[]).map((x) => x.trim()))] } : {}),
       ...(ech !== undefined && (ech as LigneEchelle[]).length ? { echelles: ech as LigneEchelle[] } : {}),
       ...(cal !== undefined ? { calques: cal as TableCalques } : {}),
+      ...(sy !== undefined && (sy as SymboleGabarit[]).length ? { symboles: (sy as SymboleGabarit[]).map((x) => ({ nom: x.nom.trim(), svg: x.svg, taille: x.taille, ...(x.reel ? { reel: true as const } : {}) })) } : {}),
       ...(plu !== undefined && (plu as LignePlume[]).length ? { plumes: (plu as LignePlume[]).map((l) => ({ ...l, couleur: l.couleur.toLowerCase() })) } : {}),
     },
   };
@@ -696,4 +703,12 @@ export function gabaritDeLaPlanche(m: Modele, nom: string, source: string): Gaba
     ...(r?.plumesAgence?.length ? { plumes: r.plumesAgence } : {}),
     ...(r?.calquesAgence ? { calques: r.calquesAgence } : {}),
   };
+}
+
+/** (C2, D4c) Symboles 2D du gabarit appliqué à la Planche ; aucun sans gabarit ou si le gabarit n'en déclare pas. */
+export function symbolesGabarit(m: Modele): readonly SymboleGabarit[] {
+  const t = m.annotations?.reglages?.gabarit?.texte;
+  if (!t) return [];
+  const g = lireGabarit(t);
+  return g.ok ? (g.gabarit.symboles ?? []) : [];
 }
