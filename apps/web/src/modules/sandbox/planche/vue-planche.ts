@@ -340,6 +340,9 @@ export class VuePlanche {
   private marquesControle: Etiquette[] = [];
   /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
   private readonly groupeParticipants = new THREE.Group();
+  /** (F19, lot 4) Objets réservés en session : cadre à la couleur du participant et étiquette. */
+  private readonly groupeReservations = new THREE.Group();
+  private etiquettesReservations: Etiquette[] = [];
   private curseursParticipants: Etiquette[] = [];
   private readonly groupePlanDeVol = new THREE.Group();
   private stationsVol: Etiquette[] = [];
@@ -451,7 +454,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1496,6 +1499,38 @@ export class VuePlanche {
   }
 
   /**
+   * F19, lot 4 (maquettes `f19-lot4a-reserve-chez-un-autre.png`, `f19-lot4b-hote.png`) : chaque objet réservé en session
+   * encadré à la couleur de son participant, avec « Réservé par … · depuis … » ; le sien en pointillé. Liste vide : rien.
+   */
+  poserReservations(liste: readonly { readonly objet: string; readonly couleur: string; readonly texte: string; readonly mien: boolean }[]): void {
+    vider(this.groupeReservations);
+    for (const e of this.etiquettesReservations) e.el.remove();
+    this.etiquettesReservations = [];
+    for (const q of liste) {
+      const b = this.modele ? boiteOccurrence(this.modele, q.objet) : null;
+      if (!b) continue;
+      const boite = new THREE.Box3(new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z));
+      const aide = new THREE.Box3Helper(boite, new THREE.Color(q.couleur));
+      if (q.mien) {
+        aide.material = new THREE.LineDashedMaterial({ color: new THREE.Color(q.couleur), dashSize: 0.2, gapSize: 0.12, depthTest: false });
+        aide.computeLineDistances();
+      } else (aide.material as THREE.LineBasicMaterial).depthTest = false;
+      aide.renderOrder = 4;
+      aide.name = `reservation:${q.objet}`;
+      this.groupeReservations.add(aide);
+      const el = document.createElement("div");
+      el.className = "planche-reservation-etiquette";
+      el.style.setProperty("--planche-participant", q.couleur);
+      el.dataset["plancheReservation"] = q.objet;
+      el.dataset["plancheReservationMienne"] = q.mien ? "oui" : "non";
+      el.textContent = q.texte;
+      this.etiquettesDom.append(el);
+      this.etiquettesReservations.push({ el, point: { x: b.min.x, y: b.max.y, z: b.max.z } });
+    }
+    this.rendre();
+  }
+
+  /**
    * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; maquette `c1-etape-6a-a-plusieurs.png`) : le curseur de
    * chaque autre participant, nommé et coloré, avec l'inférence qu'il vise et ce qu'il tape dans Mesures ; son tracé en
    * cours en tirets à sa couleur, son volume en cours en transparence. Liste vide : rien.
@@ -1708,7 +1743,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

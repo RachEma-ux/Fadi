@@ -706,7 +706,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -757,7 +757,7 @@ import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -826,6 +826,7 @@ import {
   changementObjet,
   comparerModeles,
   nomObjet,
+  objetsReserves,
   retablirObjet,
   extraireObjets,
   planchesReferencees,
@@ -2046,6 +2047,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const ouvrirOrigineRef = useRef<() => void>(() => {});
   /** (F19, lot 2) Ouvre Info entité sur « Historique de cet objet » (commande Maj+L, H et clic droit). */
   const ouvrirHistoriqueRef = useRef<() => void>(() => {});
+  /** (F19, lot 4) « Réserver » / « Libérer » (commande Maj+L, V, clic droit, panneau Balises). */
+  const reserverRef = useRef<() => void>(() => {});
+  /** (F19, lot 4) Réservations de la session, lues par le menu contextuel (posé plus bas). */
+  const reservationsRef = useRef<{ readonly liste: readonly { readonly genre: string; readonly cible: string; readonly auteurId: string }[]; readonly moi: string | null; readonly enSession: boolean }>({ liste: [], moi: null, enSession: false });
   const etatVueRef = useRef<() => { entites: number; isole: boolean; dansObjet: boolean }>(() => ({ entites: 0, isole: false, dansObjet: false }));
   const selectionDe = useCallback((genre: "faces" | "aretes" | "occurrences", m = histRef.current.present.modele) => {
     const c = contexteDe(m, dansRef.current);
@@ -2562,6 +2567,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // F19, lot 2 : historique d'un groupe ou d'un composant de la racine.
       entrees.push({ id: "historique-objet", libelle: t("planche.historique.commande"), grise: dans !== undefined || sel.length !== 1 || occs.length !== 1, action: () => ouvrirHistoriqueRef.current() });
       // F19, lot 3 : groupes ou composants de la racine vers une nouvelle Planche, remplacés ici par sa référence.
+      // F19, lot 4 : réserver (ou libérer) le groupe ou composant, en session de dessin.
+      {
+        const rs = reservationsRef.current;
+        const mienne = occs.length === 1 && rs.liste.some((x) => x.genre === "objet" && x.cible === occs[0] && x.auteurId === rs.moi);
+        entrees.push({ id: "reserver-objet", libelle: t(mienne ? "planche.reservation.liberer" : "planche.reservation.commande"), grise: !rs.enSession || dans !== undefined || sel.length !== 1 || occs.length !== 1, action: () => reserverRef.current() });
+      }
       entrees.push({ id: "extraire-planche-liee", libelle: t("planche.references.extraire-planche-liee"), grise: readOnly || dans !== undefined || occs.length === 0 || occs.length !== sel.length, action: () => demanderNomExtraitRef.current() });
       entrees.push({ id: "effacer", libelle: t("planche.menu.effacer"), grise: readOnly || verrouille, action: effacerSelection });
       if (geometrie) {
@@ -10591,6 +10602,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [sesOccupe, setSesOccupe] = useState(false);
   const [distants, setDistants] = useState<Readonly<Record<string, { readonly curseur?: CurseurDistant; readonly trace?: TraceDistant }>>>({});
   const couleursSession = useMemo(() => couleursParticipants(sessionUi?.participants ?? [], sessionUi?.moi ?? null), [sessionUi?.participants, sessionUi?.moi]);
+  /** (F19, lot 4) Réservations de la session en cours. */
+  const [reservationsSession, setReservationsSession] = useState<readonly ReservationVue[]>([]);
 
   // ——— F19, lot 2 (point 73) : historique d'un objet, section d'Info entité ; rétablir cet objet seul.
   /** Groupe ou composant de la racine seul choisi, sinon `null`. */
@@ -10667,6 +10680,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     canalSessionRef.current = null;
     setSessionUi(null);
     setDistants({});
+    setReservationsSession([]);
     vueRef.current?.poserParticipants([]);
     if (message) {
       setMessage(message);
@@ -10698,6 +10712,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (m.type === "operation") return suiviSessionRef.current?.annonce(m.seq);
     if (m.type === "session-close") return sortirSession(t("planche.session.close"));
+    if (m.type === "reservations") return void relireReservations();
     if (m.type === "curseur") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: { point: m.point, ...(m.inference ? { inference: m.inference } : {}), ...(m.saisie ? { saisie: m.saisie } : {}), ...(m.outil ? { outil: m.outil } : {}) } } }));
     if (m.type === "trace") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], trace: { genre: m.genre, points: m.points } } }));
     if (m.type === "curseur-masque") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: undefined } }));
@@ -10705,6 +10720,74 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const recevoirCanalRef = useRef(recevoirCanal);
   recevoirCanalRef.current = recevoirCanal;
+
+  // ——— F19, lot 4 (point 79) : réserver un groupe, un composant ou une balise en session ; cadre, refus, liste.
+  const heureReservation = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  const nomReservation = (r: Pick<ReservationVue, "genre" | "cible">, m: Modele = histRef.current.present.modele): string =>
+    r.genre === "balise" ? t("planche.reservation.balise", { nom: m.annotations?.balises[r.cible]?.nom ?? r.cible }) : (nomObjet(m, r.cible) ?? r.cible);
+  const relireReservations = async () => {
+    const s = sessionUiRef.current;
+    const sv = suiviSessionRef.current;
+    if (!s || !sv) return;
+    const r = await apiSession.lire(s.projet.id, s.session.id, sv.seq);
+    if (r.genre === "ok" && sessionUiRef.current?.session.id === s.session.id) setReservationsSession(lireReservations(r.valeur.reservations));
+  };
+  /** Cible de « Réserver » : le groupe ou composant de la racine seul choisi, sinon la balise courante du panneau Balises. */
+  const cibleReservation = (): { genre: "objet" | "balise"; cible: string } | null => {
+    const sel = selectionRef.current;
+    const m = histRef.current.present.modele;
+    if (dansRef.current === undefined && sel.length === 1 && m.racine.occurrences[sel[0]!]) return { genre: "objet", cible: sel[0]! };
+    if (panneauRef.current === "balises" && baliseRef.current && m.annotations?.balises[baliseRef.current]) return { genre: "balise", cible: baliseRef.current };
+    return null;
+  };
+  const motifReservation = (): string | null => {
+    if (!sessionUi) return t("planche.reservation.motif.session");
+    if (sessionUi.droit !== "dessine") return t("planche.session.lecture");
+    return cibleReservation() ? null : t("planche.reservation.motif.objet");
+  };
+  const reserver = async (cible: { genre: "objet" | "balise"; cible: string } | null = cibleReservation()) => {
+    const s = sessionUiRef.current;
+    if (!s) return setMessage(t("planche.reservation.motif.session"));
+    if (!cible) return setMessage(t("planche.reservation.motif.objet"));
+    const nom = nomReservation(cible);
+    const mienne = reservationsSession.find((x) => x.genre === cible.genre && x.cible === cible.cible);
+    if (mienne && mienne.auteurId === s.moi) {
+      const r = await apiSession.liberer(s.projet.id, s.session.id, cible.genre, cible.cible);
+      if (r.genre !== "ok") return setMessage(motifRefus(r));
+      setReservationsSession(lireReservations(r.valeur.reservations));
+      return setMessage(t("planche.reservation.liberee", { nom }));
+    }
+    const r = await apiSession.reserver(s.projet.id, s.session.id, cible.genre, cible.cible);
+    if (r.genre === "refus" && r.code === "deja_reservee" && r.reservation) return setMessage(t("planche.reservation.deja", { nom, auteur: r.reservation.auteur || r.reservation.auteurId, heure: heureReservation(r.reservation.depuis) }));
+    if (r.genre !== "ok") return setMessage(motifRefus(r));
+    setReservationsSession(lireReservations(r.valeur.reservations));
+    setMessage(t("planche.reservation.reservee", { nom }));
+  };
+  const liberer = async (x: ReservationVue) => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    const r = await apiSession.liberer(s.projet.id, s.session.id, x.genre, x.cible);
+    if (r.genre !== "ok") return setSesErreur(motifRefus(r));
+    setSesErreur(null);
+    setReservationsSession(lireReservations(r.valeur.reservations));
+    setSesNote(t(x.auteurId === s.moi ? "planche.reservation.liberee" : "planche.reservation.retiree", { nom: nomReservation(x), auteur: x.auteur || x.auteurId }));
+  };
+  reserverRef.current = () => void reserver();
+  reservationsRef.current = { liste: reservationsSession, moi: sessionUi?.moi ?? null, enSession: sessionUi !== null && sessionUi.droit === "dessine" };
+  // Cadre de chaque objet réservé, à la couleur de son participant ; le sien en pointillé.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    const moi = sessionUi?.moi ?? null;
+    const objets = objetsReserves(hist.present.modele, reservationsSession);
+    v.poserReservations([...objets].map(([objet, r]) => {
+      const mien = r.auteurId === moi;
+      return { objet, mien, couleur: mien ? "#1b4d42" : (couleursSession.get(r.auteurId) ?? "#1d4ed8"), texte: mien ? t("planche.reservation.cadre.vous", { heure: heureReservation(r.depuis) }) : t("planche.reservation.cadre", { auteur: (r as ReservationVue).auteur || r.auteurId, heure: heureReservation(r.depuis) }) };
+    }));
+  }, [reservationsSession, hist.present.modele, sessionUi?.moi, couleursSession]);
 
   /** Entre dans une session : dessin enregistré relu, canal ouvert. `nouvellePlanche` : le dessin s'ouvre dans une Planche à part. */
   const entrerSession = async (projet: ProjetDessin, sessionId: string, nouvellePlanche: boolean) => {
@@ -10716,7 +10799,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       dessin: (modele, nouvelles) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles); },
       refus: (x, libelle) => {
         if (suiviSessionRef.current !== suivi) return;
-        const message = x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
+        const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
         setMessage(message);
         poserDessinSession(suivi.dessin, []);
         // F19, lot 2 : un rétablissement refusé dit qui a changé l'objet entre-temps (opérations relues).
@@ -10739,6 +10822,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           });
         }
         if (x.genre === "refus" && x.code === "session_close") sortirSession(t("planche.session.close"));
+        if (x.genre === "refus" && x.code === "reservee") void relireReservations();
       },
       etat: () => {},
     });
@@ -10747,6 +10831,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
     setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale });
+    setReservationsSession(lireReservations(r.valeur.reservations));
     canalSessionRef.current?.quitter();
     const canal = new CanalDessin((m) => recevoirCanalRef.current(m), (e) => {
       if (canalSessionRef.current !== canal) return;
@@ -11330,6 +11415,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "session") executerSession();
     else if (c.famille === "agent") setPanneau(panneauRef.current === "agents" ? null : "agents");
     else if (c.famille === "historique") ouvrirHistoriqueRef.current();
+    else if (c.famille === "reservation") reserverRef.current();
     else if (c.famille === "reduction-maillage") executerReductionMaillage();
     else if (c.famille === "volume-batiment") executerVolumeBatiment();
     else if (c.famille === "murs-scan") executerMursScan();
@@ -11486,6 +11572,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === "agents" ? null : "agents") })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
+        ...COMMANDES_RESERVATION.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: motifReservation(), executer: () => reserverRef.current() })),
         ...COMMANDES_REDUCTION_MAILLAGE.map((c) => {
           const d = disponibiliteReductionMaillage({ objets: objetAReduire ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetAReduire ? 1 : 0), lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reduire-maillage.motif.selection"), executer: () => executerReductionMaillage() };
@@ -12452,6 +12539,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 setBalise(r.extra);
               }}
             />
+            {sessionUi && balise && hist.present.modele.annotations?.balises[balise] && (() => {
+              // F19, lot 4 : réserver la balise courante en session (Ctrl+Maj+Espace, Maj+L, V).
+              const c = COMMANDES_RESERVATION[0]!;
+              const r = reservationsSession.find((x) => x.genre === "balise" && x.cible === balise);
+              const mienne = r !== undefined && r.auteurId === sessionUi.moi;
+              const nom = hist.present.modele.annotations!.balises[balise]!.nom;
+              return (
+                <div className="planche-balise-reservation" data-planche-balise-reservation={balise}>
+                  {r && !mienne ? (
+                    <p className="inspecteur-aide">{t("planche.reservation.cadre", { auteur: r.auteur || r.auteurId, heure: heureReservation(r.depuis) })}</p>
+                  ) : (
+                    <button type="button" disabled={sessionUi.droit !== "dessine"} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`} onClick={() => void reserver({ genre: "balise", cible: balise })} data-planche-commande="reserver-objet">
+                      <Pictogramme picto={c.picto} /> {t(mienne ? "planche.reservation.liberer-balise" : "planche.reservation.reserver-balise", { nom })} <kbd>{afficherRaccourci(c.raccourci)}</kbd>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </section>
       )}
@@ -13002,6 +13107,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onRetirer={(u) => void geste(() => apiSession.retirer(sessionUi!.projet.id, sessionUi!.session.id, u))}
                 onArreter={() => void arreterSession()}
                 onQuitter={() => void quitterSessionUi()}
+                reservations={sessionUi ? reservationsSession.map((x) => ({ ...x, nom: nomReservation(x), heure: heureReservation(x.depuis) })) : []}
+                onLiberer={(x) => void liberer(x)}
               />
             )}
             {panneau === "nuage" && (

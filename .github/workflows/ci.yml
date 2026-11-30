@@ -1235,6 +1235,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-historique-objet node apps/web/e2e/planche-historique-objet.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Réserver un objet en session » (F19, lot 4) — deux navigateurs ; Maj+L, V et clic droit ; objet encadré chez l'autre, son opération refusée avec le nom de l'auteur, l'auteur change librement ; l'hôte retire une réservation ; départ du participant (apps/web/e2e/planche-reservations.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reservations node apps/web/e2e/planche-reservations.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Planche du compte en référence ; extraire en Planche liée » (F19, lot 3) — Maj+L, X (nom dans Mesures, une opération, Annuler remet les objets) ; Maj+L, I (Planches du compte, boucle refusée) ; nouvelle version et Recharger, placement gardé ; source retirée « introuvable » (apps/web/e2e/planche-reference-planche.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

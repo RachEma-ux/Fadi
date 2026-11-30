@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -576,6 +576,9 @@ const commandes: EntreeSandbox[] = [
   // clic droit sur les objets.
   c("reference-planche", "reference", "file-symlink", "Ctrl+Maj+Espace, Maj+L, I", "panneau-references", true),
   c("extraire-planche-liee", "reference", "squares-diagonal", "Ctrl+Maj+Espace, Maj+L, X", "outils", true),
+  // Réserver un groupe, un composant ou une balise en session de dessin (famille F19, lot 4 ; point 79 validé le
+  // 30.11.2026) : à nouveau, « Libérer » ; V comme « verrou ». Aussi au clic droit et dans le panneau Balises.
+  c("reserver-objet", "reservation", "lock-share", "Ctrl+Maj+Espace, Maj+L, V", "outils", true),
   // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
   // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
   c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),

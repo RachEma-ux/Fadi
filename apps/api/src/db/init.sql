@@ -4574,6 +4574,17 @@ CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_operations (
   PRIMARY KEY (session_id, seq),
   UNIQUE (session_id, auteur_id, request_id)
 );
+-- F19, lot 4 (point 79 validé le 30 novembre 2026) : réservations d'une session de dessin — un groupe ou composant de la
+-- racine (`objet`) ou une balise ; une opération d'un autre participant qui touche une entrée réservée est refusée.
+-- Une réservation tombe au départ ou au retrait de son auteur et à l'arrêt de la session ; l'hôte peut la retirer.
+CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_reservations (
+  session_id text NOT NULL REFERENCES sandbox_sessions_dessin (id) ON DELETE CASCADE,
+  genre text NOT NULL CHECK (genre IN ('objet', 'balise')),
+  cible text NOT NULL CHECK (cible ~ '^[A-Za-z0-9_-]{1,64}$'),
+  auteur_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (session_id, genre, cible)
+);
 -- Agents de la Planche (famille F23, lot 1 ; point 44 accordé par le maître d'ouvrage le 29 novembre 2026) : jetons
 -- d'agent créés par la personne (mot de passe redemandé), montrés une seule fois, gardés en empreinte SHA-256 seulement,
 -- expirants (1 à 90 jours) et révocables ; portée : une Planche (`planche_id`) ou toutes celles du compte (NULL). Le

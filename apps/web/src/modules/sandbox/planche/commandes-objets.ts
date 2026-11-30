@@ -1245,6 +1245,18 @@ export interface CommandeHistorique {
 }
 export const COMMANDES_HISTORIQUE: readonly CommandeHistorique[] = [{ id: "historique-objet", ...depuisRegistre("historique-objet"), libelle: "planche.historique.commande" }];
 
+/**
+ * F19, lot 4 (point 79) : « Réserver » (à nouveau : « Libérer ») le groupe ou composant de la racine choisi, ou la balise
+ * courante du panneau Balises, en session de dessin.
+ */
+export interface CommandeReservation {
+  readonly id: "reserver-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESERVATION: readonly CommandeReservation[] = [{ id: "reserver-objet", ...depuisRegistre("reserver-objet"), libelle: "planche.reservation.commande" }];
+
 /** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
 export interface CommandeReductionMaillage {
   readonly id: "reduire-maillage";

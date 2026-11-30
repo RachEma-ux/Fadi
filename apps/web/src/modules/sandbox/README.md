@@ -198,6 +198,16 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   fichier de référence (STL, `/sandbox/references`) et relu à l'ouverture ; la fiche garde la Planche source et sa
   version. Une seule profondeur : les références de la source ne sont pas affichées.
 
+- **Réserver un objet en session** (F19, lot 4, point 79 du 30.11.2026 ; `reservations-session.ts` du modèle, routes
+  `…/sessions-dessin/:id/reservations`, table `sandbox_sessions_dessin_reservations`). En session de dessin,
+  Ctrl+Maj+Espace, Maj+L, V (aussi au clic droit, et sous le panneau Balises pour la balise courante) réserve le groupe ou
+  composant de la racine choisi ; à nouveau, « Libérer ». Un composant réservé l'est avec sa définition ; une balise
+  réservée couvre les objets qui la portent au moment de chaque opération. Le serveur refuse l'opération d'un autre
+  participant qui touche une entrée réservée (message : qui, depuis quand) ; l'auteur change librement. Cadre à la
+  couleur du participant dans la vue (le sien en pointillé), liste « Réservations » dans le panneau Session de dessin
+  (« Libérer » ; l'hôte : « Retirer la réservation »). Une coupure réseau ne libère rien ; la réservation tombe au départ
+  ou au retrait de son auteur et à l'arrêt de la session.
+
 ## Menu « Sites » (sites de projet, 27 novembre 2026)
 
 Après Fenêtres, le bandeau porte le menu « Sites » (maquette validée) : Nouveau site de projet…, Ouvrir un site de
