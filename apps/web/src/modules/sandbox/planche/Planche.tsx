@@ -267,8 +267,10 @@ import {
   BORNES_PLANCHE_SERVEUR,
   type LigneEchelle,
   libelleEchelle,
+  rapportPolicePdf,
   reglerTableEchelles,
 } from "@parcours/sandbox-planche-model";
+import { chargerPolicesPdf } from "./polices-pdf";
 import { etatUi, useEtatUi } from "../etat-ui";
 import { FilArianePlanche } from "../fil-ariane-planche";
 import { MenuPlanche, ECHELLE_UNITE, nomAffiche, type ActionsMenuPlanche, type ExtensionsMenu, type FormatEchange, type FormatsExtension, type UniteFichier } from "./menu-planche";
@@ -4638,7 +4640,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [motifNomsFeuilles, setMotifNomsFeuilles] = useState("{numero}-{nom}-{indice}");
   const [erreurFeuille, setErreurFeuille] = useState<string | null>(null);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") } });
+  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") } });
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -4654,12 +4656,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(libelle, () => ({ modele: r.modele, ...(message ? { message } : {}) }));
     return r;
   };
-  const emettrePdf = (feuilles: readonly Feuille[], fichier: string) => {
+  const emettrePdf = async (feuilles: readonly Feuille[], fichier: string) => {
     const pages = feuilles.map((f) => composerFeuille(hist.present.modele, f, libellesFeuille()));
     // Une hachure trop dense n'est jamais omise du PDF : l'export est refusé.
     const denses = hachuresTropDenses(pages);
     if (denses) return setErreurFeuille(t("planche.feuilles.erreur.densite", { familles: String(denses) }));
-    const octets = pdfFeuilles(pages, fichier.replace(/\.pdf$/, ""));
+    // (C2, D2a) Police libre incorporée, chargée à la première émission ; à défaut, Helvetica et la note le dit.
+    const polices = await chargerPolicesPdf();
+    const octets = pdfFeuilles(pages, fichier.replace(/\.pdf$/, ""), polices ? { polices } : {});
+    const police = rapportPolicePdf(pages, polices ?? undefined);
     // Contrôle de l'échelle exacte : le fichier émis est relu, ses formats comparés aux feuilles.
     const relu = relirePdf(octets);
     // (C2, D1b) Les fenêtres non vides doivent être déclarées (Viewport, Measure) et l'impression sans ajustement.
@@ -4668,7 +4673,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurFeuille(null);
     telechargerFichier(new Blob([octets as BlobPart], { type: "application/pdf" }), fichier);
     const mire = pages.some((p) => p.mire);
-    setNoteFeuille(t("planche.feuilles.note.pdf", { pages: String(relu.pages.length), formats: [...new Set(relu.pages.map((p) => `${p.largeur} × ${p.hauteur} mm`))].join(", ") }) + (relu.echelles.length ? ` ${t("planche.feuilles.note.pdf-mesurable", { echelles: [...new Set(relu.echelles)].join(", ") })}` : "") + (mire ? ` ${t("planche.feuilles.note.pdf-mire")}` : ""));
+    setNoteFeuille(t("planche.feuilles.note.pdf", { pages: String(relu.pages.length), formats: [...new Set(relu.pages.map((p) => `${p.largeur} × ${p.hauteur} mm`))].join(", ") }) + (relu.echelles.length ? ` ${t("planche.feuilles.note.pdf-mesurable", { echelles: [...new Set(relu.echelles)].join(", ") })}` : "") + (mire ? ` ${t("planche.feuilles.note.pdf-mire")}` : "") + ` ${polices ? t("planche.feuilles.note.pdf-police") : t("planche.feuilles.note.pdf-sans-police")}` + (police.remplaces.length ? ` ${t("planche.feuilles.note.pdf-remplaces", { caracteres: police.remplaces.join(" ") })}` : "") + (police.absents.length ? ` ${t("planche.feuilles.note.pdf-absents", { caracteres: police.absents.join(" ") })}` : ""));
   };
   /**
    * Feuilles en DXF (cas 4, lot C4, étape 5) : un fichier DXF R2000 par feuille cochée (feuille entière en millimètres
@@ -5402,11 +5407,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return;
     }
     if (id === "supprimer-fenetre") return void (fenetreChoisie && operationFeuille(supprimerFenetre(m, feuilleChoisie.id, fenetreChoisie), t("planche.feuilles.supprimer-fenetre"), null));
-    if (id === "exporter-feuille-pdf") return emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
+    if (id === "exporter-feuille-pdf") return void emettrePdf([feuilleChoisie], nomFichierFeuille(motifNomsFeuilles, feuilleChoisie));
     if (id === "exporter-jeu-pdf") {
       const jeu = feuillesListe.filter((f) => cocheesFeuilles.has(f.id));
       const premier = nomFichierFeuille(motifNomsFeuilles, jeu[0]!).replace(/\.pdf$/, "");
-      emettrePdf(jeu, `${premier}${jeu.length > 1 ? `-${jeu.length}` : ""}.pdf`);
+      void emettrePdf(jeu, `${premier}${jeu.length > 1 ? `-${jeu.length}` : ""}.pdf`);
     }
   };
   const modifierUneFeuille = (v: Partial<Omit<Feuille, "id" | "fenetres">>) => feuilleChoisie && operationFeuille(modifierFeuille(hist.present.modele, feuilleChoisie.id, v), t("planche.feuilles.feuilles"), null);

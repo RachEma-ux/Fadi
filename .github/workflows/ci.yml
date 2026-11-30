@@ -1195,7 +1195,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-feuilles node apps/web/e2e/planche-feuilles.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Échelle et planche à l'échelle » (C2, D1a) — série d'échelles, hors série confirmée, textes ISO 3098, échelle graphique et nord vrai, table des échelles, mire et PDF mesurable (apps/web/e2e/planche-feuilles-echelle.mjs)
+      - name: Recette « Échelle et planche à l'échelle » (C2, D1a) — série d'échelles, hors série confirmée, textes ISO 3098, échelle graphique et nord vrai, table des échelles, mire, PDF mesurable, police incorporée et calques (apps/web/e2e/planche-feuilles-echelle.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail

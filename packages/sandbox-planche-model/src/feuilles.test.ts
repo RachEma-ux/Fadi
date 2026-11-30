@@ -87,7 +87,7 @@ describe("Composition, SVG et PDF", () => {
     const c = composerFeuille(m, m.annotations!.feuilles![id]!, L);
     expect([c.largeur, c.hauteur]).toEqual([420, 297]);
     expect(c.fenetres[0]).toMatchObject({ x: 40, y: 30, largeur: 80, hauteur: 60, echelle: 50, depasse: false, vide: false, titre: "Vue de dessus" });
-    expect(c.primitives[0]).toEqual({ genre: "cadre", x: 20, y: 10, largeur: 390, hauteur: 277, epaisseur: 0.7 });
+    expect(c.primitives[0]).toEqual({ genre: "cadre", x: 20, y: 10, largeur: 390, hauteur: 277, epaisseur: 0.7, calque: "habillage" });
     expect(c.primitives.some((p) => p.genre === "poche")).toBe(true);
     const coupes = c.primitives.filter((p) => p.genre === "trait" && p.epaisseur === 0.5);
     expect(coupes.length).toBe(4);

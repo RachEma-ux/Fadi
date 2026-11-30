@@ -58,3 +58,21 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
 - « Imprimer à l'échelle » (Maj+M, K) vient dans la seconde partie de D1b, une fois la porte Maj+M (plan de vol, #597)
   dans main.
+
+## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
+- Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
+  licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour
+  la session ; si le chargement échoue, le PDF reste en Helvetica standard et la note le dit.
+- Incorporation : CIDFontType2, Identity-H, CIDToGIDMap Identity, largeurs `/W` réelles, ToUnicode (le texte se copie et
+  se cherche), sous-ensemble écrit pour Fadi (`police-pdf.ts`) : glyphes employés et composants gardés, autres vidés,
+  numéros inchangés ; tables gardées : cvt, fpgm, glyf, head, hhea, hmtx, loca, maxp, prep. Flux non compressés (environ
+  50 ko de police par PDF). Contrôlé localement par pdffonts, pdftotext et pypdf strict (hors CI).
+- Liberation Sans n'a pas le signe diamètre ⌀ (U+2300) : il est dessiné avec Ø, relu ⌀ par ToUnicode, et la note
+  d'émission le signale. Un caractère absent sans équivalent est dessiné en glyphe vide et signalé.
+- Calques : un calque optionnel (OCG) par balise présente sur la feuille, nommé comme elle, plus « Dessin sans balise »,
+  « Cotes » (cotes sans balise) et « Cadre, cartouche et titres ». Le contenu est marqué par suites (BDC/EMC), l'ordre de
+  tracé est gardé. Une cote balisée va dans le calque de sa balise.
+- SVG : `svgFeuille(c, { calques: true })` en millimètres papier, un groupe par suite de primitives du même calque
+  (calque Inkscape nommé) : un calque interrompu par un autre apparaît en plusieurs groupes du même nom.
+- Le bouton « Exporter la feuille en SVG » (Maj+M, X) vient avec la porte Maj+M (#597), comme Imprimer à l'échelle.
+- La table de correspondance des noms de calques (ISO 13567) est au lot D2c.

@@ -9,7 +9,8 @@
  * - table des échelles du gabarit d'agence : ligne ajoutée depuis les réglages actuels, plume réglée, un pas par réglage,
  *   Annuler ;
  * - (D1b) mire de 100 mm retirable ; PDF 1.6 avec fenêtres déclarées (Viewport, Measure en mètres) et impression sans
- *   ajustement, rappel du réglet dans la note ; aucune erreur JavaScript.
+ *   ajustement, rappel du réglet dans la note ;
+ * - (D2a) police libre incorporée en sous-ensemble, calques optionnels nommés ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-feuilles-echelle node apps/web/e2e/planche-feuilles-echelle.mjs
  */
@@ -210,6 +211,10 @@ await dl.saveAs(`${OUT}/feuille-mesurable.pdf`);
 check("PDF 1.6 : fenêtre déclarée (Viewport, Measure 1:20 en m), impression sans ajustement", pdf.startsWith("%PDF-1.6") && pdf.includes("/Type /Viewport") && pdf.includes("/Subtype /RL /R (1:20)") && pdf.includes("/PrintScaling /None"));
 const notePdf = (await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "";
 check("la note d'émission dit les échelles déclarées et rappelle la vérification au réglet", notePdf.includes("(1:20)") && notePdf.includes("vérifiez la mire au réglet"), notePdf);
+// --- D2a : police libre incorporée et calques par balise ------------------------------------------------------------------
+check("PDF : police Liberation Sans incorporée en sous-ensemble (Identity-H, ToUnicode)", pdf.includes("/FADIAA+LiberationSans") && pdf.includes("/FontFile2") && pdf.includes("/ToUnicode") && !pdf.includes("/BaseFont /Helvetica"));
+check("PDF : calques optionnels nommés (habillage au moins)", pdf.includes("/OCProperties") && pdf.includes("/Type /OCG") && pdf.includes("/OC /oc1 BDC"));
+check("la note dit la police incorporée et les calques", notePdf.includes("Police Liberation Sans incorporée"), notePdf);
 
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
