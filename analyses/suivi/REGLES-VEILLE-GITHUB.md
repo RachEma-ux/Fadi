@@ -49,6 +49,14 @@ Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisatio
    fusionnée attend le versement suivant. Les PR déjà ouvertes au 29.11 21 h 31 gardent leurs lignes ; une branche pas
    encore en PR retire les siennes (et les dépose en entrées) si cela évite un report. La règle 8 de CLAUDE.md
    (contrôle « JOURNAL au moins ») se lit désormais : une entrée JOURNAL du fil, versée ou en attente.
+11. **Contrôles d'ouverture d'une PR** (coordinateur, 30.11 11 h 05, E-FADI-42 ; leçons de la nuit du 30.11) : au report de
+   main fait en local avant l'ouverture, le fil vérifie (a) que `ci.yml` reste valide (chaque étape a sa commande ; #603
+   n'a lancé aucun job après un report) ; (b) que **chaque nouveau pictogramme** de sa PR n'est déjà pris ni sur main
+   (`git grep -n "<icone>" origin/main -- packages/sandbox-planche-model/src/registre-sandbox.ts`) ni dans une PR ouverte
+   (`git grep` sur la tête de chaque PR ouverte) : deux PR vertes séparément ont cassé l'unicité des pictogrammes une fois
+   fusionnées (#612 et #614, `tabler:chart-area-line`, main dbce08d) ; (c) que toute recette e2e qui ouvre un sélecteur
+   de fichier pose `page.on("filechooser", …)` dès la création de la page (#606). Une relance de job d'une PR rejoue
+   l'ancien commit de fusion, sans les correctifs fusionnés depuis : pour profiter d'un E-16, il faut un report de main.
 
 ## 2. Ordre de priorité de la file
 
@@ -155,5 +163,6 @@ dernière exécution CI réussie plus récente que la version en ligne. Heure at
 
 ## Historique
 
+- 30.11.2026 11 h 05 : règle 11, contrôles d'ouverture d'une PR (ci.yml, pictogrammes uniques, filechooser), E-FADI-42 (coordinateur).
 - 29.11.2026 21 h 31 : règle 10, entrées de JOURNAL / DECISIONS versées par la veille (Roch, point 51, option A).
 - 29.11.2026 : création (demande de Roch, 19 h 02) ; Ok avant toute PR et registre des branches prêtes (19 h 06) ; régulation des ouvertures par la veille, 3 PR en CI au plus, ordre de la file (19 h 40).
