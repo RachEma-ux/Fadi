@@ -17,6 +17,7 @@ import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
+import type { PlanDeVol } from "./plan-de-vol.js";
 import type { Emplacement } from "./emplacement.js";
 import type { PointDeBase } from "./point-de-base.js";
 import type { RepereEnregistre } from "./reperes.js";
@@ -580,6 +581,8 @@ export interface Annotations {
   readonly references?: Readonly<Record<Id, Reference>>;
   /** (Cas 4, étape 7c) Enveloppe désignée, contrôle actif, règles de hauteur saisies ; absent = aucune. */
   readonly enveloppe?: ReglagesEnveloppe;
+  /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
+  readonly planDeVol?: PlanDeVol;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -620,6 +623,7 @@ export interface AnnotationsMutables {
   fonds: Record<Id, Fond>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;
+  planDeVol?: PlanDeVol;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;
