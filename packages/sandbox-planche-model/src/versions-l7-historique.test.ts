@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, deplacer, grouper, modeleVide, peindreOccurrences, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, deplacer, grouper, modeleVide, peindreFaces, peindreOccurrences, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ANNOTATIONS_VIDES } from "./annotations.js";
 import { v3 } from "./vecteur.js";
 import { changementObjet, extraireObjets, memeEtatObjet, nomObjet, retablirObjet } from "./versions-l7.js";
 import { lireModelePlanche } from "./delta.js";
@@ -48,6 +49,19 @@ describe("F19, lot 2 — historique d'un objet", () => {
     expect(retablirObjet(a, modeleVide(), abri)).toBeNull();
   });
 
+  it("rétablir depuis un état plus récent : le compteur couvre les identifiants repris (revue Codex de #638)", () => {
+    const a = deux();
+    const abri = idDe(a, "Abri");
+    // `plusTard` : un rectangle ajouté dans l'Abri (identifiants au-delà du compteur de `a`).
+    const plusTard = ajouterRectangle(a, v3(0, 0, 2), v3(1, 0, 2), v3(0, 1, 2), { dans: abri }).modele;
+    expect(plusTard.prochainId).toBeGreaterThan(a.prochainId);
+    const r = retablirObjet(plusTard, a, abri)!;
+    expect(r.prochainId).toBe(plusTard.prochainId);
+    // La création suivante ne réécrit rien de ce qui a été repris.
+    const apres = ajouterRectangle(r, v3(9, 9, 0), v3(10, 9, 0), v3(9, 10, 0)).modele;
+    for (const [id, d] of Object.entries(r.definitions)) expect(apres.definitions[id]).toEqual(d);
+  });
+
   it("aucune annotation reprise inutilement", () => {
     const a = deux();
     const abri = idDe(a, "Abri");
@@ -68,6 +82,15 @@ describe("F19, lot 3 — extraire en Planche liée", () => {
     expect(r.reste.racine.occurrences[abri]).toBeUndefined();
     expect(memeEtatObjet(r.reste, a, remise)).toBe(true);
     expect(lireModelePlanche(JSON.parse(JSON.stringify(r.extrait)))).not.toBeNull();
+  });
+  it("les matières portées à l'intérieur du groupe partent avec lui (revue Codex de #638)", () => {
+    const a0 = deux();
+    const abri = idDe(a0, "Abri");
+    const faceInterne = Object.keys(a0.definitions[a0.racine.occurrences[abri]!.definition]!.contenu.faces)[0]!;
+    const peint = peindreFaces(a0, [faceInterne], "mx", { dans: abri }).modele;
+    const a: Modele = { ...peint, annotations: { ...(peint.annotations ?? ANNOTATIONS_VIDES), materiaux: { mx: { id: "mx", nom: "Brique", couleur: "#aa3322" } } } };
+    const r = extraireObjets(a, [abri])!;
+    expect(r.extrait.annotations?.materiaux["mx"]).toEqual({ id: "mx", nom: "Brique", couleur: "#aa3322" });
   });
   it("un identifiant qui n'est pas un objet de la racine : rien", () => {
     expect(extraireObjets(deux(), ["zz"])).toBeNull();

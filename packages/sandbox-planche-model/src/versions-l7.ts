@@ -498,9 +498,38 @@ function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {
   if (sa) {
     const base = a ?? ANNOTATIONS_VIDES;
     const suite: Record<string, unknown> = { ...base };
-    if (o.materiau && sa?.materiaux[o.materiau] && !base.materiaux[o.materiau]) suite["materiaux"] = { ...base.materiaux, [o.materiau]: sa.materiaux[o.materiau] };
-    if (o.balise && sa?.balises[o.balise] && !base.balises[o.balise]) suite["balises"] = { ...base.balises, [o.balise]: sa.balises[o.balise] };
-    if (o.niveau && sa?.niveaux?.[o.niveau] && !base.niveaux?.[o.niveau]) suite["niveaux"] = { ...(base.niveaux ?? {}), [o.niveau]: sa.niveaux[o.niveau] };
+    // Matières, balises et niveaux portés par l'objet et par tout ce que contiennent ses définitions (faces, arêtes,
+    // occurrences imbriquées) : repris de `source` s'ils manquent dans `cible` (revue Codex de #638).
+    const materiaux = new Set<string>();
+    const balises = new Set<string>();
+    const niveaux = new Set<string>();
+    const porte = (x: { readonly materiau?: string; readonly balise?: string; readonly niveau?: Id }) => {
+      if (x.materiau) materiaux.add(x.materiau);
+      if (x.balise) balises.add(x.balise);
+      if (x.niveau) niveaux.add(x.niveau);
+    };
+    porte(o);
+    for (const defId of vues) {
+      const c = source.definitions[defId]?.contenu;
+      if (!c) continue;
+      for (const f of Object.values(c.faces)) {
+        if (f.materiauRecto) materiaux.add(f.materiauRecto);
+        if (f.materiauVerso) materiaux.add(f.materiauVerso);
+        if (f.balise) balises.add(f.balise);
+      }
+      for (const x of Object.values(c.aretes)) if (x.balise) balises.add(x.balise);
+      for (const x of Object.values(c.occurrences)) porte(x);
+    }
+    const manquants = <T,>(ids: Set<string>, de: Readonly<Record<string, T>> | undefined, dans: Readonly<Record<string, T>> | undefined): Record<string, T> | null => {
+      const ajout = Object.fromEntries([...ids].filter((k) => de?.[k] !== undefined && dans?.[k] === undefined).map((k) => [k, de![k]!] as const));
+      return Object.keys(ajout).length ? { ...(dans ?? {}), ...ajout } : null;
+    };
+    const mat = manquants(materiaux, sa.materiaux, base.materiaux);
+    if (mat) suite["materiaux"] = mat;
+    const bal = manquants(balises, sa.balises, base.balises);
+    if (bal) suite["balises"] = bal;
+    const niv = manquants(niveaux, sa.niveaux, base.niveaux);
+    if (niv) suite["niveaux"] = niv;
     for (const t of TABLES_PAR_OBJET) {
       const de = (x: Annotations | undefined) => Object.entries((x?.[t] ?? {}) as Readonly<Record<Id, { readonly occurrence?: Id }>>);
       const avant = de(base);
@@ -514,6 +543,9 @@ function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {
   }
   return {
     ...cible,
+    // Les identifiants repris de `source` peuvent dépasser le compteur de `cible` (objet rétabli d'un état plus récent) :
+    // le compteur couvre les deux, la prochaine création ne réécrit rien (revue Codex de #638).
+    prochainId: Math.max(cible.prochainId, source.prochainId),
     definitions,
     racine: { ...cible.racine, occurrences: { ...cible.racine.occurrences, [id]: o } },
     ...(annotations ? { annotations } : {}),

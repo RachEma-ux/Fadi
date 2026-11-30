@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { creerBalisesPhase } from "./balises-l4.js";
 import { differencePlanche } from "./delta.js";
-import { ajouterRectangle, baliserOccurrences, deplacer, grouper, modeleVide, peindreOccurrences, modifierDefinition, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, baliserEntites, baliserOccurrences, deplacer, grouper, modeleVide, peindreOccurrences, modifierDefinition, type Modele } from "./geometrie-libre.js";
 import { cibleReservable, entreesReservees, objetsReserves, reservationTouchee, type ReservationSession } from "./reservations-session.js";
 import { v3 } from "./vecteur.js";
 
@@ -42,6 +42,17 @@ describe("F19, lot 4 : réservations en session", () => {
     const m3 = baliserOccurrences(m2, [remise], null).modele;
     expect(reservationTouchee(m3, delta(m3, deplacer(m3, [remise], v3(1, 0, 0)).modele), [r], "roch")).toBeNull();
     expect([...objetsReserves(m2, [r]).keys()]).toEqual([remise]);
+  });
+  it("balise réservée sur une face de la racine : déplacer sa géométrie (sommets seuls) est refusé (revue Codex de #638)", () => {
+    const r0 = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const b = creerBalisesPhase(r0, { existant: "#111111", demolir: "#222222", projete: "#333333" });
+    const balise = b.extra.existant;
+    const face = Object.keys(b.modele.racine.faces)[0]!;
+    const m2 = baliserEntites(b.modele, [face], balise).modele;
+    const bouge = delta(m2, deplacer(m2, [face], v3(1, 0, 0)).modele);
+    const r = res("balise", balise);
+    expect(reservationTouchee(m2, bouge, [r], "roch")).toBe(r);
+    expect(reservationTouchee(m2, bouge, [r], "anne")).toBeNull();
   });
   it("cible : un objet de la racine ou une balise existante", () => {
     expect(cibleReservable(m1, "objet", abri)).toBe(true);

@@ -5,7 +5,7 @@
  * - un **objet** réservé (groupe ou composant de la racine) : son occurrence et sa définition (définitions imbriquées
  *   comprises), donc toutes les occurrences d'un composant ;
  * - une **balise** réservée : la balise elle-même et les objets, faces et arêtes de la racine qui la portent dans le
- *   dessin sur lequel l'opération s'applique (point C) ;
+ *   dessin sur lequel l'opération s'applique (point C), sommets de ces faces et arêtes compris ;
  * - une opération qui touche une entrée réservée par un autre participant est refusée ; celui qui a réservé change
  *   librement (point D). Le dessin ne garde rien : les réservations vivent dans la session.
  */
@@ -47,8 +47,19 @@ export function entreesReservees(m: Modele, r: Pick<ReservationSession, "genre" 
   }
   s.add(`annotations.balises:${r.cible}`);
   for (const o of Object.values(m.racine.occurrences)) if (o.balise === r.cible) objet(o.id);
-  for (const f of Object.values(m.racine.faces)) if (f.balise === r.cible) s.add(`racine.faces:${f.id}`);
-  for (const a of Object.values(m.racine.aretes)) if (a.balise === r.cible) s.add(`racine.aretes:${a.id}`);
+  // Faces et arêtes de la racine qui portent la balise, avec leurs sommets : déplacer la géométrie ne change que les
+  // sommets (revue Codex de #638).
+  for (const f of Object.values(m.racine.faces)) {
+    if (f.balise !== r.cible) continue;
+    s.add(`racine.faces:${f.id}`);
+    for (const b of [f.exterieur, ...f.trous]) for (const v of b) s.add(`racine.sommets:${v}`);
+  }
+  for (const a of Object.values(m.racine.aretes)) {
+    if (a.balise !== r.cible) continue;
+    s.add(`racine.aretes:${a.id}`);
+    s.add(`racine.sommets:${a.a}`);
+    s.add(`racine.sommets:${a.b}`);
+  }
   return s;
 }
 
