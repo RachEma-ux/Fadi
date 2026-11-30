@@ -12,9 +12,9 @@
  *  - Maj+T, L active l'outil « Lire le terrain » : au survol, altitude, pente et orientation (non évaluée sans nord) ;
  *    deux clics donnent le dénivelé.
  *
- *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
+ *   DATABASE_URL=… BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
  */
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -39,6 +39,24 @@ const Z = [
   [432.11, 432.26, 432.4, 432.54, 432.69, 432.84, 432.99, 433.15],
 ];
 const releve = ["# points", ...Z.flatMap((ligne, i) => ligne.map((z, j) => `${i * 8 + j + 1};${i * 5};${j * 5};${z.toFixed(2)}`))].join("\n");
+
+// L'extension du dépôt est déposée en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
+const dbUrl = process.env.DATABASE_URL ?? "";
+if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
+  console.log("✗ DATABASE_URL local requis : la recette dépose l'extension « Site et terrain » en base");
+  process.exit(1);
+}
+const pg = (await import("pg")).default;
+const sql = new pg.Client({ connectionString: dbUrl });
+await sql.connect();
+for (const id of ["site"]) {
+  const paquet = JSON.parse(readFileSync(new URL(`../extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8"));
+  await sql.query(
+    "INSERT INTO addon_packages (addon_id, version, package, state, default_active) VALUES ($1, $2, $3::jsonb, 'disponible', false) ON CONFLICT (addon_id) DO UPDATE SET version = EXCLUDED.version, package = EXCLUDED.package, state = 'disponible', default_active = false",
+    [id, paquet.fiche.version, JSON.stringify(paquet)],
+  );
+}
+await sql.end();
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" });
