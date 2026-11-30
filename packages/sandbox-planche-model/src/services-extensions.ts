@@ -17,13 +17,14 @@
 import { changerDonneesExtension, estCleDonnee, lireCibleDonnees, lireDonneesExtension, lireValeurDonnee, BORNES_DONNEES, type MotifDonnees } from "./donnees-extensions.js";
 import type { Cote, DirectionCote, FormatCote } from "./annotations.js";
 import { reglagesDe } from "./cotes.js";
-import { ajouterArc, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { ajouterArc, ajouterCourbeControlee, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { arcParTroisPoints, formaterNombre, pointsArc } from "./outils/commun-formes.js";
 import { estMotif, NOM_MOTIF_MAX } from "./plan-vectoriel.js";
 import { formaterAire } from "./outils/metre.js";
 import { FONCTIONS_MODIFICATION, FONCTIONS_MODIFICATION_SCRIPT, jugerDemandeExtension, type ErreurProtocole, type FicheExtension, type FonctionModification } from "./protocole-extensions.js";
 import { ErreurScript, creerFonctionsPlanche, type FonctionScript, type FonctionsPlanche } from "./scripts.js";
-import { type Vec3, v3 } from "./vecteur.js";
+import { type Vec3, add, sub, v3 } from "./vecteur.js";
+import { type ControleCourbe, SEGMENTS_COURBE_LIBRE, SEGMENTS_LIBRE_MAX, bezierDeSpline, estControleCourbe, segmentsMinimum, transformerControle, versBezier } from "./courbes-libres.js";
 import { niveauxTries } from "./niveaux.js";
 import { tableauLocaux } from "./locaux.js";
 import { rayonFace, scene } from "./outils/selection.js";
@@ -237,6 +238,22 @@ export interface CourbeLue {
   readonly centre: readonly [number, number, number];
   readonly rayon: number;
   readonly normale: readonly [number, number, number];
+  /**
+   * (1.12, F03 lot 3) Courbe libre : sa définition telle qu'elle est gardée (Bézier ou par points), et `bezier`, la même
+   * courbe en Bézier exacte (pour l'écrire en SPLINE), dans les coordonnées de la lecture ; absentes d'une courbe figée.
+   */
+  readonly controle?: ControleLu;
+  readonly bezier?: ControleLu;
+}
+type T3 = readonly [number, number, number];
+/** (1.12) Définition d'une courbe libre lue ou donnée par une extension, en tableaux [x, y, z]. */
+export type ControleLu =
+  | { readonly type: "bezier"; readonly fermee: boolean; readonly ancres: readonly { readonly point: T3; readonly entree?: T3; readonly sortie?: T3 }[] }
+  | { readonly type: "points"; readonly fermee: boolean; readonly points: readonly T3[] };
+
+function controleLu(c: ControleCourbe): ControleLu {
+  if (c.type === "points") return { type: "points", fermee: c.fermee, points: c.points.map(triplet) };
+  return { type: "bezier", fermee: c.fermee, ancres: c.ancres.map((a) => ({ point: triplet(a.point), ...(a.entree ? { entree: triplet(a.entree) } : {}), ...(a.sortie ? { sortie: triplet(a.sortie) } : {}) })) };
 }
 /**
  * (1.1) Lecture du modèle entier (`modele.lire({ portee: "monde" })`) : chaque face et chaque arête, à tous les niveaux,
@@ -350,6 +367,14 @@ const versVec = (v: readonly [number, number, number]): Vec3 => v3(v[0], v[1], v
 function courbeLue(c: Contexte, id: Id | undefined, M: Matrice4 | null): CourbeLue | null {
   const k = id !== undefined ? c.courbes[id] : undefined;
   if (!k) return null;
+  // (1.12) Courbe libre : sa définition suit exactement toute transformation affine (une Bézier reste une Bézier).
+  if (k.genre === "libre") {
+    const ctl = k.controle ? (M ? transformerControle(k.controle, (p) => appliquer(M, p)) : k.controle) : null;
+    const centre = M ? appliquer(M, k.centre) : k.centre;
+    const n = M ? sub(appliquer(M, add(k.centre, k.normale)), centre) : k.normale;
+    const ln = Math.hypot(n.x, n.y, n.z) || 1;
+    return { id: k.id, genre: "libre", centre: triplet(centre), rayon: 0, normale: [n.x / ln, n.y / ln, n.z / ln], ...(ctl ? { controle: controleLu(ctl), bezier: controleLu(versBezier(ctl)) } : {}) };
+  }
   if (!M) return { id: k.id, genre: k.genre, centre: triplet(k.centre), rayon: k.rayon, normale: triplet(k.normale) };
   const centre = appliquer(M, k.centre);
   const bout = appliquer(M, v3(k.centre.x + k.normale.x, k.centre.y + k.normale.y, k.centre.z + k.normale.z));
@@ -432,7 +457,36 @@ function lireMonde(m: Modele, max: number, details = false): { faces: FaceMonde[
  *   cercle(centre, rayon, normale = [0, 0, 1], cotes = 24)   cercle, une courbe, face automatique
  * Rend l'opération du modèle à faire, ou le motif du refus.
  */
-function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
+/**
+ * (1.12, F03 lot 3) Argument de « courbe » : définition en mètres, [x, y, z] —
+ *   { type: "bezier", fermee, ancres: [{ point, entree?, sortie? }] } (poignées absolues ; absentes = point d'angle),
+ *   { type: "points", fermee, points } (la courbe passe par chaque point),
+ *   { type: "spline", degre, noeuds, points, fermee? } (B-spline non rationnelle de degré 1 à 3, vecteur nodal serré :
+ *   convertie en Bézier exacte, sinon refusée avec son motif).
+ */
+function lireControle(v: unknown): ControleCourbe | string {
+  if (typeof v !== "object" || v === null) return "courbe : définition { type, … } attendue";
+  const o = v as Record<string, unknown>;
+  const vec = (p: unknown) => (estPoint(p) ? versVec(p) : null);
+  if (o["type"] === "spline") {
+    const { degre, noeuds, points } = o;
+    if (typeof degre !== "number" || !Array.isArray(noeuds) || !noeuds.every((x) => typeof x === "number" && Number.isFinite(x)) || !Array.isArray(points) || points.length < 2 || points.length > 1000 || !points.every(estPoint)) return "courbe : spline { degre, noeuds, points } attendue";
+    try {
+      return bezierDeSpline(degre, noeuds as number[], (points as [number, number, number][]).map(versVec), o["fermee"] === true);
+    } catch (e) {
+      return `courbe : ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+  const c =
+    o["type"] === "points" && Array.isArray(o["points"])
+      ? { type: "points", fermee: o["fermee"], points: o["points"].map(vec) }
+      : o["type"] === "bezier" && Array.isArray(o["ancres"])
+        ? { type: "bezier", fermee: o["fermee"], ancres: o["ancres"].map((a) => (typeof a === "object" && a !== null ? { point: vec((a as Record<string, unknown>)["point"]), ...((a as Record<string, unknown>)["entree"] !== undefined ? { entree: vec((a as Record<string, unknown>)["entree"]) } : {}), ...((a as Record<string, unknown>)["sortie"] !== undefined ? { sortie: vec((a as Record<string, unknown>)["sortie"]) } : {}) } : null)) }
+        : null;
+  return c && estControleCourbe(c) ? c : "courbe : définition « bezier », « points » ou « spline » attendue, points [x, y, z]";
+}
+
+function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles" | "courbe", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
   const cotes = (v: unknown, defaut: number): number | null => (v === undefined ? defaut : typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 999 ? v : null);
   const o = (dans: Id | undefined) => (dans !== undefined ? { dans } : {});
   if (fonction === "lignes") {
@@ -454,6 +508,14 @@ function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles", args: r
     });
     if (plat >= 0) return `triangles : le triangle ${plat + 1} est d'aire nulle`;
     return (m, dans) => ajouterTriangles(m, tris, o(dans));
+  }
+  if (fonction === "courbe") {
+    const ctl = lireControle(args[0]);
+    if (typeof ctl === "string") return ctl;
+    const min = segmentsMinimum(ctl);
+    const n = args[1] === undefined ? Math.max(min, SEGMENTS_COURBE_LIBRE) : args[1];
+    if (typeof n !== "number" || !Number.isInteger(n) || n < min || n > SEGMENTS_LIBRE_MAX) return `courbe : segments, entier de ${min} à ${SEGMENTS_LIBRE_MAX}`;
+    return (m, dans) => ajouterCourbeControlee(m, ctl, n, o(dans));
   }
   if (fonction === "arc") {
     const [a, p, b, n] = args;
@@ -564,7 +626,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     const fonction = donnees["fonction"] as FonctionModification;
     // Fonctions de 1.1 : arguments lus ici, avant toute opération (un argument faux n'ouvre rien).
     let courbe: ((m: Modele, dans: Id | undefined) => { readonly modele: Modele; readonly rapport: { readonly crees: readonly Id[]; readonly supprimes: readonly Id[]; readonly modifies: readonly Id[] } }) | null = null;
-    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle" || fonction === "triangles") {
+    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle" || fonction === "triangles" || fonction === "courbe") {
       const lu = lireCourbe(fonction, args);
       if (typeof lu === "string") return refus("argument_invalide", lu);
       courbe = lu;

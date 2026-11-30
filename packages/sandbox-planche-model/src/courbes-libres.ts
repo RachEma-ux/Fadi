@@ -389,3 +389,121 @@ export function basculerPoint(c: ControleCourbe, i: number): ControleCourbe {
   if (suiv) ancre.sortie = add(a.point, scale(axe, dist(a.point, suiv) / 3));
   return { ...c, ancres: c.ancres.map((x, k) => (k === i ? ancre : x)) };
 }
+
+// ————————————————————————— F03, lot 3 « Échanges » (maquettes `f03-lot3*.png`, point 86 validé le 30.11.2026)
+
+/**
+ * Définition de Bézier EXACTE d'une courbe : une courbe de Bézier telle quelle ; une courbe par points convertie travée
+ * par travée (chaque travée de Catmull-Rom centripète est une cubique : ses deux poignées sont retrouvées sans perte).
+ */
+export function versBezier(c: ControleCourbe): Extract<ControleCourbe, { type: "bezier" }> {
+  if (c.type === "bezier") return c;
+  const T = travees(c);
+  const n = c.points.length;
+  const ancres: { point: Vec3; entree?: Vec3; sortie?: Vec3 }[] = c.points.map((p) => ({ point: p }));
+  T.forEach((f, i) => {
+    const p0 = f(0), p3 = f(1), b1 = f(1 / 3), b2 = f(2 / 3);
+    // B(1/3) = (8 P0 + 12 P1 + 6 P2 + P3) / 27 ; B(2/3) = (P0 + 6 P1 + 12 P2 + 8 P3) / 27.
+    const A = sub(sub(scale(b1, 27), scale(p0, 8)), p3);
+    const B = sub(sub(scale(b2, 27), p0), scale(p3, 8));
+    ancres[i]!.sortie = scale(sub(scale(A, 2), B), 1 / 18);
+    ancres[(i + 1) % n]!.entree = scale(sub(scale(B, 2), A), 1 / 18);
+  });
+  return { type: "bezier", fermee: c.fermee, ancres };
+}
+
+/** SPLINE de degré 3 (DXF) d'une courbe : points de contrôle et vecteur nodal serré, exacts. */
+export interface SplineCourbe {
+  readonly degre: number;
+  readonly noeuds: readonly number[];
+  readonly points: readonly Vec3[];
+  readonly fermee: boolean;
+}
+
+export function splineDeCourbe(c: ControleCourbe): SplineCourbe {
+  const b = versBezier(c);
+  const A = b.ancres;
+  const n = nombreTravees(b);
+  const points: Vec3[] = [A[0]!.point];
+  for (let i = 0; i < n; i++) {
+    const a = A[i]!;
+    const z = A[(i + 1) % A.length]!;
+    points.push(a.sortie ?? a.point, z.entree ?? z.point, z.point);
+  }
+  const noeuds = [0, 0, 0, 0];
+  for (let i = 1; i < n; i++) noeuds.push(i, i, i);
+  noeuds.push(n, n, n, n);
+  return { degre: 3, noeuds, points, fermee: b.fermee };
+}
+
+export const MSG_SPLINE_DEGRE = "Spline de degré supérieur à 3 : non lue.";
+export const MSG_SPLINE_NOEUDS = "Spline au vecteur nodal non serré ou incohérent : non lue.";
+
+/**
+ * Courbe de Bézier exacte d'une B-spline non rationnelle de degré 1 à 3 au vecteur nodal serré : insertion de nœuds
+ * (Boehm) jusqu'à la multiplicité du degré, puis élévation au degré 3. Lève une `RangeError` (motif) sinon.
+ */
+export function bezierDeSpline(degre: number, noeuds: readonly number[], points: readonly Vec3[], fermee = false): Extract<ControleCourbe, { type: "bezier" }> {
+  const p = degre;
+  if (!Number.isInteger(p) || p < 1) throw new RangeError(MSG_SPLINE_NOEUDS);
+  if (p > 3) throw new RangeError(MSG_SPLINE_DEGRE);
+  if (noeuds.length !== points.length + p + 1 || points.length < p + 1) throw new RangeError(MSG_SPLINE_NOEUDS);
+  for (let i = 1; i < noeuds.length; i++) if (!(noeuds[i]! >= noeuds[i - 1]! - 1e-12)) throw new RangeError(MSG_SPLINE_NOEUDS);
+  const debut = noeuds[0]!, fin = noeuds[noeuds.length - 1]!;
+  for (let i = 0; i <= p; i++) if (Math.abs(noeuds[i]! - debut) > 1e-9 || Math.abs(noeuds[noeuds.length - 1 - i]! - fin) > 1e-9) throw new RangeError(MSG_SPLINE_NOEUDS);
+  if (fin - debut <= 1e-12) throw new RangeError(MSG_SPLINE_NOEUDS);
+  let U = [...noeuds];
+  let P = [...points];
+  // Nœuds intérieurs distincts, portés à la multiplicité p.
+  const interieurs = [...new Set(U.slice(p + 1, U.length - p - 1).map((u) => u))];
+  for (const u of interieurs) {
+    let mult = U.filter((x) => Math.abs(x - u) <= 1e-12).length;
+    while (mult < p) {
+      let k = -1;
+      for (let i = 0; i < U.length - 1; i++) if (U[i]! <= u + 1e-12 && u + 1e-12 < U[i + 1]!) k = i;
+      if (k < 0) throw new RangeError(MSG_SPLINE_NOEUDS);
+      const Q: Vec3[] = [];
+      for (let i = 0; i < P.length + 1; i++) {
+        if (i <= k - p) Q.push(P[i]!);
+        else if (i > k) Q.push(P[i - 1]!);
+        else {
+          const den = U[i + p]! - U[i]!;
+          const a = den > 1e-15 ? (u - U[i]!) / den : 0;
+          Q.push(add(scale(P[i - 1]!, 1 - a), scale(P[i]!, a)));
+        }
+      }
+      U = [...U.slice(0, k + 1), u, ...U.slice(k + 1)];
+      P = Q;
+      mult++;
+    }
+  }
+  // Segments de Bézier de degré p : p + 1 points, pas de p.
+  const segs: Vec3[][] = [];
+  for (let i = 0; i + p < P.length; i += p) {
+    const s = P.slice(i, i + p + 1);
+    // Segment dégénéré (nœuds confondus en bout) : écarté.
+    if (s.some((q) => dist(q, s[0]!) > 1e-12)) segs.push(s);
+  }
+  if (!segs.length) throw new RangeError(MSG_SPLINE_NOEUDS);
+  const cubique = (s: Vec3[]): [Vec3, Vec3, Vec3, Vec3] => {
+    if (s.length === 4) return s as [Vec3, Vec3, Vec3, Vec3];
+    // Degré 1 : droite ; poignées confondues avec leurs points (points d'angle).
+    if (s.length === 2) return [s[0]!, s[0]!, s[1]!, s[1]!];
+    // Degré 2 → 3 : P1' = P0 + 2/3 (P1 − P0), P2' = P2 + 2/3 (P1 − P2).
+    return [s[0]!, add(s[0]!, scale(sub(s[1]!, s[0]!), 2 / 3)), add(s[2]!, scale(sub(s[1]!, s[2]!), 2 / 3)), s[2]!];
+  };
+  const cs = segs.map(cubique);
+  const ancres: { point: Vec3; entree?: Vec3; sortie?: Vec3 }[] = [{ point: cs[0]![0] }];
+  for (const [, c1, c2, q] of cs) {
+    ancres[ancres.length - 1]!.sortie = c1;
+    ancres.push({ point: q, entree: c2 });
+  }
+  const ferme = fermee || dist(ancres[0]!.point, ancres[ancres.length - 1]!.point) <= 1e-9;
+  if (ferme && ancres.length > 2) {
+    const der = ancres.pop()!;
+    ancres[0]!.entree = der.entree!;
+  }
+  // Poignée confondue avec son point (degré 1, angle) : point d'angle, sans poignée.
+  const net = ancres.map((a) => ({ point: a.point, ...(a.entree && dist(a.entree, a.point) > 1e-12 ? { entree: a.entree } : {}), ...(a.sortie && dist(a.sortie, a.point) > 1e-12 ? { sortie: a.sortie } : {}) }));
+  return { type: "bezier", fermee: ferme && net.length > 2, ancres: net };
+}

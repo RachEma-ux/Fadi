@@ -127,7 +127,7 @@ export function PanneauPdfRecu({
                     <b>{t("planche.pdf.page", { numero: String(p.numero), format: formatPage(p.largeur, p.hauteur), largeur: nombre(p.largeur, 0), hauteur: nombre(p.hauteur, 0) })}</b>
                     <span className={`planche-fonds-etat ${vect ? "est-cale" : "est-non-cale"}`}>{t(vect ? "planche.pdf.page.vectorielle" : img ? "planche.pdf.page.image" : "planche.pdf.page.vide")}</span>
                     <small>
-                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(LOCALE), arcs: p.arcs.length.toLocaleString(LOCALE), courbes: p.courbesEnSegments.toLocaleString(LOCALE), aplats: p.aplats.toLocaleString(LOCALE) })}
+                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(LOCALE), arcs: p.arcs.length.toLocaleString(LOCALE), courbes: p.courbesEnSegments.toLocaleString(LOCALE), libres: p.courbes.length.toLocaleString(LOCALE), aplats: p.aplats.toLocaleString(LOCALE) })}
                       {img && `${vect ? " · " : ""}${t("planche.pdf.page.detail-image", { format: img.format === "jpeg" ? "JPEG" : "PNG", largeur: String(img.largeurPx), hauteur: String(img.hauteurPx) })}`}
                       {p.nonLus > 0 && ` · ${t("planche.pdf.page.non-lus", { nombre: String(p.nonLus) })}`}
                       {p.tropDeTraits && ` · ${t("planche.pdf.page.trop")}`}

@@ -105,9 +105,12 @@ describe("Lecture d'un PDF reçu", () => {
     const quart = p!.arcs.find((a) => !estCercleComplet(a))!;
     expect(Math.abs(quart.angle)).toBeCloseTo(Math.PI / 2, 2);
     expect(quart.angle).toBeLessThan(0);
-    expect(p!.courbesEnSegments).toBe(1);
-    // La courbe alignée est un seul trait ; la courbe libre, plusieurs.
-    expect(p!.traits.length).toBeGreaterThan(4);
+    // (F03, lot 3) La courbe non circulaire devient une courbe libre (segments comme avant) ; l'alignée, un seul trait.
+    expect(p!.courbesEnSegments).toBe(0);
+    expect(p!.courbes).toHaveLength(1);
+    expect(p!.courbes[0]!.ancres).toHaveLength(2);
+    expect(p!.courbes[0]!.segments).toBeGreaterThanOrEqual(4);
+    expect(p!.traits).toHaveLength(1);
     expect(arcDeBezier([{ x: 0, y: 0 }, { x: 5, y: 20 }, { x: 15, y: -20 }, { x: 20, y: 0 }])).toBeNull();
     // Coordonnées arrondies dans le fichier (deux décimales) : le cercle reste un cercle complet.
     const arrondi = cerclePt(300.123, 300.456, 50.789).replace(/-?\d+\.\d+/g, (v) => Number(v).toFixed(2));
@@ -168,6 +171,22 @@ describe("Lecture d'un PDF reçu", () => {
 });
 
 describe("Insertion d'une page", () => {
+  it("(F03, lot 3) Bézier qui se suivent : une seule courbe libre posée ; refermée sur son départ, fermée avec sa face ; découpe : segments", () => {
+    const [p] = lire(pdf([{ contenu: "0 0 m 50 100 100 -100 150 0 c 200 100 250 -100 300 0 c S 400 0 m 400 100 500 100 500 0 c 500 -100 400 -100 400 0 c h S" }]));
+    expect(p!.courbes.map((c) => [c.ancres.length, c.fermee])).toEqual([[3, false], [3, true]]);
+    const r = insererPagePdf(modeleVide(), p!, { echelle: 100, x: 0, y: 0, altitude: 0, nom: "p", description: "" });
+    if (!r.ok) throw new Error(r.erreur);
+    expect(r.courbes).toBe(2);
+    const d = r.modele.definitions[r.modele.racine.occurrences[r.occurrence]!.definition]!;
+    const libres = Object.values(d.contenu.courbes).filter((k) => k.genre === "libre");
+    expect(libres).toHaveLength(2);
+    expect(libres.map((k) => k.aretes.length)).toEqual(p!.courbes.map((c) => c.segments));
+    expect(Object.keys(d.contenu.faces)).toHaveLength(1);
+    // Une découpe qui coupe la courbe : partie visible en segments, comptée.
+    const [q] = lire(pdf([{ contenu: "0 0 100 100 re W n 0 0 m 50 100 100 -100 150 0 c S" }]));
+    expect(q!.courbes).toHaveLength(0);
+    expect(q!.courbesEnSegments).toBe(1);
+  });
   it("à l'échelle confirmée : arêtes et arcs dans un groupe décrit ; échelle absente, page vide ou trop lourde refusées", () => {
     const [p] = lire(pdf([{ contenu: `0 0 m 72 0 l S ${cerclePt(300, 300, 50)} 100 100 m 100 127.614 122.386 150 150 150 c S` }]));
     const r = insererPagePdf(modeleVide(), p!, { echelle: 100, x: 1, y: 2, altitude: 3, nom: "plan.pdf · p. 1", description: "PDF reçu" });
@@ -184,7 +203,7 @@ describe("Insertion d'une page", () => {
     expect(xs.some((x) => Math.abs(x - 3.54) < 1e-9)).toBe(true);
     expect(Object.keys(d!.contenu.courbes)).toHaveLength(2);
     expect(insererPagePdf(modeleVide(), p!, { echelle: 0, x: 0, y: 0, altitude: 0, nom: "", description: "" })).toEqual({ ok: false, erreur: "echelle" });
-    expect(insererPagePdf(modeleVide(), { ...p!, traits: [], arcs: [] }, { echelle: 100, x: 0, y: 0, altitude: 0, nom: "", description: "" })).toEqual({ ok: false, erreur: "vide" });
+    expect(insererPagePdf(modeleVide(), { ...p!, traits: [], arcs: [], courbes: [] }, { echelle: 100, x: 0, y: 0, altitude: 0, nom: "", description: "" })).toEqual({ ok: false, erreur: "vide" });
     expect(insererPagePdf(modeleVide(), { ...p!, tropDeTraits: true }, { echelle: 100, x: 0, y: 0, altitude: 0, nom: "", description: "" })).toEqual({ ok: false, erreur: "limite" });
   });
 

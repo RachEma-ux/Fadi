@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.11";
+export const VERSION_PROTOCOLE = "1.12";
 
 /** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -481,7 +481,9 @@ export const FONCTIONS_MODIFICATION_SCRIPT = ["ligne", "rectangle", "boite", "po
 export const FONCTIONS_MODIFICATION_1_1 = ["lignes", "arc", "cercle"] as const;
 /** Fonction ajoutée en 1.6 (cas 3, lot 4) : faces explicites données en triangles (enveloppes, volumes de contexte). */
 export const FONCTIONS_MODIFICATION_1_6 = ["triangles"] as const;
-export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1, ...FONCTIONS_MODIFICATION_1_6] as const;
+/** Fonction ajoutée en 1.12 (F03, lot 3) : courbe libre (Bézier, par points ou B-spline de degré ≤ 3 convertie). */
+export const FONCTIONS_MODIFICATION_1_12 = ["courbe"] as const;
+export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1, ...FONCTIONS_MODIFICATION_1_6, ...FONCTIONS_MODIFICATION_1_12] as const;
 export type FonctionModification = (typeof FONCTIONS_MODIFICATION)[number];
 
 /** Juge une demande d'extension : inconnue, refusée faute de permission, ou admise. */
