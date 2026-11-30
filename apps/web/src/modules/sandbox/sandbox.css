@@ -9050,3 +9050,98 @@
   gap: 2px;
   font-size: 0.85em;
 }
+/* Publier la présentation (cas 4, lot C2, volet P, étape 5 ; maquette p5/c2-p5a-publier.png). */
+.sandbox-planche .planche-publication-ligne {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+}
+.sandbox-planche .planche-publication small {
+  display: block;
+  color: var(--atelier-doux);
+  line-height: 1.35;
+}
+.sandbox-planche .planche-publication-ligne kbd {
+  font-size: 0.8em;
+  color: var(--atelier-doux);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-publication-choix {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  width: 100%;
+  margin: 0.25rem 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sandbox-planche .planche-publication-choix[aria-checked="true"] {
+  border-color: var(--atelier-encre);
+  box-shadow: inset 0 0 0 1px var(--atelier-encre);
+}
+.sandbox-planche .planche-publication-radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--atelier-doux);
+  border-radius: 50%;
+}
+.sandbox-planche .planche-publication-choix[aria-checked="true"] .planche-publication-radio {
+  border: 5px solid var(--atelier-encre);
+}
+.sandbox-planche .planche-publication-champ {
+  display: grid;
+  grid-template-columns: 6rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+}
+.sandbox-planche .planche-publication-champ input {
+  min-width: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+.sandbox-planche .planche-publication-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-publication-liste li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-publication-liste li.est-inactive {
+  opacity: 0.55;
+}
+.sandbox-planche .planche-publication-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sandbox-planche .planche-publication-actions button {
+  font-size: 0.85em;
+  padding: 2px 8px;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+}

@@ -115,3 +115,6 @@ export * from "./reperage-feuille.js";
 export * from "./scene-presentation.js";
 export * from "./lecteur-presentation.js";
 export * from "./presentation.js";
+export * from "./publication-presentation.js";
+export * from "./proposition-presentation.js";
+export * from "./rendu-presentation.js";
