@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, ajouterSegment, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -167,9 +167,9 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
@@ -177,7 +177,7 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(16);
+    expect(new Set(actions).size).toBe(18);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -803,5 +803,126 @@ describe("extension « Site et terrain » — draper une copie (F09, lot 2a)", (
     expect(p.etat.modele).toBe(dessin);
     expect(p.etat.pas).toEqual([]);
     expect(p.etat.selection).toEqual(choisir ? ids : []);
+  });
+});
+
+describe("extension « Site et terrain » — poser et voirie (famille F09, lot 2)", () => {
+  // Terrain de 20 m × 20 m, bosselé au centre (13 m) : 8 triangles non coplanaires.
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatD = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, debut: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith(debut));
+  /** Cote du terrain naturel à la verticale de (x, y), depuis ses faces en coordonnées du dessin. */
+  const zTerrain = (p: P, x: number, y: number): number | null => {
+    const t = occ(p, "Terrain naturel")[0]!;
+    for (const f of monde(p.etat.modele, t.id).faces) {
+      for (let k = 1; k + 1 < f.length; k++) {
+        const [a, b, c] = [f[0]!, f[k]!, f[k + 1]!];
+        const d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        if (Math.abs(d) < 1e-12) continue;
+        const l1 = ((c[0] - b[0]) * (y - b[1]) - (c[1] - b[1]) * (x - b[0])) / d;
+        const l2 = ((a[0] - c[0]) * (y - c[1]) - (a[1] - c[1]) * (x - c[0])) / d;
+        const l3 = 1 - l1 - l2;
+        if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return l1 * a[2] + l2 * b[2] + l3 * c[2];
+      }
+    }
+    return null;
+  };
+  const segment = (p: P, a: [number, number, number], b: [number, number, number]) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(...a), v3(...b)).modele;
+    return Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!;
+  };
+  const boite = (p: P, x: number, y: number, z: number, nom: string) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, z), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const f = Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+    const r = grouper(p.etat.modele, [f], { nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+
+  it("poser : chaque objet descend (ou monte) jusqu'au relief sous son point d'insertion ; hors du terrain, il reste en place", async () => {
+    const p = await tracer();
+    const dedans = boite(p, 4, 4, 20, "Kiosque");
+    const dehors = boite(p, 40, 4, 20, "Abri");
+    p.etat.selection = [dedans, dehors, occ(p, "Terrain naturel")[0]!.id];
+    const n = p.etat.pas.length;
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(avis(p)).toBe("1 objet posé sur le terrain ; 1 hors du terrain, laissé en place.");
+    expect(p.etat.pas.slice(n)).toEqual(["Poser sur le terrain"]);
+    const bas = (o: Id) => Math.min(...monde(p.etat.modele, o).faces.flat().map((q) => q[2]));
+    expect(arrondi(bas(dedans))).toBe(arrondi(zTerrain(p, 5, 5)!));
+    expect(bas(dehors)).toBe(20);
+    // Déjà posé : rien à faire, dit tel quel.
+    p.etat.selection = [dedans];
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(p.derniereAlerte()).toBe("Les objets choisis sont déjà posés sur le terrain.");
+  });
+
+  it("profil de voirie : balayé le long de l'axe drapé (chaussée en toit, bordures, trottoirs), groupe à part, terrain intact", async () => {
+    const p = await tracer();
+    const t = occ(p, "Terrain naturel")[0]!;
+    const geo = monde(p.etat.modele, t.id);
+    p.etat.selection = [segment(p, [2, 5, 0], [10, 8, 0]), segment(p, [10, 8, 0], [18, 6, 0])];
+    const e = (await p.action("profil-voirie", { onglet: "draper", valeurs: { chaussee: "6", trottoir: "1,5", bordure: "0,15", devers: "2,5" } })) as EtatD;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Profil de voirie balayé sur \d+,\d\d m le long de l'axe drapé ; pente en long jusqu'à \d+,\d %\. Le terrain n'est pas modifié\.$/);
+    expect(p.etat.pas.at(-1)).toBe("Profil de voirie");
+    const [g] = occ(p, "Voirie — chaussée 6 m");
+    const pts = monde(p.etat.modele, g!.id).faces.flat();
+    expect(pts.length).toBeGreaterThan(0);
+    // Largeur totale en plan : 6 + 2 × 1,5 = 9 m (au départ, perpendiculaire au premier segment).
+    const nrm = [-3 / Math.hypot(8, 3), 8 / Math.hypot(8, 3)];
+    const depart = pts.filter((q) => Math.abs((q[0] - 2) * 8 / Math.hypot(8, 3) + (q[1] - 5) * 3 / Math.hypot(8, 3)) < 1e-6);
+    const s = depart.map((q) => (q[0] - 2) * nrm[0]! + (q[1] - 5) * nrm[1]!);
+    expect(arrondi(Math.max(...s) - Math.min(...s))).toBe(9);
+    // Axe au terrain ; bord de chaussée 3 m × 2,5 % plus bas ; trottoir 0,15 m au-dessus du bord.
+    const z0 = zTerrain(p, 2, 5)!;
+    const zs = [...new Set(depart.map((q) => arrondi(q[2])))].sort((a, b) => a - b);
+    expect(zs).toEqual([arrondi(z0 - 0.075), arrondi(z0), arrondi(z0 + 0.075)]);
+    expect(monde(p.etat.modele, t.id)).toEqual(geo);
+    expect(e.resultats.at(-1)?.libelle).toBe("Dernière voirie");
+    // Deux pans teintés pour l'affichage : chaussée et trottoirs (bordures comprises), dans la voie.
+    const m = p.etat.modele;
+    const voie = m.definitions[g!.definition]!;
+    expect(Object.values(voie.contenu.occurrences).map((o) => m.definitions[o.definition]!.nom).sort()).toEqual(["Chaussée", "Trottoirs et bordures"]);
+    expect(Object.values(m.annotations?.balises ?? {}).map((b) => b.nom)).toContain("Voirie");
+  });
+
+  it("refus motivés, rien n'est modifié : sans sélection, cotes du profil, axe en plusieurs morceaux ou hors du terrain, groupe ouvert", async () => {
+    const p = await tracer();
+    const n = p.etat.pas.length;
+    let e = (await p.action("profil-voirie", { onglet: "draper" })) as EtatD;
+    expect(e.inactifs["profil-voirie"]).toBe("Choisissez d'abord la ligne de l'axe de la voie (une suite de lignes bout à bout).");
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(p.derniereAlerte()).toMatch(/^Choisissez d'abord des groupes ou des composants/);
+    p.etat.selection = [segment(p, [2, 5, 0], [8, 5, 0]), segment(p, [12, 5, 0], [18, 5, 0])];
+    for (const [valeurs, motif] of [
+      [{ chaussee: "", trottoir: "1", bordure: "0", devers: "2" }, /largeur de la chaussée/],
+      [{ chaussee: "6", trottoir: "", bordure: "0", devers: "2" }, /largeur de chaque trottoir/],
+      [{ chaussee: "6", trottoir: "0", bordure: "-1", devers: "2" }, /hauteur de bordure/],
+      [{ chaussee: "6", trottoir: "0", bordure: "0", devers: "12" }, /dévers/],
+      [{ chaussee: "6", trottoir: "0", bordure: "0", devers: "2" }, /une seule suite de lignes bout à bout/],
+    ] as const) {
+      await p.action("profil-voirie", { onglet: "draper", valeurs });
+      expect(p.derniereAlerte()).toMatch(motif);
+    }
+    p.etat.selection = [segment(p, [15, 15, 0], [25, 15, 0])];
+    await p.action("profil-voirie", { onglet: "draper" });
+    expect(p.derniereAlerte()).toBe("L'axe de la voie sort du terrain : choisissez un axe entièrement au-dessus du terrain.");
+    expect(p.etat.pas.length).toBe(n);
+    const dans = planche(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    e = (await dans.action("poser-selection", { onglet: "draper" })) as EtatD;
+    expect(dans.derniereAlerte()).toBe("Fermez le groupe ouvert en édition : le drapé et la pose se font à la racine du dessin.");
+    expect(e.inactifs["profil-voirie"]).toBe(dans.derniereAlerte());
   });
 });

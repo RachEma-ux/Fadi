@@ -12,6 +12,8 @@
  *  - Maj+T, L active l'outil « Lire le terrain » : au survol, altitude, pente et orientation (non évaluée sans nord) ;
  *    deux clics donnent le dénivelé ;
  *  - une copie du tracé est drapée sur le terrain actif, annulée, puis retrouvée après réouverture.
+ *  - (lot 2) une polyligne tracée sur le terrain sert d'axe au profil de voirie (Maj+T, Maj+R) : chaussée, bordures
+ *    et trottoirs saisis.
  *
  *   DATABASE_URL=… BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
  */
@@ -278,6 +280,39 @@ await page.screenshot({ path: `${OUT}/4-lire.png` });
   await page.waitForFunction((id) => Object.hasOwn(window.fadiPlanche.modele().racine.occurrences, id), copie.id);
   check("la réouverture restaure le groupe drapé et ses arêtes", Object.keys((await modele()).definitions[copie.definition].contenu.aretes).length > 0);
 }
+// ——— Lot 2 : balayer un profil de voirie le long d'une polyligne tracée sur le terrain (le drapage est celui du lot 2a).
+await page.keyboard.press("Escape");
+await page.locator("[data-planche-vue]").focus();
+const avantAxe = await page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.aretes));
+await page.keyboard.press("l");
+for (const q of [{ x: 5, y: 6, z: 431 }, { x: 15, y: 16, z: 431.5 }, { x: 28, y: 24, z: 432.5 }]) {
+  const e = await ecran(q);
+  await page.mouse.move(e.x, e.y, { steps: 4 });
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(300);
+}
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+const axe = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), avantAxe);
+check("lot 2 : polyligne de deux lignes tracée à la racine", axe.length === 2, `${axe.length} arêtes`);
+await page.evaluate(() => {
+  let e = document.querySelector("iframe");
+  while (e.parentElement && e.parentElement.getBoundingClientRect().width < 700) e = e.parentElement;
+  e.style.visibility = "";
+});
+await f.locator('button[role="tab"]:has-text("Poser et voirie")').click();
+await page.waitForTimeout(600);
+await f.locator("#champ-chaussee").fill("6");
+await f.locator("#champ-trottoir").fill("1,5");
+await f.locator("#champ-bordure").fill("0,15");
+await f.locator("#champ-devers").fill("2,5");
+await page.waitForTimeout(500);
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), axe);
+await page.waitForTimeout(800);
+await porte("Shift+T", "Shift+R");
+await attendreAvis("Profil de voirie|sort du terrain");
+check("profil de voirie (Maj+T, Maj+R) : balayé le long de l'axe drapé, groupe « Voirie » à part", (await avis()).some((t) => /^Profil de voirie balayé sur \d+,\d\d m le long de l'axe drapé ; pente en long jusqu'à \d+,\d %\. Le terrain n'est pas modifié\.$/.test(t)) && (await noms()).includes("Voirie — chaussée 6 m"), (await avis()).join(" | "));
+await page.screenshot({ path: `${OUT}/5-draper-voirie.png` });
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

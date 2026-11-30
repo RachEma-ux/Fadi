@@ -21,6 +21,8 @@
       { action: "courbes-terrain", nom: t("Tracer les courbes", "Draw the contour lines") },
       { action: "grille-coordonnees", nom: t("Tracer la grille", "Draw the grid") },
       { action: "draper-trace", nom: t("Draper une copie du tracé", "Drape a copy of the path") }] },
+    { id: "draper", nom: t("Poser et voirie", "Place and road"), boutons: [premier({ action: "poser-selection", nom: t("Poser la sélection", "Place the selection") }),
+      { action: "profil-voirie", nom: t("Tracer le profil de voirie", "Draw the road profile") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

@@ -10,7 +10,7 @@
 
 var VERSION = "1.3.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -366,6 +366,82 @@ var T = {
     op: { terrain: "Draw the terrain", fini: "Create the finished terrain", colorer: "Colour the terrain", retirerAnalyse: "Remove the terrain analysis", courbesTerrain: "Contour lines from the terrain", grille: "Coordinate grid", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
   },
 };
+// ——— Poser et voirie (famille F09, lot 2 ; le drapage est la commande draper-trace) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.draper = "Poser et voirie";
+  en.onglets.draper = "Place and road";
+  fr.champs.terrainDraper = "Terrain de référence";
+  en.champs.terrainDraper = "Reference terrain";
+  fr.champs.chaussee = "Largeur de la chaussée (m)";
+  en.champs.chaussee = "Carriageway width (m)";
+  fr.champs.trottoir = "Largeur de chaque trottoir (m)";
+  en.champs.trottoir = "Width of each footway (m)";
+  fr.champs.bordure = "Hauteur de bordure (m)";
+  en.champs.bordure = "Kerb height (m)";
+  fr.champs.devers = "Dévers de la chaussée (%)";
+  en.champs.devers = "Carriageway crossfall (%)";
+  fr.col.draper = ["Résultat", "Valeur"];
+  en.col.draper = ["Result", "Value"];
+  fr.note.draper = "Drapez sur le terrain les lignes choisies (le tracé suit le relief, coupé à chaque arête du terrain), posez les objets choisis sur le relief, ou balayez un profil de voirie le long d'une ligne choisie.";
+  en.note.draper = "Drape the chosen lines on the terrain (the path follows the relief, cut at each terrain edge), place the chosen objects on the relief, or sweep a road profile along a chosen line.";
+  fr.encart.draper = "Les dimensions du profil sont saisies ; rien n'est fourni par défaut. Le terrain n'est jamais modifié : le tracé drapé et la voirie sont des groupes à part ; une ligne d'origine reste en place.";
+  en.encart.draper = "The profile's dimensions are typed; nothing is provided by default. The terrain is never modified: the draped path and the road are separate groups; an original line stays in place.";
+  fr.vide.draper = "Tracez d'abord le terrain (onglet « Terrain depuis des points »), puis choisissez des lignes ou des objets dans le dessin.";
+  en.vide.draper = "Draw the terrain first (« Terrain from points » tab), then choose lines or objects in the drawing.";
+  fr.op.poser = "Poser sur le terrain";
+  en.op.poser = "Place on the terrain";
+  fr.op.voirie = "Profil de voirie";
+  en.op.voirie = "Road profile";
+  var D = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : le drapé et la pose se font à la racine du dessin.",
+      sansObjets: "Choisissez d'abord des groupes ou des composants dans le dessin (le terrain lui-même n'est pas posé).",
+      sansAxe: "Choisissez d'abord la ligne de l'axe de la voie (une suite de lignes bout à bout).",
+      axeNonContinu: "L'axe de la voie doit être une seule suite de lignes bout à bout, ouverte, sans embranchement.",
+      poser: function (n, h, v) { return n + (n > 1 ? " objets posés" : " objet posé") + " sur le terrain" + (h ? " ; " + h + " hors du terrain, laissé" + (h > 1 ? "s" : "") + " en place" : "") + (v ? " ; " + v + " verrouillé" + (v > 1 ? "s" : "") + ", non déplacé" + (v > 1 ? "s" : "") : "") + "."; },
+      rienAPoser: "Aucun objet choisi n'est au-dessus du terrain (ou tous sont verrouillés) : rien n'est déplacé.",
+      dejaPoses: "Les objets choisis sont déjà posés sur le terrain.",
+      chausseeInvalide: "Saisissez la largeur de la chaussée : un nombre de mètres plus grand que zéro.",
+      trottoirInvalide: "Saisissez la largeur de chaque trottoir : un nombre de mètres, 0 pour une voie sans trottoir.",
+      bordureInvalide: "Saisissez la hauteur de bordure : un nombre de mètres, 0 pour des trottoirs au niveau de la chaussée.",
+      deversInvalide: "Saisissez le dévers de la chaussée : un pourcentage de 0 à 10.",
+      axeHorsTerrain: "L'axe de la voie sort du terrain : choisissez un axe entièrement au-dessus du terrain.",
+      voirie: function (l, p) { return "Profil de voirie balayé sur " + l + " le long de l'axe drapé ; pente en long jusqu'à " + p + ". Le terrain n'est pas modifié."; },
+      nomVoirie: function (c) { return "Voirie — chaussée " + c; },
+      nomChaussee: "Chaussée",
+      nomTrottoirs: "Trottoirs et bordures",
+      baliseVoirie: "Voirie",
+      res: { selection: "Sélection", terrain: "Terrain de référence", voirie: "Dernière voirie" },
+      selection: function (l, o) { return l + (l > 1 ? " lignes" : " ligne") + ", " + o + (o > 1 ? " objets" : " objet"); },
+      resumeVoirie: function (l, p) { return l + ", pente en long " + p + " au plus"; },
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: draping and placing happen at the root of the drawing.",
+      sansObjets: "Choose groups or components first in the drawing (the terrain itself is not placed).",
+      sansAxe: "Choose the line of the road's axis first (a chain of lines end to end).",
+      axeNonContinu: "The road's axis must be a single open chain of lines end to end, without branches.",
+      poser: function (n, h, v) { return n + (n > 1 ? " objects placed" : " object placed") + " on the terrain" + (h ? "; " + h + " outside the terrain, left in place" : "") + (v ? "; " + v + " locked, not moved" : "") + "."; },
+      rienAPoser: "No chosen object is above the terrain (or all are locked): nothing is moved.",
+      dejaPoses: "The chosen objects already sit on the terrain.",
+      chausseeInvalide: "Type the carriageway width: a number of metres greater than zero.",
+      trottoirInvalide: "Type the width of each footway: a number of metres, 0 for a road without footways.",
+      bordureInvalide: "Type the kerb height: a number of metres, 0 for footways level with the carriageway.",
+      deversInvalide: "Type the carriageway crossfall: a percentage from 0 to 10.",
+      axeHorsTerrain: "The road's axis leaves the terrain: choose an axis entirely above the terrain.",
+      voirie: function (l, p) { return "Road profile swept over " + l + " along the draped axis; longitudinal slope up to " + p + ". The terrain is not modified."; },
+      nomVoirie: function (c) { return "Road — carriageway " + c; },
+      nomChaussee: "Carriageway",
+      nomTrottoirs: "Footways and kerbs",
+      baliseVoirie: "Road",
+      res: { selection: "Selection", terrain: "Reference terrain", voirie: "Last road" },
+      selection: function (l, o) { return l + (l > 1 ? " lines" : " line") + ", " + o + (o > 1 ? " objects" : " object"); },
+      resumeVoirie: function (l, p) { return l + ", longitudinal slope up to " + p; },
+    },
+  };
+  fr.draper = D.fr;
+  en.draper = D.en;
+})();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
 var alerte = function (m) { return planche.message.afficher(m, "alerte"); };
@@ -1426,11 +1502,12 @@ function couleurs(n) {
   return r;
 }
 
-var lireNombreSaisi = function (s) {
+// Nombre saisi positif ; `zero` admet 0 (une largeur de trottoir nulle, par exemple). Vide ou autre chose : null.
+var lireNombreSaisi = function (s, zero) {
   var t = String(s || "").trim().replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(t)) return null;
   var v = Number(t);
-  return isFinite(v) && v > 0 ? v : null;
+  return isFinite(v) && (v > 0 || (zero && v === 0)) ? v : null;
 };
 /** Limites de classes saisies « 5 ; 10 ; 20 » : nombres positifs strictement croissants, ou un motif de refus. */
 function lireLimites(texte) {
@@ -2025,6 +2102,323 @@ planche.outil.sur("lire-terrain", "annulation", function (d) {
 
 // ——————————————————————————————————————————————— Panneau
 
+// ——————————————————————————————— Draper et poser sur le terrain (famille F09, lot 2, mission M3)
+//
+// Le terrain de référence (naturel, ou fini s'il existe et qu'il est choisi) n'est jamais modifié : le tracé drapé et la
+// voirie sont des groupes à part, posés sur leur balise ; une ligne d'origine reste en place. La cote du terrain sous un
+// point est celle du triangle qui le contient (plan du triangle), sans lissage ni valeur supposée hors du terrain.
+
+var COULEUR_CHAUSSEE = "#6f7378";
+var COULEUR_TROTTOIRS = "#cfc8b8";
+
+/** Index en grille des triangles du terrain (en plan), pour trouver vite ceux qu'un point ou un segment touche. */
+function indexTerrain(tris) {
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  tris.forEach(function (tr) { tr.forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }); });
+  var n = Math.max(1, Math.ceil(Math.sqrt(tris.length)));
+  var cx = Math.max((x1 - x0) / n, 1e-6), cy = Math.max((y1 - y0) / n, 1e-6);
+  var cases = {};
+  var col = function (x) { return Math.min(n - 1, Math.max(0, Math.floor((x - x0) / cx))); };
+  var lig = function (y) { return Math.min(n - 1, Math.max(0, Math.floor((y - y0) / cy))); };
+  tris.forEach(function (tr, k) {
+    var a = col(Math.min(tr[0][0], tr[1][0], tr[2][0])), b = col(Math.max(tr[0][0], tr[1][0], tr[2][0]));
+    var c = lig(Math.min(tr[0][1], tr[1][1], tr[2][1])), d = lig(Math.max(tr[0][1], tr[1][1], tr[2][1]));
+    for (var i = a; i <= b; i++) for (var j = c; j <= d; j++) (cases[i + "," + j] = cases[i + "," + j] || []).push(k);
+  });
+  return {
+    tris: tris,
+    dans: function (xa, ya, xb, yb) {
+      if (Math.max(xa, xb) < x0 - 1e-9 || Math.min(xa, xb) > x1 + 1e-9 || Math.max(ya, yb) < y0 - 1e-9 || Math.min(ya, yb) > y1 + 1e-9) return [];
+      var vus = {}, r = [];
+      for (var i = col(Math.min(xa, xb)); i <= col(Math.max(xa, xb)); i++) {
+        for (var j = lig(Math.min(ya, yb)); j <= lig(Math.max(ya, yb)); j++) {
+          (cases[i + "," + j] || []).forEach(function (k) { if (!vus[k]) { vus[k] = true; r.push(k); } });
+        }
+      }
+      return r;
+    },
+  };
+}
+
+/** Cote du terrain à la verticale d'un point (plan du triangle qui le contient), ou null hors du terrain. */
+function coteSous(idx, q) {
+  var ks = idx.dans(q[0], q[1], q[0], q[1]);
+  for (var i = 0; i < ks.length; i++) {
+    var tr = idx.tris[ks[i]], a = tr[0], b = tr[1], c = tr[2];
+    var d = orient(a, b, c);
+    if (Math.abs(d) < EPS) continue;
+    var l1 = orient(b, c, q) / d, l2 = orient(c, a, q) / d, l3 = 1 - l1 - l2;
+    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return l1 * a[2] + l2 * b[2] + l3 * c[2];
+  }
+  return null;
+}
+
+/**
+ * Segment drapé : coupé à chaque arête du terrain qu'il traverse en plan, chaque morceau à la cote du terrain. Rend les
+ * morceaux au-dessus du terrain (`segments`) et dit si une partie en sort (`dehors`).
+ */
+function draperSegment(idx, A, B) {
+  var ts = [0, 1];
+  var dx = B[0] - A[0], dy = B[1] - A[1];
+  idx.dans(A[0], A[1], B[0], B[1]).forEach(function (k) {
+    var tr = idx.tris[k];
+    for (var i = 0; i < 3; i++) {
+      var p = tr[i], q = tr[(i + 1) % 3];
+      var ex = q[0] - p[0], ey = q[1] - p[1];
+      var den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      var t = ((p[0] - A[0]) * ey - (p[1] - A[1]) * ex) / den;
+      var u = ((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) / den;
+      if (t > 1e-9 && t < 1 - 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(t);
+    }
+  });
+  ts.sort(function (a, b) { return a - b; });
+  var uniques = [];
+  ts.forEach(function (t) { if (!uniques.length || t - uniques[uniques.length - 1] > 1e-9) uniques.push(t); });
+  var pt = function (t) { return [A[0] + dx * t, A[1] + dy * t]; };
+  var segments = [], dehors = false;
+  for (var i = 0; i + 1 < uniques.length; i++) {
+    var t0 = uniques[i], t1 = uniques[i + 1];
+    var p0 = pt(t0), p1 = pt(t1);
+    var z0 = coteSous(idx, p0), z1 = coteSous(idx, p1), zm = coteSous(idx, pt((t0 + t1) / 2));
+    if (z0 === null || z1 === null || zm === null) { dehors = true; continue; }
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-6) continue;
+    segments.push([[p0[0], p0[1], z0], [p1[0], p1[1], z1]]);
+  }
+  return { segments: segments, dehors: dehors };
+}
+
+/** Lignes choisies (arêtes, et contour des faces choisies) du contexte courant, sans doublon. */
+async function lignesChoisies() {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var r = [], vues = {};
+  var cle = function (a, b) { var u = a.map(function (v) { return v.toFixed(6); }).join(","), w = b.map(function (v) { return v.toFixed(6); }).join(","); return u < w ? u + "|" + w : w + "|" + u; };
+  var ajouter = function (a, b) { var k = cle(a, b); if (!vues[k] && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9) { vues[k] = true; r.push([a, b]); } };
+  m.aretes.forEach(function (e) { if (pris[e.id]) ajouter(e.points[0], e.points[1]); });
+  m.faces.forEach(function (f) { if (pris[f.id]) for (var i = 0; i < f.points.length; i++) ajouter(f.points[i], f.points[(i + 1) % f.points.length]); });
+  return r;
+}
+
+/** Objets choisis à la racine (groupes et composants), sans les terrains eux-mêmes. */
+async function objetsChoisis(t) {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var terrainsIds = {};
+  t.naturels.concat(t.finis).forEach(function (k) { terrainsIds[k.objet.id] = true; });
+  return (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && pris[o.id] && !terrainsIds[o.id]; });
+}
+
+/** Terrain de référence et son index ; null (alerte posée) si le contexte ou le terrain ne le permet pas. */
+async function preparerDrape() {
+  var x = tx(), y = x.draper;
+  var t = await terrains();
+  if (t.dans) { await alerte(y.groupeOuvert); return null; }
+  var choix = terrainAnalyse(t);
+  if (!choix) { await alerte(x.sansTerrain); return null; }
+  var tris = trianglesDe(await planche.modele.lire({ portee: "monde" }), choix.objet.id);
+  if (!tris.length) { await alerte(x.naturelVide); return null; }
+  if (tris.length > MAX_TRIANGLES_ANALYSE) { await alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE)); return null; }
+  return { terrains: t, choix: choix, idx: indexTerrain(tris) };
+}
+
+/** Lignes en groupe : tracées à droite du dessin (rien ne se soude), faces fermées effacées, groupe ramené en place. */
+async function groupeDeLignes(segs, nom) {
+  var b = await bordDroit();
+  var minx = Infinity;
+  segs.forEach(function (sg) { minx = Math.min(minx, sg[0][0], sg[1][0]); });
+  var ecart = Math.max(0, b.x - minx);
+  var avantF = {}, avantA = {};
+  b.modele.faces.forEach(function (f) { avantF[f.id] = true; });
+  b.modele.aretes.forEach(function (a) { avantA[a.id] = true; });
+  await lignesEnLots(segs.map(function (sg) { return sg.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+  var m2 = await planche.modele.lire();
+  var faces = m2.faces.filter(function (f) { return !avantF[f.id]; }).map(function (f) { return f.id; });
+  if (faces.length) await planche.modele.effacer(faces);
+  var m3 = await planche.modele.lire();
+  var g = await planche.modele.grouper(m3.aretes.filter(function (a) { return !avantA[a.id]; }).map(function (a) { return a.id; }), nom);
+  if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+  return g;
+}
+
+/** Point d'insertion : origine d'un composant ; pour un groupe, centre du bas de sa boîte (coordonnées du modèle). */
+function pointInsertion(o, monde) {
+  if (o.genre === "composant") return o.origine;
+  var x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  var voir = function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); z0 = Math.min(z0, q[2]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); };
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(o.id) >= 0) f.points.forEach(voir); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(o.id) >= 0) e.points.forEach(voir); });
+  return z0 === Infinity ? o.origine : [(x0 + x1) / 2, (y0 + y1) / 2, z0];
+}
+
+async function poserSelection() {
+  var x = tx(), y = x.draper;
+  var p = await preparerDrape();
+  if (!p) return;
+  var objets = await objetsChoisis(p.terrains);
+  if (!objets.length) return alerte(y.sansObjets);
+  var monde = await planche.modele.lire({ portee: "monde" });
+  var faire = [], hors = 0, verrous = 0, deja = 0;
+  objets.forEach(function (o) {
+    if (o.verrouille) { verrous++; return; }
+    var q = pointInsertion(o, monde);
+    var z = coteSous(p.idx, q);
+    if (z === null) { hors++; return; }
+    if (Math.abs(z - q[2]) < 1e-6) { deja++; return; }
+    faire.push({ id: o.id, dz: z - q[2] });
+  });
+  if (!faire.length) return alerte(deja && !hors && !verrous ? y.dejaPoses : y.rienAPoser);
+  await enUnPas(x.op.poser, async function () {
+    for (var i = 0; i < faire.length; i++) await planche.modele.deplacer([faire[i].id], [0, 0, faire[i].dz]);
+  });
+  return info(y.poser(faire.length + deja, hors, verrous));
+}
+
+/** Lignes bout à bout en une suite ordonnée de points ; null si elles ne forment pas une seule suite ouverte. */
+function suiteDe(lignes) {
+  var cle = function (q) { return q[0].toFixed(6) + "," + q[1].toFixed(6) + "," + q[2].toFixed(6); };
+  var voisins = {}, points = {};
+  lignes.forEach(function (l, i) {
+    [0, 1].forEach(function (k) {
+      var c = cle(l[k]);
+      points[c] = l[k];
+      (voisins[c] = voisins[c] || []).push(i);
+    });
+  });
+  var bouts = Object.keys(voisins).filter(function (c) { return voisins[c].length === 1; });
+  if (bouts.length !== 2 || Object.keys(voisins).some(function (c) { return voisins[c].length > 2; })) return null;
+  var suite = [points[bouts[0]]], courant = bouts[0], pris = {};
+  for (var n = 0; n < lignes.length; n++) {
+    var i = voisins[courant].filter(function (k) { return !pris[k]; })[0];
+    if (i === undefined) return null;
+    pris[i] = true;
+    var l = lignes[i];
+    var suivant = cle(l[0]) === courant ? l[1] : l[0];
+    suite.push(suivant);
+    courant = cle(suivant);
+  }
+  return suite.length === lignes.length + 1 ? suite : null;
+}
+
+/** Profil de voirie : triangles balayés le long de l'axe drapé ; { chaussee (en toit), trottoirs (bordures comprises) }. */
+function trianglesVoirie(axe, w, t, h, d) {
+  var n = axe.length;
+  var dir = [];
+  for (var i = 0; i + 1 < n; i++) {
+    var dx = axe[i + 1][0] - axe[i][0], dy = axe[i + 1][1] - axe[i][1], l = Math.hypot(dx, dy);
+    dir.push([dx / l, dy / l]);
+  }
+  // Profil en travers, de l'axe vers l'extérieur : [décalage en plan, écart de cote].
+  var profil = [[0, 0], [w / 2, -(w / 2) * d]];
+  if (t > 0) {
+    if (h > 0) profil.push([w / 2, -(w / 2) * d + h]);
+    profil.push([w / 2 + t, -(w / 2) * d + h]);
+  }
+  var stations = axe.map(function (q, i) {
+    var a = dir[Math.max(0, i - 1)], b = dir[Math.min(dir.length - 1, i)];
+    var tx2 = a[0] + b[0], ty2 = a[1] + b[1], lt = Math.hypot(tx2, ty2);
+    var tg = lt < 1e-9 ? b : [tx2 / lt, ty2 / lt];
+    var nrm = [-tg[1], tg[0]];
+    // Onglet : le décalage reste perpendiculaire aux deux segments voisins (borné pour un angle très fermé).
+    var k = 1 / Math.max(0.25, nrm[0] * -b[1] + nrm[1] * b[0]);
+    var cote = function (s) { return profil.map(function (pr) { return [q[0] + s * nrm[0] * pr[0] * k, q[1] + s * nrm[1] * pr[0] * k, q[2] + pr[1]]; }); };
+    return { gauche: cote(1), droite: cote(-1) };
+  });
+  var r = { chaussee: [], trottoirs: [] };
+  var tris;
+  var garder = function (a, b, c) {
+    var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    if (Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) >= 2e-6) tris.push([a, b, c]);
+  };
+  for (var s = 0; s + 1 < n; s++) {
+    for (var j = 0; j + 1 < profil.length; j++) {
+      // Premier pan : la chaussée ; les suivants : bordures et trottoirs.
+      tris = j === 0 ? r.chaussee : r.trottoirs;
+      var G = stations[s].gauche, G2 = stations[s + 1].gauche, D = stations[s].droite, D2 = stations[s + 1].droite;
+      // Côté gauche (vers +n) : sens trigonométrique vu de dessus ; côté droit : sens inverse.
+      garder(G[j], G2[j], G2[j + 1]);
+      garder(G[j], G2[j + 1], G[j + 1]);
+      garder(D[j], D2[j + 1], D2[j]);
+      garder(D[j], D[j + 1], D2[j + 1]);
+    }
+  }
+  return r;
+}
+
+async function tracerVoirie() {
+  var x = tx(), y = x.draper;
+  var sep = (await planche.unites.lire()).separateur;
+  var w = lireNombreSaisi(valeurs.chaussee);
+  if (w === null) return alerte(y.chausseeInvalide);
+  var t = lireNombreSaisi(valeurs.trottoir, true);
+  if (t === null) return alerte(y.trottoirInvalide);
+  var h = lireNombreSaisi(valeurs.bordure, true);
+  if (h === null) return alerte(y.bordureInvalide);
+  var d = lireNombreSaisi(valeurs.devers, true);
+  if (d === null || d > 10) return alerte(y.deversInvalide);
+  var p = await preparerDrape();
+  if (!p) return;
+  var lignes = await lignesChoisies();
+  if (!lignes.length) return alerte(y.sansAxe);
+  var suite = suiteDe(lignes);
+  if (!suite) return alerte(y.axeNonContinu);
+  // Axe drapé : chaque segment coupé aux arêtes du terrain ; l'axe entier doit être au-dessus du terrain.
+  var axe = [];
+  for (var i = 0; i + 1 < suite.length; i++) {
+    var r = draperSegment(p.idx, suite[i], suite[i + 1]);
+    if (r.dehors || !r.segments.length) return alerte(y.axeHorsTerrain);
+    r.segments.forEach(function (sg) {
+      if (!axe.length || Math.hypot(axe[axe.length - 1][0] - sg[0][0], axe[axe.length - 1][1] - sg[0][1]) > 1e-6) axe.push(sg[0]);
+      axe.push(sg[1]);
+    });
+  }
+  var longueur = 0, penteMax = 0;
+  for (var k = 0; k + 1 < axe.length; k++) {
+    var dh = Math.hypot(axe[k + 1][0] - axe[k][0], axe[k + 1][1] - axe[k][1]);
+    longueur += dh;
+    if (dh > 1e-9) penteMax = Math.max(penteMax, Math.abs(axe[k + 1][2] - axe[k][2]) / dh);
+  }
+  var tv = trianglesVoirie(axe, w, t, h, d / 100);
+  if (tv.chaussee.length + tv.trottoirs.length > MAX_TRIANGLES_ANALYSE) return alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE));
+  var texteW = fixe(w, w === Math.round(w) ? 0 : 2, sep) + " m";
+  var texteL = fixe(longueur, 2, sep) + " m", texteP = fixe(penteMax * 100, 1, sep) + " %";
+  await enUnPas(x.op.voirie, async function () {
+    // Teintes d'affichage seulement (gris de chaussée, pierre des trottoirs) : chaque pan dans son groupe, puis la voie.
+    var parts = [await groupeDeTriangles(tv.chaussee, y.nomChaussee, await planche.matieres.creer(y.nomChaussee, COULEUR_CHAUSSEE))];
+    if (tv.trottoirs.length) parts.push(await groupeDeTriangles(tv.trottoirs, y.nomTrottoirs, await planche.matieres.creer(y.nomTrottoirs, COULEUR_TROTTOIRS)));
+    var g = await planche.modele.grouper(parts, y.nomVoirie(texteW));
+    await planche.balises.appliquer([g], await planche.balises.creer(y.baliseVoirie));
+    await planche.donnees.ecrire(g, "voirie", { source: p.choix.objet.id, chaussee: w, trottoir: t, bordure: h, devers: d, longueur: longueur, penteMax: penteMax });
+  });
+  return info(y.voirie(texteL, texteP));
+}
+
+async function etatDraper(sep) {
+  var x = tx(), y = x.draper;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  var motif = t.dans ? y.groupeOuvert : !choix ? x.sansTerrain : null;
+  ["poser-selection", "profil-voirie"].forEach(function (a) { e.inactifs[a] = motif; });
+  if (t.naturels.length && t.finis.length) e.formulaire.push({ id: "terrainAnalyse", libelle: x.champs.terrainDraper, valeur: choix && choix.genre === "fini" ? "fini" : "naturel", choix: [{ valeur: "naturel", libelle: x.naturel }, { valeur: "fini", libelle: x.fini }] });
+  e.formulaire.push({ id: "chaussee", libelle: x.champs.chaussee, valeur: valeurs.chaussee }, { id: "trottoir", libelle: x.champs.trottoir, valeur: valeurs.trottoir }, { id: "bordure", libelle: x.champs.bordure, valeur: valeurs.bordure }, { id: "devers", libelle: x.champs.devers, valeur: valeurs.devers });
+  if (!choix) { e.vide = x.vide.draper; return e; }
+  var r = y.res;
+  e.resultats.push({ libelle: r.terrain, valeur: choix.genre === "fini" ? x.fini : x.naturel });
+  if (t.dans) return e;
+  var lignes = await lignesChoisies();
+  var objets = await objetsChoisis(t);
+  e.resultats.push({ libelle: r.selection, valeur: y.selection(lignes.length, objets.length) });
+  if (!motif && !lignes.length) e.inactifs["profil-voirie"] = y.sansAxe;
+  if (!motif && !objets.length) e.inactifs["poser-selection"] = y.sansObjets;
+  var voies = await objetsAnalyse("voirie");
+  if (voies.length) { var v = voies[voies.length - 1].donnee; e.resultats.push({ libelle: r.voirie, valeur: y.resumeVoirie(fixe(v.longueur, 2, sep) + " m", fixe(v.penteMax * 100, 1, sep) + " %") }); }
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -2048,6 +2442,10 @@ async function etat() {
     e = await etatBiotope(sep);
   } else if (onglet === "analyse") {
     e = await etatAnalyse(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "draper") {
+    e = await etatDraper(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else {
@@ -2137,6 +2535,8 @@ action("retirer-analyse", retirerAnalyse);
 action("courbes-terrain", tracerCourbesTerrain);
 action("grille-coordonnees", tracerGrille);
 action("draper-trace", draperTrace);
+action("poser-selection", poserSelection);
+action("profil-voirie", tracerVoirie);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -2155,11 +2555,12 @@ commande("biotope", "biotope");
 commande("volumes", "volumes");
 // Analyse du terrain (lot 1) : la commande ouvre l'onglet, choisit la valeur et lance le calcul ; un réglage absent est
 // dit par son motif, le panneau ouvert sur le champ à remplir.
-var commandeAnalyse = function (nom, fn, valeur) {
+var commandeAnalyse = function (nom, fn, valeur, ong) {
   planche.sur("commande." + nom, async function (d) {
     retenirLangue(d);
-    if (onglet !== "analyse") { page = 0; choisie = null; }
-    onglet = "analyse";
+    var cible = ong || "analyse";
+    if (onglet !== cible) { page = 0; choisie = null; }
+    onglet = cible;
     if (valeur) valeurs.analyse = valeur;
     try {
       await fn();
@@ -2175,6 +2576,9 @@ commandeAnalyse("couleurs-altitude", colorerTerrain, "altitude");
 commandeAnalyse("courbes-terrain", tracerCourbesTerrain, null);
 commandeAnalyse("grille-coordonnees", tracerGrille, null);
 commandeAnalyse("draper-trace", draperTrace, null);
+// Poser et voirie (lot 2) : même conduite, dans l'onglet « Poser et voirie » (le drapage est celui de #655, Maj+T R).
+commandeAnalyse("poser-terrain", poserSelection, null, "draper");
+commandeAnalyse("profil-voirie", tracerVoirie, null, "draper");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);
