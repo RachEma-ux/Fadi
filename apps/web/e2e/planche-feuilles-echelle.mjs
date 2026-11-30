@@ -31,6 +31,8 @@ const check = (nom, ok, detail = "") => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 1500 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
 const page = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -240,6 +242,8 @@ const noteImpression = (await panneau.locator("[data-planche-feuilles-note]").te
 check("le rapport rappelle la mire à vérifier au réglet", noteImpression.includes("au format A3, à 100 %") && noteImpression.includes("mire à vérifier au réglet"), noteImpression);
 const pageImpression = await page.locator("iframe[data-planche-impression-cadre]").getAttribute("srcdoc");
 const imprimee = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+imprimee.on("filechooser", () => {});
 await imprimee.setContent(pageImpression ?? "");
 const pdfImprime = Buffer.from(await imprimee.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
 await imprimee.close();
@@ -377,6 +381,8 @@ await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annot
 const srcZones = decodeURIComponent((await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")) ?? "");
 check("repères : zones de dessin et de texte montrées à l'aperçu", ["dessin", "texte"].every((z) => srcZones.includes(`data-zone-feuille="${z}"`)), srcZones.match(/data-zone-feuille="[^"]+"/g)?.join(" "));
 const zoomR = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+zoomR.on("filechooser", () => {});
 await zoomR.setViewportSize({ width: 1680, height: 1188 });
 await zoomR.setContent(`<body style="margin:0;background:#fff"><img style="width:1680px" src="${await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")}"></body>`);
 await zoomR.waitForTimeout(200);
@@ -386,6 +392,8 @@ await panneau.locator("[data-planche-feuille-reperes]").uncheck();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].reperes !== true);
 // Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
 const zoom = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+zoom.on("filechooser", () => {});
 await zoom.setViewportSize({ width: 1680, height: 1188 });
 await zoom.setContent(`<body style="margin:0;background:#fff"><img style="width:1680px" src="${await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")}"></body>`);
 await zoom.waitForTimeout(200);
