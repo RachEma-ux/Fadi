@@ -1180,6 +1180,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-types-murs node apps/web/e2e/planche-types-murs.mjs 2>&1 | tee -a e2e.log
+      - name: Recette scinder et joindre des murs (cas 4, lot C1, suite point 3) — Maj+B, K et Maj+B, J ; « Scinder… » dans Info entité, coupe dans une baie refusée, point cliqué sur l'axe, Scinder en un pas (baie à sa place), deux moitiés réunies, mur prolongé jusqu'à l'axe (T), rubrique « Cotes à réparer » de Contrôle et nettoyage, Annuler (apps/web/e2e/planche-scinder-joindre.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-scinder-joindre node apps/web/e2e/planche-scinder-joindre.mjs 2>&1 | tee -a e2e.log
       - name: Recette du contrôle de la maquette bâtiment (cas 4, suite C1, point 1) — section absente sur Planche vide, cinq rubriques, dalle hors niveau, tolérance des murs 1,50 en un pas, escalier hors niveau après R+1 relevé, marques numérotées, Sélectionner, parcours, Corriger grisé, rien de modifié (apps/web/e2e/planche-controle-batiment.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1195,6 +1200,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents node apps/web/e2e/planche-agents.mjs 2>&1 | tee -a e2e.log
+      - name: Recette réduire le maillage (cas 4, lot C1, suite point 4) — Maj+I, R sur une statue OBJ importée, aperçu hors du fil principal (faces, écart réel, arêtes vives du socle gardées), refus quand l'écart dépasse l'écart admis, Réduire en un pas, Annuler (apps/web/e2e/planche-reduire-maillage.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reduire-maillage node apps/web/e2e/planche-reduire-maillage.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan vectoriel (cas 4, étape 5) — projection, coupe pochée, export SVG, motifs de hachure (apps/web/e2e/planche-plan-vectoriel.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

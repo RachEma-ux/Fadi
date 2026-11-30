@@ -7415,6 +7415,83 @@
   color: rgba(21, 128, 61, 1);
   font-weight: 600;
 }
+/* Scinder et joindre des murs (cas 4, lot C1, suite point 3 ; maquettes c1-suite-3a-scinder.png et c1-suite-3b-joindre.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="scinder-mur"],
+.sandbox-planche .planche-panneau[data-planche-panneau="joindre-murs"] {
+  width: min(32rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-scinder button,
+.sandbox-planche button[data-planche-info-mur-scinder] {
+  min-height: 0;
+  min-width: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.35rem;
+  padding: 0.15rem 0.5rem;
+  line-height: 1.4;
+  font: inherit;
+  background: transparent;
+}
+.sandbox-planche .planche-scinder button.est-principal:not(:disabled) {
+  background: rgba(27, 77, 66, 1);
+  color: rgba(255, 255, 255, 1);
+}
+.sandbox-planche .planche-scinder label.planche-scinder-distance {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  margin: 0.3rem 0;
+}
+.sandbox-planche .planche-scinder-distance input {
+  width: 4.5rem;
+  text-align: right;
+  border: 1px solid rgba(37, 99, 235, 0.7);
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  font: inherit;
+}
+.sandbox-planche .planche-scinder-distance small {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-scinder-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-scinder-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-scinder-table td {
+  text-align: left;
+  padding: 0.3rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-scinder-table tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-scinder-ok {
+  color: rgba(21, 128, 61, 1);
+  font-weight: 600;
+}
+.sandbox-planche .planche-scinder-alerte {
+  color: rgba(194, 65, 12, 1);
+  font-weight: 600;
+}
+.sandbox-planche .planche-scinder-refus {
+  color: rgba(185, 28, 28, 1);
+  font-weight: 600;
+}
+.sandbox-planche .planche-scinder-erreur {
+  border: 1px solid rgba(185, 28, 28, 0.6);
+  border-radius: 0.4rem;
+  background: rgba(185, 28, 28, 0.05);
+  padding: 0.4rem 0.6rem;
+}
 
 /* Dessiner à plusieurs (cas 4, lot C1, étape 6 ; maquettes c1-etape-6a-a-plusieurs.png et c1-etape-6b-session.png). */
 .sandbox-planche .planche-session-bandeau {
@@ -8346,4 +8423,23 @@
 }
 .sandbox-planche .planche-feuilles-signe {
   color: #1a5fd6;
+}
+/* Réduire le maillage (cas 4, lot C1, suite point 4) : saisies de la cible et note sur la définition. */
+.sandbox-planche .planche-reduire-saisie {
+  white-space: nowrap;
+  width: 6.5rem;
+}
+.sandbox-planche .planche-reduire-saisie input {
+  width: 3.2rem;
+  text-align: right;
+  border: 1px solid rgba(37, 99, 235, 0.7);
+  border-radius: 0.35rem;
+  padding: 0.1rem 0.4rem;
+  font: inherit;
+}
+.sandbox-planche .planche-reduire-note {
+  border: 1px solid rgba(37, 99, 235, 0.55);
+  border-radius: 0.4rem;
+  background: rgba(37, 99, 235, 0.05);
+  padding: 0.4rem 0.6rem;
 }
