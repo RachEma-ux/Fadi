@@ -5562,7 +5562,6 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setNoteFond(null);
       return setErreurFond(t(`planche.fonds.erreur.archive-${e instanceof ErreurArchiveFond ? e.code : "serveur"}`));
     }
-    if (indexRef.current.courante !== planche) return;
     // (F10, lot 1) Résolution déclarée par le fichier d'origine (PNG pHYs, JPEG JFIF), lue telle quelle ; rien n'est deviné.
     let pppLu: number | null = null;
     try {
@@ -5570,6 +5569,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     } catch {
       pppLu = null;
     }
+    if (indexRef.current.courante !== planche) return;
     const n = niveauxTries(hist.present.modele).find((x) => x.id === niveauChoisi);
     let pose2: string | null = null;
     let erreur: string | null = null;
