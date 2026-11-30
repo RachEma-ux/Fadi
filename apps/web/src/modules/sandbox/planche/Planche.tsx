@@ -8271,24 +8271,32 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       else if (cle === " ") {
         pauseVolRef.current = !pauseVolRef.current;
         setLectureVol({ pause: pauseVolRef.current });
+      } else if (cle === "f" || cle === "F") {
+        void hote.closest<HTMLElement>(".planche-vue-cadre")?.requestFullscreen?.().catch(() => undefined);
       } else return;
       e.preventDefault();
       e.stopPropagation();
     };
     hote.addEventListener("wheel", surMolette, { capture: true, passive: false });
     hote.addEventListener("pointerdown", surAppui, true);
-    window.addEventListener("pointermove", surGlisse, true);
-    window.addEventListener("pointerup", surLache, true);
-    window.addEventListener("keydown", surTouche, true);
+    // Planche détachée : clavier et glisser arrivent aussi dans la fenêtre qui l'héberge (rebranché au détachement).
+    const fenetres = [window, ...(fenetreRef.current ? [fenetreRef.current] : [])];
+    for (const w of fenetres) {
+      w.addEventListener("pointermove", surGlisse, true);
+      w.addEventListener("pointerup", surLache, true);
+      w.addEventListener("keydown", surTouche, true);
+    }
     return () => {
       cancelAnimationFrame(id);
       hote.removeEventListener("wheel", surMolette, true);
       hote.removeEventListener("pointerdown", surAppui, true);
-      window.removeEventListener("pointermove", surGlisse, true);
-      window.removeEventListener("pointerup", surLache, true);
-      window.removeEventListener("keydown", surTouche, true);
+      for (const w of fenetres) {
+        w.removeEventListener("pointermove", surGlisse, true);
+        w.removeEventListener("pointerup", surLache, true);
+        w.removeEventListener("keydown", surTouche, true);
+      }
     };
-  }, [enLectureVol, planVol, arreterLectureVol]);
+  }, [enLectureVol, planVol, arreterLectureVol, detache]);
   const allerAuPlanVol = (i: number) => {
     if (!planVol) return;
     if (!lectureVol) return setCourantVol(i);

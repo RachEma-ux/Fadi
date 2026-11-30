@@ -116,10 +116,10 @@ export function PanneauPlanDeVol({
       <div className="planche-debit-barre planche-plan-de-vol-barre" role="toolbar" aria-label={t("planche.vol.barre")}>
         {lecture ? (
           <>
-            <button type="button" onClick={onArreter} data-planche-vol-arreter>
+            <button type="button" onClick={onArreter} title={`${t("planche.vol.arreter")} (${t("planche.vol.touche.echap")})`} data-planche-vol-arreter>
               <IconeSandbox nom="volArreter" /> {t("planche.vol.arreter")}
             </button>
-            <button type="button" onClick={onPleinEcran} data-planche-vol-plein-ecran>
+            <button type="button" onClick={onPleinEcran} title={`${t("planche.vol.plein-ecran")} (F)`} data-planche-vol-plein-ecran>
               <IconeSandbox nom="volPleinEcran" /> {t("planche.vol.plein-ecran")}
             </button>
           </>
@@ -229,13 +229,13 @@ export function FrisePlanDeVol({
 export function BandeauLecturePlanDeVol({ i, n, titre, enPause, onPrecedent, onPause, onSuivant }: { i: number; n: number; titre: string; enPause: boolean; onPrecedent: () => void; onPause: () => void; onSuivant: () => void }) {
   return (
     <div className="planche-bandeau-vol" role="toolbar" aria-label={t("planche.vol.barre")} data-planche-bandeau-vol>
-      <button type="button" onClick={onPrecedent} aria-label={t("planche.vol.precedent")} title={t("planche.vol.precedent")} data-planche-vol-precedent>
+      <button type="button" onClick={onPrecedent} aria-label={t("planche.vol.precedent")} title={`${t("planche.vol.precedent")} (${t("planche.vol.touche.gauche")})`} data-planche-vol-precedent>
         <IconeSandbox nom="volPrecedent" />
       </button>
-      <button type="button" onClick={onPause} aria-label={t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} title={t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} data-planche-vol-pause={enPause ? "pause" : "lecture"}>
+      <button type="button" onClick={onPause} aria-label={t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} title={`${t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} (${afficherRaccourci("Espace")})`} data-planche-vol-pause={enPause ? "pause" : "lecture"}>
         <IconeSandbox nom={enPause ? "volLecture" : "volPause"} />
       </button>
-      <button type="button" onClick={onSuivant} aria-label={t("planche.vol.suivant")} title={t("planche.vol.suivant")} data-planche-vol-suivant>
+      <button type="button" onClick={onSuivant} aria-label={t("planche.vol.suivant")} title={`${t("planche.vol.suivant")} (${t("planche.vol.touche.droite")})`} data-planche-vol-suivant>
         <IconeSandbox nom="volSuivant" />
       </button>
       <span data-planche-vol-bandeau-plan>{t("planche.vol.bandeau", { i: String(i + 1), n: String(n), titre })}</span>
