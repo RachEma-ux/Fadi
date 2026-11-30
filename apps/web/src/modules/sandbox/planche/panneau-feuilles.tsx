@@ -5,8 +5,8 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
-import { useEffect, useState } from "react";
+import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { Fragment, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_FEUILLES, type Disponibilite, type IdCommandeFeuille } from "./commandes-objets";
@@ -624,6 +624,115 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
 }
 
 /** (C2, D1d) Remplacements de la fenêtre : balises cachées, plume par balise, poché de la vue ; la scène reste inchangée. */
+/** (C2, D4a, D7-F11-154, -179, R-015, -074) Cotes de la fenêtre : reprises du modèle, posées sur la feuille, niveaux, TN. */
+function CotesFenetre({ w, wc, balises, lecture, onModifier, onRetirer }: { w: FenetreVue; wc: FenetreComposee; balises: readonly Balise[]; lecture: boolean; onModifier: (v: ModificationFenetre) => void; onRetirer: (orphelines: boolean) => void }) {
+  const c = wc.cotes;
+  if (!c) return null;
+  const tn = w.coupeVue?.tn ? balises.find((b) => b.id === w.coupeVue!.tn) : undefined;
+  return (
+    <div className="planche-feuilles-etage" data-planche-cotes>
+      <p className="planche-feuilles-section">{t("planche.feuilles.cotes.titre")}</p>
+      <label className="planche-feuilles-champ">
+        <span>{t("planche.feuilles.cotes.modele")}</span>
+        <span>
+          <input type="checkbox" checked={w.cotesModele !== false} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ cotesModele: e.target.checked ? undefined : false })} data-planche-cotes-modele />
+          {" "}{t("planche.feuilles.cotes.reprendre")}{" "}
+          <small data-planche-cotes-compte={`${c.reprises}/${c.nonReprises.length}`}>{t("planche.feuilles.cotes.compte", { reprises: String(c.reprises), non: String(c.nonReprises.length) })}</small>
+        </span>
+      </label>
+      {c.nonReprises.length > 0 && <p className="inspecteur-aide" data-planche-cotes-non-reprises={c.nonReprises.length}>{t("planche.feuilles.cotes.non-reprises")}</p>}
+      <p className="planche-feuilles-champ" data-planche-cotes-feuille={`${c.feuille}/${c.orphelines}`}>
+        <span>{t("planche.feuilles.cotes.feuille")}</span>
+        <span>
+          {c.feuille}
+          {c.orphelines > 0 && <small> {t("planche.feuilles.cotes.orphelines", { n: String(c.orphelines) })}</small>}
+          {c.orphelines > 0 && <button type="button" disabled={lecture} onClick={() => onRetirer(true)} data-planche-cotes-retirer="orphelines">{t("planche.feuilles.cotes.retirer-orphelines")}</button>}
+          {c.feuille > 0 && <button type="button" disabled={lecture} onClick={() => onRetirer(false)} data-planche-cotes-retirer="toutes">{t("planche.feuilles.cotes.retirer")}</button>}
+        </span>
+      </p>
+      {w.nature === "coupe" && (
+        <>
+          <p className="planche-feuilles-champ" data-planche-cotes-chaines={(w.chainesNiveaux ?? []).length}>
+            <span>{t("planche.feuilles.cotes.chaines")}</span>
+            <span>
+              {(w.chainesNiveaux ?? []).length}
+              {(w.chainesNiveaux ?? []).length > 0 && <button type="button" disabled={lecture} onClick={() => onModifier({ chainesNiveaux: undefined })} data-planche-cotes-retirer="chaines">{t("planche.feuilles.cotes.retirer")}</button>}
+            </span>
+          </p>
+          <label className="planche-feuilles-champ">
+            <span>{t("planche.feuilles.cotes.hauteur-tn")}</span>
+            <input type="checkbox" checked={w.hauteurTN === true} disabled={lecture} onKeyDown={arreter} onChange={(e) => onModifier({ hauteurTN: e.target.checked ? true : undefined })} data-planche-cotes-hauteur-tn />
+          </label>
+          <p className="inspecteur-aide" data-planche-cotes-tn={tn ? "designe" : "absent"}>{tn ? t("planche.feuilles.cotes.tn-designe", { nom: tn.nom }) : t("planche.feuilles.cotes.tn-absent")}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** (C2, D4a, D7-F11-145) Cotes de contrôle de la feuille : valeur lue, formule et source saisies, détail au toucher. */
+function ControlesFeuille({ controles, modele, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  if (!modele || controles.length === 0) return null;
+  const sep = LANGUE_INTERFACE === "en" ? "." : ",";
+  const ref = referenceControle(modele);
+  const coord = (id: Id) => {
+    const p = modele.racine.sommets[id]?.position;
+    return p ? `(${[p.x, p.y, p.z].map((v) => v.toFixed(2).replace(".", sep)).join(" ; ")})` : t("planche.feuilles.controles.non-renseigne");
+  };
+  const champ = (c: CoteControle, k: "nom" | "formule" | "source") => (
+    <input defaultValue={c[k]} key={`${c.id}:${k}:${c[k]}`} maxLength={k === "nom" ? 80 : 200} disabled={lecture} placeholder={k === "source" ? t("planche.feuilles.controles.source-absente") : ""} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }} onBlur={(e) => e.target.value !== c[k] && onModifier(c.id, { [k]: e.target.value })} data-planche-controle-champ={k} />
+  );
+  return (
+    <fieldset className="planche-feuilles-controles" data-planche-controles={controles.length}>
+      <legend>{t("planche.feuilles.controles.titre")}</legend>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t("planche.feuilles.controles.nom")}</th>
+            <th scope="col">{t("planche.feuilles.controles.valeur")}</th>
+            <th scope="col">{t("planche.feuilles.controles.formule")}</th>
+            <th scope="col">{t("planche.feuilles.controles.source")}</th>
+            <th scope="col" aria-label={t("planche.feuilles.controles.retirer")} />
+          </tr>
+        </thead>
+        <tbody>
+          {controles.map((c) => {
+            const v = valeurControle(modele, c);
+            return (
+              <Fragment key={c.id}>
+                <tr data-planche-controle={c.id} onClick={() => setOuverte(ouverte === c.id ? null : c.id)}>
+                  <td>{champ(c, "nom")}</td>
+                  <td data-planche-controle-valeur={v === null ? "" : v.toFixed(2)}>{v === null ? t("planche.feuilles.controles.non-renseigne") : `${v.toFixed(2).replace(".", sep)} m`}</td>
+                  <td>{champ(c, "formule")}</td>
+                  <td>{champ(c, "source")}</td>
+                  <td>
+                    <button type="button" disabled={lecture} onClick={(e) => { e.stopPropagation(); onRetirer(c.id); }} data-planche-controle-retirer={c.id}>{t("planche.feuilles.controles.retirer")}</button>
+                  </td>
+                </tr>
+                {ouverte === c.id && (
+                  <tr data-planche-controle-detail={c.id}>
+                    <td colSpan={5}>
+                      <small>
+                        {t("planche.feuilles.controles.points", { a: coord(c.a), b: coord(c.b) })}
+                        <br />
+                        {ref.altitude === null ? t("planche.feuilles.controles.reference-absente") : t("planche.feuilles.controles.reference", { alt: ref.altitude.toFixed(2).replace(".", sep) })}
+                        <br />
+                        {t("planche.feuilles.controles.formule")} : {c.formule || t("planche.feuilles.controles.non-renseigne")} · {c.source || t("planche.feuilles.controles.source-absente")}
+                      </small>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="inspecteur-aide">{t("planche.feuilles.controles.aide")}</p>
+    </fieldset>
+  );
+}
+
 function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }: { w: FenetreVue; balises: readonly Balise[]; lecture: boolean; onModifier: (r: RemplacementsFenetre | undefined) => void; onRevenir: () => void }) {
   const r = w.remplacements ?? {};
   const [plumes, setPlumes] = useState<Record<string, string>>({});
@@ -758,6 +867,13 @@ export function PanneauFeuilles({
   cadrageDetail,
   onCadrerDetail,
   onAnnulerCadrage,
+  cotation,
+  onPoserCote,
+  onPoserChaine,
+  onTerminerCotation,
+  onRetirerCotes,
+  onModifierControle,
+  onRetirerControle,
   onEchelleMaxBalise,
   formatCote,
   executer,
@@ -820,6 +936,14 @@ export function PanneauFeuilles({
   onAnnulerCadrage: () => void;
   /** Format de cote effectif de la Planche (style par défaut ou réglage), repris par une ligne ajoutée. */
   formatCote: FormatCote;
+  /** (C2, D4a) Cotation sur l'aperçu : cote entre deux sommets ou verticale d'une chaîne des niveaux. */
+  cotation: { readonly fenetre: string; readonly mode: "cote" | "niveaux" } | null;
+  onPoserCote: (a: Id, b: Id) => void;
+  onPoserChaine: (x: number) => void;
+  onTerminerCotation: () => void;
+  onRetirerCotes: (orphelines: boolean) => void;
+  onModifierControle: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void;
+  onRetirerControle: (id: string) => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -892,12 +1016,30 @@ export function PanneauFeuilles({
   const [dessinZone, setDessinZone] = useState<{ readonly premier: { readonly x: number; readonly y: number } | null } | null>(null);
   useEffect(() => setDessinZone(null), [choisie?.id, w?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [premierCoinDetail, setPremierCoinDetail] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  // (C2, D4a) Premier sommet d'une cote posée dans la fenêtre.
+  const [premierSommet, setPremierSommet] = useState<Id | null>(null);
+  useEffect(() => setPremierSommet(null), [cotation?.fenetre, cotation?.mode]);
+  const toucherSommet = (id: Id) => {
+    if (cotation?.mode === "niveaux") {
+      const cible = composition?.fenetres.find((f) => f.id === cotation.fenetre);
+      const s = cible?.sommets?.find((q) => q.id === id);
+      if (cible?.vue && s) onPoserChaine(cible.vue.x0 + (s.x - cible.x) / cible.vue.k);
+      return;
+    }
+    if (!premierSommet) return setPremierSommet(id);
+    if (id !== premierSommet) onPoserCote(premierSommet, id);
+    setPremierSommet(null);
+  };
   useEffect(() => setPremierCoinDetail(null), [cadrageDetail]);
   const choisirSurApercu = (e: React.MouseEvent<HTMLImageElement>) => {
     if (!composition) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - r.left) / r.width) * composition.largeur;
     const y = ((e.clientY - r.top) / r.height) * composition.hauteur;
+    // (C2, D4a) Chaîne des niveaux : la verticale touchée sur la coupe (repère de la vue).
+    const cible = cotation ? composition.fenetres.find((f) => f.id === cotation.fenetre) : undefined;
+    if (cotation?.mode === "niveaux" && cible?.vue) return onPoserChaine(cible.vue.x0 + (x - cible.x) / cible.vue.k);
+    if (cotation?.mode === "cote") return;
     // (C2, D3b) Cadrage d'un détail : deux coins dans la fenêtre source.
     const source = cadrageDetail ? composition.fenetres.find((f) => f.id === cadrageDetail) : undefined;
     if (source?.repere) {
@@ -967,6 +1109,26 @@ export function PanneauFeuilles({
         <div className="planche-feuilles-scene">
           {impression && choisie && <DialogueImpression feuille={choisie} dimensions={composition ?? dimensionsFeuille(choisie)} controles={impression} onImprimer={onImprimer} onPdf={onImpressionPdf} onAnnuler={onAnnulerImpression} />}
           {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree, zones: true, ouvertes: true, zonesCoupe: true }))}`} onClick={choisirSurApercu} className={dessinZone || cadrageDetail ? "est-dessin" : undefined} data-planche-feuille-apercu={choisie?.id} data-planche-apercu-dessin={dessinZone ? (dessinZone.premier ? "second" : "premier") : undefined} data-planche-apercu-detail={cadrageDetail ? (premierCoinDetail ? "second" : "premier") : undefined} />}
+          {composition && cotation && (
+            <div className="planche-feuilles-accroches" style={{ aspectRatio: `${composition.largeur} / ${composition.hauteur}` }} data-planche-cotation={cotation.mode}>
+              {(() => {
+                const vus = new Set<string>();
+                return (composition.fenetres.find((f) => f.id === cotation.fenetre)?.sommets ?? []).filter((q) => {
+                  const k = `${q.x.toFixed(1)},${q.y.toFixed(1)}`;
+                  if (vus.has(k)) return false;
+                  vus.add(k);
+                  return true;
+                }).map((q) => (
+                  <button key={q.id} type="button" className={premierSommet === q.id ? "est-choisi" : undefined} style={{ left: `${(q.x / composition.largeur) * 100}%`, top: `${(q.y / composition.hauteur) * 100}%` }} aria-label={q.id} onClick={() => toucherSommet(q.id)} data-planche-cote-sommet={q.id} />
+                ));
+              })()}
+            </div>
+          )}
+          {cotation && (
+            <p className="inspecteur-aide" data-planche-cotation-aide={premierSommet ? "second" : "premier"}>
+              {premierSommet ? t("planche.feuilles.cotation.second") : t(cotation.mode === "cote" ? "planche.feuilles.note.coter-fenetre" : "planche.feuilles.note.coter-niveaux")} <button type="button" onClick={onTerminerCotation} data-planche-cotation-terminer>{t("planche.feuilles.cotation.terminer")}</button>
+            </p>
+          )}
           {cadrageDetail && (
             <p className="inspecteur-aide" data-planche-cadrage-detail>
               {t("planche.feuilles.note.cadrer-detail")} <button type="button" onClick={onAnnulerCadrage} data-planche-cadrage-annuler>{t("planche.feuilles.detail.annuler")}</button>
@@ -1171,6 +1333,7 @@ export function PanneauFeuilles({
                     </div>
                   </div>
                 )}
+                {!w.elevation && wc.cotes && <CotesFenetre w={w} wc={wc} balises={balises} lecture={lecture} onModifier={onModifierFenetre} onRetirer={onRetirerCotes} />}
                 {!w.elevation && (
                   <RemplacementsFenetreVue w={w} balises={balises} lecture={lecture} onModifier={(r) => onModifierFenetre({ remplacements: r })} onRevenir={onEffacerRemplacements} />
                 )}
@@ -1186,6 +1349,7 @@ export function PanneauFeuilles({
         )}
       </div>
       )}
+      {choisie && <ControlesFeuille controles={choisie.controles ?? []} modele={modele} lecture={lecture} onModifier={onModifierControle} onRetirer={onRetirerControle} />}
       <details className="planche-feuilles-table" data-planche-table-echelles={tableEchelles.length} open={tableEchelles.length > 0 || undefined}>
         <summary>{t("planche.feuilles.table")}</summary>
         <p className="inspecteur-aide">{t("planche.feuilles.table.aide")}</p>
@@ -1303,6 +1467,9 @@ export function PanneauFeuilles({
         {bouton("lier-fenetres", "", {}, true)}
         {bouton("extraire-detail", "", {}, true)}
         {bouton("profil-en-long", "", {}, true)}
+        {bouton("coter-fenetre", "", {}, true)}
+        {bouton("coter-niveaux", "", {}, true)}
+        {bouton("cote-controle", "", {}, true)}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
         {bouton("exporter-feuille-svg", "", {}, true)}

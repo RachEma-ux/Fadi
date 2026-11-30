@@ -280,3 +280,26 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   descente n'est lue que sur une arête quasi verticale portant la balise ; une face de toit retournée (normale vers le
   bas) n'est pas annotée ; les étiquettes s'écartent du trait d'un écart fixe sur le papier (1,2 mm).
 - Recette : `apps/web/e2e/planche-profils-toiture.mjs` ; captures `analyses/familles/C2-Presentation/captures/d3d/`.
+
+## D4a : cotation sur la feuille (point 70, lot D4a)
+- Cotes du modèle reprises dans chaque fenêtre plane (réglage « Reprendre les cotes du modèle », coché par défaut) :
+  une cote parallèle au plan de la vue est dessinée en vraie grandeur ; une cote vue en raccourci n'est pas dessinée et
+  est listée « non reprise ». **Écarts** : la reprise ne vaut que pour les vues planes (dessus, coupe, élévation) ;
+  l'axonométrie et la coupe perspective n'en reprennent aucune.
+- « Coter dans la fenêtre » (porte Maj+M, Maj+D) : deux sommets du modèle touchés sur l'aperçu, la cote est mesurée
+  dans la vue et n'existe que sur la feuille (rien dans le modèle 3D). Une cote dont un sommet a disparu est
+  « orpheline », comptée, et retirable. **Écarts** : seuls les sommets du contexte racine sont offerts (au plus
+  2 000) ; deux sommets superposés dans la vue n'offrent qu'une accroche ; le décalage de la cote est fixe sur le
+  papier (8 mm), sans glisser.
+- « Coter les niveaux » (porte Maj+M, Q), sur une coupe : verticale choisie sur l'aperçu ; arrêts aux traits
+  horizontaux coupés ou vus qu'elle traverse et aux niveaux déclarés, cotes partielles, cote totale, cotes de niveau
+  avec le nom du niveau. « Hauteur depuis le TN » (réglage de la coupe) : TN lu sur un terrain désigné, sinon
+  « non évaluée », rien supposé. **Écarts** : la verticale est enregistrée au millimètre (tolérance de 1,5 mm sur
+  l'about d'un trait) ; les textes de la chaîne se placent à gauche de la verticale sans évitement.
+- « Cote de contrôle » (porte Maj+M, Maj+K) sur l'arête sélectionnée : valeur lue dans le modèle, nom, formule et
+  source saisis (aucune règle fournie par Fadi) ; dessinée sur les vues de dessus avec son nom ; le toucher montre
+  les deux points, la référence altimétrique (altitude de l'Emplacement « non renseignée » si absente), la formule et
+  la source. **Écarts** : la cote de contrôle ne juge rien (aucune comparaison à un seuil) ; elle n'est dessinée que
+  sur les vues de dessus.
+- Un texte posé sous le dessin (cote de contrôle, cote de la feuille) repousse le titre de la fenêtre.
+- Recette : `apps/web/e2e/planche-cotes-feuille.mjs` ; captures `analyses/familles/C2-Presentation/captures/d4a/`.

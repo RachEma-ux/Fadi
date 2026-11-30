@@ -521,6 +521,14 @@ export interface FenetreVue {
   readonly profil?: import("./vues-profils-toiture.js").ProfilVue;
   /** (C2, D3d) Plan de toiture (nature « toiture ») : unité de pente, balise des descentes. */
   readonly toiture?: import("./vues-profils-toiture.js").ToitureVue;
+  /** (C2, D4a, D7-F11-154) `false` = cotes du modèle non reprises ; absent = reprises (parallèles au plan de la vue). */
+  readonly cotesModele?: false;
+  /** (C2, D4a, D7-F11-179) Cotes posées dans la fenêtre (sommets du modèle) ; elles n'existent que sur la feuille. */
+  readonly cotesFeuille?: readonly import("./cotes-feuille.js").CoteFeuille[];
+  /** (C2, D4a, D7-R-015) Chaînes des niveaux d'une coupe : abscisses (m, repère de la vue) des verticales choisies. */
+  readonly chainesNiveaux?: readonly number[];
+  /** (C2, D4a, D7-F11-074) Hauteur de la construction depuis le terrain naturel, sur une coupe. */
+  readonly hauteurTN?: true;
 }
 /** (C2, D1d) Remplacements d'une fenêtre de feuille. */
 export interface RemplacementsFenetre {
@@ -571,6 +579,8 @@ export interface Feuille {
   readonly rouleau?: 420 | 594 | 841 | 914;
   /** (C2, D1d) Zones (dessin, texte, cartouche) et repères ISO 5457 (centrage, repérage, pliage A4) ; absent = non. */
   readonly reperes?: boolean;
+  /** (C2, D4a, D7-F11-145) Cotes de contrôle (plan de masse) : formule et source saisies, aucune règle fournie. */
+  readonly controles?: readonly import("./cotes-feuille.js").CoteControle[];
 }
 
 export interface MotifHachure {
