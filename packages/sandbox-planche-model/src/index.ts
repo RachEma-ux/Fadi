@@ -16,6 +16,7 @@ export * from "./scripts.js";
 export * from "./agents-planche.js";
 export * from "./maillage.js";
 export * from "./maillage-reduction.js";
+export * from "./alleger-import.js";
 export * from "./police-geometrique.js";
 export * from "./inference.js";
 export * from "./reperes.js";
