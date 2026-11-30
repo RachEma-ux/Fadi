@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
-import { ajouterFenetre, composerFeuille, creerFeuille, estFeuille, extraireDetail, modifierFenetre, supprimerFenetre, svgFeuille } from "./feuilles.js";
+import { ajouterFenetre, composerFeuille, creerFeuille, estFeuille, extraireDetail, lierFenetres, longueurRouleau, modifierFeuille, modifierFenetre, supprimerFenetre, svgFeuille } from "./feuilles.js";
 import type { PlanDeCoupe } from "./annotations.js";
 import { type Id, type Modele, ajouterRectangle, baliserEntites, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
 import { controlerLisibilite } from "./lisibilite.js";
@@ -287,6 +287,35 @@ describe("Détail lié (D7-F11-060) et gabarit (D7-F11-232)", () => {
     const r2 = extraireDetail(r.modele, id, w, cadre, { x: 200, y: 120 });
     expect(r2.ok && r2.modele.annotations!.feuilles![id]!.fenetres.find((x) => x.id === r2.id)!.detail!.repere).toBe(2);
     expect(extraireDetail(r.modele, id, r.id, cadre, { x: 0, y: 0 })).toEqual({ ok: false, erreur: "detail-source" });
+  });
+
+  it("source retirée : une fenêtre liée à son détail perd son lien, le document reste lisible", () => {
+    const { m, id, w } = feuilleCoupe();
+    const cadre = { min: { x: -1, y: 1.5 }, max: { x: 1, y: 3.2 } };
+    const r = extraireDetail(m, id, w, cadre, { x: 200, y: 30 });
+    if (!r.ok) throw new Error(r.erreur);
+    const autre = ajouterFenetre(r.modele, id, { scene: null, echelle: 5, coupe: null, x: 40, y: 200 });
+    if (!autre.ok) throw new Error(autre.erreur);
+    const lie = lierFenetres(autre.modele, id, r.id, autre.id);
+    if (!lie.ok) throw new Error(lie.erreur);
+    const s = supprimerFenetre(lie.modele, id, w);
+    if (!s.ok) throw new Error(s.erreur);
+    const f = s.modele.annotations!.feuilles![id]!;
+    expect(f.fenetres.map((x) => [x.id, x.lien])).toEqual([[autre.id, undefined]]);
+    expect(estFeuille(id, JSON.parse(JSON.stringify(f)))).toBe(true);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(s.modele)))).not.toBeNull();
+  });
+
+  it("rouleau : un détail lié est mesuré par sa source, la longueur couvre tout le détail", () => {
+    const { m, id, w } = feuilleCoupe();
+    const cadre = { min: { x: -1, y: 1.5 }, max: { x: 1, y: 3.2 } };
+    const r = extraireDetail(m, id, w, cadre, { x: 800, y: 30 });
+    if (!r.ok) throw new Error(r.erreur);
+    const rl = modifierFeuille(r.modele, id, { rouleau: 594 });
+    if (!rl.ok) throw new Error(rl.erreur);
+    const f = rl.modele.annotations!.feuilles![id]!;
+    // Détail de 2 m à 1:5 posé à x = 800 mm : le dessin va jusqu'à 1 200 mm.
+    expect(longueurRouleau(rl.modele, f)).toBeGreaterThanOrEqual(1200);
   });
 
   it("gabarit : une ligne sans source est dessinée « non évaluée » en tirets, avec sa source sinon", () => {
