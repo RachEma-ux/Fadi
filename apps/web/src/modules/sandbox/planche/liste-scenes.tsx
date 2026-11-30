@@ -51,6 +51,11 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
   const [menu, setMenu] = useState<{ cible: CibleListe; page: "actions" | "ranger" } | null>(null);
   const [tenu, setTenu] = useState<CibleListe | null>(null);
   const [depot, setDepot] = useState<{ cle: string; ou: "avant" | "apres" | "dans" } | null>(null);
+  // Un renommage lancé au clavier (Maj+M, R ou D) sur une scène d'un dossier replié rouvre ce dossier : le champ doit se voir.
+  const dossierEdite = edition?.genre === "scene" ? (modele.annotations?.scenes?.[edition.id]?.dossier ?? null) : null;
+  useEffect(() => {
+    if (dossierEdite && replies.has(dossierEdite)) setReplies((r) => new Set([...r].filter((id) => id !== dossierEdite)));
+  }, [dossierEdite, replies]);
   const lignesAffichees = lignes(elements, replies);
   const dossiers = elements.flatMap((e) => (e.genre === "dossier" ? [e.dossier] : []));
   const basculer = (id: Id) => setReplies((r) => {

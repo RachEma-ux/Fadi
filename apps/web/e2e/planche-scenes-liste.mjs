@@ -161,6 +161,16 @@ check("Dossier replié : ses scènes masquées", (await page.locator(`[data-plan
 await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
 check("Dossier déplié", (await page.locator(`[data-planche-scene='${b}']`).count()) === 1);
 
+// Scène active dans un dossier replié : Maj+M, R rouvre le dossier et montre le champ.
+await page.locator(`[data-planche-scene-choisir='${b}']`).click();
+await page.waitForTimeout(120);
+await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
+await troisTemps("r");
+const champReplie = page.locator("[data-planche-scene-champ-nom]");
+await champReplie.waitFor({ timeout: 5000 }).catch(() => {});
+check("Maj+M, R dans un dossier replié : dossier rouvert, champ visible", (await champReplie.count()) === 1 && (await page.locator(`[data-planche-scene='${b}']`).count()) === 1);
+if (await champReplie.count()) await champReplie.press("Escape");
+
 // Trois temps sur la scène active : R renomme, D duplique, O crée un dossier.
 await page.locator(`[data-planche-scene-choisir='${a}']`).click();
 await page.waitForTimeout(120);
