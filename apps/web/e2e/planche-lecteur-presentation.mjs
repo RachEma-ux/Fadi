@@ -96,7 +96,11 @@ await ouvrir();
 const lecteur = page.locator("[data-planche-lecteur]");
 const fenetre = page.viewportSize();
 const cadre = await lecteur.boundingBox();
-check("Maj+M, A : lecteur plein écran, version complète sur ordinateur", cadre.width === fenetre.width && cadre.height === fenetre.height && (await lecteur.getAttribute("data-planche-lecteur-version")) === "complete", JSON.stringify(cadre));
+// Version complète sur ordinateur ; un rendu logiciel lent peut la faire passer à l'allégée après ses deux premières
+// secondes (sous 30 images par seconde), ce qui doit alors être dit à l'utilisateur.
+const versionOuverte = await lecteur.getAttribute("data-planche-lecteur-version");
+const passageDit = versionOuverte === "allegee" && (await page.locator("body").textContent()).includes("Fluidité sous 30 images par seconde");
+check("Maj+M, A : lecteur plein écran, version complète sur ordinateur (ou passage à l'allégée dit)", cadre.width === fenetre.width && cadre.height === fenetre.height && (versionOuverte === "complete" || passageDit), JSON.stringify({ cadre, version: versionOuverte }));
 const texte = async () => ((await lecteur.textContent()) ?? "").replace(/\s+/g, " ");
 const chiffres = ((await lecteur.locator("[data-planche-lecteur-chiffres]").textContent()) ?? "").replace(/[\u202f\u00a0]/g, " ");
 check("plan 1 : nom et chiffres calculés, « Défiler pour visiter »", (await lecteur.getAttribute("data-planche-lecteur-plan")) === "1" && chiffres === "1 local · 24,0 m² de locaux · calculé depuis la Planche" && (await texte()).includes("Défiler pour visiter"), chiffres);
@@ -135,6 +139,11 @@ check("Début puis molette : la progression avance", true);
 await lecteur.locator("[data-planche-lecteur-point='1']").click();
 await page.locator("[data-planche-lecteur-plan='1']").waitFor();
 check("point du plan 1 : retour à l'arrivée", true);
+// Lecture seule : Annuler et Supprimer n'atteignent pas la Planche sous le lecteur.
+await page.keyboard.press("Control+z");
+await page.keyboard.press("Delete");
+await page.waitForTimeout(300);
+check("Ctrl+Z et Suppr dans le lecteur : rien n'est annulé ni supprimé dans la Planche", (await pas()) === pas0 && (await lecteur.count()) === 1, `${pas0} → ${await pas()}`);
 await page.keyboard.press("Escape");
 await lecteur.waitFor({ state: "detached" });
 check("Échap : la Planche revient, rien n'y est écrit", (await pas()) === pas0, `${pas0} → ${await pas()}`);

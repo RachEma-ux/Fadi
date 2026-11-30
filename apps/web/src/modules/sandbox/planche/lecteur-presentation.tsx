@@ -328,7 +328,8 @@ export function LecteurPresentation({ charger, versionInitiale, telephone, onQui
       if (e.key === "Escape") quitter.current();
       else {
         const v = toucheLecteur(scene, visee.current, e.key);
-        if (v === null) return;
+        // Lecture seule : aucune autre touche n'atteint la Planche dessous (Annuler, Supprimer, raccourcis).
+        if (v === null) return void e.stopPropagation();
         visee.current = v;
       }
       e.preventDefault();

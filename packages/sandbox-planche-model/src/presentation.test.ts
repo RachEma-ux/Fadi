@@ -57,5 +57,11 @@ describe("réglages de la présentation", () => {
     expect(lireModelePlanche(brut)?.annotations?.presentation).toEqual(r.modele.annotations?.presentation);
     brut.annotations.presentation.sons.arrivee.taille = TAILLE_SON_MAX * 2;
     expect(lireModelePlanche(brut)).toBeNull();
+    // Source ou licence d'un autre type qu'un texte : refusées sans exception.
+    for (const [cle, valeur] of [["source", 123], ["licence", {}]] as const) {
+      const b = JSON.parse(JSON.stringify(r.modele));
+      Object.assign(b.annotations.presentation.sons.arrivee, { origine: "bibliotheque", source: "https://exemple.org/vent", licence: "CC0", [cle]: valeur });
+      expect(lireModelePlanche(b)).toBeNull();
+    }
   });
 });
