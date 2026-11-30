@@ -1591,6 +1591,18 @@ export function ajouterTriangles(m: Modele, triangles: readonly (readonly [Vec3,
   });
 }
 
+/**
+ * (F06, lot 3) Face plane posée sur un contour fermé, par exemple pour boucher le trou d'un solide ouvert : les arêtes du
+ * contour déjà présentes sont réutilisées, la face prend la normale donnée. Une seule transaction.
+ */
+export function ajouterFaceContour(m: Modele, contour: readonly Vec3[], normale: Vec3, o: OptionsContexte = {}): Resultat {
+  if (contour.length < 3) throw new RangeError("Un contour fermé compte au moins trois sommets.");
+  const n = normalize(normale);
+  return operer(m, o.dans, (t, c) => {
+    insererGeometrie(t, c, contour.map((a, i) => ({ a, b: contour[(i + 1) % contour.length] as Vec3 })), [{ exterieur: [...contour], trous: [], normale: n, role: "face" }], false);
+  });
+}
+
 /** Contenu d'un maillage importé, construit hors du modèle (travailleur d'import) : identifiants locaux, renumérotés à la pose. */
 export interface ContenuImporte {
   readonly nom: string;

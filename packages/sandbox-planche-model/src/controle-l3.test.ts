@@ -13,7 +13,9 @@ import {
   lireReglesPieces,
   poserReglesPieces,
   coteDuPoint,
+  pointsFondDao,
   preparerFondDao,
+  souderEcartFondDao,
   releverDefauts,
   reglagesControle,
   supprimerFacesInterieures,
@@ -306,4 +308,75 @@ describe("Cas 2, lot 3 : pièces du permis et site", () => {
     expect(avec.map((l) => l.etat)).toEqual(["present", "present", "present", "absent", "absent"]);
     expect(constaterCritere(modeleVide(), "parcelle", null)).toBe("non-evaluable");
   });
+});
+
+describe("F06, lot 2 : bouts ouverts et écarts du fond DAO", () => {
+  // Carré de 4 m ouvert : le côté gauche s'arrête 12 mm avant le coin (écart) ; un trait isolé en dépasse (bout ouvert).
+  const v = (x: number, y: number) => v3(x, y, 0);
+  const ouvert = (): Modele =>
+    ajouterSegments(modeleVide(), [
+      [v(0, 0.012), v(0, 4)],
+      [v(0, 4), v(4, 4)],
+      [v(4, 4), v(4, 0)],
+      [v(4, 0), v(0.0, 0.0)],
+      [v(4, 0), v(5, -1)],
+    ]).modele;
+  const o = { aplatir: true, souder: 0.005, faces: true } as const;
+
+  it("relève un écart entre la tolérance et 10 fois elle, et un bout ouvert, sans rien modifier", () => {
+    const m = ouvert();
+    const pts = pointsFondDao(m, o);
+    expect(pts.map((p) => p.genre).sort()).toEqual(["bout-ouvert", "ecart"]);
+    const ecart = pts.find((p) => p.genre === "ecart")!;
+    expect(ecart.valeur).toBeCloseTo(0.012, 9);
+    expect(ecart.position.y).toBeCloseTo(0.006, 9);
+    expect(pts.find((p) => p.genre === "bout-ouvert")!.position).toEqual(v(5, -1));
+    expect(Object.keys(m.racine.faces)).toHaveLength(0);
+  });
+
+  it("un écart dans la tolérance n'est pas relevé (la préparation le soude) ; au-delà de 10 fois, c'est un bout ouvert", () => {
+    expect(pointsFondDao(ouvert(), { ...o, souder: 0.02 }).filter((p) => p.genre === "ecart")).toHaveLength(0);
+    const loin = pointsFondDao(ouvert(), { ...o, souder: 0.001 });
+    expect(loin.filter((p) => p.genre === "ecart")).toHaveLength(0);
+    expect(loin.filter((p) => p.genre === "bout-ouvert")).toHaveLength(3);
+  });
+
+  it("avec des arêtes choisies, seules leurs extrémités sont relevées", () => {
+    const m = ouvert();
+    const isole = Object.values(m.racine.aretes).find((a) => [a.a, a.b].some((s) => m.racine.sommets[s]!.position.x === 5))!;
+    expect(pointsFondDao(m, { ...o, aretes: [isole.id] }).map((p) => p.genre)).toEqual(["bout-ouvert"]);
+  });
+
+  it("souder un écart réunit ses deux extrémités au milieu, en un pas, et ferme la face", () => {
+    const m = ouvert();
+    const ecart = pointsFondDao(m, o).find((p) => p.genre === "ecart")!;
+    const r = souderEcartFondDao(m, ecart, o);
+    expect(Object.keys(r.modele.racine.faces)).toHaveLength(1);
+    const ps = Object.values(r.modele.racine.sommets).map((s) => s.position);
+    expect(ps.some((p) => Math.abs(p.x) < 1e-12 && Math.abs(p.y - 0.006) < 1e-12)).toBe(true);
+    expect(ps.some((p) => p.x === 0 && (p.y === 0 || p.y === 0.012))).toBe(false);
+    expect(pointsFondDao(r.modele, o).map((p) => p.genre)).toEqual(["bout-ouvert"]);
+    expect(Object.keys(souderEcartFondDao(m, ecart, { faces: false }).modele.racine.faces)).toHaveLength(0);
+    const bout = pointsFondDao(m, o).find((p) => p.genre === "bout-ouvert")!;
+    expect(() => souderEcartFondDao(m, bout, o)).toThrow(RangeError);
+  });
+
+  it("dans un import ouvert, les positions sont rendues dans le monde", () => {
+    const m0 = ouvert();
+    const gr = grouper(m0, [...Object.keys(m0.racine.aretes)]);
+    const pts = pointsFondDao(gr.modele, o, gr.occurrence);
+    expect(pts).toHaveLength(2);
+  });
+
+  it("la soudure par grille donne le même résultat sur un import de quelques milliers de traits", () => {
+    const segs: [Vec3, Vec3][] = [];
+    for (let i = 0; i < 2000; i++) segs.push([v(i * 0.1, 0), v(i * 0.1 + 0.0997, 0.0002)]);
+    const m = ajouterSegments(modeleVide(), segs).modele;
+    const t0 = Date.now();
+    const r = preparerFondDao(m, { aplatir: true, souder: 0.005, faces: false });
+    expect(Date.now() - t0).toBeLessThan(20000);
+    expect(r.bilan.soudures).toBe(1999);
+    // Délai du test aligné sur la borne mesurée ci-dessus (20 s) : la construction des 2 000 traits dépasse à elle seule
+    // les 5 s par défaut sur un runner chargé (CI de #622, 5,7 s).
+  }, 30000);
 });

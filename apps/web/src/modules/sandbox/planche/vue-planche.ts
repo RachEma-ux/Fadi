@@ -251,6 +251,9 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
 const COULEUR_DIFF_AJOUTE = "#2f6f4f";
 const COULEUR_DIFF_MODIFIE = "#b54708";
 const COULEUR_DIFF_SUPPRIME = "#a1260d";
+/** (F06, lot 3) Surlignage du diagnostic de solide, une couleur par motif (maquette f06-lot3a). */
+const COULEURS_SOLIDE = { bords: "#c62828", proches: "#e67e00", multiples: "#7b1fa2", isolees: "#555555", retournees: "#1565c0" } as const;
+export type MotifSurlignageSolide = keyof typeof COULEURS_SOLIDE;
 
 function vider(groupe: THREE.Group): void {
   for (const enfant of [...groupe.children]) {
@@ -319,6 +322,7 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  private readonly groupeSolide = new THREE.Group();
   /** (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger, en tirets bleus. */
   private readonly groupeTerrain = new THREE.Group();
   /** Contrôle de l'enveloppe (cas 4, étape 7c) : faces hors enveloppe hachurées et colorées, point le plus défavorable. */
@@ -447,7 +451,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -672,6 +676,35 @@ export class VuePlanche {
       return l ? (l.geometry.getAttribute("position")?.count ?? 0) / 2 : 0;
     };
     return { ajoutes: n(COULEUR_DIFF_AJOUTE), modifies: n(COULEUR_DIFF_MODIFIE), supprimes: n(COULEUR_DIFF_SUPPRIME) };
+  }
+
+  /** (F06, lot 3) Surligne les arêtes en défaut d'un solide par motif (repère monde) ; `null` efface le surlignage. */
+  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null): void {
+    vider(this.groupeSolide);
+    if (d) {
+      for (const motif of Object.keys(COULEURS_SOLIDE) as MotifSurlignageSolide[]) {
+        const segs = d[motif];
+        if (!segs?.length) continue;
+        const geo = new THREE.BufferGeometry().setFromPoints(segs.flatMap(([a, b]) => [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]));
+        const pointille = motif === "isolees";
+        const couleur = COULEURS_SOLIDE[motif];
+        const l = new THREE.LineSegments(geo, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: 0.08, gapSize: 0.06, depthTest: false }) : new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        if (pointille) l.computeLineDistances();
+        l.renderOrder = 4;
+        l.name = motif;
+        this.groupeSolide.add(l);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Nombre de segments surlignés par motif du diagnostic de solide (recette). */
+  defautsSolideAffiches(): Record<MotifSurlignageSolide, number> {
+    const n = (c: string) => {
+      const l = this.groupeSolide.children.find((x) => x.name === c) as THREE.LineSegments | undefined;
+      return l ? (l.geometry.getAttribute("position")?.count ?? 0) / 2 : 0;
+    };
+    return { bords: n("bords"), proches: n("proches"), multiples: n("multiples"), isolees: n("isolees"), retournees: n("retournees") };
   }
 
   detruire(): void {

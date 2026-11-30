@@ -373,10 +373,12 @@ export function preparerFondDao(m: Modele, o: OptionsFondDao, dans?: Id): Result
     // Les sommets fixes passent d'abord : une extrémité choisie se soude sur eux, eux ne bougent jamais.
     const ids = [...[...cible.keys()].filter((s) => !mobile(s)).sort(), ...[...cible.keys()].filter(mobile).sort()];
     const rep = new Map<Id, Id>();
+    // F06, lot 2 : voisins cherchés dans une grille de pas égal à la tolérance (gros imports), et non plus parmi tous.
+    const voisins = grilleVoisins(ids.map((s) => [s, cible.get(s)!] as const), o.souder + TOL);
     for (const a of ids) {
       if (rep.has(a)) continue;
       rep.set(a, a);
-      for (const b of ids) {
+      for (const b of voisins(cible.get(a)!)) {
         if (rep.has(b) || !mobile(b)) continue;
         const l = dist(cible.get(a)!, cible.get(b)!);
         if (l <= o.souder + TOL) {
@@ -444,6 +446,115 @@ export function coteDuPoint(m: Modele, point: Vec3, dans?: Id, chemin?: readonly
   if (!Wi) throw new RangeError("Cote : le repère de l'import est illisible.");
   const z = (Wi[8] ?? 0) * point.x + (Wi[9] ?? 0) * point.y + (Wi[10] ?? 0) * point.z + (Wi[11] ?? 0);
   return Math.abs(z) < 1e-9 ? 0 : z;
+}
+
+/** Tolérance de soudure proposée à l'ouverture du fond DAO (m). */
+export const TOLERANCE_FOND_DAO = 0.005;
+
+/** Grille de voisinage de pas `d` : rend les identifiants des cellules qui entourent un point (candidats à moins de `d`). */
+function grilleVoisins(points: readonly (readonly [Id, Vec3])[], d: number): (p: Vec3) => Id[] {
+  const grille = new Map<string, Id[]>();
+  const k = (x: number) => Math.floor(x / d);
+  for (const [id, p] of points) {
+    const c = `${k(p.x)}|${k(p.y)}|${k(p.z)}`;
+    const l = grille.get(c);
+    if (l) l.push(id);
+    else grille.set(c, [id]);
+  }
+  return (p) => {
+    const [i, j, l] = [k(p.x), k(p.y), k(p.z)];
+    const r: Id[] = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let e = -1; e <= 1; e++) r.push(...(grille.get(`${i + a}|${j + b}|${l + e}`) ?? []));
+    return r;
+  };
+}
+
+/** Ce qui empêche une face dans un fond DAO (F06, lot 2) : extrémité seule, ou écart entre deux extrémités. */
+export interface PointFondDao {
+  readonly genre: "bout-ouvert" | "ecart";
+  /** Sommets en cause : l'extrémité seule, ou les deux extrémités de l'écart. */
+  readonly sommets: readonly Id[];
+  /** Arêtes qui portent le point (sélectionnables dans l'import). */
+  readonly aretes: readonly Id[];
+  /** Point où cadrer la vue, dans le monde. */
+  readonly position: Vec3;
+  /** Longueur de l'écart (m) ; 0 pour un bout ouvert. */
+  readonly valeur: number;
+}
+
+/**
+ * Bouts ouverts et écarts d'un fond DAO (F06, lot 2, point 65) : une extrémité (sommet d'une seule arête) que la
+ * préparation ne soudera pas. Si un autre sommet est plus loin que la tolérance mais à 10 fois elle au plus, c'est un
+ * écart (compté une fois par paire) ; sinon un bout ouvert. Rien n'est modifié. Les positions sont comparées comme la
+ * préparation les verra (aplaties sur la cote si demandé) ; avec `aretes`, seules les extrémités choisies sont relevées.
+ * `chemin` (racine → `dans`) donne les positions dans le monde pour l'instance ouverte.
+ */
+export function pointsFondDao(m: Modele, o: OptionsFondDao, dans?: Id, chemin?: readonly Id[]): PointFondDao[] {
+  const c = contexte(m, dans);
+  const tol = o.souder ?? TOL;
+  const borne = 10 * (o.souder ?? TOLERANCE_FOND_DAO);
+  const cote = o.cote ?? 0;
+  const ou = (s: Id): Vec3 => {
+    const p = pos(c, s);
+    return o.aplatir ? v3(p.x, p.y, cote) : p;
+  };
+  const degre = new Map<Id, Id[]>();
+  for (const a of Object.values(c.aretes)) for (const s of [a.a, a.b]) degre.set(s, [...(degre.get(s) ?? []), a.id]);
+  const choisies = o.aretes ? new Set(o.aretes) : null;
+  const bouts = [...degre].filter(([, l]) => l.length === 1 && (!choisies || choisies.has(l[0]!))).map(([s]) => s).sort();
+  const voisins = grilleVoisins(Object.keys(c.sommets).map((s) => [s, ou(s)] as const), borne + TOL);
+  const W = dans === undefined ? null : chemin && chemin.length > 0 && chemin[chemin.length - 1] === dans ? matriceChemin(m, chemin) : matriceMonde(m, dans);
+  const monde = (p: Vec3): Vec3 => (W ? v3(W[0]! * p.x + W[1]! * p.y + W[2]! * p.z + W[3]!, W[4]! * p.x + W[5]! * p.y + W[6]! * p.z + W[7]!, W[8]! * p.x + W[9]! * p.y + W[10]! * p.z + W[11]!) : p);
+  const points: PointFondDao[] = [];
+  const vues = new Set<string>();
+  for (const s of bouts) {
+    const arete = c.aretes[degre.get(s)![0]!]!;
+    const autre = arete.a === s ? arete.b : arete.a;
+    let proche: { t: Id; d: number } | null = null;
+    for (const t of voisins(ou(s))) {
+      if (t === s || t === autre) continue;
+      const d = dist(ou(s), ou(t));
+      if (proche === null || d < proche.d || (d === proche.d && t < proche.t)) proche = { t, d };
+    }
+    // À la tolérance ou moins : la préparation le soude, ce n'est pas un obstacle.
+    if (proche && proche.d <= tol + TOL) continue;
+    if (proche && proche.d <= borne + TOL) {
+      const cle = [s, proche.t].sort().join("|");
+      if (vues.has(cle)) continue;
+      vues.add(cle);
+      const milieu = scale(add(ou(s), ou(proche.t)), 0.5);
+      points.push({ genre: "ecart", sommets: [s, proche.t], aretes: [...new Set([...degre.get(s)!, ...(degre.get(proche.t) ?? [])])], position: monde(milieu), valeur: proche.d });
+    } else points.push({ genre: "bout-ouvert", sommets: [s], aretes: [arete.id], position: monde(ou(s)), valeur: 0 });
+  }
+  return points;
+}
+
+/**
+ * Soude un écart du fond DAO (F06, lot 2) : ses deux extrémités se rejoignent au milieu, en un pas ; les traits touchés
+ * sont redessinés, ce qui ferme le contour en face si `faces` est demandé. Rien d'autre ne bouge.
+ */
+export function souderEcartFondDao(m: Modele, point: PointFondDao, o: Pick<OptionsFondDao, "faces">, dans?: Id): Resultat {
+  if (point.genre !== "ecart" || point.sommets.length !== 2) throw new RangeError("Seul un écart se soude ; un bout ouvert est seulement montré.");
+  const opt = dans !== undefined ? { dans } : {};
+  const c0 = contexte(m, dans);
+  const [a, b] = point.sommets as [Id, Id];
+  if (!c0.sommets[a] || !c0.sommets[b]) throw new RangeError("Cet écart n'existe plus : relancez l'aperçu.");
+  const milieu = scale(add(pos(c0, a), pos(c0, b)), 0.5);
+  const cible = new Map<Id, Vec3>([
+    [a, milieu],
+    [b, milieu],
+  ]);
+  const touchees = Object.values(c0.aretes).filter((x) => cible.has(x.a) || cible.has(x.b));
+  const ou = (s: Id) => cible.get(s) ?? pos(c0, s);
+  const segments = touchees.map((x) => [ou(x.a), ou(x.b)] as const).filter(([p, q]) => dist(p, q) > TOL);
+  const vide = effacerAretes(m, touchees.map((x) => x.id), opt);
+  let r: Resultat = segments.length ? ajouterSegments(vide.modele, segments, opt) : (vide as Resultat);
+  if (!o.faces) {
+    const avant = new Set(Object.keys(c0.faces));
+    const nouvelles = Object.keys(contexte(r.modele, dans).faces).filter((f) => !avant.has(f));
+    if (nouvelles.length) r = effacerEntites(r.modele, nouvelles, opt);
+  }
+  return reporterAttributsDao(r, c0, cible, opt);
 }
 
 /** Clé de position d'un point (au dixième de millimètre) pour retrouver une face ou une arête après le redessin. */

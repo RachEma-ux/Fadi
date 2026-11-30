@@ -344,6 +344,10 @@ const commandes: EntreeSandbox[] = [
   c("preparer-fond-dao", "controle", "vector-triangle", "Ctrl+Maj+F5", "panneau-controle", true),
   // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
   c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
+  // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
+  c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
+  // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
+  c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.

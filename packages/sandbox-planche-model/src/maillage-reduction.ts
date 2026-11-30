@@ -37,7 +37,12 @@ export interface ApercuReduction {
   readonly aretesVivesGardees: number;
   /** Occurrences de la définition (toutes changent). */
   readonly occurrences: number;
+  /** Matière unique (recto, sans verso) posée sur toutes les faces ; absente pour plusieurs matières (F06, lot 5). */
   readonly materiau?: string;
+  /** (F06, lot 5) Matières des faces (recto et verso, sans doublon ; "" : faces sans matière à côté d'autres) ; vide si aucune. */
+  readonly matieres: readonly string[];
+  /** (F06, lot 5) Arêtes de frontière entre deux matières (recto et verso comptés ensemble), toutes gardées. */
+  readonly frontieres: number;
   /** Le contenu d'origine a des arêtes adoucies : les arêtes non vives du résultat le sont aussi. */
   readonly adoucir: boolean;
   readonly contenu: Contexte;
@@ -50,7 +55,12 @@ export type ResultatApercuReduction = ({ readonly ok: true } & ApercuReduction) 
 interface MaillageIndexe {
   readonly positions: Vec3[];
   readonly triangles: [number, number, number][];
+  /** (F06, lot 5) Matière de chaque triangle (couple recto et verso) ; absente : une seule matière. */
+  readonly matieres?: readonly string[];
 }
+
+/** Clé de matière d'une face : recto et verso ensemble (point 68). */
+const cleMatiere = (f: { readonly materiauRecto?: string; readonly materiauVerso?: string }): string => `${f.materiauRecto ?? ""}\u0000${f.materiauVerso ?? ""}`;
 
 /** Triangles d'un contexte (faces non masquées comprises), sommets partagés par identifiant, sens selon la normale de la face. */
 export function trianglesDuContenu(c: Contexte): MaillageIndexe {
@@ -66,6 +76,7 @@ export function trianglesDuContenu(c: Contexte): MaillageIndexe {
     return i;
   };
   const triangles: [number, number, number][] = [];
+  const matieres: string[] = [];
   for (const f of Object.values(c.faces)) {
     const ids = [...f.exterieur, ...f.trous.flat()];
     const pts = ids.map((id) => (c.sommets[id] as { position: Vec3 }).position);
@@ -83,9 +94,10 @@ export function trianglesDuContenu(c: Contexte): MaillageIndexe {
       const d = tri[i + 2] as number;
       if (dot(cross(sub(pts[b] as Vec3, pts[a] as Vec3), sub(pts[d] as Vec3, pts[a] as Vec3)), f.normale) < 0) [a, b] = [b, a];
       triangles.push([idx(ids[a] as Id), idx(ids[b] as Id), idx(ids[d] as Id)]);
+      matieres.push(cleMatiere(f));
     }
   }
-  return { positions, triangles };
+  return { positions, triangles, matieres };
 }
 
 const cleArete = (a: number, b: number): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
@@ -95,8 +107,11 @@ function normaleTri(P: readonly Vec3[], t: readonly number[]): Vec3 {
   return cross(sub(P[t[1] as number] as Vec3, A), sub(P[t[2] as number] as Vec3, A));
 }
 
-/** Arêtes vives d'un maillage indexé : bordées par deux triangles d'angle dièdre au-delà de `angleVif` (degrés). */
-function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string>; bloquees: Set<string> } {
+/**
+ * Arêtes vives d'un maillage indexé : bordées par deux triangles d'angle dièdre au-delà de `angleVif` (degrés). (F06,
+ * lot 5) Une arête entre deux triangles de matières différentes est une frontière : bloquée, donc gardée.
+ */
+function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string>; bloquees: Set<string>; frontieres: Set<string> } {
   const parArete = new Map<string, number[]>();
   m.triangles.forEach((t, i) => {
     for (let e = 0; e < 3; e++) {
@@ -109,10 +124,15 @@ function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string
   const cosVif = Math.cos((angleVif * Math.PI) / 180);
   const vives = new Set<string>();
   const bloquees = new Set<string>();
+  const frontieres = new Set<string>();
   for (const [k, ts] of parArete) {
     if (ts.length !== 2) {
       bloquees.add(k);
       continue;
+    }
+    if (m.matieres && m.matieres[ts[0] as number] !== m.matieres[ts[1] as number]) {
+      frontieres.add(k);
+      bloquees.add(k);
     }
     const n1 = normaleTri(m.positions, m.triangles[ts[0] as number] as number[]);
     const n2 = normaleTri(m.positions, m.triangles[ts[1] as number] as number[]);
@@ -121,7 +141,7 @@ function aretesVivesDe(m: MaillageIndexe, angleVif: number): { vives: Set<string
     if (l1 < 1e-18 || l2 < 1e-18) continue;
     if (dot(n1, n2) / (l1 * l2) < cosVif - 1e-12) vives.add(k);
   }
-  return { vives, bloquees };
+  return { vives, bloquees, frontieres };
 }
 
 // ————————————————————————————————————————————————————————————— Contraction de demi-arêtes (quadriques)
@@ -185,7 +205,7 @@ class Tas {
 }
 
 /** Réduit un maillage indexé jusqu'à `cible` triangles au plus (si possible) ; les sommets `fixes` ne bougent pas. */
-export function reduireMaillageIndexe(m: MaillageIndexe, cible: number, angleVif: number): { triangles: [number, number, number][]; fixes: Set<number> } {
+export function reduireMaillageIndexe(m: MaillageIndexe, cible: number, angleVif: number): { triangles: [number, number, number][]; fixes: Set<number>; matieres?: string[] } {
   const P = m.positions;
   const tris = m.triangles.map((t) => [...t] as [number, number, number]);
   const vivant = tris.map(() => true);
@@ -275,7 +295,8 @@ export function reduireMaillageIndexe(m: MaillageIndexe, cible: number, angleVif
       if (!fixes.has(x)) tas.pousser(cout(x, v), [x, v, version[x]!]);
     }
   }
-  return { triangles: tris.filter((_, i) => vivant[i]), fixes };
+  // Un triangle garde sa matière : seul un sommet intérieur à une matière bouge (les frontières sont fixes).
+  return { triangles: tris.filter((_, i) => vivant[i]), fixes, ...(m.matieres ? { matieres: m.matieres.filter((_, i) => vivant[i]) } : {}) };
 }
 
 // ————————————————————————————————————————————————————————————— Écart
@@ -493,22 +514,113 @@ export function echelleMaxDefinition(m: Modele, definition: Id): number {
 }
 
 /**
+ * (F06, lot 5) Contenu réduit d'un objet à plusieurs matières : chaque matière est reconstruite à part (ses faces
+ * coplanaires regroupées), puis les morceaux sont réunis par la position de leurs sommets ; chaque face reprend sa
+ * matière (recto et verso). Un sommet de frontière retiré d'un côté (alignement) mais gardé de l'autre est remis dans
+ * le contour qui le longe : aucune jonction en T.
+ */
+function contenuParMatieres(nom: string, P: readonly Vec3[], triangles: readonly (readonly number[])[], cles: readonly string[], frontiere: ReadonlySet<number>): Contexte {
+  const parCle = new Map<string, [Vec3, Vec3, Vec3][]>();
+  triangles.forEach((t, i) => {
+    const k = cles[i] as string;
+    const l = parCle.get(k) ?? parCle.set(k, []).get(k)!;
+    l.push(t.map((s) => P[s] as Vec3) as [Vec3, Vec3, Vec3]);
+  });
+  const sommets: Record<Id, { id: Id; position: Vec3 }> = {};
+  const parPosition = new Map<string, Id>();
+  const clePos = (p: Vec3) => `${p.x}|${p.y}|${p.z}`;
+  let n = 1;
+  const sommet = (p: Vec3): Id => {
+    const k = clePos(p);
+    let id = parPosition.get(k);
+    if (id === undefined) {
+      id = `s${n++}`;
+      parPosition.set(k, id);
+      sommets[id] = { id, position: p };
+    }
+    return id;
+  };
+  const faces: { id: Id; exterieur: Id[]; trous: Id[][]; normale: Vec3; materiauRecto?: string; materiauVerso?: string }[] = [];
+  for (const [k, tris] of parCle) {
+    const [recto, verso] = k.split("\u0000") as [string, string];
+    const c = construireMaillageImporte(nom, tris).contenu;
+    const ren = (id: Id) => sommet((c.sommets[id] as { position: Vec3 }).position);
+    for (const f of Object.values(c.faces))
+      faces.push({ id: `f${n++}`, exterieur: f.exterieur.map(ren), trous: f.trous.map((b) => b.map(ren)), normale: f.normale, ...(recto ? { materiauRecto: recto } : {}), ...(verso ? { materiauVerso: verso } : {}) });
+  }
+  // Jonctions en T le long des frontières : un sommet posé strictement sur un côté d'un contour y est inséré.
+  const surFrontiere = new Set([...frontiere].map((i) => parPosition.get(clePos(P[i] as Vec3))).filter((x): x is Id => x !== undefined));
+  const ids = [...surFrontiere];
+  const pos = (id: Id) => (sommets[id] as { position: Vec3 }).position;
+  const inserer = (b: Id[]): Id[] => {
+    const r: Id[] = [];
+    for (let i = 0; i < b.length; i++) {
+      const u = b[i] as Id;
+      const w = b[(i + 1) % b.length] as Id;
+      r.push(u);
+      if (!surFrontiere.has(u) || !surFrontiere.has(w)) continue;
+      const U = pos(u);
+      const d = sub(pos(w), U);
+      const l2 = dot(d, d);
+      if (l2 < 1e-18) continue;
+      const sur: { id: Id; t: number }[] = [];
+      for (const x of ids) {
+        if (x === u || x === w) continue;
+        const v = sub(pos(x), U);
+        const t = dot(v, d) / l2;
+        if (t <= 1e-9 || t >= 1 - 1e-9) continue;
+        if (len(sub(v, scale(d, t))) > 1e-9 * Math.max(1, Math.sqrt(l2))) continue;
+        sur.push({ id: x, t });
+      }
+      r.push(...sur.sort((a, c) => a.t - c.t).map((s) => s.id));
+    }
+    return r;
+  };
+  const aretes: Record<Id, { id: Id; a: Id; b: Id }> = {};
+  const vues = new Set<string>();
+  const facesFinales: Record<Id, (typeof faces)[number]> = {};
+  for (const f of faces) {
+    const g = { ...f, exterieur: inserer(f.exterieur), trous: f.trous.map(inserer) };
+    facesFinales[g.id] = g;
+    for (const b of [g.exterieur, ...g.trous])
+      b.forEach((u, i) => {
+        const w = b[(i + 1) % b.length] as Id;
+        const k = u < w ? `${u}|${w}` : `${w}|${u}`;
+        if (vues.has(k)) return;
+        vues.add(k);
+        const id = `a${n++}`;
+        aretes[id] = { id, a: u, b: w };
+      });
+  }
+  return { sommets, aretes, faces: facesFinales, courbes: {}, occurrences: {} } as unknown as Contexte;
+}
+
+/**
  * Aperçu de la réduction d'un contenu (repère local) ; rien n'est modifié. Pur et sans modèle : c'est le calcul que le
  * travailleur fait hors du fil principal. `occurrences` est reporté tel quel dans l'aperçu.
  */
 export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduction, occurrences = 1, echelle = 1): ResultatApercuReduction {
   const faces = Object.values(c.faces);
   if (!faces.length) return { ok: false, erreur: "vide" };
-  const matieres = new Set(faces.map((f) => f.materiauRecto ?? ""));
-  if (matieres.size > 1 || faces.some((f) => f.materiauVerso)) return { ok: false, erreur: "matieres" };
-  const materiau = [...matieres][0] || undefined;
-  const mi = trianglesDuContenu(c);
+  // F06, lot 5 (point 68) : plusieurs matières acceptées, chaque frontière gardée comme une arête vive.
+  const cles = [...new Set(faces.map(cleMatiere))];
+  const une = cles.length === 1 ? faces[0]! : undefined;
+  const materiau = une && !une.materiauVerso ? une.materiauRecto : undefined;
+  // Matières nommées par l'aperçu : "" = faces sans matière, comptée seulement à côté d'autres matières.
+  const matieres = cles.length > 1 ? [...new Set(faces.flatMap((f) => (f.materiauVerso ? [f.materiauRecto ?? "", f.materiauVerso] : [f.materiauRecto ?? ""])))] : [...new Set(faces.flatMap((f) => [f.materiauRecto, f.materiauVerso]).filter((x): x is string => !!x))];
+  const mi0 = trianglesDuContenu(c);
+  const mi: MaillageIndexe = cles.length > 1 ? mi0 : { positions: mi0.positions, triangles: mi0.triangles };
   const cible = Math.max(4, Math.ceil(mi.triangles.length * o.part));
   const r = reduireMaillageIndexe(mi, cible, o.angleVif);
   // Écart dans le dessin : mesuré dans le repère de la définition, multiplié par son plus grand agrandissement.
   const ecart = ecartMaillages(mi.positions, mi.triangles, r.triangles) * echelle;
-  const contenu = construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
-  const vivesAvant = aretesVivesDe(mi, o.angleVif).vives;
+  const avant = aretesVivesDe(mi, o.angleVif);
+  const sommetsFrontiere = new Set([...avant.frontieres].flatMap((k) => k.split("|").map(Number)));
+  const brut = cles.length > 1 && r.matieres ? contenuParMatieres(nom, mi.positions, r.triangles, r.matieres, sommetsFrontiere) : construireMaillageImporte(nom, r.triangles.map((t) => t.map((s) => mi.positions[s] as Vec3) as [Vec3, Vec3, Vec3])).contenu;
+  // Une seule paire recto / verso avec un verso : chaque face réduite la reprend (sinon les deux matières se perdraient).
+  const verso = une?.materiauVerso;
+  const contenu: Contexte = verso ? { ...brut, faces: Object.fromEntries(Object.entries(brut.faces).map(([id, f]) => [id, { ...f, ...(une.materiauRecto ? { materiauRecto: une.materiauRecto } : {}), materiauVerso: verso }])) } : brut;
+  const vivesAvant = avant.vives;
   const vivesApres = aretesVivesDe({ positions: mi.positions, triangles: r.triangles }, o.angleVif).vives;
   let gardees = 0;
   for (const k of vivesAvant) if (vivesApres.has(k)) gardees++;
@@ -522,6 +634,8 @@ export function apercuReductionContenu(c: Contexte, nom: string, o: OptionsReduc
     aretesVivesGardees: gardees,
     occurrences,
     ...(materiau ? { materiau } : {}),
+    matieres,
+    frontieres: avant.frontieres.size,
     adoucir: Object.values(c.aretes).some((x) => x.adoucie),
     contenu,
   };
