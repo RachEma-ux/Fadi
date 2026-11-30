@@ -1,0 +1,245 @@
+/**
+ * Panneau « Plan de vol » (cas 4, lot C2, volet P, étape 1 ; « C2 Note 1 » ; maquettes `c2-p1a-plan-de-vol.png` et
+ * `c2-p1b-apercu.jpg`, accord du maître d'ouvrage du 29.11.2026, 22 h 38) : story-board calculé depuis la Planche (un
+ * plan par ligne : numéro, vignette, titre, détail, plage de progression), plans sautés avec leur motif, porte d'entrée à
+ * désigner s'il y en a plusieurs, puis Lire l'aperçu, Demander à l'assistant (étape 6), Recalculer et Accepter.
+ * La frise de progression (bas de la vue) et le bandeau de lecture (haut de la vue) sont dans ce fichier.
+ */
+import { useEffect, useRef, useState } from "react";
+import { t } from "../messages";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { COMMANDES_PLAN_DE_VOL, type Disponibilite, type IdCommandePlanDeVol } from "./commandes-objets";
+import { afficherRaccourci } from "./outils-planche";
+
+const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
+
+export interface LignePlanDeVol {
+  readonly titre: string;
+  readonly detail: string;
+  /** « 0,36–0,50 ». */
+  readonly plage: string;
+  readonly vignette: string | null;
+}
+
+const commande = (id: IdCommandePlanDeVol) => COMMANDES_PLAN_DE_VOL.find((c) => c.id === id)!;
+const touche = (id: IdCommandePlanDeVol) => commande(id).raccourci.split(",").pop()!.trim();
+
+function BoutonVol({ id, executer, disponibilite, principal, avecTouche }: { id: IdCommandePlanDeVol; executer: (id: IdCommandePlanDeVol) => void; disponibilite: (id: IdCommandePlanDeVol) => Disponibilite; principal?: boolean; avecTouche?: boolean }) {
+  const c = commande(id);
+  const d = disponibilite(id);
+  return (
+    <button
+      type="button"
+      className={principal ? "est-principal" : undefined}
+      disabled={!d.disponible}
+      title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`}
+      aria-label={t(c.libelle)}
+      onClick={() => executer(id)}
+      data-planche-commande={id}
+    >
+      <Pictogramme picto={c.picto} /> {t(c.libelle)}
+      {avecTouche && <kbd>{afficherRaccourci(`Maj+M, ${touche(id)}`)}</kbd>}
+    </button>
+  );
+}
+
+export function PanneauPlanDeVol({
+  lignes,
+  courant,
+  onChoisir,
+  sautes,
+  avertissement,
+  portes,
+  entree,
+  onEntree,
+  accepte,
+  lecture,
+  onArreter,
+  onPleinEcran,
+  executer,
+  disponibilite,
+}: {
+  lignes: readonly LignePlanDeVol[];
+  courant: number | null;
+  onChoisir: (i: number) => void;
+  sautes: string;
+  avertissement: string | null;
+  /** Portes du modèle quand il y en a plusieurs (désignation de l'entrée) ; `null` sinon. */
+  portes: readonly { readonly cle: string; readonly libelle: string }[] | null;
+  entree: string;
+  onEntree: (cle: string) => void;
+  accepte: boolean;
+  lecture: boolean;
+  onArreter: () => void;
+  onPleinEcran: () => void;
+  executer: (id: IdCommandePlanDeVol) => void;
+  disponibilite: (id: IdCommandePlanDeVol) => Disponibilite;
+}) {
+  const liste = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    if (courant === null) return;
+    liste.current?.querySelector(`[data-planche-vol-plan="${courant + 1}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [courant]);
+  return (
+    <div className="planche-controle planche-plan-de-vol" data-planche-plan-de-vol={lecture ? "lecture" : "edition"}>
+      <p className="inspecteur-aide">{t(lecture ? "planche.vol.aide.lecture" : accepte ? "planche.vol.aide.accepte" : "planche.vol.aide")}</p>
+      {portes && !lecture && (
+        <label className="planche-plan-de-vol-entree">
+          {t("planche.vol.entree")}
+          <select value={entree} onKeyDown={arreter} onChange={(e) => onEntree(e.target.value)} data-planche-vol-entree>
+            <option value="">{t("planche.vol.entree.choisir")}</option>
+            {portes.map((p) => (
+              <option key={p.cle} value={p.cle}>
+                {p.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <ol className="planche-plan-de-vol-liste" aria-label={t("planche.vol.liste")} ref={liste}>
+        {lignes.map((l, i) => (
+          <li key={i} className={i === courant ? "est-courant" : undefined} data-planche-vol-plan={i + 1}>
+            <button type="button" onClick={() => onChoisir(i)} aria-current={i === courant ? "step" : undefined}>
+              <span className="planche-plan-de-vol-numero">{i + 1}</span>
+              {!lecture && (l.vignette ? <img className="planche-plan-de-vol-vignette" src={l.vignette} alt="" /> : <span className="planche-plan-de-vol-vignette" aria-hidden="true" />)}
+              <span className="planche-plan-de-vol-texte">
+                <b>{l.titre}</b>
+                <small>{l.detail}</small>
+              </span>
+              <span className="planche-plan-de-vol-plage">{l.plage}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      {avertissement && <p className="inspecteur-aide planche-plan-de-vol-avertissement" role="status" data-planche-vol-avertissement>{avertissement}</p>}
+      {!lecture && <p className="inspecteur-aide" data-planche-vol-sautes>{sautes}</p>}
+      <div className="planche-debit-barre planche-plan-de-vol-barre" role="toolbar" aria-label={t("planche.vol.barre")}>
+        {lecture ? (
+          <>
+            <button type="button" onClick={onArreter} title={`${t("planche.vol.arreter")} (${t("planche.vol.touche.echap")})`} data-planche-vol-arreter>
+              <IconeSandbox nom="volArreter" /> {t("planche.vol.arreter")}
+            </button>
+            <button type="button" onClick={onPleinEcran} title={`${t("planche.vol.plein-ecran")} (F)`} data-planche-vol-plein-ecran>
+              <IconeSandbox nom="volPleinEcran" /> {t("planche.vol.plein-ecran")}
+            </button>
+          </>
+        ) : (
+          <>
+            <BoutonVol id="lire-plan-de-vol" executer={executer} disponibilite={disponibilite} avecTouche />
+            <button type="button" disabled title={t("planche.vol.assistant.motif")} data-planche-vol-assistant>
+              {t("planche.vol.assistant")}
+            </button>
+            <BoutonVol id="recalculer-plan-de-vol" executer={executer} disponibilite={disponibilite} />
+          </>
+        )}
+        <BoutonVol id="accepter-plan-de-vol" executer={executer} disponibilite={disponibilite} principal />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Frise de la progression 0 → 1, en bas de la vue : un segment par plan (largeur = sa plage), une séparation glissable
+ * entre deux plans pour en régler la durée (appliquée au lâcher), et le curseur de la progression en lecture.
+ */
+export function FrisePlanDeVol({
+  plages,
+  titres,
+  courant,
+  progression,
+  onChoisir,
+  onSeparation,
+  modifiable,
+}: {
+  plages: readonly { readonly debut: number; readonly fin: number }[];
+  titres: readonly string[];
+  courant: number | null;
+  progression: number | null;
+  onChoisir: (i: number) => void;
+  /** `i` : le plan qui suit la séparation (convention de `reglerSeparation`). */
+  onSeparation: (i: number, t: number) => void;
+  modifiable: boolean;
+}) {
+  const barre = useRef<HTMLDivElement>(null);
+  const [glisse, setGlisse] = useState<{ i: number; t: number } | null>(null);
+  const bornes = plages.map((p, i) => (glisse && i === glisse.i ? { debut: p.debut, fin: glisse.t } : glisse && i === glisse.i + 1 ? { debut: glisse.t, fin: p.fin } : p));
+  const pc = (x: number) => `${(x * 100).toFixed(3)}%`;
+  const lireT = (clientX: number) => {
+    const r = barre.current?.getBoundingClientRect();
+    return r && r.width > 0 ? Math.min(1, Math.max(0, (clientX - r.left) / r.width)) : 0;
+  };
+  const fmt = (x: number) => x.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return (
+    <div className="planche-frise-vol" data-planche-frise-vol>
+      <div className="planche-frise-vol-barre" ref={barre}>
+        {bornes.map((p, i) => (
+          <button
+            key={i}
+            type="button"
+            className={`planche-frise-vol-plan${i === courant ? " est-courant" : ""}`}
+            style={{ left: pc(p.debut), width: pc(p.fin - p.debut) }}
+            title={t("planche.vol.frise.plan", { n: String(i + 1), titre: titres[i] ?? "", debut: fmt(p.debut), fin: fmt(p.fin) })}
+            onClick={() => onChoisir(i)}
+            data-planche-frise-plan={i + 1}
+          >
+            {i + 1}
+          </button>
+        ))}
+        {modifiable &&
+          bornes.slice(0, -1).map((p, i) => (
+            <span
+              key={`s${i}`}
+              className="planche-frise-vol-separation"
+              style={{ left: pc(p.fin) }}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("planche.vol.frise.separation", { a: String(i + 1), b: String(i + 2) })}
+              aria-valuenow={Math.round(p.fin * 100)}
+              data-planche-frise-separation={i + 1}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                (e.target as HTMLElement).setPointerCapture(e.pointerId);
+                setGlisse({ i, t: p.fin });
+              }}
+              onPointerMove={(e) => {
+                if (!glisse || glisse.i !== i) return;
+                const a = plages[i]!.debut;
+                const b = plages[i + 1]!.fin;
+                setGlisse({ i, t: Math.min(b - 0.02, Math.max(a + 0.02, lireT(e.clientX))) });
+              }}
+              onPointerUp={() => {
+                if (glisse && glisse.i === i) onSeparation(i + 1, glisse.t);
+                setGlisse(null);
+              }}
+              onPointerCancel={() => setGlisse(null)}
+            />
+          ))}
+        {progression !== null && <span className="planche-frise-vol-curseur" style={{ left: pc(progression) }} data-planche-frise-curseur aria-hidden="true" />}
+      </div>
+      <div className="planche-frise-vol-legende">
+        <span>0</span>
+        <span>{t("planche.vol.frise")}</span>
+        <span>1</span>
+      </div>
+    </div>
+  );
+}
+
+/** Bandeau de lecture, en haut de la vue : plan précédent, pause / lecture, plan suivant, plan en cours, aide. */
+export function BandeauLecturePlanDeVol({ i, n, titre, enPause, onPrecedent, onPause, onSuivant }: { i: number; n: number; titre: string; enPause: boolean; onPrecedent: () => void; onPause: () => void; onSuivant: () => void }) {
+  return (
+    <div className="planche-bandeau-vol" role="toolbar" aria-label={t("planche.vol.barre")} data-planche-bandeau-vol>
+      <button type="button" onClick={onPrecedent} aria-label={t("planche.vol.precedent")} title={`${t("planche.vol.precedent")} (${t("planche.vol.touche.gauche")})`} data-planche-vol-precedent>
+        <IconeSandbox nom="volPrecedent" />
+      </button>
+      <button type="button" onClick={onPause} aria-label={t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} title={`${t(enPause ? "planche.vol.jouer" : "planche.vol.pause")} (${afficherRaccourci("Espace")})`} data-planche-vol-pause={enPause ? "pause" : "lecture"}>
+        <IconeSandbox nom={enPause ? "volLecture" : "volPause"} />
+      </button>
+      <button type="button" onClick={onSuivant} aria-label={t("planche.vol.suivant")} title={`${t("planche.vol.suivant")} (${t("planche.vol.touche.droite")})`} data-planche-vol-suivant>
+        <IconeSandbox nom="volSuivant" />
+      </button>
+      <span data-planche-vol-bandeau-plan>{t("planche.vol.bandeau", { i: String(i + 1), n: String(n), titre })}</span>
+      <small>{t("planche.vol.bandeau.aide")}</small>
+    </div>
+  );
+}

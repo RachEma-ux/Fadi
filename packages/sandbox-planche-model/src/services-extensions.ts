@@ -232,7 +232,8 @@ export interface AreteLue {
 /** (1.1) Courbe d'une arête, dans les coordonnées de la lecture. */
 export interface CourbeLue {
   readonly id: Id;
-  readonly genre: "cercle" | "polygone" | "arc";
+  /** (F03) « libre » : courbe de Bézier ou par points, posée en segments (pas de vrai arc). */
+  readonly genre: "cercle" | "polygone" | "arc" | "libre";
   readonly centre: readonly [number, number, number];
   readonly rayon: number;
   readonly normale: readonly [number, number, number];
@@ -650,6 +651,26 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     });
     op.travail.appliquer(r);
     return rendu(r.extra);
+  };
+
+  /**
+   * (1.11) `balises.afficher { id, visible }` : montre ou masque une balise, dans l'opération ouverte ou automatique
+   * (un seul pas d'annulation avec le reste de la commande).
+   */
+  const afficherBalise = (donnees: unknown): ReponseService => {
+    const d = estObjet(donnees) ? donnees : null;
+    const id = d ? d["id"] : null;
+    const visible = d ? d["visible"] : null;
+    if (typeof id !== "string") return refus("argument_invalide", "id : identifiant de balise attendu");
+    if (typeof visible !== "boolean") return refus("argument_invalide", "visible : vrai ou faux attendu");
+    const op = operation ?? ouvrir(appel ?? "extension", true);
+    const b = op.travail.modele().annotations?.balises?.[id];
+    if (!b) return refus("objet_introuvable", id);
+    if (b.visible === visible) return rendu();
+    op.travail.appliquer(modifierAnnotations(op.travail.modele(), (a) => {
+      a.balises[id] = { ...b, visible };
+    }));
+    return rendu();
   };
 
   /**
@@ -1150,6 +1171,8 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
           return appliquerAttribut(donnees, "balise");
         case "balises.creer":
           return creerBalise(donnees);
+        case "balises.afficher":
+          return afficherBalise(donnees);
         case "cotes.creer":
           return creerCote(donnees);
         case "textes.creer":
