@@ -1942,6 +1942,41 @@ export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose
   return { modele: r.modele, rapport: r.rapport, occurrences: r.extra.occs, matieresCreees: r.extra.creees };
 }
 
+/**
+ * (Cas 4, lot C1, suite point 4 : D3-F15b-001) Remplace le contenu de la définition d'une occurrence par un contenu
+ * construit hors du modèle (`construireMaillageImporte`) : identifiants renumérotés, métadonnées et nom de la définition
+ * gardés, toutes les occurrences de la définition changent ensemble (une seule définition). `materiau` est posé recto sur
+ * chaque face ; les arêtes entre deux faces d'angle dièdre au plus `adoucirSous` (degrés) sont adoucies. Un seul pas.
+ */
+export function remplacerContenuDefinition(m: Modele, occurrence: Id, contenu: Contexte, o: OptionsContexte & { readonly materiau?: string; readonly adoucirSous?: number } = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const occ = c.occurrences.get(occurrence);
+    if (!occ) throw new Error(`Occurrence inconnue : ${occurrence}`);
+    const d = t.definitions.get(occ.definition);
+    if (!d) throw new Error(`Définition inconnue : ${occ.definition}`);
+    const g = cloner(t, versCtx(contenu));
+    if (o.materiau) for (const [id, f] of g.faces) g.faces.set(id, { ...f, materiauRecto: o.materiau });
+    if (o.adoucirSous !== undefined) {
+      const parArete = new Map<string, Face[]>();
+      for (const f of g.faces.values()) {
+        for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) {
+          const k = cle(b[i] as Id, b[(i + 1) % b.length] as Id);
+          const l = parArete.get(k);
+          if (l) l.push(f);
+          else parArete.set(k, [f]);
+        }
+      }
+      for (const [id, a] of g.aretes) {
+        const fs = parArete.get(cle(a.a, a.b));
+        if (!fs || fs.length !== 2) continue;
+        const angle = (Math.acos(Math.max(-1, Math.min(1, dot(fs[0]!.normale, fs[1]!.normale)))) * 180) / Math.PI;
+        if (angle <= o.adoucirSous + 1e-9) g.aretes.set(id, { ...a, adoucie: true });
+      }
+    }
+    d.contenu = g;
+  });
+}
+
 export interface OptionsPolygone extends OptionsContexte {
   /** 'cercle' (outil Cercle) ou 'polygone' (outil Polygone) ; dans les deux cas une seule courbe. */
   readonly genre?: "cercle" | "polygone";
