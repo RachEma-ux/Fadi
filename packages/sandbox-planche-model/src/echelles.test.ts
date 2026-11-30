@@ -153,6 +153,23 @@ describe("Symboles à taille papier", () => {
     expect(haut.direction.y).toBeCloseTo(-1, 9);
   });
 
+  it("débordement : l'échelle graphique et le nord comptent dans le cadre (relecture Codex #601)", () => {
+    const { m, id } = feuille(100, true);
+    const avec = modifierAnnotations(m, (a) => void (a.reglages = { ...a.reglages!, emplacement: { latitude: 46.2, longitude: 6.1, nord: 0 } })).modele;
+    const f = avec.annotations!.feuilles![id]!;
+    const c0 = composerFeuille(avec, f, L).fenetres[0]!;
+    // Dessin seul dans le cadre (bord droit à 410 mm), symboles au-delà : la fenêtre déborde.
+    const x = 410 - c0.largeur - 1;
+    const r = modifierFenetre(avec, id, f.fenetres[0]!.id, { x });
+    if (!r.ok) throw new Error(r.erreur);
+    const c1 = composerFeuille(r.modele, r.modele.annotations!.feuilles![id]!, L);
+    expect(c1.fenetres[0]!.x + c1.fenetres[0]!.largeur).toBeLessThan(410);
+    expect(c1.fenetres[0]!.depasse).toBe(true);
+    const sans = modifierFenetre(r.modele, id, f.fenetres[0]!.id, { symboles: false });
+    if (!sans.ok) throw new Error(sans.erreur);
+    expect(composerFeuille(sans.modele, sans.modele.annotations!.feuilles![id]!, L).fenetres[0]!.depasse).toBe(false);
+  });
+
   it("une scène en perspective n'a pas de nord ; symboles retirés d'un clic", () => {
     const { m, id } = feuille(100, true);
     const sc = modifierAnnotations(m, (a) => void ((a.scenes as Record<string, unknown>)["s1"] = { id: "s1", nom: "Vue", position: v3(10, -10, 5), cible: v3(0, 0, 0), champDeVision: 50, projection: "perspective" })).modele;
