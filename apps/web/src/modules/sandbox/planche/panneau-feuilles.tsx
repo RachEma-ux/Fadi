@@ -627,6 +627,9 @@ function NatureVueFenetre({ w, niveaux, plans, scenes, modele, altitudeEmplaceme
 function RemplacementsFenetreVue({ w, balises, lecture, onModifier, onRevenir }: { w: FenetreVue; balises: readonly Balise[]; lecture: boolean; onModifier: (r: RemplacementsFenetre | undefined) => void; onRevenir: () => void }) {
   const r = w.remplacements ?? {};
   const [plumes, setPlumes] = useState<Record<string, string>>({});
+  // Saisies en cours oubliées quand la fenêtre ou ses plumes changent (autre fenêtre, « Revenir à la scène », annuler).
+  const clePlumes = `${w.id}:${JSON.stringify(r.plumes ?? [])}`;
+  useEffect(() => setPlumes({}), [clePlumes]);
   const [ouvert, setOuvert] = useState(!!w.remplacements);
   const appliquer = (n: RemplacementsFenetre) => {
     const propre: RemplacementsFenetre = { ...(n.cachees?.length ? { cachees: n.cachees } : {}), ...(n.plumes?.length ? { plumes: n.plumes } : {}), ...(n.poche ? { poche: n.poche } : {}) };

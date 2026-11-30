@@ -52,3 +52,13 @@ export function proposerEchelleFormat(c: CompositionFeuille, fenetre: string, se
     .slice(0, 3)
     .sort((a, b) => a.echelle - b.echelle || b.format - a.format);
 }
+
+/**
+ * Position d'une fenêtre ramenée dans la zone de dessin du format proposé : la fenêtre garde sa place si elle y tient,
+ * sinon elle est poussée vers l'intérieur (et posée à l'origine de la zone si elle est plus grande qu'elle).
+ */
+export function positionDansLaZone(f: Pick<Feuille, "format" | "sens">, x: number, y: number, largeur: number, hauteur: number): { readonly x: number; readonly y: number } {
+  const z = zoneDessin(f);
+  const borne = (v: number, min: number, etendue: number, taille: number) => (taille >= etendue ? min : Math.min(Math.max(v, min), min + etendue - taille));
+  return { x: Math.round(borne(x, CADRE.reliure, z.largeur, largeur) * 10) / 10, y: Math.round(borne(y, CADRE.marge, z.hauteur, hauteur) * 10) / 10 };
+}

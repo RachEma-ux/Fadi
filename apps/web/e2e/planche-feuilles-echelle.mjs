@@ -219,8 +219,13 @@ check("PDF : police Liberation Sans incorporée en sous-ensemble (Identity-H, To
 check("PDF : calques optionnels nommés (habillage au moins)", pdf.includes("/OCProperties") && pdf.includes("/Type /OCG") && pdf.includes("/OC /oc1 BDC"));
 check("la note dit la police incorporée et les calques", notePdf.includes("Police Liberation Sans incorporée"), notePdf);
 // --- D1b : imprimer à l'échelle (Maj+M, K) -------------------------------------------------------------------------------
-await page.addInitScript(() => {
-  if (window.top !== window) window.print = () => void (window.top.__impressions = (window.top.__impressions ?? 0) + 1);
+// La page d'impression s'ouvre dans une fenêtre dédiée (aucune iframe, ARC-10) : la recette la remplace par une fenêtre
+// témoin qui garde la page écrite et compte les impressions.
+await page.evaluate(() => {
+  window.open = () => {
+    const doc = { open() { window.__pageImpression = ""; }, write(h) { window.__pageImpression += h; }, close() {} };
+    return { document: doc, focus() {}, print() { window.__impressions = (window.__impressions ?? 0) + 1; }, close() { window.__fenetreFermee = true; } };
+  };
 });
 await vue.focus();
 await page.keyboard.press("Control+Shift+Space");
@@ -240,7 +245,8 @@ await page.waitForFunction(() => window.__impressions === 1, null, { timeout: 15
 check("« Imprimer » envoie la page d'impression au dialogue du navigateur", (await page.evaluate(() => window.__impressions)) === 1 && (await panneau.locator("[data-planche-impression]").count()) === 0);
 const noteImpression = (await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "";
 check("le rapport rappelle la mire à vérifier au réglet", noteImpression.includes("au format A3, à 100 %") && noteImpression.includes("mire à vérifier au réglet"), noteImpression);
-const pageImpression = await page.locator("iframe[data-planche-impression-cadre]").getAttribute("srcdoc");
+check("fenêtre d'impression refermée après l'envoi, aucune iframe dans la page", (await page.evaluate(() => window.__fenetreFermee)) === true && (await page.locator("iframe").count()) === 0);
+const pageImpression = await page.evaluate(() => window.__pageImpression);
 const imprimee = await context.newPage();
 // Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
 imprimee.on("filechooser", () => {});
