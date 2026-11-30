@@ -27,6 +27,8 @@ import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
 import { mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
+import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
+import type { JeuProprietesIfc } from "./geometrie-libre.js";
 import { traceBaie } from "./baies.js";
 import { dallesDuModele } from "./dalles.js";
 import { toituresDuModele } from "./toitures.js";
@@ -93,6 +95,8 @@ export interface LectureIfcStructure {
   readonly sansForme: readonly { readonly globalId: string; readonly classe: string }[];
   /** (F16, lot 1) Types de murs (IfcWallType) lus. */
   readonly typesMurs: number;
+  /** (F16, lot 2) Jeux de propriétés et de quantités rattachés à des objets (hors site : géoréférencement IFC2X3). */
+  readonly jeuxProprietes: number;
 }
 
 /** Classes IFC (en capitales STEP) d'éléments et leur casse d'origine. */
@@ -140,6 +144,17 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
   const E = f.entites;
   const get = (id: number | null): EntiteIfcStep | undefined => (id === null ? undefined : E.get(id));
   const parType = (t: string) => [...E.values()].filter((e) => e.type === t);
+
+  // (F16, lot 2) Jeux (IfcPropertySet, IfcElementQuantity) rattachés par IfcRelDefinesByProperties à autre chose que le site.
+  const jeuxRattaches = (): number => {
+    const jeux = new Set<number>();
+    for (const r of parType("IFCRELDEFINESBYPROPERTIES")) {
+      const j = get(refDe(r.args[5]));
+      if (!j || (j.type !== "IFCPROPERTYSET" && j.type !== "IFCELEMENTQUANTITY")) continue;
+      if (refsDe(r.args[4]).some((x) => get(x)?.type !== "IFCSITE")) jeux.add(j.id);
+    }
+    return jeux.size;
+  };
 
   // Unité de longueur du projet : celle de IfcProject.UnitsInContext (les unités propres à un repère cartographique,
   // IfcProjectedCRS.MapUnit, n'y entrent pas) ; à défaut d'affectation, la dernière unité de longueur du fichier ;
@@ -456,7 +471,7 @@ export function lireIfcStructure(donnees: string | Uint8Array): LectureIfcStruct
     }
   }
 
-  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, sansForme, typesMurs: parType("IFCWALLTYPE").length };
+  return { schema: f.schema, echelle, etages, axes, georef, objets, nonLus, partiels, espaces: parType("IFCSPACE").length, sansForme, typesMurs: parType("IFCWALLTYPE").length, jeuxProprietes: jeuxRattaches() };
 }
 
 /** Point de base déduit d'un géoréférencement lu : E, N, système, rotation (nord du quadrillage depuis +y). */
@@ -598,6 +613,8 @@ export interface ExportIfcStructure {
   readonly generiques: number;
   /** (F16, lot 1) Types de murs écrits (IfcWallType, couches en IfcMaterialLayerSet). */
   readonly typesMurs: number;
+  /** (F16, lot 2) Jeux de propriétés écrits (IfcPropertySet, IfcElementQuantity), données d'extension comprises. */
+  readonly jeuxProprietes: number;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -771,10 +788,10 @@ export interface RubriqueBim {
   readonly globalId: string;
   /** Occurrences de la définition (la classe choisie vaut pour toutes). */
   readonly occurrences: number;
-  /** Jeux de propriétés gardés à l'import (nom du jeu, nombre de propriétés). */
-  readonly proprietes: readonly { readonly jeu: string; readonly nombre: number; readonly valeurs: readonly (readonly [string, string])[] }[];
-  /** Données attachées par les extensions (objet et définition), hors données IFC. */
-  readonly donnees: readonly { readonly extension: string; readonly nombre: number }[];
+  /** (F16, lot 2) Jeux de propriétés de la définition, saisis ou lus à l'import, dans leur ordre. */
+  readonly proprietes: readonly JeuProprietesIfc[];
+  /** Données attachées par les extensions (objet et définition), hors données IFC, en lecture seule. */
+  readonly donnees: readonly { readonly extension: string; readonly valeurs: readonly (readonly [string, ValeurDonnee | object])[] }[];
   /** Baies d'un mur : repère, classe, largeur et hauteur écrites. */
   readonly baies: readonly { readonly repere: string; readonly classe: "IfcDoor" | "IfcWindow"; readonly largeur: number; readonly hauteur: number }[];
 }
@@ -785,12 +802,7 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
   const def = m.definitions[occ.definition];
   const c = classeurIfc(m)(occurrence);
   const typeMurId = typesDesMurs(m).get(occurrence);
-  const ifc = def?.donnees?.["ifc"] as { readonly proprietes?: Readonly<Record<string, Readonly<Record<string, string>>>> } | undefined;
-  const proprietes = Object.entries(ifc?.proprietes ?? {})
-    .map(([jeu, v]) => ({ jeu, nombre: Object.keys(v).length, valeurs: Object.entries(v).map(([k, x]) => [k, String(x)] as const) }))
-    .sort((a, b) => a.jeu.localeCompare(b.jeu));
-  const parExtension = new Map<string, number>();
-  for (const src of [occ.donnees, def?.donnees]) for (const [ext, v] of Object.entries(src ?? {})) if (ext !== "ifc") parExtension.set(ext, (parExtension.get(ext) ?? 0) + Object.keys(v).length);
+  const proprietes = def ? jeuxProprietesDe(m, occ.definition) : [];
   const occurrences = Object.values(m.racine.occurrences).filter((o) => o.definition === occ.definition).length;
   return {
     classe: c.classe,
@@ -801,7 +813,7 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
     globalId: occ.ifc?.globalId ?? guidIfc(`objet|${occurrence}`),
     occurrences,
     proprietes,
-    donnees: [...parExtension].map(([extension, nombre]) => ({ extension, nombre })).sort((a, b) => a.extension.localeCompare(b.extension)),
+    donnees: donneesExtensions(m, occurrence),
     baies: baiesIfc(m, new Set([occurrence])).map((b) => ({ repere: b.repere, classe: b.classe, largeur: b.largeur, hauteur: b.hauteur })),
   };
 }
@@ -946,6 +958,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   // n'est pas déclaré de ce type (rien n'est attribué à tort).
   const typeDeMur = typesDesMurs(m);
   const mursParType = new Map<Id, number[]>();
+  const produits = new Map<Id, number>();
   for (const mesh of maillages) {
     const occ = mesh.id === "racine" ? undefined : m.racine.occurrences[mesh.id];
     const cl = classeDe(mesh.id);
@@ -986,6 +999,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     const fin = finAvecType(classe, ifc2x3, cl.type !== undefined);
     const produit = e(`${classe.toUpperCase()}('${gid}',${hist},${chaineIfc(mesh.nom)},$,${cl.type ? chaineIfc(cl.type) : "$"},#${pl},#${forme},$${fin})`);
     classes[classe] = (classes[classe] ?? 0) + 1;
+    if (occ) produits.set(mesh.id, produit);
     const typeMur = typeDeMur.get(mesh.id);
     if (typeMur) mursParType.set(typeMur, [...(mursParType.get(typeMur) ?? []), produit]);
     const st = occ?.niveau !== undefined ? etage.get(occ.niveau) : undefined;
@@ -1024,6 +1038,38 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
     e(`IFCRELASSOCIATESMATERIAL('${guidIfc(`matiere-type|${id}`)}',${hist},$,$,(#${typeIfc}),#${jeu})`);
     e(`IFCRELDEFINESBYTYPE('${guidIfc(`definit-type|${id}`)}',${hist},$,$,(${murs.map((x) => `#${x}`).join(",")}),#${typeIfc})`);
   }
+  // Propriétés (F16, lot 2) : un jeu par définition, partagé par ses occurrences ; valeur vide écrite sans valeur.
+  // Données d'extension : jeu « Fadi_<extension> » par objet.
+  let jeuxProprietes = 0;
+  const parDefinition = new Map<Id, number[]>();
+  for (const [id, p] of produits) {
+    const def = m.racine.occurrences[id]!.definition;
+    parDefinition.set(def, [...(parDefinition.get(def) ?? []), p]);
+  }
+  for (const [def, ps] of [...parDefinition].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const j of jeuxProprietesDe(m, def)) {
+      let jeu: number;
+      if (estJeuQuantites(j)) {
+        const qs = j.proprietes.map((p) => quantiteStep(p, ifc2x3)).filter((q): q is string => q !== null).map((q) => e(q));
+        if (qs.length === 0) continue;
+        jeu = e(`IFCELEMENTQUANTITY('${guidIfc(`jeu|${def}|${j.nom}`)}',${hist},${chaineIfc(j.nom)},$,$,(${qs.map((x) => `#${x}`).join(",")}))`);
+      } else {
+        const vs = j.proprietes.map((p) => e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(p.nom)},$,${valeurStep(p)},$)`));
+        jeu = e(`IFCPROPERTYSET('${guidIfc(`jeu|${def}|${j.nom}`)}',${hist},${chaineIfc(j.nom)},$,(${vs.map((x) => `#${x}`).join(",")}))`);
+      }
+      e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-jeu|${def}|${j.nom}`)}',${hist},$,$,(${ps.map((x) => `#${x}`).join(",")}),#${jeu})`);
+      jeuxProprietes++;
+    }
+  }
+  for (const [id, p] of produits) {
+    for (const x of donneesExtensions(m, id)) {
+      if (x.valeurs.length === 0) continue;
+      const vs = x.valeurs.map(([k, v]) => e(`IFCPROPERTYSINGLEVALUE(${chaineIfc(k)},$,${valeurDonneeStep(v)},$)`));
+      const jeu = e(`IFCPROPERTYSET('${guidIfc(`extension|${id}|${x.extension}`)}',${hist},${chaineIfc(`Fadi_${x.extension}`)},$,(${vs.map((v) => `#${v}`).join(",")}))`);
+      e(`IFCRELDEFINESBYPROPERTIES('${guidIfc(`definit-extension|${id}|${x.extension}`)}',${hist},$,$,(#${p}),#${jeu})`);
+      jeuxProprietes++;
+    }
+  }
   for (const [s, ps] of contenus) e(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${guidIfc(`contient|${s}`)}',${hist},$,$,(${ps.map((p) => `#${p}`).join(",")}),#${s})`);
 
   // Locaux : IfcSpace sans géométrie (numéro, nom, usage), rattachés à l'étage mesuré, sinon au bâtiment.
@@ -1044,7 +1090,7 @@ export function exporterIfcStructure(m: Modele, o: OptionsExportIfcStructure): E
   for (const [s, sps] of parStructure) e(`IFCRELAGGREGATES('${guidIfc(`locaux|${s}`)}',${hist},$,$,#${s},(${sps.map((x) => `#${x}`).join(",")}))`);
 
   const contenu = [...entete, ...l, "ENDSEC;", "END-ISO-10303-21;", ""].join("\n");
-  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size };
+  return { contenu, nomFichier, etages: etage.size, objets: maillages.length, locaux: locaux.length, triangles, globalIds, georef, classes, ramenees, renouveles, baies: baies.length, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: mursParType.size, jeuxProprietes };
 }
 
 /** `.ifczip` : l'IFC dans une archive compressée (« deflate-raw » des navigateurs, décision « 3 A » du 28.11.2026). */
@@ -1059,12 +1105,14 @@ export function ifczip(x: ExportIfcStructure, maintenant: Date): Promise<Uint8Ar
 export interface RelectureIfc {
   readonly identique: boolean;
   /** Écarts constatés, en clés de message et valeurs (vide si identique). */
-  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
+  readonly ecarts: readonly { readonly cle: "etages" | "objets" | "baies" | "types" | "proprietes" | "triangles" | "globalIds" | "georef" | "schema"; readonly attendu: string; readonly lu: string }[];
   readonly etages: number;
   readonly objets: number;
   /** (F16, lot 0) Baies relues (IfcDoor, IfcWindow sans géométrie). */
   readonly baies: number;
   readonly triangles: number;
+  /** (F16, lot 2) Jeux de propriétés relus. */
+  readonly jeuxProprietes: number;
 }
 
 /** Relit le fichier émis (texte ou .ifczip) et le compare à ce qui devait être écrit. */
@@ -1074,7 +1122,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   try {
     l = lireIfcStructure(donnees);
   } catch (err) {
-    return { identique: false, ecarts: [{ cle: "schema", attendu: schema, lu: err instanceof Error ? err.message : "illisible" }], etages: 0, objets: 0, baies: 0, triangles: 0 };
+    return { identique: false, ecarts: [{ cle: "schema", attendu: schema, lu: err instanceof Error ? err.message : "illisible" }], etages: 0, objets: 0, baies: 0, triangles: 0, jeuxProprietes: 0 };
   }
   const tri = l.objets.reduce((s, o) => s + o.triangles.length / 3, 0);
   if (l.schema !== schema) ecarts.push({ cle: "schema", attendu: schema, lu: l.schema ?? "" });
@@ -1092,15 +1140,17 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   if (baiesLues.length !== xb || baiesRetrouvees !== xb) ecarts.push({ cle: "baies", attendu: String(xb), lu: String(Math.min(baiesLues.length, baiesRetrouvees)) });
   // Types de murs (F16, lot 1).
   if ((x.typesMurs ?? 0) !== l.typesMurs) ecarts.push({ cle: "types", attendu: String(x.typesMurs ?? 0), lu: String(l.typesMurs) });
+  // Jeux de propriétés (F16, lot 2).
+  if ((x.jeuxProprietes ?? 0) !== l.jeuxProprietes) ecarts.push({ cle: "proprietes", attendu: String(x.jeuxProprietes ?? 0), lu: String(l.jeuxProprietes) });
   const g = x.georef;
   const ok = (a: number, b: number) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a));
   if (g ? !(l.georef && l.georef.systeme === g.systeme && ok(l.georef.e, g.e) && ok(l.georef.n, g.n) && ok(l.georef.h, g.h) && ok(l.georef.xAbscisse, g.xAbscisse) && ok(l.georef.xOrdonnee, g.xOrdonnee)) : l.georef !== null) {
     ecarts.push({ cle: "georef", attendu: g ? `${g.systeme} ${g.e} ${g.n} ${g.h}` : "-", lu: l.georef ? `${l.georef.systeme} ${l.georef.e} ${l.georef.n} ${l.georef.h}` : "-" });
   }
-  return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri };
+  return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1137,6 +1187,9 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
   const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));
   if (horsPlan.length > 0) r.push({ cle: "baies-hors-plan", niveau: "attention", nombre: horsPlan.length, noms: nomsCourts(horsPlan) });
+  // (F16, lot 2) Propriétés non évaluées : écrites sans valeur, nommées « objet : propriété ».
+  const ne2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom }))).nonEvaluees;
+  if (ne2.length > 0) r.push({ cle: "non-evaluees", niveau: "attention", nombre: ne2.length, noms: nomsCourts(ne2) });
   return r;
 }
 
@@ -1157,15 +1210,19 @@ export function classesAExporter(m: Modele): {
   readonly typesMurs: number;
   /** (F16, lot 1) Objets classés à la main, par classe. */
   readonly choisies: Readonly<Record<string, number>>;
+  /** (F16, lot 2) Jeux de propriétés écrits : jeux, objets porteurs, propriétés, non évaluées. */
+  readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number };
 } {
   const classeDe = classeurIfc(m);
   const classes: Record<string, number> = {};
   const choisies: Record<string, number> = {};
   let importes = 0;
   const ecrits = new Set<Id>();
+  const porteurs: { id: Id; nom: string }[] = [];
   for (const mesh of maillagesPlanche(m)) {
     if (mesh.triangles.length === 0) continue;
     ecrits.add(mesh.id);
+    if (mesh.id !== "racine") porteurs.push({ id: mesh.id, nom: mesh.nom });
     const c = classeDe(mesh.id);
     if (c.origine === "importee") importes++;
     if (c.origine === "choisie") choisies[c.classe] = (choisies[c.classe] ?? 0) + 1;
@@ -1173,7 +1230,8 @@ export function classesAExporter(m: Modele): {
   }
   for (const b of baiesIfc(m, ecrits)) classes[b.classe] = (classes[b.classe] ?? 0) + 1;
   const total = Object.values(classes).reduce((a, b) => a + b, 0);
+  const rp = releveProprietesIfc(m, porteurs);
   const types = new Set([...typesDesMurs(m)].filter(([occ]) => ecrits.has(occ)).map(([, t]) => t));
-  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies };
+  return { classes, importes, etages: Object.keys(m.annotations?.niveaux ?? {}).length, locaux: locauxTries(m).length, total, generiques: classes["IfcBuildingElementProxy"] ?? 0, typesMurs: types.size, choisies, proprietes: { jeux: rp.jeux, objets: rp.objets, proprietes: rp.proprietes, nonEvaluees: rp.nonEvaluees.length } };
 }
 

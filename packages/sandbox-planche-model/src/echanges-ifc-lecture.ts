@@ -147,6 +147,8 @@ export interface ObjetIfc {
   readonly triangles: readonly (readonly [Vec3, Vec3, Vec3])[];
   /** Jeux de propriétés et de quantités, valeurs telles qu'écrites. */
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** (F16, lot 2) Type IFC de chaque valeur (IFCLABEL, IFCLENGTHMEASURE, IFCQUANTITYLENGTH…), pour la réécrire telle quelle. */
+  readonly typesProprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Une courbe (cercle) a été approchée par des segments. */
   readonly approche: boolean;
   /** Classes des représentations non lues de cet objet. */
@@ -507,6 +509,12 @@ function echelleIfc(e: Map<number, EntiteStep>): number {
 }
 
 /** Valeur d'une propriété telle qu'écrite (texte, nombre, booléen, énuméré). */
+/** (F16, lot 2) Mesures ramenées au mètre : puissance de l'échelle du fichier. */
+const PUISSANCE_METRE: Readonly<Record<string, number>> = {
+  IFCLENGTHMEASURE: 1, IFCPOSITIVELENGTHMEASURE: 1, IFCNONNEGATIVELENGTHMEASURE: 1, IFCQUANTITYLENGTH: 1,
+  IFCAREAMEASURE: 2, IFCQUANTITYAREA: 2, IFCVOLUMEMEASURE: 3, IFCQUANTITYVOLUME: 3,
+};
+
 function texteValeur(v: ValeurStep | undefined): string | null {
   if (v === null || v === undefined) return null;
   if (typeof v === "string") return v;
@@ -547,23 +555,36 @@ export function lireIfcComplet(texte: string): LectureIfc {
   };
   // Propriétés et quantités.
   const proprietes = new Map<number, Record<string, Record<string, string>>>();
+  const typesProprietes = new Map<number, Record<string, Record<string, string>>>();
+  // (F16, lot 2) Longueurs, aires et volumes ramenés au mètre (le fichier peut être en millimètres).
+  const enMetres = (type: string, v: number): number => (PUISSANCE_METRE[type] ? v * L.echelle ** PUISSANCE_METRE[type]! : v);
   for (const x of e.values()) {
     if (x.type !== "IFCRELDEFINESBYPROPERTIES") continue;
     const jeu = L.get(x.args[5]);
     if (!jeu) continue;
     const valeurs: Record<string, string> = {};
+    const types: Record<string, string> = {};
     if (jeu.type === "IFCPROPERTYSET") {
       for (const r of Array.isArray(jeu.args[4]) ? (jeu.args[4] as ValeurStep[]) : []) {
         const p = L.get(r);
         if (p?.type === "IFCPROPERTYSINGLEVALUE" && typeof p.args[0] === "string") {
-          const t = texteValeur(p.args[2]);
-          if (t !== null) valeurs[p.args[0]] = t;
+          const brut = p.args[2];
+          const tv = brut && typeof brut === "object" && "type" in brut && "valeur" in brut ? brut : null;
+          const type = tv ? tv.type : null;
+          const t = tv && typeof tv.valeur === "number" ? String(enMetres(tv.type, tv.valeur)) : texteValeur(brut);
+          if (t !== null) {
+            valeurs[p.args[0]] = t;
+            if (type) types[p.args[0]] = type;
+          }
         }
       }
     } else if (jeu.type === "IFCELEMENTQUANTITY") {
       for (const r of Array.isArray(jeu.args[5]) ? (jeu.args[5] as ValeurStep[]) : []) {
         const q = L.get(r);
-        if (q && q.type.startsWith("IFCQUANTITY") && typeof q.args[0] === "string" && typeof q.args[3] === "number") valeurs[q.args[0]] = String(q.args[3]);
+        if (q && q.type.startsWith("IFCQUANTITY") && typeof q.args[3] === "number" && typeof q.args[0] === "string") {
+          valeurs[q.args[0]] = String(enMetres(q.type, q.args[3]));
+          types[q.args[0]] = q.type;
+        }
       }
     } else continue;
     const nomJeu = typeof jeu.args[2] === "string" ? jeu.args[2] : classeIfc(jeu.type);
@@ -572,6 +593,9 @@ export function lireIfcComplet(texte: string): LectureIfc {
       const p = proprietes.get(r.ref) ?? {};
       p[nomJeu] = { ...(p[nomJeu] ?? {}), ...valeurs };
       proprietes.set(r.ref, p);
+      const ty = typesProprietes.get(r.ref) ?? {};
+      ty[nomJeu] = { ...(ty[nomJeu] ?? {}), ...types };
+      typesProprietes.set(r.ref, ty);
     }
   }
   const lues: Record<GenreRepresentation, number> = { triangulation: 0, "faces-polygonales": 0, extrusion: 0, brep: 0 };
@@ -612,6 +636,7 @@ export function lireIfcComplet(texte: string): LectureIfc {
       etage,
       triangles: lu.triangles,
       proprietes: proprietes.get(x.id) ?? {},
+      typesProprietes: typesProprietes.get(x.id) ?? {},
       approche: lu.approche,
       nonLues: lu.nonLues,
     });

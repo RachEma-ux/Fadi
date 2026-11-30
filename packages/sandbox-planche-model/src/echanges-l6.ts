@@ -124,6 +124,8 @@ export interface DonneesIfc {
   readonly classe: string;
   readonly etage: string | null;
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** (F16, lot 2) Type IFC de chaque valeur lue ; absent pour un import antérieur (valeurs réécrites en texte). */
+  readonly types?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
 export const CLE_DONNEES_IFC = "ifc";
@@ -175,7 +177,7 @@ export function importerIfc(m: Modele, lu: LectureIfc, fichier: string, date: st
     }
     total += tris.length;
     const r = ajouterTriangles(courant, tris);
-    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, proprietes: o.proprietes };
+    const donnees: DonneesIfc = { globalId: o.globalId, classe: o.classe, etage: o.etage, proprietes: o.proprietes, ...(Object.keys(o.typesProprietes).length > 0 ? { types: o.typesProprietes } : {}) };
     const g = grouper(r.modele, r.rapport.crees, { nom: nomObjet, genre: "groupe", donnees: { [CLE_DONNEES_IFC]: { ...donnees } } });
     courant = g.modele;
     poses.push({ id: g.occurrence, o });
