@@ -1165,6 +1165,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-escalier node apps/web/e2e/planche-escalier.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des courbes libres (F03, lots 0 et 1) — Maj+Q, B et T ; Bézier (point lisse tiré), Info entité (segments modifiés en un pas), courbe par points fermée avec sa face, courbe croisée refusée, boutons du téléphone (apps/web/e2e/planche-courbes-libres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-courbes-libres node apps/web/e2e/planche-courbes-libres.mjs 2>&1 | tee -a e2e.log
       - name: Recette des variantes nommées (cas 4, lot C1, étape 5) — Maj+B, Maj+V ; nouvelle variante, dessin dans la variante active, sélecteur dans la vue, Recopier, Comparer (surface habitable « non évaluée », CSV), renommer, Retenir après aperçu, Annuler (apps/web/e2e/planche-variantes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1540,6 +1545,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-serveur node apps/web/e2e/planche-serveur.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Mes Planches sur tous mes appareils » (F19, lot 1) — deux groupes dans Ouvrir une Planche, Planche du compte copiée ici, version plus récente du serveur prise si rien n'a changé ici, conflit sinon, serveur injoignable, texte de suppression (apps/web/e2e/planche-appareils.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-appareils node apps/web/e2e/planche-appareils.mjs 2>&1 | tee -a e2e.log
       - name: Recette Axes et repères du Sandbox — repère de travail hors historique, origine saisie, points alignés refusés, aligner sur une face, plan de travail et verrou, vue normale, Précédent ≠ Annuler, inspecteur, clavier et téléphone (apps/web/e2e/sandbox-axes.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
