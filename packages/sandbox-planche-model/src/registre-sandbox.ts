@@ -419,7 +419,7 @@ const commandes: EntreeSandbox[] = [
   c("lier-fenetres", "feuille", "arrows-right-left", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
   // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
   c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
-  c("profil-en-long", "feuille", "chart-area-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
+  c("profil-en-long", "feuille", "chart-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
   c("coter-fenetre", "feuille", "viewport-wide", "Ctrl+Maj+Espace, Maj+M, Maj+D", "panneau-feuilles", true),
   c("coter-niveaux", "feuille", "line-height", "Ctrl+Maj+Espace, Maj+M, Q", "panneau-feuilles", true),
   c("cote-controle", "feuille", "clipboard-check", "Ctrl+Maj+Espace, Maj+M, Maj+K", "panneau-feuilles", true),
