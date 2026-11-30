@@ -6,14 +6,20 @@
  *    session est ignoré ;
  *  - un en-tête `Origin` étranger est refusé (protection contre le rebinding DNS, exigée par la spécification MCP) ;
  *  - `GET` et `DELETE` : 405 (aucun flux serveur, aucune session MCP à fermer).
+ * Lot 1b (décision du maître d'ouvrage du 29 novembre 2026, « connecte-le directement ») : la route est aussi un
+ * **connecteur personnalisé de claude.ai** (adresse de la route + en-tête fixe `Authorization: Bearer fadi_pl_…`) ;
+ * Claude appelle depuis les serveurs d'Anthropic, et les origines de Claude sont admises en plus de celles de Fadi.
  * Le transport stdio est le relais commun `apps/api/scripts/studio-mcp-stdio.mjs`, pointé sur cette route.
  */
 import express, { Router, type Request, type Response } from "express";
 import { traiterMessageMcpPlanche } from "@parcours/sandbox-planche-model";
 import { gestionnairesMcpPlanche, resoudreJetonAgentPlanche } from "../lib/sandbox-agents.js";
 
+/** Origines des clients MCP distants admis (connecteur personnalisé de claude.ai), en plus des origines de Fadi. */
+export const ORIGINES_CLIENTS_MCP_PLANCHE = Object.freeze(["https://claude.ai", "https://claude.com"] as const);
+
 export function plancheMcpRouter(origines: readonly string[]): Router {
-  const admises = new Set(origines.map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
+  const admises = new Set([...origines, ...ORIGINES_CLIENTS_MCP_PLANCHE].map((o) => o.trim().replace(/\/$/, "")).filter(Boolean));
   const r = Router();
   r.use((_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
   r.use(express.json({ limit: "64kb" }));

@@ -108,6 +108,20 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire"]);
   });
 
+  it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
+    const a = await compte("agents-k@example.com");
+    const j = await creerJeton(a, null);
+    const sans = await request(app).post("/mcp/planche").set({ Origin: "https://claude.ai" }).send({ jsonrpc: "2.0", id: 1, method: "ping" });
+    expect(sans.status).toBe(401);
+    expect(sans.headers["www-authenticate"]).toContain("Bearer");
+    const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude-ai", version: "1" } }, { Origin: "https://claude.ai" });
+    expect(init.status).toBe(200);
+    expect(init.body.result.protocolVersion).toBe("2025-06-18");
+    const notif = await request(app).post("/mcp/planche").set({ Authorization: `Bearer ${j.jeton}`, Origin: "https://claude.ai" }).send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(notif.status).toBe(202);
+    expect((await mcp(j.jeton, "tools/list", undefined, { Origin: "https://claude.com" })).status).toBe(200);
+  });
+
   it("lit la version enregistrée sur le serveur, dans la portée du jeton seulement", async () => {
     const a = await compte("agents-f@example.com");
     await enregistrer(a, "maison", "Maison Morel");
