@@ -41,8 +41,8 @@ const NOMS: Readonly<Record<OperationSolide, string>> = {
   scinder: "Scission",
 };
 
-/** Faces monde (avec matière) des deux solides d'origine, pour reporter les matières sur le résultat. */
-function facesOrigine(m: Modele, occs: readonly Id[]): { exterieur: Vec3[]; normale: Vec3; materiau: string }[] {
+/** Faces monde (avec matière) des solides d'origine, pour reporter les matières sur le résultat (aussi lu par le volume composé, F04). */
+export function facesOrigine(m: Modele, occs: readonly Id[]): { exterieur: Vec3[]; normale: Vec3; materiau: string }[] {
   const r: { exterieur: Vec3[]; normale: Vec3; materiau: string }[] = [];
   for (const occ of occs) {
     const c = contexte(m, occ);
@@ -70,7 +70,7 @@ function dansPolygone3D(p: Vec3, poly: readonly Vec3[], n: Vec3): boolean {
 }
 
 /** Matière de chaque face du résultat : face d'origine coplanaire (même sens) contenant son centre. */
-function materiauxDuResultat(faces: FacesPolygonales, origines: ReturnType<typeof facesOrigine>): (string | undefined)[] {
+export function materiauxDuResultat(faces: FacesPolygonales, origines: ReturnType<typeof facesOrigine>): (string | undefined)[] {
   return faces.map((f) => {
     const ext = f[0] as readonly Vec3[];
     let centre = v3(0, 0, 0);
