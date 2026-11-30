@@ -15236,6 +15236,7 @@
 "Main courante : tapez une valeur positive, plus petite que la hauteur.": "Handrail: type a positive value, smaller than the height.",
 "Chemin illisible : au moins deux points distincts, ou un escalier dont la hauteur est évaluée.": "Unreadable path: at least two distinct points, or a stair whose height is evaluated.",
 "Le garde-corps ne peut pas être régénéré (modifié à la main).": "The guardrail cannot be regenerated (edited by hand).",
+"Trop de poteaux et de barreaux (plus de 5000) : augmentez le pas, le barreau ou le vide.": "Too many posts and balusters (more than 5000): increase the spacing, the baluster or the gap.",
 "Garde-corps introuvable.": "Guardrail not found.",
 "Placez d'abord le début du chemin.": "First place the start of the path.",
 "Orientez le curseur pour donner la direction du chemin.": "Point the cursor to give the direction of the path.",

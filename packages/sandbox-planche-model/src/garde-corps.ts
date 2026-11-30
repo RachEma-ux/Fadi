@@ -39,7 +39,7 @@ export interface GardeCorps extends ParametresGardeCorps {
   readonly signature: string;
 }
 
-export type ErreurGardeCorps = "hauteur" | "pas" | "barreau" | "vide" | "main-courante" | "chemin" | "construction" | "absent";
+export type ErreurGardeCorps = "hauteur" | "pas" | "barreau" | "vide" | "main-courante" | "chemin" | "trop-d-elements" | "construction" | "absent";
 export type ResultatGardeCorps = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: ErreurGardeCorps };
 
 const positif = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x) && x > 0;
@@ -68,6 +68,24 @@ export interface CalculGardeCorps {
 }
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+
+/** Nombre maximal de poteaux et de barreaux d'un garde-corps : au-delà, la pose est refusée (géométrie démesurée). */
+export const MAX_ELEMENTS_GARDE_CORPS = 5000;
+
+/** Nombre de poteaux et de barreaux que `calculGardeCorps` produirait, compté sans rien construire. */
+export function nombreElementsGardeCorps(c: CheminLu, p: ParametresGardeCorps): number {
+  const pts = c.points;
+  let total = 1;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const l = Math.hypot(pts[i + 1]!.x - pts[i]!.x, pts[i + 1]!.y - pts[i]!.y);
+    const k = Math.max(1, Math.ceil(l / p.pas - 1e-9));
+    const libre = l / k - p.mainCourante;
+    const n = libre > p.vide ? Math.ceil((libre - p.vide) / (p.barreau + p.vide) - 1e-9) : 0;
+    total += k * (1 + n);
+    if (!Number.isFinite(total)) return Infinity;
+  }
+  return total;
+}
 
 /** Poteaux, barreaux et longueur de main courante d'un garde-corps sur ce chemin. */
 export function calculGardeCorps(c: CheminLu, p: ParametresGardeCorps): CalculGardeCorps {
@@ -211,6 +229,7 @@ export function poserGardeCorps(m: Modele, chemin: SourceChemin, p: ParametresGa
   if (e) return { ok: false, erreur: e };
   const lu = lireChemin(m, chemin);
   if (!lu) return { ok: false, erreur: "chemin" };
+  if (!(nombreElementsGardeCorps(lu, p) <= MAX_ELEMENTS_GARDE_CORPS)) return { ok: false, erreur: "trop-d-elements" };
   let r;
   try {
     r = creerGroupeDepuisFaces(m, facesGardeCorps(lu, p), { nom: "Garde-corps", tolerance: 1e-6 });

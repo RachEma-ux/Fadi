@@ -162,10 +162,14 @@ export function chainerRive(points: readonly Vec3[], r: Pick<Rive, "a" | "b">): 
   return null;
 }
 
-/** Escalier et côté visés près d'un point (le bord de volée le plus proche en plan, à moins de `tolerance`). */
+/**
+ * Escalier et côté visés près d'un point : le bord de volée le plus proche en plan, à moins de `tolerance`. Entre des
+ * bords confondus en plan (escaliers superposés d'un étage à l'autre), l'altitude départage : le bord dont la ligne de
+ * pente passe le plus près du point en hauteur.
+ */
 export function riveEscalierVisee(m: Modele, point: Vec3, tolerance: number): { readonly escalier: Id; readonly cote: CoteEscalier } | null {
   let meilleur: { escalier: Id; cote: CoteEscalier } | null = null;
-  let dMin = tolerance;
+  let cle: [number, number] = [Infinity, Infinity];
   for (const e of escaliersDuModele(m)) {
     for (const cote of ["gauche", "droite"] as const) {
       const L = longueurVolee(e);
@@ -176,13 +180,28 @@ export function riveEscalierVisee(m: Modele, point: Vec3, tolerance: number): { 
       const a = { x: e.a.x + n.x * w, y: e.a.y + n.y * w, z: 0 };
       const b = { x: e.b.x + n.x * w, y: e.b.y + n.y * w, z: 0 };
       const d = distanceSegment(point, a, b);
-      if (d <= dMin) {
-        dMin = d;
+      if (d > tolerance) continue;
+      const dz = ecartAltitude(lignePenteEscalier(m, e, cote), point);
+      // Plan d'abord (au millimètre près), puis hauteur.
+      const k: [number, number] = [Math.round(d * 1000), dz];
+      if (k[0] < cle[0] || (k[0] === cle[0] && k[1] < cle[1])) {
+        cle = k;
         meilleur = { escalier: e.id, cote };
       }
     }
   }
   return meilleur;
+}
+
+/** Écart en hauteur entre un point et une ligne de pente, à l'aplomb du point (projeté sur la ligne en plan) ; sans ligne évaluée : infini. */
+function ecartAltitude(ligne: [Vec3, Vec3] | null, p: Vec3): number {
+  if (!ligne) return Infinity;
+  const [a, b] = ligne;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.abs(p.z - (a.z + (b.z - a.z) * t));
 }
 
 /** Source de chemin reçue (document, delta) : jamais crue sur parole. */

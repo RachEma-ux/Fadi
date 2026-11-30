@@ -40,6 +40,7 @@ export const MOTIFS_ERREUR_GARDE_CORPS: Readonly<Record<ErreurGardeCorps, string
   vide: "Vide entre barreaux : tapez une valeur positive.",
   "main-courante": "Main courante : tapez une valeur positive, plus petite que la hauteur.",
   chemin: "Chemin illisible : au moins deux points distincts, ou un escalier dont la hauteur est évaluée.",
+  "trop-d-elements": "Trop de poteaux et de barreaux (plus de 5000) : augmentez le pas, le barreau ou le vide.",
   construction: "Le garde-corps ne peut pas être régénéré (modifié à la main).",
   absent: "Garde-corps introuvable.",
 };

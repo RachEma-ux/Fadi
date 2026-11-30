@@ -7,7 +7,7 @@ import { chainerRive, lireChemin, lignePenteEscalier, riveEscalierVisee, riveVis
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { poserDalle } from "./dalles.js";
 import { modifierEscalier, poserEscalier } from "./escaliers.js";
-import { calculGardeCorps, erreurParametresGardeCorps, estGardeCorps, gardeCorpsDeOccurrence, gardeCorpsDuModele, gardeCorpsIntact, modifierGardeCorps, poserGardeCorps, repereGardeCorps } from "./garde-corps.js";
+import { MAX_ELEMENTS_GARDE_CORPS, calculGardeCorps, erreurParametresGardeCorps, nombreElementsGardeCorps, estGardeCorps, gardeCorpsDeOccurrence, gardeCorpsDuModele, gardeCorpsIntact, modifierGardeCorps, poserGardeCorps, repereGardeCorps } from "./garde-corps.js";
 import { boiteOccurrence, deplacer, modeleVide, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
@@ -120,6 +120,29 @@ describe("garde-corps (lot 1)", () => {
     const k = calculGardeCorps(lireChemin(r.modele, g.chemin)!, g);
     // 3,60 + 1,20 + 3,60 : 3 + 1 + 3 intervalles, 8 poteaux.
     expect(k.poteaux).toHaveLength(8);
+  });
+
+  it("géométrie démesurée (barreau et vide minuscules) : refusée avant toute construction, nombre compté comme le calcul", () => {
+    const { m, etage } = maison();
+    const ch = [v3(1.2, 0, 2.8), v3(1.2, 3.6, 2.8), v3(0, 3.6, 2.8), v3(0, 0, 2.8)];
+    const lu = lireChemin(m, { genre: "rive", points: ch })!;
+    const k = calculGardeCorps(lu, P);
+    expect(nombreElementsGardeCorps(lu, P)).toBe(k.poteaux.length + k.barreaux.length);
+    const minuscule = { ...P, barreau: 1e-9, vide: 1e-9 };
+    expect(nombreElementsGardeCorps(lu, minuscule)).toBeGreaterThan(MAX_ELEMENTS_GARDE_CORPS);
+    expect(poserGardeCorps(m, { genre: "rive", points: ch }, minuscule, etage)).toEqual({ ok: false, erreur: "trop-d-elements" });
+    const r = ok(poserGardeCorps(m, { genre: "rive", points: ch }, P, etage));
+    expect(modifierGardeCorps(r.modele, r.id, { vide: 1e-9, barreau: 1e-9 })).toEqual({ ok: false, erreur: "trop-d-elements" });
+  });
+
+  it("escaliers superposés (même emprise, deux étages) : la rive visée est celle de l'altitude du point", () => {
+    const { m, rez, etage, escalier } = maison();
+    const c = ok(ajouterNiveau(m, { nom: "Combles", altitude: 5.6, hauteur: 2.8 }));
+    const m2 = ok(modifierSolFini(c.modele, c.id, 0)).modele;
+    const haut = ok(poserEscalier(m2, v3(0.6, 3.6, 2.8), v3(0.6, 0, 2.8), { depart: etage, arrivee: c.id, largeur: 1.2, contremarches: 15, paillasse: 0.18 }));
+    expect(riveEscalierVisee(haut.modele, v3(0, 1.8, 1.4), 0.1)).toEqual({ escalier, cote: expect.any(String) });
+    expect(riveEscalierVisee(haut.modele, v3(0, 1.8, 4.2), 0.1)?.escalier).toBe(haut.id);
+    expect(rez).toBeTruthy();
   });
 
   it("le long de l'escalier : suit la pente ; Régénérer relit l'escalier modifié ; rattaché au niveau de départ", () => {
