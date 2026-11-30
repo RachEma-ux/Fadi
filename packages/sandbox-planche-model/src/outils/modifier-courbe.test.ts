@@ -1,10 +1,10 @@
 /** Outil « Modifier la courbe » (F03, lot 2, point 81) : points, poignées, ajout, retrait, bascule, refus, téléphone. */
 import { describe, expect, it } from "vitest";
 import { type ControleCourbe, MSG_POINTS_MINIMUM, ajouterPoint, basculerPoint, deplacerPoignee, deplacerPoint, echantillonner, plusProcheSurCourbe, retirerPoint } from "../courbes-libres.js";
-import { MSG_MODIFIER_CROISEE, MSG_MODIFIER_FIGEE, MSG_MODIFIER_VOLUME, ajouterCourbeControlee, modeleVide, modifierCourbe, pousserTirer, type Modele } from "../geometrie-libre.js";
+import { MSG_MODIFIER_CROISEE, MSG_MODIFIER_FIGEE, MSG_MODIFIER_VOLUME, ajouterCourbeControlee, contexte, echelle, grouper, modeleVide, modifierCourbe, pousserTirer, transformer, type Modele } from "../geometrie-libre.js";
 import { v3, dist } from "../vecteur.js";
 import type { EvenementOutil } from "./machine.js";
-import { MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, machineModifierCourbe } from "./modifier-courbe.js";
+import { type EtatModifierCourbe, MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, machineModifierCourbe } from "./modifier-courbe.js";
 import { TOLERANCE, clic, courbes, echap, faces, partie, rayonV, saisie, touche } from "./essais-formes.js";
 
 const ecran = (x: number, y: number) => ({ x: x * 100, y: y * 100 });
@@ -154,5 +154,32 @@ describe("outil Modifier la courbe", () => {
     expect(t.operation).toBe("Modifier la courbe");
     p.jouer(echap);
     expect(p.vue().options).toBeUndefined();
+  });
+
+  it("(revue Codex) courbe droite verticale : ses points se visent et se tirent dans une vue de face", () => {
+    const droite: ControleCourbe = { type: "bezier", fermee: false, ancres: [{ point: v3(0, 0, 0) }, { point: v3(0, 0, 3) }] };
+    const m = avec(droite);
+    const k = libre(m).id;
+    const ctx = { modele: m, selection: [], separateurDecimal: "." as const };
+    const face = (x: number, z: number, genre: "appui" | "glisser" | "relache"): EvenementOutil => ({ genre, rayon: { origine: v3(x, -10, z), direction: v3(0, 1, 0) }, tolerance: TOLERANCE, ecran: ecran(x, z) });
+    let etat: EtatModifierCourbe = { ...machineModifierCourbe.initial(), courbe: k };
+    etat = machineModifierCourbe.traiter(etat, face(0, 3, "appui"), ctx).etat;
+    expect(etat.prise).toMatchObject({ genre: "point", indice: 1 });
+    etat = machineModifierCourbe.traiter(etat, face(1, 3, "glisser"), ctx).etat;
+    const t = machineModifierCourbe.traiter(etat, face(1, 3, "relache"), ctx);
+    expect(t.operation).toBe("Modifier la courbe");
+    const c = libre(t.modele!).controle;
+    expect(c?.type === "bezier" && c.ancres[1]!.point).toEqual(v3(1, 0, 3));
+  });
+
+  it("(revue Codex) courbe inclinée dans un groupe à l'échelle non uniforme : le plan de visée contient la courbe affichée", () => {
+    const inclinee: ControleCourbe = { type: "points", fermee: false, points: [v3(0, 0, 0), v3(1, 1, 1), v3(3, 0, 3)] };
+    const m0 = avec(inclinee);
+    const g = grouper(m0, [libre(m0).id]);
+    const m = transformer(g.modele, [g.occurrence], echelle(v3(0, 0, 0), v3(2, 1, 1))).modele;
+    const k = Object.values(contexte(m, g.occurrence).courbes).find((x) => x.genre === "libre")!.id;
+    const ctx = { modele: m, selection: [], dans: g.occurrence, separateurDecimal: "." as const };
+    const etat = machineModifierCourbe.traiter({ ...machineModifierCourbe.initial(), courbe: k }, appui(6, 0), ctx).etat;
+    expect(etat.prise).toMatchObject({ genre: "point", indice: 2 });
   });
 });
