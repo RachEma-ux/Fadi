@@ -39,6 +39,8 @@ export interface PocheProjetee {
   readonly boucles: readonly (readonly P2[])[];
   readonly materiau: Id | null;
   readonly statut?: StatutTravaux;
+  /** (C2, D2) Balise dominante de la matière coupée : ses réglages de sortie (calque, demi-teinte, plume) s'y appliquent. */
+  readonly balise?: Id;
 }
 export interface PlanProjete {
   readonly traits: readonly TraitProjete[];
@@ -80,6 +82,7 @@ interface Bord {
   readonly b: Vec3;
   readonly materiau?: Id | null;
   readonly statut?: StatutTravaux;
+  readonly balise?: Id;
 }
 
 /** Segments d'intersection d'une face plane (contour et trous) avec un plan : pairs de points de franchissement. */
@@ -145,16 +148,16 @@ function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] 
  * matière est la matière déclarée qui en borde la plus grande longueur (une paroi peinte sur une seule face reste pochée
  * entière de sa matière) ; sans matière déclarée, aplat.
  */
-export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux }[] {
+export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
   const bords: Bord[] = [];
   // (Cas 4, lot C1, étape 1a) Étage isolé : seuls ses objets (et ceux sans niveau) sont pochés.
   for (const f of geometrieVisible(m, { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
     // Face couchée dans le plan : déjà au bord de la coupe, elle ne s'y coupe pas.
     if (Math.abs(Math.abs(dot(f.normale, plan.normale)) - 1) < 1e-9 && Math.abs(cote(plan, f.exterieur[0]!)) < 1e-9) continue;
-    for (const b of coupeFace([f.exterieur, ...f.trous], plan)) bords.push({ ...b, materiau: f.materiau ?? null, ...(f.statut ? { statut: f.statut } : {}) });
+    for (const b of coupeFace([f.exterieur, ...f.trous], plan)) bords.push({ ...b, materiau: f.materiau ?? null, ...(f.statut ? { statut: f.statut } : {}), ...(f.balise ? { balise: f.balise } : {}) });
   }
-  // Clé « matière|statut » : la matière et le statut retenus sont ceux qui bordent la plus grande longueur de la boucle.
-  const parCle = new Map<string, { materiau: Id | null; statut?: StatutTravaux; boucles: Vec3[][] }>();
+  // Clé « matière|statut|balise » : matière, statut et balise retenus sont ceux qui bordent la plus grande longueur de la boucle.
+  const parCle = new Map<string, { materiau: Id | null; statut?: StatutTravaux; balise?: Id; boucles: Vec3[][] }>();
   const dominant = <T>(boucle: { bords: Bord[] }, f: (b: Bord) => T, prefere: (t: T) => boolean): T => {
     const longueurs = new Map<T, number>();
     for (const b of boucle.bords) longueurs.set(f(b), (longueurs.get(f(b)) ?? 0) + len(sub(b.b, b.a)));
@@ -163,8 +166,9 @@ export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" 
   for (const boucle of enBoucles(bords)) {
     const materiau = dominant(boucle, (b) => b.materiau ?? null, (k) => k !== null);
     const statut = dominant(boucle, (b) => b.statut, (k) => k !== undefined);
-    const cle = `${materiau ?? ""}|${statut ?? ""}`;
-    const g = parCle.get(cle) ?? { materiau, ...(statut ? { statut } : {}), boucles: [] };
+    const balise = dominant(boucle, (b) => b.balise, (k) => k !== undefined);
+    const cle = `${materiau ?? ""}|${statut ?? ""}|${balise ?? ""}`;
+    const g = parCle.get(cle) ?? { materiau, ...(statut ? { statut } : {}), ...(balise ? { balise } : {}), boucles: [] };
     g.boucles.push(boucle.points);
     parCle.set(cle, g);
   }
@@ -292,7 +296,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   if (plan) {
     for (const s of sectionsDeCoupe(m, plan, o.etat)) {
       const boucles = s.boucles.map((bo) => bo.map(pr));
-      const st = s.statut ? { statut: s.statut } : {};
+      const st = { ...(s.statut ? { statut: s.statut } : {}), ...(s.balise ? { balise: s.balise } : {}) };
       poches.push({ boucles, materiau: s.materiau, ...st });
       for (const bo of boucles) for (let i = 0; i < bo.length; i++) traits.push({ a: bo[i]!, b: bo[(i + 1) % bo.length]!, classe: "coupe", ...st });
     }

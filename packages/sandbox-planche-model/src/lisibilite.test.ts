@@ -7,7 +7,7 @@ import { gabaritDeLaPlanche, lireGabarit, modeleDepuisGabarit } from "./balises-
 import { lireModelePlanche } from "./delta.js";
 import { dxfFeuille } from "./dxf-feuilles.js";
 import { type CompositionFeuille, ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre } from "./feuilles.js";
-import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterRectangle, modeleVide, modifierAnnotations, pousserTirer } from "./geometrie-libre.js";
 import { controlerLisibilite, htmlHorsLigne } from "./lisibilite.js";
 import { champsIso13567, estTableCalques, nomIso13567, reglerTableCalques, reglerTablePlumes } from "./sorties.js";
 import { v3 } from "./vecteur.js";
@@ -119,5 +119,49 @@ describe("Fichier hors ligne", () => {
     expect(h).toContain('id="recherche"');
     expect(h).not.toMatch(/<script[^>]+src=|<link[^>]+href=|@import|url\(http/);
     expect(h).not.toMatch(/https?:\/\/(?!www\.w3\.org|www\.inkscape\.org)/);
+  });
+});
+
+describe("Balise de la matière coupée et calques d'agence partagés (remarques de relecture de #604)", () => {
+  function boiteCoupee(): { m: Modele; id: Id; w: string } {
+    const sol = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const f0 = Object.keys(sol.racine.faces)[0] as Id;
+    let m = pousserTirer(sol, f0, sol.racine.faces[f0]!.normale.z > 0 ? 2 : -2).modele;
+    m = modifierAnnotations(m, (a) => {
+      a.balises["b1"] = { id: "b1", nom: "Murs", couleur: "#2f6fd6", visible: true };
+      a.plansDeCoupe["c1"] = { id: "c1", origine: v3(0, 0, 1), normale: v3(0, 0, 1), u: v3(1, 0, 0), w: v3(0, 1, 0), demiU: 3, demiW: 3, actif: true, inverse: false, nom: "RDC" };
+    }).modele;
+    m = { ...m, racine: { ...m.racine, faces: Object.fromEntries(Object.entries(m.racine.faces).map(([k, f]) => [k, { ...f, balise: "b1" }])) } } as Modele;
+    const f = creerFeuille(m, { numero: "A101", nom: "Plan" });
+    if (!f.ok) throw new Error("feuille");
+    const w = ajouterFenetre(f.modele, f.id, { scene: null, echelle: 50, coupe: null, x: 40, y: 30 });
+    if (!w.ok) throw new Error("fenêtre");
+    return { m: w.modele, id: f.id, w: w.modele.annotations!.feuilles![f.id]!.fenetres[0]!.id };
+  }
+
+  it("le contour et le poché coupés portent la balise de l'objet : calque de la balise, demi-teinte appliquée", () => {
+    const { m, id, w } = boiteCoupee();
+    const c = composer(m, id);
+    const coupes = c.primitives.filter((p) => p.genre === "trait" && p.classe === "coupe");
+    expect(coupes.length).toBeGreaterThan(0);
+    expect(coupes.every((p) => p.balise === "b1" && p.calque === "balise:b1")).toBe(true);
+    expect(c.primitives.filter((p) => p.genre === "poche").every((p) => p.calque === "balise:b1")).toBe(true);
+    const r = modifierFenetre(m, id, w, { demiTeinte: ["b1"] });
+    if (!r.ok) throw new Error(r.erreur);
+    const demi = composer(r.modele, id).primitives.filter((p) => p.genre === "trait" && p.classe === "coupe");
+    expect(demi.every((p) => p.genre === "trait" && p.epaisseur === 0.25 && p.couleur !== undefined)).toBe(true);
+  });
+
+  it("DXF : un trait caché rangé dans le calque d'agence d'un trait vu garde ses tirets et son épaisseur", () => {
+    const { m, id } = feuille();
+    const r = reglerTableCalques(m, { lignes: [{ balise: "Murs", calque: "A-MURS" }] });
+    if (!r.ok) throw new Error(r.erreur);
+    const c = composer(r.modele, id);
+    const cache = { genre: "trait" as const, a: { x: 10, y: 10 }, b: { x: 50, y: 10 }, epaisseur: 0.13, classe: "cache" as const, balise: "b1", calque: "balise:b1" };
+    const dxf = dxfFeuille({ ...c, primitives: [...c.primitives, cache] });
+    const lignes = dxf.split("\n");
+    const entites = lignes.map((l, i) => (l === "LINE" && lignes[i - 1] === "0" ? lignes.slice(i, i + 16).join("|") : null)).filter((x): x is string => x !== null && x.includes("|8|A-MURS|"));
+    expect(entites.some((e) => e.includes("|6|FADI_TIRETS|370|13|"))).toBe(true);
+    expect(entites.filter((e) => !e.includes("|6|")).length).toBeGreaterThan(0);
   });
 });
