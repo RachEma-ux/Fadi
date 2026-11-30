@@ -69,6 +69,8 @@ export const ICONES_INTERFACE = {
   lecteurSuivant: "chevron-right",
   lecteurSon: "volume",
   lecteurMuet: "volume-off",
+  // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
+  retirerPoint: "arrow-back-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;
