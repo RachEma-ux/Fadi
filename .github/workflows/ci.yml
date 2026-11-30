@@ -1250,6 +1250,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-cotes-feuille node apps/web/e2e/planche-cotes-feuille.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Annotations des vues » (C2, D4b) — repère de baie saisi dans Info entité, étiquettes de baies, escalier en plan et sens inversé d'un clic, file de trame nommée et bullée, repères de coupe retirés, police et hauteur de plusieurs cotes en un pas (apps/web/e2e/planche-annotations-vues.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-annotations-vues node apps/web/e2e/planche-annotations-vues.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'import hors du fil principal (cas 4, étape 7a) — étalonnage, 45 000 triangles, Échap, borne (apps/web/e2e/planche-import.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

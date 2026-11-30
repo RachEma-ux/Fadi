@@ -7,7 +7,7 @@
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
-import { type PlanDeCoupe, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
+import { type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
@@ -1176,6 +1176,15 @@ export class VuePlanche {
       this.etiquettesFixes.push({ el, point });
     };
     const cs = (id: string, defaut: string): string => (sel.has(id) ? COULEUR_SELECTION : defaut);
+    // (C2, D4b) Police, hauteur (relative aux 2,5 mm par défaut) et alignement d'un texte ou d'une cote, sur l'étiquette.
+    const styler = (st: StyleTexte): void => {
+      const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
+      if (!el) return;
+      if (st.police) el.style.fontFamily = st.police === "serif" ? "serif" : st.police === "mono" ? "monospace" : "sans-serif";
+      if (st.hauteurTexte) el.style.fontSize = `${st.hauteurTexte / 2.5}em`;
+      if (st.alignement) el.style.textAlign = st.alignement === "gauche" ? "left" : st.alignement === "droite" ? "right" : "center";
+      if (st.police) el.dataset["plancheStylePolice"] = st.police;
+    };
     for (const g of Object.values(a.guides)) {
       if (!this.options.guides) break;
       const c = cs(g.id, "#222222");
@@ -1183,7 +1192,12 @@ export class VuePlanche {
         const L = 1000;
         const d = v3(g.direction);
         this.groupeAnnotations.add(tirets(c, [{ x: g.origine.x - d.x * L, y: g.origine.y - d.y * L, z: g.origine.z - d.z * L }, { x: g.origine.x + d.x * L, y: g.origine.y + d.y * L, z: g.origine.z + d.z * L }]));
-      } else if (g.genre === "segment") this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      } else if (g.genre === "segment") {
+        this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        // (C2, D4b) Une file de trame nommée porte son nom à son origine.
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      }
       else {
         const r = pas * 5;
         const o = g.origine;
@@ -1223,18 +1237,21 @@ export class VuePlanche {
         el.dataset["planchePlein"] = d.plein;
         el.dataset["plancheCote"] = c.id;
       }
+      styler(c);
     }
     for (const t of Object.values(a.textes)) {
       if (baliseMasquee(modele, t.balise)) continue;
       if (t.genre === "repere") {
         this.groupeAnnotations.add(plein(cs(t.id, "#333333"), [t.ancre, t.position]));
         etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`);
+        styler(t);
       } else {
         const el = document.createElement("div");
         el.className = `planche-etiquette planche-etiquette-texte planche-etiquette-ecran${sel.has(t.id) ? " est-selectionne" : ""}`;
         el.textContent = t.texte;
         this.etiquettesDom.append(el);
         this.etiquettesFixes.push({ el, ecran: t.ecran });
+        styler(t);
       }
     }
     // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.

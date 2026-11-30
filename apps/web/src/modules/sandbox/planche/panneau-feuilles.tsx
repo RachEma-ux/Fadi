@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { filesDuModele, type Balise, type ModificationFeuille, type CompositionFeuille, type ControlesImpression, type PropositionEchelleFormat, type RemplacementsFenetre, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, type ModificationFenetre, type Niveau, type ZoneCoupe, type CoupeVue, type LigneGabarit, type GenreGabarit, GENRES_GABARIT, type AxoVue, type GenreAxo, GENRES_AXO, ANGLES_CAVALIERE, RAPPORTS_CAVALIERE, ANGLES_PLANOMETRIQUE, axoParDefaut, type PerspectiveVue, APLATS_PERSPECTIVE, type ProfilVue, type ToitureVue, UNITES_PENTE, type CoteControle, valeurControle, referenceControle, type FenetreComposee, pointsDuChemin, type Modele, DESSUS_DEFAUT, DETAIL_OMIS_DEFAUT, hauteurDePlan, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, ALLONGES, FORMATS_A, HAUTEURS_ISO_3098, ROULEAUX, dimensionsFeuille, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { Fragment, useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
@@ -670,6 +670,60 @@ function CotesFenetre({ w, wc, balises, lecture, onModifier, onRetirer }: { w: F
   );
 }
 
+/**
+ * (C2, D4b) Annotations automatiques d'une fenêtre (réglages, sans raccourci) : repères de coupe et de détail, étiquettes
+ * de baies, escaliers, files de trame ; liste des files de trame du modèle (guides nommés dans Info entité).
+ */
+function AnnotationsFenetre({ w, files, lecture, onModifier }: { w: FenetreVue; files: readonly { readonly nom: string; readonly sens: "vertical" | "horizontal" }[]; lecture: boolean; onModifier: (v: ModificationFenetre) => void }) {
+  const enPlan = w.nature === undefined || w.nature === "plan-etage";
+  const puce = (cle: string, actif: boolean, changer: () => void, attr: string) => (
+    <button type="button" className="planche-feuilles-puce" aria-pressed={actif} disabled={lecture} onClick={changer} data-planche-annotation={attr}>
+      {t(cle as "planche.feuilles.annotations.reperes")}
+    </button>
+  );
+  const verticales = files.filter((f) => f.sens === "vertical").map((f) => f.nom);
+  const horizontales = files.filter((f) => f.sens === "horizontal").map((f) => f.nom);
+  return (
+    <div className="planche-feuilles-etage" data-planche-annotations>
+      <p className="planche-feuilles-section">{t("planche.feuilles.annotations.titre")}</p>
+      <div className="planche-feuilles-puces">
+        {enPlan && puce("planche.feuilles.annotations.reperes", w.reperesCoupe !== false, () => onModifier({ reperesCoupe: w.reperesCoupe === false ? undefined : false }), "reperes")}
+        {enPlan && puce("planche.feuilles.annotations.baies", w.etiquettesBaies === true, () => onModifier({ etiquettesBaies: w.etiquettesBaies ? undefined : true }), "baies")}
+        {enPlan && puce("planche.feuilles.annotations.escaliers", w.escaliersPlan === true, () => onModifier({ escaliersPlan: w.escaliersPlan ? undefined : true }), "escaliers")}
+        {puce("planche.feuilles.annotations.files", w.filesTrame === true, () => onModifier({ filesTrame: w.filesTrame ? undefined : true }), "files")}
+      </div>
+      {w.filesTrame && (
+        <table className="planche-feuilles-files" data-planche-files={files.length}>
+          <thead>
+            <tr>
+              <th>{t("planche.feuilles.annotations.files.file")}</th>
+              <th>{t("planche.feuilles.annotations.files.guide")}</th>
+              <th>{t("planche.feuilles.annotations.files.bulles")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {verticales.length > 0 && (
+              <tr>
+                <td translate="no">{verticales.join(", ")}</td>
+                <td>{t("planche.feuilles.annotations.files.verticaux")}</td>
+                <td>{t("planche.feuilles.annotations.files.haut")}</td>
+              </tr>
+            )}
+            {horizontales.length > 0 && (
+              <tr>
+                <td translate="no">{horizontales.join(", ")}</td>
+                <td>{t("planche.feuilles.annotations.files.horizontaux")}</td>
+                <td>{t("planche.feuilles.annotations.files.gauche")}</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      )}
+      <p className="inspecteur-aide">{t(files.length ? "planche.feuilles.annotations.aide" : "planche.feuilles.annotations.aide-sans-file")}</p>
+    </div>
+  );
+}
+
 /** (C2, D4a, D7-F11-145) Cotes de contrôle de la feuille : valeur lue, formule et source saisies, détail au toucher. */
 function ControlesFeuille({ controles, modele, lecture, onModifier, onRetirer }: { controles: readonly CoteControle[]; modele: Modele | null; lecture: boolean; onModifier: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void; onRetirer: (id: string) => void }) {
   const [ouverte, setOuverte] = useState<string | null>(null);
@@ -870,6 +924,7 @@ export function PanneauFeuilles({
   cotation,
   onPoserCote,
   onPoserChaine,
+  onInverserEscalier,
   onTerminerCotation,
   onRetirerCotes,
   onModifierControle,
@@ -940,6 +995,8 @@ export function PanneauFeuilles({
   cotation: { readonly fenetre: string; readonly mode: "cote" | "niveaux" } | null;
   onPoserCote: (a: Id, b: Id) => void;
   onPoserChaine: (x: number) => void;
+  /** (C2, D4b, D7-F11-190) Inverse le sens d'un escalier dans une fenêtre (toucher sa flèche sur l'aperçu). */
+  onInverserEscalier: (fenetre: string, escalier: Id) => void;
   onTerminerCotation: () => void;
   onRetirerCotes: (orphelines: boolean) => void;
   onModifierControle: (id: string, v: Partial<Pick<CoteControle, "nom" | "formule" | "source">>) => void;
@@ -1122,6 +1179,15 @@ export function PanneauFeuilles({
                   <button key={q.id} type="button" className={premierSommet === q.id ? "est-choisi" : undefined} style={{ left: `${(q.x / composition.largeur) * 100}%`, top: `${(q.y / composition.hauteur) * 100}%` }} aria-label={q.id} onClick={() => toucherSommet(q.id)} data-planche-cote-sommet={q.id} />
                 ));
               })()}
+            </div>
+          )}
+          {composition && !cotation && !dessinZone && !cadrageDetail && composition.fenetres.some((f) => f.escaliers?.length) && (
+            <div className="planche-feuilles-accroches planche-feuilles-escaliers" style={{ aspectRatio: `${composition.largeur} / ${composition.hauteur}` }}>
+              {composition.fenetres.flatMap((f) =>
+                (f.escaliers ?? []).map((e) => (
+                  <button key={`${f.id}:${e.id}`} type="button" disabled={lecture} className={e.inverse ? "est-choisi" : undefined} style={{ left: `${(e.x / composition.largeur) * 100}%`, top: `${(e.y / composition.hauteur) * 100}%` }} aria-label={t("planche.feuilles.annotations.inverser")} title={t("planche.feuilles.annotations.inverser")} onClick={() => onInverserEscalier(f.id, e.id)} data-planche-escalier-fleche={`${f.id}:${e.id}`} data-planche-escalier-sens={e.inverse ? "descente" : "montee"} />
+                )),
+              )}
             </div>
           )}
           {cotation && (
@@ -1334,6 +1400,7 @@ export function PanneauFeuilles({
                   </div>
                 )}
                 {!w.elevation && wc.cotes && <CotesFenetre w={w} wc={wc} balises={balises} lecture={lecture} onModifier={onModifierFenetre} onRetirer={onRetirerCotes} />}
+                {!w.elevation && wc.cotes && (w.nature === undefined || w.nature === "plan-etage" || w.nature === "coupe") && <AnnotationsFenetre w={w} files={(modele ? filesDuModele(modele) : []).map((f) => ({ nom: f.guide.nom, sens: Math.abs(f.direction.y) >= Math.abs(f.direction.x) ? "vertical" : "horizontal" }))} lecture={lecture} onModifier={onModifierFenetre} />}
                 {!w.elevation && (
                   <RemplacementsFenetreVue w={w} balises={balises} lecture={lecture} onModifier={(r) => onModifierFenetre({ remplacements: r })} onRevenir={onEffacerRemplacements} />
                 )}

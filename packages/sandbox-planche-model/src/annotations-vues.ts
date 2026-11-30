@@ -129,6 +129,13 @@ export interface ContexteAnnotations {
   readonly sep: "." | ",";
 }
 
+/** Direction du modèle vue sur le papier : la projection est affine, la direction est la différence de deux points. */
+function sensDansVue(x: ContexteAnnotations, d: Vec3): P2 {
+  const a = x.pr({ x: 0, y: 0, z: 0 });
+  const b = x.pr(d);
+  return unite({ x: b.x - a.x, y: b.y - a.y });
+}
+
 /** Annotations dérivées d'une vue selon ses réglages. Vide si rien n'est demandé. */
 export function annotationsDeVue(x: ContexteAnnotations): AnnotationsVue {
   const out: AnnotationsVue = { traits: [], textes: [], cercles: [], escaliers: [] };
@@ -157,14 +164,14 @@ function reperesCoupe(x: ContexteAnnotations, out: AnnotationsVue, mm: number): 
       if (Math.abs(p.normale.z) > 0.1) continue;
       const d = normalize(cross(p.normale, z));
       const o2 = x.pr(p.origine);
-      const d2 = unite(x.pr(d));
+      const d2 = sensDansVue(x, d);
       const s = droiteDansCadre(o2, d2, c);
       if (s) morceaux.push(s);
     }
     if (!morceaux.length) continue;
     for (const [a, b] of morceaux) out.traits.push({ a, b, tirets: TIRETS_AXE });
     // Bouts épais, bulles et flèches du sens de vue aux deux extrémités de la coupe.
-    const regard = unite(x.pr(vue.direction));
+    const regard = sensDansVue(x, vue.direction);
     const bouts: [P2, P2][] = [[morceaux[0]![0], morceaux[0]![1]], [morceaux[morceaux.length - 1]![1], morceaux[morceaux.length - 1]![0]]];
     for (const [bout, vers] of bouts) {
       const u = unite({ x: bout.x - vers.x, y: bout.y - vers.y });
@@ -304,7 +311,7 @@ function filesDeTrame(x: ContexteAnnotations, out: AnnotationsVue, mm: number): 
   for (const { guide, direction } of filesDuModele(x.m)) {
     if (x.enPlan) {
       const o = x.pr(guide.origine);
-      const d = unite(x.pr(direction));
+      const d = sensDansVue(x, direction);
       const s = droiteDansCadre(o, d, c);
       if (!s) continue;
       out.traits.push({ a: s[0], b: s[1], tirets: TIRETS_AXE });
