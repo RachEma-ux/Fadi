@@ -92,7 +92,7 @@ describe("paquet d'extension fadi-addon/1", () => {
     // Une extension en 1.7 ne connaît pas les trois temps.
     expect(refuse(avec("Ctrl+Maj+Espace, Maj+B, C", "1.7"))).toMatch(/^forme_invalide — commande « saluer » : un raccourci en trois temps demande le protocole 1\.8/);
     // Porte inconnue, deux temps, touche avec Ctrl, forme non canonique : refusés.
-    for (const faux of ["Ctrl+Maj+Espace, Maj+W, C", "Ctrl+Maj+Espace, C", "Ctrl+Maj+Espace, Maj+B, Ctrl+C", "ctrl+maj+espace, maj+b, c", "Ctrl+Maj+Espace, Maj+B, F5"])
+    for (const faux of ["Ctrl+Maj+Espace, Maj+Y, C", "Ctrl+Maj+Espace, C", "Ctrl+Maj+Espace, Maj+B, Ctrl+C", "ctrl+maj+espace, maj+b, c", "Ctrl+Maj+Espace, Maj+B, F5"])
       expect(refuse(avec(faux)), faux).toMatch(/^forme_invalide — commande « saluer » : raccourci obligatoire/);
   });
 

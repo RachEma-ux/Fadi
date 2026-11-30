@@ -161,6 +161,16 @@
 .geodata-page .gd-dimensions .gd-champ{flex:1 1 120px;min-width:0}
 .geodata-page .gd-theme{border-bottom:1px solid #eef3f3;padding:4px 0}
 .geodata-page .gd-theme>summary{cursor:pointer;font-weight:600;padding:4px 0}
+.geodata-page .gd-fiche-entete{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.geodata-page .gd-fiche-titre{min-width:0}
+.geodata-page .gd-fiche-imprimer{flex:none}
+.geodata-page .gd-rubrique{padding:2px 0}
+.geodata-page .gd-fiabilite{margin:8px 0 0}
+.geodata-page .gd-rubrique>summary{cursor:pointer;padding:2px 0}
+.geodata-page .gd-rubrique>summary h4{display:inline;margin:0}
+.geodata-page .gd-rubrique-ligne{font-size:12px;padding:0}
+.geodata-page .gd-rubrique-ligne>summary{font-weight:600}
+.geodata-page .gd-rubrique-ligne .gd-rubrique-corps{margin:0 0 4px 14px;overflow-wrap:anywhere}
 /* Navigation par niveaux (lot B) : fil posé sur la carte, à droite du bouton « Données ». */
 .geodata-page .gd-niveaux{position:absolute;left:132px;top:10px;z-index:5;display:flex;align-items:center;gap:6px;max-width:calc(100% - 196px);background:#fff;border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 2px 10px rgba(23,59,67,.18);font-size:.9rem}
 .geodata-page .gd-niveaux ol{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin:0;padding:0;list-style:none;min-width:0}
