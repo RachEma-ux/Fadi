@@ -4235,14 +4235,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurTerrain(null);
     setNoteTerrain(null);
     setProgressionTerrain({ n: 0, total: plan.lignes.length });
+    // La réponse appartient à la Planche qui l'a demandée : si une autre est ouverte entre-temps, rien n'y est posé.
+    const demandeur = indexRef.current.courante;
     let lu: Awaited<ReturnType<typeof lireRangs>>;
     try {
       lu = await lireRangs(plan.lignes, p.pas, p.produit, (n) => setProgressionTerrain({ n, total: plan.lignes.length }));
     } catch (e) {
       setProgressionTerrain(null);
+      if (indexRef.current.courante !== demandeur) return;
       return setErreurTerrain(messageErreurTerrain(e));
     }
     setProgressionTerrain(null);
+    if (indexRef.current.courante !== demandeur) return;
     const refus = controlerReferences(lu.sources, systemeVerticalTerrain);
     if (refus) {
       const ref = lu.sources.map(referenceVerticaleDe).find((x) => x) ?? t("planche.terrain.non-declare");
@@ -4277,10 +4281,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const a = altitudeTerrainSite(m, point.x, point.y);
     let z: number | null = a?.z ?? null;
     let source = a ? t("planche.terrain.altitude.terrain", { version: a.info.sources.map((s) => s.titre ?? s.versionId).join(", "), ref: a.info.referenceVerticale }) : "";
+    const demandeur = indexRef.current.courante;
     if (z === null && emplacement && zero !== null) {
       try {
         const [lon, lat] = depuisDessin(emplacement, point.x, point.y);
         const r = await lireAltitudeGeoData(lon, lat, terrainCharge?.info.produit ?? saisieTerrain.produit);
+        if (indexRef.current.courante !== demandeur) return;
         if (r.altitude !== null && r.source && !controlerReferences([r.source], systemeVerticalTerrain)) {
           z = r.altitude - zero;
           source = t("planche.terrain.altitude.geodata", { version: r.source.titre ?? r.source.versionId, ref: referenceVerticaleDe(r.source) ?? "" });

@@ -71,6 +71,14 @@ export function versDessin(e: Emplacement, lon: number, lat: number): { readonly
   return { x: de * c + dn * s, y: -de * s + dn * c };
 }
 
+/** Nombre d'abscisses d'un côté (celui de `abscisses`), calculé sans rien allouer : la limite se contrôle avant. */
+function nombreAbscisses(longueur: number, pas: number): number {
+  let n = Math.max(0, Math.ceil((longueur - 1e-9) / pas));
+  while (n > 0 && (n - 1) * pas >= longueur - 1e-9) n--;
+  while (n * pas < longueur - 1e-9) n++;
+  return n + 1;
+}
+
 /** Abscisses d'un côté : un point tous les `pas`, et le bout (comme les profils de GeoData). */
 function abscisses(longueur: number, pas: number): number[] {
   const r: number[] = [];
@@ -84,10 +92,10 @@ export function planTerrainSite(e: Emplacement | null, p: ParametresTerrainSite)
   if (!e) return { ok: false, erreur: "emplacement" };
   const bon = (v: number) => Number.isFinite(v) && v > 0;
   if (!bon(p.largeur) || !bon(p.profondeur) || !bon(p.pas) || p.pas > Math.max(p.largeur, p.profondeur)) return { ok: false, erreur: "reglage" };
+  const points = nombreAbscisses(p.largeur, p.pas) * nombreAbscisses(p.profondeur, p.pas);
+  if (points > PLAFOND_POINTS_TERRAIN_SITE) return { ok: false, erreur: "trop-grand", points };
   const xs = abscisses(p.largeur, p.pas);
   const ys = abscisses(p.profondeur, p.pas);
-  const points = xs.length * ys.length;
-  if (points > PLAFOND_POINTS_TERRAIN_SITE) return { ok: false, erreur: "trop-grand", points };
   const x0 = -p.largeur / 2;
   const lignes = ys.map((y) => [depuisDessin(e, x0, y - p.profondeur / 2), depuisDessin(e, x0 + p.largeur, y - p.profondeur / 2)] as const);
   return { ok: true, lignes, nx: xs.length, ny: ys.length, points, triangles: 2 * (xs.length - 1) * (ys.length - 1) };
@@ -277,9 +285,9 @@ export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: 
   const t = terrainSiteDe(m);
   if (!t) return { ok: false, erreur: "terrain" };
   if (!(Number.isFinite(pas) && pas > 0)) return { ok: false, erreur: "reglage" };
+  if (nombreAbscisses(t.info.largeur, pas) * nombreAbscisses(t.info.profondeur, pas) > PLAFOND_POINTS_TERRAIN_SITE / 10) return { ok: false, erreur: "trop-grand" };
   const xs = abscisses(t.info.largeur, pas).map((v) => v - t.info.largeur / 2);
   const ys = abscisses(t.info.profondeur, pas).map((v) => v - t.info.profondeur / 2);
-  if (xs.length * ys.length > PLAFOND_POINTS_TERRAIN_SITE / 10) return { ok: false, erreur: "trop-grand" };
   const points: Vec3[] = [];
   let omises = 0;
   for (const y of ys)

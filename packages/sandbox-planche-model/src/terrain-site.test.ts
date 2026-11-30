@@ -60,6 +60,13 @@ describe("terrain du site depuis GeoData (cas 4, C3, étape 1)", () => {
     const trop = planTerrainSite(EMPL, { largeur: 1000, profondeur: 1000, pas: 1, produit: "MNT" });
     expect(!trop.ok && trop.erreur).toBe("trop-grand");
     expect(!trop.ok && (trop.points ?? 0) > PLAFOND_POINTS_TERRAIN_SITE).toBe(true);
+    // Un pas minuscule est refusé par le compte, sans allouer les abscisses (200 millions de points ici).
+    const minuscule = planTerrainSite(EMPL, { largeur: 120, profondeur: 80, pas: 0.000001, produit: "MNT" });
+    expect(!minuscule.ok && minuscule.erreur).toBe("trop-grand");
+    expect(!minuscule.ok && (minuscule.points ?? 0) > 9e15).toBe(true);
+    // Le compte suit les abscisses, bout compris, pour un pas qui ne tombe pas juste.
+    const p3 = planTerrainSite(EMPL, { largeur: 10, profondeur: 7, pas: 3, produit: "MNT" });
+    expect(p3.ok && [p3.nx, p3.ny, p3.points]).toEqual([5, 4, 20]);
   });
 
   it("refuse une source dont la référence verticale n'est pas celle du ±0,00", () => {
