@@ -8719,7 +8719,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurIfc(null);
     const nom = formatIfc === "ifczip" ? x.nomFichier.replace(/\.ifc$/, ".ifczip") : x.nomFichier;
     telechargerFichier(new Blob([typeof donnees === "string" ? donnees : new Uint8Array(donnees)], { type: formatIfc === "ifczip" ? "application/zip" : "application/x-step" }), nom);
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(x.objets), georef: x.georef ? t("planche.ifc.relu.georef") : "" })} ${t("planche.ifc.note.ecrit", { nom })}`);
+    // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
+    const ecrits = x.objets + x.baies;
+    const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
