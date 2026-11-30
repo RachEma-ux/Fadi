@@ -5,7 +5,8 @@
  *   deux boîtes (12 faces) ;
  * - Ctrl+Maj+Espace, Maj+I, W ouvre le Contrôle sur la section « Objets les plus lourds » : au total, Chaise (6 × 3 = 18)
  *   avant le groupe (12) ; « par définition », le groupe passe devant ; rien n'est modifié ;
- * - un toucher sur la ligne Chaise sélectionne ses 3 occurrences et les cadre ;
+ * - un toucher sur la ligne Chaise sélectionne ses 3 occurrences et les cadre ; « Réduire le maillage » ouvre le panneau du
+ *   cas 4 sur une de ses occurrences ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-objets-lourds node apps/web/e2e/planche-objets-lourds.mjs
@@ -134,6 +135,13 @@ const sel = await page.evaluate(() => { const m = window.fadiPlanche.modele(); r
 check("un toucher : les 3 occurrences de Chaise sélectionnées", sel.length === 3 && sel.every((n) => n === "Chaise"), JSON.stringify(sel));
 check("ligne surlignée et note « 3 occurrence(s) sélectionnée(s) et cadrée(s) »", (await section.locator("[data-planche-lourds-ligne][aria-selected='true']").count()) === 1 && ((await panneau.locator("[data-planche-controle-note]").textContent()) ?? "").includes("3 occurrence(s) sélectionnée(s) et cadrée(s)"));
 await page.screenshot({ path: `${OUT}/2-ligne-choisie.png` });
+
+// --- « Réduire le maillage » sur la ligne choisie : panneau du cas 4 sur un objet Chaise --------------------------------------
+await section.locator("[data-planche-lourds-reduire]").click();
+await page.locator("[data-planche-reduire]").waitFor();
+const cible = await page.evaluate(() => { const m = window.fadiPlanche.modele(); return window.fadiPlanche.selection().map((id) => m.definitions[m.racine.occurrences[id]?.definition]?.nom); });
+check("« Réduire le maillage » ouvre le panneau du cas 4 sur une occurrence de Chaise", (await page.evaluate(() => window.fadiPlanche.panneau())) === "reduire-maillage" && cible.length === 1 && cible[0] === "Chaise", JSON.stringify(cible));
+check("la réduction n'est pas encore appliquée (rien n'est modifié)", (await pas()) === pas0);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

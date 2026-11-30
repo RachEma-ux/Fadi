@@ -36,7 +36,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_CONTROLE, type Disponibilite, type IdCommandeControle } from "./commandes-objets";
+import { COMMANDES_CONTROLE, COMMANDES_REDUCTION_MAILLAGE, type Disponibilite, type IdCommandeControle } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { lireNombre } from "./panneau-accrochage";
 import { motifResteSolide } from "./motif-solide";
@@ -163,6 +163,8 @@ export interface ProprietesLourds {
   /** Définition choisie (ligne surlignée), ou null. */
   readonly choisi: string | null;
   readonly onChoisir: (definition: string) => void;
+  /** Ouvre « Réduire le maillage » (cas 4) sur la ligne choisie ; null : aucune ligne réductible choisie. */
+  readonly onReduire: (() => void) | null;
 }
 
 export interface ProprietesBatiment {
@@ -295,6 +297,7 @@ const nombreFr = (n: number) => n.toLocaleString("fr-CH").replace(/[\u2019']/g, 
 /** (F06, lot 4, point 68) Section « Objets les plus lourds » : classement par faces, sans seuil ; un toucher choisit. */
 function SectionLourds({ l }: { l: ProprietesLourds }) {
   const c = commande("objets-lourds");
+  const reduire = COMMANDES_REDUCTION_MAILLAGE[0]!;
   const { objets, nombre, facesDessin } = l.classement;
   return (
     <section className="planche-controle-lourds" data-planche-lourds={objets.length}>
@@ -338,6 +341,11 @@ function SectionLourds({ l }: { l: ProprietesLourds }) {
             </tbody>
           </table>
           <p className="inspecteur-aide" data-planche-lourds-resume>{t("planche.lourds.resume", { n: String(objets.length), nombre: String(nombre), faces: nombreFr(facesDessin) })}</p>
+          <div className="planche-debit-barre">
+            <button type="button" disabled={!l.onReduire} title={`${t(reduire.libelle)} (${afficherRaccourci(reduire.raccourci)})${l.onReduire ? "" : ` — ${t("planche.lourds.reduire.motif")}`}`} onClick={() => l.onReduire?.()} data-planche-lourds-reduire data-planche-commande={reduire.id}>
+              <Pictogramme picto={reduire.picto} /> {t(reduire.libelle)}
+            </button>
+          </div>
         </>
       )}
       <p className="inspecteur-aide">{t("planche.lourds.aide", { raccourci: afficherRaccourci(c.raccourci) })}</p>

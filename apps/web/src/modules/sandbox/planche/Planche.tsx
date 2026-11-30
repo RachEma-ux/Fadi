@@ -4152,6 +4152,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(message);
     rafraichir();
   };
+  /** « Réduire le maillage » sur la ligne choisie : sa première occurrence de la racine sélectionnée, panneau du cas 4. */
+  const reduireLourd = (): (() => void) | null => {
+    const o = choisiLourd ? classementLourds?.objets.find((x) => x.definition === choisiLourd) : undefined;
+    const occ = dans === undefined ? o?.racine[0] : undefined;
+    if (!o || occ === undefined || readOnly) return null;
+    return () => {
+      setSelection([occ]);
+      setPanneau("reduire-maillage");
+      setMessage(t("planche.reduire-maillage.intro"));
+      rafraichir();
+    };
+  };
   const nomObjetSolide = (id: string) => {
     const m = hist.present.modele;
     const occ = m.racine.occurrences[id];
@@ -11901,7 +11913,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
                 pointsFondDao={pointsDao}
-                lourds={classementLourds ? { classement: classementLourds, ordre: ordreLourds, onOrdre: setOrdreLourds, choisi: choisiLourd, onChoisir: choisirLourd } : null}
+                lourds={classementLourds ? { classement: classementLourds, ordre: ordreLourds, onOrdre: setOrdreLourds, choisi: choisiLourd, onChoisir: choisirLourd, onReduire: reduireLourd() } : null}
                 solide={vueSolide ? { objet: cibleSolide !== undefined ? nomObjetSolide(cibleSolide) : undefined, diagnostic: diagnosticSolide, motifs: motifsSolide, onMotifs: setMotifsSolide, reste: resteSolide, tolerance: reglagesControle(hist.present.modele).confondus, surligner: surlignerSolide, onSurligner: setSurlignerSolide } : null}
                 indiceFondDao={indiceFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}
