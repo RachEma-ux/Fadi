@@ -6300,10 +6300,10 @@
 .sandbox-planche .planche-info .planche-info-bim-jeu thead tr + tr th {
   font-weight: 400;
   color: var(--atelier-texte-faible, #556);
-  border-bottom: 1px solid var(--atelier-bordure, #d8d8d0);
+  border-bottom: 1px solid var(--atelier-bordure, #d5ddd6);
 }
 .sandbox-planche .planche-info .planche-info-bim-jeu td {
-  border-bottom: 1px solid var(--atelier-bordure, #ecece6);
+  border-bottom: 1px solid var(--atelier-bordure, #e3e9e4);
 }
 .sandbox-planche .planche-info .planche-info-bim-jeu th:last-child,
 .sandbox-planche .planche-info .planche-info-bim-jeu td:last-child {
@@ -6341,7 +6341,7 @@
 }
 .sandbox-planche .planche-info .planche-info-bim-non-evaluee {
   font-style: italic;
-  color: var(--atelier-attention, #9a5b00);
+  color: var(--atelier-attention, #7a5a00);
 }
 .sandbox-planche .planche-info .planche-info-bim-ajout {
   display: flex;
@@ -6358,7 +6358,7 @@
   box-sizing: border-box;
 }
 .sandbox-planche .planche-info .planche-info-bim-ajout input[aria-invalid="true"] {
-  outline: 1px solid var(--atelier-attention, #9a5b00);
+  outline: 1px solid var(--atelier-attention, #7a5a00);
 }
 .sandbox-planche .planche-info .planche-info-bim-donnees td:first-child {
   width: 35%;
