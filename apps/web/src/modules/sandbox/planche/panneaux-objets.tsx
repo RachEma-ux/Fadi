@@ -462,8 +462,9 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dt>{t("planche.mur.reference")}</dt>
       <dd>{t(`planche.option.mur.reference.${w.reference}`)}</dd>
       <dt>{t("planche.info.mur.longueur")}</dt>
-      <dd data-planche-info-mur-longueur={longueurAxe(w)}>
-        {m(longueurAxe(w))}{" "}
+      <dd>
+        {/* La valeur seule porte la marque : le bouton Scinder ne se lit pas avec la longueur. */}
+        <span data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</span>{" "}
         {actions.murScinder && !w.ferme && (
           <button type="button" disabled={lecture} onClick={() => actions.murScinder?.(w.id)} data-planche-info-mur-scinder>
             {t("planche.scinder-mur.info")}
