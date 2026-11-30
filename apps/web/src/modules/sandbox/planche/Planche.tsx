@@ -266,9 +266,11 @@ import {
   type OperationDeclaree,
   BORNES_PLANCHE_SERVEUR,
   type LigneEchelle,
+  type LignePlume,
   libelleEchelle,
   rapportPolicePdf,
   reglerTableEchelles,
+  reglerTablePlumes,
 } from "@parcours/sandbox-planche-model";
 import { chargerPolicesPdf } from "./polices-pdf";
 import { etatUi, useEtatUi } from "../etat-ui";
@@ -5421,6 +5423,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!r.ok) return setErreurFeuille(t(`planche.feuilles.table.erreur.${r.erreur}`));
     setErreurFeuille(null);
     operer(t("planche.feuilles.table.titre"), () => ({ modele: r.modele }));
+  };
+  const reglerUneTablePlumes = (lignes: readonly LignePlume[]) => {
+    const r = reglerTablePlumes(hist.present.modele, lignes);
+    if (!r.ok) return setErreurFeuille(t(`planche.feuilles.plumes.erreur.${r.erreur}`));
+    setErreurFeuille(null);
+    operer(t("planche.feuilles.plumes.titre"), () => ({ modele: r.modele }));
   };
   const modifierUneFenetre = (v: Partial<Omit<FenetreVue, "id">> | { position: string }) => {
     if (!feuilleChoisie || !fenetreChoisie) return;
@@ -10809,6 +10817,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onMotifNoms={setMotifNomsFeuilles}
                 tableEchelles={hist.present.modele.annotations?.reglages?.echellesAgence ?? []}
                 onTableEchelles={reglerUneTableEchelles}
+                tablePlumes={hist.present.modele.annotations?.reglages?.plumesAgence ?? []}
+                onTablePlumes={reglerUneTablePlumes}
+                balises={Object.values(hist.present.modele.annotations?.balises ?? {}).sort((a, b) => a.nom.localeCompare(b.nom, "fr"))}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}
                 erreur={erreurFeuille}

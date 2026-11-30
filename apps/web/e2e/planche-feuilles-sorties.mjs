@@ -1,0 +1,241 @@
+/**
+ * Recette « Sorties de la feuille », lot D2b (C2, volet D : D7-F11-206, -213, -162, -184 ; maquettes
+ * `analyses/familles/C2-Presentation/maquettes/d2/c2-d2a-sorties.png` et `c2-d2c-styles-calques.png`), dans le panneau
+ * Feuilles existant :
+ * - deux rectangles balisés « Projeté » et « Existant » (gabarit d'agence d'essai, sans table de plumes) ;
+ * - sortie d'origine (écran, noir et blanc) ; « Couleur » : traits à la couleur de leur balise ;
+ * - « Existant » en demi-teinte dans la fenêtre (gris 40 %, 0,25 mm) ;
+ * - « Niveaux de gris » : luminance sans table ; table de plumes de l'agence : ligne ajoutée depuis le gris actuel,
+ *   plume et gris réglés, un pas par réglage ; « Noir et blanc » garde la plume de la table ;
+ * - styles « Plan de permis » (coupé et textes réglables, textes de la feuille suspendus) et « Croquis » (traits tremblés,
+ *   PDF compris) ; Annuler ; aucune erreur JavaScript.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-feuilles-sorties node apps/web/e2e/planche-feuilles-sorties.mjs
+ */
+import { mkdirSync, readFileSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-feuilles-sorties";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1600 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
+const page = await context.newPage();
+page.setDefaultTimeout(30000);
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+await inscrireDansLaPage(page, `feuilles-sorties-${Date.now()}@example.com`, "planche-feuilles-sorties-ci-123", BASE);
+await page.waitForURL(/\/(accueil|projets)$/);
+await page.goto(`${BASE}/sandbox`);
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await page.waitForFunction(() => !!window.fadiPlanche);
+await page.waitForTimeout(800);
+
+const racine = page.locator("[data-sandbox-planche]");
+const vue = page.locator("[data-planche-vue]");
+const modele = () => page.evaluate(() => window.fadiPlanche.modele());
+const pas = () => page.evaluate(() => window.fadiPlanche.pas());
+const ecran = async (p) => {
+  const b = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  const e = await page.evaluate((q) => window.fadiPlanche.versEcran(q), p);
+  return { x: b.x + e.x, y: b.y + e.y };
+};
+const saisir = async (t) => {
+  await page.keyboard.type(t);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(120);
+};
+const ouvrirPanneau = async (id) => {
+  if ((await racine.locator(`[data-planche-panneau='${id}']`).count()) === 0) await racine.locator(`[data-planche-panneau-icone='${id}']`).click();
+  return racine.locator(`[data-planche-panneau='${id}']`);
+};
+
+// --- Gabarit d'agence d'essai : deux balises, aucune table de plumes -----------------------------------------------------------
+const gabarit = {
+  format: "fadi-gabarit/1",
+  nom: "Agence · Sorties",
+  source: "Gabarit d'essai de la recette (aucune donnée réelle)",
+  unite: "m",
+  pas: 0.001,
+  balises: [
+    { nom: "Projeté", couleur: "#1d2a25" },
+    { nom: "Existant", couleur: "#b3261e", phase: "existant" },
+  ],
+};
+await vue.focus();
+await page.keyboard.press("Control+Shift+9");
+const pGabarit = racine.locator("[data-planche-panneau='gabarit']");
+await pGabarit.waitFor();
+await page.locator("[data-planche-gabarit-fichier]").setInputFiles({ name: "agence-sorties.fadi-gabarit.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(gabarit), "utf8") });
+await pGabarit.locator("[data-planche-gabarit-note]").waitFor();
+await pGabarit.locator("[data-planche-commande='creer-planche-gabarit']").click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.balises ?? {}).length === 2, null, { timeout: 30000 });
+const balises = Object.values((await modele()).annotations.balises);
+const projete = balises.find((b) => b.nom === "Projeté");
+const existant = balises.find((b) => b.nom === "Existant");
+
+// Rectangle « Projeté » de 4 × 3 m, puis rectangle « Existant » de 3 × 3 m accolé à droite.
+const pBalises = await ouvrirPanneau("balises");
+await pBalises.locator("[data-planche-balise-courante]").selectOption(projete.id);
+await vue.focus();
+await page.keyboard.press("r");
+const boite = await page.locator("[data-planche-vue] canvas").boundingBox();
+await page.mouse.move(boite.x + boite.width * 0.3, boite.y + boite.height * 0.55, { steps: 4 });
+await page.mouse.click(boite.x + boite.width * 0.3, boite.y + boite.height * 0.55);
+await page.mouse.move(boite.x + boite.width * 0.3 + 60, boite.y + boite.height * 0.55 + 30, { steps: 4 });
+await saisir("4;3");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 1);
+const sommets = Object.values((await modele()).racine.sommets).map((v) => v.position);
+const xMax = Math.max(...sommets.map((p) => p.x));
+const yMin = Math.min(...sommets.map((p) => p.y));
+await pBalises.locator("[data-planche-balise-courante]").selectOption(existant.id);
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("r");
+const depart = await ecran({ x: xMax + 1, y: yMin, z: 0 });
+await page.mouse.move(depart.x, depart.y, { steps: 4 });
+await page.mouse.click(depart.x, depart.y);
+await page.mouse.move(depart.x + 50, depart.y - 30, { steps: 4 });
+await saisir("3;3");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 2);
+await page.keyboard.press("Escape");
+const aretes = Object.values((await modele()).racine.aretes);
+check("deux rectangles balisés « Projeté » et « Existant »", aretes.filter((a) => a.balise === projete.id).length === 4 && aretes.filter((a) => a.balise === existant.id).length === 4, JSON.stringify(aretes.map((a) => a.balise)));
+
+// --- Feuille et fenêtre à 1:50, vue de dessus sans coupe ---------------------------------------------------------------------
+const panneau = page.locator("[data-planche-feuilles]");
+const commande = (id) => page.locator(`[data-planche-panneau='feuilles'] [data-planche-commande='${id}']`);
+const apercu = async () => decodeURIComponent((await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")) ?? "");
+const feuille = async () => Object.values((await modele()).annotations.feuilles)[0];
+await vue.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit1");
+await panneau.waitFor();
+await vue.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit2");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations.feuilles ?? {}).length === 1);
+await commande("ajouter-fenetre").click();
+await page.waitForSelector("[data-planche-fenetre-taille]");
+await panneau.locator("[data-planche-fenetre-champ='echelle']").selectOption("50");
+await panneau.locator("[data-planche-fenetre-champ='coupe']").selectOption("aucune");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].coupe === "aucune");
+const sorties = panneau.locator("[data-planche-sorties]");
+const sortie = (v) => sorties.locator(`[data-planche-sortie='${v}']`);
+const attendreSortie = (etat) => page.waitForFunction((e) => document.querySelector("[data-planche-sorties]")?.getAttribute("data-planche-sorties") === e, etat);
+const ROUGE = 'stroke="rgb(179,38,30)"';
+let svg = await apercu();
+check("sortie d'origine : écran, noir et blanc ; aucun trait coloré", (await sorties.getAttribute("data-planche-sorties")) === "ecran:noir-blanc" && !svg.includes(ROUGE) && (await sortie("couleurs:noir-blanc").isChecked()));
+check("sans table de plumes : le panneau le dit", ((await sorties.locator("[data-planche-sortie-aide-couleurs]").textContent()) ?? "").includes("Sans table de plumes"));
+
+// --- Couleur, puis demi-teinte de « Existant » ---------------------------------------------------------------------------------
+let pas0 = await pas();
+await sortie("couleurs:couleur").check({ force: true });
+await attendreSortie("ecran:couleur");
+svg = await apercu();
+check("« Couleur » en un pas : traits « Existant » en rouge (#b3261e)", (await pas()) === pas0 + 1 && svg.includes(ROUGE));
+const src = {};
+src.couleur = await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src");
+const demi = panneau.locator(`[data-planche-fenetre-demi-balise='Existant']`);
+await demi.check();
+await page.waitForFunction((id) => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].demiTeinte?.[0] === id, existant.id);
+svg = await apercu();
+check("« Existant » en demi-teinte : gris 40 %, trait de 0,25 mm ; « Projeté » inchangé", !svg.includes(ROUGE) && svg.includes('stroke="rgb(153,153,153)" stroke-width="0.25"') && svg.includes('stroke="rgb(29,42,37)"'));
+check("la scène n'est pas modifiée (réglage de la fenêtre)", Object.values((await modele()).racine.aretes).every((a) => a.balise === projete.id || a.balise === existant.id));
+src.demi = await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src");
+await panneau.screenshot({ path: `${OUT}/1-couleur-demi-teinte.png` });
+await demi.uncheck();
+await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].demiTeinte);
+
+// --- Niveaux de gris et table de plumes de l'agence ----------------------------------------------------------------------------
+await sortie("couleurs:gris").check({ force: true });
+await attendreSortie("ecran:gris");
+const lum = Math.round((0.2126 * 179 + 0.7152 * 38 + 0.0722 * 30));
+svg = await apercu();
+check(`« Niveaux de gris » sans table : rouge rendu par sa luminance (${lum})`, svg.includes(`stroke="rgb(${lum},${lum},${lum})"`));
+const table = panneau.locator("[data-planche-table-plumes]");
+await table.locator("summary").click();
+check("table de plumes vide annoncée", (await table.locator("[data-planche-plumes-vide]").count()) === 1);
+await table.locator("[data-planche-plumes-choix]").selectOption("#b3261e");
+pas0 = await pas();
+await table.locator("[data-planche-plumes-ajouter]").click();
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages?.plumesAgence?.length === 1);
+const ligne0 = (await modele()).annotations.reglages.plumesAgence[0];
+check("ligne ajoutée en un pas, gris repris de la sortie actuelle, sans plume", (await pas()) === pas0 + 1 && ligne0.couleur === "#b3261e" && ligne0.plume === undefined && Math.abs(ligne0.gris - (1 - lum / 255) * 100) < 0.3 && (await apercu()) === svg, JSON.stringify(ligne0));
+const champ = async (k, v) => {
+  const c = table.locator(`[data-planche-table-plume='#b3261e'] [data-planche-plume-champ='${k}']`);
+  await c.fill(v);
+  await c.press("Enter");
+};
+await champ("plume", "0,7");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.plumesAgence[0].plume === 0.7);
+await champ("gris", "50");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.plumesAgence[0].gris === 50);
+svg = await apercu();
+check("plume 0,7 mm et gris 50 % de la table appliqués à « Existant »", svg.includes('stroke="rgb(128,128,128)" stroke-width="0.7"'));
+check("le panneau dit que la table s'applique", ((await sorties.locator("[data-planche-sortie-aide-couleurs]").textContent()) ?? "").includes("Par la table de plumes"));
+await champ("gris", "140");
+check("gris hors bornes refusé, le motif est dit", ((await panneau.locator("[data-planche-feuilles-erreur]").textContent()) ?? "").includes("0 à 100") && (await modele()).annotations.reglages.plumesAgence[0].gris === 50);
+await champ("gris", "50");
+await sortie("couleurs:noir-blanc").check({ force: true });
+await attendreSortie("ecran:noir-blanc");
+svg = await apercu();
+check("« Noir et blanc » : tout en noir, plume de la table gardée", !svg.includes("rgb(128,128,128)") && svg.includes('stroke="rgb(0,0,0)" stroke-width="0.7"'));
+await table.screenshot({ path: `${OUT}/2-table-plumes.png` });
+
+// --- Plan de permis --------------------------------------------------------------------------------------------------------------
+await sortie("style:permis").check({ force: true });
+await attendreSortie("permis:noir-blanc");
+svg = await apercu();
+check("« Plan de permis » : titres à 5 mm, textes de la feuille suspendus et annoncés", /font-size="5"[^>]*>1 — Vue de dessus</.test(svg) && (await panneau.locator("[data-planche-feuille-texte='titres']").isDisabled()) && (await panneau.locator("[data-planche-feuille-textes-permis]").count()) === 1);
+const titresPermis = panneau.locator("[data-planche-permis-champ='titres']");
+await titresPermis.selectOption("7");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].sortie?.permis?.titres === 7);
+check("réglage du style modifiable : titres à 7 mm", /font-size="7"[^>]*>1 — Vue de dessus</.test(await apercu()));
+const coupe = panneau.locator("[data-planche-permis-champ='coupe']");
+await coupe.fill("3");
+await coupe.press("Enter");
+check("plume de coupé hors bornes refusée", ((await panneau.locator("[data-planche-feuilles-erreur]").textContent()) ?? "").length > 0 && (await feuille()).sortie.permis.coupe === 0.7);
+await coupe.fill("0,7");
+await coupe.press("Enter");
+check("l'échelle de la fenêtre ne change pas", (await feuille()).fenetres[0].echelle === 50 && (await apercu()).includes(">ÉCHELLE 1:50<"));
+src.permis = await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src");
+await panneau.locator(".planche-feuilles-props").screenshot({ path: `${OUT}/3-plan-de-permis.png` });
+
+// --- Croquis, PDF, Annuler ---------------------------------------------------------------------------------------------------------
+await sortie("style:croquis").check({ force: true });
+await attendreSortie("croquis:noir-blanc");
+svg = await apercu();
+check("« Croquis » : traits du dessin tremblés (polylignes), cotes et cadre droits", svg.includes("<polyline") && svg.includes("<rect"));
+check("textes de la feuille rétablis hors « Plan de permis »", !(await panneau.locator("[data-planche-feuille-texte='titres']").isDisabled()));
+src.croquis = await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src");
+const [dl] = await Promise.all([page.waitForEvent("download"), commande("exporter-feuille-pdf").click()]);
+const pdf = readFileSync(await dl.path(), "latin1");
+await dl.saveAs(`${OUT}/feuille-croquis.pdf`);
+check("PDF du croquis : chemins tremblés (plusieurs segments par trait)", /m( [0-9.-]+ [0-9.-]+ l){3,} S/.test(pdf));
+pas0 = await pas();
+await page.locator("[data-planche-annuler]").click();
+await attendreSortie("permis:noir-blanc");
+check("Annuler rend « Plan de permis » en un pas", (await pas()) === pas0 - 1);
+
+// Quatre sorties de la même feuille côte à côte (aperçus SVG en millimètres).
+const planche = await context.newPage();
+await planche.setViewportSize({ width: 1700, height: 1240 });
+const case_ = (titre, s) => `<figure style="margin:0"><figcaption style="font:600 18px sans-serif;margin:0 0 6px">${titre}</figcaption><img style="width:820px;border:1px solid #ccc" src="${s}"></figure>`;
+await planche.setContent(`<body style="margin:16px;background:#fff;display:grid;grid-template-columns:820px 820px;gap:16px">${case_("Écran (couleur)", src.couleur)}${case_("Plan de permis, noir et blanc", src.permis)}${case_("Croquis, même échelle", src.croquis)}${case_("Existant en demi-teinte", src.demi)}</body>`);
+await planche.waitForTimeout(300);
+await planche.screenshot({ path: `${OUT}/4-quatre-sorties.png` });
+await planche.close();
+
+check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await browser.close();
+if (echecs > 0) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("Recette « Sorties de la feuille » (D2b) : tous les contrôles passent.");

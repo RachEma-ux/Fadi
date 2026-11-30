@@ -64,6 +64,7 @@ export * from "./panneaux-extensions.js";
 export * from "./plan-vectoriel.js";
 export * from "./feuilles.js";
 export * from "./echelles.js";
+export * from "./sorties.js";
 export * from "./police-pdf.js";
 export * from "./elevations.js";
 export * from "./dessin-a-plusieurs.js";

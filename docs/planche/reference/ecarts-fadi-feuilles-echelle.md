@@ -76,3 +76,24 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   (calque Inkscape nommé) : un calque interrompu par un autre apparaît en plusieurs groupes du même nom.
 - Le bouton « Exporter la feuille en SVG » (Maj+M, X) vient avec la porte Maj+M (#597), comme Imprimer à l'échelle.
 - La table de correspondance des noms de calques (ISO 13567) est au lot D2c.
+
+## D2b : couleurs, demi-teinte, styles de sortie (deuxième lot de D2, point 66)
+- Réglages de la feuille (`Feuille.sortie` : style, couleurs, réglages du Plan de permis) et de la fenêtre
+  (`FenetreVue.demiTeinte`) ; portés par le delta, un pas par réglage. Le modèle et l'échelle ne changent jamais.
+- Sortie d'origine = « Écran » en « Noir et blanc » (réglage absent) : les feuilles existantes sortent comme avant. La
+  maquette montrait « Écran (couleur) » ; la couleur est un choix du panneau, pas la valeur par défaut.
+- Couleurs : seuls les traits balisés prennent la couleur de leur balise ; cadre, cartouche, titres, textes et hachures
+  restent noirs. Les aplats gris des poches et les textes gris sont inchangés.
+- Table de plumes de l'agence (`reglages.plumesAgence`, gabarit `plumes`) : couleur de balise `#rrggbb`, plume
+  facultative (0,05 à 2 mm ; absente = épaisseurs de l'échelle) et gris en % de noir. **Fadi n'en fournit aucune
+  valeur.** Sans ligne, « Niveaux de gris » convertit par la luminance (Rec. 709 sur les composantes sRGB telles quelles)
+  et « Noir et blanc » met tout en noir. Une ligne ajoutée reprend le gris que la sortie donne déjà à cette couleur
+  (au dixième de %), sans plume. La plume de la table s'applique aux traits du dessin de la balise, pas à ses cotes.
+- Demi-teinte : gris 40 % et trait de 0,25 mm (valeurs de la maquette), quelles que soient les couleurs de sortie ; les
+  élévations développées n'ont pas de balise, la case n'y est pas proposée.
+- Plan de permis : plume du coupé 0,7 mm et textes 5 / 3,5 mm, réglages modifiables. La maquette disait « textes 4,2 mm » ;
+  la feuille reste dans la série ISO 3098 (D1a), le cran suivant est retenu. « Projeté hachuré » : les hachures des
+  matières restent telles quelles ; « couleurs en noir » : le style ne force pas les couleurs, elles se choisissent à
+  côté. Pendant le style, les hauteurs de texte de la feuille sont suspendues (le panneau le dit).
+- Croquis : traits vus, coupés et cachés tremblés (écart de 0,35 mm au plus, extrémités exactes, même dessin à chaque
+  sortie) ; cotes, symboles et habillage restent droits. Le DXF de feuille garde des traits droits.

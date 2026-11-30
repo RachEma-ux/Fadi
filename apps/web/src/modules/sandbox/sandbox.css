@@ -5186,6 +5186,84 @@
   min-height: 30px;
 }
 
+/* C2, D2b : sorties de la feuille (style, couleurs), demi-teinte, table de plumes. */
+.sandbox-planche .planche-feuilles-pastilles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-pastilles label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 0.6rem;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sandbox-planche .planche-feuilles-pastilles label.est-choisie {
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-feuilles-pastilles input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.sandbox-planche .planche-feuilles-pastilles label:focus-within {
+  outline: 2px solid #1a5fd6;
+  outline-offset: 1px;
+}
+.sandbox-planche .planche-feuilles-champ.est-large {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+}
+.sandbox-planche .planche-feuilles-champ.planche-feuilles-permis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sandbox-planche .planche-feuilles-permis > span:first-child {
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-feuilles-permis label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-right: 0.6rem;
+}
+.sandbox-planche .planche-feuilles-table .planche-feuilles-motif select {
+  width: auto;
+}
+.sandbox-planche .planche-feuilles-champ.planche-feuilles-demi {
+  align-items: start;
+}
+.sandbox-planche .planche-feuilles-demi > div {
+  display: grid;
+  gap: 0.2rem;
+}
+.sandbox-planche .planche-feuilles-demi .planche-feuilles-coche {
+  display: grid;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-demi input {
+  width: auto;
+  min-height: 0;
+}
+.sandbox-planche .planche-feuilles-pastille-couleur {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.sandbox-planche .planche-feuilles-props fieldset.est-sorties input {
+  width: 4rem;
+}
+
 /* Cas 4, étape 7a : import hors du fil principal (progression, Annuler). */
 .sandbox-planche .planche-import-cours {
   position: fixed;

@@ -19,6 +19,7 @@ import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
 import { directionNord } from "./emplacement.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -54,7 +55,7 @@ export function dimensionsFeuille(f: Pick<Feuille, "format" | "sens">): { readon
 
 // ————————————————————————————————————————————————————————————— Validation et édition
 
-export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire";
+export type ErreurFeuille = "numero" | "nom" | "indice" | "cartouche" | "format" | "echelle" | "scene" | "coupe" | "position" | "absent" | "limite" | "elevation" | "textes" | "symboles" | "mire" | "sortie" | "demi-teinte";
 
 const texteBorne = (v: unknown, max: number, vide = true): v is string => typeof v === "string" && v.length <= max && (vide || v.trim().length > 0);
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -62,7 +63,7 @@ const fini = (v: unknown): v is number => typeof v === "number" && Number.isFini
 function estFenetre(v: unknown): v is FenetreVue {
   if (typeof v !== "object" || v === null) return false;
   const w = v as Record<string, unknown>;
-  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean");
+  return typeof w["id"] === "string" && /^v[0-9]+$/.test(w["id"]) && (w["scene"] === null || typeof w["scene"] === "string") && echelleValide(w["echelle"]) && (w["coupe"] === null || typeof w["coupe"] === "string") && fini(w["x"]) && fini(w["y"]) && (w["elevation"] === undefined || estElevationVue(w["elevation"])) && (w["symboles"] === undefined || typeof w["symboles"] === "boolean") && (w["demiTeinte"] === undefined || estDemiTeinte(w["demiTeinte"]));
 }
 
 /** Feuille reçue (document, delta) : jamais crue sur parole. */
@@ -88,7 +89,8 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     w["fenetres"].every(estFenetre) &&
     new Set((w["fenetres"] as FenetreVue[]).map((f) => f.id)).size === w["fenetres"].length &&
     (w["textes"] === undefined || textesValides(w["textes"])) &&
-    (w["mire"] === undefined || typeof w["mire"] === "boolean")
+    (w["mire"] === undefined || typeof w["mire"] === "boolean") &&
+    (w["sortie"] === undefined || estSortieFeuille(w["sortie"]))
   );
 }
 
@@ -117,6 +119,7 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
   if (![f.cartouche.projet, f.cartouche.phase, f.cartouche.date].every((x) => texteBorne(x, CHAMP_MAX))) return "cartouche";
   if (f.textes !== undefined && !textesValides(f.textes)) return "textes";
   if (f.mire !== undefined && typeof f.mire !== "boolean") return "mire";
+  if (f.sortie !== undefined && !estSortieFeuille(f.sortie)) return "sortie";
   return null;
 }
 
@@ -155,6 +158,7 @@ function verifierFenetre(m: Modele, f: Omit<FenetreVue, "id">): ErreurFeuille | 
   if (f.coupe !== null && f.coupe !== "aucune" && !m.annotations?.plansDeCoupe[f.coupe]) return "coupe";
   if (!fini(f.x) || !fini(f.y) || Math.abs(f.x) > 5000 || Math.abs(f.y) > 5000) return "position";
   if (f.elevation !== undefined && (!estElevationVue(f.elevation) || verifierElevation(m, f.elevation))) return "elevation";
+  if (f.demiTeinte !== undefined && (!estDemiTeinte(f.demiTeinte) || f.demiTeinte.some((b) => !m.annotations?.balises[b]))) return "demi-teinte";
   return null;
 }
 
@@ -203,7 +207,7 @@ interface ChampsCalque {
 }
 export type PrimitiveFeuille = ChampsCalque &
   (
-    | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux }
+    | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[] }
     | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
     | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux }
     | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean }
@@ -407,15 +411,26 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const fenetres: FenetreComposee[] = [];
   const motifs = m.annotations?.motifs ?? {};
   const materiaux = m.annotations?.materiaux ?? {};
-  const textes = f.textes ?? TEXTES_DEFAUT;
+  // (C2, D2b) Style de sortie : « Plan de permis » prend sa plume de coupé et ses hauteurs de texte ; rien d'autre ne change.
+  const style = f.sortie?.style ?? "ecran";
+  const permis = style === "permis" ? (f.sortie?.permis ?? PERMIS_DEFAUT) : null;
+  const textes = permis ? { titres: permis.titres, cotes: permis.cotes } : (f.textes ?? TEXTES_DEFAUT);
+  const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[] = [];
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
   f.fenetres.forEach((w, i) => {
     // (C2, D1a) Table des échelles du gabarit d'agence : plumes, unité et précision des cotes de cette échelle.
     const ligne = ligneDeLEchelle(m, w.echelle);
-    const plumes = ligne?.plumes ?? EPAISSEURS_TRAITS;
+    const plumes = permis ? { ...(ligne?.plumes ?? EPAISSEURS_TRAITS), coupe: permis.coupe } : (ligne?.plumes ?? EPAISSEURS_TRAITS);
+    const debut = prims.length;
+    if (w.demiTeinte?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte) });
+    const clore = () => {
+      const d = plagesFenetres[plagesFenetres.length - 1];
+      if (d && d.debut === debut && d.fin === -1) plagesFenetres[plagesFenetres.length - 1] = { ...d, fin: prims.length };
+    };
     if (w.elevation) {
       fenetres.push(composerElevation(m, w, i, prims, cadre, l.elevation ?? LIBELLES_ELEVATION, { plumes, textes, titreEchelle, sep }));
+      clore();
       return;
     }
     const { scene, plan: p, cotes } = projectionFenetre(m, w, { ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
@@ -441,7 +456,10 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const finTitre = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle, sep }, nord?.etat === "pose" ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || w.x + lw > cadre.x + cadre.largeur || finTitre > cadre.y + cadre.hauteur;
     fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}) });
+    clore();
   });
+  // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
+  rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
   // Cartouche : trois rangs de 9 mm ; libellé au-dessus de la valeur, un champ vide reste vide.
@@ -487,6 +505,33 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     { id: CALQUE_HABILLAGE, nom: noms.habillage },
   ];
   return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques };
+}
+
+/** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */
+function rendreSortie(m: Modele, prims: PrimitiveFeuille[], mode: "couleur" | "gris" | "noir-blanc", croquis: boolean, plages: readonly { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string> }[]): void {
+  const balises = m.annotations?.balises ?? {};
+  const gris = grisDeNoir(DEMI_TEINTE.gris);
+  const demi = new Set<number>();
+  for (const pl of plages)
+    for (let i = pl.debut; i < pl.fin; i++) {
+      const p = prims[i]!;
+      if (p.genre === "trait" && p.balise && pl.demi.has(p.balise)) demi.add(i);
+    }
+  for (let i = 0; i < prims.length; i++) {
+    const p = prims[i]!;
+    if (p.genre !== "trait") continue;
+    let q = p;
+    const b = q.balise ? balises[q.balise] : undefined;
+    // Demi-teinte : gris 40 % et trait fin, quelles que soient les couleurs de sortie.
+    if (demi.has(i)) q = { ...q, couleur: gris, epaisseur: DEMI_TEINTE.epaisseur };
+    else if (b) {
+      const r = rendreBalise(b.couleur, mode, ligneDeLaCouleur(m, b.couleur));
+      q = { ...q, ...(r.couleur ? { couleur: r.couleur } : {}), ...(r.plume !== null && q.classe !== "cote" ? { epaisseur: r.plume } : {}) };
+    }
+    // Croquis : traits du dessin tremblés (vu, coupé, caché) ; cotes et symboles restent droits, la mesure reste exacte.
+    if (croquis && (q.classe === "vu" || q.classe === "coupe" || q.classe === "cache")) q = { ...q, trace: tracerCroquis(q.a, q.b) };
+    prims[i] = q;
+  }
 }
 
 /**
@@ -574,6 +619,7 @@ function composerElevation(m: Modele, w: FenetreVue, i: number, prims: Primitive
 const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
 const echapperXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const APLAT = "rgb(217,217,217)";
+const rgbSvg = (c: Rvb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
 /** Aperçu SVG de la feuille, en millimètres. `surligne` : fenêtre encadrée en bleu. */
 export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean } = {}): string {
@@ -591,7 +637,11 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
       if (calque !== undefined) corps.push(`<g id="calque-${++groupes}" data-calque="${echapperXml(calque)}" inkscape:groupmode="layer" inkscape:label="${echapperXml(noms.get(calque) ?? calque)}">`);
     }
     if (p.genre === "cadre") corps.push(`<rect x="${n3(p.x)}" y="${n3(p.y)}" width="${n3(p.largeur)}" height="${n3(p.hauteur)}" fill="none" stroke="rgb(0,0,0)" stroke-width="${n3(p.epaisseur)}"/>`);
-    else if (p.genre === "trait") corps.push(`<line x1="${n3(p.a.x)}" y1="${n3(p.a.y)}" x2="${n3(p.b.x)}" y2="${n3(p.b.y)}" stroke="rgb(0,0,0)" stroke-width="${n3(p.epaisseur)}" stroke-linecap="round"${p.tirets ? ` stroke-dasharray="${p.tirets.map(n3).join(" ")}"` : ""}/>`);
+    else if (p.genre === "trait") {
+      const trait = `stroke="${p.couleur ? rgbSvg(p.couleur) : "rgb(0,0,0)"}" stroke-width="${n3(p.epaisseur)}" stroke-linecap="round"${p.tirets ? ` stroke-dasharray="${p.tirets.map(n3).join(" ")}"` : ""}`;
+      if (p.trace) corps.push(`<polyline points="${p.trace.map((q) => `${n3(q.x)},${n3(q.y)}`).join(" ")}" fill="none" stroke-linejoin="round" ${trait}/>`);
+      else corps.push(`<line x1="${n3(p.a.x)}" y1="${n3(p.a.y)}" x2="${n3(p.b.x)}" y2="${n3(p.b.y)}" ${trait}/>`);
+    }
     else if (p.genre === "texte") corps.push(`<text x="${n3(p.x)}" y="${n3(p.y)}" font-family="Helvetica, Arial, sans-serif" font-size="${n3(p.taille)}"${p.gras ? ' font-weight="700"' : ""}${p.gris ? ' fill="rgb(110,110,110)"' : ""}${p.ancre === "fin" ? ' text-anchor="end"' : p.ancre === "milieu" ? ' text-anchor="middle"' : ""}>${echapperXml(p.texte)}</text>`);
     else {
       const d = p.boucles.map((b) => `M${b.map((q) => `${n3(q.x)} ${n3(q.y)}`).join(" L")} Z`).join(" ");
@@ -761,7 +811,10 @@ function contenuPage(c: CompositionFeuille, ctx: ContextePdf): string {
       if (calque !== undefined) s += `/OC /oc${ctx.ocg.get(calque)} BDC\n`;
     }
     if (p.genre === "cadre") s += `${n4(p.epaisseur)} w [] 0 d ${n4(p.x)} ${n4(p.y)} ${n4(p.largeur)} ${n4(p.hauteur)} re S\n`;
-    else if (p.genre === "trait") s += `${n4(p.epaisseur)} w ${p.tirets ? `[${p.tirets.map(n4).join(" ")}] 0 d` : "[] 0 d"} ${n4(p.a.x)} ${n4(p.a.y)} m ${n4(p.b.x)} ${n4(p.b.y)} l S\n`;
+    else if (p.genre === "trait") {
+      const chemin = p.trace ? p.trace.map((q, i) => `${n4(q.x)} ${n4(q.y)} ${i ? "l" : "m"}`).join(" ") : `${n4(p.a.x)} ${n4(p.a.y)} m ${n4(p.b.x)} ${n4(p.b.y)} l`;
+      s += `${p.couleur ? `${p.couleur.map(n4).join(" ")} RG ` : ""}${n4(p.epaisseur)} w ${p.tirets ? `[${p.tirets.map(n4).join(" ")}] 0 d` : "[] 0 d"} ${chemin} S${p.couleur ? " 0 G" : ""}\n`;
+    }
     else if (p.genre === "texte") {
       let largeur: number;
       let chaine: string;
