@@ -376,5 +376,7 @@ describe("F06, lot 2 : bouts ouverts et écarts du fond DAO", () => {
     const r = preparerFondDao(m, { aplatir: true, souder: 0.005, faces: false });
     expect(Date.now() - t0).toBeLessThan(20000);
     expect(r.bilan.soudures).toBe(1999);
-  });
+    // Délai du test aligné sur la borne mesurée ci-dessus (20 s) : la construction des 2 000 traits dépasse à elle seule
+    // les 5 s par défaut sur un runner chargé (CI de #622, 5,7 s).
+  }, 30000);
 });
