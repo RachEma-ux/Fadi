@@ -14,12 +14,13 @@ import { REPERE_DU_MODELE, validerRepere } from "./reperes.js";
 import { repereProjete } from "./point-de-base.js";
 
 export type CoordonneesExport = "modele" | "travail" | "source" | "projete";
-export type FormatExport = "obj" | "stl" | "ifc";
+export type FormatExport = "obj" | "stl" | "ifc" | "glb";
 
 export const MOTIFS_COORDONNEES = Object.freeze({
   source: "Aucune correspondance d'import consignée dans cette Planche : les coordonnées d'origine ne sont pas connues.",
   sourceMultiple: "Plusieurs imports d'unités différentes : aucune coordonnée d'origine unique.",
   sourceIfc: "L'export IFC déclare ses unités (mètres) : un export en unité source y serait faux. Choisissez OBJ ou STL.",
+  sourceGltf: "Le glTF est en mètres par définition : un export en unité source y serait faux. Choisissez OBJ ou STL.",
   repere: "Repère de travail invalide.",
   projete: "Aucun point de base du projet déclaré (panneau Emplacement) : les coordonnées projetées ne sont pas connues.",
   projeteReference: "Aucun niveau de référence déclaré (panneau Niveaux) : l'altitude H n'est pas connue.",
@@ -54,6 +55,7 @@ export function disponibiliteCoordonnees(m: Modele, choix: CoordonneesExport, fo
   }
   if (choix !== "source") return null;
   if (format === "ifc") return MOTIFS_COORDONNEES.sourceIfc;
+  if (format === "glb") return MOTIFS_COORDONNEES.sourceGltf;
   const unites = new Set(Object.values(m.annotations?.correspondances ?? {}).map((c) => c.metresParUnite));
   if (unites.size === 0) return MOTIFS_COORDONNEES.source;
   if (unites.size > 1) return MOTIFS_COORDONNEES.sourceMultiple;
