@@ -235,6 +235,8 @@ import {
   type MotifReparation,
   type DiagnosticSolide,
   segmentsDiagnostic,
+  objetsLourds,
+  type OrdreLourds,
   type PointFondDao,
   coteDuPoint,
   fusionnerVolumes,
@@ -1117,6 +1119,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
   const [surlignerSolide, setSurlignerSolide] = useState(true);
+  // F06, lot 4 : objets les plus lourds (ordre du classement, ligne choisie).
+  const [ordreLourds, setOrdreLourds] = useState<OrdreLourds>("total");
+  const [choisiLourd, setChoisiLourd] = useState<string | null>(null);
   const [indiceControle, setIndiceControle] = useState(-1);
   // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
   const [indiceBatiment, setIndiceBatiment] = useState(-1);
@@ -4091,6 +4096,29 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
     v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
   }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  const classementLourds = useMemo(() => (panneau === "controle" && vueControle === "releve" ? objetsLourds(hist.present.modele, ordreLourds) : null), [panneau, vueControle, hist.present.modele, ordreLourds]);
+  /** Un toucher sur une ligne : toutes les occurrences posées à la racine sélectionnées et cadrées. */
+  const choisirLourd = (definition: string) => {
+    const o = classementLourds?.objets.find((x) => x.definition === definition);
+    if (!o) return;
+    setChoisiLourd(definition);
+    if (dans !== undefined || o.racine.length === 0) {
+      setNoteControle(t("planche.lourds.imbrique", { nom: o.nom }));
+      return;
+    }
+    const m = histRef.current.present.modele;
+    const boites = o.racine.map((id) => boiteOccurrence(m, id)).filter((b): b is NonNullable<typeof b> => b !== null);
+    setSelection([...o.racine]);
+    if (boites.length) {
+      const min = { x: Math.min(...boites.map((b) => b.min.x)), y: Math.min(...boites.map((b) => b.min.y)), z: Math.min(...boites.map((b) => b.min.z)) };
+      const max = { x: Math.max(...boites.map((b) => b.max.x)), y: Math.max(...boites.map((b) => b.max.y)), z: Math.max(...boites.map((b) => b.max.z)) };
+      vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current));
+    }
+    const message = t("planche.lourds.choisi", { nom: o.nom, n: String(o.racine.length) });
+    setNoteControle(message);
+    setMessage(message);
+    rafraichir();
+  };
   const nomObjetSolide = (id: string) => {
     const m = hist.present.modele;
     const occ = m.racine.occurrences[id];
@@ -4172,6 +4200,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       });
       // Le relevé change : le défaut suivant prend la même place dans la liste.
       setIndiceControle((i) => Math.min(i, Math.max(-1, defautsControle.length - 2)));
+      return;
+    }
+    if (id === "objets-lourds") {
+      setNoteControle(null);
+      setVueControle("releve");
+      setPanneau("controle");
+      // La section se montre une fois le panneau rendu.
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-lourds]")?.scrollIntoView({ block: "nearest" })));
       return;
     }
     if (id === "reparer-solide") {
@@ -11171,6 +11207,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onOptionsFondDao={setOptionsFondDao}
                 apercuFondDao={apercuFondDao}
                 pointsFondDao={pointsDao}
+                lourds={classementLourds ? { classement: classementLourds, ordre: ordreLourds, onOrdre: setOrdreLourds, choisi: choisiLourd, onChoisir: choisirLourd } : null}
                 solide={vueSolide ? { objet: cibleSolide !== undefined ? nomObjetSolide(cibleSolide) : undefined, diagnostic: diagnosticSolide, motifs: motifsSolide, onMotifs: setMotifsSolide, reste: resteSolide, tolerance: reglagesControle(hist.present.modele).confondus, surligner: surlignerSolide, onSurligner: setSurlignerSolide } : null}
                 indiceFondDao={indiceFondDao}
                 aretesFondDao={aretesImport ? { choisies: aretesChoisiesDao.length, total: Object.keys(aretesImport).length } : null}

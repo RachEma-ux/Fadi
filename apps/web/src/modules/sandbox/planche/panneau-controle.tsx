@@ -27,7 +27,9 @@ import {
   POINTS_NETTOYAGE,
   RUBRIQUES_CONTROLE,
   type ChoixNettoyage,
+  type ClassementLourds,
   type DiagnosticSolide,
+  type OrdreLourds,
   type MotifReparation,
   type RapportControle,
   rienANettoyer,
@@ -135,6 +137,8 @@ export interface ProprietesPanneauControle {
   onLocaliserManque?: () => void;
   /** (F06, lot 3) Réparer un solide ouvert : objet visé, diagnostic, cases et résultat annoncé (null : solide fermé). */
   solide?: ProprietesSolide | null;
+  /** (F06, lot 4) Objets les plus lourds, classés sans seuil ; absent : section masquée. */
+  lourds?: ProprietesLourds | null;
   // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment ; absente = section masquée.
   batiment?: ProprietesBatiment | null;
 }
@@ -150,6 +154,15 @@ export interface ProprietesSolide {
   readonly tolerance: number;
   readonly surligner: boolean;
   readonly onSurligner: (v: boolean) => void;
+}
+
+export interface ProprietesLourds {
+  readonly classement: ClassementLourds;
+  readonly ordre: OrdreLourds;
+  readonly onOrdre: (o: OrdreLourds) => void;
+  /** Définition choisie (ligne surlignée), ou null. */
+  readonly choisi: string | null;
+  readonly onChoisir: (definition: string) => void;
 }
 
 export interface ProprietesBatiment {
@@ -271,8 +284,64 @@ export function PanneauControle(p: ProprietesPanneauControle) {
           <Bouton c={commande("reparer-solide")} d={disponibilite("reparer-solide")} executer={executer} court={t("planche.controle.solides.reparer")} />
         </div>
       )}
+      {p.lourds && <SectionLourds l={p.lourds} />}
       {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
     </div>
+  );
+}
+
+const nombreFr = (n: number) => n.toLocaleString("fr-CH").replace(/[\u2019']/g, "\u202f");
+
+/** (F06, lot 4, point 68) Section « Objets les plus lourds » : classement par faces, sans seuil ; un toucher choisit. */
+function SectionLourds({ l }: { l: ProprietesLourds }) {
+  const c = commande("objets-lourds");
+  const { objets, nombre, facesDessin } = l.classement;
+  return (
+    <section className="planche-controle-lourds" data-planche-lourds={objets.length}>
+      <h4>{t("planche.lourds.titre")}</h4>
+      <div className="planche-accrochage-ligne">
+        <span>{t("planche.lourds.classer")}</span>
+        <span className="planche-controle-bascule" role="group" aria-label={t("planche.lourds.classer")}>
+          {(["total", "definition"] as const).map((o) => (
+            <button key={o} type="button" aria-pressed={l.ordre === o} onClick={() => l.onOrdre(o)} data-planche-lourds-ordre={o}>
+              {t(`planche.lourds.${o}`)}
+            </button>
+          ))}
+        </span>
+      </div>
+      {objets.length === 0 ? (
+        <p className="inspecteur-aide">{t("planche.lourds.aucun")}</p>
+      ) : (
+        <>
+          <table className="planche-controle-lourds-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t("planche.lourds.col.objet")}</th>
+                <th className="n">{t("planche.lourds.col.faces")}</th>
+                <th className="n">{t("planche.lourds.col.total")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {objets.map((o, i) => (
+                <tr key={o.definition} className={o.definition === l.choisi ? "choisi" : undefined} onClick={() => l.onChoisir(o.definition)} data-planche-lourds-ligne={o.definition} aria-selected={o.definition === l.choisi}>
+                  <td>{i + 1}</td>
+                  <td>
+                    <button type="button" className="planche-controle-lourds-nom" onClick={(e) => { e.stopPropagation(); l.onChoisir(o.definition); }}>
+                      {o.nom} <span>({t(`planche.lourds.genre.${o.genre}`)})</span>
+                    </button>
+                  </td>
+                  <td className="n">{nombreFr(o.faces)} × {o.occurrences}</td>
+                  <td className="n" data-planche-lourds-total>{nombreFr(o.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="inspecteur-aide" data-planche-lourds-resume>{t("planche.lourds.resume", { n: String(objets.length), nombre: String(nombre), faces: nombreFr(facesDessin) })}</p>
+        </>
+      )}
+      <p className="inspecteur-aide">{t("planche.lourds.aide", { raccourci: afficherRaccourci(c.raccourci) })}</p>
+    </section>
   );
 }
 
