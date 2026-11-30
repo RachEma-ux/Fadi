@@ -83,6 +83,7 @@ export function PanneauFeuilles({
   onMotifNoms,
   tableEchelles,
   onTableEchelles,
+  formatCote,
   executer,
   disponibilite,
   erreur,
@@ -106,6 +107,8 @@ export function PanneauFeuilles({
   /** (C2, D1a) Table des échelles du gabarit d'agence (réglage de la Planche). */
   tableEchelles: readonly LigneEchelle[];
   onTableEchelles: (lignes: readonly LigneEchelle[]) => void;
+  /** Format de cote effectif de la Planche (style par défaut ou réglage), repris par une ligne ajoutée. */
+  formatCote: FormatCote;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -133,8 +136,9 @@ export function PanneauFeuilles({
   const ligneFenetre = w ? tableEchelles.find((l) => Math.abs(l.echelle - w.echelle) < 1e-9) : undefined;
   const ajouterLigne = () => {
     if (!w || ligneFenetre) return;
-    // Une ligne ajoutée reprend les réglages actuels (traits d'origine, cotes en mètres à 2 décimales) : rien d'inventé.
-    onTableEchelles([...tableEchelles, { echelle: w.echelle, format: "metres", precision: 2, plumes: { ...EPAISSEURS_TRAITS } }]);
+    // Une ligne ajoutée reprend les réglages actuels (traits d'origine, format de cote effectif de la Planche, 2 décimales
+    // en mètres) : rien d'inventé, rien ne change à l'ajout.
+    onTableEchelles([...tableEchelles, { echelle: w.echelle, format: formatCote, precision: 2, plumes: { ...EPAISSEURS_TRAITS } }]);
   };
   const textes = choisie?.textes ?? TEXTES_DEFAUT;
   const enregistrerChamps = () => {

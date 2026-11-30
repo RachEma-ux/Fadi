@@ -270,6 +270,8 @@ import {
   type LigneEchelle,
   libelleEchelle,
   reglerTableEchelles,
+  reglagesDe,
+  styleEffectif,
 } from "@parcours/sandbox-planche-model";
 import { etatUi, useEtatUi } from "../etat-ui";
 import { FilArianePlanche } from "../fil-ariane-planche";
@@ -11137,6 +11139,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onMotifNoms={setMotifNomsFeuilles}
                 tableEchelles={hist.present.modele.annotations?.reglages?.echellesAgence ?? []}
                 onTableEchelles={reglerUneTableEchelles}
+                formatCote={styleEffectif(reglagesDe(hist.present.modele)).format}
                 executer={executerFeuille}
                 disponibilite={disponibiliteCommandeFeuille}
                 erreur={erreurFeuille}
