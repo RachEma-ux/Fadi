@@ -2594,6 +2594,24 @@ function lier(t: Travail, c: Ctx, dans: Id | undefined, lien: Omit<Extrusion, "i
  * simples, sauf si tous leurs sommets suivent la même translation. Un seul pas. `extra.pliees` = faces pliées.
  */
 export const ERREUR_SOMMETS_AUCUN = "Aucun sommet à déplacer : rien n'est modifié.";
+export const ERREUR_FACE_RECOUPEE = "Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.";
+
+/** Contours plans (extérieur puis trous) dont deux segments se croisent : dans un même bord ou d'un bord à l'autre. */
+function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
+  if (bords.some((b) => recoupementContour(b, n) !== null)) return true;
+  for (let i = 0; i < bords.length; i++) {
+    for (let j = i + 1; j < bords.length; j++) {
+      const A = bords[i] as readonly Vec3[];
+      const B = bords[j] as readonly Vec3[];
+      for (let k = 0; k < A.length; k++) {
+        for (let l = 0; l < B.length; l++) {
+          if (segmentsSeCoupent(A[k] as Vec3, A[(k + 1) % A.length] as Vec3, B[l] as Vec3, B[(l + 1) % B.length] as Vec3, n)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
 export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: OptionsContexte = {}): Resultat & { extra: { readonly deplaces: number; readonly pliees: number } } {
   return operer(m, o.dans, (t, c) => {
     const bouges = new Map<Id, Vec3>();
@@ -2614,6 +2632,7 @@ export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: 
       const plane = n !== null && pl !== null && [g.exterieur, ...g.trous].every((b) => b.every((s) => surPlan(pl, nouvelle(s))));
       if (plane) {
         if (dot(n as Vec3, g.normale) <= 0) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_RETOURNE);
+        if (contoursSeCroisent([g.exterieur, ...g.trous].map((bord) => bord.map(nouvelle)), n as Vec3)) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_FACE_RECOUPEE);
         normales.set(g.id, n as Vec3);
         continue;
       }

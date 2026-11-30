@@ -3,7 +3,9 @@
  * « déplacer des sommets », Lire la pente, Rendre coplanaire, Ligne à pente imposée (Tab : hauteur / longueur).
  */
 import { describe, expect, it } from "vitest";
-import { type Id, type Modele, adoucirAretes, contexte, deplacerSommets } from "./geometrie-libre.js";
+import { type Id, type Modele, ERREUR_FACE_RECOUPEE, adoucirAretes, ajouterRectangle, contexte, deplacerSommets, modeleVide } from "./geometrie-libre.js";
+import { changerUnite } from "./saisie-projet.js";
+import { lireAltitude } from "./outils/rendre-coplanaire.js";
 import { ErreurCoplanaire, apercuCoplanaire, genreLecture, penteDeNormale, penteDeSegment, planMoyen, rendreCoplanaire, sommetsDeLaSelection } from "./modification-f02.js";
 import { analyserSaisie } from "./saisie-vcb.js";
 import { boite, clicVers, echap, partie, saisie, survolVers, touche } from "./outils/essais-modification.js";
@@ -27,6 +29,12 @@ const facesDuDessus = (m: Modele, s: readonly Id[]) => Object.values(contexte(m)
 const z = (m: Modele, s: Id) => contexte(m).sommets[s]!.position.z;
 
 describe("F02 lot 0 : socle « déplacer des sommets »", () => {
+  it("revue #624 : une face restée plane mais dont deux bords se croiseraient est refusée, modèle inchangé", () => {
+    const m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele;
+    const s = Object.values(contexte(m).sommets).find((x) => Math.abs(x.position.x - 4) < 1e-9 && Math.abs(x.position.y - 3) < 1e-9)!.id;
+    expect(() => deplacerSommets(m, new Map([[s, v3(-1, 1, 0)]]))).toThrow(ERREUR_FACE_RECOUPEE);
+    expect(deplacerSommets(m, new Map([[s, v3(3, 2, 0)]])).extra).toEqual({ deplaces: 1, pliees: 0 });
+  });
   it("deux sommets montés ensemble : faces restées planes, aucune pliée, un pas", () => {
     const m = boite(4, 3, 1);
     const [, , c, d] = dessus(m, 4, 3, 1);
@@ -154,6 +162,32 @@ describe("F02 lot 1c : rendre coplanaire", () => {
     expect(p.vue().consigne).toMatch(/Altitude invalide/);
     p.jouer(touche("Entree"));
     expect(p.historique).toHaveLength(1);
+  });
+  it("revue #624 : Annuler abandonne l'aperçu (plus de flèches, Entrée n'applique rien) ; un nouveau choix le rend", () => {
+    const { m, faces } = voilee();
+    const p = partie(machineRendreCoplanaire, m, faces, ",");
+    p.configurer("plan", "altitude").configurer("altitude", "1,00");
+    expect(p.vue().coplanaire?.pret).toBe(true);
+    p.configurer("annuler", "");
+    const v = p.vue();
+    expect(v.coplanaire?.pret).toBe(false);
+    expect(v.apercu.lignes).toEqual([]);
+    expect(v.consigne).toBe("Rendre coplanaire : aperçu abandonné. Choisissez le plan visé ou désignez une face ; Échap : quitter.");
+    p.jouer(touche("Entree"));
+    expect(p.operations).toEqual([]);
+    p.configurer("plan", "moyen");
+    expect(p.vue().coplanaire?.pret).toBe(true);
+    // Échap : abandonne l'aperçu, puis quitte l'outil.
+    expect(machineRendreCoplanaire.traiter(p.etat, echap, p.ctx()).outilPrecedent).toBeUndefined();
+    p.jouer(echap);
+    expect(machineRendreCoplanaire.traiter(p.etat, echap, p.ctx()).outilPrecedent).toBe(true);
+  });
+  it("revue #624 : l'altitude se lit en mètres, comme le champ l'affiche, même si le projet saisit en centimètres", () => {
+    const { m, faces } = voilee();
+    const cm = changerUnite(m, "cm").modele;
+    const p = partie(machineRendreCoplanaire, cm, faces, ",");
+    expect(lireAltitude("1,00", p.ctx())).toBeCloseTo(1, 12);
+    expect(lireAltitude("-15 cm", p.ctx())).toBeCloseTo(-0.15, 12);
   });
   it("plan d'une face désignée d'un clic ; Échap abandonne l'aperçu puis quitte", () => {
     const { m, s, faces } = voilee();

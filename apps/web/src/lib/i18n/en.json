@@ -15256,6 +15256,8 @@
 "Altitude invalide : tapez une valeur en mètres, par exemple 0,00 ou -0,15.": "Invalid elevation: type a value in metres, for example 0.00 or -0.15.",
 "Rendre coplanaire : {0} sommets déplacés ({1} mm au plus), {2} face(s) voisine(s) pliée(s).": "Make coplanar: {0} vertices moved ({1} mm at most), {2} neighbouring face(s) folded.",
 "Les sommets sont déjà coplanaires : rien n'est modifié.": "The vertices are already coplanar: nothing is changed.",
+"Rendre coplanaire : aperçu abandonné. Choisissez le plan visé ou désignez une face ; Échap : quitter.": "Make coplanar: preview discarded. Choose the target plane or pick a face; Esc: quit.",
+"Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.": "A moved face would self-intersect (two of its edges would cross): nothing is changed.",
 "Pente ; longueur": "Slope; length",
 "Tab : hauteur": "Tab: height",
 "Ligne : pente {0} % sur {1} m (montée {2} m). Tab : saisir une hauteur au lieu d'une longueur.": "Line: slope {0} % over {1} m (rise {2} m). Tab: type a height instead of a length.",

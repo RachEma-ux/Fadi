@@ -28,9 +28,13 @@ export interface EtatRendreCoplanaire {
   readonly face: { readonly id: Id; readonly plan: PlanVise } | null;
   readonly erreur: string | null;
   readonly note: string | null;
+  /** Aperçu abandonné (Annuler, Échap) : plus de flèches, Entrée n'applique rien, jusqu'au prochain choix du plan. */
+  readonly abandonne: boolean;
 }
 
-const initial = (): EtatRendreCoplanaire => ({ mode: "moyen", altitude: "0,00", face: null, erreur: null, note: null });
+const initial = (): EtatRendreCoplanaire => ({ mode: "moyen", altitude: "0,00", face: null, erreur: null, note: null, abandonne: false });
+
+export const CONSIGNE_COPLANAIRE_ABANDONNE = "Rendre coplanaire : aperçu abandonné. Choisissez le plan visé ou désignez une face ; Échap : quitter.";
 
 export const MESSAGES_COPLANAIRE: Readonly<Record<ErreurCoplanaire["cle"], string>> = {
   sommets: "Sélectionnez au moins trois sommets (une face, ou des faces et des arêtes) avant de les rendre coplanaires.",
@@ -45,7 +49,8 @@ export function lireAltitude(texte: string, ctx: ContexteOutil): number | null {
   const negatif = t.startsWith("-");
   const corps = negatif || t.startsWith("+") ? t.slice(1).trim() : t;
   if (corps === "") return null;
-  const r = analyserSaisie(corps, { ...saisieDuProjet(ctx.modele), attendu: "longueur", separateurDecimal: ctx.separateurDecimal });
+  // Le champ est en mètres (unité affichée « m ») : un nombre nu se lit en mètres, quelle que soit l'unité de saisie du projet.
+  const r = analyserSaisie(corps, { ...saisieDuProjet(ctx.modele), uniteModele: "m", attendu: "longueur", separateurDecimal: ctx.separateurDecimal });
   return r.genre === "longueur" ? (negatif ? -r.valeur : r.valeur) : null;
 }
 
@@ -105,7 +110,7 @@ const mm = (m: number) => Math.round(m * 1000);
 const LIBELLES_PLAN: Readonly<Record<ModePlan, string>> = { moyen: "le plan moyen", face: "le plan de la face désignée", altitude: "le plan horizontal" };
 
 function appliquer(e: EtatRendreCoplanaire, ctx: ContexteOutil): Transition<EtatRendreCoplanaire> {
-  if (ctx.lecture) return { etat: e };
+  if (ctx.lecture || e.abandonne) return { etat: e };
   const k = calculer(e, ctx);
   if (k.erreur || !k.plan) return { etat: { ...e, erreur: k.erreur, note: null } };
   if (k.deplaces === 0) return { etat: { ...e, erreur: null, note: "Les sommets sont déjà coplanaires : rien n'est modifié." } };
@@ -118,6 +123,9 @@ function appliquer(e: EtatRendreCoplanaire, ctx: ContexteOutil): Transition<Etat
     return { etat: { ...e, erreur: messageErreur(err), note: null } };
   }
 }
+
+/** Annuler (bouton du panneau) ou Échap : l'aperçu est abandonné, rien n'est modifié. */
+const abandonner = (e: EtatRendreCoplanaire): EtatRendreCoplanaire => ({ ...e, face: null, erreur: null, note: null, abandonne: true });
 
 export const machineRendreCoplanaire: MachineOutil<EtatRendreCoplanaire> = {
   id: ID_RENDRE_COPLANAIRE,
@@ -134,33 +142,38 @@ export const machineRendreCoplanaire: MachineOutil<EtatRendreCoplanaire> = {
           const o = L.point(p0);
           const u = normalize(sub(el.exterieur[1] as Vec3, p0));
           const w = cross(el.normale, u);
-          return { etat: { ...etat, face: { id: el.id, plan: { point: o, normale: normalize(cross(L.vecteur(p0, u), L.vecteur(p0, w))) } }, erreur: null, note: null } };
+          return { etat: { ...etat, face: { id: el.id, plan: { point: o, normale: normalize(cross(L.vecteur(p0, u), L.vecteur(p0, w))) } }, erreur: null, note: null, abandonne: false } };
         }
         // Sans sélection utilisable, le clic choisit la face visée (comme les autres outils de modification).
         if (cible && cible.genre === "face" && sommetsDeLaSelection(ctx.modele, selectionValide(ctx), ctx.dans !== undefined ? { dans: ctx.dans } : {}).length < 3) {
-          return { etat: { ...etat, erreur: null, note: null }, selection: [cible.id] };
+          return { etat: { ...etat, erreur: null, note: null, abandonne: false }, selection: [cible.id] };
         }
         return { etat };
       }
       case "touche":
         if (ev.touche === "Entree" && ev.etat === "enfoncee") return appliquer(etat, ctx);
         return { etat };
-      case "echap":
-        if (etat.face || etat.erreur || etat.note) return { etat: { ...etat, face: null, erreur: null, note: null } };
+      case "echap": {
+        // Échap abandonne d'abord l'aperçu (ou la face désignée, le message), puis quitte l'outil.
+        const k = etat.abandonne ? null : calculer(etat, ctx);
+        if (!etat.abandonne && (etat.face || etat.erreur || etat.note || (k && !k.erreur && k.deplaces > 0))) return { etat: abandonner(etat) };
         return { etat: initial(), outilPrecedent: true };
+      }
       default:
         return { etat };
     }
   },
   configurer(etat, option, valeur, ctx): Transition<EtatRendreCoplanaire> {
-    if (option === "plan" && (MODES_PLAN as readonly string[]).includes(valeur)) return { etat: { ...etat, mode: valeur as ModePlan, erreur: null, note: null } };
-    if (option === "altitude") return { etat: { ...etat, mode: "altitude", altitude: valeur, erreur: null, note: null } };
+    if (option === "plan" && (MODES_PLAN as readonly string[]).includes(valeur)) return { etat: { ...etat, mode: valeur as ModePlan, erreur: null, note: null, abandonne: false } };
+    if (option === "altitude") return { etat: { ...etat, mode: "altitude", altitude: valeur, erreur: null, note: null, abandonne: false } };
     if (option === "appliquer") return appliquer(etat, ctx);
-    if (option === "annuler") return { etat: { ...etat, face: null, erreur: null, note: null } };
+    if (option === "annuler") return { etat: abandonner(etat) };
     return { etat };
   },
   vue(etat, ctx): VueOutil {
-    const k = calculer(etat, ctx);
+    const k: Calcul = etat.abandonne
+      ? { sommets: sommetsDeLaSelection(ctx.modele, selectionValide(ctx), { ...(ctx.dans !== undefined ? { dans: ctx.dans } : {}) }), plan: null, positions: new Map(), deplaces: 0, maximum: 0, pliees: 0, erreur: null }
+      : calculer(etat, ctx);
     const M = depuisContexteEdition(ctx);
     const c = (() => {
       try {
@@ -199,7 +212,9 @@ export const machineRendreCoplanaire: MachineOutil<EtatRendreCoplanaire> = {
       }
     }
     const occurrences = occurrencesDuContexte(ctx);
-    const consigne = k.erreur
+    const consigne = etat.abandonne
+      ? CONSIGNE_COPLANAIRE_ABANDONNE
+      : k.erreur
       ? `Rendre coplanaire : ${k.erreur}`
       : `Rendre coplanaire : ${k.deplaces} sommets déplacés (${mm(k.maximum)} mm au plus) vers ${LIBELLES_PLAN[etat.mode]}. Entrée : appliquer.`;
     return {
@@ -220,7 +235,7 @@ export const machineRendreCoplanaire: MachineOutil<EtatRendreCoplanaire> = {
         maximum: k.maximum,
         pliees: k.pliees,
         composantPartage: occurrences > 1,
-        pret: !k.erreur && k.deplaces > 0 && !ctx.lecture,
+        pret: !etat.abandonne && !k.erreur && k.deplaces > 0 && !ctx.lecture,
       },
     };
   },
