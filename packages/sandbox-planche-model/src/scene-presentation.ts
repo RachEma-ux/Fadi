@@ -8,8 +8,8 @@
  * - une **caméra** par plan du plan de vol accepté (nœuds enfants de la racine, donc dans le repère de la Planche) ;
  * - une **étiquette** par local mesuré (nœud sans maillage au centre du local : numéro, nom, surface calculée ou `null`
  *   = non évaluée, niveau) ;
- * - dans `scenes[0].extras.fadi` : le format, la version (complète ou allégée), les plans (nature, référence, caméra,
- *   plage de progression, texte) ; aucun texte d'interface (le lecteur compose les titres).
+ * - dans `scenes[0].extras.fadi` : le format, la version (complète ou allégée), le nom, le champ de vision, les plans
+ *   (nature, référence, caméra, plage de progression, texte, station, visée, durée, nom du local ou du niveau, coupe) ; aucun texte d'interface (le lecteur compose les titres).
  * Deux versions : **complète** (ordinateur) et **allégée** (téléphone) : au-delà du budget de triangles, chaque maillage
  * est réduit (réduction de maillage du cas 4, `reduireMaillageIndexe`) dans la proportion du budget ; un maillage dont
  * l'écart réel dépasserait l'écart admis est gardé tel quel et compté : le budget non atteint est dit, jamais caché.
@@ -19,6 +19,7 @@
 import type { Id, Modele } from "./geometrie-libre.js";
 import { exporterGltf } from "./echanges-gltf.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
+import { niveauxTries } from "./niveaux.js";
 import { ecartMaillages, reduireMaillageIndexe } from "./maillage-reduction.js";
 import { type NaturePlanVol, planDeVolDe, plagesDuPlan } from "./plan-de-vol.js";
 import { type Vec3, cross, dot, len, scale, sub } from "./vecteur.js";
@@ -47,6 +48,14 @@ export interface PlanScene {
   readonly debut: number;
   readonly fin: number;
   readonly texte?: string;
+  /** Station et visée (repère de la Planche, m) et durée relative : le lecteur rejoue la progression du plan de vol. */
+  readonly position: Vec3;
+  readonly cible: Vec3;
+  readonly duree: number;
+  /** Nom du local (« local ») ou du niveau (« niveau ») ; absent sinon ou s'il a disparu. */
+  readonly nom?: string;
+  /** « niveau » : altitude (m) au-dessus de laquelle le lecteur retire le bâtiment (toit et étages supérieurs). */
+  readonly coupe?: number;
 }
 
 export interface EtiquetteScene {
@@ -198,7 +207,7 @@ function matriceCamera(position: Vec3, cible: Vec3): number[] {
   return [r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, -f.x, -f.y, -f.z, 0, position.x, position.y, position.z, 1];
 }
 
-function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]; etiquettes: number } {
+function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]; etiquettes: number; champDeVision: number | null } {
   const noeuds = (json["nodes"] ??= []) as Json[];
   const scene = (json["scenes"] as Json[])[0]!;
   const racine = noeuds[(scene["nodes"] as number[])[0]!]!;
@@ -212,7 +221,22 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
       cameras.push({ type: "perspective", perspective: { yfov: (p.champDeVision * Math.PI) / 180, znear: 0.05, zfar: 2000 } });
       noeuds.push({ name: `Plan ${i + 1}`, camera: cameras.length - 1, matrix: matriceCamera(x.position, x.cible), extras: { fadi: { plan: i } } });
       enfants.push(noeuds.length - 1);
-      plans.push({ nature: x.nature, ...(x.ref ? { ref: x.ref } : {}), camera: noeuds.length - 1, debut: plages[i]!.debut, fin: plages[i]!.fin, ...(x.texte ? { texte: x.texte } : {}) });
+      const local = x.nature === "local" && x.ref ? m.annotations?.locaux?.[x.ref] : undefined;
+      const niveau = x.nature === "niveau" && x.ref ? niveauxTries(m).find((n) => n.id === x.ref) : undefined;
+      const nom = local?.nom ?? niveau?.nom;
+      plans.push({
+        nature: x.nature,
+        ...(x.ref ? { ref: x.ref } : {}),
+        camera: noeuds.length - 1,
+        debut: plages[i]!.debut,
+        fin: plages[i]!.fin,
+        ...(x.texte ? { texte: x.texte } : {}),
+        position: x.position,
+        cible: x.cible,
+        duree: x.duree,
+        ...(nom ? { nom } : {}),
+        ...(niveau ? { coupe: niveau.altitude + niveau.hauteur } : {}),
+      });
     });
   }
   let etiquettes = 0;
@@ -226,7 +250,7 @@ function ajouterCamerasEtEtiquettes(m: Modele, json: Json): { plans: PlanScene[]
   }
   if (cameras.length) json["cameras"] = cameras;
   if (enfants.length) racine["children"] = enfants;
-  return { plans, etiquettes };
+  return { plans, etiquettes, champDeVision: p ? p.champDeVision : null };
 }
 
 // ————————————————————————————————————————————————————————————— Version allégée
@@ -358,9 +382,9 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
   const ecartMax = o.ecartMax ?? ECART_ALLEGEE;
   const e = exporterGltf(m, o.nom ?? "Planche");
   const base = decomposerGlb(e.octets);
-  const { plans, etiquettes } = ajouterCamerasEtEtiquettes(m, base.json);
+  const { plans, etiquettes, champDeVision } = ajouterCamerasEtEtiquettes(m, base.json);
   const tableaux = lireAccesseurs(base);
-  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, plans } });
+  const extras = (version: "complete" | "allegee") => ({ fadi: { format: FORMAT_SCENE_PRESENTATION, version, nom: o.nom ?? "Planche", ...(champDeVision !== null ? { champDeVision } : {}), plans } });
   const jsonComplet = structuredClone(base.json);
   (jsonComplet["scenes"] as Json[])[0]!["extras"] = extras("complete");
   const complete = ecrireAccesseurs(jsonComplet, tableaux);
