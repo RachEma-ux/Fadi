@@ -1,0 +1,120 @@
+# Écarts déclarés — Échelle et planche à l'échelle, lot D1a (C2, volet D)
+
+Maquette : `analyses/familles/C2-Presentation/maquettes/d1/c2-d1a-feuille-echelle.png` (point 64). Catalogue :
+D7-F11-063, D7-F11-204, D7-F11-033, D7-F11-062, D7-F11-149. Le lot complète le panneau Feuilles existant (cas 4,
+étape 6) ; il n'ajoute ni panneau, ni porte, ni raccourci (tout est réglage du panneau). Les lots D1b (PDF mesurable,
+mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, gabarit et formats) suivent.
+
+## Série d'échelles
+- Série normalisée : 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, 1:100, 1:200, 1:500, 1:1000, 1:2000, 1:5000
+  (`ECHELLES_NORMALISEES`, `packages/sandbox-planche-model/src/echelles.ts`). L'échelle reste le dénominateur : 0,5 = 2:1.
+- Hors série : de 10:1 à 1:10 000, dénominateur entier ou agrandissement entier (1:75, 4:1). « Autre échelle… » ouvre
+  une saisie ; une saisie illisible est refusée avec son motif ; l'échelle lue est annoncée « hors série » et n'est
+  appliquée qu'au clic « Confirmer l'échelle hors série ». La liste la montre ensuite « 1:75 (hors série) ».
+- La relecture d'un document accepte désormais toute échelle dans ces bornes (avant : la série 1:1 à 1:500 seulement) ;
+  les documents antérieurs restent lisibles.
+
+## Titres générés
+- Sous chaque vue : « 1 — Nom » en gras, puis « ÉCHELLE 1:100 » dessous (« SCALE 1:100 » en anglais), à la hauteur
+  ISO 3098 inférieure à celle des titres. Avant, « 1:100 » était aligné à droite sur la ligne du titre et chevauchait le
+  nom d'une vue étroite. Le champ « Échelles » du cartouche reste généré, avec les agrandissements (« 2:1 · 1:100 »).
+
+## Table des échelles (gabarit d'agence)
+- Réglage de la Planche (`reglages.echellesAgence`), porté par le delta, « Dessiner à plusieurs » et le gabarit d'agence
+  (`echelles` dans le fichier `fadi-gabarit/1`, lu, appliqué à la création, repris par « Enregistrer comme gabarit »).
+  Un pas d'annulation par réglage.
+- Une ligne par échelle (20 au plus) : unité des cotes (m, m + mm, cm), décimales (0 à 4, sans objet hors mètres),
+  plumes coupé / vu / caché de 0,05 à 2 mm.
+- **Fadi n'en fournit aucune valeur.** Une échelle sans ligne garde les traits d'origine (0,5 · 0,18 · 0,13 mm) et les
+  cotes du style. « Ajouter l'échelle 1:100 » crée une ligne qui reprend ces réglages actuels, à régler par l'agence.
+- Les élévations développées prennent les plumes de la table ; leurs cotes restent au millimètre (convention propre de la
+  vue d'élévation).
+- Le DXF de feuille garde ses calques à épaisseurs fixes (FADI_COUPE 0,50 mm…) : la table n'y est pas reportée.
+
+## Textes ISO 3098
+- Par feuille : hauteur des titres et des cotes dans la série 1,8 ; 2,5 ; 3,5 ; 5 ; 7 mm (défaut 3,5 et 2,5, valeurs
+  d'origine). Les petits textes du cartouche et des graduations ne changent pas.
+- Police du PDF : Helvetica standard en WinAnsi, qui couvre les diacritiques français ; pas de police intégrée.
+
+## Échelle graphique et nord vrai
+- Case « Échelle graphique et nord vrai » par fenêtre. Barre de la plus grande longueur ronde (1, 2 ou 5 × 10ⁿ m) qui
+  tient dans 60 mm de papier (elle en mesure alors plus de 24) : 0 à 5 m à 1:100, 0 à 1 m à 1:20 ; 5 graduations
+  (4 pour une longueur en 2). Segments alternés en aplat gris (même aplat que les poches sans motif), pas en noir plein.
+- Nord vrai : seulement pour une vue en plan (vue de dessus ou scène qui regarde à la verticale), orienté d'après le nord
+  vrai de l'Emplacement. Sans Emplacement saisi, rien n'est posé et le panneau le dit ; pour une perspective ou une
+  élévation, le panneau dit « sans objet ».
+
+## D1b, première partie : mire et PDF mesurable
+- Mire de 100 mm (graduée tous les 10 mm) posée au-dessus du cartouche, à gauche ; une case par feuille la retire
+  (`Feuille.mire`, absent = posée). La note d'émission rappelle de la vérifier au réglet.
+- PDF passé de 1.4 à 1.6 : catalogue `/ViewerPreferences << /PrintScaling /None >>` ; chaque fenêtre non vide est
+  déclarée par un `/VP` de page (Viewport, `/BBox` en points, `/Name` « titre 1:100 ») et sa mesure (`/Measure /RL`,
+  `/R (1:100)`, unité `m`, facteur 1 pt = 25,4/72 mm × échelle / 1000). Une élévation est déclarée comme les autres
+  fenêtres (mesure horizontale et verticale en mètres).
+- Le fichier émis est relu avant téléchargement : formats, nombre de fenêtres déclarées, impression sans ajustement ;
+  un écart refuse le téléchargement. Contrôlé localement avec pdfinfo (poppler) et pypdf en lecture stricte, contrôles
+  qui ne tournent pas en CI.
+- Lecteurs : la mesure par viewport est lue par Acrobat ; d'autres lecteurs l'ignorent sans erreur. « PrintScaling None »
+  est une préférence : le pilote d'impression peut encore réduire, d'où la mire.
+- « Imprimer à l'échelle » (Maj+M, K) vient dans la seconde partie de D1b, une fois la porte Maj+M (plan de vol, #597)
+  dans main.
+
+## D2a : police incorporée, calques, SVG en millimètres (premier lot de D2, point 66)
+- Police : Liberation Sans 2.1.5 Regular et Bold (SIL OFL 1.1, métriques d'Helvetica), servie sous `/polices/` avec sa
+  licence et sa notice (`public/licences/liberation-sans/`, SHA-256). Chargée à la première émission d'un PDF, gardée pour
+  la session ; si le chargement échoue, le PDF reste en Helvetica standard et la note le dit.
+- Incorporation : CIDFontType2, Identity-H, CIDToGIDMap Identity, largeurs `/W` réelles, ToUnicode (le texte se copie et
+  se cherche), sous-ensemble écrit pour Fadi (`police-pdf.ts`) : glyphes employés et composants gardés, autres vidés,
+  numéros inchangés ; tables gardées : cvt, fpgm, glyf, head, hhea, hmtx, loca, maxp, prep. Flux non compressés (environ
+  50 ko de police par PDF). Contrôlé localement par pdffonts, pdftotext et pypdf strict (hors CI).
+- Liberation Sans n'a pas le signe diamètre ⌀ (U+2300) : il est dessiné avec Ø, relu ⌀ par ToUnicode, et la note
+  d'émission le signale. Un caractère absent sans équivalent est dessiné en glyphe vide et signalé.
+- Calques : un calque optionnel (OCG) par balise présente sur la feuille, nommé comme elle, plus « Dessin sans balise »,
+  « Cotes » (cotes sans balise) et « Cadre, cartouche et titres ». Le contenu est marqué par suites (BDC/EMC), l'ordre de
+  tracé est gardé. Une cote balisée va dans le calque de sa balise.
+- SVG : `svgFeuille(c, { calques: true })` en millimètres papier, un groupe par suite de primitives du même calque
+  (calque Inkscape nommé) : un calque interrompu par un autre apparaît en plusieurs groupes du même nom.
+- Le bouton « Exporter la feuille en SVG » (Maj+M, X) vient avec la porte Maj+M (#597), comme Imprimer à l'échelle.
+- La table de correspondance des noms de calques (ISO 13567) est au lot D2c.
+
+## D2b : couleurs, demi-teinte, styles de sortie (deuxième lot de D2, point 66)
+- Réglages de la feuille (`Feuille.sortie` : style, couleurs, réglages du Plan de permis) et de la fenêtre
+  (`FenetreVue.demiTeinte`) ; portés par le delta, un pas par réglage. Le modèle et l'échelle ne changent jamais.
+- Sortie d'origine = « Écran » en « Noir et blanc » (réglage absent) : les feuilles existantes sortent comme avant. La
+  maquette montrait « Écran (couleur) » ; la couleur est un choix du panneau, pas la valeur par défaut.
+- Couleurs : seuls les traits balisés prennent la couleur de leur balise ; cadre, cartouche, titres, textes et hachures
+  restent noirs. Les aplats gris des poches et les textes gris sont inchangés.
+- Table de plumes de l'agence (`reglages.plumesAgence`, gabarit `plumes`) : couleur de balise `#rrggbb`, plume
+  facultative (0,05 à 2 mm ; absente = épaisseurs de l'échelle) et gris en % de noir. **Fadi n'en fournit aucune
+  valeur.** Sans ligne, « Niveaux de gris » convertit par la luminance (Rec. 709 sur les composantes sRGB telles quelles)
+  et « Noir et blanc » met tout en noir. Une ligne ajoutée reprend le gris que la sortie donne déjà à cette couleur
+  (au dixième de %), sans plume. La plume de la table s'applique aux traits du dessin de la balise, pas à ses cotes.
+- Demi-teinte : gris 40 % et trait de 0,25 mm (valeurs de la maquette), quelles que soient les couleurs de sortie ; les
+  élévations développées n'ont pas de balise, la case n'y est pas proposée.
+- Plan de permis : plume du coupé 0,7 mm et textes 5 / 3,5 mm, réglages modifiables. La maquette disait « textes 4,2 mm » ;
+  la feuille reste dans la série ISO 3098 (D1a), le cran suivant est retenu. « Projeté hachuré » : les hachures des
+  matières restent telles quelles ; « couleurs en noir » : le style ne force pas les couleurs, elles se choisissent à
+  côté. Pendant le style, les hauteurs de texte de la feuille sont suspendues (le panneau le dit).
+- Croquis : traits vus, coupés et cachés tremblés (écart de 0,35 mm au plus, extrémités exactes, même dessin à chaque
+  sortie) ; cotes, symboles et habillage restent droits. Le DXF de feuille garde des traits droits.
+
+## D2c : noms des calques, fichier hors ligne, lisibilité (troisième lot de D2, point 66)
+- Commandes de la porte Maj+M (famille « Matières et rendu », famille de commandes « feuille ») : Exporter la feuille en
+  SVG (X), Exporter en fichier hors ligne (H), Contrôler la lisibilité (T). Icônes : `file-type-svg`, `world-off` et
+  `zoom-check` (`file-type-html` et `eye-check` sont déjà pris par la visionneuse et la vue d'état). Elles sont aussi dans
+  la barre du panneau Feuilles.
+- Table des calques (`reglages.calquesAgence`, gabarit `calques`) : balise désignée par son nom vers un nom de calque
+  (lettres ASCII, chiffres, « - », « _ », « . », « $ », espace ; 64 au plus, la contrainte du DXF). Préréglage
+  « ISO 13567 » : quatre champs (agent 2, élément 6, présentation 2, statut 1 facultatif) complétés par « - » ; aucun
+  code n'est fourni. Elle nomme les calques du PDF, du SVG, du fichier hors ligne et du DXF de feuille (traits et textes
+  de la balise ; l'épaisseur du calque DXF est celle de la classe du premier trait posé). Le DXF de vue (en mètres) garde
+  ses calques fixes. Une balise sans ligne garde son nom.
+- Lisibilité : textes sous 1,8 mm, traits sous 0,13 mm (regroupés par épaisseur), textes de cote qui se chevauchent
+  (boîte approchée en Helvetica), fenêtres hors du cadre, hachures trop denses, caractères absents de la police. Elle
+  tourne avant chaque émission (PDF, jeu PDF, SVG, fichier hors ligne) et par Maj+M, T. Un défaut ouvre la liste :
+  « Aller au défaut » encadre la zone sur l'aperçu (feuille choisie au besoin), « Émettre quand même », « Revenir
+  corriger ». Rien n'est corrigé. Une hachure trop dense reste refusée pour le PDF (règle d'avant). Le DXF n'est pas
+  contrôlé (autre panneau).
+- Fichier hors ligne : un `.html` seul, sans réseau ni compte ni ressource externe : la feuille en SVG millimétrique, un
+  calque par case à cocher, zoom (boutons, Ctrl + molette, Ajuster) et recherche de texte sans casse ni accents. Les
+  libellés suivent la langue de l'interface.

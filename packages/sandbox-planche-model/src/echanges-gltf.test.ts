@@ -133,4 +133,31 @@ describe("F15 lot 4b — export glTF binaire (.glb)", () => {
     ]);
     expect(disponibiliteCoordonnees(modele, "source", "glb")).toBe(MOTIFS_COORDONNEES.sourceGltf);
   });
+
+  it("gros maillage : 40 000 faces d'une même matière écrites sans dépasser la limite d'arguments", () => {
+    const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const [id, face] = Object.entries(r.racine.faces)[0]!;
+    const faces = { ...r.racine.faces };
+    for (let i = 0; i < 40000; i++) faces[`${id}-${i}`] = { ...face, id: `${id}-${i}` };
+    const gros: Modele = { ...r, racine: { ...r.racine, faces } };
+    const e = exporterGltf(gros);
+    expect(e.triangles).toBe(2 * 40001);
+  });
+
+  it("coordonnées projetées dans un groupe : la définition garde le millimètre, maillage partagé, décalage dans un nœud enfant", () => {
+    const r = ajouterRectangle(modeleVide(), v3(2600000.123, 1200000.456, 400), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const g = grouper(r, [...Object.keys(r.racine.faces), ...Object.keys(r.racine.aretes)], { nom: "Dalle", genre: "composant" });
+    const c = copier(g.modele, [g.occurrence], v3(3, 0, 0)).modele;
+    const e = exporterGltf(c);
+    const j = lireJson(e.octets) as { meshes: unknown[]; nodes: { name: string; mesh?: number; translation?: number[]; children?: number[] }[] };
+    expect(j.meshes).toHaveLength(1);
+    const porteurs = j.nodes.filter((n) => n.mesh !== undefined);
+    expect(porteurs).toHaveLength(2);
+    for (const n of porteurs) expect(n.translation).toEqual([2600000, 1200000, 400]);
+    const relus = maillagesDeScene(lireGlb(e.octets), "y");
+    const xs = relus.flatMap((x) => x.positions.filter((_, i) => i % 3 === 0));
+    const ys = relus.flatMap((x) => x.positions.filter((_, i) => i % 3 === 1));
+    expect(Math.min(...xs)).toBeCloseTo(2600000.123, 3);
+    expect(Math.min(...ys)).toBeCloseTo(1200000.456, 3);
+  });
 });

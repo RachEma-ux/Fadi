@@ -82,6 +82,8 @@ export interface RapportScene {
   readonly budgetAtteint: boolean;
   /** Objets et annotations laissés de côté par l'export (F15), comptés. */
   readonly omis: number;
+  /** Faces dont la matière du verso est omise (seul le recto est écrit, comme l'export glTF). */
+  readonly versoOmis: number;
 }
 
 export interface ScenePresentation {
@@ -267,6 +269,33 @@ function trianglesPoses(json: Json, tableaux: readonly Tableau[]): number {
   return ((json["nodes"] ?? []) as Json[]).reduce((s, n) => s + (typeof n["mesh"] === "number" ? (parMaillage[n["mesh"] as number] ?? 0) : 0), 0);
 }
 
+/**
+ * Plus grand agrandissement de chaque maillage dans la scène : échelles des nœuds composées le long de chaque pose
+ * (norme maximale des colonnes de chaque matrice, borne supérieure). L'écart mesuré dans le repère du maillage est
+ * multiplié par ce facteur avant d'être comparé à l'écart admis, qui est en mètres dans la scène.
+ */
+export function echellesMaillages(json: Json): number[] {
+  const noeuds = (json["nodes"] ?? []) as Json[];
+  const r = ((json["meshes"] ?? []) as Json[]).map(() => 0);
+  const echelleNoeud = (n: Json): number => {
+    const m = n["matrix"] as number[] | undefined;
+    const e = m ? Math.max(Math.hypot(m[0]!, m[1]!, m[2]!), Math.hypot(m[4]!, m[5]!, m[6]!), Math.hypot(m[8]!, m[9]!, m[10]!)) : 1;
+    const s = n["scale"] as number[] | undefined;
+    return e * (s ? Math.max(...s.map(Math.abs)) : 1);
+  };
+  const parcourir = (i: number, facteur: number, chemin: Set<number>): void => {
+    const n = noeuds[i];
+    if (!n || chemin.has(i)) return;
+    const f = facteur * echelleNoeud(n);
+    if (typeof n["mesh"] === "number") r[n["mesh"] as number] = Math.max(r[n["mesh"] as number] ?? 0, f);
+    chemin.add(i);
+    for (const c of (n["children"] ?? []) as number[]) parcourir(c, f, chemin);
+    chemin.delete(i);
+  };
+  for (const sc of (json["scenes"] ?? []) as Json[]) for (const i of (sc["nodes"] ?? []) as number[]) parcourir(i, 1, new Set());
+  return r.map((e) => (e > 0 ? e : 1));
+}
+
 function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: number): Reduction {
   const total = trianglesPoses(json, tableaux);
   if (total <= budget) return { tableaux, triangles: total, ecart: 0, gardes: 0 };
@@ -274,7 +303,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
   let ecart = 0;
   let gardes = 0;
   const sortie = tableaux.slice();
-  for (const mm of (json["meshes"] ?? []) as Json[])
+  const echelles = echellesMaillages(json);
+  for (const [im, mm] of ((json["meshes"] ?? []) as Json[]).entries())
     for (const pr of mm["primitives"] as Json[]) {
       const ip = (pr["attributes"] as Json)["POSITION"] as number;
       const inn = (pr["attributes"] as Json)["NORMAL"] as number | undefined;
@@ -311,7 +341,8 @@ function alleger(json: Json, tableaux: Tableau[], budget: number, ecartMax: numb
         gardes++;
         continue;
       }
-      const e = ecartMaillages(positions, avant, apres);
+      // Écart dans la scène : l'écart local agrandi par la plus grande échelle des poses du maillage.
+      const e = ecartMaillages(positions, avant, apres) * echelles[im]!;
       if (!(e <= ecartMax)) {
         gardes++;
         continue;
@@ -376,6 +407,7 @@ export function preparerScenePresentation(m: Modele, o: { readonly nom?: string;
       maillagesGardes: r.gardes,
       budgetAtteint: r.triangles <= budget,
       omis: e.omis.aretesLibres + e.omis.annotations,
+      versoOmis: e.versoOmis,
     },
   };
 }

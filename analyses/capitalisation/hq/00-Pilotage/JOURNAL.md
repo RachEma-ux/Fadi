@@ -36,3 +36,6 @@ dans le dépôt (STATUS.md des chantiers), pas ici.
 
 
 29.11 17 h 15 — Suite du lot C1 du cas 4, point 2 « Types de murs en couches » : types dans la Planche (`annotations.typesMurs`), une couche changée reconstruit tous les murs du type en un pas (murs modifiés à la main listés, non reconstruits), remplacement du type d'un ou plusieurs murs dans Info entité (axe, côté de référence, baies, niveau gardés), champ Type dans la barre de l'outil Mur, export IFC en IfcWall + IfcWallType + IfcMaterialLayerSet ; recette `planche-types-murs.mjs` ajoutée à la tranche planche de la CI et à la liste du déployeur.
+
+
+29.11 19 h 20 — Famille F23 « IA et assistants », lot 0 : catalogue fermé des actions qu'un assistant peut proposer (contrat `planche-actions/1`, dix fonctions de dessin des scripts, schémas typés en mètres et degrés), validation d'une proposition (références « $n », hypothèses), exécution à blanc sans toucher au modèle reçu, bilan créés / modifiés / effacés et portée (`packages/sandbox-planche-model/src/agents-planche.ts`). Modèle pur, aucune interface. Fil « F23 IA et assistants ».
