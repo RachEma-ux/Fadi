@@ -1205,7 +1205,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-feuilles-echelle node apps/web/e2e/planche-feuilles-echelle.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Sorties de la feuille » (C2, D2b) — couleur, niveaux de gris, noir et blanc, table de plumes de l'agence, demi-teinte par fenêtre, styles Plan de permis et Croquis (apps/web/e2e/planche-feuilles-sorties.mjs)
+      - name: Recette « Sorties de la feuille » (C2, D2b, D2c) — couleurs, table de plumes, demi-teinte, styles Plan de permis et Croquis, noms de calques ISO 13567, SVG et fichier hors ligne (Maj+M, X et H), lisibilité avant émission (Maj+M, T) (apps/web/e2e/planche-feuilles-sorties.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail

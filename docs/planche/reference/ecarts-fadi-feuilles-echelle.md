@@ -97,3 +97,24 @@ mire, impression), D1c (échelle vraie) et D1d (proposer, lier, remplacements, g
   côté. Pendant le style, les hauteurs de texte de la feuille sont suspendues (le panneau le dit).
 - Croquis : traits vus, coupés et cachés tremblés (écart de 0,35 mm au plus, extrémités exactes, même dessin à chaque
   sortie) ; cotes, symboles et habillage restent droits. Le DXF de feuille garde des traits droits.
+
+## D2c : noms des calques, fichier hors ligne, lisibilité (troisième lot de D2, point 66)
+- Commandes de la porte Maj+M (famille « Matières et rendu », famille de commandes « feuille ») : Exporter la feuille en
+  SVG (X), Exporter en fichier hors ligne (H), Contrôler la lisibilité (T). Icônes : `file-type-svg`, `world-off` et
+  `zoom-check` (`file-type-html` et `eye-check` sont déjà pris par la visionneuse et la vue d'état). Elles sont aussi dans
+  la barre du panneau Feuilles.
+- Table des calques (`reglages.calquesAgence`, gabarit `calques`) : balise désignée par son nom vers un nom de calque
+  (lettres ASCII, chiffres, « - », « _ », « . », « $ », espace ; 64 au plus, la contrainte du DXF). Préréglage
+  « ISO 13567 » : quatre champs (agent 2, élément 6, présentation 2, statut 1 facultatif) complétés par « - » ; aucun
+  code n'est fourni. Elle nomme les calques du PDF, du SVG, du fichier hors ligne et du DXF de feuille (traits et textes
+  de la balise ; l'épaisseur du calque DXF est celle de la classe du premier trait posé). Le DXF de vue (en mètres) garde
+  ses calques fixes. Une balise sans ligne garde son nom.
+- Lisibilité : textes sous 1,8 mm, traits sous 0,13 mm (regroupés par épaisseur), textes de cote qui se chevauchent
+  (boîte approchée en Helvetica), fenêtres hors du cadre, hachures trop denses, caractères absents de la police. Elle
+  tourne avant chaque émission (PDF, jeu PDF, SVG, fichier hors ligne) et par Maj+M, T. Un défaut ouvre la liste :
+  « Aller au défaut » encadre la zone sur l'aperçu (feuille choisie au besoin), « Émettre quand même », « Revenir
+  corriger ». Rien n'est corrigé. Une hachure trop dense reste refusée pour le PDF (règle d'avant). Le DXF n'est pas
+  contrôlé (autre panneau).
+- Fichier hors ligne : un `.html` seul, sans réseau ni compte ni ressource externe : la feuille en SVG millimétrique, un
+  calque par case à cocher, zoom (boutons, Ctrl + molette, Ajuster) et recherche de texte sans casse ni accents. Les
+  libellés suivent la langue de l'interface.

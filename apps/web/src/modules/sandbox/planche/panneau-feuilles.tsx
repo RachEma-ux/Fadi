@@ -5,7 +5,7 @@
  * réglages de la fenêtre choisie ; barres : nouvelle feuille, supprimer, ajouter / supprimer une fenêtre, exporter la
  * feuille ou le jeu en PDF vectoriel, motif des noms de fichiers.
  */
-import { type Balise, type CompositionFeuille, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type LignePlume, type PlanDeCoupe, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
+import { type Balise, type CompositionFeuille, type CouleursSortie, type Feuille, type FenetreVue, type FormatCote, type Id, type LigneEchelle, type DefautLisibilite, type LignePlume, type PlanDeCoupe, type TableCalques, CHAMPS_ISO_13567, champsIso13567, nomIso13567, type ReglagesPermis, type Scene, type StyleSortie, COULEURS_SORTIE, ECHELLES_NORMALISEES, PERMIS_DEFAUT, STYLES_SORTIE, EPAISSEURS_TRAITS, FORMATS_A, HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleNormalisee, formatA, libelleEchelle, lireLibelleEchelle, luminance, rvbDe, svgFeuille } from "@parcours/sandbox-planche-model";
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
@@ -123,6 +123,40 @@ function LigneTablePlumes({ ligne, noms, lecture, onChanger, onRetirer }: { lign
   );
 }
 
+/** (C2, D2c) Ligne de la table des calques : une balise, son calque de sortie (libre ou en champs ISO 13567), vide = son nom. */
+function LigneTableCalques({ balise, calque, iso, lecture, onChanger }: { balise: string; calque: string; iso: boolean; lecture: boolean; onChanger: (calque: string) => void }) {
+  const [libre, setLibre] = useState(calque);
+  const [champs, setChamps] = useState(() => champsIso13567(calque) ?? { agent: "", element: "", presentation: "", statut: "" });
+  useEffect(() => {
+    setLibre(calque);
+    setChamps(champsIso13567(calque) ?? { agent: "", element: "", presentation: "", statut: "" });
+  }, [calque, iso]);
+  const validerLibre = () => libre.trim() !== calque && onChanger(libre.trim());
+  const validerIso = () => {
+    const vide = Object.values(champs).every((v) => !v.replace(/-/g, "").trim());
+    const nom = vide ? "" : nomIso13567(champs);
+    if (nom === null) return onChanger(`${champs.agent}${champs.element}${champs.presentation}${champs.statut}?`);
+    if (nom !== calque) onChanger(nom);
+  };
+  return (
+    <tr data-planche-table-calque={balise}>
+      <th scope="row">{balise}</th>
+      {iso ? (
+        CHAMPS_ISO_13567.map((c) => (
+          <td key={c.id}>
+            <input value={champs[c.id]} disabled={lecture} maxLength={c.longueur} size={c.longueur + 1} aria-label={`${balise} · ${t(`planche.feuilles.calques.iso.${c.id}`)}`} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerIso(); }} onBlur={validerIso} onChange={(e) => setChamps({ ...champs, [c.id]: e.target.value.toUpperCase() })} data-planche-calque-iso={c.id} />
+          </td>
+        ))
+      ) : (
+        <td colSpan={4}>
+          <input value={libre} disabled={lecture} placeholder={balise} aria-label={t("planche.feuilles.calques.nom-de", { balise })} onKeyDown={(e) => { arreter(e); if (e.key === "Enter") validerLibre(); }} onBlur={validerLibre} onChange={(e) => setLibre(e.target.value)} data-planche-calque-nom />
+        </td>
+      )}
+      <td translate="no" data-planche-calque-sortie>{calque || balise}</td>
+    </tr>
+  );
+}
+
 export function PanneauFeuilles({
   feuilles,
   choisie,
@@ -144,6 +178,13 @@ export function PanneauFeuilles({
   tablePlumes,
   onTablePlumes,
   balises,
+  tableCalques,
+  onTableCalques,
+  lisibilite,
+  defautMontre,
+  onAllerDefaut,
+  onEmettreQuandMeme,
+  onRevenirCorriger,
   executer,
   disponibilite,
   erreur,
@@ -171,6 +212,14 @@ export function PanneauFeuilles({
   tablePlumes: readonly LignePlume[];
   onTablePlumes: (lignes: readonly LignePlume[]) => void;
   balises: readonly Balise[];
+  /** (C2, D2c) Table des calques de l'agence, défauts de lisibilité de la dernière émission ou du dernier contrôle. */
+  tableCalques: TableCalques;
+  onTableCalques: (t: TableCalques) => void;
+  lisibilite: { readonly defauts: readonly (DefautLisibilite & { readonly feuille: string })[]; readonly peutEmettre: boolean } | null;
+  defautMontre: number | null;
+  onAllerDefaut: (i: number) => void;
+  onEmettreQuandMeme: () => void;
+  onRevenirCorriger: () => void;
   executer: (id: IdCommandeFeuille) => void;
   disponibilite: (id: IdCommandeFeuille) => Disponibilite;
   erreur: string | null;
@@ -216,6 +265,12 @@ export function PanneauFeuilles({
   const couleursBalises = [...new Set(balises.map((b) => b.couleur.toLowerCase()))].filter((c) => !tablePlumes.some((l) => l.couleur === c));
   const nomsDeCouleur = (c: string) => balises.filter((b) => b.couleur.toLowerCase() === c).map((b) => b.nom).join(", ");
   const [couleurAjout, setCouleurAjout] = useState("");
+  const defaut = lisibilite && defautMontre !== null ? lisibilite.defauts[defautMontre] : undefined;
+  const zoneMontree = defaut && defaut.feuille === choisie?.id ? defaut.zone : null;
+  const nomsBalises = [...new Set(balises.map((b) => b.nom))];
+  const calqueDe = (nom: string) => tableCalques.lignes.find((l) => l.balise === nom)?.calque ?? "";
+  const reglerCalque = (nom: string, calque: string) =>
+    onTableCalques({ ...tableCalques, lignes: calque ? [...tableCalques.lignes.filter((l) => l.balise !== nom), { balise: nom, calque }].sort((a, b) => a.balise.localeCompare(b.balise, "fr")) : tableCalques.lignes.filter((l) => l.balise !== nom) });
   const enregistrerChamps = () => {
     if (!choisie) return;
     const avant = champsDe(choisie);
@@ -276,7 +331,7 @@ export function PanneauFeuilles({
           </div>
         </div>
         <div className="planche-feuilles-scene">
-          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
+          {composition && <img alt={t("planche.feuilles.apercu")} title={t("planche.feuilles.apercu")} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgFeuille(composition, { surligne: fenetre, zone: zoneMontree }))}`} onClick={choisirSurApercu} data-planche-feuille-apercu={choisie?.id} />}
         </div>
         {choisie && (
           <div className="planche-feuilles-props">
@@ -491,11 +546,61 @@ export function PanneauFeuilles({
           </div>
         )}
       </details>
+      <details className="planche-feuilles-table" data-planche-table-calques={tableCalques.lignes.length} open={tableCalques.lignes.length > 0 || tableCalques.preregle !== undefined || undefined}>
+        <summary>{t("planche.feuilles.calques")}</summary>
+        <p className="inspecteur-aide">{t("planche.feuilles.calques.aide")}</p>
+        <label className="planche-feuilles-motif">
+          <span>{t("planche.feuilles.calques.preregle")}</span>
+          <select value={tableCalques.preregle ?? ""} disabled={lecture} onKeyDown={arreter} onChange={(e) => onTableCalques({ ...(e.target.value ? { preregle: "iso-13567" as const } : {}), lignes: tableCalques.lignes })} data-planche-calques-preregle>
+            <option value="">{t("planche.feuilles.calques.preregle.libre")}</option>
+            <option value="iso-13567">{t("planche.feuilles.calques.preregle.iso")}</option>
+          </select>
+        </label>
+        {nomsBalises.length === 0 ? (
+          <p className="inspecteur-aide">{t("planche.feuilles.calques.sans-balise")}</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{t("planche.feuilles.calques.balise")}</th>
+                {tableCalques.preregle === "iso-13567" ? CHAMPS_ISO_13567.map((c) => <th key={c.id} scope="col">{t(`planche.feuilles.calques.iso.${c.id}`)}</th>) : <th scope="col" colSpan={4}>{t("planche.feuilles.calques.nom")}</th>}
+                <th scope="col">{t("planche.feuilles.calques.sortie")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {nomsBalises.map((nom) => (
+                <LigneTableCalques key={nom} balise={nom} calque={calqueDe(nom)} iso={tableCalques.preregle === "iso-13567"} lecture={lecture} onChanger={(c) => reglerCalque(nom, c)} />
+              ))}
+            </tbody>
+          </table>
+        )}
+      </details>
+      {lisibilite && (
+        <section className="planche-feuilles-lisibilite" role="alert" data-planche-lisibilite={lisibilite.defauts.length}>
+          <h4>{t("planche.feuilles.lisibilite.titre", { nombre: String(lisibilite.defauts.length) })}</h4>
+          <ol>
+            {lisibilite.defauts.map((d, i) => (
+              <li key={i} className={i === defautMontre ? "est-montre" : undefined} data-planche-defaut={d.genre}>
+                <span>{t(`planche.feuilles.lisibilite.${d.genre}`, { detail: d.detail.replace(/(\d)\.(\d+ mm)/g, `$1${separateur()}$2`) })}</span>
+                <button type="button" onClick={() => onAllerDefaut(i)} data-planche-defaut-aller={i}>{t("planche.feuilles.lisibilite.aller")}</button>
+              </li>
+            ))}
+          </ol>
+          <p className="inspecteur-aide">{t("planche.feuilles.lisibilite.aide")}</p>
+          <div className="planche-feuilles-motif">
+            {lisibilite.peutEmettre && <button type="button" onClick={onEmettreQuandMeme} data-planche-lisibilite-emettre>{t("planche.feuilles.lisibilite.emettre")}</button>}
+            <button type="button" onClick={onRevenirCorriger} data-planche-lisibilite-revenir>{t("planche.feuilles.lisibilite.revenir")}</button>
+          </div>
+        </section>
+      )}
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.feuilles.barre")}>
         {bouton("ajouter-fenetre")}
         {bouton("supprimer-fenetre")}
         {bouton("exporter-feuille-pdf", "est-principal", {}, true)}
         {bouton("exporter-jeu-pdf", "", { nombre: String(cochees.size) })}
+        {bouton("exporter-feuille-svg", "", {}, true)}
+        {bouton("exporter-feuille-html", "", {}, true)}
+        {bouton("controler-lisibilite", "", {}, true)}
         <label className="planche-feuilles-motif">
           <span>{t("planche.feuilles.motif-fichiers")}</span>
           <input value={motifNoms} onChange={(e) => onMotifNoms(e.target.value)} onKeyDown={arreter} data-planche-feuilles-motif />

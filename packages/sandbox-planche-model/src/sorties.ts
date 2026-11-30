@@ -189,3 +189,85 @@ export function tracerCroquis(a: P2, b: P2): readonly P2[] {
   pts.push(b);
   return pts;
 }
+
+// ————————————————————————————————————————————————————————————— Table des calques (D2c)
+
+/** Ligne de la table des calques : balise désignée par son nom, nom du calque de sortie (DXF, SVG, PDF). */
+export interface LigneCalque {
+  readonly balise: string;
+  readonly calque: string;
+}
+/** Table des calques de l'agence ; `preregle` « iso-13567 » ne donne que la structure des champs, jamais des noms. */
+export interface TableCalques {
+  readonly preregle?: "iso-13567";
+  readonly lignes: readonly LigneCalque[];
+}
+export const LIGNES_CALQUES_MAX = 64;
+export type ErreurTableCalques = "balise" | "calque" | "iso" | "doublon" | "limite";
+/** Nom de calque accepté partout (DXF compris) : lettres ASCII, chiffres, « - », « _ », « . », « $ » et espace ; 64 au plus. */
+const NOM_CALQUE = /^[A-Za-z0-9_\-$. ]{1,64}$/;
+
+/**
+ * Champs ISO 13567-2 dans l'ordre : agent responsable (2), élément (6), présentation (2), statut (1, facultatif). Un champ
+ * plus court est complété par « - ». La norme ne fournit aucun code : ils sont saisis par l'agence.
+ */
+export const CHAMPS_ISO_13567 = [
+  { id: "agent", longueur: 2, requis: true },
+  { id: "element", longueur: 6, requis: true },
+  { id: "presentation", longueur: 2, requis: false },
+  { id: "statut", longueur: 1, requis: false },
+] as const;
+export type ChampIso13567 = (typeof CHAMPS_ISO_13567)[number]["id"];
+
+/** Nom ISO 13567 composé des champs saisis, ou `null` (caractère hors A-Z, 0-9, « - » ; champ trop long ; champ requis vide). */
+export function nomIso13567(v: Readonly<Partial<Record<ChampIso13567, string>>>): string | null {
+  let nom = "";
+  for (const c of CHAMPS_ISO_13567) {
+    const s = (v[c.id] ?? "").trim().toUpperCase();
+    if (!/^[A-Z0-9-]*$/.test(s) || s.length > c.longueur) return null;
+    if (c.requis && !s.replace(/-/g, "")) return null;
+    if (c.id === "statut" && !s) continue;
+    nom += s.padEnd(c.longueur, "-");
+  }
+  return nom;
+}
+
+/** Champs d'un nom ISO 13567 (10 ou 11 caractères), ou `null`. */
+export function champsIso13567(nom: string): Record<ChampIso13567, string> | null {
+  if (!/^[A-Z0-9-]{10,11}$/.test(nom)) return null;
+  return { agent: nom.slice(0, 2), element: nom.slice(2, 8), presentation: nom.slice(8, 10), statut: nom.slice(10, 11) };
+}
+
+export function verifierTableCalques(t: TableCalques): ErreurTableCalques | null {
+  if (t.lignes.length > LIGNES_CALQUES_MAX) return "limite";
+  for (const l of t.lignes) {
+    if (typeof l.balise !== "string" || !l.balise.trim() || l.balise.length > 80) return "balise";
+    if (t.preregle === "iso-13567" && (typeof l.calque !== "string" || !champsIso13567(l.calque))) return "iso";
+    if (typeof l.calque !== "string" || !NOM_CALQUE.test(l.calque)) return "calque";
+  }
+  return new Set(t.lignes.map((l) => l.balise)).size === t.lignes.length ? null : "doublon";
+}
+
+export function estTableCalques(v: unknown): v is TableCalques {
+  if (!estObjet(v) || !Object.keys(v).every((k) => k === "preregle" || k === "lignes")) return false;
+  if (v["preregle"] !== undefined && v["preregle"] !== "iso-13567") return false;
+  if (!Array.isArray(v["lignes"]) || !v["lignes"].every((l) => estObjet(l) && Object.keys(l).length === 2)) return false;
+  return verifierTableCalques(v as unknown as TableCalques) === null;
+}
+
+/** Règle la table des calques (un pas) ; sans ligne ni préréglage, le réglage est retiré. */
+export function reglerTableCalques(m: Modele, t: TableCalques): { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly erreur: ErreurTableCalques } {
+  const e = verifierTableCalques(t);
+  if (e) return { ok: false, erreur: e };
+  const propre: TableCalques = { ...(t.preregle ? { preregle: t.preregle } : {}), lignes: t.lignes.map((l) => ({ balise: l.balise.trim(), calque: l.calque })) };
+  const modele = modifierAnnotations(m, (a) => {
+    const { calquesAgence: _ancienne, ...reste } = a.reglages ?? REGLAGES_DEFAUT;
+    a.reglages = (propre.lignes.length || propre.preregle ? { ...reste, calquesAgence: propre } : reste) as ReglagesPlanche;
+  }).modele;
+  return { ok: true, modele };
+}
+
+/** Nom du calque de sortie d'une balise (par son nom), ou `undefined` : la balise garde son nom. */
+export function calqueDeLaBalise(m: Modele, nomBalise: string): string | undefined {
+  return m.annotations?.reglages?.calquesAgence?.lignes.find((l) => l.balise === nomBalise)?.calque;
+}

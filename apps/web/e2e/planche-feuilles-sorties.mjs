@@ -8,11 +8,15 @@
  * - « Niveaux de gris » : luminance sans table ; table de plumes de l'agence : ligne ajoutée depuis le gris actuel,
  *   plume et gris réglés, un pas par réglage ; « Noir et blanc » garde la plume de la table ;
  * - styles « Plan de permis » (coupé et textes réglables, textes de la feuille suspendus) et « Croquis » (traits tremblés,
- *   PDF compris) ; Annuler ; aucune erreur JavaScript.
+ *   PDF compris) ; Annuler ;
+ * - (D2c) noms des calques au préréglage ISO 13567 ; Maj+M, X (SVG) et Maj+M, H (fichier hors ligne, ouvert sans réseau :
+ *   calques à cocher, recherche) ; Maj+M, T (lisibilité : défaut signalé et montré, rien n'est corrigé) ; avant le PDF, la
+ *   liste s'ouvre et « Émettre quand même » émet ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-feuilles-sorties node apps/web/e2e/planche-feuilles-sorties.mjs
  */
 import { mkdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
@@ -223,6 +227,72 @@ await page.locator("[data-planche-annuler]").click();
 await attendreSortie("permis:noir-blanc");
 check("Annuler rend « Plan de permis » en un pas", (await pas()) === pas0 - 1);
 
+// --- D2c : noms des calques (ISO 13567), SVG et fichier hors ligne par la porte Maj+M, lisibilité ----------------------------
+const calques = panneau.locator("[data-planche-table-calques]");
+await calques.locator("summary").click();
+await calques.locator("[data-planche-calques-preregle]").selectOption("iso-13567");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages?.calquesAgence?.preregle === "iso-13567");
+const iso = (k) => calques.locator(`[data-planche-table-calque='Existant'] [data-planche-calque-iso='${k}']`);
+await iso("agent").fill("A");
+await iso("element").fill("WALL");
+await iso("statut").fill("E");
+await iso("statut").press("Enter");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.calquesAgence.lignes[0]?.calque === "A-WALL----E");
+check("ISO 13567 : champs saisis, nom « A-WALL----E » composé, Projeté garde son nom", ((await calques.locator("[data-planche-table-calque='Existant'] [data-planche-calque-sortie]").textContent()) ?? "") === "A-WALL----E" && ((await calques.locator("[data-planche-table-calque='Projeté'] [data-planche-calque-sortie]").textContent()) ?? "") === "Projeté");
+await iso("element").fill("MUR*");
+await iso("element").press("Enter");
+check("champ ISO invalide refusé, le motif est dit", ((await panneau.locator("[data-planche-feuilles-erreur]").textContent()) ?? "").includes("ISO 13567") && (await modele()).annotations.reglages.calquesAgence.lignes[0].calque === "A-WALL----E");
+await iso("element").fill("WALL");
+await iso("element").press("Enter");
+await calques.screenshot({ path: `${OUT}/5-noms-calques.png` });
+const porte = async (id, touche) => {
+  await vue.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.keyboard.press("Shift+M");
+  await page.locator(`[data-planche-deux-temps-commande='${id}']`).waitFor();
+  await page.keyboard.press(touche);
+};
+const [dlSvg] = await Promise.all([page.waitForEvent("download"), porte("exporter-feuille-svg", "x")]);
+const svgFichier = readFileSync(await dlSvg.path(), "utf8");
+await dlSvg.saveAs(`${OUT}/feuille.svg`);
+check("Maj+M, X : SVG en millimètres papier, calque nommé par la table", dlSvg.suggestedFilename().endsWith(".svg") && svgFichier.includes('width="420mm"') && svgFichier.includes('inkscape:label="A-WALL----E"') && svgFichier.includes('inkscape:label="Projeté"'), dlSvg.suggestedFilename());
+const [dlHtml] = await Promise.all([page.waitForEvent("download"), porte("exporter-feuille-html", "h")]);
+const cheminHtml = `${OUT}/feuille-hors-ligne.html`;
+await dlHtml.saveAs(cheminHtml);
+const html = readFileSync(cheminHtml, "utf8");
+check("Maj+M, H : un seul .html sans ressource externe", dlHtml.suggestedFilename().endsWith(".html") && !/<script[^>]+src=|<link[^>]+href=/.test(html));
+const horsLigne = await context.newPage();
+await horsLigne.route("**/*", (r) => (r.request().url().startsWith("file:") ? r.continue() : r.abort()));
+await horsLigne.goto(`file://${resolve(cheminHtml)}`);
+const groupes = () => horsLigne.evaluate(() => [...document.querySelectorAll('g[data-calque="balise:' + document.querySelector('input[data-calque^="balise:"]').dataset.calque.slice(7) + '"]')].map((g) => g.style.display));
+await horsLigne.locator('input[data-calque^="balise:"]').first().uncheck();
+check("fichier hors ligne : un calque se masque d'une case", (await groupes()).every((d) => d === "none"));
+await horsLigne.locator("#recherche").fill("dessus");
+check("fichier hors ligne : recherche de texte sans accents", ((await horsLigne.locator("#compte").textContent()) ?? "").startsWith("1 "));
+await horsLigne.screenshot({ path: `${OUT}/6-fichier-hors-ligne.png` });
+await horsLigne.close();
+// Lisibilité : une plume de 0,05 mm dans la table donne des traits trop fins.
+await champ("plume", "0,05");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.plumesAgence[0].plume === 0.05);
+await porte("controler-lisibilite", "t");
+const liste = panneau.locator("[data-planche-lisibilite]");
+await liste.waitFor();
+check("Maj+M, T : traits sous 0,13 mm signalés, rien n'est corrigé", (await liste.locator("[data-planche-defaut='trait-fin']").count()) === 1 && (await modele()).annotations.reglages.plumesAgence[0].plume === 0.05 && (await liste.locator("[data-planche-lisibilite-emettre]").count()) === 0);
+await liste.locator("[data-planche-defaut-aller='0']").click();
+await page.waitForFunction(() => decodeURIComponent(document.querySelector("[data-planche-feuille-apercu]")?.getAttribute("src") ?? "").includes("data-zone-defaut"));
+check("« Aller au défaut » encadre la zone sur l'aperçu", true);
+await panneau.locator(".planche-feuilles-apercu, [data-planche-feuille-apercu]").first().screenshot({ path: `${OUT}/7-lisibilite-apercu.png` }).catch(() => {});
+await liste.screenshot({ path: `${OUT}/8-lisibilite-liste.png` });
+await liste.locator("[data-planche-lisibilite-revenir]").click();
+check("« Revenir corriger » ferme la liste", (await panneau.locator("[data-planche-lisibilite]").count()) === 0);
+let telecharges = 0;
+page.on("download", () => telecharges++);
+await commande("exporter-feuille-pdf").click();
+await liste.waitFor();
+check("avant l'émission du PDF : la liste s'ouvre, rien n'est émis", telecharges === 0 && (await liste.locator("[data-planche-lisibilite-emettre]").count()) === 1);
+const [dlForce] = await Promise.all([page.waitForEvent("download"), liste.locator("[data-planche-lisibilite-emettre]").click()]);
+check("« Émettre quand même » émet le PDF", dlForce.suggestedFilename().endsWith(".pdf") && (await panneau.locator("[data-planche-lisibilite]").count()) === 0);
+
 // Quatre sorties de la même feuille côte à côte (aperçus SVG en millimètres).
 const planche = await context.newPage();
 await planche.setViewportSize({ width: 1700, height: 1240 });
@@ -238,4 +308,4 @@ if (echecs > 0) {
   console.error(`${echecs} contrôle(s) en échec`);
   process.exit(1);
 }
-console.log("Recette « Sorties de la feuille » (D2b) : tous les contrôles passent.");
+console.log("Recette « Sorties de la feuille » (D2b, D2c) : tous les contrôles passent.");

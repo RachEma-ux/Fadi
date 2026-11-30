@@ -268,6 +268,8 @@ export interface ReglagesPlanche {
   readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
   /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */
   readonly plumesAgence?: readonly import("./sorties.js").LignePlume[];
+  /** (C2, D2c) Table des calques de l'agence : balise (par son nom) vers nom de calque de sortie ; absente = noms des balises. */
+  readonly calquesAgence?: import("./sorties.js").TableCalques;
 }
 /** (Cas 2, lot 2) Unité d'affichage et de saisie. */
 export type UniteSaisie = "m" | "cm" | "mm" | "pieds-pouces";

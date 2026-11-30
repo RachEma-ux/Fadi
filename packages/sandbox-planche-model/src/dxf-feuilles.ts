@@ -175,8 +175,15 @@ function calqueTrait(p: Extract<PrimitiveFeuille, { genre: "trait" }>): CalqueDx
 export function dxfFeuille(c: CompositionFeuille): string {
   const d = new Dxf(4, 1);
   const Y = (p: P2): P2 => ({ x: p.x, y: c.hauteur - p.y });
+  // (C2, D2c) Balise nommée par la table des calques de l'agence : ses traits et textes vont dans ce calque.
+  const parTable = new Map((c.calques ?? []).filter((k) => k.table).map((k) => [k.id, k.nom]));
   for (const p of c.primitives) {
-    if (p.genre === "cadre") {
+    const table = p.calque ? parTable.get(p.calque) : undefined;
+    if (table && p.genre === "trait") {
+      const base = calqueTrait(p);
+      d.ligne(d.calque(table, base), Y(p.a), Y(p.b));
+    } else if (table && p.genre === "texte") d.texte(d.calque(table, "FADI_TEXTES"), Y({ x: p.x, y: p.y }), p.taille * 0.72, p.texte, p.ancre ?? "debut", p.gris ? 8 : undefined);
+    else if (p.genre === "cadre") {
       const k = d.calque("FADI_CADRE", "FADI_CADRE");
       const q = [{ x: p.x, y: p.y }, { x: p.x + p.largeur, y: p.y }, { x: p.x + p.largeur, y: p.y + p.hauteur }, { x: p.x, y: p.y + p.hauteur }].map(Y);
       q.forEach((a, i) => d.ligne(k, a, q[(i + 1) % 4]!));

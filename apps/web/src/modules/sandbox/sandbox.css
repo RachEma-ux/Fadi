@@ -5264,6 +5264,41 @@
   width: 4rem;
 }
 
+/* C2, D2c : défauts de lisibilité, table des calques. */
+.sandbox-planche .planche-feuilles-lisibilite {
+  margin: 0.3rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgba(179, 38, 30, 0.45);
+  border-radius: 8px;
+  background: rgba(179, 38, 30, 0.05);
+}
+.sandbox-planche .planche-feuilles-lisibilite h4 {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-feuilles-lisibilite ol {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+.sandbox-planche .planche-feuilles-lisibilite li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.1rem 0;
+}
+.sandbox-planche .planche-feuilles-lisibilite li.est-montre {
+  font-weight: 700;
+}
+.sandbox-planche .planche-feuilles-table [data-planche-calque-iso] {
+  width: auto;
+  font-family: monospace;
+  text-transform: uppercase;
+}
+.sandbox-planche .planche-feuilles-table [data-planche-calque-nom] {
+  width: 12rem;
+}
+
 /* Cas 4, étape 7a : import hors du fil principal (progression, Annuler). */
 .sandbox-planche .planche-import-cours {
   position: fixed;

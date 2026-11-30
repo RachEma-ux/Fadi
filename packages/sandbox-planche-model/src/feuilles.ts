@@ -19,7 +19,7 @@ import type { FormatCote } from "./annotations.js";
 import { HAUTEURS_ISO_3098, TEXTES_DEFAUT, echelleGraphiquePapier, echelleValide, hauteurIso3098, libelleEchelle, ligneDeLEchelle, texteGraduation } from "./echelles.js";
 import { directionNord } from "./emplacement.js";
 import { type PoliceTrueType, sousEnsembleTrueType } from "./police-pdf.js";
-import { DEMI_TEINTE, PERMIS_DEFAUT, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
+import { DEMI_TEINTE, PERMIS_DEFAUT, calqueDeLaBalise, type Rvb, estDemiTeinte, estSortieFeuille, grisDeNoir, ligneDeLaCouleur, rendreBalise, tracerCroquis } from "./sorties.js";
 
 /** Épaisseurs des traits (mm papier) : convention graphique du dessin, pas une donnée de projet. */
 export const EPAISSEURS_TRAITS: Readonly<Record<ClasseTrait, number>> = { coupe: 0.5, vu: 0.18, cache: 0.13 };
@@ -191,7 +191,7 @@ export function supprimerFenetre(m: Modele, feuille: Id, fenetre: string): Resul
 }
 
 /** Nom de fichier d'une feuille selon un motif ({numero}, {nom}, {indice}, {projet}, {phase}) ; caractères sûrs seulement. */
-export function nomFichierFeuille(motif: string, f: Feuille, extension: "pdf" | "dxf" = "pdf"): string {
+export function nomFichierFeuille(motif: string, f: Feuille, extension: "pdf" | "dxf" | "svg" | "html" = "pdf"): string {
   const valeurs: Record<string, string> = { numero: f.numero, nom: f.nom, indice: f.indice, projet: f.cartouche.projet, phase: f.cartouche.phase };
   const brut = motif.replace(/\{(numero|nom|indice|projet|phase)\}/g, (_t, k: string) => valeurs[k] ?? "");
   const sur = brut.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/_+/g, "_").replace(/^[_.-]+|[_.-]+$/g, "").slice(0, 120);
@@ -216,6 +216,8 @@ export type PrimitiveFeuille = ChampsCalque &
 export interface CalqueFeuille {
   readonly id: string;
   readonly nom: string;
+  /** (C2, D2c) Nom donné par la table des calques de l'agence (repris par le DXF) ; absent = nom de la balise. */
+  readonly table?: true;
 }
 
 export interface FenetreComposee {
@@ -497,7 +499,14 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const avecCalque = prims.map((p) => (p.calque ? p : { ...p, calque: p.balise && balises[p.balise] ? `balise:${p.balise}` : (p.genre === "trait" && p.classe === "cote") || (p.genre === "texte" && p.cote) ? CALQUE_COTES : CALQUE_DESSIN }));
   const noms = { ...LIBELLES_CALQUES, ...(l.calques ?? {}) };
   const utilises = new Set(avecCalque.map((p) => p.calque!));
-  const parBalise = [...utilises].filter((c) => c.startsWith("balise:")).map((c) => ({ id: c, nom: balises[c.slice(7)]!.nom })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const parBalise = [...utilises]
+    .filter((c) => c.startsWith("balise:"))
+    .map((c): CalqueFeuille => {
+      const nom = balises[c.slice(7)]!.nom;
+      const table = calqueDeLaBalise(m, nom);
+      return table ? { id: c, nom: table, table: true } : { id: c, nom };
+    })
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
   const calques: CalqueFeuille[] = [
     ...(utilises.has(CALQUE_DESSIN) ? [{ id: CALQUE_DESSIN, nom: noms.dessin }] : []),
     ...parBalise,
@@ -622,7 +631,7 @@ const APLAT = "rgb(217,217,217)";
 const rgbSvg = (c: Rvb): string => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
 
 /** Aperçu SVG de la feuille, en millimètres. `surligne` : fenêtre encadrée en bleu. */
-export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean } = {}): string {
+export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: string | null; readonly calques?: boolean; readonly zone?: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number } | null } = {}): string {
   const defs: string[] = [];
   const corps: string[] = [];
   const vus = new Set<string>();
@@ -663,6 +672,8 @@ export function svgFeuille(c: CompositionFeuille, o: { readonly surligne?: strin
   }
   if (o.calques && calque !== undefined) corps.push("</g>");
   const s = c.fenetres.find((w) => w.id === o.surligne);
+  // (C2, D2c) Défaut de lisibilité montré : zone encadrée en rouge (aperçu seulement).
+  if (o.zone) corps.push(`<rect data-zone-defaut="" x="${n3(o.zone.x - 1.5)}" y="${n3(o.zone.y - 1.5)}" width="${n3(o.zone.largeur + 3)}" height="${n3(o.zone.hauteur + 3)}" fill="none" stroke="rgb(179,38,30)" stroke-width="0.8"/>`);
   if (s) corps.push(`<rect x="${n3(s.x - 2)}" y="${n3(s.y - 2)}" width="${n3(Math.max(s.largeur, 30) + 4)}" height="${n3(s.hauteur + 4)}" fill="none" stroke="rgb(26,95,214)" stroke-width="0.8" stroke-dasharray="3 2"/>`);
   return `<svg xmlns="http://www.w3.org/2000/svg"${o.calques ? ' xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"' : ""} width="${n3(c.largeur)}mm" height="${n3(c.hauteur)}mm" viewBox="0 0 ${n3(c.largeur)} ${n3(c.hauteur)}"><rect width="${n3(c.largeur)}" height="${n3(c.hauteur)}" fill="rgb(255,255,255)"/>${defs.length ? `<defs>${defs.join("")}</defs>` : ""}${corps.join("")}</svg>`;
 }
@@ -690,6 +701,8 @@ function texteUnicode(t: string): string {
   return `${h}>`;
 }
 /** Largeur approchée d'un texte en Helvetica (chasse moyenne ; chiffres et deux-points exacts) pour l'alignement à droite. */
+/** (C2, D2c) Largeur approchée d'un texte de la feuille (mm), comme l'écrit le PDF en Helvetica. */
+export const largeurTexteFeuille = (t: string, taille: number): number => largeurTexte(t, taille);
 function largeurTexte(t: string, taille: number): number {
   let u = 0;
   for (const ch of t) u += /[0-9]/.test(ch) ? 0.556 : ch === ":" || ch === " " || ch === "." ? 0.278 : 0.56;
@@ -714,6 +727,22 @@ function rangsHachure(boucles: readonly (readonly P2[])[], f: FamilleHachure) {
  * Poches dont une famille de hachure demanderait plus de LIGNES_HACHURE_MAX lignes au PDF : l'export est alors refusé
  * (le PDF ne tronque ni n'omet jamais une hachure). Renvoie le nombre de familles en excès.
  */
+/** (C2, D2c) Emprise (mm papier) de chaque poche dont une famille de hachures dépasse LIGNES_HACHURE_MAX lignes. */
+export function pochesTropDenses(c: CompositionFeuille): { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }[] {
+  const zones: { x: number; y: number; largeur: number; hauteur: number }[] = [];
+  for (const p of c.primitives)
+    if (p.genre === "poche" && p.motif && p.motif.familles.some((f) => {
+      const r = rangsHachure(p.boucles, f);
+      return r.fin - r.debut > LIGNES_HACHURE_MAX;
+    })) {
+      const pts = p.boucles.flat();
+      const x = Math.min(...pts.map((q) => q.x));
+      const y = Math.min(...pts.map((q) => q.y));
+      zones.push({ x, y, largeur: Math.max(...pts.map((q) => q.x)) - x, hauteur: Math.max(...pts.map((q) => q.y)) - y });
+    }
+  return zones;
+}
+
 export function hachuresTropDenses(pages: readonly CompositionFeuille[]): number {
   let n = 0;
   for (const c of pages)
