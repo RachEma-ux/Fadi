@@ -119,7 +119,10 @@ await page.keyboard.press("Shift+M");
 await page.locator("[data-planche-deux-temps-commande='lire-plan-de-vol']").waitFor();
 await page.keyboard.press("j");
 await page.locator("[data-planche-bandeau-vol]").waitFor();
-check("Maj+M, J : l'aperçu se joue, bandeau « Plan 1 / 3 »", ((await page.locator("[data-planche-vol-bandeau-plan]").textContent()) ?? "").includes("Plan 1 / 3"));
+// Le bandeau paraît d'abord sur le plan courant du panneau (station 2), puis la lecture part du plan 1 : sous charge, une
+// lecture immédiate tombait sur cet état passager (« Plan 2 / 3 »). On attend l'état observable.
+const plan1 = await page.waitForFunction(() => document.querySelector("[data-planche-vol-bandeau-plan]")?.textContent?.includes("Plan 1 / 3"), null, { timeout: 15000 }).then(() => true, () => false);
+check("Maj+M, J : l'aperçu se joue, bandeau « Plan 1 / 3 »", plan1, (await page.locator("[data-planche-vol-bandeau-plan]").textContent()) ?? "");
 await page.keyboard.press("ArrowRight");
 await page.waitForFunction(() => document.querySelector("[data-planche-vol-bandeau-plan]")?.textContent?.includes("Plan 2 / 3"));
 check("flèche droite : plan suivant (Séjour)", ((await page.locator("[data-planche-vol-bandeau-plan]").textContent()) ?? "").includes("Séjour"));
