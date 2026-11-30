@@ -7,7 +7,7 @@
  * rend la Planche. Version complète sur ordinateur, allégée sur téléphone ou sous 30 images par seconde. Lumière neutre,
  * sans post-traitement ni son : l'ambiance est l'étape 4.
  */
-import { cleDuPlan, type EtiquetteScene, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
+import { cleDuPlan, type EtiquetteScene, type PublicationPresentation, type PlanScene, type SceneLecteur, IMAGES_PAR_SECONDE_MIN, amortir, chiffresLecteur, cameraLecteur, coupeLecteur, decomposerGlb, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { LOCALE } from "../../../lib/i18n";
@@ -58,6 +58,11 @@ export interface AmbianceLecteur {
   readonly sons: Readonly<Record<string, string>>;
 }
 const AMBIANCE_NEUTRE: AmbianceLecteur = { environnement: false, halo: false, etalonnage: false, etiquettes: true, son: false, soleil: null, sons: {} };
+
+/** Ambiance d'une présentation publiée (étape 5) : interrupteurs, soleil et sons figés à la publication. */
+export function ambianceDePublication(p: Pick<PublicationPresentation, "ambiance" | "soleil" | "sons">): AmbianceLecteur {
+  return { ...p.ambiance, soleil: p.soleil, sons: Object.fromEntries(Object.entries(p.sons).map(([k, x]) => [k, x.donnees])) };
+}
 
 /** Grain fin, vignettage et teinte du soir (écrits dans le dépôt, sans bibliothèque). */
 const PASSE_ETALONNAGE = {
