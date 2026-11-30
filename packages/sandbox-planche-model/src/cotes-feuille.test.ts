@@ -202,6 +202,17 @@ describe("Cotes de contrôle (D7-F11-145)", () => {
     // Dessinée sur la vue de dessus avec son nom.
     const comp = composerFeuille(r2.modele, r2.modele.annotations!.feuilles![f]!, L);
     expect(comp.primitives.some((p) => p.genre === "texte" && p.texte === "Retrait limite nord : 5,00")).toBe(true);
+    // Scène enregistrée vue de dessus (caméra à 10 m) : la direction est normalisée, le contrôle reste dessiné ;
+    // une scène oblique dont la composante z vaut -1 ne passe pas pour une vue de dessus.
+    const avecScene = (position: ReturnType<typeof v3>) => {
+      const ms = modifierAnnotations(r2.modele, (x) => void (x.scenes = { ...(x.scenes ?? {}), sc: { id: "sc" as Id, nom: "Dessus", position, cible: v3(2, 1.5, 0), champDeVision: 60, projection: "parallele" } })).modele;
+      const fw = ms.annotations!.feuilles![f]!;
+      const w2 = modifierFenetre(ms, f, fw.fenetres[0]!.id, { scene: "sc" as Id });
+      if (!w2.ok) throw new Error(w2.erreur);
+      return composerFeuille(w2.modele, w2.modele.annotations!.feuilles![f]!, L).primitives.some((p) => p.genre === "texte" && p.texte === "Retrait limite nord : 5,00");
+    };
+    expect(avecScene(v3(2, 1.5, 10))).toBe(true);
+    expect(avecScene(v3(-3, 1.5, 1))).toBe(false);
     expect(retirerControle(r2.modele, f, "q1").ok).toBe(true);
     expect(estCoteControle({ id: "q1", nom: "x", a, b: a, formule: "", source: "" })).toBe(false);
     expect(cote2D({ x: 0, y: 0 }, { x: 0, y: 0 }, 1, "", 0.1)).toBeNull();

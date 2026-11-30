@@ -4838,6 +4838,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // (C2, D4a) Cotation sur l'aperçu : cote entre deux sommets, ou verticale d'une chaîne des niveaux.
   const [cotation, setCotation] = useState<{ readonly fenetre: string; readonly mode: "cote" | "niveaux" } | null>(null);
+  // Une cote en cours appartient à sa feuille : changer de feuille l'annule (les identifiants de fenêtre se répètent d'une feuille à l'autre).
+  useEffect(() => setCotation(null), [feuilleChoisie?.id]);
   const poserCoteSurApercu = (a: string, b: string) => {
     if (!feuilleChoisie || !cotation) return;
     operationFeuille(poserCoteFeuille(hist.present.modele, feuilleChoisie.id, cotation.fenetre, a, b), t("planche.feuilles.coter-fenetre"), t("planche.feuilles.note.cote-posee"));
@@ -4850,6 +4852,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // (C2, D4c) Repérage sur la feuille : mode en cours (points, notes, surface, symbole, flèche, tableau des points).
   const [reperage, setReperage] = useState<EtatReperage | null>(null);
+  // Comme la cote en cours : le repérage en cours appartient à sa feuille.
+  useEffect(() => setReperage(null), [feuilleChoisie?.id]);
   const opF = (r: ResultatFeuille, cle: CleMessage, note: CleMessage | null = null) => operationFeuille(r, t(cle), note ? t(note) : null);
   const actionsReperage: ActionsReperage = {
     changerMode: (e) => {

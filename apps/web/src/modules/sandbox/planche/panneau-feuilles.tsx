@@ -1082,7 +1082,7 @@ export function PanneauFeuilles({
   const [premierCoinDetail, setPremierCoinDetail] = useState<{ readonly x: number; readonly y: number } | null>(null);
   // (C2, D4a) Premier sommet d'une cote posée dans la fenêtre.
   const [premierSommet, setPremierSommet] = useState<Id | null>(null);
-  useEffect(() => setPremierSommet(null), [cotation?.fenetre, cotation?.mode]);
+  useEffect(() => setPremierSommet(null), [choisie?.id, cotation?.fenetre, cotation?.mode]); // eslint-disable-line react-hooks/exhaustive-deps
   // (C2, D4c) Repérage : saisie du mode en cours (note choisie, contour, flèche, symbole).
   const saisie = useSaisieReperage(reperage, donneesReperage);
   const toucherSommet = (id: Id) => {

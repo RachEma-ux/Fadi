@@ -744,7 +744,9 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
     for (const x of w.chainesNiveaux ?? []) for (const d of chaineNiveaux(m, dessin, x, pas, precision, sep)) ajout(d);
     if (w.hauteurTN) for (const d of hauteurDepuisTN(m, dessin, coupeV.tn, pas, precision, sep, o.libellesTN ?? LIBELLES_HAUTEUR_TN)) ajout(d);
   }
-  const dessus = !coupeV && Math.abs(dot(vue.direction, { x: 0, y: 0, z: -1 }) - 1) < 1e-6;
+  // Direction normalisée : une scène enregistrée donne cible - position, dont la longueur dépend de la distance de la caméra.
+  const lv = Math.hypot(vue.direction.x, vue.direction.y, vue.direction.z);
+  const dessus = !coupeV && lv > 0 && Math.abs(-vue.direction.z / lv - 1) < 1e-6;
   if (dessus && o.controles?.length) for (const d of dessinerControles(m, { controles: o.controles } as Feuille, pr, pas, precision, sep)) ajout(d);
   // (C2, D4b) Annotations dérivées des vues en plan et des coupes, selon les réglages de la fenêtre.
   const annotations = annotationsDeVue({ m, w, pr, cadre: dessin.cadre, enPlan: dessus, coupe: coupeV, sep });
