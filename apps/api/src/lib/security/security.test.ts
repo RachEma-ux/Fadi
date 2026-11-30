@@ -75,7 +75,12 @@ describe("coffre des secrets (AES-256-GCM)", () => {
   it("altération détectée, mauvaise clé refusée", () => {
     const s = sealSecret("x", key);
     expect(() => openSecret(s, Buffer.alloc(32, 8))).toThrow();
-    expect(() => openSecret(s.slice(0, -2) + "AA", key)).toThrow();
+    // Altération certaine : inverser un bit du chiffré (remplacer par « AA » laissait le texte intact 1 fois sur 256).
+    const parties = s.split(".");
+    const chiffre = Buffer.from(parties[3], "base64url");
+    chiffre[0] ^= 1;
+    parties[3] = chiffre.toString("base64url");
+    expect(() => openSecret(parties.join("."), key)).toThrow();
   });
   it("sans clé valide : refus explicite", () => {
     expect(encryptionKey({})).toBeNull();
