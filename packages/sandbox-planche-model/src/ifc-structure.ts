@@ -25,7 +25,7 @@ import { axesQuadrillage, type PointDeBase } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
-import { mursDuModele } from "./murs.js";
+import { dimensionsMurConservees, mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { traceBaie } from "./baies.js";
 import { dallesDuModele } from "./dalles.js";
@@ -806,10 +806,13 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
   };
 }
 
-/** (F16, lot 1) Occurrence de mur → type de mur, pour les murs encore conformes à leur type. */
+/**
+ * (F16, lot 1) Occurrence de mur → type de mur, pour les murs encore conformes à leur type : mêmes couches, et géométrie
+ * aux dimensions posées (un mur mis à l'échelle n'a plus l'épaisseur des couches de son type : sans type, Codex #637).
+ */
 function typesDesMurs(m: Modele): Map<Id, Id> {
   const r = new Map<Id, Id>();
-  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type] && murConformeAuType(m, w) === true) r.set(w.occurrence, w.type);
+  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type] && murConformeAuType(m, w) === true && dimensionsMurConservees(m, w)) r.set(w.occurrence, w.type);
   return r;
 }
 
