@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.3.0";
+var VERSION = "1.4.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -144,7 +144,7 @@ var T = {
     etatNaturel: function (verrou, balise, visible) { return (verrou ? "verrouillé" : "modifiable") + (balise ? ", balise « " + balise + " » " + (visible ? "visible" : "masquée") : ""); },
     etatFini: function (n, balise) { return n + " triangles" + (balise ? ", balise « " + balise + " »" : ""); },
     sansReleve: "Chargez d'abord un relevé.",
-    dxfCharge: function (n) { return "DXF chargé : " + n + " polylignes."; },
+    dxfCharge: function (n, k) { return "DXF chargé : " + n + " polylignes" + (k ? ", " + k + (k > 1 ? " points, cercles ou blocs" : " point, cercle ou bloc") : "") + "."; },
     dxfRefuse: "DXF refusé : ",
     uniteLue: function (u, declaree) { return "Coordonnées converties en mètres depuis l'unité " + (declaree ? "déclarée par le fichier" : "choisie") + " : " + u + "."; },
     titreUnite: "Unité du fichier DXF",
@@ -309,7 +309,7 @@ var T = {
     etatNaturel: function (verrou, balise, visible) { return (verrou ? "locked" : "editable") + (balise ? ", tag « " + balise + " » " + (visible ? "shown" : "hidden") : ""); },
     etatFini: function (n, balise) { return n + " triangles" + (balise ? ", tag « " + balise + " »" : ""); },
     sansReleve: "Load a survey first.",
-    dxfCharge: function (n) { return "DXF loaded: " + n + " polylines."; },
+    dxfCharge: function (n, k) { return "DXF loaded: " + n + " polylines" + (k ? ", " + k + (k > 1 ? " points, circles or blocks" : " point, circle or block") : "") + "."; },
     dxfRefuse: "DXF refused: ",
     uniteLue: function (u, declaree) { return "Coordinates converted to metres from the " + (declaree ? "unit declared by the file" : "chosen unit") + ": " + u + "."; },
     titreUnite: "DXF file unit",
@@ -441,6 +441,78 @@ var T = {
   };
   fr.draper = D.fr;
   en.draper = D.en;
+})();
+// ——— Périmètre et arbres (famille F09, lot 3) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.perimetre = "Périmètre et arbres";
+  en.onglets.perimetre = "Perimeter and trees";
+  fr.champs.horsPerimetre = "Hors du périmètre";
+  en.champs.horsPerimetre = "Outside the perimeter";
+  fr.champs.calqueArbres = "Calque des arbres (DXF)";
+  en.champs.calqueArbres = "Tree layer (DXF)";
+  fr.col.perimetre = ["Arbre", "Houppier", "Hauteur", "Tronc"];
+  en.col.perimetre = ["Tree", "Crown", "Height", "Trunk"];
+  fr.note.perimetre = "Choisissez un contour fermé (une face, ou des lignes en boucle) pour rogner le terrain et le contexte au périmètre d'étude. Les arbres du relevé viennent du DXF chargé dans l'onglet « Courbes de niveau » : choisissez leur calque.";
+  en.note.perimetre = "Choose a closed outline (a face, or lines in a loop) to trim the terrain and the context to the study perimeter. The survey's trees come from the DXF loaded in the « Contour lines » tab: choose their layer.";
+  fr.encart.perimetre = "Rien n'est perdu en « masquer » : la part hors du périmètre reste dans le dessin, sur la balise « Hors périmètre » masquée. Les tailles des arbres sont lues dans leurs attributs (en mètres) ou le diamètre du cercle ; une taille absente n'est jamais devinée.";
+  en.encart.perimetre = "Nothing is lost with « hide »: the part outside the perimeter stays in the drawing, on the hidden « Outside the perimeter » tag. Tree sizes are read from their attributes (in metres) or the circle's diameter; a missing size is never guessed.";
+  fr.vide.perimetre = "Tracez d'abord le terrain, ou chargez le DXF du relevé (onglet « Courbes de niveau »).";
+  en.vide.perimetre = "Draw the terrain first, or load the survey's DXF (« Contour lines » tab).";
+  fr.op.rogner = "Rogner selon un périmètre";
+  en.op.rogner = "Trim to a perimeter";
+  fr.op.arbres = "Arbres existants";
+  en.op.arbres = "Existing trees";
+  fr.perimetre = {
+    groupeOuvert: "Fermez le groupe ouvert en édition : le périmètre et les arbres se traitent à la racine du dessin.",
+    sansContour: "Choisissez d'abord le contour du périmètre : une face, ou des lignes formant une seule boucle fermée.",
+    rienDehors: "Rien ne dépasse du périmètre : ni terrain ni objet à rogner.",
+    terrainDehors: "Le terrain est entièrement hors du périmètre : choisissez un contour qui le recoupe.",
+    rogne: function (t, o, c, m) { return "Périmètre appliqué : " + t + (t > 1 ? " terrains coupés" : " terrain coupé") + ", " + o + (o > 1 ? " objets" : " objet") + " hors du périmètre " + (m ? "masqué" + (o > 1 ? "s" : "") + " (balise « Hors périmètre »)" : "effacé" + (o > 1 ? "s" : "")) + (c ? " ; " + c + " à cheval, gardé" + (c > 1 ? "s" : "") : "") + "."; },
+    baliseHors: "Hors périmètre",
+    nomHors: function (n) { return n + " — hors périmètre"; },
+    masquer: "masquer (balise « Hors périmètre »)",
+    effacer: "effacer",
+    sansDxf: "Chargez d'abord le DXF du relevé (onglet « Courbes de niveau »).",
+    sansCalque: "Choisissez le calque des arbres : un calque du DXF qui porte des points, des cercles ou des blocs.",
+    tropArbres: function (n) { return "Plus de " + n + " arbres sur ce calque : posez-les en plusieurs fois."; },
+    arbresHors: "Aucun arbre du calque n'est au-dessus du terrain : rien n'est posé.",
+    arbres: function (n, nd, h) { return (n ? n + (n > 1 ? " arbres posés" : " arbre posé") + " à la cote du terrain" : "Aucun arbre dimensionné") + (nd ? " ; " + nd + " non dimensionné" + (nd > 1 ? "s" : "") + " (texte à leur place)" : "") + (h ? " ; " + h + " hors du terrain, non posé" + (h > 1 ? "s" : "") : "") + "."; },
+    nomArbre: function (d, h) { return "Arbre — houppier " + d + " · " + h; },
+    nomArbres: "Arbres existants",
+    baliseArbres: "Arbres existants",
+    matHouppier: "Houppier",
+    matTronc: "Tronc",
+    nonDimensionne: "Arbre non dimensionné",
+    nonEvalue: "non évalué",
+    res: { terrain: "Terrain de référence", dxf: "Relevé DXF", arbres: "Derniers arbres" },
+    resumeArbres: function (n, nd) { return n + " posé" + (n > 1 ? "s" : "") + (nd ? ", " + nd + " non dimensionné" + (nd > 1 ? "s" : "") : ""); },
+  };
+  en.perimetre = {
+    groupeOuvert: "Close the group open for editing: the perimeter and the trees are handled at the root of the drawing.",
+    sansContour: "Choose the perimeter's outline first: a face, or lines forming a single closed loop.",
+    rienDehors: "Nothing extends beyond the perimeter: no terrain or object to trim.",
+    terrainDehors: "The terrain lies entirely outside the perimeter: choose an outline that overlaps it.",
+    rogne: function (t, o, c, m) { return "Perimeter applied: " + t + (t > 1 ? " terrains cut" : " terrain cut") + ", " + o + (o > 1 ? " objects" : " object") + " outside the perimeter " + (m ? "hidden (« Outside the perimeter » tag)" : "erased") + (c ? "; " + c + " straddling, kept" : "") + "."; },
+    baliseHors: "Outside the perimeter",
+    nomHors: function (n) { return n + " — outside the perimeter"; },
+    masquer: "hide (« Outside the perimeter » tag)",
+    effacer: "erase",
+    sansDxf: "Load the survey's DXF first (« Contour lines » tab).",
+    sansCalque: "Choose the tree layer: a DXF layer carrying points, circles or blocks.",
+    tropArbres: function (n) { return "More than " + n + " trees on this layer: place them in several goes."; },
+    arbresHors: "No tree of the layer is above the terrain: nothing is placed.",
+    arbres: function (n, nd, h) { return (n ? n + (n > 1 ? " trees placed" : " tree placed") + " at the terrain's level" : "No sized tree") + (nd ? "; " + nd + " not sized (text in their place)" : "") + (h ? "; " + h + " outside the terrain, not placed" : "") + "."; },
+    nomArbre: function (d, h) { return "Tree — crown " + d + " · " + h; },
+    nomArbres: "Existing trees",
+    baliseArbres: "Existing trees",
+    matHouppier: "Crown",
+    matTronc: "Trunk",
+    nonDimensionne: "Tree not sized",
+    nonEvalue: "not assessed",
+    res: { terrain: "Reference terrain", dxf: "Survey DXF", arbres: "Last trees" },
+    resumeArbres: function (n, nd) { return n + " placed" + (nd ? ", " + nd + " not sized" : ""); },
+  };
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -1024,6 +1096,7 @@ function lireDxf(nom, brut) {
   for (var j = 0; j + 1 < paires.length; j++) if (paires[j][0] === 0 && paires[j][1] === "SECTION" && paires[j + 1][0] === 2 && paires[j + 1][1] === "ENTITIES") { debut = j + 2; break; }
   if (debut < 0) return { erreur: x.dxfVide };
   var polylignes = [];
+  var ponctuels = [];
   var ignores = {};
   var arrondis = false;
   var num = function (v) { var n = Number(v); return isFinite(n) ? n : 0; };
@@ -1065,12 +1138,25 @@ function lireDxf(nom, brut) {
       if (k < paires.length && paires[k][1] === "SEQEND") entite();
       if ((drap & (16 | 64)) !== 0) ignores.POLYLINE = (ignores.POLYLINE || 0) + 1;
       else if (sommets.length >= 2) polylignes.push({ calque: calque, ferme: (drap & 1) === 1, points: sommets });
+    } else if (e.type === "POINT" || e.type === "CIRCLE") {
+      // (Lot 3) Points et cercles : arbres possibles ; le rayon d'un cercle est gardé (diamètre du houppier).
+      ponctuels.push({ calque: calque, point: [num(val(e, 10)), num(val(e, 20)), num(val(e, 30))], rayon: e.type === "CIRCLE" ? num(val(e, 40)) : null, attributs: {} });
+    } else if (e.type === "INSERT") {
+      // Bloc inséré : ses attributs (ATTRIB, étiquette 2, valeur 1) suivent jusqu'à SEQEND.
+      var attributs = {};
+      while (k < paires.length && paires[k][0] === 0 && paires[k][1] === "ATTRIB") {
+        var at = entite();
+        var etiquette = val(at, 2);
+        if (etiquette) attributs[etiquette.slice(0, 40)] = (val(at, 1) || "").slice(0, 40);
+      }
+      if (k < paires.length && paires[k][0] === 0 && paires[k][1] === "SEQEND") entite();
+      ponctuels.push({ calque: calque, point: [num(val(e, 10)), num(val(e, 20)), num(val(e, 30))], rayon: null, attributs: attributs });
     } else {
       ignores[e.type] = (ignores[e.type] || 0) + 1;
     }
   }
-  if (!polylignes.length) return { erreur: x.dxfVide };
-  return { nom: nom, polylignes: polylignes, meta: meta, ignores: ignores, arrondis: arrondis, unite: unite };
+  if (!polylignes.length && !ponctuels.length) return { erreur: x.dxfVide };
+  return { nom: nom, polylignes: polylignes, ponctuels: ponctuels, meta: meta, ignores: ignores, arrondis: arrondis, unite: unite };
 }
 
 async function chargerDxf() {
@@ -1090,11 +1176,13 @@ async function chargerDxf() {
   }
   var fu = UNITES[unite];
   r.polylignes.forEach(function (p) { p.points = p.points.map(function (q) { return [q[0] * fu, q[1] * fu, q[2] * fu]; }); });
+  r.ponctuels.forEach(function (p) { p.point = p.point.map(function (v) { return v * fu; }); if (p.rayon) p.rayon *= fu; });
   dxf = r;
   valeurs.calque = "";
+  valeurs.calqueArbres = "";
   var ign = Object.keys(r.ignores).map(function (k) { return r.ignores[k] + " " + k; });
   if (r.arrondis) ign.push(x.arrondis);
-  await info(x.dxfCharge(r.polylignes.length));
+  await info(x.dxfCharge(r.polylignes.length, r.ponctuels.length));
   if (unite !== "m" || !r.unite) await info(x.uniteLue(x.unites[unite], !!r.unite));
   if (ign.length) await info(x.ignores(ign.join(", ")));
 }
@@ -2102,7 +2190,7 @@ planche.outil.sur("lire-terrain", "annulation", function (d) {
 
 // ——————————————————————————————————————————————— Panneau
 
-// ——————————————————————————————— Draper et poser sur le terrain (famille F09, lot 2, mission M3)
+// ——————————————————————————————— Poser sur le terrain et voirie (famille F09, lot 2, mission M3)
 //
 // Le terrain de référence (naturel, ou fini s'il existe et qu'il est choisi) n'est jamais modifié : le tracé drapé et la
 // voirie sont des groupes à part, posés sur leur balise ; une ligne d'origine reste en place. La cote du terrain sous un
@@ -2419,6 +2507,306 @@ async function etatDraper(sep) {
   return e;
 }
 
+// ——————————————————————————————— Périmètre d'étude et arbres existants (famille F09, lot 3, missions M4 et M5)
+//
+// Rogner : le terrain (naturel et fini) est coupé au contour choisi ; ce qui sort du périmètre (part du terrain, objets
+// du contexte entièrement dehors) est masqué sur la balise « Hors périmètre » ou effacé, au choix, en un seul pas.
+// Arbres : chaque point, cercle ou bloc du calque choisi du DXF chargé devient un arbre posé à la cote du terrain, à la
+// taille lue dans ses attributs (houppier, hauteur, tronc) ; une valeur absente donne un arbre « non dimensionné »,
+// marqué par un texte, jamais une taille devinée.
+
+var MAX_ARBRES = 150;
+var COULEUR_HOUPPIER = "#5f8f4e";
+var COULEUR_TRONC = "#7a5a3c";
+
+/** Contour choisi : une face (son contour extérieur) ou des lignes formant une seule boucle fermée ; null sinon. */
+async function contourChoisi() {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  if (faces.length === 1) return { points: faces[0].points.map(function (q) { return [q[0], q[1]]; }), faces: [faces[0].id], aretes: [] };
+  if (faces.length > 1) return null;
+  var lignes = m.aretes.filter(function (e) { return pris[e.id]; });
+  if (lignes.length < 3) return null;
+  var cle = function (q) { return q[0].toFixed(6) + "," + q[1].toFixed(6); };
+  var voisins = {};
+  lignes.forEach(function (e, i) { [0, 1].forEach(function (k) { (voisins[cle(e.points[k])] = voisins[cle(e.points[k])] || []).push(i); }); });
+  if (Object.keys(voisins).some(function (c) { return voisins[c].length !== 2; })) return null;
+  var pts = [], pris2 = {}, courant = cle(lignes[0].points[0]);
+  for (var n = 0; n < lignes.length; n++) {
+    var i = voisins[courant].filter(function (k) { return !pris2[k]; })[0];
+    if (i === undefined) return null;
+    pris2[i] = true;
+    var e = lignes[i];
+    var a = cle(e.points[0]) === courant ? e.points[0] : e.points[1];
+    var b = a === e.points[0] ? e.points[1] : e.points[0];
+    pts.push([a[0], a[1]]);
+    courant = cle(b);
+  }
+  return Object.keys(pris2).length === lignes.length ? { points: pts, faces: [], aretes: lignes.map(function (e) { return e.id; }) } : null;
+}
+
+/** Morceaux convexes d'un triangle coupé par les droites des côtés du contour qui le traversent, classés dedans / dehors. */
+function couperTriangle(tr, contour) {
+  var morceaux = [tr];
+  var xs = tr.map(function (q) { return q[0]; }), ys = tr.map(function (q) { return q[1]; });
+  var bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs), by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
+  for (var i = 0; i < contour.length; i++) {
+    var a = contour[i], b = contour[(i + 1) % contour.length];
+    if (Math.max(a[0], b[0]) < bx0 || Math.min(a[0], b[0]) > bx1 || Math.max(a[1], b[1]) < by0 || Math.min(a[1], b[1]) > by1) continue;
+    var nx = b[1] - a[1], ny = a[0] - b[0], l = Math.hypot(nx, ny);
+    if (l < 1e-12) continue;
+    nx /= l; ny /= l;
+    var c = nx * a[0] + ny * a[1];
+    var suivants = [];
+    morceaux.forEach(function (p) {
+      var d = p.map(function (q) { return nx * q[0] + ny * q[1] - c; });
+      if (d.every(function (v) { return v >= -1e-9; }) || d.every(function (v) { return v <= 1e-9; })) { suivants.push(p); return; }
+      var gauche = [], droite = [];
+      for (var k = 0; k < p.length; k++) {
+        var P = p[k], Q = p[(k + 1) % p.length], dp = d[k], dq = d[(k + 1) % p.length];
+        if (dp >= -1e-9) gauche.push(P);
+        if (dp <= 1e-9) droite.push(P);
+        if ((dp > 1e-9 && dq < -1e-9) || (dp < -1e-9 && dq > 1e-9)) {
+          var t = dp / (dp - dq);
+          var I = [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t, P[2] + (Q[2] - P[2]) * t];
+          gauche.push(I);
+          droite.push(I);
+        }
+      }
+      if (gauche.length >= 3) suivants.push(gauche);
+      if (droite.length >= 3) suivants.push(droite);
+    });
+    morceaux = suivants;
+  }
+  var r = { dedans: [], dehors: [] };
+  morceaux.forEach(function (p) {
+    var g = [0, 0];
+    p.forEach(function (q) { g[0] += q[0] / p.length; g[1] += q[1] / p.length; });
+    eventail(p).forEach(function (t) { (dansPolygone(g, contour) ? r.dedans : r.dehors).push(t); });
+  });
+  return r;
+}
+
+/** Position d'un objet par rapport au contour, en plan : « dedans », « dehors » (entièrement) ou « cheval ». */
+function placeObjet(id, monde, contour) {
+  var pts = [];
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(id) >= 0) pts = pts.concat(f.points); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(id) >= 0) pts = pts.concat(e.points); });
+  if (!pts.length) return "dedans";
+  var dedans = 0;
+  pts.forEach(function (q) { if (dansPolygone(q, contour)) dedans++; });
+  if (dedans === pts.length) return "dedans";
+  if (dedans > 0) return "cheval";
+  // Aucun sommet dedans : à cheval si le contour entre dans l'objet (un de ses sommets dans une face, ou deux côtés qui
+  // se croisent en plan), dehors sinon.
+  var cotes = [];
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(id) >= 0) for (var i = 0; i < f.points.length; i++) cotes.push([f.points[i], f.points[(i + 1) % f.points.length]]); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(id) >= 0) cotes.push(e.points); });
+  var dansUneFace = monde.faces.some(function (f) { return f.chemin && f.chemin.indexOf(id) >= 0 && contour.some(function (q) { return dansPolygone(q, f.points); }); });
+  if (dansUneFace) return "cheval";
+  for (var k = 0; k < contour.length; k++) {
+    var a = contour[k], b = contour[(k + 1) % contour.length];
+    if (cotes.some(function (s) { return croisent(a, b, s[0], s[1]); })) return "cheval";
+  }
+  return "dehors";
+}
+
+async function rognerPerimetre() {
+  var x = tx(), y = x.perimetre;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var c = await contourChoisi();
+  if (!c) return alerte(y.sansContour);
+  var contour = c.points;
+  var aire2 = 0;
+  for (var i = 0; i < contour.length; i++) aire2 += contour[i][0] * contour[(i + 1) % contour.length][1] - contour[(i + 1) % contour.length][0] * contour[i][1];
+  if (Math.abs(aire2) < 1e-6) return alerte(y.sansContour);
+  var monde = await planche.modele.lire({ portee: "monde" });
+  var listeT = t.naturels.concat(t.finis);
+  var coupes = listeT.map(function (k) {
+    var r = { objet: k.objet, dedans: [], dehors: [] };
+    trianglesDe(monde, k.objet.id).forEach(function (tr) { var q = couperTriangle(tr, contour); r.dedans = r.dedans.concat(q.dedans); r.dehors = r.dehors.concat(q.dehors); });
+    return r;
+  });
+  if (coupes.some(function (k) { return k.dedans.length + k.dehors.length > MAX_TRIANGLES_ANALYSE; })) return alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE));
+  var terrainsIds = {};
+  listeT.forEach(function (k) { terrainsIds[k.objet.id] = true; });
+  var autres = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && !terrainsIds[o.id]; });
+  var dehors = [], cheval = 0;
+  autres.forEach(function (o) { var p = placeObjet(o.id, monde, contour); if (p === "dehors") dehors.push(o.id); else if (p === "cheval") cheval++; });
+  var masquer = valeurs.horsPerimetre !== "effacer";
+  var coupesUtiles = coupes.filter(function (k) { return k.dehors.length; });
+  if (!coupesUtiles.length && !dehors.length) return alerte(y.rienDehors);
+  if (coupes.some(function (k) { return !k.dedans.length; })) return alerte(y.terrainDehors);
+  var nouveaux = {};
+  await enUnPas(x.op.rogner, async function () {
+    var bHors = masquer ? await planche.balises.creer(y.baliseHors) : null;
+    // Chaque terrain coupé est refait : sa part dedans garde son nom, ses données, sa balise et son verrou.
+    for (var k = 0; k < coupesUtiles.length; k++) {
+      var ct = coupesUtiles[k];
+      var donnees = (await planche.donnees.lire(ct.objet.id)) || {};
+      var g = await groupeDeTriangles(ct.dedans, ct.objet.nom, ct.objet.matiere || null);
+      nouveaux[ct.objet.id] = g;
+      for (var cle in donnees) await planche.donnees.ecrire(g, cle, donnees[cle]);
+      if (ct.objet.balise) await planche.balises.appliquer([g], ct.objet.balise);
+      if (masquer) {
+        var h = await groupeDeTriangles(ct.dehors, y.nomHors(ct.objet.nom), ct.objet.matiere || null);
+        await planche.balises.appliquer([h], bHors);
+      }
+    }
+    await planche.modele.effacer(coupesUtiles.map(function (k) { return k.objet.id; }));
+    // Le terrain fini garde le lien vers son terrain naturel refait.
+    for (var f in nouveaux) {
+      var d2 = (await planche.donnees.lire(nouveaux[f])) || {};
+      if (d2["terrain-fini"] && nouveaux[d2["terrain-fini"].source]) {
+        var tf = d2["terrain-fini"];
+        tf.source = nouveaux[tf.source];
+        await planche.donnees.ecrire(nouveaux[f], "terrain-fini", tf);
+      }
+    }
+    for (var v in nouveaux) {
+      var o = listeT.filter(function (k) { return k.objet.id === v; })[0].objet;
+      if (o.verrouille) await planche.objets.verrouiller([nouveaux[v]], true);
+    }
+    if (dehors.length) {
+      if (masquer) await planche.balises.appliquer(dehors, bHors);
+      else await planche.modele.effacer(dehors);
+    }
+    if (masquer) await planche.balises.afficher(bHors, false);
+  });
+  return info(y.rogne(coupesUtiles.length, dehors.length, cheval, masquer));
+}
+
+// ——— Arbres existants depuis le relevé (DXF)
+
+/** Attributs d'un arbre, lus par nom (sans accents ni casse) ; valeurs en mètres, sinon absentes. */
+function tailleArbre(p) {
+  var a = {};
+  Object.keys(p.attributs || {}).forEach(function (k) {
+    var n = k.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    var v = lireNombreSaisi(p.attributs[k]);
+    if (v === null) return;
+    if (/^(houppier|couronne|diametre_?houppier|crown)/.test(n)) a.houppier = v;
+    else if (/^(hauteur|haut|height|h)$/.test(n)) a.hauteur = v;
+    else if (/^(tronc|diametre_?tronc|trunk)/.test(n)) a.tronc = v;
+    else if (/^(circonference|circ)/.test(n)) a.tronc = v / Math.PI;
+  });
+  // Un cercle dessiné donne le houppier par son diamètre (géométrie lue, pas devinée).
+  if (a.houppier === undefined && p.rayon) a.houppier = 2 * p.rayon;
+  return a;
+}
+
+var ponctuelsChoisis = function () { return dxf && dxf.ponctuels ? dxf.ponctuels.filter(function (p) { return p.calque === valeurs.calqueArbres; }) : []; };
+
+/** Triangles d'un arbre : houppier en icosaèdre subdivisé, tronc en prisme octogonal (s'il est dimensionné). */
+function trianglesArbre(q, a) {
+  var r = a.houppier / 2;
+  var cz = q[2] + Math.max(a.hauteur - r, r);
+  var phi = (1 + Math.sqrt(5)) / 2;
+  var v = [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]];
+  var f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  var unit = function (p) { var l = Math.hypot(p[0], p[1], p[2]); return [p[0] / l, p[1] / l, p[2] / l]; };
+  var place = function (p) { return [q[0] + p[0] * r, q[1] + p[1] * r, cz + p[2] * r]; };
+  var houppier = [];
+  f.forEach(function (t) {
+    var A = unit(v[t[0]]), B = unit(v[t[1]]), C = unit(v[t[2]]);
+    var ab = unit([A[0] + B[0], A[1] + B[1], A[2] + B[2]]), bc = unit([B[0] + C[0], B[1] + C[1], B[2] + C[2]]), ca = unit([C[0] + A[0], C[1] + A[1], C[2] + A[2]]);
+    [[A, ab, ca], [ab, B, bc], [ca, bc, C], [ab, bc, ca]].forEach(function (s) { houppier.push(s.map(place)); });
+  });
+  var tronc = [];
+  if (a.tronc) {
+    var rt = a.tronc / 2, haut = cz - r * 0.6;
+    for (var k = 0; k < 8; k++) {
+      var t0 = (k * Math.PI) / 4, t1 = ((k + 1) * Math.PI) / 4;
+      var p0 = [q[0] + rt * Math.cos(t0), q[1] + rt * Math.sin(t0)], p1 = [q[0] + rt * Math.cos(t1), q[1] + rt * Math.sin(t1)];
+      tronc.push([[p0[0], p0[1], q[2]], [p1[0], p1[1], q[2]], [p1[0], p1[1], haut]]);
+      tronc.push([[p0[0], p0[1], q[2]], [p1[0], p1[1], haut], [p0[0], p0[1], haut]]);
+    }
+  }
+  return { houppier: houppier, tronc: tronc };
+}
+
+async function poserArbres() {
+  var x = tx(), y = x.perimetre;
+  var sep = (await planche.unites.lire()).separateur;
+  if (!dxf) return alerte(y.sansDxf);
+  if (!valeurs.calqueArbres) return alerte(y.sansCalque);
+  var l = ponctuelsChoisis();
+  if (!l.length) return alerte(y.sansCalque);
+  if (l.length > MAX_ARBRES) return alerte(y.tropArbres(MAX_ARBRES));
+  var p = await preparerDrape();
+  if (!p) return;
+  var tous = [];
+  dxf.polylignes.forEach(function (pl) { tous = tous.concat(pl.points); });
+  var dec = decalageDe(tous.length ? tous : l.map(function (k) { return k.point; }));
+  var faire = [], hors = 0;
+  l.forEach(function (k) {
+    var q = [k.point[0] - dec[0], k.point[1] - dec[1]];
+    var z = coteSous(p.idx, q);
+    if (z === null) { hors++; return; }
+    faire.push({ q: [q[0], q[1], z], a: tailleArbre(k) });
+  });
+  if (!faire.length) return alerte(y.arbresHors);
+  var dimensionnes = faire.filter(function (k) { return k.a.houppier && k.a.hauteur; });
+  var nd = faire.length - dimensionnes.length;
+  await enUnPas(x.op.arbres, async function () {
+    var bA = await planche.balises.creer(y.baliseArbres);
+    var groupes = [];
+    var mH = dimensionnes.length ? await planche.matieres.creer(y.matHouppier, COULEUR_HOUPPIER) : null;
+    var mT = dimensionnes.some(function (k) { return k.a.tronc; }) ? await planche.matieres.creer(y.matTronc, COULEUR_TRONC) : null;
+    for (var i = 0; i < dimensionnes.length; i++) {
+      var k = dimensionnes[i];
+      var tr = trianglesArbre(k.q, k.a);
+      var parts = [await groupeDeTriangles(tr.houppier, y.matHouppier, mH)];
+      if (tr.tronc.length) parts.push(await groupeDeTriangles(tr.tronc, y.matTronc, mT));
+      var g = await planche.modele.grouper(parts, y.nomArbre(fixe(k.a.houppier, 1, sep) + " m", fixe(k.a.hauteur, 1, sep) + " m"));
+      await planche.donnees.ecrire(g, "arbre", { houppier: k.a.houppier, hauteur: k.a.hauteur, tronc: k.a.tronc === undefined ? null : k.a.tronc });
+      groupes.push(g);
+    }
+    if (groupes.length) {
+      var tout = await planche.modele.grouper(groupes, y.nomArbres);
+      await planche.balises.appliquer([tout], bA);
+      await planche.donnees.ecrire(tout, "arbres", { calque: valeurs.calqueArbres, poses: groupes.length, nonDimensionnes: nd, hors: hors });
+    }
+    // Non dimensionnés : un texte à leur place, sans volume (aucune taille n'est devinée).
+    for (var j = 0; j < faire.length; j++) {
+      if (faire[j].a.houppier && faire[j].a.hauteur) continue;
+      var q = faire[j].q;
+      await planche.textes.creer(q, [q[0], q[1], q[2] + 1.5], y.nonDimensionne, bA);
+    }
+  });
+  return info(y.arbres(dimensionnes.length, nd, hors));
+}
+
+async function etatPerimetre(sep) {
+  var x = tx(), y = x.perimetre;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  e.formulaire.push({ id: "horsPerimetre", libelle: x.champs.horsPerimetre, valeur: valeurs.horsPerimetre, choix: [{ valeur: "masquer", libelle: y.masquer }, { valeur: "effacer", libelle: y.effacer }] });
+  var calques = {};
+  ((dxf && dxf.ponctuels) || []).forEach(function (p) { calques[p.calque] = (calques[p.calque] || 0) + 1; });
+  e.formulaire.push({ id: "calqueArbres", libelle: x.champs.calqueArbres, valeur: valeurs.calqueArbres, choix: [{ valeur: "", libelle: "–" }].concat(Object.keys(calques).sort().map(function (k) { return { valeur: k, libelle: k + " (" + calques[k] + ")" }; })) });
+  e.inactifs["rogner-perimetre"] = t.dans ? y.groupeOuvert : null;
+  e.inactifs["poser-arbres"] = t.dans ? y.groupeOuvert : !choix ? x.sansTerrain : !dxf ? y.sansDxf : !ponctuelsChoisis().length ? y.sansCalque : null;
+  if (!t.dans && !(await contourChoisi())) e.inactifs["rogner-perimetre"] = y.sansContour;
+  if (!choix && !dxf) { e.vide = x.vide.perimetre; return e; }
+  if (choix) e.resultats.push({ libelle: y.res.terrain, valeur: choix.genre === "fini" ? x.fini : x.naturel });
+  if (dxf) e.resultats.push({ libelle: y.res.dxf, valeur: dxf.nom });
+  // Arbres du calque choisi : une ligne par arbre, tailles lues ou « non évaluée ».
+  ponctuelsChoisis().forEach(function (p, i) {
+    var a = tailleArbre(p);
+    var m = function (v) { return v === undefined ? y.nonEvalue : fixe(v, 2, sep) + " m"; };
+    e.lignes.push({ genre: "ligne", ton: a.houppier && a.hauteur ? undefined : "alerte", cellules: [String(i + 1), m(a.houppier), m(a.hauteur), m(a.tronc)] });
+  });
+  var poses = await objetsAnalyse("arbres");
+  if (poses.length) { var d = poses[poses.length - 1].donnee; e.resultats.push({ libelle: y.res.arbres, valeur: y.resumeArbres(d.poses, d.nonDimensionnes) }); }
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -2442,6 +2830,10 @@ async function etat() {
     e = await etatBiotope(sep);
   } else if (onglet === "analyse") {
     e = await etatAnalyse(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "perimetre") {
+    e = await etatPerimetre(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "draper") {
@@ -2537,6 +2929,8 @@ action("grille-coordonnees", tracerGrille);
 action("draper-trace", draperTrace);
 action("poser-selection", poserSelection);
 action("profil-voirie", tracerVoirie);
+action("rogner-perimetre", rognerPerimetre);
+action("poser-arbres", poserArbres);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -2579,6 +2973,9 @@ commandeAnalyse("draper-trace", draperTrace, null);
 // Poser et voirie (lot 2) : même conduite, dans l'onglet « Poser et voirie » (le drapage est celui de #655, Maj+T R).
 commandeAnalyse("poser-terrain", poserSelection, null, "draper");
 commandeAnalyse("profil-voirie", tracerVoirie, null, "draper");
+// Périmètre et arbres (lot 3).
+commandeAnalyse("rogner-perimetre", rognerPerimetre, null, "perimetre");
+commandeAnalyse("arbres-releve", poserArbres, null, "perimetre");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);

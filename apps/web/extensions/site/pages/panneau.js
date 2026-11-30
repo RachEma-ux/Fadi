@@ -23,6 +23,8 @@
       { action: "draper-trace", nom: t("Draper une copie du tracé", "Drape a copy of the path") }] },
     { id: "draper", nom: t("Poser et voirie", "Place and road"), boutons: [premier({ action: "poser-selection", nom: t("Poser la sélection", "Place the selection") }),
       { action: "profil-voirie", nom: t("Tracer le profil de voirie", "Draw the road profile") }] },
+    { id: "perimetre", nom: t("Périmètre et arbres", "Perimeter and trees"), boutons: [premier({ action: "rogner-perimetre", nom: t("Rogner au périmètre", "Trim to the perimeter") }),
+      { action: "poser-arbres", nom: t("Poser les arbres", "Place the trees") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

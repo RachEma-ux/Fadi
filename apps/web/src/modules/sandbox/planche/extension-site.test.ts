@@ -167,9 +167,9 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W.
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
@@ -177,7 +177,7 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(18);
+    expect(new Set(actions).size).toBe(20);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -265,7 +265,7 @@ function dxfCourbes(): string {
   poly("COURBES_MAITRESSES", 500, [[2600000, 1200000], [2600010, 1200002], [2600020, 1200000]]);
   poly("COURBES_INTERMEDIAIRES", 501, [[2600000, 1200005], [2600010, 1200007], [2600020, 1200005]]);
   poly("COURBES_INTERMEDIAIRES", 502, [[2600008, 1200010], [2600012, 1200010], [2600012, 1200014], [2600008, 1200014]], true);
-  l.push(0, "CIRCLE", 8, "0", 10, 0, 20, 0, 40, 1, 0, "ENDSEC", 0, "EOF");
+  l.push(0, "ARC", 8, "0", 10, 0, 20, 0, 40, 1, 50, 0, 51, 90, 0, "ENDSEC", 0, "EOF");
   return l.join("\r\n") + "\r\n";
 }
 
@@ -274,7 +274,7 @@ describe("extension « Site et terrain » — courbes de niveau DXF (n° 26)", (
     const p = planche(modeleVide());
     p.fichierAOuvrir({ nom: "courbes.dxf", texte: dxfCourbes() });
     let e = await p.action("charger-dxf", { onglet: "courbes", valeurs: { recaler: "oui" } });
-    expect(p.etat.avis.map((a) => a.texte)).toEqual(["DXF chargé : 3 polylignes.", "Ignorés : 1 CIRCLE."]);
+    expect(p.etat.avis.map((a) => a.texte)).toEqual(["DXF chargé : 3 polylignes.", "Ignorés : 1 ARC."]);
     expect(e.lignes.map((l) => l.cellules)).toEqual([["COURBES_INTERMEDIAIRES", "2", "501,00 – 502,00 m"], ["COURBES_MAITRESSES", "1", "500,00 m"]]);
     expect(e.resultats).toEqual([
       { libelle: "Fichier", valeur: "courbes.dxf" }, { libelle: "Polylignes", valeur: "3" }, { libelle: "Segments", valeur: "8" },
@@ -312,7 +312,7 @@ describe("extension « Site et terrain » — courbes de niveau DXF (n° 26)", (
     expect(q.derniereAlerte()).toBe("DXF refusé : l'unité des coordonnées n'est pas déclarée et n'a pas été choisie");
     q.repondre([{ unite: "m" }]);
     const f = await q.action("charger-dxf", { onglet: "courbes" });
-    expect(q.etat.avis.at(-1)!.texte).toBe("Ignorés : 1 CIRCLE.");
+    expect(q.etat.avis.at(-1)!.texte).toBe("Ignorés : 1 ARC.");
     expect(q.etat.avis.map((a) => a.texte)).toContain("Coordonnées converties en mètres depuis l'unité choisie : mètre.");
     expect(f.lignes.map((l) => l.cellules[2])).toEqual(["501,00 – 502,00 m", "500,00 m"]);
   });
@@ -924,5 +924,107 @@ describe("extension « Site et terrain » — poser et voirie (famille F09, lot 
     e = (await dans.action("poser-selection", { onglet: "draper" })) as EtatD;
     expect(dans.derniereAlerte()).toBe("Fermez le groupe ouvert en édition : le drapé et la pose se font à la racine du dessin.");
     expect(e.inactifs["profil-voirie"]).toBe(dans.derniereAlerte());
+  });
+});
+
+describe("extension « Site et terrain » — périmètre et arbres (famille F09, lot 3)", () => {
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const boite = (p: P, x: number, y: number, nom: string) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, 20), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const f = Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+    const r = grouper(p.etat.modele, [f], { nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+  const perimetre = (p: P) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(5, 5, 0), v3(10, 0, 0), v3(0, 10, 0)).modele;
+    return Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+  };
+
+  it("rogner (masquer) : terrain coupé au contour en un pas, part hors périmètre et objets dehors sur une balise masquée", async () => {
+    const p = await tracer();
+    boite(p, 8, 8, "Dedans");
+    const dehors = boite(p, 40, 4, "Dehors");
+    boite(p, 14, 14, "A cheval");
+    p.etat.selection = [perimetre(p)];
+    const n = p.etat.pas.length;
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "masquer" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("Périmètre appliqué : 1 terrain coupé, 1 objet hors du périmètre masqué (balise « Hors périmètre ») ; 1 à cheval, gardé.");
+    expect(p.etat.pas.slice(n)).toEqual(["Rogner selon un périmètre"]);
+    const m = p.etat.modele;
+    const [t] = occ(p, "Terrain naturel");
+    const pts = monde(m, t!.id).faces.flat();
+    expect(Math.min(...pts.map((q) => q[0]))).toBeCloseTo(5, 9);
+    expect(Math.max(...pts.map((q) => q[1]))).toBeCloseTo(15, 9);
+    // Surface en plan gardée : 10 × 10 m dedans, le reste (400 − 100) hors du périmètre.
+    const surf = (o: Id) => monde(m, o).faces.reduce((s, f) => { let a = 0; for (let i = 0; i < f.length; i++) a += f[i]![0] * f[(i + 1) % f.length]![1] - f[(i + 1) % f.length]![0] * f[i]![1]; return s + Math.abs(a) / 2; }, 0);
+    expect(arrondi(surf(t!.id))).toBe(100);
+    const [h] = occ(p, "Terrain naturel — hors périmètre");
+    expect(arrondi(surf(h!.id))).toBe(300);
+    const hors = Object.values(m.annotations?.balises ?? {}).find((b) => b.nom === "Hors périmètre")!;
+    expect(hors.visible).toBe(false);
+    const place = contexte(m, undefined).occurrences;
+    expect(place[h!.id]!.balise).toBe(hors.id);
+    expect(place[dehors]!.balise).toBe(hors.id);
+    // Le terrain refait reste reconnu (ses données sont gardées) : l'analyse le colore.
+    await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "altitude", tranche: "1" } });
+    expect(p.derniereAlerte()).toBe("");
+    const l: (string | number)[] = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", 0, "CIRCLE", 8, "ARBRES", 10, 10, 20, 10, 30, 0, 40, 2, 0, "ENDSEC", 0, "EOF"];
+    p.fichierAOuvrir({ nom: "a.dxf", texte: l.join("\r\n") + "\r\n" });
+    await p.action("charger-dxf", { onglet: "courbes" });
+    await p.action("poser-arbres", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES" } });
+    expect(avis(p)).toBe("Aucun arbre dimensionné ; 1 non dimensionné (texte à leur place).");
+  });
+
+  it("rogner (effacer) : objets dehors effacés, aucune part hors périmètre gardée ; sans contour, refus motivé", async () => {
+    const p = await tracer();
+    const dehors = boite(p, 40, 4, "Dehors");
+    await p.action("rogner-perimetre", { onglet: "perimetre" });
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face, ou des lignes formant une seule boucle fermée.");
+    p.etat.selection = [perimetre(p)];
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "effacer" } });
+    expect(avis(p)).toBe("Périmètre appliqué : 1 terrain coupé, 1 objet hors du périmètre effacé.");
+    expect(contexte(p.etat.modele, undefined).occurrences[dehors]).toBeUndefined();
+    expect(occ(p, "Terrain naturel — hors périmètre")).toEqual([]);
+  });
+
+  it("arbres du relevé : taille lue dans les attributs (ou le cercle), posés à la cote du terrain ; non dimensionnés marqués d'un texte", async () => {
+    const p = await tracer();
+    const l: (string | number)[] = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES"];
+    l.push(0, "INSERT", 8, "ARBRES", 66, 1, 2, "ARBRE", 10, 5, 20, 5, 30, 0);
+    l.push(0, "ATTRIB", 8, "ARBRES", 2, "HOUPPIER", 1, "4", 0, "ATTRIB", 8, "ARBRES", 2, "Hauteur", 1, "8", 0, "ATTRIB", 8, "ARBRES", 2, "TRONC", 1, "0,3", 0, "SEQEND");
+    l.push(0, "CIRCLE", 8, "ARBRES", 10, 15, 20, 15, 30, 0, 40, 2);
+    l.push(0, "POINT", 8, "ARBRES", 10, 50, 20, 50, 30, 0);
+    l.push(0, "LINE", 8, "LIMITE", 10, 0, 20, 0, 30, 0, 11, 20, 21, 0, 31, 0, 0, "ENDSEC", 0, "EOF");
+    p.fichierAOuvrir({ nom: "arbres.dxf", texte: l.join("\r\n") + "\r\n" });
+    await p.action("charger-dxf", { onglet: "courbes", valeurs: { recaler: "non" } });
+    expect(p.etat.avis.at(-1)?.texte).toBe("DXF chargé : 1 polylignes, 3 points, cercles ou blocs.");
+    const e = await p.action("etat", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES", recaler: "non" } });
+    expect(e.lignes.map((k) => k.cellules)).toEqual([["1", "4,00 m", "8,00 m", "0,30 m"], ["2", "4,00 m", "non évalué", "non évalué"], ["3", "non évalué", "non évalué", "non évalué"]]);
+    const n = p.etat.pas.length;
+    await p.action("poser-arbres", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES", recaler: "non" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("1 arbre posé à la cote du terrain ; 1 non dimensionné (texte à leur place) ; 1 hors du terrain, non posé.");
+    expect(p.etat.pas.slice(n)).toEqual(["Arbres existants"]);
+    const m = p.etat.modele;
+    const [a] = occurrences(m).filter((o) => nomDefinition(m, o.id) === "Arbres existants");
+    const pts = monde(m, a!.id).faces.flat();
+    // Sol au pied de l'arbre (5 ; 5) : 11,25 m sur ce terrain ; cime à 8 m au-dessus.
+    const sol = Math.min(...pts.map((q) => q[2]));
+    expect(arrondi(Math.max(...pts.map((q) => q[2])) - sol)).toBe(8);
+    expect(Object.values(m.annotations?.textes ?? {}).map((t) => (t as { texte: string }).texte)).toEqual(["Arbre non dimensionné"]);
   });
 });

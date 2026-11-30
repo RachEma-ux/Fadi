@@ -1591,7 +1591,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-terrain node apps/web/e2e/planche-terrain.mjs 2>&1 | tee -a e2e.log
-      - name: Recette de l'analyse du terrain (famille F09, lot 1) — pente et tranches d'altitude colorées sur une copie, courbes depuis le terrain, grille de coordonnées, outil Lire le terrain (apps/web/e2e/planche-site-analyse.mjs)
+      - name: Recette du terrain du site (famille F09, lots 1 à 3) — pente et altitude colorées sur une copie, courbes, grille, Lire le terrain, draper, profil de voirie, rogner au périmètre, arbres du relevé (apps/web/e2e/planche-site-analyse.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail

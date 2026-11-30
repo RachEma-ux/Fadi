@@ -13,7 +13,9 @@
  *    deux clics donnent le dénivelé ;
  *  - une copie du tracé est drapée sur le terrain actif, annulée, puis retrouvée après réouverture.
  *  - (lot 2) une polyligne tracée sur le terrain sert d'axe au profil de voirie (Maj+T, Maj+R) : chaussée, bordures
- *    et trottoirs saisis.
+ *    et trottoirs saisis ;
+ *  - (lot 3) un contour de lignes bouclées rogne le terrain (Maj+T, K), la part dehors sur la balise « Hors périmètre »
+ *    masquée ; les arbres d'un DXF sont posés (Maj+T, W), un arbre sans hauteur reste « non dimensionné ».
  *
  *   DATABASE_URL=… BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
  */
@@ -313,6 +315,66 @@ await porte("Shift+T", "Shift+R");
 await attendreAvis("Profil de voirie|sort du terrain");
 check("profil de voirie (Maj+T, Maj+R) : balayé le long de l'axe drapé, groupe « Voirie » à part", (await avis()).some((t) => /^Profil de voirie balayé sur \d+,\d\d m le long de l'axe drapé ; pente en long jusqu'à \d+,\d %\. Le terrain n'est pas modifié\.$/.test(t)) && (await noms()).includes("Voirie — chaussée 6 m"), (await avis()).join(" | "));
 await page.screenshot({ path: `${OUT}/5-draper-voirie.png` });
+await fermerAvis();
+
+// ——— Lot 3 : rogner au périmètre (contour en lignes bouclées), puis arbres du relevé DXF.
+await page.locator("[data-planche-vue]").focus();
+await page.keyboard.press("l");
+for (const q of [{ x: 8, y: 8, z: 431 }, { x: 28, y: 8, z: 431 }, { x: 28, y: 28, z: 433 }, { x: 8, y: 28, z: 431 }, { x: 8, y: 8, z: 431 }]) {
+  const e = await ecran(q);
+  await page.mouse.move(e.x, e.y, { steps: 4 });
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(300);
+}
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), axe);
+check("lot 3 : contour de quatre lignes en boucle", boucle.length === 4, `${boucle.length} arêtes`);
+await f.locator('button[role="tab"]:has-text("Périmètre et arbres")').click();
+await page.waitForTimeout(600);
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), boucle);
+await page.waitForTimeout(800);
+const pasRogner = await pas();
+await porte("Shift+T", "k");
+await attendreAvis("Périmètre appliqué|contour");
+check("rogner (Maj+T, K) : terrain coupé au contour en un pas, part dehors masquée", (await avis()).some((t) => /^Périmètre appliqué : 1 terrain coupé, \d+ objets? hors du périmètre masqués? \(balise « Hors périmètre »\)/.test(t)) && (await pas()) === pasRogner + 1 && (await balises())["Hors périmètre"] === false, (await avis()).join(" | "));
+// Emprises en plan (coordonnées du dessin) du contour tracé et du terrain gardé.
+const emprises = await page.evaluate((ids) => {
+  const m = window.fadiPlanche.modele();
+  const boite = (pts) => [Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.x)), Math.min(...pts.map((q) => q.y)), Math.max(...pts.map((q) => q.y))];
+  const r = m.racine;
+  const contour = boite(ids.flatMap((id) => [r.sommets[r.aretes[id].a].position, r.sommets[r.aretes[id].b].position]));
+  const o = Object.values(r.occurrences).find((k) => m.definitions[k.definition].nom === "Terrain naturel");
+  const t = o.transformation;
+  const terrain = boite(Object.values(m.definitions[o.definition].contenu.sommets).map((v) => ({ x: v.position.x + t[3], y: v.position.y + t[7] })));
+  return { contour, terrain };
+}, boucle);
+const { contour: bc, terrain: bt } = emprises;
+check("rogner : le terrain gardé tient dans le périmètre", bt[0] >= bc[0] - 1e-6 && bt[1] <= bc[1] + 1e-6 && bt[2] >= bc[2] - 1e-6 && bt[3] <= bc[3] + 1e-6, `contour ${bc.map((v) => v.toFixed(2)).join(" ")} · terrain ${bt.map((v) => v.toFixed(2)).join(" ")}`);
+// Les arbres du relevé sont placés au centre du contour (là où le terrain est gardé).
+const cx = (bc[0] + bc[1]) / 2, cy = (bc[2] + bc[3]) / 2;
+await page.screenshot({ path: `${OUT}/6-perimetre.png` });
+await fermerAvis();
+const L = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES"];
+L.push(0, "INSERT", 8, "ARBRES", 66, 1, 2, "ARBRE", 10, cx - 2, 20, cy - 2, 30, 0, 0, "ATTRIB", 8, "ARBRES", 2, "HOUPPIER", 1, "5", 0, "ATTRIB", 8, "ARBRES", 2, "HAUTEUR", 1, "9", 0, "ATTRIB", 8, "ARBRES", 2, "TRONC", 1, "0,35", 0, "SEQEND");
+L.push(0, "CIRCLE", 8, "ARBRES", 10, cx + 2, 20, cy + 2, 30, 0, 40, 2.5);
+L.push(0, "LINE", 8, "LIMITE", 10, 0, 20, 0, 30, 0, 11, 35, 21, 0, 31, 0, 0, "ENDSEC", 0, "EOF");
+await f.locator('button[role="tab"]:has-text("Courbes de niveau")').click();
+await page.waitForTimeout(600);
+await f.locator('button:has-text("Charger le DXF")').click();
+const fenDxf = page.locator('[data-planche-fichier-extension="ouvrir"]');
+await fenDxf.waitFor();
+await fenDxf.locator("[data-planche-fichier-champ]").setInputFiles({ name: "arbres.dxf", mimeType: "application/dxf", buffer: Buffer.from(L.join("\r\n") + "\r\n") });
+await attendreAvis("DXF chargé");
+await fermerAvis();
+await f.locator('button[role="tab"]:has-text("Périmètre et arbres")').click();
+await page.waitForTimeout(800);
+await f.locator("#champ-calqueArbres").selectOption("ARBRES");
+await page.waitForTimeout(800);
+await porte("Shift+T", "w");
+await attendreAvis("arbres? posés?|Aucun arbre");
+check("arbres (Maj+T, W) : taille lue, posé à la cote du terrain ; l'autre non dimensionné, marqué d'un texte", (await avis()).some((t) => t === "1 arbre posé à la cote du terrain ; 1 non dimensionné (texte à leur place).") && (await noms()).includes("Arbres existants") && Object.values((await modele()).annotations?.textes ?? {}).some((t) => t.texte === "Arbre non dimensionné"), (await avis()).join(" | "));
+await page.screenshot({ path: `${OUT}/7-arbres.png` });
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

@@ -5,7 +5,7 @@
     "fr": "Terrain triangulé depuis des points cotés, courbes de niveau DXF posées à leur cote, unité foncière, pleine terre et coefficient de biotope, volumes du contexte à leur hauteur ; rien de fourni par défaut.",
     "en": "Terrain triangulated from spot heights, DXF contour lines laid at their elevation, land unit, open ground and biotope factor, context volumes at their height; nothing provided by default."
   },
-  "version": "1.3.0",
+  "version": "1.4.0",
   "auteur": "Fadi",
   "protocole": "1.11",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "outil", "evenements", "donnees", "fichiers"],
@@ -23,7 +23,9 @@
     { "id": "grille-coordonnees", "libelle": { "fr": "Grille de coordonnées", "en": "Coordinate grid" }, "icone": "grille.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Q" },
     { "id": "draper-trace", "libelle": { "fr": "Draper une copie du tracé", "en": "Drape a copy of the path" }, "icone": "draper-trace.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, R" },
     { "id": "poser-terrain", "libelle": { "fr": "Poser sur le terrain", "en": "Place on the terrain" }, "icone": "poser.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+P" },
-    { "id": "profil-voirie", "libelle": { "fr": "Profil de voirie le long d'un tracé", "en": "Road profile along a path" }, "icone": "voirie.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+R" }
+    { "id": "profil-voirie", "libelle": { "fr": "Profil de voirie le long d'un tracé", "en": "Road profile along a path" }, "icone": "voirie.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+R" },
+    { "id": "rogner-perimetre", "libelle": { "fr": "Rogner selon un périmètre", "en": "Trim to a perimeter" }, "icone": "rogner.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, K" },
+    { "id": "arbres-releve", "libelle": { "fr": "Arbres existants depuis le relevé", "en": "Existing trees from the survey" }, "icone": "arbres.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, W" }
   ],
   "outils": [
     { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" }
