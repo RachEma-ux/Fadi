@@ -27,14 +27,14 @@ import {
   segmentsMinimum,
   transformerControle,
 } from "../courbes-libres.js";
-import { type Id, type Modele, MSG_MODIFIER_FIGEE, contexte, courbeLibreDeLaSelection, modifierCourbe } from "../geometrie-libre.js";
+import { type Id, type Modele, MSG_MODIFIER_FIGEE, contexte, courbeLibreDeLaSelection, matriceChemin, modifierCourbe, transformerNormale } from "../geometrie-libre.js";
 import type { Inference } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, add, dist, dot, len, normalize, scale, sub } from "../vecteur.js";
 import { contexteSaisie, formaterNombre, intersectionRayonPlan, messageErreur, viserSurPlan } from "./commun-formes.js";
 import { selectionValide, viseeElement } from "./commun-modif.js";
-import type { ContexteOutil, EvenementOutil, MachineOutil, OptionOutil, Transition, VueOutil } from "./machine.js";
-import { depuisContexteEdition, etapeCatalogue, optionsDans, versContexteEdition } from "./selection.js";
+import type { ContexteOutil, EvenementOutil, MachineOutil, OptionOutil, Rayon, Transition, VueOutil } from "./machine.js";
+import { cheminContexte, depuisContexteEdition, etapeCatalogue, optionsDans, versContexteEdition } from "./selection.js";
 
 export const ID_MODIFIER_COURBE = "modifier-courbe";
 export const ACTIONS_EDITION = ["basculer", "retirer", "terminer"] as const;
@@ -87,6 +87,8 @@ interface Active {
   /** Définition en coordonnées monde ; `null` = courbe figée. */
   readonly controle: ControleCourbe | null;
   readonly plan: { readonly origine: Vec3; readonly normale: Vec3 };
+  /** Courbe droite (points alignés) : sa direction ; son plan de visée est alors celui qui fait face au rayon. */
+  readonly droite: Vec3 | null;
   readonly aretes: readonly Id[];
 }
 
@@ -97,9 +99,38 @@ function active(etat: EtatModifierCourbe, ctx: ContexteOutil): Active | null {
   const D = depuisContexteEdition(ctx);
   const controle = k.controle ? transformerControle(k.controle, D) : null;
   const o = D(k.centre);
-  const n = sub(D(add(k.centre, k.normale)), o);
-  const origine = controle ? (pointsDuControle(controle)[0] ?? o) : o;
-  return { id, controle, plan: { origine, normale: len(n) > 0 ? normalize(n) : { x: 0, y: 0, z: 1 } }, aretes: k.aretes };
+  // Normale du plan : inverse transposée de la transformation du groupe (une échelle non uniforme la tourne).
+  const M = ctx.dans !== undefined ? matriceChemin(ctx.modele, cheminContexte(ctx)) : null;
+  const n = M ? transformerNormale(M, k.normale) : k.normale;
+  const pts = controle ? pointsDuControle(controle) : [];
+  const origine = pts[0] ?? o;
+  return { id, controle, plan: { origine, normale: len(n) > 0 ? normalize(n) : { x: 0, y: 0, z: 1 } }, droite: directionDroite(pts), aretes: k.aretes };
+}
+
+/** Direction d'une suite de points alignés (points et poignées) ; `null` si elle ne l'est pas. */
+function directionDroite(pts: readonly Vec3[]): Vec3 | null {
+  const a = pts[0];
+  if (!a) return null;
+  let b = a;
+  for (const p of pts) if (dist(p, a) > dist(b, a)) b = p;
+  const l = dist(a, b);
+  if (l <= 1e-9) return null;
+  const u = scale(sub(b, a), 1 / l);
+  for (const p of pts) {
+    const v = sub(p, a);
+    if (len(sub(v, scale(u, dot(v, u)))) > 1e-9 * Math.max(1, l)) return null;
+  }
+  return u;
+}
+
+/**
+ * Plan où viser la courbe : son plan ; pour une courbe droite, dont la normale gardée ne dit pas le plan de tracé, le
+ * plan qui la contient et fait face au rayon.
+ */
+function planVise(a: Active, r: Rayon): { readonly origine: Vec3; readonly normale: Vec3 } {
+  if (!a.droite) return a.plan;
+  const n = sub(r.direction, scale(a.droite, dot(r.direction, a.droite)));
+  return len(n) > 1e-9 ? { origine: a.plan.origine, normale: normalize(n) } : a.plan;
 }
 
 type Viser = Extract<EvenementOutil, { rayon: unknown }>;
@@ -107,7 +138,7 @@ type Viser = Extract<EvenementOutil, { rayon: unknown }>;
 /** Point ou poignée le plus proche du rayon (sur le plan de la courbe), dans la tolérance. */
 function prise(a: Active, ev: Viser): { genre: GenrePrise; indice: number; point: Vec3 } | null {
   if (!a.controle) return null;
-  const q = intersectionRayonPlan(ev.rayon, a.plan);
+  const q = intersectionRayonPlan(ev.rayon, planVise(a, ev.rayon));
   if (!q) return null;
   let best: { genre: GenrePrise; indice: number; point: Vec3; d: number } | null = null;
   const voir = (genre: GenrePrise, indice: number, p: Vec3 | undefined) => {
@@ -188,7 +219,7 @@ export const machineModifierCourbe: MachineOutil<EtatModifierCourbe> = {
       case "survol": {
         const a = active(etat, ctx);
         if (!a) return { etat: { ...etat, inference: null, ignorerClic: false } };
-        return { etat: { ...etat, inference: viserSurPlan(ctx, ev, a.plan, a.plan.origine, false), ignorerClic: false } };
+        return { etat: { ...etat, inference: viserSurPlan(ctx, ev, planVise(a, ev.rayon), a.plan.origine, false), ignorerClic: false } };
       }
       case "appui": {
         const a = active(etat, ctx);
@@ -199,11 +230,12 @@ export const machineModifierCourbe: MachineOutil<EtatModifierCourbe> = {
       case "glisser": {
         const a = active(etat, ctx);
         if (!a || !etat.prise) return { etat };
-        const inference = viserSurPlan(ctx, ev, a.plan, etat.prise.depart, false);
+        const plan = planVise(a, ev.rayon);
+        const inference = viserSurPlan(ctx, ev, plan, etat.prise.depart, false);
         const loin = Math.hypot(ev.ecran.x - etat.prise.ecran.x, ev.ecran.y - etat.prise.ecran.y) >= SEUIL_GLISSER_PX;
         // Point accroché s'il est dans le plan de la courbe, sinon le rayon coupé par ce plan.
-        const surPlan = Math.abs(dot(a.plan.normale, sub(inference.point, a.plan.origine))) <= 1e-6;
-        const position = surPlan ? inference.point : (intersectionRayonPlan(ev.rayon, a.plan) ?? etat.prise.position);
+        const surPlan = Math.abs(dot(plan.normale, sub(inference.point, plan.origine))) <= 1e-6;
+        const position = surPlan ? inference.point : (intersectionRayonPlan(ev.rayon, plan) ?? etat.prise.position);
         return { etat: { ...etat, inference, prise: { ...etat.prise, position, tire: etat.prise.tire || loin } } };
       }
       case "relache": {
@@ -229,7 +261,7 @@ export const machineModifierCourbe: MachineOutil<EtatModifierCourbe> = {
           }
           if (p?.genre === "point") return { etat: { ...etat, choisi: p.indice, prise: null } };
           if (p) return { etat: { ...etat, prise: null } };
-          const q = intersectionRayonPlan(ev.rayon, a.plan);
+          const q = intersectionRayonPlan(ev.rayon, planVise(a, ev.rayon));
           const sur = a.controle && q ? plusProcheSurCourbe(a.controle, q) : null;
           if (a.controle && sur && sur.distance <= ev.tolerance && sur.t > 1e-3 && sur.t < 1 - 1e-3) {
             return appliquer(etat, ctx, a, ajouterPoint(a.controle, sur.travee, sur.t), sur.travee + 1);
