@@ -31,10 +31,12 @@ import { organizationsRouter } from "./routes/organizations.js";
 import { csrfGuard } from "./middleware/csrf.js";
 import { activerJournalAccesStudio } from "./lib/studio-journal-acces.js";
 import { studioMcpRouter } from "./routes/mcp-studio.js";
+import { plancheMcpRouter } from "./routes/mcp-planche.js";
+import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/bibliotheque|sandbox\/planches|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/bibliotheque|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -93,6 +95,8 @@ export function createApp() {
   app.use("/projects", apiLimiter, projectsRouter);
   // Serveur MCP de Studio (lot F, décision P-12) : jeton d'agent seulement, jamais la session ; transport HTTP.
   app.use("/mcp/studio", apiLimiter, studioMcpRouter(webOrigin.split(",")));
+  // Serveur MCP de la Planche (F23, lot 1) : jeton d'agent de la Planche seulement, lecture de la version enregistrée.
+  app.use("/mcp/planche", apiLimiter, plancheMcpRouter(webOrigin.split(",")));
   // Espace d'organisation (phase 5 des organisations, Issue #262) : la page du client est `/organisations` (repli SPA).
   app.use("/organizations", apiLimiter, organizationsRouter);
   app.use("/examples", apiLimiter, examplesRouter);
@@ -112,6 +116,8 @@ export function createApp() {
   app.use("/consultation/api", apiLimiter, consultationPubliqueRouter);
   // Planches du Sandbox enregistrées sur le serveur (écart 7) : privées au compte, versionnées, relues avant d'écrire.
   app.use("/sandbox/planches", apiLimiter, sandboxPlanchesRouter);
+  // Agents de la Planche (F23, lot 1) : jetons d'agent de la personne et journal de ce que ses agents ont lu.
+  app.use("/sandbox/agents", apiLimiter, sandboxAgentsRouter);
   // Originaux des fonds calés de la Planche (cas 4, lot C4) : l'image reçue archivée telle quelle.
   app.use("/sandbox/fonds", apiLimiter, sandboxFondsRouter);
   app.use("/sandbox/references", apiLimiter, sandboxReferencesRouter);

@@ -1,0 +1,177 @@
+/**
+ * Agents de la Planche (famille F23, lot 1) — intégration contre PostgreSQL : jetons de la personne (mot de passe
+ * redemandé, montrés une fois, portée, révocation), serveur MCP `/mcp/planche` (jeton seulement, origine étrangère
+ * refusée, lecture de la version enregistrée dans la portée), journal, isolation des comptes.
+ */
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import request from "supertest";
+import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { createApp } from "../app.js";
+import { pool } from "../db/client.js";
+import { revokeUserAgentTokens } from "../lib/auth.js";
+import { resetTestDatabase } from "../testing/guarded-test-pool.js";
+import { inscrire } from "../test-helpers/inscription.js";
+
+const app = createApp();
+const MDP = "correct-horse-battery";
+beforeEach(async () => { await resetTestDatabase(pool, ["projects", "sessions", "users"]); });
+afterAll(async () => { await pool.end(); });
+
+async function compte(email: string) {
+  const client = request.agent(app);
+  const r = await inscrire(client, email, MDP);
+  expect(r.status).toBe(201);
+  return client;
+}
+type Client = Awaited<ReturnType<typeof compte>>;
+const dessin = () => JSON.parse(JSON.stringify(ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 3, 0)).modele));
+const enregistrer = async (c: Client, id: string, nom: string) => expect((await c.put(`/sandbox/planches/${id}`).send({ nom, modele: dessin(), versionBase: 0, operations: [] })).status).toBe(200);
+const creerJeton = async (c: Client, plancheId: string | null, nom = "Claude bureau") => {
+  const r = await c.post("/sandbox/agents/jetons").send({ nom, motDePasse: MDP, plancheId });
+  expect(r.status).toBe(201);
+  return r.body as { id: string; jeton: string; expireLe: string; plancheId: string | null };
+};
+let n = 0;
+const mcp = (jeton: string, method: string, params?: unknown, entetes: Record<string, string> = {}) =>
+  request(app).post("/mcp/planche").set({ Authorization: `Bearer ${jeton}`, ...entetes }).send({ jsonrpc: "2.0", id: ++n, method, ...(params === undefined ? {} : { params }) });
+const outil = async (jeton: string, name: string, args: Record<string, unknown> = {}) => (await mcp(jeton, "tools/call", { name, arguments: args })).body.result as { isError: boolean; structuredContent: Record<string, any> };
+
+describe("Agents de la Planche — jetons de la personne", () => {
+  it("exige un compte ; le mot de passe est redemandé ; le jeton n'est montré qu'à la création", async () => {
+    expect((await request(app).get("/sandbox/agents/jetons")).status).toBe(401);
+    const a = await compte("agents-a@example.com");
+    expect((await a.post("/sandbox/agents/jetons").send({ nom: "x", plancheId: null })).status).toBe(400);
+    const faux = await a.post("/sandbox/agents/jetons").send({ nom: "x", motDePasse: "pas-le-bon", plancheId: null });
+    expect(faux.status).toBe(403);
+    expect(faux.body.error).toBe("invalid_password");
+    expect((await a.post("/sandbox/agents/jetons").send({ nom: "x", motDePasse: MDP, plancheId: null, joursValidite: 91 })).status).toBe(400);
+    const j = await creerJeton(a, "maison");
+    expect(j.jeton.startsWith("fadi_pl_")).toBe(true);
+    // 30 jours par défaut.
+    expect(Math.round((new Date(j.expireLe).getTime() - Date.now()) / 86_400_000)).toBe(30);
+    const l = await a.get("/sandbox/agents/jetons");
+    expect(l.headers["cache-control"]).toContain("no-store");
+    expect(l.body.jetons).toHaveLength(1);
+    expect(l.body.jetons[0]).toMatchObject({ id: j.id, nom: "Claude bureau", plancheId: "maison", revoqueLe: null, dernierUsageLe: null });
+    expect(JSON.stringify(l.body)).not.toContain(j.jeton);
+    const brut = await pool.query("SELECT empreinte FROM sandbox_agents_jetons WHERE id = $1", [j.id]);
+    expect(brut.rows[0].empreinte).toMatch(/^[0-9a-f]{64}$/);
+    expect(brut.rows[0].empreinte).not.toContain(j.jeton);
+  });
+
+  it("révocation par la personne seulement ; un jeton révoqué n'ouvre plus rien", async () => {
+    const a = await compte("agents-b@example.com");
+    const b = await compte("agents-c@example.com");
+    const j = await creerJeton(a, null);
+    expect((await outil(j.jeton, "planche_lister")).isError).toBe(false);
+    expect((await b.post(`/sandbox/agents/jetons/${j.id}/revoquer`)).status).toBe(404);
+    expect((await a.post(`/sandbox/agents/jetons/${j.id}/revoquer`)).body).toEqual({ id: j.id, revoque: true });
+    expect((await mcp(j.jeton, "ping")).status).toBe(401);
+    expect((await a.get("/sandbox/agents/jetons")).body.jetons[0].revoqueLe).not.toBeNull();
+  });
+
+  it("la liste garde chaque jeton actif, même au-delà de 100 jetons révoqués plus récents", async () => {
+    const a = await compte("agents-l@example.com");
+    const ancien = await creerJeton(a, null, "Ancien actif");
+    const id = (await pool.query("SELECT proprietaire_id FROM sandbox_agents_jetons WHERE id = $1", [ancien.id])).rows[0].proprietaire_id as string;
+    await pool.query("UPDATE sandbox_agents_jetons SET cree_le = now() - interval '1 day' WHERE id = $1", [ancien.id]);
+    await pool.query(
+      `INSERT INTO sandbox_agents_jetons (id, proprietaire_id, nom, empreinte, planche_id, cree_le, expire_le, revoque_le)
+       SELECT 'revoque-' || g, $1, 'r' || g, md5(g::text) || md5((g + 1000)::text), NULL, now(), now() + interval '30 days', now() FROM generate_series(1, 105) g`,
+      [id],
+    );
+    const l = (await a.get("/sandbox/agents/jetons")).body.jetons as { id: string }[];
+    expect(l).toHaveLength(101);
+    expect(l.some((j) => j.id === ancien.id)).toBe(true);
+  });
+
+  it("tous les jetons d'un compte sont révoqués avec ceux de Studio (changement de mot de passe, suspension)", async () => {
+    const a = await compte("agents-d@example.com");
+    const j = await creerJeton(a, null);
+    const id = (await pool.query("SELECT proprietaire_id FROM sandbox_agents_jetons WHERE id = $1", [j.id])).rows[0].proprietaire_id as string;
+    expect(await revokeUserAgentTokens(id)).toBe(1);
+    expect((await mcp(j.jeton, "ping")).status).toBe(401);
+  });
+});
+
+describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
+  it("jeton seulement : sans jeton, avec un cookie de session ou un jeton inconnu, 401 ; origine étrangère 403 ; GET 405", async () => {
+    const a = await compte("agents-e@example.com");
+    expect((await request(app).post("/mcp/planche").send({ jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(401);
+    expect((await a.post("/mcp/planche").send({ jsonrpc: "2.0", id: 1, method: "ping" })).status).toBe(401);
+    expect((await mcp("fadi_pl_inconnu", "ping")).status).toBe(401);
+    const j = await creerJeton(a, null);
+    expect((await mcp(j.jeton, "ping", undefined, { Origin: "https://ailleurs.example" })).status).toBe(403);
+    expect((await request(app).get("/mcp/planche")).status).toBe(405);
+    const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
+    expect(init.body.result.serverInfo.name).toBe("fadi-planche");
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire"]);
+  });
+
+  it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
+    const a = await compte("agents-k@example.com");
+    const j = await creerJeton(a, null);
+    const sans = await request(app).post("/mcp/planche").set({ Origin: "https://claude.ai" }).send({ jsonrpc: "2.0", id: 1, method: "ping" });
+    expect(sans.status).toBe(401);
+    expect(sans.headers["www-authenticate"]).toContain("Bearer");
+    const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude-ai", version: "1" } }, { Origin: "https://claude.ai" });
+    expect(init.status).toBe(200);
+    expect(init.body.result.protocolVersion).toBe("2025-06-18");
+    const notif = await request(app).post("/mcp/planche").set({ Authorization: `Bearer ${j.jeton}`, Origin: "https://claude.ai" }).send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    expect(notif.status).toBe(202);
+    expect((await mcp(j.jeton, "tools/list", undefined, { Origin: "https://claude.com" })).status).toBe(200);
+  });
+
+  it("lit la version enregistrée sur le serveur, dans la portée du jeton seulement", async () => {
+    const a = await compte("agents-f@example.com");
+    await enregistrer(a, "maison", "Maison Morel");
+    await enregistrer(a, "garage", "Garage");
+    const une = await creerJeton(a, "maison");
+    const toutes = await creerJeton(a, null, "Assistant portable");
+    const l1 = await outil(une.jeton, "planche_lister");
+    expect(l1.structuredContent.planches.map((p: { id: string }) => p.id)).toEqual(["maison"]);
+    const l2 = await outil(toutes.jeton, "planche_lister");
+    expect(l2.structuredContent.planches.map((p: { id: string }) => p.id).sort()).toEqual(["garage", "maison"]);
+    const lu = await outil(une.jeton, "planche_lire", { plancheId: "maison" });
+    expect(lu.isError).toBe(false);
+    expect(lu.structuredContent).toMatchObject({ id: "maison", nom: "Maison Morel", version: 1, unite: "m" });
+    expect(Object.keys(lu.structuredContent.modele.racine.faces)).toHaveLength(1);
+    // Hors portée : introuvable, comme une Planche qui n'existe pas.
+    const hors = await outil(une.jeton, "planche_lire", { plancheId: "garage" });
+    expect(hors.isError).toBe(true);
+    expect(hors.structuredContent.error).toBe("not_found");
+    expect((await outil(toutes.jeton, "planche_lire", { plancheId: "absente" })).structuredContent.error).toBe("not_found");
+    // Le dernier usage est noté.
+    expect((await a.get("/sandbox/agents/jetons")).body.jetons.every((j: { dernierUsageLe: string | null }) => j.dernierUsageLe !== null)).toBe(true);
+  });
+
+  it("isole les comptes : le jeton d'un compte ne lit jamais les Planches d'un autre", async () => {
+    const a = await compte("agents-g@example.com");
+    const b = await compte("agents-h@example.com");
+    await enregistrer(b, "maison", "Maison de B");
+    const j = await creerJeton(a, null);
+    expect((await outil(j.jeton, "planche_lister")).structuredContent.planches).toEqual([]);
+    expect((await outil(j.jeton, "planche_lire", { plancheId: "maison" })).isError).toBe(true);
+  });
+
+  it("le journal garde ce que l'agent a fait et les gestes de la personne", async () => {
+    const a = await compte("agents-i@example.com");
+    await enregistrer(a, "maison", "Maison Morel");
+    const j = await creerJeton(a, "maison");
+    await outil(j.jeton, "planche_lire", { plancheId: "maison" });
+    await outil(j.jeton, "planche_lister");
+    await outil(j.jeton, "planche_lire", { plancheId: "garage" });
+    const e = (await a.get("/sandbox/agents/journal")).body.evenements as { acteur: string; action: string; outil: string | null; plancheId: string | null; nomPlanche: string | null; nomJeton: string | null }[];
+    expect(e.map((x) => [x.acteur, x.action, x.outil])).toEqual([
+      ["agent", "outil.appeler", "planche_lire"],
+      ["agent", "outil.appeler", "planche_lister"],
+      ["agent", "outil.appeler", "planche_lire"],
+      ["humain", "jeton.creer", null],
+    ]);
+    // Hors de la portée : la demande est notée, sans Planche.
+    expect(e[0]).toMatchObject({ plancheId: null, nomPlanche: null });
+    expect(e[2]).toMatchObject({ plancheId: "maison", nomPlanche: "Maison Morel", nomJeton: "Claude bureau" });
+    const b = await compte("agents-j@example.com");
+    expect((await b.get("/sandbox/agents/journal")).body.evenements).toEqual([]);
+  });
+});
