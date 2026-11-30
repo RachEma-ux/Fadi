@@ -6222,3 +6222,90 @@ export function loft(m: Modele, profilA: Id, profilB: Id, o: OptionsContexte & {
     insererAnneaux(t, c, A, profilA, anneaux, [], o.bouchons !== false, profilB);
   });
 }
+
+// ————————————————————————————————————————————————————————————— Remplacement explicite de faces (cas 4, C1, suite point 6)
+
+/** Face donnée par ses positions (contour puis trous), avec ses attributs. */
+export interface FaceExplicite {
+  readonly boucles: readonly (readonly Vec3[])[];
+  readonly normale: Vec3;
+  readonly materiauRecto?: string | undefined;
+  readonly materiauVerso?: string | undefined;
+  readonly balise?: Id | undefined;
+  readonly masquee?: boolean | undefined;
+}
+
+/**
+ * Remplace des faces sans aucune reconstruction de plan (congé 3D) : les faces `retirer` sont ôtées, les faces `ajouter`
+ * posées telles quelles (sommets fusionnés à la tolérance, arêtes réutilisées entre deux mêmes sommets), les arêtes entre
+ * les paires `adoucir` adoucies ; une arête des faces ôtées qui ne borde plus aucune face est effacée. Un seul pas.
+ */
+export function remplacerFaces(m: Modele, retirer: readonly Id[], ajouter: readonly FaceExplicite[], adoucir: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const touchees = new Set<Id>();
+    for (const id of retirer) {
+      const f = c.faces.get(id);
+      if (!f) throw new Error(`Face inconnue : ${id}`);
+      for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) {
+        const a = areteEntre(c, b[i] as Id, b[(i + 1) % b.length] as Id);
+        if (a) touchees.add(a.id);
+      }
+      c.faces.delete(id);
+    }
+    const sommet = (p: Vec3): Id => {
+      for (const s of c.sommets.values()) if (egal(s.position, p)) return s.id;
+      return creerSommet(t, c, p);
+    };
+    const relier = (u: Id, w: Id): Arete => {
+      const e = areteEntre(c, u, w);
+      if (e) return e;
+      const id = t.id("a");
+      const a: Arete = { id, a: u, b: w };
+      c.aretes.set(id, a);
+      return a;
+    };
+    for (const f of ajouter) {
+      const boucles = f.boucles.map((b) => {
+        const ids: Id[] = [];
+        for (const p of b) {
+          const s = sommet(p);
+          if (ids[ids.length - 1] !== s) ids.push(s);
+        }
+        if (ids.length > 1 && ids[0] === ids[ids.length - 1]) ids.pop();
+        if (ids.length < 3) throw new Error("Face dégénérée.");
+        for (let i = 0; i < ids.length; i++) relier(ids[i] as Id, ids[(i + 1) % ids.length] as Id);
+        return ids;
+      });
+      const id = t.id("f");
+      c.faces.set(id, {
+        id,
+        exterieur: boucles[0] as Id[],
+        trous: boucles.slice(1),
+        normale: normalize(f.normale),
+        ...(f.materiauRecto ? { materiauRecto: f.materiauRecto } : {}),
+        ...(f.materiauVerso ? { materiauVerso: f.materiauVerso } : {}),
+        ...(f.balise ? { balise: f.balise } : {}),
+        ...(f.masquee ? { masquee: true } : {}),
+      });
+    }
+    for (const [p, q] of adoucir) {
+      const u = [...c.sommets.values()].find((s) => egal(s.position, p));
+      const w = [...c.sommets.values()].find((s) => egal(s.position, q));
+      const e = u && w ? areteEntre(c, u.id, w.id) : undefined;
+      if (e) c.aretes.set(e.id, { ...e, adoucie: true });
+    }
+    for (const id of touchees) {
+      const a = c.aretes.get(id);
+      if (!a || facesDeArete(c, a).length > 0) continue;
+      c.aretes.delete(id);
+      if (a.courbe) {
+        const k = c.courbes.get(a.courbe);
+        if (k) {
+          const reste = k.aretes.filter((x) => x !== id);
+          if (reste.length) c.courbes.set(k.id, { ...k, aretes: reste });
+          else c.courbes.delete(k.id);
+        }
+      }
+    }
+  });
+}

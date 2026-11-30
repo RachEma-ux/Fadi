@@ -86,6 +86,9 @@ import {
   modifierPlanDeCoupe,
   nombreOccurrences,
   normalize,
+  add as ajouterV,
+  cross as vectoriel,
+  scale as echelleV,
   opererSolides,
   orienterFaces,
   outilParId,
@@ -430,6 +433,21 @@ import {
   cibleReductionMaillage,
   appliquerReductionMaillage,
   type ResultatApercuReduction,
+  apercuVolumeBatiment,
+  poserPropositionScan,
+  anglesConge2D,
+  apercuConge2D,
+  appliquerConge2D,
+  pointsConge2D,
+  apercuConge3D,
+  appliquerConge3D,
+  chaineAretes,
+  fondPourScan,
+  axePropositionScan,
+  type PropositionScan,
+  type ImageGrise,
+  creerBatimentDepuisVolume,
+  lireVolume,
   joindreMurs,
   longueurAxe as longueurAxeMur,
   mursDuType,
@@ -685,7 +703,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -739,6 +757,10 @@ import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
+import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
+import { PanneauConge, type SaisieConge } from "./panneau-conge";
+import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
+import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
@@ -866,6 +888,8 @@ interface CrochetRecette {
       /** Chantier Axes (AX-1) : contexte de travail courant (repère, plan, verrou) et nombre de contextes précédents. */
       contexteTravail: () => { contexte: ContexteTravail; precedents: number };
       differences: () => { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } | null;
+      propositionsMurs: () => Readonly<Record<string, number>> | null;
+      apercuConge: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
       defautsSolide: () => Readonly<Record<string, number>> | null;
       consultation: () => string | null;
@@ -921,7 +945,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "publication" | "terrain-site";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -936,7 +960,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "publication", "terrain-site"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -1036,6 +1060,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etatMachineRef = useRef<unknown>(machineParId(outilRef.current)?.initial() ?? null);
   // Contexte d'édition (groupe / composant ouvert, §5.6) : état d'interface, jamais une donnée (R10).
   const dansRef = useRef<string | undefined>(undefined);
+  const congeClavierRef = useRef<(e: KeyboardEvent) => boolean>(() => false);
   const [dans, setDans] = useState<string | undefined>(undefined);
   // Objets O-2 (revue) : chemin complet du contexte ouvert (racine → dans) ; dans un composant à plusieurs occurrences,
   // l'identifiant d'un objet imbriqué ne dit pas sous laquelle on l'a ouvert.
@@ -3160,6 +3185,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       contexteTravail: () => ({ contexte: histContexteRef.current.courant, precedents: histContexteRef.current.precedents.length }),
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
       differences: () => vueRef.current?.differencesAffichees() ?? null,
+      propositionsMurs: () => vueRef.current?.propositionsMursAffichees() ?? null,
+      apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
       choisir: (ids) => {
@@ -3747,6 +3774,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         }
         e.preventDefault();
         copierSelection(cle === "x");
+        return;
+      }
+      // Congé et chanfrein : + / − règlent les segments dans la vue, Entrée applique, Échap annule.
+      if (congeClavierRef.current(e)) {
+        e.preventDefault();
         return;
       }
       const etat = toucheEtat(e.key);
@@ -10015,6 +10047,340 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(t("planche.joindre-murs.operation"), () => ({ modele: r.modele, selection: [r.modele.annotations!.murs![r.mur]!.occurrence], message }));
     setPanneau(null);
   };
+  // --- Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036 ; maquette c1-suite-5b-scan.png) -------
+  const [scanReglages, setScanReglages] = useState({ epaisseurMin: "0,08", epaisseurMax: "0,50", longueur: "0,50" });
+  const [imageScan, setImageScan] = useState<{ cle: string; image: ImageGrise | null } | null>(null);
+  const [issueScan, setIssueScan] = useState<{ cle: string; issue: IssueScan | null } | null>(null);
+  /** Décisions sur les propositions du scan ; un « accepté » retient le mur posé, pour suivre Annuler / Rétablir (relecture #620). */
+  const [decisionsScan, setDecisionsScan] = useState<{ cle: string; decisions: Readonly<Record<string, "accepte" | "rejete">>; murs: Readonly<Record<string, string>>; curseur: string | null } | null>(null);
+  const fondScan = panneau === "murs-scan" ? fondChoisi : null;
+  const fondScanLu = fondScan ? fondPourScan(hist.present.modele, fondScan.id) : null;
+  const cleImageScan = fondScan && fondScanLu && !("erreur" in fondScanLu) ? `${fondScan.id}|${fondScan.image.length}|${fondScan.largeurPx}|${fondScan.hauteurPx}` : null;
+  useEffect(() => {
+    if (!cleImageScan || !fondScan || imageScan?.cle === cleImageScan) return;
+    let vivant = true;
+    void imageGriseDuFond(fondScan.image, fondScan.largeurPx, fondScan.hauteurPx).then((image) => {
+      if (vivant) setImageScan({ cle: cleImageScan, image });
+    });
+    return () => {
+      vivant = false;
+    };
+  }, [cleImageScan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reglagesScan = (() => {
+    const a = lireNombreSaisi(scanReglages.epaisseurMin);
+    const b = lireNombreSaisi(scanReglages.epaisseurMax);
+    const l = lireNombreSaisi(scanReglages.longueur);
+    return { epaisseurMin: a ?? NaN, epaisseurMax: b ?? NaN, longueurMin: l ?? NaN };
+  })();
+  const imageScanPrete = imageScan && imageScan.cle === cleImageScan ? imageScan.image : null;
+  const echelleScan = fondScanLu && !("erreur" in fondScanLu) ? fondScanLu.pose.echelle : null;
+  const cleScan = imageScanPrete && echelleScan ? `${cleImageScan}|${echelleScan}|${reglagesScan.epaisseurMin}|${reglagesScan.epaisseurMax}|${reglagesScan.longueurMin}` : null;
+  useEffect(() => {
+    if (!cleScan || !imageScanPrete || !echelleScan) return;
+    const calcul = calculerMursScan(imageScanPrete, echelleScan, reglagesScan);
+    setIssueScan({ cle: cleScan, issue: null });
+    void calcul.issue.then((issue) => {
+      if (issue) setIssueScan({ cle: cleScan, issue });
+    });
+    return () => calcul.annuler();
+  }, [cleScan]); // eslint-disable-line react-hooks/exhaustive-deps
+  const issueScanCourante = issueScan && issueScan.cle === cleScan ? issueScan.issue : null;
+  const propositionsScan: readonly PropositionScan[] | null = issueScanCourante?.genre === "fini" && issueScanCourante.resultat.ok ? issueScanCourante.resultat.propositions : null;
+  const decisionsCourantes = (() => {
+    const d = decisionsScan && decisionsScan.cle === cleScan ? decisionsScan : { cle: cleScan ?? "", decisions: {}, murs: {}, curseur: null };
+    // Un « accepté » dont le mur n'est plus au modèle (Annuler) redevient en attente ; Rétablir le rend de nouveau accepté.
+    const mursPoses = hist.present.modele.annotations?.murs ?? {};
+    const decisions: Record<string, "accepte" | "rejete"> = {};
+    for (const [id, g] of Object.entries(d.decisions)) if (g === "rejete" || (d.murs[id] !== undefined && mursPoses[d.murs[id]!] !== undefined)) decisions[id] = g;
+    return { ...d, decisions };
+  })();
+  /** Proposition en cours : celle du curseur si elle attend, sinon la première qui attend. */
+  const propositionCourante = (() => {
+    if (!propositionsScan) return null;
+    const attend = (p: PropositionScan) => !decisionsCourantes.decisions[p.id];
+    const c = propositionsScan.find((p) => p.id === decisionsCourantes.curseur);
+    return c && attend(c) ? c : (propositionsScan.find(attend) ?? null);
+  })();
+  const etatScan = (p: PropositionScan): EtatPropositionScan => decisionsCourantes.decisions[p.id] ?? (p === propositionCourante ? "en-cours" : "a-venir");
+  const erreurScan = (() => {
+    if (!fondScan) return null;
+    if (fondScanLu && "erreur" in fondScanLu) return t(`planche.murs-scan.erreur.${fondScanLu.erreur}`);
+    if (imageScan && imageScan.cle === cleImageScan && !imageScan.image) return t("planche.murs-scan.erreur.image");
+    if (issueScanCourante?.genre === "trop-long") return t("planche.murs-scan.erreur.trop-long");
+    if (issueScanCourante?.genre === "erreur") return t("planche.murs-scan.erreur.calcul", { message: issueScanCourante.message });
+    if (issueScanCourante?.genre === "fini" && !issueScanCourante.resultat.ok) return t(`planche.murs-scan.erreur.${issueScanCourante.resultat.erreur}`);
+    return null;
+  })();
+  const numeroScan = (p: PropositionScan) => Number(p.id.slice(1));
+  const texteScan = (x: number, d = 2) => x.toFixed(d).replace(".", SEPARATEUR_DECIMAL);
+  const suiteScan = (decisions: Readonly<Record<string, "accepte" | "rejete">>, apres: PropositionScan): PropositionScan | null => {
+    if (!propositionsScan) return null;
+    const i = propositionsScan.indexOf(apres);
+    const ordre = [...propositionsScan.slice(i + 1), ...propositionsScan.slice(0, i + 1)];
+    return ordre.find((p) => !decisions[p.id]) ?? null;
+  };
+  const texteSuite = (p: PropositionScan | null) => (p ? t(p.baies.length ? "planche.murs-scan.suivant-baies" : "planche.murs-scan.suivant", { n: String(numeroScan(p)) }) : t("planche.murs-scan.fini"));
+  const deciderScan = (genre: "accepte" | "rejete") => {
+    const p = propositionCourante;
+    if (!p || !cleScan || !fondScan || readOnly) return;
+    if (genre === "accepte") {
+      if (!parametresMur) return setMessage(t("planche.mur.erreur.hauteur"));
+      const baie = parametresBaie ?? { hauteur: 0, allege: 0, vantaux: 1 as const };
+      const r = poserPropositionScan(hist.present.modele, fondScan.id, p, { hauteur: parametresMur.hauteur, baie: { hauteur: baie.hauteur, allege: baie.allege, vantaux: baie.vantaux }, niveau: niveauTravail });
+      if (!r.ok) {
+        const cle = `planche.${r.erreur === "baie" ? "baie" : "mur"}.erreur.${r.detail ?? ""}`;
+        const motif = r.detail ? (cle in CATALOGUE.fr ? t(cle as CleMessage) : r.detail) : "";
+        return setMessage(r.erreur === "mur" || r.erreur === "baie" ? t(`planche.murs-scan.erreur.${r.erreur}`, { motif }) : t(`planche.murs-scan.erreur.${r.erreur}`));
+      }
+      const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
+      const suivante = suiteScan(decisions, p);
+      const message = `${t("planche.murs-scan.accepte", { n: String(numeroScan(p)), e: texteScan(p.epaisseur), l: texteScan(p.longueur), ecart: String(Math.round(p.ecart * 1000)) })} · ${texteSuite(suivante)}.`;
+      operer(t("planche.murs-scan.operation"), () => ({ modele: r.modele, message }));
+      setDecisionsScan({ cle: cleScan, decisions, murs: { ...decisionsCourantes.murs, [p.id]: r.mur }, curseur: suivante?.id ?? null });
+      return;
+    }
+    const decisions = { ...decisionsCourantes.decisions, [p.id]: genre };
+    const suivante = suiteScan(decisions, p);
+    setDecisionsScan({ cle: cleScan, decisions, murs: decisionsCourantes.murs, curseur: suivante?.id ?? null });
+    setMessage(`${t("planche.murs-scan.rejete", { n: String(numeroScan(p)) })} · ${texteSuite(suivante)}.`);
+  };
+  const passerScan = () => {
+    const p = propositionCourante;
+    if (!p || !cleScan) return;
+    const suivante = suiteScan({ ...decisionsCourantes.decisions, [p.id]: "rejete" }, p) ?? p;
+    setDecisionsScan({ cle: cleScan, decisions: decisionsCourantes.decisions, murs: decisionsCourantes.murs, curseur: suivante.id });
+    setMessage(texteSuite(suivante));
+  };
+  const executerMursScan = () => {
+    if (panneau === "murs-scan") return setPanneau(null);
+    setPanneau("murs-scan");
+    const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
+    setMessage(d.disponible ? t("planche.murs-scan.intro") : t(d.motif ?? "planche.murs-scan.motif.fond"));
+  };
+  // Propositions dessinées sur le fond : contour de chaque mur, baies de la proposition en cours.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (panneau !== "murs-scan" || !propositionsScan || !fondScanLu || "erreur" in fondScanLu) return v.poserPropositionsMurs(null);
+    const f = fondScanLu;
+    const z = f.altitude + 0.005;
+    const rectangle = (a: { x: number; y: number }, b: { x: number; y: number }, e: number, d0: number, d1: number): Vec3[] => {
+      const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      const ux = (b.x - a.x) / L;
+      const uy = (b.y - a.y) / L;
+      const nx = -uy * (e / 2);
+      const ny = ux * (e / 2);
+      const p = (d: number, s: number) => ({ x: a.x + ux * d + nx * s, y: a.y + uy * d + ny * s, z });
+      return [p(d0, -1), p(d1, -1), p(d1, 1), p(d0, 1)];
+    };
+    const acceptees: Vec3[][] = [];
+    const courante: Vec3[][] = [];
+    const baies: Vec3[][] = [];
+    const aVenir: Vec3[][] = [];
+    for (const p of propositionsScan) {
+      const [a, b] = axePropositionScan(f, p);
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      const r = rectangle(a, b, p.epaisseur, 0, L);
+      const e = etatScan(p);
+      if (e === "accepte") acceptees.push(r);
+      else if (e === "en-cours") {
+        courante.push(r);
+        for (const x of p.baies) baies.push(rectangle(a, b, p.epaisseur * 1.4, x.distance, x.distance + x.largeur));
+      } else if (e === "a-venir") aVenir.push(r);
+    }
+    v.poserPropositionsMurs({ acceptees, courante, baies, aVenir });
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  // --- Congé et chanfrein (cas 4, lot C1, suite point 6 : D2-F1-001, D1-F2-035 ; point 43 validé le 29.11.2026) --------
+  const [saisieConge, setSaisieConge] = useState<SaisieConge>({ genre: "conge", rayon: "0,12", d1: "0,10", d2: "0,10", segments: 6, coins: "arrondi" });
+  const selectionConge = vue.selection ?? [];
+  /** 3D : arêtes d'un volume ; 2D : une face plane ou deux arêtes concourantes hors volume. */
+  const modeConge = ((): "aucun" | "3d" | "2d" => {
+    if (panneau !== "conge" || !selectionConge.length) return "aucun";
+    const m = hist.present.modele;
+    const c = contexteDe(m, dans);
+    if (selectionConge.length === 1 && c.faces[selectionConge[0]!]) return "2d";
+    if (!selectionConge.every((id) => c.aretes[id])) return "aucun";
+    if (selectionConge.length === 2) {
+      const a = anglesConge2D(m, selectionConge, dans);
+      if (!("erreur" in a) && !a.lies[0]) return "2d";
+    }
+    return "3d";
+  })();
+  const parametresConge = (() => {
+    const r = lireNombreSaisi(saisieConge.rayon);
+    const d1 = lireNombreSaisi(saisieConge.d1);
+    const d2 = lireNombreSaisi(saisieConge.d2);
+    return { genre: saisieConge.genre, rayon: r ?? NaN, d1: d1 ?? NaN, d2: d2 ?? NaN, segments: saisieConge.segments, coins: saisieConge.coins };
+  })();
+  const apercuC3 = useMemo(
+    () => (modeConge === "3d" ? apercuConge3D(hist.present.modele, selectionConge, parametresConge, dans) : null),
+    [modeConge, hist.present.modele, selectionConge, saisieConge, dans], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const apercuC2 = useMemo(
+    () => (modeConge === "2d" ? apercuConge2D(hist.present.modele, selectionConge, parametresConge, dans) : null),
+    [modeConge, hist.present.modele, selectionConge, saisieConge, dans], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** Angles 2D nommés A, B, C… dans l'ordre de la boucle. */
+  const anglesC2 = (() => {
+    if (modeConge !== "2d") return null;
+    if (apercuC2?.ok) return apercuC2.angles;
+    const a = anglesConge2D(hist.present.modele, selectionConge, dans);
+    return "erreur" in a ? null : a.angles.map((x, i) => ({ ...x, recul: [0, 0] as const, etat: a.lies[i] ? ("lie" as const) : ("plat" as const) }));
+  })();
+  const nomAngle = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : `A${i - 25}`);
+  const nbConge = (x: number) => (Math.round(x * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL);
+  const erreurConge = ((): string | null => {
+    if (modeConge === "3d" && apercuC3 && !apercuC3.ok) {
+      if (apercuC3.erreur !== "refuse") return t(`planche.conge.erreur.${apercuC3.erreur}`);
+      const refusees = (apercuC3.aretes ?? []).filter((a) => a.etat !== "ok");
+      const motifs = [...new Set(refusees.map((a) => a.etat))].map((e) => t(`planche.conge.motif.${e}` as CleMessage)).join(" ; ");
+      return t("planche.conge.erreur.refuse", { n: String(refusees.length), motifs });
+    }
+    if (modeConge === "2d" && apercuC2) {
+      if (!apercuC2.ok) return t(`planche.conge.erreur.${apercuC2.erreur}`);
+      const i = apercuC2.angles.findIndex((a) => a.etat === "ne-tient-pas");
+      if (i >= 0) {
+        const a = apercuC2.angles[i]!;
+        const k = a.recul[0] > a.cotes[0] - 1e-9 || a.recul[1] <= a.cotes[1] - 1e-9 ? 0 : 1;
+        return t("planche.conge.refus.2d", { angle: nomAngle(i), recul: nbConge(a.recul[k]!), cote: nbConge(a.cotes[k]!) });
+      }
+    }
+    return null;
+  })();
+  const possibleConge = !readOnly && ((modeConge === "3d" && !!apercuC3?.ok) || (modeConge === "2d" && !!apercuC2?.ok));
+  const texteApercuConge = ((): string | null => {
+    if (modeConge === "3d" && apercuC3?.ok) {
+      const n = String(apercuC3.aretes.length);
+      return saisieConge.genre === "conge"
+        ? t("planche.conge.apercu.conge", { r: nbConge(parametresConge.rayon), n, s: String(saisieConge.segments), raccord: t(`planche.conge.apercu.raccord.${saisieConge.coins}`) })
+        : t("planche.conge.apercu.chanfrein", { d1: nbConge(parametresConge.d1), d2: nbConge(parametresConge.d2), n });
+    }
+    if (modeConge === "2d" && apercuC2?.ok) return t("planche.conge.apercu.2d", { genre: t(`planche.conge.genre.${saisieConge.genre}`).toLowerCase(), n: String(apercuC2.angles.filter((a) => a.etat === "ok").length), total: String(apercuC2.angles.length) });
+    return null;
+  })();
+  useEffect(() => {
+    if (panneau !== "conge") return;
+    setMessage(erreurConge ?? texteApercuConge ?? t("planche.conge.aucun"));
+  }, [panneau, erreurConge, texteApercuConge]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
+    const m = hist.present.modele;
+    const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
+    const w = (l: readonly Vec3[]) => l.map((q) => appliquerMatrice(M, q));
+    const bleu: Vec3[][] = [];
+    const rouge: Vec3[][] = [];
+    if (modeConge === "3d" && apercuC3) {
+      if (apercuC3.ok) for (const f of apercuC3.faces.slice(apercuC3.faces.length - apercuC3.nouvellesFaces)) bleu.push(w([...f.boucles[0]!, f.boucles[0]![0]!]));
+      else for (const a of apercuC3.aretes ?? []) if (a.etat !== "ok") rouge.push(w([a.a, a.b]));
+    }
+    if (modeConge === "2d" && apercuC2?.ok) {
+      for (const a of apercuC2.angles) {
+        if (a.etat === "ok") bleu.push(w(pointsConge2D(a, parametresConge).points));
+        else if (a.etat === "ne-tient-pas") {
+          // Cercle rouge autour du sommet refusé, dans le plan de l'angle.
+          const u = normalize(sub(a.a, a.sommet));
+          const n = normalize(vectoriel(u, sub(a.b, a.sommet)));
+          const z = vectoriel(n, u);
+          const r = Math.min(0.2, 0.25 * Math.min(a.cotes[0], a.cotes[1]));
+          rouge.push(w(Array.from({ length: 25 }, (_, k) => ajouterV(a.sommet, ajouterV(echelleV(u, r * Math.cos((2 * Math.PI * k) / 24)), echelleV(z, r * Math.sin((2 * Math.PI * k) / 24)))))));
+        }
+      }
+    }
+    v.poserApercuConge({ bleu, rouge });
+  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  const executerConge = () => {
+    if (panneau === "conge") return setPanneau(null);
+    setPanneau("conge");
+    const d = disponibiliteConge({ entites: vue.selection?.length ?? 0, lecture: readOnly });
+    setMessage(d.disponible ? null : t(d.motif ?? "planche.conge.motif.selection"));
+  };
+  const appliquerConge = () => {
+    if (!possibleConge) return;
+    const sel = [...selectionConge];
+    const p = parametresConge;
+    const genre = t(`planche.conge.genre.${p.genre}`);
+    if (modeConge === "3d") {
+      operer(t("planche.conge.operation"), (m, d) => {
+        const r = appliquerConge3D(m, sel, p, d);
+        if (!r.ok) return { modele: m, message: t(`planche.conge.erreur.${r.erreur}`) };
+        return { modele: r.modele, selection: [], message: t("planche.conge.fait.3d", { genre, n: String(r.apercu.aretes.length), f: String(r.apercu.nouvellesFaces) }) };
+      });
+    } else {
+      operer(t("planche.conge.operation"), (m, d) => {
+        const r = appliquerConge2D(m, sel, p, d);
+        if (!r.ok) return { modele: m, message: t(`planche.conge.erreur.${r.erreur}`) };
+        return { modele: r.modele, selection: [], message: t("planche.conge.fait.2d", { genre, n: String(r.faits) }) };
+      });
+    }
+    setPanneau(null);
+  };
+  const changerSegmentsConge = (pas: number) => setSaisieConge((x) => ({ ...x, segments: Math.max(1, Math.min(999, x.segments + pas)) }));
+  congeClavierRef.current = (e: KeyboardEvent) => {
+    if (panneau !== "conge" || e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (e.key === "+" || e.key === "=") changerSegmentsConge(1);
+    else if (e.key === "-" || e.key === "−") changerSegmentsConge(-1);
+    else if (e.key === "Enter" && possibleConge) appliquerConge();
+    else if (e.key === "Escape") setPanneau(null);
+    else return false;
+    return true;
+  };
+  // Ctrl + molette dans la vue : segments.
+  useEffect(() => {
+    const h = hoteRef.current;
+    if (!h || panneau !== "conge") return;
+    const molette = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      changerSegmentsConge(e.deltaY < 0 ? 1 : -1);
+    };
+    h.addEventListener("wheel", molette, { capture: true, passive: false });
+    return () => h.removeEventListener("wheel", molette, { capture: true });
+  }, [panneau]); // eslint-disable-line react-hooks/exhaustive-deps
+  // --- Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023 ; maquette c1-suite-5a-volume.png) -----------
+  const [saisieVolume, setSaisieVolume] = useState<SaisieVolumeBatiment>({ hauteur: "2,80", murs: "0,20", cote: "interieur", dalles: "0,20", nom: "R", altitude: "0,00" });
+  /** Objet seul choisi à la racine (les niveaux sont ceux du dessin entier). */
+  const objetVolume = (() => {
+    const s = vue.selection ?? [];
+    return s.length === 1 && hist.present.modele.racine.occurrences[s[0]!] ? s[0]! : null;
+  })();
+  const parametresVolume = (() => {
+    const h = lireNombreSaisi(saisieVolume.hauteur);
+    const w = lireNombreSaisi(saisieVolume.murs);
+    const d = lireNombreSaisi(saisieVolume.dalles);
+    const z = lireNombreSaisi(saisieVolume.altitude);
+    return { hauteurEtage: h ?? NaN, epaisseurMurs: w ?? NaN, coteMurs: saisieVolume.cote, epaisseurDalles: d ?? NaN, premierNom: saisieVolume.nom, premiereAltitude: z ?? NaN };
+  })();
+  const volumeLu = useMemo(() => (panneau === "volume-batiment" && objetVolume ? lireVolume(hist.present.modele, objetVolume) : null), [panneau, objetVolume, hist.present.modele]);
+  const apercuVolume = useMemo(
+    () => (panneau === "volume-batiment" && objetVolume ? apercuVolumeBatiment(hist.present.modele, objetVolume, parametresVolume) : null),
+    [panneau, objetVolume, hist.present.modele, saisieVolume], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const executerVolumeBatiment = () => {
+    if (panneau === "volume-batiment") return setPanneau(null);
+    setPanneau("volume-batiment");
+    const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
+    // L'altitude du premier niveau part du pied du volume.
+    const v = objetVolume ? lireVolume(hist.present.modele, objetVolume) : null;
+    if (v && !("erreur" in v)) setSaisieVolume((s) => ({ ...s, altitude: (Math.round(v.bas * 100) / 100).toFixed(2).replace(".", SEPARATEUR_DECIMAL) }));
+    setMessage(d.disponible ? t("planche.volume-batiment.intro") : t(d.motif ?? "planche.volume-batiment.motif.selection"));
+  };
+  const creerVolumeBatiment = () => {
+    if (!objetVolume || !apercuVolume?.ok) return;
+    const occ = objetVolume;
+    const p = parametresVolume;
+    operer(t("planche.volume-batiment.operation"), (m) => {
+      const r = creerBatimentDepuisVolume(m, occ, p);
+      if (!r.ok) return { modele: m, message: t(`planche.volume-batiment.erreur.${r.erreur}`) };
+      const surface = r.etages.reduce((a, e) => a + e.surface, 0);
+      const message = t("planche.volume-batiment.fait", { niveaux: String(r.niveaux.length), de: r.etages[0]!.nom, a: r.etages[r.etages.length - 1]!.nom, dalles: String(r.dalles.length), murs: String(r.murs.length), surface: (Math.round(surface * 10) / 10).toFixed(1).replace(".", SEPARATEUR_DECIMAL) });
+      return { modele: r.modele, selection: [], message };
+    });
+    setPanneau(null);
+  };
   // --- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) -------------------------------------------
   // Session ouverte sur la Planche et rattachée à un projet ; membres du projet seuls. Chaque opération terminée part au
   // serveur (`SuiviSession`), qui l'enregistre dans l'ordre d'arrivée ; le dessin enregistré devient celui de tous, un
@@ -10703,6 +11069,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "session") executerSession();
     else if (c.famille === "agent") setPanneau(panneauRef.current === "agents" ? null : "agents");
     else if (c.famille === "reduction-maillage") executerReductionMaillage();
+    else if (c.famille === "volume-batiment") executerVolumeBatiment();
+    else if (c.famille === "murs-scan") executerMursScan();
+    else if (c.famille === "conge") executerConge();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -10857,6 +11226,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_REDUCTION_MAILLAGE.map((c) => {
           const d = disponibiliteReductionMaillage({ objets: objetAReduire ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetAReduire ? 1 : 0), lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reduire-maillage.motif.selection"), executer: () => executerReductionMaillage() };
+        }),
+        ...COMMANDES_VOLUME_BATIMENT.map((c) => {
+          const d = disponibiliteVolumeBatiment({ objets: objetVolume ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetVolume ? 1 : 0), lecture: readOnly });
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.volume-batiment.motif.selection"), executer: () => executerVolumeBatiment() };
+        }),
+        ...COMMANDES_CONGE.map((c) => {
+          const d = disponibiliteConge({ entites: vue.selection?.length ?? 0, lecture: readOnly });
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.conge.motif.selection"), executer: () => executerConge() };
+        }),
+        ...COMMANDES_MURS_SCAN.map((c) => {
+          const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.murs-scan.motif.fond"), executer: () => executerMursScan() };
         }),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
@@ -12184,6 +12565,71 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onDistance={setScinderDistance}
                 onScinder={validerScinder}
+                onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "murs-scan" && (
+              <PanneauMursScan
+                fond={fondChoisi ? fondChoisi.nom : null}
+                epaisseurMin={scanReglages.epaisseurMin}
+                epaisseurMax={scanReglages.epaisseurMax}
+                longueur={scanReglages.longueur}
+                lignes={propositionsScan ? propositionsScan.map((p) => ({ id: p.id, numero: numeroScan(p), epaisseur: p.epaisseur, longueur: p.longueur, ecartMm: p.ecart * 1000, baies: p.baies, etat: etatScan(p) })) : null}
+                calcul={!erreurScan && !!fondScan && !issueScanCourante}
+                erreur={erreurScan}
+                lecture={readOnly}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                onReglage={(cle, valeur) => setScanReglages((r) => ({ ...r, [cle]: valeur }))}
+                onAccepter={() => deciderScan("accepte")}
+                onRejeter={() => deciderScan("rejete")}
+                onSuivante={passerScan}
+                onFermer={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "conge" && (
+              <PanneauConge
+                mode={modeConge}
+                saisie={saisieConge}
+                resume3d={
+                  modeConge === "3d"
+                    ? (() => {
+                        const a = apercuC3;
+                        const aretes = a?.ok ? a.aretes : (a && !a.ok ? a.aretes : null) ?? [];
+                        return {
+                          choisies: selectionConge.length,
+                          chaine: chaineAretes(hist.present.modele, selectionConge, dans),
+                          coinsDeux: a?.ok ? a.coins - a.coinsTrois : 0,
+                          coinsTrois: a?.ok ? a.coinsTrois : 0,
+                          rentrantes: aretes.filter((x) => x.rentrante).length,
+                          trouees: aretes.filter((x) => x.faceTrouee).length,
+                          nouvelles: a?.ok ? a.nouvellesFaces : null,
+                          bandes: a?.ok ? a.aretes.length : 0,
+                          coinsFaces: a?.ok ? a.nouvellesFaces - a.facettesBandes : 0,
+                        };
+                      })()
+                    : null
+                }
+                angles2d={anglesC2 ? anglesC2.map((x, i) => ({ nom: nomAngle(i), ouverture: x.ouverture, cotes: x.cotes, etat: x.etat })) : null}
+                erreur={erreurConge}
+                possible={possibleConge}
+                lecture={readOnly}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                onSaisie={setSaisieConge}
+                onAppliquer={appliquerConge}
+                onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "volume-batiment" && (
+              <PanneauVolumeBatiment
+                volume={!!objetVolume}
+                saisie={saisieVolume}
+                hauteurVolume={volumeLu && !("erreur" in volumeLu) ? volumeLu.haut - volumeLu.bas : null}
+                etages={apercuVolume?.ok ? apercuVolume.etages : null}
+                erreur={apercuVolume && !apercuVolume.ok ? t(`planche.volume-batiment.erreur.${apercuVolume.erreur}`) : null}
+                lecture={readOnly}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                onSaisie={setSaisieVolume}
+                onCreer={creerVolumeBatiment}
                 onAnnuler={() => setPanneau(null)}
               />
             )}

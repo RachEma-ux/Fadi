@@ -9230,6 +9230,53 @@
   background: none;
   color: inherit;
 }
+.sandbox-planche .planche-reduire-saisie input.planche-volume-nom {
+  width: 4.5rem;
+}
+.sandbox-planche .planche-volume-indicatif {
+  font-size: 0.75em;
+  opacity: 0.7;
+}
+.sandbox-planche .planche-murs-scan:focus {
+  outline: none;
+}
+.sandbox-planche .planche-murs-scan-ok,
+.sandbox-planche .planche-murs-scan-accepte {
+  color: #2f6f4f;
+  font-weight: 600;
+}
+.sandbox-planche .planche-murs-scan-rejete,
+.sandbox-planche .planche-murs-scan-a-venir {
+  opacity: 0.65;
+}
+/* Congé et chanfrein (cas 4, lot C1, suite point 6) */
+.sandbox-planche .planche-conge-bascule {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-conge-bascule button {
+  border: 1px solid #2f6f4f;
+  border-radius: 0.3rem;
+  background: #fff;
+  color: #2f6f4f;
+  padding: 0.1rem 0.55rem;
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-conge-bascule button.est-principal {
+  background: #2f6f4f;
+  color: #fff;
+}
+.sandbox-planche .planche-conge-inactif {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.sandbox-planche .planche-conge-refuse {
+  color: #b91c1c;
+}
+.sandbox-planche .planche-conge-erreur {
+  border-color: rgba(185, 28, 28, 0.6);
+}
 
 /* F04, lot 1 : volume composé (maquettes f04-lot1a, f04-lot1b, f04-lot1c). */
 .sandbox-planche .planche-volume-option {
