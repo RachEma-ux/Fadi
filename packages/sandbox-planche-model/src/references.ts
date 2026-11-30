@@ -72,9 +72,11 @@ export interface SourcePlanche {
   readonly planche: string;
   readonly version: number;
   readonly modifieLe: string;
+  /** Planche née d'« Extraire en Planche liée » (la fiche dit « extraite le »). */
+  readonly extraite?: true;
 }
 const estSourcePlanche = (v: unknown): v is SourcePlanche =>
-  estObjet(v) && typeof v["planche"] === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v["planche"]) && Number.isInteger(v["version"]) && (v["version"] as number) >= 1 && typeof v["modifieLe"] === "string" && !Number.isNaN(Date.parse(v["modifieLe"])) && (v["modifieLe"] as string).length <= 40;
+  estObjet(v) && typeof v["planche"] === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v["planche"]) && Number.isInteger(v["version"]) && (v["version"] as number) >= 1 && typeof v["modifieLe"] === "string" && !Number.isNaN(Date.parse(v["modifieLe"])) && (v["modifieLe"] as string).length <= 40 && (v["extraite"] === undefined || v["extraite"] === true);
 
 /** (Étape 7f) Une référence est-elle un nuage de points ? */
 export const estNuage = (r: Pick<Reference, "nuage">): r is Reference & { readonly nuage: { readonly points: number } } => r.nuage !== undefined;
@@ -155,7 +157,7 @@ export function ajouterReference(m: Modele, v: { readonly nom: string; readonly 
   let id = "" as Id;
   const modele = modifierAnnotations(m, (a, nouvel) => {
     id = nouvel("u");
-    a.references[id] = { id, nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX), format: v.format, fichier: v.fichier, echelle: v.echelle, placement: v.placement ?? { x: 0, y: 0, z: 0, rotation: 0 }, verrouille: true, visible: true, opacite: 0.6, version: 1, chargeLe: v.date, triangles: v.triangles, tolerance: null, ...(v.axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe } } : {}) };
+    a.references[id] = { id, nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX), format: v.format, fichier: v.fichier, echelle: v.echelle, placement: v.placement ?? { x: 0, y: 0, z: 0, rotation: 0 }, verrouille: true, visible: true, opacite: 0.6, version: 1, chargeLe: v.date, triangles: v.triangles, tolerance: null, ...(v.axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe, ...(v.source.extraite ? { extraite: true as const } : {}) } } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -178,7 +180,7 @@ export const rechargerReference = (m: Modele, id: Id, v: { readonly nom: string;
     // Le format (et l'axe vertical) suit le nouveau fichier : la relecture à l'ouverture emploie le bon lecteur.
     const { axe: _ancien, nuage: _nuage, ...base } = r;
     const axe = v.axe ?? r.axe;
-    return { ...base, ...(axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe } } : {}), nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX) || r.nom, format: v.format ?? r.format, fichier: v.fichier, echelle: v.echelle, triangles: v.triangles, chargeLe: v.date, version: r.version + 1 };
+    return { ...base, ...(axe === "y" ? { axe: "y" as const } : {}), ...(v.nuage ? { nuage: { points: v.nuage.points } } : {}), ...(v.source ? { source: { planche: v.source.planche, version: v.source.version, modifieLe: v.source.modifieLe, ...(v.source.extraite ? { extraite: true as const } : {}) } } : {}), nom: v.nom.trim().slice(0, NOM_REFERENCE_MAX) || r.nom, format: v.format ?? r.format, fichier: v.fichier, echelle: v.echelle, triangles: v.triangles, chargeLe: v.date, version: r.version + 1 };
   }, false);
 
 export const deplacerReference = (m: Modele, id: Id, placement: PlacementReference): ResultatReference => modifierReference(m, id, (r) => (estPlacementReference(placement) ? { ...r, placement } : "position"), true);

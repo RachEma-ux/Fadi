@@ -119,7 +119,7 @@ describe("F19, lot 3 : Planche du compte prise en référence", () => {
     const r = ajouterReference(modeleVide(), { nom: "Maison Morel", format: "planche", fichier: fichierP, echelle: 1, triangles: 12, date: "2026-11-30", source });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const ref = r.modele.annotations!.references[r.id]!;
+    const ref = r.modele.annotations!.references![r.id]!;
     expect(ref.source).toEqual(source);
     expect(estReference(r.id, JSON.parse(JSON.stringify(ref)))).toBe(true);
     expect(estReference(r.id, { ...ref, source: undefined })).toBe(false);
@@ -134,8 +134,8 @@ describe("F19, lot 3 : Planche du compte prise en référence", () => {
     if (!r.ok) throw new Error();
     const f2 = { ...fichierP, empreinte: "c".repeat(64) };
     const ok = rechargerReference(r.modele, r.id, { nom: "Maison Morel", fichier: f2, echelle: 1, triangles: 20, date: "2026-11-30", source: { ...source, version: 9 } });
-    expect(ok.ok && ok.modele.annotations!.references[r.id]!.source!.version).toBe(9);
-    expect(ok.ok && ok.modele.annotations!.references[r.id]!.placement.x).toBe(1);
+    expect(ok.ok && ok.modele.annotations!.references![r.id]!.source!.version).toBe(9);
+    expect(ok.ok && ok.modele.annotations!.references![r.id]!.placement.x).toBe(1);
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, version: 7 } }).ok).toBe(false);
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30", source: { ...source, planche: "autre", version: 9 } }).ok).toBe(false);
     expect(rechargerReference(r.modele, r.id, { nom: "X", fichier: f2, echelle: 1, triangles: 1, date: "2026-11-30" }).ok).toBe(false);

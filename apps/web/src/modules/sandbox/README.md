@@ -185,6 +185,18 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   en une opération ; en session, un refus dit qui a changé l'objet entre-temps. Écarts déclarés : les lignes de la séance
   (sans date) viennent avant les jalons quel que soit leur ordre réel ; un composant rétabli change ses autres
   occurrences (même définition).
+- **Planche du compte en référence ; extraire en Planche liée** (F19, lot 3, point 74 du 30.11.2026 ; `source` des
+  références et `planchesReferencees` de `references.ts`, `extraireObjets` de `versions-l7.ts`). Panneau Références :
+  Ctrl+Maj+Espace, Maj+L, I propose les Planches du compte (pas celle ouverte ; une Planche qui prend celle-ci en
+  référence, directement ou par ses références, est refusée). La prise est affichée d'un bloc, jamais fusionnée ; la fiche
+  dit la version et sa date ; une version plus récente sur le serveur affiche « nouvelle version disponible » et
+  « Recharger la version N » (placement gardé) ; une source retirée du compte reste listée « introuvable », non affichée.
+  Ctrl+Maj+Espace, Maj+L, X (aussi au clic droit) : les groupes ou composants de la racine choisis partent dans une
+  nouvelle Planche du compte, nommée dans Mesures, et sont remplacés ici par sa référence verrouillée, en une opération
+  (50 Planches au plus par compte). Annuler remet les objets ; la Planche extraite reste sur le compte. Écart déclaré : le
+  serveur ne garde que la dernière version d'une Planche, donc le maillage de la version prise est archivé comme un
+  fichier de référence (STL, `/sandbox/references`) et relu à l'ouverture ; la fiche garde la Planche source et sa
+  version. Une seule profondeur : les références de la source ne sont pas affichées.
 
 ## Menu « Sites » (sites de projet, 27 novembre 2026)
 

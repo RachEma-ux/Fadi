@@ -9381,3 +9381,12 @@
 .sandbox-planche .planche-historique-ligne button { grid-row: 1 / 3; grid-column: 2; }
 .sandbox-planche .planche-historique-pastille { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: middle; }
 .sandbox-planche .planche-historique-ligne.est-indisponible, .sandbox-planche .planche-historique-ligne.est-attente { color: var(--atelier-doux, #5b7468); }
+
+/* F19, lot 3 : Planche du compte en référence (maquette f19-lot3a-reference-planche.png). */
+.sandbox-planche .planche-references-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0 0.25rem 0.5rem; }
+.sandbox-planche .planche-references-badge { display: inline-block; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 0.125rem 0.5rem; border: 1px solid var(--atelier-ligne, #dce5df); }
+.sandbox-planche .planche-references-choix { border: 1px solid var(--atelier-ligne, #dce5df); border-radius: 0.5rem; padding: 0.25rem 0; margin: 0.375rem 0; }
+.sandbox-planche .planche-references-choix-titre { margin: 0; padding: 0.375rem 0.75rem 0.125rem; font-size: 0.75rem; font-weight: 700; color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-references-choix button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.4rem 0.75rem; font: inherit; cursor: pointer; }
+.sandbox-planche .planche-references-choix button small { margin-left: 0.375rem; color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-references-choix button.est-refusee { color: var(--atelier-doux, #5b7468); cursor: not-allowed; }
