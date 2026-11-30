@@ -263,6 +263,8 @@ export interface ReglagesPlanche {
   readonly revision?: import("./versions-l7.js").Revision;
   /** (Cas 2, lot 7) Fiche d'identité du projet, saisie une fois, reprise dans les pièces émises ; champ absent = non renseigné. */
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
+  /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
+  readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
 }
 /** (Cas 2, lot 2) Unité d'affichage et de saisie. */
 export type UniteSaisie = "m" | "cm" | "mm" | "pieds-pouces";
@@ -480,6 +482,8 @@ export interface FenetreVue {
    * déroulés côte à côte (scène et coupe ignorées).
    */
   readonly elevation?: ElevationVue;
+  /** (C2, D1a) Échelle graphique et nord vrai posés sous la vue, à taille papier ; absent = non. */
+  readonly symboles?: boolean;
 }
 /** (D5-F6-032) Élévation développée d'un à trois murs raccordés, vue d'un côté ; objets jusqu'à `profondeur` (m) du nu. */
 export interface ElevationVue {
@@ -506,6 +510,8 @@ export interface Feuille {
   readonly sens: "paysage" | "portrait";
   readonly cartouche: { readonly projet: string; readonly phase: string; readonly date: string };
   readonly fenetres: readonly FenetreVue[];
+  /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
+  readonly textes?: { readonly titres: number; readonly cotes: number };
 }
 
 export interface MotifHachure {

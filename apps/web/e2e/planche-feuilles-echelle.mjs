@@ -1,0 +1,210 @@
+/**
+ * Recette « Échelle et planche à l'échelle », lot D1a (C2, volet D : D7-F11-063, -204, -033, -062, -149 ; maquette
+ * `analyses/familles/C2-Presentation/maquettes/d1/c2-d1a-feuille-echelle.png`), dans le panneau Feuilles existant :
+ * - série d'échelles de 10:1 à 1:5000 ; titre « ÉCHELLE 1:100 » et champ « Échelles » du cartouche générés ;
+ * - échelle hors série : saisie, refus d'une saisie illisible, confirmation explicite ;
+ * - textes en mm papier dans la série ISO 3098 ;
+ * - échelle graphique et nord vrai à taille papier : sans Emplacement, le nord n'est pas posé et le panneau le dit ;
+ *   Emplacement saisi (nord 90°) : la flèche est posée ;
+ * - table des échelles du gabarit d'agence : ligne ajoutée depuis les réglages actuels, plume réglée, un pas par réglage,
+ *   Annuler ; aucune erreur JavaScript.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-feuilles-echelle node apps/web/e2e/planche-feuilles-echelle.mjs
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-feuilles-echelle";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1500 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const page = await context.newPage();
+page.setDefaultTimeout(30000);
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+await inscrireDansLaPage(page, `feuilles-echelle-${Date.now()}@example.com`, "planche-feuilles-echelle-ci-123", BASE);
+await page.waitForURL(/\/(accueil|projets)$/);
+await page.goto(`${BASE}/sandbox`);
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await page.waitForFunction(() => !!window.fadiPlanche);
+await page.waitForTimeout(800);
+
+const racine = page.locator("[data-sandbox-planche]");
+const modele = () => page.evaluate(() => window.fadiPlanche.modele());
+const pas = () => page.evaluate(() => window.fadiPlanche.pas());
+const ecran = async (p) => {
+  const b = await page.locator("[data-planche-vue] canvas").first().boundingBox();
+  const e = await page.evaluate((q) => window.fadiPlanche.versEcran(q), p);
+  return { x: b.x + e.x, y: b.y + e.y };
+};
+const cliquer = async (q) => {
+  const e = await ecran(q);
+  await page.mouse.move(e.x, e.y, { steps: 4 });
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(60);
+};
+const saisir = async (t) => {
+  await page.keyboard.type(t);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(120);
+};
+const vue = page.locator("[data-planche-vue]");
+// Sol de 4 × 3 m, boîte de 2 m, plan de coupe à 1 m (traits coupés).
+await vue.focus();
+await page.keyboard.press("r");
+const boite = await page.locator("[data-planche-vue] canvas").boundingBox();
+await page.mouse.move(boite.x + boite.width * 0.35, boite.y + boite.height * 0.55, { steps: 4 });
+await page.mouse.click(boite.x + boite.width * 0.35, boite.y + boite.height * 0.55);
+await page.mouse.move(boite.x + boite.width * 0.35 + 60, boite.y + boite.height * 0.55 + 30, { steps: 4 });
+await saisir("4;3");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 1);
+const sommets = Object.values((await modele()).racine.sommets).map((v) => v.position);
+const centre = { x: (Math.min(...sommets.map((p) => p.x)) + Math.max(...sommets.map((p) => p.x))) / 2, y: (Math.min(...sommets.map((p) => p.y)) + Math.max(...sommets.map((p) => p.y))) / 2 };
+await page.keyboard.press("p");
+await cliquer({ ...centre, z: 0 });
+await saisir("2");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length === 6);
+await page.keyboard.press("Shift+K");
+await cliquer({ ...centre, z: 2 });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.plansDeCoupe ?? {}).length === 1);
+await page.keyboard.press("Escape");
+await page.keyboard.press("p");
+await cliquer({ ...centre, z: 2 });
+await saisir("1");
+await page.keyboard.press("Space");
+check("boîte 4 × 3 × 3 m coupée par un plan à 2 m", Math.abs(Math.max(...Object.values((await modele()).racine.sommets).map((v) => v.position.z)) - 3) < 1e-9);
+
+// --- Feuille, fenêtre, série et titres générés ---------------------------------------------------------------------------
+const panneau = page.locator("[data-planche-feuilles]");
+const commande = (id) => page.locator(`[data-planche-panneau='feuilles'] [data-planche-commande='${id}']`);
+const apercu = async () => decodeURIComponent((await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")) ?? "");
+const fenetre = async () => Object.values((await modele()).annotations.feuilles)[0].fenetres[0];
+await vue.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit1");
+await panneau.waitFor();
+await vue.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit2");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations.feuilles ?? {}).length === 1);
+await commande("ajouter-fenetre").click();
+await page.waitForSelector("[data-planche-fenetre-taille]");
+const echelle = panneau.locator("[data-planche-fenetre-champ='echelle']");
+const options = await echelle.locator("option").allTextContents();
+check("série de 10:1 à 1:5000, puis « Autre échelle… »", options.join(" ") === "10:1 5:1 2:1 1:1 1:2 1:5 1:10 1:20 1:50 1:100 1:200 1:500 1:1000 1:2000 1:5000 Autre échelle…", options.join(" "));
+await echelle.selectOption("100");
+await page.waitForFunction(() => document.querySelector("[data-planche-fenetre-taille]")?.getAttribute("data-planche-fenetre-taille") === "40x30");
+let svg = await apercu();
+check("titre « ÉCHELLE 1:100 » et champ « Échelles » du cartouche générés", svg.includes(">ÉCHELLE 1:100<") && svg.includes(">1:100<"));
+
+// --- Échelle hors série : saisie, refus, confirmation -------------------------------------------------------------------------
+await echelle.selectOption("autre");
+const autre = panneau.locator("[data-planche-fenetre-autre]");
+await autre.waitFor();
+await autre.locator("[data-planche-fenetre-autre-saisie]").fill("abc");
+await autre.locator("[data-planche-fenetre-autre-confirmer]").click();
+check("saisie illisible refusée, rien n'est changé", (await autre.locator("[role='alert']").count()) === 1 && (await fenetre()).echelle === 100);
+let pas0 = await pas();
+await autre.locator("[data-planche-fenetre-autre-saisie]").fill("1:75");
+check("1:75 annoncée hors série avant la confirmation", ((await autre.locator("[role='status']").textContent()) ?? "").includes("1:75 n'est pas dans la série normalisée"));
+await autre.locator("[data-planche-fenetre-autre-confirmer]").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].echelle === 75);
+check("1:75 confirmée en un pas, signalée « hors série » dans la liste", (await pas()) === pas0 + 1 && ((await echelle.locator("option:checked").textContent()) ?? "") === "1:75 (hors série)" && (await apercu()).includes(">ÉCHELLE 1:75<"));
+await echelle.selectOption("100");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].echelle === 100);
+
+// --- Textes ISO 3098 ----------------------------------------------------------------------------------------------------------------
+const titres = panneau.locator("[data-planche-feuille-texte='titres']");
+check("hauteurs proposées : série ISO 3098", (await titres.locator("option").allTextContents()).join(" ") === "1,8 2,5 3,5 5 7");
+await titres.selectOption("5");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].textes?.titres === 5);
+svg = await apercu();
+check("titre de la vue à 5 mm, « ÉCHELLE 1:100 » dessous à 3,5 mm", /font-size="5"[^>]*>1 — Vue de dessus</.test(svg) && /font-size="3.5"[^>]*>ÉCHELLE 1:100</.test(svg));
+
+// --- Échelle graphique et nord vrai -----------------------------------------------------------------------------------------------
+await panneau.locator("[data-planche-fenetre-champ='symboles']").check();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].symboles === true);
+await page.waitForSelector("[data-planche-fenetre-nord]");
+svg = await apercu();
+check("échelle graphique 0 à 5 m à 1:100", svg.includes(">5 m<") && svg.includes(">0<"));
+check("sans Emplacement : nord non posé, le panneau le dit", (await panneau.locator("[data-planche-fenetre-nord]").getAttribute("data-planche-fenetre-nord")) === "absent" && !svg.includes(">N<"));
+
+// --- Table des échelles du gabarit d'agence --------------------------------------------------------------------------------------
+const table = panneau.locator("[data-planche-table-echelles]");
+check("table vide : traits d'origine annoncés", (await table.locator("[data-planche-table-vide]").count()) === 1 && (await panneau.locator("[data-planche-fenetre-table]").getAttribute("data-planche-fenetre-table")) === "");
+await table.locator("summary").click();
+pas0 = await pas();
+await table.locator("[data-planche-table-ajouter='1:100']").click();
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages?.echellesAgence?.length === 1);
+const ligne0 = (await modele()).annotations.reglages.echellesAgence[0];
+check("ligne 1:100 ajoutée en un pas, depuis les réglages actuels (0,5 · 0,18 · 0,13)", (await pas()) === pas0 + 1 && ligne0.plumes.coupe === 0.5 && ligne0.plumes.vu === 0.18 && ligne0.plumes.cache === 0.13, JSON.stringify(ligne0));
+const coupe = table.locator("[data-planche-table-echelle='1:100'] [data-planche-table-champ='coupe']");
+await coupe.fill("0,35");
+await coupe.press("Enter");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.echellesAgence[0].plumes.coupe === 0.35);
+check("plume « coupé » 0,35 mm appliquée à la fenêtre 1:100", (await apercu()).includes('stroke-width="0.35"') && (await panneau.locator("[data-planche-fenetre-table]").getAttribute("data-planche-fenetre-table")) === "1:100");
+await table.locator("[data-planche-table-echelle='1:100'] [data-planche-table-champ='format']").selectOption("centimetres");
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.echellesAgence[0].format === "centimetres");
+check("décimales sans objet en centimètres", await table.locator("[data-planche-table-echelle='1:100'] [data-planche-table-champ='precision']").isDisabled());
+await coupe.fill("9");
+await coupe.press("Enter");
+check("plume hors bornes refusée, le motif est dit", ((await panneau.locator("[data-planche-feuilles-erreur]").textContent()) ?? "").includes("0,05 à 2 mm") && (await modele()).annotations.reglages.echellesAgence[0].plumes.coupe === 0.35);
+await coupe.fill("0,35");
+await coupe.press("Enter");
+await panneau.screenshot({ path: `${OUT}/1-echelle-table.png` });
+pas0 = await pas();
+await page.locator("[data-planche-annuler]").click();
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages.echellesAgence[0].format === "metres");
+check("Annuler rend l'unité précédente, la plume reste", (await modele()).annotations.reglages.echellesAgence[0].plumes.coupe === 0.35);
+
+// --- Emplacement saisi : nord vrai posé -----------------------------------------------------------------------------------------
+await racine.locator("[data-planche-menu-ouvrir]").click();
+await racine.locator('[data-planche-menu-item="extensions"]').click();
+await page.locator('[data-planche-extension-interrupteur="emplacement"]').click();
+await page.waitForTimeout(600);
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+await racine.locator('[data-planche-panneau-icone="emplacement"]').click();
+const lieu = racine.locator("[data-planche-lieu]");
+for (const [champ, valeur] of [["lieu", "Parcelle exemple"], ["latitude", "46,2"], ["longitude", "6,15"], ["nord", "90"]]) await lieu.locator(`[data-planche-lieu-champ="${champ}"]`).fill(valeur);
+await lieu.locator("[data-planche-lieu-enregistrer]").click();
+await page.waitForFunction(() => window.fadiPlanche.modele().annotations.reglages?.emplacement?.nord === 90);
+await vue.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit1");
+await panneau.waitFor();
+if ((await panneau.locator("[data-planche-fenetre]").count()) === 0) {
+  const f = Object.values((await modele()).annotations.feuilles)[0];
+  if ((await panneau.locator("[data-planche-feuille-apercu]").count()) === 0) await panneau.locator(`[data-planche-feuille='${f.id}'] button`).click();
+  const img = panneau.locator("[data-planche-feuille-apercu]");
+  const b = await img.boundingBox();
+  await page.mouse.click(b.x + ((30 + 20) / 420) * b.width, b.y + ((20 + 15) / 297) * b.height);
+}
+await page.waitForSelector("[data-planche-fenetre-nord='pose']");
+check("Emplacement saisi (nord 90°) : flèche du nord posée sur la feuille", (await apercu()).includes(">N<"));
+// Capture lisible : la vue à 1:20 (200 × 150 mm sur l'A3).
+await echelle.selectOption("20");
+await page.waitForFunction(() => document.querySelector("[data-planche-fenetre-taille]")?.getAttribute("data-planche-fenetre-taille") === "200x150");
+check("à 1:20 : échelle graphique 0 à 1 m", (await apercu()).includes(">1 m<"));
+await panneau.screenshot({ path: `${OUT}/2-echelle-nord.png` });
+// Feuille seule, agrandie (aperçu SVG en millimètres rendu à 4 px/mm) : titres, échelle graphique, nord.
+const zoom = await context.newPage();
+await zoom.setViewportSize({ width: 1680, height: 1188 });
+await zoom.setContent(`<body style="margin:0;background:#fff"><img style="width:1680px" src="${await panneau.locator("[data-planche-feuille-apercu]").getAttribute("src")}"></body>`);
+await zoom.waitForTimeout(200);
+await zoom.screenshot({ path: `${OUT}/4-feuille-a3.png` });
+await zoom.close();
+await page.screenshot({ path: `${OUT}/3-planche.png` });
+
+check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await browser.close();
+if (echecs > 0) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("Recette « Échelle et planche à l'échelle » (D1a) : tous les contrôles passent.");

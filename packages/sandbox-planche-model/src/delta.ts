@@ -7,6 +7,7 @@
  * obtenue n'est pas celle annoncée (la Planche a changé entre-temps : 409). Les tables sont des `Record<Id, …>` :
  * une entrée du delta est la valeur d'après, ou `null` pour une suppression ; une clé absente est inchangée.
  */
+import { estTableEchelles } from "./echelles.js";
 import { estEmplacement } from "./emplacement.js";
 import { estPointDeBase } from "./point-de-base.js";
 import { estComposantDynamique } from "./composants-dynamiques.js";
@@ -364,7 +365,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["references"] !== undefined && !(estObjet(an["references"]) && Object.entries(an["references"]).every(([id, v]) => estReference(id, v)))) return null;
     if (an["repere"] !== undefined && !(estObjet(an["repere"]) && estVec3(an["repere"]["origine"]))) return null;
     if (an["enveloppe"] !== undefined && !estReglagesEnveloppe(an["enveloppe"])) return null;
-    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])))) return null;
+    if (an["reglages"] !== undefined && !(estObjet(an["reglages"]) && (an["reglages"]["emplacement"] === undefined || estEmplacement(an["reglages"]["emplacement"])) && (an["reglages"]["pointDeBase"] === undefined || estPointDeBase(an["reglages"]["pointDeBase"])) && (an["reglages"]["echellesAgence"] === undefined || estTableEchelles(an["reglages"]["echellesAgence"])))) return null;
   }
   return brut as unknown as Modele;
 }

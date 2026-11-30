@@ -5120,6 +5120,71 @@
 .sandbox-planche .planche-feuilles-motif input {
   width: 13rem;
 }
+/* C2, D1a : échelle hors série, textes ISO 3098, symboles, table des échelles. */
+.sandbox-planche .planche-feuilles-textes {
+  grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr));
+}
+.sandbox-planche .planche-feuilles-textes label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-feuilles-autre {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.4rem;
+  border-radius: 6px;
+  background: rgba(27, 77, 66, 0.06);
+}
+.sandbox-planche .planche-feuilles-autre label {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-feuilles-coche {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: start;
+}
+.sandbox-planche .planche-feuilles-champ.planche-feuilles-coche input {
+  width: auto;
+  min-height: 0;
+}
+.sandbox-planche .planche-feuilles-table {
+  margin: 0.2rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgba(27, 77, 66, 0.2);
+  border-radius: 8px;
+}
+.sandbox-planche .planche-feuilles-table summary {
+  font-weight: 700;
+  color: #1b4d42;
+  cursor: pointer;
+}
+.sandbox-planche .planche-feuilles-table table {
+  width: auto;
+  border-collapse: collapse;
+  margin: 0.3rem 0;
+}
+.sandbox-planche .planche-feuilles-table th,
+.sandbox-planche .planche-feuilles-table td {
+  padding: 0.15rem 0.25rem;
+  text-align: left;
+}
+.sandbox-planche .planche-feuilles-table input,
+.sandbox-planche .planche-feuilles-table select {
+  width: 5rem;
+  min-height: 28px;
+  border: 1px solid rgba(27, 77, 66, 0.35);
+  border-radius: 6px;
+  background: #ffffff;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-feuilles-table button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 30px;
+}
 
 /* Cas 4, étape 7a : import hors du fil principal (progression, Annuler). */
 .sandbox-planche .planche-import-cours {

@@ -51,7 +51,9 @@ describe("Édition des feuilles", () => {
     const f = m.annotations!.feuilles![id]!;
     expect([f.format, f.sens, f.indice, f.cartouche]).toEqual([3, "paysage", "", { projet: "", phase: "", date: "" }]);
     expect(f.fenetres.map((w) => w.id)).toEqual(["v1"]);
-    expect(ajouterFenetre(m, id, { scene: null, echelle: 33, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "echelle" });
+    expect(ajouterFenetre(m, id, { scene: null, echelle: 20000, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "echelle" });
+    // (C2, D1a) 1:33 est hors série mais acceptée (l’interface demande une confirmation) ; 1:20 000 sort des bornes.
+    expect(ajouterFenetre(m, id, { scene: null, echelle: 33, coupe: null, x: 0, y: 0 }).ok).toBe(true);
     expect(ajouterFenetre(m, id, { scene: "s9", echelle: 50, coupe: null, x: 0, y: 0 })).toEqual({ ok: false, erreur: "scene" });
     const mod = modifierFeuille(m, id, { indice: "B", format: 2, cartouche: { projet: "Maison", phase: "PC", date: "27.11.2026" } });
     if (!mod.ok) throw new Error("modif");
