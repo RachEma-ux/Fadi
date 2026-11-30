@@ -28,6 +28,7 @@
     { id: "ratios", nom: t("Ratios d'urbanisme", "Planning ratios"), boutons: [premier({ action: "exporter-ratios", nom: t("Exporter le tableau (CSV)", "Export the table (CSV)") }),
       { action: "charger-regles-urbanisme", nom: t("Charger la table de règles", "Load the rules table") },
       { action: "modele-regles-urbanisme", nom: t("Modèle de table", "Table template") }] },
+    { id: "retouches", nom: t("Retouches du terrain", "Terrain edits"), boutons: [premier({ action: "imposer-rupture", nom: t("Imposer la rupture", "Force the breakline") })] },
   ];
   var onglet = "terrain";
   var choisie = null;

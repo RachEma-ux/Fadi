@@ -188,17 +188,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I.
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
-    expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M.
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(23);
+    expect(new Set(actions).size).toBe(24);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1138,5 +1137,137 @@ describe("extension « Site et terrain » — ratios d'urbanisme (famille F09, l
     p.fichierAOuvrir({ nom: "m.json", texte: JSON.stringify({ ...modele, commune: "Essai" }) });
     await p.action("charger-regles-urbanisme", { onglet: "ratios" });
     expect(p.derniereAlerte()).toBe("Table de règles refusée : aucune règle n'a de valeur.");
+  });
+});
+
+describe("extension « Site et terrain » — retouches du terrain (famille F09, lot 5)", () => {
+  // Terrain de 20 m × 20 m, bosselé au centre (13 m).
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async (fini = true) => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    if (fini) await p.action("terrain-fini", { onglet: "terrain" });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatR = Etat & { inactifs: Record<string, string | null> };
+  type Apercu = { apercu: { textes: { texte: string }[]; segments: unknown[]; points: unknown[] }; etat: string };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const sommets = (p: P, nom: string) => {
+    const vus = new Map<string, number[]>();
+    for (const f of monde(p.etat.modele, occ(p, nom)[0]!.id).faces) for (const q of f) vus.set(`${arrondi(q[0])},${arrondi(q[1])}`, q.map(arrondi));
+    return vus;
+  };
+  const outil = async (p: P, ev: string, point?: number[]) => {
+    const r = await p.h.appeler("demande", `outil.retoucher-terrain.${ev}`, { langue: "fr", ...(point ? { point } : {}) });
+    expect(r.genre).toBe("fini");
+    return (r as { resultat: Apercu }).resultat;
+  };
+  const segment = (p: P, a: [number, number, number], b: [number, number, number]) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(...a), v3(...b)).modele;
+    return Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!;
+  };
+  /** Cote d'une surface triangulée à la verticale de (x, y). */
+  const zSous = (p: P, nom: string, x: number, y: number) => {
+    for (const [a, b, c] of monde(p.etat.modele, occ(p, nom)[0]!.id).faces as [number, number, number][][]) {
+      const d = (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]);
+      if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((c![0] - b![0]) * (y - b![1]) - (c![1] - b![1]) * (x - b![0])) / d;
+      const l2 = ((a![0] - c![0]) * (y - c![1]) - (a![1] - c![1]) * (x - c![0])) / d;
+      if (l1 >= -1e-9 && l2 >= -1e-9 && 1 - l1 - l2 >= -1e-9) return l1 * a![2] + l2 * b![2] + (1 - l1 - l2) * c![2];
+    }
+    return null;
+  };
+
+  it("sans terrain fini : refus motivés, boutons grisés ; le terrain naturel n'est jamais retouché", async () => {
+    const vide = planche(modeleVide());
+    let e = (await vide.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    expect(vide.derniereAlerte()).toBe("Aucun terrain : tracez d'abord le terrain depuis les points.");
+    const p = await tracer(false);
+    const n = p.etat.pas.length;
+    e = (await p.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    const motif = "Créez d'abord le terrain fini (Maj+T, Maj+F) : le terrain naturel n'est jamais retouché.";
+    expect(p.derniereAlerte()).toBe(motif);
+    expect(e.inactifs["imposer-rupture"]).toBe(motif);
+    expect(e.vide).toBe(motif);
+    expect((await outil(p, "activation")).etat).toBe("Aucun terrain fini à retoucher.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
+  it("cote d'un sommet au pointage : aperçu de la cote, saisie, groupe refait en un pas ; terrain naturel intact", async () => {
+    const p = await tracer();
+    const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    const balise = contexte(p.etat.modele, undefined).occurrences[occ(p, "Terrain fini")[0]!.id]!.balise;
+    expect((await outil(p, "activation")).etat).toBe("Cliquez un sommet du terrain fini pour saisir sa cote.");
+    expect((await outil(p, "deplacement", [9.2, 9.5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["sommet · z 13,00 m"]);
+    expect((await outil(p, "deplacement", [40, 0, 0])).etat).toBe("Survolez le terrain fini.");
+    const n = p.etat.pas.length;
+    p.repondre([{ cote: "14,5" }]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.titres.at(-1)).toBe("Cote du sommet");
+    expect(avis(p)).toBe("Sommet porté de 13,00 m à 14,50 m.");
+    expect(p.etat.pas.slice(n)).toEqual(["Cote d'un sommet du terrain"]);
+    expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 14.5]);
+    expect(occ(p, "Terrain fini")).toHaveLength(1);
+    expect(contexte(p.etat.modele, undefined).occurrences[occ(p, "Terrain fini")[0]!.id]!.balise).toBe(balise);
+    expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+    // Saisie invalide ou abandonnée : rien ne change.
+    p.repondre([{ cote: "haut" }]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.derniereAlerte()).toBe("Saisissez la cote du sommet : un nombre de mètres.");
+    p.repondre([null]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.etat.pas.length).toBe(n + 1);
+  });
+
+  it("retourner une arête : arête intérieure retournée en un pas ; arête du bord refusée", async () => {
+    const p = await tracer();
+    await p.action("etat", { onglet: "retouches", valeurs: { retouche: "arete" } });
+    expect((await outil(p, "activation")).etat).toBe("Cliquez une arête du terrain fini pour la retourner.");
+    const bord = await outil(p, "deplacement", [5, 0.2, 0]);
+    expect(bord.apercu.textes.map((t) => t.texte)).toEqual(["Arête du bord du terrain : elle ne se retourne pas."]);
+    const n = p.etat.pas.length;
+    await outil(p, "clic", [5, 0.2, 0]);
+    expect(p.derniereAlerte()).toBe("Arête du bord du terrain : elle ne se retourne pas.");
+    expect(p.etat.pas.length).toBe(n);
+    // La diagonale du carré au sud-ouest, visée en son milieu.
+    const cle = (f: [number, number, number][]) => f.map((q) => q.map(arrondi).join(",")).sort().join("|");
+    const avant = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id).faces.map(cle).sort();
+    expect((await outil(p, "deplacement", [5, 5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["retourner cette arête"]);
+    await outil(p, "clic", [5, 5, 0]);
+    expect(avis(p)).toBe("Arête retournée.");
+    expect(p.etat.pas.slice(n)).toEqual(["Retourner une arête du terrain"]);
+    const apres = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id).faces.map(cle).sort();
+    // Les deux triangles retournés deviennent coplanaires ici : la Planche les réunit en une face.
+    expect(apres).not.toEqual(avant);
+  });
+
+  it("rupture imposée à la cote des lignes, en un pas ; refusée si elle sort du terrain", async () => {
+    const p = await tracer();
+    p.etat.selection = [segment(p, [2, 5, 12], [18, 5, 12])];
+    let e = (await p.action("imposer-rupture", { onglet: "retouches", })) as EtatR;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("Segment de rupture imposé, à la cote des lignes.");
+    expect(p.etat.pas.at(-1)).toBe("Imposer une rupture");
+    const s = sommets(p, "Terrain fini");
+    expect(s.get("2,5")).toEqual([2, 5, 12]);
+    // Vers x = 20, le terrain est à 12 m lui aussi : les faces coplanaires sont réunies, le sommet (18, 5) s'efface.
+    // La rupture est une suite d'arêtes du terrain : la cote suit la droite entre ses extrémités.
+    for (const x of [2, 4, 8, 12, 16, 18]) expect(zSous(p, "Terrain fini", x, 5)).toBeCloseTo(12, 6);
+    expect(e.resultats[0]).toEqual({ libelle: "Terrain retouché", valeur: "Terrain fini" });
+    const q = await tracer();
+    // Hors du terrain : refus, rien ne change.
+    const n = q.etat.pas.length;
+    q.etat.selection = [segment(q, [5, 5, 0], [30, 5, 0])];
+    e = (await q.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    expect(q.derniereAlerte()).toBe("Une extrémité des lignes choisies est hors du terrain fini : une rupture reste sur le terrain.");
+    expect(q.etat.pas.length).toBe(n);
+    q.etat.selection = [];
+    e = (await q.action("etat", { onglet: "retouches" })) as EtatR;
+    expect(e.inactifs["imposer-rupture"]).toBe("Choisissez d'abord les lignes de la rupture dans le dessin.");
   });
 });

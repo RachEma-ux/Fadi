@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.5.0";
+var VERSION = "1.6.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -599,6 +599,78 @@ var T = {
   };
   fr.ratios = R.fr;
   en.ratios = R.en;
+})();
+// ——— Retoucher le terrain (famille F09, lot 5) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.retouches = "Retouches du terrain";
+  en.onglets.retouches = "Terrain edits";
+  fr.champs.retouche = "Au pointage (outil Maj+T, M)";
+  en.champs.retouche = "By pointing (tool Shift+T, M)";
+  fr.col.retouches = ["", ""];
+  en.col.retouches = ["", ""];
+  fr.note.retouches = "Retouchez le terrain fini : la cote d'un sommet ou une arête retournée au pointage (outil Maj+T, M), ou une rupture imposée le long des lignes choisies (pied ou crête de talus, bordure, fil d'eau) : elle prend la cote des lignes.";
+  en.note.retouches = "Edit the finished terrain: a vertex level or a flipped edge by pointing (tool Shift+T, M), or a breakline forced along the chosen lines (toe or crest of slope, kerb, gutter): it takes the lines' level.";
+  fr.encart.retouches = "Seul le terrain fini se retouche ; le terrain naturel reste celui du relevé. Chaque retouche se fait en un pas, annulable ; les analyses posées avant sont à refaire.";
+  en.encart.retouches = "Only the finished terrain is edited; the natural terrain stays as surveyed. Each edit is one undoable step; analyses laid before must be redone.";
+  fr.op.coteSommet = "Cote d'un sommet du terrain";
+  en.op.coteSommet = "Terrain vertex level";
+  fr.op.retourner = "Retourner une arête du terrain";
+  en.op.retourner = "Flip a terrain edge";
+  fr.op.rupture = "Imposer une rupture";
+  en.op.rupture = "Force a breakline";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : le terrain se retouche à la racine du dessin.",
+      sansFini: "Créez d'abord le terrain fini (Maj+T, Maj+F) : le terrain naturel n'est jamais retouché.",
+      modeSommet: "Cote d'un sommet",
+      modeArete: "Retourner une arête",
+      consigneSans: "Aucun terrain fini à retoucher.",
+      horsTerrain: "Survolez le terrain fini.",
+      consigneSommet: "Cliquez un sommet du terrain fini pour saisir sa cote.",
+      consigneArete: "Cliquez une arête du terrain fini pour la retourner.",
+      sommet: function (z) { return "sommet · z " + z; },
+      areteRetourner: "retourner cette arête",
+      areteBord: "Arête du bord du terrain : elle ne se retourne pas.",
+      areteConcave: "Les deux triangles de cette arête ne forment pas un quadrilatère convexe : elle ne se retourne pas.",
+      areteConcaveCourt: "quadrilatère non convexe : ne se retourne pas",
+      titreCote: "Cote du sommet",
+      champCote: "Cote (m)",
+      coteInvalide: "Saisissez la cote du sommet : un nombre de mètres.",
+      coteFixee: function (a, b) { return "Sommet porté de " + a + " à " + b + "."; },
+      retournee: "Arête retournée.",
+      sansLignes: "Choisissez d'abord les lignes de la rupture dans le dessin.",
+      ruptureDehors: "Une extrémité des lignes choisies est hors du terrain fini : une rupture reste sur le terrain.",
+      ruptureImposee: function (n, m) { return (n === m ? (m > 1 ? m + " segments de rupture imposés" : "Segment de rupture imposé") : n + " segments de rupture sur " + m + " imposés") + ", à la cote des lignes."; },
+      res: { terrain: "Terrain retouché", sommets: "Sommets", triangles: "Triangles", altitudes: "Altitudes" },
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: the terrain is edited at the root of the drawing.",
+      sansFini: "Create the finished terrain first (Shift+T, Shift+F): the natural terrain is never edited.",
+      modeSommet: "Vertex level",
+      modeArete: "Flip an edge",
+      consigneSans: "No finished terrain to edit.",
+      horsTerrain: "Hover over the finished terrain.",
+      consigneSommet: "Click a vertex of the finished terrain to type its level.",
+      consigneArete: "Click an edge of the finished terrain to flip it.",
+      sommet: function (z) { return "vertex · z " + z; },
+      areteRetourner: "flip this edge",
+      areteBord: "Edge on the terrain's boundary: it cannot be flipped.",
+      areteConcave: "The two triangles of this edge do not form a convex quadrilateral: it cannot be flipped.",
+      areteConcaveCourt: "non-convex quadrilateral: cannot be flipped",
+      titreCote: "Vertex level",
+      champCote: "Level (m)",
+      coteInvalide: "Type the vertex level: a number of metres.",
+      coteFixee: function (a, b) { return "Vertex moved from " + a + " to " + b + "."; },
+      retournee: "Edge flipped.",
+      sansLignes: "Choose the breakline's lines in the drawing first.",
+      ruptureDehors: "An end of the chosen lines is outside the finished terrain: a breakline stays on the terrain.",
+      ruptureImposee: function (n, m) { return (n === m ? (m > 1 ? m + " breakline segments forced" : "Breakline segment forced") : n + " of " + m + " breakline segments forced") + ", at the lines' level."; },
+      res: { terrain: "Edited terrain", sommets: "Vertices", triangles: "Triangles", altitudes: "Levels" },
+    },
+  };
+  fr.retouches = R.fr;
+  en.retouches = R.en;
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -3034,6 +3106,272 @@ async function exporterRatios() {
   if (await planche.fichiers.enregistrer(y.fichierCsv, lignes.join("\n") + "\n")) await info(y.exporte);
 }
 
+// ——————————————————————————————— Retoucher le terrain (famille F09, lot 5, mission M2)
+//
+// Seul le terrain fini se retouche : le terrain naturel reste celui du relevé. Chaque retouche refait le groupe du terrain
+// fini (nom, données, balise et verrou gardés) en un seul pas d'annulation ; les analyses posées avant sont à refaire.
+
+var retouche = { maillage: null, objet: null, sep: ",", vise: null };
+
+/** Maillage indexé d'une soupe de triangles : sommets fusionnés par leur position en plan, triangles dans le sens direct. */
+function maillageDe(tris) {
+  var V = [], T = [], index = {};
+  var cle = function (q) { return Math.round(q[0] * 1e5) + "," + Math.round(q[1] * 1e5); };
+  var sommet = function (q) { var k = cle(q); if (index[k] === undefined) { index[k] = V.length; V.push([q[0], q[1], q[2]]); } return index[k]; };
+  tris.forEach(function (tr) {
+    var t = tr.map(sommet);
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) return;
+    var o = orient(V[t[0]], V[t[1]], V[t[2]]);
+    if (Math.abs(o) < 2e-6) return;
+    T.push(o > 0 ? t : [t[0], t[2], t[1]]);
+  });
+  return { V: V, T: T };
+}
+var trianglesDuMaillage = function (M) { return M.T.map(function (t) { return t.map(function (i) { return M.V[i].slice(); }); }); };
+
+/** Triangle du maillage qui contient le point en plan : { k, l } (coordonnées barycentriques) ou null. */
+function triangleSous(M, q) {
+  for (var k = 0; k < M.T.length; k++) {
+    var t = M.T[k], a = M.V[t[0]], b = M.V[t[1]], c = M.V[t[2]];
+    var d = orient(a, b, c);
+    var l = [orient(b, c, q) / d, orient(c, a, q) / d];
+    l.push(1 - l[0] - l[1]);
+    if (l[0] >= -1e-9 && l[1] >= -1e-9 && l[2] >= -1e-9) return { k: k, l: l };
+  }
+  return null;
+}
+var coteMaillage = function (M, s) { var t = M.T[s.k]; return s.l[0] * M.V[t[0]][2] + s.l[1] * M.V[t[1]][2] + s.l[2] * M.V[t[2]][2]; };
+
+/** Insère un point (cote donnée, sinon celle du terrain) : sommet existant, arête coupée en deux, ou triangle en trois. */
+function insererPoint(M, q, z) {
+  var s = triangleSous(M, q);
+  if (!s) return -1;
+  var t = M.T[s.k];
+  var zz = typeof z === "number" ? z : coteMaillage(M, s);
+  for (var i = 0; i < 3; i++) {
+    var v = M.V[t[i]];
+    if (Math.hypot(v[0] - q[0], v[1] - q[1]) < 1e-6) { if (typeof z === "number") v[2] = z; return t[i]; }
+  }
+  var n = M.V.length;
+  M.V.push([q[0], q[1], zz]);
+  // Sur une arête : le coefficient du sommet opposé est nul.
+  var nul = -1;
+  for (var j = 0; j < 3; j++) if (Math.abs(s.l[j]) < 1e-9) nul = j;
+  if (nul < 0) {
+    M.T.splice(s.k, 1, [t[0], t[1], n], [t[1], t[2], n], [t[2], t[0], n]);
+    return n;
+  }
+  // Sommet opposé à l'arête (u, v) : t[nul] ; l[j] est le poids de t[j] dans le triangle (t[1], t[2]) pour j = 0, etc.
+  var opp = t[nul], u = t[(nul + 1) % 3], w = t[(nul + 2) % 3];
+  M.T.splice(s.k, 1, [opp, u, n], [opp, n, w]);
+  for (var k = 0; k < M.T.length; k++) {
+    var r = M.T[k];
+    for (var e = 0; e < 3; e++) {
+      if (r[e] === w && r[(e + 1) % 3] === u) {
+        var o2 = r[(e + 2) % 3];
+        M.T.splice(k, 1, [o2, w, n], [o2, n, u]);
+        return n;
+      }
+    }
+  }
+  return n;
+}
+
+/** Retourne l'arête (u, v) : refusé au bord, ou quand le quadrilatère n'est pas strictement convexe. */
+function retournerArete(M, u, v) {
+  var E = tableAretes(M.T);
+  var tr = E.A[cleArete(u, v)];
+  if (!tr || tr.length !== 2) return "bord";
+  var p = M.T[tr[0]].filter(function (x) { return x !== u && x !== v; })[0];
+  var q = M.T[tr[1]].filter(function (x) { return x !== u && x !== v; })[0];
+  if (!croisent(M.V[u], M.V[v], M.V[p], M.V[q])) return "concave";
+  M.T[tr[0]] = orient(M.V[p], M.V[q], M.V[u]) > 0 ? [p, q, u] : [q, p, u];
+  M.T[tr[1]] = orient(M.V[p], M.V[q], M.V[v]) > 0 ? [p, q, v] : [q, p, v];
+  return null;
+}
+
+/** Terrain fini et son maillage (coordonnées du modèle), ou un motif de refus. */
+async function terrainARetoucher() {
+  var x = tx(), y = x.retouches;
+  var t = await terrains();
+  if (t.dans) return { motif: y.groupeOuvert };
+  if (!t.finis.length) return { motif: t.naturels.length ? y.sansFini : x.sansTerrain };
+  var f = t.finis[0];
+  var tris = trianglesDe(await planche.modele.lire({ portee: "monde" }), f.objet.id);
+  if (tris.length > MAX_TRIANGLES_ANALYSE) return { motif: x.tropDeTriangles(MAX_TRIANGLES_ANALYSE) };
+  return { fini: f, maillage: maillageDe(tris) };
+}
+
+/** Refait le terrain fini depuis le maillage retouché, en un pas : nom, données, balise et verrou gardés. */
+async function refaireTerrainFini(fini, M, op) {
+  var o = fini.objet;
+  var donnees = (await planche.donnees.lire(o.id)) || {};
+  return enUnPas(op, async function () {
+    var g = await groupeDeTriangles(trianglesDuMaillage(M), o.nom, o.matiere || null);
+    for (var cle in donnees) await planche.donnees.ecrire(g, cle, cle === "terrain-fini" ? Object.assign({}, donnees[cle], { triangles: M.T.length }) : donnees[cle]);
+    if (o.balise) await planche.balises.appliquer([g], o.balise);
+    await planche.modele.effacer([o.id]);
+    if (o.verrouille) await planche.objets.verrouiller([g], true);
+    return g;
+  });
+}
+
+// ——— Outil « Retoucher le terrain » : cote d'un sommet, ou arête retournée, selon le réglage de l'onglet.
+
+async function activerRetouche(d) {
+  retenirLangue(d);
+  retouche.sep = (await planche.unites.lire()).separateur;
+  retouche.vise = null;
+  var r = await terrainARetoucher();
+  retouche.maillage = r.maillage || null;
+  retouche.objet = r.fini || null;
+  if (r.motif) await alerte(r.motif);
+  return apercuRetouche(null);
+}
+
+/** Élément visé sous le point : le sommet le plus proche du triangle survolé, ou son arête la plus proche. */
+function viseRetouche(q) {
+  var M = retouche.maillage;
+  if (!M || !q) return null;
+  var s = triangleSous(M, q);
+  if (!s) return null;
+  var t = M.T[s.k];
+  if (valeurs.retouche === "arete") {
+    var best = null;
+    for (var i = 0; i < 3; i++) {
+      var a = M.V[t[i]], b = M.V[t[(i + 1) % 3]];
+      var dd = Math.abs(orient(a, b, q)) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+      if (!best || dd < best.d) best = { d: dd, u: t[i], v: t[(i + 1) % 3] };
+    }
+    return { genre: "arete", u: best.u, v: best.v };
+  }
+  var k = 0;
+  for (var j = 1; j < 3; j++) if (s.l[j] > s.l[k]) k = j;
+  return { genre: "sommet", i: t[k] };
+}
+
+function apercuRetouche(q) {
+  var y = tx().retouches;
+  var M = retouche.maillage;
+  var vide = { segments: [], pointilles: [], points: [], contours: [], textes: [] };
+  if (!M) return { apercu: vide, etat: y.consigneSans, curseur: "cible" };
+  var v = viseRetouche(q);
+  retouche.vise = v;
+  if (!v) return { apercu: vide, etat: !q ? (valeurs.retouche === "arete" ? y.consigneArete : y.consigneSommet) : y.horsTerrain, curseur: "cible" };
+  if (v.genre === "sommet") {
+    var p = M.V[v.i];
+    vide.points.push(p);
+    vide.textes.push({ point: p, texte: y.sommet(fixe(p[2], 2, retouche.sep) + " m") });
+    return { apercu: vide, etat: y.consigneSommet, curseur: "cible" };
+  }
+  var a = M.V[v.u], b = M.V[v.v];
+  vide.segments.push([a, b]);
+  var E = tableAretes(M.T);
+  var tr = E.A[cleArete(v.u, v.v)];
+  var ok = tr && tr.length === 2;
+  if (ok) {
+    var p1 = M.T[tr[0]].filter(function (x) { return x !== v.u && x !== v.v; })[0];
+    var p2 = M.T[tr[1]].filter(function (x) { return x !== v.u && x !== v.v; })[0];
+    vide.pointilles.push([M.V[p1], M.V[p2]]);
+    ok = croisent(a, b, M.V[p1], M.V[p2]);
+  }
+  vide.textes.push({ point: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], texte: !tr || tr.length !== 2 ? y.areteBord : ok ? y.areteRetourner : y.areteConcaveCourt });
+  return { apercu: vide, etat: y.consigneArete, curseur: "cible" };
+}
+
+async function clicRetouche(d) {
+  retenirLangue(d);
+  var x = tx(), y = x.retouches;
+  var q = pointDe(d);
+  var v = viseRetouche(q);
+  if (!v || !retouche.maillage) return apercuRetouche(q);
+  var M = retouche.maillage;
+  if (v.genre === "sommet") {
+    var p = M.V[v.i];
+    var r = await planche.saisie.demander(y.titreCote, [{ id: "cote", libelle: y.champCote, genre: "texte", valeur: fixe(p[2], 2, retouche.sep) }]);
+    if (!r) return apercuRetouche(q);
+    var z = lireNombre(r.cote);
+    if (!isFinite(z)) { await alerte(y.coteInvalide); return apercuRetouche(q); }
+    var avant = p[2];
+    p[2] = z;
+    await refaireTerrainFini(retouche.objet, M, x.op.coteSommet);
+    await info(y.coteFixee(fixe(avant, 2, retouche.sep) + " m", fixe(z, 2, retouche.sep) + " m"));
+  } else {
+    var motif = retournerArete(M, v.u, v.v);
+    if (motif) { await alerte(motif === "bord" ? y.areteBord : y.areteConcave); return apercuRetouche(q); }
+    await refaireTerrainFini(retouche.objet, M, x.op.retourner);
+    await info(y.retournee);
+  }
+  // Le groupe est refait : le maillage est relu pour la retouche suivante.
+  var r2 = await terrainARetoucher();
+  retouche.maillage = r2.maillage || null;
+  retouche.objet = r2.fini || null;
+  await rafraichir();
+  return apercuRetouche(q);
+}
+
+planche.outil.sur("retoucher-terrain", "activation", activerRetouche);
+planche.outil.sur("retoucher-terrain", "deplacement", function (d) { retenirLangue(d); return apercuRetouche(pointDe(d)); });
+planche.outil.sur("retoucher-terrain", "clic", clicRetouche);
+planche.outil.sur("retoucher-terrain", "annulation", function (d) { retenirLangue(d); return apercuRetouche(null); });
+
+// ——— Rupture imposée dans le terrain déjà fait (pied ou crête de talus, bordure, fil d'eau).
+
+async function imposerRupture() {
+  var x = tx(), y = x.retouches;
+  var r = await terrainARetoucher();
+  if (r.motif) return alerte(r.motif);
+  var segs = await lignesChoisies();
+  if (!segs.length) return alerte(y.sansLignes);
+  var M = r.maillage;
+  // Toutes les extrémités doivent être au-dessus du terrain : une rupture n'en sort pas.
+  var dehors = segs.some(function (s) { return !triangleSous(M, s[0]) || !triangleSous(M, s[1]); });
+  if (dehors) return alerte(y.ruptureDehors);
+  // Chaque segment coupe le terrain là où il croise une arête (cote prise sur la ligne) : des triangles courts le long
+  // de la rupture, plutôt qu'un éventail de triangles effilés ; les morceaux restants sont forcés.
+  var chaines = segs.map(function (sg) {
+    var a = sg[0], b = sg[1], ts = [];
+    Object.keys(tableAretes(M.T).A).forEach(function (k) {
+      var uv = k.split(","), c = M.V[+uv[0]], d = M.V[+uv[1]];
+      var den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+      if (Math.abs(den) < 1e-12) return;
+      var t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+      var u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+      if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6) ts.push(t);
+    });
+    ts.sort(function (p, q) { return p - q; });
+    var pts = [0].concat(ts, [1]).filter(function (t, i, l) { return i === 0 || t - l[i - 1] > 1e-6; });
+    return pts.map(function (t) { return insererPoint(M, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], a[2] + t * (b[2] - a[2])); });
+  });
+  var E = tableAretes(M.T);
+  var forcees = 0;
+  chaines.forEach(function (ch) {
+    var ok = true;
+    for (var i = 0; i + 1 < ch.length; i++) decouperContrainte(M.V, ch[i], ch[i + 1]).forEach(function (m) { if (!forcerArete(M.V, M.T, E, m[0], m[1])) ok = false; });
+    if (ok) forcees++;
+  });
+  await refaireTerrainFini(r.fini, M, x.op.rupture);
+  return info(y.ruptureImposee(forcees, segs.length));
+}
+
+async function etatRetouches(sep) {
+  var x = tx(), y = x.retouches;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  e.formulaire.push({ id: "retouche", libelle: x.champs.retouche, valeur: valeurs.retouche, choix: [{ valeur: "sommet", libelle: y.modeSommet }, { valeur: "arete", libelle: y.modeArete }] });
+  var t = await terrains();
+  var motif = t.dans ? y.groupeOuvert : !t.finis.length ? (t.naturels.length ? y.sansFini : x.sansTerrain) : null;
+  e.inactifs["imposer-rupture"] = motif || (!(await lignesChoisies()).length ? y.sansLignes : null);
+  if (motif) { e.vide = motif; return e; }
+  var f = t.finis[0];
+  var M = maillageDe(trianglesDe(await planche.modele.lire({ portee: "monde" }), f.objet.id));
+  var zs = M.V.map(function (v) { return v[2]; });
+  e.resultats.push({ libelle: y.res.terrain, valeur: f.objet.nom });
+  e.resultats.push({ libelle: y.res.sommets, valeur: String(M.V.length) });
+  e.resultats.push({ libelle: y.res.triangles, valeur: String(M.T.length) });
+  if (zs.length) e.resultats.push({ libelle: y.res.altitudes, valeur: fixe(Math.min.apply(null, zs), 2, sep) + " – " + fixe(Math.max.apply(null, zs), 2, sep) + " m" });
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -3061,6 +3399,10 @@ async function etat() {
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "perimetre") {
     e = await etatPerimetre(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "retouches") {
+    e = await etatRetouches(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "ratios") {
@@ -3163,6 +3505,7 @@ action("profil-voirie", tracerVoirie);
 action("rogner-perimetre", rognerPerimetre);
 action("poser-arbres", poserArbres);
 action("exporter-ratios", exporterRatios);
+action("imposer-rupture", imposerRupture);
 action("charger-regles-urbanisme", chargerReglesUrbanisme);
 action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
@@ -3211,6 +3554,8 @@ commandeAnalyse("profil-voirie", tracerVoirie, null, "draper");
 // Périmètre et arbres (lot 3).
 commandeAnalyse("rogner-perimetre", rognerPerimetre, null, "perimetre");
 commandeAnalyse("arbres-releve", poserArbres, null, "perimetre");
+// Retouches du terrain fini (lot 5).
+commandeAnalyse("imposer-rupture", imposerRupture, null, "retouches");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);
