@@ -473,6 +473,7 @@ import {
   retirerTremie,
   modifierToiture,
   modifierEscalier,
+  resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
   empreinteEscalier,
@@ -1283,6 +1284,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [etroit, setEtroit] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
   const etroitRef = useRef(etroit);
   etroitRef.current = etroit;
+  // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
+  // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») ne s'affichent qu'au téléphone.
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? o.valeurs.some((v) => v.disponible) : o.id !== "trace"));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -1782,14 +1786,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     (option: string, valeur: string) => {
       const m = machineParId(outilRef.current);
       if (!m?.configurer) return;
-      etatMachineRef.current = m.configurer(etatMachineRef.current, option, valeur, contexte()).etat;
+      const ctx = contexte();
+      const tr = m.configurer(etatMachineRef.current, option, valeur, ctx);
+      etatMachineRef.current = tr.etat;
+      // F03, lot 1 : une option peut créer (boutons « Fermer » et « Terminer » du tracé des courbes libres) : un pas.
+      if (tr.modele && tr.modele !== ctx.modele && !readOnly) poserHistorique(enregistrer(histRef.current, tr.modele, tr.operation ?? libelleOutil(outilRef.current), tr.remplaceDernier === true));
+      if (tr.selection) setSelection(tr.selection);
       if (outilRef.current === "texte-3d" && option === "alignement") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, alignementTexte3D: lireAlignementTexte3D(valeur) } }));
       // (F10, lot 1) Axes de la boîte hors-tout du Mètre : préférence mémorisée par appareil.
       if (outilRef.current === "metre" && option === "axes") etatUi.set((u) => ({ parametresOutil: { ...u.parametresOutil, axesMesureMetre: lireAxesMesure(valeur) } }));
       rafraichir();
       hoteRef.current?.focus({ preventScroll: true });
     },
-    [contexte, rafraichir],
+    [contexte, poserHistorique, rafraichir, readOnly, setSelection],
   );
 
   /** Applique une transition produite hors machine (barre du plan de coupe, panneaux) : un pas d'historique. */
@@ -2840,6 +2849,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const occ = r.modele.annotations?.dalles?.[dalle]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
         }),
+      // F03, lot 0 : segments d'une courbe libre, retracée en un pas (face recréée si elle est fermée) ; refus motivés du modèle.
+      segmentsCourbe: (courbe: string, texte: string) =>
+        operer(t("planche.courbe-libre.segments"), (m) => {
+          const n = /^\d+$/.test(texte) ? Number(texte) : Number.NaN;
+          const r = resegmenterCourbe(m, courbe, n, o());
+          const k = r.courbe ? contexteDe(r.modele, dansRef.current).courbes[r.courbe] : undefined;
+          return { modele: r.modele, ...(k ? { selection: [...k.aretes] } : {}) };
+        }),
       // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, reconstruit en un pas ; trémie percée sur accord.
       escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }) =>
         operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m) => {
@@ -3137,7 +3154,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           envoyer(ev);
         },
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
-        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte",
+        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
         // Outils de caméra temporaires (§4.34) : Zoom fenêtre rend l'outil précédent, Positionner la caméra enchaîne
@@ -13818,12 +13835,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && vue.options && vue.options.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
-          {/* Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). */}
-          {vue.options.filter((o) => !etroit || o.valeurs.some((v) => v.disponible)).map((o) => (
+          {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
-              <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>
+              {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
+              {o.id !== "trace" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
               {o.valeurs.map((v) => {
                 const nom = libelleOption(outilId, o.id, v.id);
                 const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
@@ -13837,6 +13854,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     data-planche-option-valeur={`${o.id}:${v.id}`}
                     onClick={() => configurerOutil(o.id, v.id)}
                   >
+                    {o.id === "trace" && v.id === "retirer" && <IconeSandbox nom="retirerPoint" />}
                     {nom}
                   </button>
                 );

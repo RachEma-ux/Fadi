@@ -88,7 +88,7 @@ function courbeFermee(ctx: ContexteOutil, arete: Id): EtatCotation["diametre"] {
   const a = c.aretes[arete];
   if (!a?.courbe) return null;
   const k = c.courbes[a.courbe];
-  if (!k || k.genre === "arc") return null;
+  if (!k || k.genre === "arc" || k.genre === "libre") return null;
   const aretes = aretesDeLaCourbe(ctx.modele, arete, ctx.dans !== undefined ? { dans: ctx.dans } : {});
   // Fermée : chaque sommet de la courbe est partagé par deux de ses arêtes.
   const usages = new Map<Id, number>();

@@ -232,7 +232,8 @@ export interface AreteLue {
 /** (1.1) Courbe d'une arête, dans les coordonnées de la lecture. */
 export interface CourbeLue {
   readonly id: Id;
-  readonly genre: "cercle" | "polygone" | "arc";
+  /** (F03) « libre » : courbe de Bézier ou par points, posée en segments (pas de vrai arc). */
+  readonly genre: "cercle" | "polygone" | "arc" | "libre";
   readonly centre: readonly [number, number, number];
   readonly rayon: number;
   readonly normale: readonly [number, number, number];
