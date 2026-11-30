@@ -49,6 +49,7 @@ export { ID_BAIE, CONSIGNE_BAIE, ERREUR_BAIE_PARAMETRES, ERREUR_BAIE_SANS_MUR, E
 export { ID_DALLE, SOURCES_CONTOUR_DALLE, CONSIGNE_DALLE, CONSIGNE_DALLE_TREMIE, ERREUR_DALLE_PARAMETRES, MOTIFS_ERREUR_DALLE, contourDepuisMurs, contourDepuisFace, type EtatDalle, type SourceContourDalle } from "./dalle.js";
 export { ID_TOITURE, SOURCES_CONTOUR_TOITURE, CONSIGNE_TOITURE, CONSIGNE_TOITURE_EGOUT, ERREUR_TOITURE_PARAMETRES, MOTIFS_ERREUR_TOITURE, coteLePlusProche, machineToiture, type EtatToiture, type SourceContourToiture } from "./toiture.js";
 export { ID_COURBE_BEZIER, ID_COURBE_POINTS, ACTIONS_TRACE, machineCourbeBezier, machineCourbePoints, type ActionTrace, type EtatCourbeLibre, type GenreOutilCourbe } from "./courbe-libre.js";
+export { ID_MODIFIER_COURBE, ACTIONS_EDITION, MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, OPERATION_MODIFIER_COURBE, machineModifierCourbe, type ActionEdition, type EtatModifierCourbe } from "./modifier-courbe.js";
 export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
 export { ID_MUR, CONSIGNE_MUR_1, CONSIGNE_MUR_2, ERREUR_SANS_PARAMETRES, ERREUR_DANS_OBJET, MOTIFS_ERREUR_MUR, type EtatMur } from "./mur.js";
 export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";

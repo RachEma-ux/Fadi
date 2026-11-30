@@ -1285,8 +1285,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etroitRef = useRef(etroit);
   etroitRef.current = etroit;
   // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
-  // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») ne s'affichent qu'au téléphone.
-  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? o.valeurs.some((v) => v.disponible) : o.id !== "trace"));
+  // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») et ceux de « Modifier la courbe » (F03 lot 2,
+  // « Angle / lisse », « Retirer le point », « Terminer ») ne s'affichent qu'au téléphone.
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? o.valeurs.some((v) => v.disponible) : o.id !== "trace" && o.id !== "edition"));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -3154,7 +3155,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           envoyer(ev);
         },
         outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
-        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points",
+        loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
         // Outils de caméra temporaires (§4.34) : Zoom fenêtre rend l'outil précédent, Positionner la caméra enchaîne
@@ -13840,7 +13841,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
               {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
-              {o.id !== "trace" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
+              {o.id !== "trace" && o.id !== "edition" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
               {o.valeurs.map((v) => {
                 const nom = libelleOption(outilId, o.id, v.id);
                 const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });

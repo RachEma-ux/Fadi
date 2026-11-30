@@ -15299,5 +15299,19 @@
 "Cette courbe a servi à un volume : ses segments ne se changent plus.": "This curve was used for a volume: its segments can no longer be changed.",
 "Une courbe fermée demande au moins trois points.": "A closed curve needs at least three points.",
 "Tapez un nombre de segments, par exemple « 48s ».": "Type a number of segments, for example “48s”.",
-"Longueur {0} m · {1} points": "Length {0} m · {1} points"
+"Longueur {0} m · {1} points": "Length {0} m · {1} points",
+"Modifier la courbe": "Edit curve",
+"Glissez un point ou une poignée ; cliquez la courbe pour ajouter un point ; cliquez un point puis Suppr pour le retirer ; double-cliquez un point pour passer d'angle à lisse. Échap quitte la courbe.": "Drag a point or a handle; click the curve to add a point; click a point then Delete to remove it; double-click a point to switch between corner and smooth. Escape leaves the curve.",
+"Chaque geste modifie la courbe en un pas ; sa face, si elle est fermée, est recalculée. L'outil reste actif sur la courbe.": "Each gesture edits the curve in one step; its face, if it is closed, is recalculated. The tool stays active on the curve.",
+"Une courbe garde au moins deux points (trois si elle est fermée).": "A curve keeps at least two points (three if it is closed).",
+"Une courbe par points n'a que des points lisses : rien à basculer.": "A curve through points only has smooth points: nothing to switch.",
+"Courbe figée : ses points ne se modifient plus. Retracez-la.": "Frozen curve: its points can no longer be edited. Redraw it.",
+"La courbe borde un volume : ses points ne se modifient plus.": "The curve borders a volume: its points can no longer be edited.",
+"La courbe se croise : modification refusée, rien n'est changé.": "The curve crosses itself: edit refused, nothing is changed.",
+"La courbe fermée ne serait plus plane : modification refusée, rien n'est changé.": "The closed curve would no longer be flat: edit refused, nothing is changed.",
+"Cliquez une courbe de Bézier ou une courbe par points.": "Click a Bézier curve or a curve through points.",
+"Tirez d'abord un point ou une poignée, puis tapez la distance.": "First drag a point or a handle, then type the distance.",
+"Tapez une distance, par exemple « 0,75 ».": "Type a distance, for example “0.75”.",
+"Déplacement {0} m": "Displacement {0} m",
+"Point {0}": "Point {0}"
 }

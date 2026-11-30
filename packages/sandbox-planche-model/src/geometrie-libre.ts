@@ -4205,18 +4205,50 @@ export const MSG_SEGMENTS_VOLUME = "Cette courbe a servi à un volume : ses segm
  * arêtes borde plus d'une face (la courbe a servi à un volume).
  */
 export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
-  const c = contexte(m, o.dans);
-  const k = c.courbes[courbe];
+  const k = contexte(m, o.dans).courbes[courbe];
   if (!k) throw new RangeError("Courbe introuvable.");
   if (!k.controle) throw new RangeError(MSG_SEGMENTS_FIGEE);
   const min = segmentsMinimum(k.controle);
   if (!Number.isInteger(segments) || segments < min || segments > SEGMENTS_LIBRE_MAX) throw new RangeError(msgSegmentsLibre(min));
+  return retracerCourbe(m, courbe, k.controle, segments, MSG_SEGMENTS_VOLUME, o);
+}
+
+export const MSG_MODIFIER_FIGEE = "Courbe figée : ses points ne se modifient plus. Retracez-la.";
+export const MSG_MODIFIER_VOLUME = "La courbe borde un volume : ses points ne se modifient plus.";
+export const MSG_MODIFIER_CROISEE = "La courbe se croise : modification refusée, rien n'est changé.";
+export const MSG_MODIFIER_NON_PLANE = "La courbe fermée ne serait plus plane : modification refusée, rien n'est changé.";
+
+/**
+ * (F03, lot 2, point 81) Remplace la définition d'une courbe libre (point ou poignée déplacé, point ajouté, retiré ou
+ * basculé) : la courbe est retracée en un pas, avec le même nombre de segments (porté au minimum de la nouvelle
+ * définition), sa face recréée si elle est fermée, ses attributs gardés. Refusé, sans rien changer, si la courbe est
+ * figée, si elle borde un volume (décision 3), si elle se croiserait ou si, fermée, elle ne serait plus plane.
+ */
+export function modifierCourbe(m: Modele, courbe: Id, controle: ControleCourbe, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
+  const k = contexte(m, o.dans).courbes[courbe];
+  if (!k || k.genre !== "libre") throw new RangeError("Courbe introuvable.");
+  if (!k.controle) throw new RangeError(MSG_MODIFIER_FIGEE);
+  if (controle.type !== k.controle.type || controle.fermee !== k.controle.fermee) throw new RangeError("Définition de courbe incompatible.");
+  const segments = Math.min(SEGMENTS_LIBRE_MAX, Math.max(segmentsMinimum(controle), k.aretes.length));
+  try {
+    return retracerCourbe(m, courbe, controle, segments, MSG_MODIFIER_VOLUME, o);
+  } catch (e) {
+    if (e instanceof RangeError && e.message === MSG_COURBE_CROISEE) throw new RangeError(MSG_MODIFIER_CROISEE);
+    if (e instanceof RangeError && e.message === MSG_COURBE_NON_PLANE) throw new RangeError(MSG_MODIFIER_NON_PLANE);
+    throw e;
+  }
+}
+
+/** Retrace une courbe libre depuis `controle` en `segments` segments, en gardant ses attributs et ceux de sa face. */
+function retracerCourbe(m: Modele, courbe: Id, controle: ControleCourbe, segments: number, msgVolume: string, o: OptionsContexte): Resultat & { readonly courbe: Id | null } {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe]!;
   const faces = Object.values(c.faces);
   for (const a of k.aretes) {
     const ar = c.aretes[a];
     if (!ar) continue;
     const n = faces.filter((f) => [f.exterieur, ...f.trous].some((b) => b.some((s, i) => { const s2 = b[(i + 1) % b.length]; return (s === ar.a && s2 === ar.b) || (s === ar.b && s2 === ar.a); }))).length;
-    if (n > 1) throw new RangeError(MSG_SEGMENTS_VOLUME);
+    if (n > 1) throw new RangeError(msgVolume);
   }
   // Attributs gardés : ceux de la première arête (balise, masquée, adoucie) et ceux de la face bordée par la courbe fermée
   // (matières, balise, masquée) ; changer la résolution ne change ni l'aspect ni la visibilité par balise.
@@ -4228,7 +4260,7 @@ export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: Op
     ? { ...(faceAvant.materiauRecto !== undefined ? { materiauRecto: faceAvant.materiauRecto } : {}), ...(faceAvant.materiauVerso !== undefined ? { materiauVerso: faceAvant.materiauVerso } : {}), ...(faceAvant.balise !== undefined ? { balise: faceAvant.balise } : {}), ...(faceAvant.masquee ? { masquee: true } : {}) }
     : {};
   const efface = effacerAretes(m, k.aretes, o);
-  const r = ajouterCourbeControlee(efface.modele, k.controle, segments, o);
+  const r = ajouterCourbeControlee(efface.modele, controle, segments, o);
   const apres = contexte(r.modele, o.dans);
   const neuve = Object.values(apres.courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
   if (!neuve || (Object.keys(attrsArete).length === 0 && Object.keys(attrsFace).length === 0)) return { ...r, courbe: neuve ? neuve.id : null };
