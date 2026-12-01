@@ -6,9 +6,10 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
@@ -1372,7 +1373,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions }: {
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -1382,14 +1383,15 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   champDeVision: number;
   onAjouter: () => void;
   onMettreAJour: (id: Id) => void;
-  onAppliquer: (s: Scene) => void;
-  onSupprimer: (id: Id) => void;
+  /** (F14, lot 1) Scène active, renommage en cours et opérations de la liste « Mes scènes ». */
+  active: Id | null;
+  edition: EditionListe;
+  onEdition: (e: EditionListe) => void;
+  actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
   onChampDeVision: (deg: number) => void;
 }) {
-  const scenes = Object.values(modele.annotations?.scenes ?? {});
-  const [active, setActive] = useState<Id | null>(null);
   return (
     <div className="planche-options" data-planche-scenes>
       <div className="barre-groupe">
@@ -1421,26 +1423,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
-      {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau">
-        {scenes.map((s) => (
-          <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
-            <button
-              type="button"
-              className="planche-ligne-choix"
-              onClick={() => {
-                setActive(s.id);
-                onAppliquer(s);
-              }}
-            >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
-            </button>
-            {!lecture && (
-              <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} />
     </div>
   );
 }

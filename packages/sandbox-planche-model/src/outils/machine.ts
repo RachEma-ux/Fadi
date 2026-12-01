@@ -230,6 +230,8 @@ export interface ContexteOutil {
   /** (Cas 4, lot C1, étape 4b) Type, pente, épaisseur et décalage de base de l'outil Toiture (barre d'options). */
   /** (Cas 4, lot C1, étape 4c) Niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options). */
   readonly parametresEscalier?: import("../escaliers.js").ParametresEscalier;
+  /** (Famille F07, lot 1) Façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options) ; absent = saisie invalide. */
+  readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   readonly parametresBaie?: { readonly genre: import("../annotations.js").GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 };
   /** (Cas 4, étape 7b) Date du jour « AAAA-MM-JJ » (outil Réserve) ; absent = aucune réserve posée. */

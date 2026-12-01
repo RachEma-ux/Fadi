@@ -12,6 +12,7 @@ import type { Reserve } from "./reserves.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
 import type { Escalier } from "./escaliers.js";
+import type { GardeCorps } from "./garde-corps.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
@@ -218,6 +219,10 @@ export interface Scene {
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
   readonly soleil?: import("./balises-l4.js").SoleilScene;
+  /** (F14, lot 1) Rang dans son conteneur de la liste « Mes scènes » ; absent = après les scènes rangées, ordre de création. */
+  readonly ordre?: number;
+  /** (F14, lot 1) Dossier de scènes (`reglages.dossiersScenes`) ; absent = premier niveau. */
+  readonly dossier?: Id;
 }
 
 /**
@@ -279,6 +284,8 @@ export interface ReglagesPlanche {
   readonly revision?: import("./versions-l7.js").Revision;
   /** (Cas 2, lot 7) Fiche d'identité du projet, saisie une fois, reprise dans les pièces émises ; champ absent = non renseigné. */
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
+  /** (F14, lot 1) Dossiers de la liste « Mes scènes » (un seul niveau), avec leur rang ; absent = aucun. */
+  readonly dossiersScenes?: readonly import("./scenes-liste.js").DossierScenes[];
   /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
   readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
   /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */
@@ -666,6 +673,8 @@ export interface Annotations {
   readonly toitures?: Readonly<Record<Id, Toiture>>;
   /** (Cas 4, lot C1, étape 4c, D4-F5-053) Escaliers droits repris de l'Atelier ; opérations dans `escaliers.ts`. */
   readonly escaliers?: Readonly<Record<Id, Escalier>>;
+  /** (Famille F07, lot 1, point 45) Garde-corps le long d'un chemin ; opérations dans `garde-corps.ts`. */
+  readonly gardeCorps?: Readonly<Record<Id, GardeCorps>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -718,6 +727,7 @@ export interface AnnotationsMutables {
   dalles: Record<Id, Dalle>;
   toitures: Record<Id, Toiture>;
   escaliers: Record<Id, Escalier>;
+  gardeCorps: Record<Id, GardeCorps>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;

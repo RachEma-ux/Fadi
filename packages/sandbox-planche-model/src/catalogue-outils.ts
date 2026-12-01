@@ -923,6 +923,25 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "garde-corps",
+    libelle: "Garde-corps",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the points of the path or type a length; Enter or double-click finishes.", "Cliquez les points du chemin ou tapez une longueur ; Entrée ou double-clic termine.", "Length", "Longueur", "longueur", { condition: "suivre un chemin tracé ; valeurs saisies dans la barre d'options" }),
+      e("Click a slab or opening edge, then the next one; Enter finishes.", "Cliquez une rive de dalle ou de trémie, puis la voisine ; Entrée termine.", null, null, null, { condition: "suivre une rive de dalle" }),
+      e("Click the free edge of a flight: the guardrail follows its slope.", "Cliquez le bord libre d'une volée : le garde-corps suit sa pente.", null, null, null, { condition: "suivre une rive d'escalier" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le garde-corps (poteaux, barreaux, main courante) est posé en un pas le long du chemin ; il est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-garde-corps.md § 1 bis",
+    statutReleve: "fadi",
+  },
+  {
     id: "reserve",
     libelle: "Réserve",
     libelleSketchUp: "—",
@@ -2600,6 +2619,16 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "collaboration", porte: "Maj+L" },
   { id: "modification", porte: "Maj+Q" },
 ]);
+/**
+ * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque
+ * commande prend la rubrique de sa famille de commande. Une famille sans rubriques affiche ses commandes d'un bloc.
+ */
+export const RUBRIQUES_DEUX_TEMPS: Readonly<Partial<Record<FamilleDeuxTemps, readonly { readonly famille: string; readonly libelle: string }[]>>> = Object.freeze({
+  rendu: [
+    { famille: "matiere", libelle: "matieres" },
+    { famille: "scene", libelle: "scenes" },
+  ],
+});
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {
   const parts = r.split(",");
