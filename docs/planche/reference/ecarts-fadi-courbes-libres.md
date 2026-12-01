@@ -1,4 +1,4 @@
-# Écarts Fadi — courbes libres (famille F03 Surfaces libres, lots 0 et 1)
+# Écarts Fadi — courbes libres (famille F03 Surfaces libres, lots 0, 1 et 2)
 
 Référence des outils « Courbe de Bézier » et « Courbe par points » et de la courbe libre du modèle (fiche de mission
 `analyses/familles/F03-Surfaces-libres/Mission.md`, missions M1 et M2 ; maquettes `f03-lot0-info-entite.png`,
@@ -53,11 +53,43 @@ doigt.
 
 ## § 5 — Écarts déclarés
 
-- **Modifier la courbe** (déplacer un point, une poignée, passer un point d'angle en lisse) : lot 2 de F03, lettre K
-  réservée, absente de ce lot.
+- **Modifier la courbe** : livrée au lot 2 (§ 6).
 - **Échanges** (import et export de courbes vraies) : lot 3 de F03 ; l'export DXF écrit la courbe en segments.
 - **Courbe gauche** (points hors du plan de tracé) : hors du périmètre de la mission.
 - **Porte Modification** : la famille Modification (Maj+Q) s'affiche dans le menu par familles dès qu'elle range un outil,
   même sans commande (règle 21a ; la porte est partagée avec F02, F04, F05 et F18).
 - **Inférences** : la courbe libre n'offre ni centre ni quadrant (ce n'est pas un arc) ; ses sommets et ses arêtes restent
   accrochables.
+
+## § 6 — Modifier la courbe (lot 2)
+
+Maquettes `f03-lot2a-deplacer.png`, `f03-lot2b-points.png`, `f03-lot2c-refus.png`, `f03-lot2d-telephone.png` (mission M3) ;
+point 81 validé le 30 novembre 2026, avec ses cinq décisions.
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+Q, K (porte Modification). L'outil a aussi une icône et une entrée dans Outils (barre
+  Arêtes, Créer), à côté des deux outils de courbe.
+- **Choix de la courbe** (décision 5) : la courbe libre sélectionnée est prise d'emblée ; sinon, un clic sur une courbe
+  libre la choisit. Elle montre ses points et ses poignées. Arcs, cercles, polygones et lignes ne sont pas choisis.
+- **Points et poignées** : glisser un point le déplace, ses poignées le suivent. Glisser une poignée d'un point lisse :
+  l'autre reste alignée et garde sa longueur (décision 1). Les points restent dans le plan de la courbe. Juste après un
+  geste, une distance tapée au champ Mesures (« Distance ») refait le geste à cette distance exacte, dans la direction
+  tirée ; le pas est remplacé.
+- **Ajouter, retirer, basculer** : un clic sur la courbe entre deux points ajoute un point. Pour une courbe de Bézier,
+  la forme ne change pas (partage de de Casteljau) ; pour une courbe par points, la courbe passe par le nouveau point et
+  ses voisines bougent à peine. Un clic sur un point le choisit ; Suppr ou Retour arrière le retire. Une courbe garde au
+  moins deux points, trois si elle est fermée. Un double-clic sur un point bascule angle ↔ lisse (décision 2). Un point
+  devenu lisse reçoit des poignées dans l'axe de ses voisins, longues d'un tiers de la distance à chacun. Une courbe par
+  points n'a que des points lisses : la bascule est refusée avec son motif.
+- **Un pas par geste** (« Modifier la courbe ») : la courbe est retracée avec le même nombre de segments, porté au
+  minimum de la nouvelle définition. Elle garde ses attributs (balise, arêtes masquées ou adoucies), et sa face, si elle
+  est fermée, garde ses matières.
+- **Refus motivés, rien ne change** : courbe qui se croiserait ; courbe fermée qui ne serait plus plane ; courbe figée ;
+  courbe qui borde un volume (décision 3, comme les segments au lot 0). Ouvrir ou fermer une courbe reste hors du lot :
+  on la retrace (décision 4).
+- **Composant posé plusieurs fois** : la courbe se modifie dans le composant ouvert, donc toutes les occurrences
+  changent (décision F02 n° 2).
+- **Au téléphone** : trois boutons, au téléphone seulement : « Angle / lisse », « Retirer le point », « Terminer »
+  (option `edition`, sans nom de groupe). « Terminer » quitte la courbe. La loupe de visée s'affiche au-dessus du doigt.
+- **Écart d'affichage** : les points et les poignées s'affichent comme les autres poignées de la Planche (petits carrés
+  bleus), sans le carré ou le rond qui distinguait angle et lisse sur la maquette. Le point choisi porte l'étiquette
+  « Point n ».

@@ -95,6 +95,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   secteur: "chart-pie",
   "courbe-bezier": "vector-bezier",
   "courbe-points": "ease-in-out-control-points",
+  "modifier-courbe": "ease-in-control-point",
   "texte-3d": "badge-3d",
   profile: "fadi:profile",
   "profiles-aretes": "frame",
@@ -208,6 +209,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
   "courbe-points": "Ctrl+Maj+Espace, Maj+Q, T",
+  "modifier-courbe": "Ctrl+Maj+Espace, Maj+Q, K",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).
