@@ -545,6 +545,7 @@ import {
   appliquerFiche,
   ENTREE_DEUX_TEMPS,
   FAMILLES_DEUX_TEMPS,
+  RUBRIQUES_DEUX_TEMPS,
   troisTemps,
   type FamilleDeuxTemps,
   afficherReference,
@@ -686,6 +687,8 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
+import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
+import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
@@ -1198,6 +1201,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 4 : scène rappelée, pas et échelle de la coupe, gabarits d'agence du compte (lus en base à l'ouverture du
   // panneau « Nouvelle Planche »), gabarit choisi. État d'interface.
   const [sceneActive, setSceneActive] = useState<string | null>(null);
+  // F14, lot 1 : renommage dans la liste « Mes scènes » et avertissement avant de supprimer une scène citée par une feuille.
+  const [editionScenes, setEditionScenes] = useState<EditionListe>(null);
+  const [suppressionScene, setSuppressionScene] = useState<string | null>(null);
   const [pasCoupe, setPasCoupe] = useState(0.1);
   const [echelleCoupe, setEchelleCoupe] = useState<number | null>(null);
   const [gabarits, setGabarits] = useState<readonly GabaritDisponible[]>([]);
@@ -2732,6 +2738,31 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     [operer],
   );
   const supprimerScene = useCallback((id: string) => operer(t("planche.scenes.supprimer"), (m) => ({ modele: modifierAnnotations(m, (a) => void delete a.scenes[id]).modele, selection: selectionRef.current.filter((x) => x !== id) })), [operer]);
+  /** F14, lot 1 : opérations de la liste « Mes scènes » (un pas chacune) ; un refus du modèle s'affiche en message. */
+  const resultatListe = (r: { ok: true; modele: Modele } | { ok: false; erreur: string } | null, m: Modele) => (r === null ? null : r.ok ? { modele: r.modele } : { modele: m, message: r.erreur });
+  const actionsListeScenes: ActionsListeScenes = {
+    appliquer: (sc) => appliquerScene(sc),
+    renommer: (c: CibleListe, nom: string) => operer(t(c.genre === "scene" ? "planche.scenes.renommer" : "planche.scenes.dossier.renommer"), (m) => resultatListe(c.genre === "scene" ? renommerScene(m, c.id, nom) : renommerDossierScenes(m, c.id, nom), m)),
+    dupliquer: (id) => operer(t("planche.scenes.dupliquer"), (m) => {
+      const sc = m.annotations?.scenes?.[id];
+      if (!sc) return null;
+      const r = dupliquerScene(m, id, nomCopieScene(m, sc.nom));
+      if (r.ok) window.setTimeout(() => setEditionScenes({ genre: "scene", id: r.id }), 0);
+      return resultatListe(r, m);
+    }),
+    supprimer: (id) => {
+      if (feuillesCitantScene(histRef.current.present.modele, id).length) setSuppressionScene(id);
+      else supprimerScene(id);
+    },
+    creerDossier: () => operer(t("planche.scenes.dossier.nouveau"), (m) => {
+      const r = creerDossierScenes(m, nomNouveauDossier(m, t("planche.scenes.dossier.nom-defaut")));
+      if (r.ok) window.setTimeout(() => setEditionScenes({ genre: "dossier", id: r.id }), 0);
+      return resultatListe(r, m);
+    }),
+    supprimerDossier: (id) => operer(t("planche.scenes.dossier.supprimer"), (m) => resultatListe(supprimerDossierScenes(m, id), m)),
+    deplacer: (c, dossier, index) => operer(t("planche.scenes.deplacer"), (m) => resultatListe(deplacerDansListe(m, c, dossier, index), m)),
+    decaler: (c, sens) => operer(t(sens < 0 ? "planche.scenes.monter" : "planche.scenes.descendre"), (m) => resultatListe(decalerDansListe(m, c, sens), m)),
+  };
   const appliquerScene = useCallback(
     (s: Scene) => {
       const v = vueRef.current;
@@ -7036,7 +7067,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       selection: selectionRef.current.length,
       phases: Object.values(hist.present.modele.annotations?.balises ?? {}).some((b) => b.phase !== undefined),
     });
-  const disponibiliteCommandeScene = (id: IdCommandeScene) => disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0, plan: planChoisi() !== null });
+  const disponibiliteCommandeScene = (id: IdCommandeScene) => disponibiliteScene(id, { lecture: readOnly, typesGabarit: hist.present.modele.annotations?.reglages?.gabarit?.scenesTypes.length ?? 0, plan: planChoisi() !== null, active: !!(sceneActive && hist.present.modele.annotations?.scenes?.[sceneActive]) });
   const disponibiliteCommandeGabarit = (id: IdCommandeGabarit) => disponibiliteGabarit(id, { balises: Object.keys(hist.present.modele.annotations?.balises ?? {}).length, choisi: gabaritChoisi !== "" });
   const modifierBaliseL4 = (id: string, v: ChangementBalise): boolean => {
     try {
@@ -7109,6 +7140,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "scenes-types") {
       setPanneau("scenes");
       return creerScenesTypes(null);
+    }
+    // F14, lot 1 : la liste « Mes scènes » s'ouvre ; renommer met le nom de la scène active en saisie dans sa ligne.
+    if (id === "renommer-scene" || id === "dupliquer-scene" || id === "dossier-scenes") {
+      setPanneau("scenes");
+      if (id === "dossier-scenes") return actionsListeScenes.creerDossier();
+      if (!sceneActive) return;
+      if (id === "dupliquer-scene") return actionsListeScenes.dupliquer(sceneActive);
+      return setEditionScenes({ genre: "scene", id: sceneActive });
     }
     const plan = planChoisi()!;
     if (id === "avancer-coupe" || id === "reculer-coupe") return operer(t(`planche.scene.${id}`), (m) => ({ modele: decalerPlan(m, plan, id === "avancer-coupe" ? pasCoupe : -pasCoupe).modele }));
@@ -12097,16 +12136,36 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     );
                   })}
                 </ul>
-              ) : familleDT ? (
-                <ul className="planche-deux-temps-une">
-                  {[...commandesDeLaFamille(familleDT).map(duRegistre), ...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)].map((c) => (
-                    <li key={c.id} data-planche-deux-temps-commande={c.id}>
-                      <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
-                      {c.aussi && <small className="planche-deux-temps-aussi" data-planche-deux-temps-aussi> · {t("planche.deux-temps.aussi", { raccourci: afficherRaccourci(c.aussi) })}</small>}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
+              ) : familleDT ? (() => {
+                // F14 lot 0 (maquette f14-lot0-b) : une famille partagée (Maj+M « Matières et rendu ») range ses commandes par
+                // rubrique, chacune sous son titre, d'après la famille de commande ; une rubrique vide ne s'affiche pas.
+                const ligne = (c: EntreeMenu) => (
+                  <li key={c.id} data-planche-deux-temps-commande={c.id}>
+                    <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
+                    {c.aussi && <small className="planche-deux-temps-aussi" data-planche-deux-temps-aussi> · {t("planche.deux-temps.aussi", { raccourci: afficherRaccourci(c.aussi) })}</small>}
+                  </li>
+                );
+                const registre = commandesDeLaFamille(familleDT);
+                const autres = [...commandesDeLaFamille(familleDT, OUTILS_TROIS_TEMPS).map(duCatalogue), ...commandesDeLaFamille(familleDT, commandesExtTroisTemps).map(deLExtension)];
+                const rubriques = RUBRIQUES_DEUX_TEMPS[familleDT];
+                if (!rubriques) return <ul className="planche-deux-temps-une">{[...registre.map(duRegistre), ...autres].map(ligne)}</ul>;
+                const rangees = new Set(rubriques.map((r) => r.famille));
+                const horsRubrique = registre.filter((c) => !rangees.has(c.famille));
+                return (
+                  <>
+                    {rubriques.map((r) => {
+                      const dedans = registre.filter((c) => c.famille === r.famille);
+                      return dedans.length === 0 ? null : (
+                        <div key={r.famille} data-planche-deux-temps-rubrique={r.famille}>
+                          <div className="planche-deux-temps-titre">{t(`planche.deux-temps.rubrique.${r.libelle}` as CleMessage)}</div>
+                          <ul className="planche-deux-temps-une">{dedans.map(duRegistre).map(ligne)}</ul>
+                        </div>
+                      );
+                    })}
+                    {horsRubrique.length + autres.length > 0 && <ul className="planche-deux-temps-une">{[...horsRubrique.map(duRegistre), ...autres].map(ligne)}</ul>}
+                  </>
+                );
+              })() : (
                 <>
                   {famillesMenu.length > 0 && (
                     <>
@@ -13683,7 +13742,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "scenes" && (
-              <PanneauScenes modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} onAppliquer={appliquerScene} onSupprimer={supprimerScene} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
+              <PanneauScenes modele={hist.present.modele} lecture={readOnly} projection={camera.projection} champDeVision={camera.champDeVision} onAjouter={ajouterScene} onMettreAJour={mettreAJourScene} active={sceneActive} edition={editionScenes} onEdition={setEditionScenes} actions={actionsListeScenes} onVueStandard={vueStandard} onProjection={poserProjection} onChampDeVision={poserChampDeVision} rappelerRepere={ui.rappelerRepereScene} onRappelerRepere={(v) => etatUi.set({ rappelerRepereScene: v })} />
             )}
             {panneau === "reperes" && (
               <PanneauReperes
@@ -13771,6 +13830,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
+      {suppressionScene && hist.present.modele.annotations?.scenes?.[suppressionScene] && (
+        <DialogueSupprimerScene
+          nom={hist.present.modele.annotations.scenes[suppressionScene]!.nom}
+          feuilles={feuillesCitantScene(hist.present.modele, suppressionScene)}
+          onAnnuler={() => setSuppressionScene(null)}
+          onSupprimer={() => {
+            const id = suppressionScene;
+            setSuppressionScene(null);
+            supprimerScene(id);
+          }}
+        />
+      )}
       {dialogueDeplacer && (
         <DialogueDeplacer
           cibles={ciblesDeplacement(hist.present.modele, dialogueDeplacer.ids, dialogueDeplacer.dans, (id) => nomOccurrence(hist.present.modele, id), t("planche.contexte.racine"))}

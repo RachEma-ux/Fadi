@@ -40,6 +40,7 @@ export * from "./escaliers.js";
 export * from "./chemins.js";
 export * from "./garde-corps.js";
 export * from "./variantes.js";
+export * from "./scenes-liste.js";
 export * from "./baies.js";
 export * from "./bibliotheque-elements.js";
 export * from "./origine-composant.js";
