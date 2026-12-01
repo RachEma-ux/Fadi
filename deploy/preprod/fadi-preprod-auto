@@ -13,6 +13,10 @@
 #      retenue dans l'état et seuls ses jobs sont relus ; rouge → refus consigné, revu au plus tous les REFUS_DELAI
 #      secondes, pour voir une relance de la CI sans épuiser le budget) ;
 #   3. exige que le commit appartienne à l'historique de `main` (comparaison) ;
+#   2 bis. repli : tant que la tête n'est pas verte (CI en cours ou rouge), au plus tous les REPLI_DELAI secondes, le
+#      dernier commit de main dont l'exécution CI du push est entièrement réussie (validate, e2e, image verts) est
+#      déployé s'il est plus récent que la version en ligne (comparaison « ahead ») et pas encore essayé. Des fusions
+#      plus rapprochées que la durée de la CI ne bloquent donc plus la préproduction sur une version ancienne ;
 #   4. fadi-preprod sync <sha>, build, migrate, up, smoke, /version = <sha>, puis un jeu court de scénarios (la CI a
 #      déjà joué tous les scénarios) ; enfin `fadi-preprod nettoyer <précédent>` (images des anciens commits).
 # Échec : une construction ratée ne remplace rien (le code approuvé revient au commit en ligne) ; un échec après la
@@ -23,7 +27,8 @@
 # `fadi-preprod status` et `fadi-preprod show`. Journal d'un déploiement : /opt/fadi-preprod/out/<run>-auto/journal.log.
 # Verrou : un seul passage à la fois (flock). Budget de l'API publique (60 appels / heure, 304 compris sans jeton) :
 # 1 appel par passage sans nouveauté (20 / heure), 2 pendant l'attente de la CI (exécution retenue), 4 au plus pour un
-# déploiement ; un refus n'est revu qu'après REFUS_DELAI ; aucun appel si la réserve annoncée tombe sous BUDGET_MIN.
+# déploiement ; la recherche d'un repli (1 appel, 5 au plus s'il déploie) au plus toutes les 30 min ; un refus n'est revu
+# qu'après REFUS_DELAI ; aucun appel si la réserve annoncée tombe sous BUDGET_MIN.
 # Notification : Healthchecks (succès → ping, échec → /fail, avec un résumé) ; l'adresse est lue dans
 # /etc/fadi-preprod-auto/healthchecks-url (root, 0600, jamais dans le dépôt), passée à curl par l'entrée standard pour
 # ne jamais paraître dans la liste des processus. Absente : déploiement inchangé, notification non envoyée (journalisé).
@@ -45,6 +50,7 @@ E2E_COURT="sandbox-module accueils-design studio-exemple-p118"
 APP_URL=http://127.0.0.1:3101
 BUDGET_MIN=10
 REFUS_DELAI=900
+REPLI_DELAI=1800
 if [ "$(id -u)" -eq 0 ]; then
   BASE=/opt/fadi-preprod
   CONF=/etc/fadi-preprod-auto
@@ -132,6 +138,20 @@ except Exception: print("rouge:réponse illisible"); sys.exit()
 ok = [r for r in runs if r.get("path") == ".github/workflows/ci.yml" and r.get("event") == "push"
       and r.get("head_branch") == "main" and r.get("head_sha") == sys.argv[2] and isinstance(r.get("id"), int)]
 print(f"run:{max(r['id'] for r in ok)}" if ok else "en-cours:aucune exécution CI du push sur main")
+PY
+}
+
+# Dernière exécution CI entièrement réussie d'un push sur main : « <run> <commit> », ou rien.
+derniere_verte() {  # $1 = réponse de actions/runs?status=success
+  python3 -I - "$1" <<'PY'
+import json, re, sys
+try: runs = json.load(open(sys.argv[1]))["workflow_runs"]
+except Exception: sys.exit()
+ok = [r for r in runs if r.get("path") == ".github/workflows/ci.yml" and r.get("event") == "push"
+      and r.get("head_branch") == "main" and r.get("conclusion") == "success" and isinstance(r.get("id"), int)
+      and re.fullmatch(r"[0-9a-f]{40}", str(r.get("head_sha", "")))]
+if ok:
+    r = max(ok, key=lambda r: r["id"]); print(r["id"], r["head_sha"])
 PY
 }
 
@@ -276,6 +296,37 @@ deployer() {  # $1 = commit
   fp nettoyer ${prec:+"$prec"} || log "⚠ nettoyage des anciennes images en échec (déploiement inchangé)" | tee -a "$JOURNAL"
 }
 
+# Repli (tête de main pas encore verte) : dernier commit de main entièrement vert, plus récent que la version en ligne.
+# Revu au plus tous les REPLI_DELAI secondes (budget de l'API) ; sans version en ligne connue, pas de repli.
+repli() {
+  local depuis cand run csha ligne statut
+  depuis=$(etat_lire repli_epoch); [[ $depuis =~ ^[0-9]+$ ]] || depuis=0
+  [ $(( $(date +%s) - depuis )) -lt "$REPLI_DELAI" ] && return 0
+  etat_ecrire "repli_epoch=$(date +%s)"
+  ligne=$(etat_lire en_ligne); [[ $ligne =~ ^[0-9a-f]{40}$ ]] || return 0
+  api "actions/runs?branch=main&event=push&status=success&per_page=30" application/vnd.github+json "$TMP/verts"
+  cand=$(derniere_verte "$TMP/verts"); [ -n "$cand" ] || { log "repli : aucune exécution CI verte de main listée"; return 0; }
+  run=${cand%% *}; csha=${cand##* }
+  if [ "$csha" = "$ligne" ] || [ "$csha" = "$(etat_lire dernier_essai)" ]; then
+    log "repli : dernier commit vert $csha déjà en ligne ou déjà essayé"; return 0
+  fi
+  api "actions/runs/$run/jobs?filter=latest&per_page=100" application/vnd.github+json "$TMP/controles-repli"
+  [ "$(verdict_controles "$TMP/controles-repli")" = vert ] || { log "repli : contrôles requis non verts sur $csha"; return 0; }
+  api "compare/$ligne...$csha" application/vnd.github+json "$TMP/comparaison-repli"
+  statut=$(python3 -I -c 'import json, sys
+try: print(json.load(open(sys.argv[1])).get("status", ""))
+except Exception: print("")' "$TMP/comparaison-repli")
+  [ "$statut" = ahead ] || { log "repli : $csha n'est pas plus récent que la version en ligne (${statut:-illisible})"; return 0; }
+  api "compare/$csha...main" application/vnd.github+json "$TMP/comparaison-repli"
+  statut=$(python3 -I -c 'import json, sys
+try: print(json.load(open(sys.argv[1])).get("status", ""))
+except Exception: print("")' "$TMP/comparaison-repli")
+  case "$statut" in identical|ahead) ;; *) log "repli : $csha hors de l'historique de main (${statut:-illisible})"; return 0 ;; esac
+  log "repli : la tête de main n'est pas verte, déploiement du dernier commit entièrement vert $csha"
+  deployer "$csha"
+  exit 0
+}
+
 # ── passage ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 [ -e "$BASE" ] || die "$BASE absent : l'administrateur doit d'abord installer la préproduction"
 sur "$BASE" d
@@ -290,13 +341,19 @@ case "${1:-}" in
   *) die "usage : fadi-preprod-auto [relancer]" ;;
 esac
 
+# Un passage interrompu (délai systemd, redémarrage, arrêt) laisse « en-cours » sans verrou tenu : la version en ligne
+# est rétablie, comme pour un échec, avant toute lecture de main — le commit interrompu peut être un repli, plus ancien
+# que la tête de main, dont l'état ne doit pas être écrasé par l'attente de la CI de la tête.
+if [ "$(etat_lire resultat)" = en-cours ]; then
+  interrompu=$(etat_lire dernier_essai)
+  [[ $interrompu =~ ^[0-9a-f]{40}$ ]] && reprendre_interrompu "$interrompu"
+fi
+
 api "commits/main" application/vnd.github.sha "$TMP/main"
 sha=$(tr -d '[:space:]' < "$TMP/main")
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { etat_ecrire etape=api resultat=erreur "message=commit de main illisible"; die "commit de main illisible" 3; }
 if [ "$sha" = "$(etat_lire dernier_essai)" ]; then
-  # Un passage interrompu (délai systemd, redémarrage, arrêt) laisse « en-cours » sans verrou tenu : la version en ligne
-  # est rétablie, comme pour un échec ; un état terminal (succès, échec) n'est pas rejoué.
-  [ "$(etat_lire resultat)" = en-cours ] && reprendre_interrompu "$sha"
+  # Un état terminal (succès, échec) n'est pas rejoué ; un passage interrompu a été repris plus haut.
   log "main = $sha, déjà essayé ($(etat_lire resultat)) : rien à faire"; exit 0
 fi
 
@@ -324,11 +381,11 @@ case "$verdict" in
   vert) log "contrôles $CONTROLES_REQUIS verts sur $sha" ;;
   en-cours*) etat_ecrire "commit=$sha" etape=controles resultat=attente "message=CI en cours (${verdict#en-cours:})" \
       "ci_sha=$sha" "ci_run=$([[ $execution == run:* ]] && echo "${execution#run:}")"
-    log "CI en cours sur $sha (${verdict#en-cours:}) : passage suivant"; exit 0 ;;
+    log "CI en cours sur $sha (${verdict#en-cours:}) : passage suivant"; repli; exit 0 ;;
   *) # L'exécution retenue est oubliée : une exécution recréée sera trouvée à la revue suivante.
     etat_ecrire "commit=$sha" etape=controles resultat=refus "message=CI non verte (${verdict#rouge:})" \
       "controle_epoch=$(date +%s)" ci_sha= ci_run=
-    log "CI non verte sur $sha (${verdict#rouge:}) : rien n'est déployé"; exit 0 ;;
+    log "CI non verte sur $sha (${verdict#rouge:}) : la tête n'est pas déployée"; repli; exit 0 ;;
 esac
 
 api "compare/$sha...main" application/vnd.github+json "$TMP/comparaison"

@@ -10,6 +10,7 @@
 import { createRequire } from "node:module";
 import { allerEnPlan, basculerCanevas, fermerMenus } from "./lib-barre.mjs";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -50,10 +51,7 @@ async function axe(nom, p = page) {
 const boite = async (sel, p = page) => p.locator(sel).first().boundingBox();
 
 const email = `canevas-${Date.now()}@example.com`;
-await page.goto(`${BASE}/inscription`);
-await page.fill('input[name="email"]', email);
-await page.fill('input[name="password"]', "canevas-pass-123");
-await page.click('button[type="submit"]');
+await inscrireDansLaPage(page, email, "canevas-pass-123", BASE);
 await page.waitForURL(/\/(projets|accueil)/);
 const reference = (await api("post", "/examples/p118-exemple-complet/import")).body.id;
 const pid = (await api("post", `/projects/${reference}/copies`, { name: "P.118 · canevas" })).body.id;
@@ -308,6 +306,9 @@ await page.keyboard.press("Enter");
 await page.waitForSelector('[data-panneau-flottant="navigation"]');
 check("clavier : le focus entre dans le panneau ouvert", await page.evaluate(() => !!document.activeElement?.closest('[data-panneau-flottant="navigation"]')));
 await page.keyboard.press("Escape");
+// Fermeture et retour du focus observés (le rendu suit la touche d'un cycle) : on attend l'état, pas un délai.
+await page.locator('[data-panneau-flottant="navigation"]').waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+await page.waitForFunction(() => document.activeElement?.getAttribute("data-panneau-icone") === "navigation", null, { timeout: 5000 }).catch(() => {});
 check("clavier : Échap ferme le panneau et rend le focus à son icône", (await page.locator('[data-panneau-flottant="navigation"]').count()) === 0 && (await page.evaluate(() => document.activeElement?.getAttribute("data-panneau-icone"))) === "navigation");
 const icones = page.locator(".canevas-colonne .canevas-icone");
 const inaccessibles = [];

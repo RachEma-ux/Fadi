@@ -34,8 +34,8 @@ type).
 | Analyses métier | Quantities, constraints, checks and scenario comparison |
 | Documents | Plans, tables, schedules and reports |
 | Collaboration | Access, comments, revisions and synchronisation |
-| Sandbox | Free 3D board on its own (`/sandbox`): no project, no link with the step 10 Planche; only its tool preferences reach the server |
-| GeoData | Autonomous geographic data and map space (`/geodata`): catalogue of versioned sources, saved maps, study zones, bounded analyses and authorised exports; no project anywhere in its core |
+| Sandbox | Free 3D board on its own (`/sandbox`): no project, no link with the step 10 Planche; only its tool preferences reach the server, plus a read-only fetch of the locations saved in GeoData |
+| GeoData | Autonomous geographic data and map space (`/geodata`): catalogue of versioned sources, saved maps, study zones, saved locations (« Emplacements Projets ») the Sandbox board can open, bounded analyses and authorised exports; no project anywhere in its core |
 
 The Sandbox is the eighth module (owner decision of 2026-10-20; lot 1 moved it out of the Studio Console,
 `Studio/Sandbox/Recommandation_Sandbox_Architecture.md`). It is independent in both directions: it imports neither
@@ -46,6 +46,12 @@ link, and the former address `/studio/console/sandbox` redirects to `/sandbox`. 
 account's tool preferences (lot 5, owner decision of 2026-10-20): `GET`/`PUT /sandbox/preferences`, table
 `sandbox_tool_preferences`, through a minimal client (`modules/sandbox/preferences/client.ts`), the one file the
 independence test lets call the server; the drawing draft stays in the browser.
+Since 2026-11-27 (owner request « Emplacements Projets »), the board may also **read** the locations saved in GeoData —
+`GET /geodata/api/emplacements` and `/geodata/api/emplacements/:id`, through `modules/sandbox/planche/emplacements-geodata.ts`,
+the second and last file allowed to call the server. The call is read-only, with no import of the GeoData module (the
+address is written out), and each response is re-checked against the board's `Emplacement` format. The address
+`/sandbox?emplacement-geodata=<id>`, written out by GeoData's panel, opens one of them as the board's location (one
+undo step). GeoData stays unaware of the Sandbox: it stores the location in `geodata_emplacements`, with no project.
 
 GeoData is the ninth module (owner decisions ADR-GEODATA-01 of 2026-10-22 and ADR-GEODATA-02 of 2026-10-25), independent of
 projects in both directions: no `projectId`, project role or project context in its routes, models, permissions or SQL
@@ -55,6 +61,16 @@ projects in both directions: no `projectId`, project role or project context in 
 classification where a missing value is never zero, GeoJSON validation, rights by use), its map engine (MapLibre GL JS) is
 loaded on demand and kept out of the initial bundle. PostGIS serves vector tiles (`ST_AsMVT`) and measures on the WGS 84
 ellipsoid; published data versions are immutable. See `docs/geodata/README.md`.
+
+Project sites (owner request of 2026-11-27) are the geographic place where a building project will be built or renovated.
+They live in their own tables (`sites_*`: record, step 01 parcel per revision, declared site data with true north and
+reference altitude, collected elevation, imported files kept as is, links), served by `/sites/api`
+(`apps/api/src/routes/sites.ts`, owner-scoped, expected revision on save). One shared client and menu
+(`apps/web/src/lib/sites/menu-sites.tsx`) gives the Sandbox Planche (bandeau menu « Sites ») and GeoData (« Sites » button next
+to « Thèmes ») the same six items; Parcours step 01 saves its parcel, site data and elevation into a site linked to the project
+through its own project route (`POST /projects/:id/steps/1/site/site-projet`). GeoData stays free of projects: the module
+reaches sites only through that shared file. Pure rules (validation, computed position, exchange file) are in
+`packages/domain-model/src/site-projet.ts`.
 
 Scaffolded as `apps/web/src/modules/<module>/README.md` (one file per module stating its responsibility and
 current status) so the boundary exists in the repository before it exists in the UI, instead of emerging by

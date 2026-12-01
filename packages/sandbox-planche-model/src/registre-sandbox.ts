@@ -19,16 +19,16 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
  * `actions` barre d'actions flottante ; `fil-ariane` fil d'Ariane d'un groupe ; `outils` « Outils ▾ » seulement ;
- * `panneau-navigateur`, `panneau-debit` barre du panneau ; `barre-piece` bloc de la pièce ; `colonne` colonne de droite,
+ * `panneau-navigateur`, `panneau-debit`, `panneau-controle` barre du panneau ; `barre-piece` bloc de la pièce ; `colonne` colonne de droite,
  * un clic par panneau ; `colonne-bas` bas de la colonne (Info modèle, comme le (i) de SketchUp). Tous les outils et
  * commandes figurent aussi dans « Outils ▾ ».
  */
-export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
+export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
 /** `livree` : l'entrée existe dans l'interface ; `prevue` : déclarée, pas encore offerte (aucune à ce jour). */
 export type DisponibiliteEntree = "livree" | "prevue";
 
@@ -93,14 +93,27 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "arc-2-points": "vector-bezier-2",
   "arc-3-points": "vector-bezier-circle",
   secteur: "chart-pie",
+  "courbe-bezier": "vector-bezier",
+  "courbe-points": "ease-in-out-control-points",
   "texte-3d": "badge-3d",
   profile: "fadi:profile",
   "profiles-aretes": "frame",
+  mur: "wall",
+  reserve: "pin",
+  baie: "door",
+  dalle: "stack",
+  "lire-pente": "fadi:lire-pente",
+  "rendre-coplanaire": "fadi:rendre-coplanaire",
+  toiture: "home",
+  escalier: "stairs-up",
+  "garde-corps": "fence",
+  calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
   "allonger-piece": "fadi:allonger",
   "aligner-face": "fadi:aligner",
   epaissir: "fadi:epaissir",
+  interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
   deplacer: "arrows-move",
   "faire-pivoter": "rotate-3d",
@@ -140,7 +153,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
  * outil dont le `raccourci` relevé vaut `null` reçoit ici une combinaison qui ne recouvre aucun raccourci relevé, ni
  * une touche de la Planche (G, K, Ctrl…, Maj + -), ni la frappe au champ Mesures (X et x en sont, donc Maj + X est
  * exclu) : **Maj + lettre** pour le dessin, la modification, les solides, la matière, la mesure et l'annotation ;
- * **Alt + Maj + lettre** pour les trois outils de caméra restants et les outils propres à Fadi.
+ * **Alt + Maj + lettre** pour les trois outils de caméra restants et les outils propres à Fadi ; **Ctrl + Maj + lettre**
+ * (hors combinaisons du navigateur) une fois ces lettres épuisées (phase 1, lot 1).
  */
 export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   arc: "Maj+A",
@@ -174,12 +188,42 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // Chaîne des profilés (lots L12 et L13, D-215, D-216) : outils propres à Fadi.
   profile: "Maj+Q",
   "profiles-aretes": "Alt+Maj+Q",
+  // Cas 4, étape 4 : murs à épaisseur. Maj+W est le Zoom fenêtre, Maj+X commencerait une saisie : M comme « mur ».
+  mur: "Ctrl+Maj+M",
+  // Cas 4, lot C1, étape 2 : baies hébergées, dans la famille Bâtiment du menu par familles (Maj+B), B comme « baie ».
+  baie: "Ctrl+Maj+Espace, Maj+B, B",
+  // Cas 4, lot C1, étape 4a : dalle reprise de l'Atelier, dans la famille Bâtiment : F (L, prévu, est pris par la bibliothèque d'éléments ; D et S sont pris).
+  dalle: "Ctrl+Maj+Espace, Maj+B, F",
+  // Famille F02 « Modification » (porte Maj+Q, décision de Roch du 29 novembre 2026, point 23) : P comme « pente »,
+  // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
+  "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
+  "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
+  toiture: "Ctrl+Maj+Espace, Maj+B, O",
+  // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
+  escalier: "Ctrl+Maj+Espace, Maj+B, I",
+  // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
+  "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
+  // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
+  // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
+  "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
+  "courbe-points": "Ctrl+Maj+Espace, Maj+Q, T",
+  // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
+  // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
+  // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).
+  reserve: "Ctrl+Maj+V",
+  // Cas 4, lot C4, étape 1 : calage d'image. Toutes les lettres des outils sont prises ; Ctrl+Alt+Maj+F1 à F12 sont la
+  // dernière famille libre du cœur (Ctrl+Alt+lettre reste aux extensions).
+  calage: "Ctrl+Alt+Maj+F2",
   onglet: "Alt+Maj+O",
   "coupe-profil": "Alt+Maj+B",
   "allonger-piece": "Alt+Maj+A",
   "aligner-face": "Alt+Maj+F",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
+  // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
+  // défaut). Alt+Maj+F1…F12 restent aux extensions ajoutées ; toutes les lettres avec Maj ou Alt+Maj sont prises.
+  interagir: "Ctrl+Maj+F",
 };
 
 /**
@@ -224,6 +268,9 @@ function emplacementOutil(id: string, releve: EmplacementOutil): EmplacementOuti
   return releve === "barre" ? "grille" : releve;
 }
 
+/** Outils d'une extension : hors du catalogue de base (comme les commandes et panneaux des extensions). */
+const OUTILS_HORS_CATALOGUE: ReadonlySet<string> = new Set(["interagir"]);
+
 const outils: EntreeSandbox[] = OUTILS.map((o) => ({
   nature: "outil",
   id: o.id,
@@ -232,6 +279,7 @@ const outils: EntreeSandbox[] = OUTILS.map((o) => ({
   raccourci: RACCOURCIS_HARMONISES[o.id] ?? o.raccourci ?? RACCOURCIS_FADI_OUTILS[o.id] ?? null,
   emplacement: emplacementOutil(o.id, o.emplacement),
   disponibilite: "livree",
+  ...(OUTILS_HORS_CATALOGUE.has(o.id) ? { horsCatalogue: true as const } : {}),
 }));
 
 const c = (id: string, famille: FamilleCommandeSandbox, picto: string, raccourci: string, emplacement: EmplacementEntree, horsCatalogue = false): EntreeSandbox => ({
@@ -260,6 +308,9 @@ const commandes: EntreeSandbox[] = [
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),
   // Liens d'extrusion (O-2).
   c("detacher-lien", "lien", "unlink", "Alt+Maj+K", "outils"),
+  // Famille F04, lot 1 (maquette f04-lot1c, lettre F de la porte Modification) : Finaliser le volume composé. Sa barre est la
+  // barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi dans « Outils ▾ » (groupe Objets).
+  c("finaliser-volume", "volume-compose", "layers-selected", "Ctrl+Maj+Espace, Maj+Q, F", "outils", true),
   // Navigateur (O-4).
   c("groupe-vide", "navigateur", "folder-plus", "Alt+Maj+G", "panneau-navigateur"),
   c("deplacer-vers", "navigateur", "folder-symlink", "Alt+Maj+V", "panneau-navigateur"),
@@ -297,9 +348,319 @@ const commandes: EntreeSandbox[] = [
   c("gerer-reperes", "repere", "fadi:reperes-liste", "Alt+Maj+0", "barre-reperes", true),
   // AX-4 : origine et axes d'un composant (édition d'objet, menu contextuel « Changer les axes »).
   c("origine-composant", "repere", "fadi:origine-composant", "Maj+F4", "barre-reperes", true),
+  // Extension « Contrôle et nettoyage » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("controler", "controle", "stethoscope", "Maj+F8", "panneau-controle", true),
+  c("nettoyer", "controle", "sparkles", "Maj+F2", "panneau-controle", true),
+  // Cas 2 du catalogue, lot 3 (27 novembre 2026) : parcours et correction des défauts, fond DAO, volumes, pièces du permis.
+  // Ctrl+Maj+F2 à F6 et F12 étaient libres (F7 à F11 sont pris par les paquets d'essai d'extensions).
+  c("defaut-precedent", "controle", "player-track-prev", "Ctrl+Maj+F2", "panneau-controle", true),
+  c("defaut-suivant", "controle", "player-track-next", "Ctrl+Maj+F3", "panneau-controle", true),
+  c("corriger-defaut", "controle", "tool", "Ctrl+Maj+F4", "panneau-controle", true),
+  c("preparer-fond-dao", "controle", "vector-triangle", "Ctrl+Maj+F5", "panneau-controle", true),
+  // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
+  c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
+  // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
+  c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
+  // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
+  c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
+  c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
+  c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
+  // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("composant-dynamique", "dynamique", "math-function", "Maj+F7", "panneau-dynamique", true),
+  c("redessiner-composant", "dynamique", "refresh", "Maj+F11", "panneau-dynamique", true),
+  // Extension « Emplacement » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("emplacement", "emplacement", "map-pin", "Maj+F1", "panneau-emplacement", true),
+  c("nord-arete", "emplacement", "compass", "Maj+F9", "panneau-emplacement", true),
+  c("afficher-nord", "emplacement", "navigation-north", "Maj+F12", "panneau-emplacement", true),
+  c("point-de-base", "emplacement", "current-location", "Ctrl+Maj+B", "panneau-emplacement", true),
+  // Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point cliqué, barre du panneau Ombres.
+  c("course-solaire", "emplacement", "sunset-2", "Ctrl+Maj+Espace, Maj+T, S", "panneau-ombres", true),
+  // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
+  // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
+  c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
+  c("altitude-terrain", "emplacement", "chart-area-line", "Ctrl+Maj+Espace, Maj+T, A", "outils", true),
+  c("grille-cotes-terrain", "emplacement", "grid-dots", "Ctrl+Maj+Espace, Maj+T, N", "outils", true),
+  // Extension « Scripts » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
+  c("scripts", "scripts", "code", "Maj+F3", "panneau-scripts", true),
+  c("executer-script", "scripts", "player-play", "Maj+F6", "panneau-scripts", true),
+  // Cas 2 du catalogue, lot 1 (27 novembre 2026) : numérotation en série, barre de son panneau, hors des 86 entrées.
+  c("numerotation", "numerotation", "numbers", "Alt+F6", "panneau-numerotation", true),
+  c("numeroter-serie", "numerotation", "sort-ascending-numbers", "Alt+F7", "panneau-numerotation", true),
+  // Niveaux d'étage (cas 4 du catalogue, étape 1, 27 novembre 2026) : barre du panneau « Niveaux », hors des 86 entrées
+  // du catalogue. Combinaisons libres : Ctrl + Maj + L et Ctrl + Maj + X (aucune n'est réservée par le navigateur),
+  // Maj + F5 et Maj + F10 (dernières Maj + F libres).
+  c("niveaux", "niveau", "stack-2", "Ctrl+Maj+L", "panneau-niveaux", true),
+  c("ajouter-niveau", "niveau", "stack-push", "Maj+F5", "panneau-niveaux", true),
+  c("travailler-niveau", "niveau", "stack-front", "Maj+F10", "panneau-niveaux", true),
+  c("rattacher-niveau", "niveau", "layers-linked", "Ctrl+Maj+X", "panneau-niveaux", true),
+  c("supprimer-niveau", "niveau", "stack-pop", "Ctrl+F2", "panneau-niveaux", true),
+  // Cas 4, lot C1, étape 1a (D4-F5-002) : sélecteur d'étage posé dans la vue (isole l'étage, coupe à la hauteur de plan).
+  c("etage", "niveau", "stack-middle", "Ctrl+Maj+Espace, Maj+B, E", "outils", true),
+  // Lot C1, étape 1c (D4-F5-117) : étages répétés liés à un étage courant.
+  c("repeter-etage", "niveau", "copy-plus", "Ctrl+Maj+Espace, Maj+B, R", "panneau-niveaux", true),
+  c("retablir-exceptions", "niveau", "restore", "Ctrl+Maj+Espace, Maj+B, X", "panneau-niveaux", true),
+  c("detacher-etage", "niveau", "link-minus", "Ctrl+Maj+Espace, Maj+B, D", "panneau-niveaux", true),
+  // Lot C1, étape 1c, deuxième partie (D4-F23-046) : altitude variable (arase relevée par zone, raccord au niveau neuf).
+  c("altitude-variable", "niveau", "ripple", "Ctrl+Maj+Espace, Maj+B, A", "panneau-niveaux", true),
+  // Lot C1, étape 5 (D3-F3-027) : variantes nommées de toute la Planche (panneau et sélecteur posé dans la vue) ; recopier un
+  // objet de la base dans la variante active.
+  c("variantes", "niveau", "arrows-split-2", "Ctrl+Maj+Espace, Maj+B, Maj+V", "outils", true),
+  c("recopier-variante", "niveau", "copy-check", "Ctrl+Maj+Espace, Maj+B, Maj+C", "panneau-variantes", true),
+  c("nouvelle-variante", "niveau", "circle-plus", "Ctrl+Maj+Espace, Maj+B, Maj+N", "panneau-variantes", true),
+  c("comparer-variantes", "niveau", "layout-columns", "Ctrl+Maj+Espace, Maj+B, Maj+Q", "panneau-variantes", true),
+  c("retenir-variante", "niveau", "arrow-merge", "Ctrl+Maj+Espace, Maj+B, Maj+T", "panneau-variantes", true),
+  c("supprimer-variante", "niveau", "square-x", "Ctrl+Maj+Espace, Maj+B, Maj+X", "panneau-variantes", true),
+  c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
+  c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
+  c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
+  // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
+  c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
+  // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
+  c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
+  c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
+  c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
+  c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
+  c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
+  c("importer-motif", "plan", "file-import", "Ctrl+F11", "panneau-plan-vectoriel", true),
+  c("supprimer-motif", "plan", "row-remove", "Ctrl+F12", "panneau-plan-vectoriel", true),
+  // Feuilles (cas 4, étape 6) : feuilles ISO, fenêtres de vue, PDF vectoriel ; ouvert depuis le panneau Plan vectoriel.
+  c("feuilles", "feuille", "files", "Ctrl+Alt+Maj+1", "panneau-plan-vectoriel", true),
+  c("nouvelle-feuille", "feuille", "file-plus", "Ctrl+Alt+Maj+2", "panneau-feuilles", true),
+  c("supprimer-feuille", "feuille", "file-minus", "Ctrl+Alt+Maj+3", "panneau-feuilles", true),
+  c("ajouter-fenetre", "feuille", "browser-plus", "Ctrl+Alt+Maj+4", "panneau-feuilles", true),
+  c("supprimer-fenetre", "feuille", "browser-x", "Ctrl+Alt+Maj+5", "panneau-feuilles", true),
+  c("exporter-feuille-pdf", "feuille", "file-type-pdf", "Ctrl+Alt+Maj+6", "panneau-feuilles", true),
+  c("exporter-jeu-pdf", "feuille", "file-stack", "Ctrl+Alt+Maj+7", "panneau-feuilles", true),
+  // Sorties de la feuille (C2, volet D, D2 : D7-F11-010, -144, -148), famille « Matières et rendu » (Maj+M), point 66.
+  c("exporter-feuille-svg", "feuille", "file-type-svg", "Ctrl+Maj+Espace, Maj+M, X", "panneau-feuilles", true),
+  c("exporter-feuille-html", "feuille", "world-off", "Ctrl+Maj+Espace, Maj+M, H", "panneau-feuilles", true),
+  c("controler-lisibilite", "feuille", "zoom-check", "Ctrl+Maj+Espace, Maj+M, T", "panneau-feuilles", true),
+  c("imprimer-feuille", "feuille", "printer", "Ctrl+Maj+Espace, Maj+M, K", "panneau-feuilles", true),
+  c("echelle-vraie", "feuille", "device-desktop-check", "Ctrl+Maj+Espace, Maj+M, W", "panneau-feuilles", true),
+  c("proposer-echelle-format", "feuille", "scale-outline", "Ctrl+Maj+Espace, Maj+M, Maj+E", "panneau-feuilles", true),
+  c("lier-fenetres", "feuille", "arrows-right-left", "Ctrl+Maj+Espace, Maj+M, Maj+A", "panneau-feuilles", true),
+  // Vues dérivées (C2, volet D, D3b : D7-F11-060), point 69 : extraire un détail lié d'une coupe ou d'un plan d'étage.
+  c("extraire-detail", "feuille", "zoom-scan", "Ctrl+Maj+Espace, Maj+M, C", "panneau-feuilles", true),
+  c("profil-en-long", "feuille", "chart-line", "Ctrl+Maj+Espace, Maj+M, N", "panneau-feuilles", true),
+  c("coter-fenetre", "feuille", "viewport-wide", "Ctrl+Maj+Espace, Maj+M, Maj+D", "panneau-feuilles", true),
+  c("coter-niveaux", "feuille", "line-height", "Ctrl+Maj+Espace, Maj+M, Q", "panneau-feuilles", true),
+  c("cote-controle", "feuille", "clipboard-check", "Ctrl+Maj+Espace, Maj+M, Maj+K", "panneau-feuilles", true),
+  // Repérage sur la feuille (C2, volet D, D4c), point 70 : points coordonnés, notes repérées, surfaces hachurées, symboles 2D.
+  c("points-coordonnes", "feuille", "map-pin-pin", "Ctrl+Maj+Espace, Maj+M, Y", "panneau-feuilles", true),
+  c("noter-objet", "feuille", "note", "Ctrl+Maj+Espace, Maj+M, Z", "panneau-feuilles", true),
+  c("surface-hachuree", "feuille", "hexagons", "Ctrl+Maj+Espace, Maj+M, Maj+H", "panneau-feuilles", true),
+  c("poser-symbole", "feuille", "trees", "Ctrl+Maj+Espace, Maj+M, Maj+S", "panneau-feuilles", true),
+  // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
+  c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
+  c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),
+  c("supprimer-reserve", "reserve", "trash-x", "Ctrl+Alt+2", "panneau-reserves", true),
+  // Contrôle de l'enveloppe (cas 4, étape 7c) : panneau hors colonne (Outils ▾ et raccourci), désigner l'enveloppe,
+  // basculer le contrôle, ajouter / supprimer une règle de hauteur (seuils saisis avec leur source).
+  c("enveloppe", "enveloppe", "home-shield", "Ctrl+Alt+Maj+0", "outils", true),
+  c("definir-enveloppe", "enveloppe", "square-check", "Ctrl+Alt+3", "panneau-enveloppe", true),
+  c("controler-enveloppe", "enveloppe", "shield-check", "Ctrl+Alt+4", "panneau-enveloppe", true),
+  c("ajouter-regle-hauteur", "enveloppe", "playlist-add", "Ctrl+Alt+5", "panneau-enveloppe", true),
+  c("supprimer-regle-hauteur", "enveloppe", "playlist-x", "Ctrl+Alt+6", "panneau-enveloppe", true),
+  // Liens de consultation (cas 4, étape 7d) : copie figée en lecture seule, ouvrable sans compte ; panneau ouvert par
+  // Fichier ▸ Partager un lien, Outils ▾ et son raccourci ; créer, copier et révoquer un lien.
+  c("partager-lien", "consultation", "link", "Ctrl+Alt+7", "outils", true),
+  c("creer-lien", "consultation", "link-plus", "Ctrl+Alt+Maj+9", "panneau-consultations", true),
+  c("copier-lien", "consultation", "copy", "Ctrl+Alt+9", "panneau-consultations", true),
+  c("revoquer-lien", "consultation", "link-off", "Ctrl+Alt+8", "panneau-consultations", true),
+  // Fonds calés (cas 4, lot C4, étape 1) : panneau hors colonne (Fichier ▸ Importer un fond, Outils ▾ et raccourci),
+  // outil Calage (Ctrl+Alt+Maj+F2) ; Ctrl+Alt+Maj+F1 à F12, dernière famille libre du cœur.
+  c("fonds", "fond", "photo", "Ctrl+Alt+Maj+F1", "outils", true),
+  c("importer-fond", "fond", "photo-plus", "Ctrl+Alt+Maj+F3", "panneau-fonds", true),
+  c("caler-fond", "fond", "ruler-measure-2", "Ctrl+Alt+Maj+F4", "panneau-fonds", true),
+  c("verrouiller-fond", "fond", "lock-square", "Ctrl+Alt+Maj+F5", "panneau-fonds", true),
+  c("supprimer-point-calage", "fond", "point-off", "Ctrl+Alt+Maj+F6", "panneau-fonds", true),
+  c("supprimer-fond", "fond", "photo-x", "Ctrl+Alt+Maj+F7", "panneau-fonds", true),
+  // Lot C4, étape 2 : fiche de calage du projet et orthophoto posée d'après son fichier de calage d'image (F8 à F12 ;
+  // Ctrl+Alt+Maj+F est alors épuisée ; Alt+F6 à F12 et Ctrl+Maj+F1 à F12 sont pris ou réservés : Alt+F3 pour Ignorer,
+  // Alt+F2 pour Poser ; certains bureaux Linux gardent Alt+F2, la commande reste dans le panneau et la liste Outils).
+  c("exporter-fiche", "fond", "file-description", "Ctrl+Alt+Maj+F8", "panneau-fonds", true),
+  c("importer-fiche", "fond", "file-search", "Ctrl+Alt+Maj+F9", "panneau-fonds", true),
+  c("importer-orthophoto", "fond", "map-2", "Ctrl+Alt+Maj+F10", "panneau-fonds", true),
+  c("exporter-calage-fond", "fond", "grid-scan", "Ctrl+Alt+Maj+F11", "panneau-fonds", true),
+  c("appliquer-fiche", "fond", "file-check", "Ctrl+Alt+Maj+F12", "panneau-fonds", true),
+  c("ignorer-fiche", "fond", "file-x", "Alt+F3", "panneau-fonds", true),
+  c("poser-orthophoto", "fond", "map-check", "Alt+F2", "panneau-fonds", true),
+  // Lot C4, étape 3 : références verrouillées et contrôle de récolement ; raccourcis en deux temps (décision du maître
+  // d'ouvrage du 27 novembre 2026 : Ctrl+Maj+Espace, puis une touche).
+  c("references", "reference", "box-model-2", "Ctrl+Maj+Espace, R", "outils", true),
+  c("charger-reference", "reference", "file-3d", "Ctrl+Maj+Espace, C", "panneau-references", true),
+  c("recharger-reference", "reference", "refresh-dot", "Ctrl+Maj+Espace, Maj+C", "panneau-references", true),
+  c("verrouiller-reference", "reference", "lock-cog", "Ctrl+Maj+Espace, L", "panneau-references", true),
+  c("afficher-reference", "reference", "eye-table", "Ctrl+Maj+Espace, M", "panneau-references", true),
+  c("controler-recolement", "reference", "radar-2", "Ctrl+Maj+Espace, K", "panneau-references", true),
+  c("supprimer-reference", "reference", "box-off", "Ctrl+Maj+Espace, S", "panneau-references", true),
+  // Lot C4, étape 4 : PDF reçu (page vectorielle en arêtes, échelle proposée puis confirmée, page scannée en fond).
+  c("pdf-recu", "pdf", "file-arrow-right", "Ctrl+Maj+Espace, P", "outils", true),
+  c("ouvrir-pdf", "pdf", "file-upload", "Ctrl+Maj+Espace, Maj+P", "panneau-pdf-recu", true),
+  c("mesurer-pdf", "pdf", "ruler", "Ctrl+Maj+Espace, E", "panneau-pdf-recu", true),
+  c("barre-echelle-pdf", "pdf", "arrows-horizontal", "Ctrl+Maj+Espace, B", "panneau-pdf-recu", true),
+  c("confirmer-echelle-pdf", "pdf", "checks", "Ctrl+Maj+Espace, Maj+E", "panneau-pdf-recu", true),
+  c("inserer-pdf", "pdf", "arrow-autofit-content", "Ctrl+Maj+Espace, I", "panneau-pdf-recu", true),
+  c("poser-fond-pdf", "pdf", "photo-scan", "Ctrl+Maj+Espace, F", "panneau-pdf-recu", true),
+  // Lot C4, étape 5 : feuilles en DXF (un fichier par feuille, calques normalisés) et statut des travaux (SIA 400).
+  c("feuilles-dxf", "dxf", "vector", "Ctrl+Maj+Espace, D", "outils", true),
+  c("exporter-dxf", "dxf", "file-download", "Ctrl+Maj+Espace, Maj+D", "panneau-feuilles-dxf", true),
+  c("statut-travaux", "travaux", "home-cog", "Ctrl+Maj+Espace, T", "outils", true),
+  c("statut-existant", "travaux", "home-check", "Ctrl+Maj+Espace, X", "panneau-statut-travaux", true),
+  c("statut-a-demolir", "travaux", "home-x", "Ctrl+Maj+Espace, A", "panneau-statut-travaux", true),
+  c("statut-projete", "travaux", "home-plus", "Ctrl+Maj+Espace, J", "panneau-statut-travaux", true),
+  // Lot C4, étape 6 : IFC structuré (export par classes et géoréférencé, contrôle, import des étages et de la trame).
+  c("ifc-structure", "ifc", "building-skyscraper", "Ctrl+Maj+Espace, U", "outils", true),
+  c("exporter-ifc", "ifc", "cube-send", "Ctrl+Maj+Espace, Maj+U", "panneau-ifc-structure", true),
+  c("controler-ifc", "ifc", "list-check", "Ctrl+Maj+Espace, Maj+K", "panneau-ifc-structure", true),
+  c("import-ifc", "ifc", "cube-unfolded", "Ctrl+Maj+Espace, O", "outils", true),
+  c("importer-ifc", "ifc", "cube-plus", "Ctrl+Maj+Espace, Maj+O", "panneau-import-ifc", true),
+  // Lot C4, étape 7a : formats des fabricants (glTF, GLB, 3MF, COLLADA, 3DS, PLY) et relevé au capteur en référence.
+  c("import-fabricant", "fabricant", "package-import", "Ctrl+Maj+Espace, N", "outils", true),
+  c("importer-fabricant", "fabricant", "box-multiple-3", "Ctrl+Maj+Espace, Maj+N", "panneau-import-fabricant", true),
+  c("releve-capteur", "fabricant", "scan", "Ctrl+Maj+Espace, H", "outils", true),
+  c("poser-releve", "fabricant", "scan-eye", "Ctrl+Maj+Espace, Maj+H", "panneau-import-fabricant", true),
+  // Lot C4, étape 7b : KML / KMZ projeté dans le système du projet (définition connue de Fadi ou .prj fourni).
+  c("import-kml", "kml", "world-upload", "Ctrl+Maj+Espace, W", "outils", true),
+  c("importer-kml", "kml", "map-pin-plus", "Ctrl+Maj+Espace, Maj+W", "panneau-import-kml", true),
+  c("definition-systeme", "kml", "map-cog", "Ctrl+Maj+Espace, Y", "panneau-import-kml", true),
+  c("redresser-photo", "redressement", "perspective", "Ctrl+Maj+Espace, Z", "outils", true),
+  c("poser-redressee", "redressement", "photo-check", "Ctrl+Maj+Espace, Maj+R", "panneau-redressement", true),
+  c("effacer-points-redressement", "redressement", "circle-dashed-x", "Ctrl+Maj+Espace, Maj+X", "panneau-redressement", true),
+  // Visionneuse hors ligne (cas 4, lot C4, étape 7d) : premières commandes en trois temps, famille Échanges (Maj+I).
+  c("visionneuse", "visionneuse", "eye-share", "Ctrl+Maj+Espace, Maj+I, V", "outils", true),
+  c("exporter-visionneuse", "visionneuse", "file-type-html", "Ctrl+Maj+Espace, Maj+I, Maj+V", "panneau-visionneuse", true),
+  // Lot d'échange daté (cas 4, lot C4, étape 7e), famille Échanges (Maj+I).
+  c("lot-echange", "lot", "archive", "Ctrl+Maj+Espace, Maj+I, L", "outils", true),
+  c("emettre-lot", "lot", "file-zip", "Ctrl+Maj+Espace, Maj+I, Maj+L", "panneau-lot-echange", true),
+  // Nuage de points (cas 4, lot C4, étape 7f), famille Échanges (Maj+I) : tranche, accrochage aux points mesurés, plan ajusté.
+  c("nuage", "nuage", "grain", "Ctrl+Maj+Espace, Maj+I, N", "outils", true),
+  c("ajuster-plan-nuage", "nuage", "trending-up", "Ctrl+Maj+Espace, Maj+I, Maj+N", "panneau-nuage", true),
+  // Télémètre laser Bluetooth (cas 4, lot C1, étape 3 : D1-F19-028), famille Échanges (Maj+I) : associer ou déconnecter.
+  c("telemetre", "telemetre", "bluetooth", "Ctrl+Maj+Espace, Maj+I, T", "outils", true),
+  // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
+  // panneau Exporter au format glTF (même chemin que Planche > Exporter > glTF).
+  c("exporter-gltf", "echange", "package-export", "Ctrl+Maj+Espace, Maj+I, B", "outils", true),
+  // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
+  c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
+  c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
+  c("recalculer-plan-de-vol", "plan-de-vol", "route-scan", "Ctrl+Maj+Espace, Maj+M, Maj+C", "panneau-plan-de-vol", true),
+  c("accepter-plan-de-vol", "plan-de-vol", "route-square", "Ctrl+Maj+Espace, Maj+M, Maj+F", "panneau-plan-de-vol", true),
+  // Étape 2 du volet P (point 58) : préparer la scène de présentation (versions complète et allégée), la télécharger.
+  c("scene-presentation", "scene-presentation", "cube-spark", "Ctrl+Maj+Espace, Maj+M, G", "outils", true),
+  c("telecharger-scene", "scene-presentation", "download", "Ctrl+Maj+Espace, Maj+M, Maj+G", "panneau-scene-presentation", true),
+  // Étape 3 du volet P (point 59) : lire la présentation, lecteur plein écran sur la scène préparée.
+  c("lire-presentation", "lecteur", "device-tv", "Ctrl+Maj+Espace, Maj+M, A", "outils", true),
+  // Étape 5 du volet P (point 61) : publier la présentation (lien réservé aux organisations du propriétaire, ou fichier
+  // hors ligne), copier le lien, révoquer.
+  c("publier-presentation", "publication", "world-share", "Ctrl+Maj+Espace, Maj+M, U", "outils", true),
+  c("envoyer-publication", "publication", "cloud-upload", "Ctrl+Maj+Espace, Maj+M, Maj+U", "panneau-publication", true),
+  c("copier-lien-presentation", "publication", "clipboard-copy", "Ctrl+Maj+Espace, Maj+M, Maj+L", "panneau-publication", true),
+  c("revoquer-presentation", "publication", "share-off", "Ctrl+Maj+Espace, Maj+M, Maj+X", "panneau-publication", true),
+  // Bibliothèque d'éléments (écart 8 de l'audit des extensions, 28.11.2026), famille Bâtiment (Maj+B) : murs, portes et
+  // fenêtres lus en base, posés par les outils Mur et Baie. L comme « liste » / « library ».
+  c("bibliotheque", "bibliotheque", "books", "Ctrl+Maj+Espace, Maj+B, L", "outils", true),
+  // Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032), famille Bâtiment (Maj+B) : un à trois murs
+  // raccordés, déroulés et cotés, posés sur une feuille. V comme « vue développée ».
+  c("elevations", "elevation", "fold", "Ctrl+Maj+Espace, Maj+B, N", "outils", true),
+  // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
+  // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
+  c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
+  // Scinder et joindre des murs (cas 4, lot C1, suite point 3 : D4-F5-073), famille Bâtiment (Maj+B) : baies réaffectées à
+  // leur place, raccords recalculés, cotes qui ne suivent pas « à réparer ». K comme « couper », J comme « joindre ».
+  c("scinder-mur", "edition-mur", "scissors", "Ctrl+Maj+Espace, Maj+B, K", "outils", true),
+  c("joindre-murs", "edition-mur", "arrows-join", "Ctrl+Maj+Espace, Maj+B, J", "outils", true),
+  // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
+  // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
+  c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
+  // Agents de la Planche (famille F23, lot 1 ; points 44 et 47 accordés par le maître d'ouvrage le 29.11.2026) : jetons
+  // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
+  // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
+  c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
+  // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
+  // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
+  c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
+  // Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023), famille Bâtiment (Maj+B) : un volume d'esquisse devient
+  // niveaux, dalles et murs ; surface brute indicative. W (U et V sont pris).
+  c("volume-batiment", "volume-batiment", "building-plus", "Ctrl+Maj+Espace, Maj+B, W", "outils", true),
+  // Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036), famille Bâtiment (Maj+B) : murs et baies relevés
+  // sur un fond calé, proposés un par un. Q (P est pris par l'extension Coordination et structure).
+  c("murs-scan", "murs-scan", "line-scan", "Ctrl+Maj+Espace, Maj+B, Q", "outils", true),
+  // Congé et chanfrein (cas 4, lot C1, suite point 6 : D2-F1-001, D1-F2-035), famille Modification (Maj+Q) : arêtes d'un
+  // volume, angles d'une face ou deux arêtes concourantes. W, lettre réservée au point 6 (P et R sont au fil F02).
+  c("conge", "conge", "border-corner-rounded", "Ctrl+Maj+Espace, Maj+Q, W", "outils", true),
+  // Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25), famille Bâtiment (Maj+B) : une ligne par baie des
+  // murs, tri, filtres, baie montrée dans la vue, export CSV. Maj+M comme « Menuiseries » (règle des portes 21a).
+  c("menuiseries", "menuiserie", "table", "Ctrl+Maj+Espace, Maj+B, Maj+M", "outils", true),
+  // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
+  // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
+  // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
+  c("accrochage", "accrochage", "magnet", "Alt+F8", "panneau-accrochage", true),
+  c("forcer-sommet", "accrochage", "point", "Alt+1", "panneau-accrochage", true),
+  c("forcer-milieu", "accrochage", "circle-half", "Alt+2", "panneau-accrochage", true),
+  c("forcer-intersection", "accrochage", "crosshair", "Alt+3", "panneau-accrochage", true),
+  c("forcer-quadrant", "accrochage", "circle-dot", "Alt+4", "panneau-accrochage", true),
+  c("forcer-axe", "accrochage", "separator-vertical", "Alt+5", "panneau-accrochage", true),
+  c("forcer-guide", "accrochage", "ruler-2", "Alt+6", "panneau-accrochage", true),
+  c("metre-mesure", "accrochage", "ruler-3", "Alt+F9", "panneau-metre", true),
+  c("guide-reseau", "accrochage", "layout-distribute-horizontal", "Alt+F10", "panneau-metre", true),
+  c("repartir", "accrochage", "spacing-horizontal", "Alt+F11", "panneau-metre", true),
+  c("remettre-echelle", "accrochage", "scale", "Alt+F12", "panneau-info-entite", true),
+  // Cas 2 du catalogue, lot 4 (27 novembre 2026) : balises, scènes, plans de coupe et gabarit d'agence, hors des 86 entrées.
+  // Ctrl + Alt + Maj + F1 à F12 étaient libres (Ctrl + Alt + lettre reste aux extensions et à AltGr des claviers suisses).
+  c("verrouiller-balise", "balise", "lock", "Ctrl+Maj+1", "panneau-balises", true),
+  c("balises-phase", "balise", "versions", "Ctrl+Maj+2", "panneau-balises", true),
+  c("classer-selection", "balise", "tag-starred", "Ctrl+Maj+3", "panneau-balises", true),
+  c("vue-etat", "balise", "eye-check", "Ctrl+Maj+4", "panneau-balises", true),
+  c("scenes-types", "scene", "template", "Ctrl+Maj+5", "panneau-scenes", true),
+  c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
+  c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
+  c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
+  // partagée avec F12 (règle 21a), rubrique « Scènes ».
+  c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
+  c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
+  c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
+  c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
+  c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
+  c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
+  c("creer-planche-gabarit", "gabarit", "file-star", "Alt+8", "panneau-gabarit", true),
+  // Cas 2 du catalogue, lot 6 (27 novembre 2026) : Planche complète au format natif (empreinte) et image de la vue ;
+  // Alt + F1 était la dernière touche simple libre (les suivantes passent aux raccourcis en deux temps).
+  c("natif-image", "echange", "file-database", "Alt+F1", "panneau-natif-image", true),
+  // Cas 2 du catalogue, lot 7 (27 novembre 2026) : versions, jalons et brouillon ; raccourcis en deux temps
+  // (Ctrl+Maj+Espace puis une touche), secondes touches accordées avec le cas 4 le 27 novembre.
+  c("versions", "version", "history", "Ctrl+Maj+Espace, V", "panneau-versions", true),
+  c("poser-jalon", "version", "flag", "Ctrl+Maj+Espace, Maj+J", "panneau-versions", true),
+  c("consultation", "version", "lock-access", "Ctrl+Maj+Espace, G", "panneau-versions", true),
+  c("comparer", "version", "git-compare", "Ctrl+Maj+Espace, Q", "panneau-comparer", true),
+  c("brouillon", "version", "git-branch", "Ctrl+Maj+Espace, Maj+V", "panneau-brouillon", true),
+  c("fiche-projet", "version", "id-badge-2", "Ctrl+Maj+Espace, Maj+F", "panneau-fiche-projet", true),
+  // Brouillon ouvert (revue de #514, règle d'or) : appliquer, garder comme variante, abandonner.
+  c("appliquer-brouillon", "version", "git-merge", "Ctrl+Maj+Espace, Maj+A", "panneau-brouillon", true),
+  c("garder-brouillon", "version", "git-fork", "Ctrl+Maj+Espace, Maj+G", "panneau-brouillon", true),
+  c("abandonner-brouillon", "version", "git-branch-deleted", "Ctrl+Maj+Espace, Maj+Z", "panneau-brouillon", true),
+  // Cas 2 du catalogue, lot 8 (27 novembre 2026) : outils de modélisation et composants ; secondes touches en chiffres
+  // (maquettes lot8-1 à lot8-4 acceptées), Maj+5 et Maj+6 pour les deux commandes ajoutées à la mise en œuvre.
+  c("extrusion-hauteur", "modelisation", "arrow-autofit-height", "Ctrl+Maj+Espace, 1", "panneau-extrusion", true),
+  c("creer-couches", "modelisation", "stack-3", "Ctrl+Maj+Espace, 2", "panneau-extrusion", true),
+  c("prolonger-arete", "modelisation", "arrow-bar-to-right", "Ctrl+Maj+Espace, 3", "panneau-extrusion", true),
+  c("composants-agence", "modelisation", "window", "Ctrl+Maj+Espace, 4", "panneau-composants-agence", true),
+  c("ajuster-baie", "modelisation", "aspect-ratio", "Ctrl+Maj+Espace, 5", "panneau-composants-agence", true),
+  c("remplacer-occurrences", "modelisation", "replace", "Ctrl+Maj+Espace, 6", "panneau-composants-agence", true),
+  c("soustraire-garder", "modelisation", "cut", "Ctrl+Maj+Espace, 7", "panneau-soustraire", true),
+  c("caler-deux-points", "modelisation", "vector-spline", "Ctrl+Maj+Espace, 8", "panneau-soustraire", true),
+  c("selection-altitudes", "modelisation", "arrows-vertical", "Ctrl+Maj+Espace, 9", "panneau-soustraire", true),
+  c("selection-boite", "modelisation", "box-margin", "Ctrl+Maj+Espace, Maj+9", "panneau-soustraire", true),
+  c("miroir-lisible", "modelisation", "flip-horizontal", "Ctrl+Maj+Espace, 0", "panneau-soustraire", true),
+  c("ecreter-enveloppe", "modelisation", "crop", "Ctrl+Maj+Espace, Maj+0", "panneau-soustraire", true),
+  c("vue-ortho", "modelisation", "perspective-off", "Ctrl+Maj+Espace, Maj+1", "panneau-vues-mesures", true),
+  c("eclater-axonometrie", "modelisation", "arrows-split", "Ctrl+Maj+Espace, Maj+2", "panneau-vues-mesures", true),
+  c("echelle-graphique", "modelisation", "tallymarks", "Ctrl+Maj+Espace, Maj+3", "panneau-vues-mesures", true),
+  c("aire-projetee", "modelisation", "chart-area", "Ctrl+Maj+Espace, Maj+4", "panneau-vues-mesures", true),
 ];
 
-const p = (id: string, picto: string, emplacement: "colonne" | "colonne-bas", horsCatalogue = false): EntreeSandbox => ({
+const p = (id: string, picto: string, emplacement: "colonne" | "colonne-bas" | "panneau-plan-vectoriel" | "outils", horsCatalogue = false): EntreeSandbox => ({
   nature: "panneau",
   id,
   famille: "panneau",
@@ -329,6 +690,71 @@ const panneaux: EntreeSandbox[] = [
   p("debit", "fadi:debit", "colonne"),
   // Chantier Axes (AX-3) : gestionnaire des repères enregistrés, hors des 86 entrées du catalogue.
   p("reperes", "fadi:reperes-liste", "colonne", true),
+  // Extension « Contrôle et nettoyage » : relevé de la Planche, hors des 86 entrées du catalogue.
+  p("controle", "stethoscope", "colonne", true),
+  // Extension « Composants dynamiques » : options et attributs du composant sélectionné.
+  p("dynamique", "math-function", "colonne", true),
+  // Extension « Emplacement » : position saisie de la Planche et nord vrai.
+  p("emplacement", "map-pin", "colonne", true),
+  // Niveaux d'étage (cas 4, étape 1) : niveaux nommés, altitude NGF, niveau de travail ; fonction du noyau, pas une extension.
+  p("niveaux", "stack-2", "colonne", true),
+  // Locaux (cas 4, étape 3) : pièces appuyées sur une face de sol, mesures calculées ; fonction du noyau.
+  p("locaux", "layout-board-split", "colonne", true),
+  // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
+  p("plan-vectoriel", "background", "colonne", true),
+  // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
+  p("feuilles", "files", "panneau-plan-vectoriel", true),
+  // Réserves (cas 4, étape 7b) : hors de la colonne (pleine), ouvert par Outils ▾, son raccourci et l'outil Réserve.
+  p("reserves", "clipboard-list", "outils", true),
+  // Enveloppe (cas 4, étape 7c) : hors de la colonne (pleine), ouvert par Outils ▾ et son raccourci.
+  p("enveloppe", "home-shield", "outils", true),
+  // Liens de consultation (cas 4, étape 7d) : hors de la colonne (pleine).
+  p("consultations", "link", "outils", true),
+  // Fonds calés (cas 4, lot C4, étape 1) : hors de la colonne (pleine).
+  p("fonds", "photo", "outils", true),
+  // Références verrouillées (cas 4, lot C4, étape 3) : hors de la colonne (pleine).
+  p("references", "box-model-2", "outils", true),
+  // PDF reçu (cas 4, lot C4, étape 4) : hors de la colonne (pleine).
+  p("pdf-recu", "file-arrow-right", "outils", true),
+  // Feuilles en DXF et statut des travaux (cas 4, lot C4, étape 5) : hors de la colonne (pleine).
+  p("feuilles-dxf", "vector", "outils", true),
+  p("statut-travaux", "home-cog", "outils", true),
+  // IFC structuré (cas 4, lot C4, étape 6).
+  p("ifc-structure", "building-skyscraper", "outils", true),
+  p("import-ifc", "cube-unfolded", "outils", true),
+  // Formats des fabricants et relevé au capteur (cas 4, lot C4, étape 7a).
+  p("import-fabricant", "package-import", "outils", true),
+  // KML / KMZ (cas 4, lot C4, étape 7b).
+  p("import-kml", "world-upload", "outils", true),
+  p("redressement", "perspective", "outils", true),
+  p("visionneuse", "eye-share", "outils", true),
+  p("lot-echange", "archive", "outils", true),
+  p("nuage", "grain", "outils", true),
+  p("telemetre", "bluetooth", "outils", true),
+  p("plan-de-vol", "route", "outils", true),
+  p("scene-presentation", "cube-spark", "outils", true),
+  p("publication", "world-share", "outils", true),
+  // Lot C1, étape 5 : panneau « Variantes » (hors colonne : Outils ▾ et Ctrl+Maj+Espace, Maj+B, Maj+V).
+  p("variantes", "arrows-split-2", "outils", true),
+  p("bibliotheque", "books", "outils", true),
+  p("elevations", "fold", "outils", true),
+  // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
+  p("garde-corps", "fence", "outils", true),
+  p("types-murs", "columns-3", "outils", true),
+  p("scinder-mur", "scissors", "outils", true),
+  p("joindre-murs", "arrows-join", "outils", true),
+  p("session-dessin", "users", "outils", true),
+  p("terrain-site", "mountain", "outils", true),
+  p("agents", "robot", "outils", true),
+  p("reduire-maillage", "cube-3d-sphere", "outils", true),
+  p("volume-batiment", "building-plus", "outils", true),
+  p("murs-scan", "line-scan", "outils", true),
+  p("conge", "border-corner-rounded", "outils", true),
+  p("menuiseries", "table", "outils", true),
+  // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
+  p("scripts", "code", "colonne", true),
+  // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
+  p("numerotation", "numbers", "colonne", true),
   p("info-modele", "info-circle", "colonne-bas"),
 ];
 
@@ -341,6 +767,50 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["outil:balise", "panneau:balises"],
   ["commande:liste-debit", "panneau:debit"],
   ["commande:gerer-reperes", "panneau:reperes"],
+  ["commande:controler", "panneau:controle"],
+  ["commande:composant-dynamique", "panneau:dynamique"],
+  ["commande:emplacement", "panneau:emplacement"],
+  ["commande:scripts", "panneau:scripts"],
+  ["commande:numerotation", "panneau:numerotation"],
+  ["commande:niveaux", "panneau:niveaux"],
+  ["commande:locaux", "panneau:locaux"],
+  ["commande:plan-vectoriel", "panneau:plan-vectoriel"],
+  ["commande:feuilles", "panneau:feuilles"],
+  ["commande:reserves", "panneau:reserves"],
+  ["commande:enveloppe", "panneau:enveloppe"],
+  ["commande:partager-lien", "panneau:consultations"],
+  ["commande:fonds", "panneau:fonds"],
+  ["commande:references", "panneau:references"],
+  ["commande:pdf-recu", "panneau:pdf-recu"],
+  ["commande:feuilles-dxf", "panneau:feuilles-dxf"],
+  ["commande:statut-travaux", "panneau:statut-travaux"],
+  ["commande:ifc-structure", "panneau:ifc-structure"],
+  ["commande:import-ifc", "panneau:import-ifc"],
+  ["commande:import-fabricant", "panneau:import-fabricant"],
+  ["commande:import-kml", "panneau:import-kml"],
+  ["commande:redresser-photo", "panneau:redressement"],
+  ["commande:visionneuse", "panneau:visionneuse"],
+  ["commande:lot-echange", "panneau:lot-echange"],
+  ["commande:nuage", "panneau:nuage"],
+  ["commande:telemetre", "panneau:telemetre"],
+  ["commande:plan-de-vol", "panneau:plan-de-vol"],
+  ["commande:scene-presentation", "panneau:scene-presentation"],
+  ["commande:publier-presentation", "panneau:publication"],
+  ["commande:variantes", "panneau:variantes"],
+  ["commande:bibliotheque", "panneau:bibliotheque"],
+  ["commande:elevations", "panneau:elevations"],
+  ["outil:garde-corps", "panneau:garde-corps"],
+  ["commande:types-murs", "panneau:types-murs"],
+  ["commande:scinder-mur", "panneau:scinder-mur"],
+  ["commande:joindre-murs", "panneau:joindre-murs"],
+  ["commande:session-dessin", "panneau:session-dessin"],
+  ["commande:terrain-site", "panneau:terrain-site"],
+  ["commande:agents", "panneau:agents"],
+  ["commande:reduire-maillage", "panneau:reduire-maillage"],
+  ["commande:volume-batiment", "panneau:volume-batiment"],
+  ["commande:murs-scan", "panneau:murs-scan"],
+  ["commande:conge", "panneau:conge"],
+  ["commande:menuiseries", "panneau:menuiseries"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */

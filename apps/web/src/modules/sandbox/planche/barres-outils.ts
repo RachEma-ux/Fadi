@@ -38,22 +38,22 @@ export type ObjetBarre = "aretes" | "surfaces" | "volumes" | "selection" | "soli
 /** Contenu des barres, par objet (identifiants du catalogue). */
 export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, readonly string[]>>>> = {
   aretes: {
-    creer: ["ligne", "main-levee", "arc-2-points", "arc", "arc-3-points", "profiles-aretes"],
+    creer: ["ligne", "main-levee", "arc-2-points", "arc", "arc-3-points", "courbe-bezier", "courbe-points", "profiles-aretes"],
     modifier: ["deplacer", "pousser-tirer", "decalage", "diviser", "faire-pivoter", "echelle", "retourner", "suivez-moi", "gomme"],
     mesurer: ["metre", "cotation", "rapporteur", "texte"],
   },
   surfaces: {
     creer: ["rectangle", "rectangle-pivote", "cercle", "polygone", "secteur"],
-    modifier: ["pousser-tirer", "suivez-moi", "decalage", "deplacer", "faire-pivoter", "echelle", "retourner", "peinture", "gomme"],
-    mesurer: ["metre", "cotation", "rapporteur", "texte"],
+    modifier: ["pousser-tirer", "suivez-moi", "decalage", "deplacer", "faire-pivoter", "echelle", "retourner", "peinture", "gomme", "rendre-coplanaire"],
+    mesurer: ["metre", "cotation", "rapporteur", "texte", "lire-pente"],
   },
   volumes: {
-    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir"],
-    modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face"],
-    mesurer: ["metre", "cotation", "plan-de-coupe", "texte"],
+    creer: ["pousser-tirer", "suivez-moi", "texte-3d", "profile", "profiles-aretes", "epaissir", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps"],
+    modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "decalage", "peinture", "gomme", "onglet", "coupe-profil", "allonger-piece", "aligner-face", "rendre-coplanaire"],
+    mesurer: ["metre", "cotation", "plan-de-coupe", "texte", "lire-pente"],
   },
   selection: {
-    creer: ["selection", "lasso"],
+    creer: ["selection", "lasso", "interagir"],
     modifier: ["deplacer", "faire-pivoter", "echelle", "retourner", "peinture", "gomme"],
     mesurer: ["metre", "rapporteur", "cotation", "texte", "balise"],
   },
@@ -73,7 +73,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
     mesurer: ["cotation", "texte", "plan-de-coupe", "balise"],
   },
   annotations: {
-    creer: ["cotation", "texte", "plan-de-coupe", "balise"],
+    creer: ["cotation", "texte", "plan-de-coupe", "balise", "reserve", "calage"],
     modifier: ["deplacer", "faire-pivoter", "gomme"],
     mesurer: ["metre", "rapporteur", "axes"],
   },
@@ -88,6 +88,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
 export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   selection: "selection",
   lasso: "selection",
+  interagir: "selection",
   deplacer: "selection",
   "faire-pivoter": "selection",
   echelle: "selection",
@@ -95,6 +96,8 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   ligne: "aretes",
   "main-levee": "aretes",
   arc: "aretes",
+  "courbe-bezier": "aretes",
+  "courbe-points": "aretes",
   "arc-2-points": "aretes",
   "arc-3-points": "aretes",
   diviser: "aretes",
@@ -105,6 +108,8 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   polygone: "surfaces",
   secteur: "surfaces",
   decalage: "surfaces",
+  "lire-pente": "surfaces",
+  "rendre-coplanaire": "surfaces",
   "pousser-tirer": "volumes",
   "suivez-moi": "volumes",
   "texte-3d": "volumes",
@@ -115,6 +120,14 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   "allonger-piece": "volumes",
   "aligner-face": "volumes",
   epaissir: "volumes",
+  mur: "volumes",
+  baie: "volumes",
+  dalle: "volumes",
+  toiture: "volumes",
+  escalier: "volumes",
+  "garde-corps": "volumes",
+  reserve: "annotations",
+  calage: "annotations",
   "enveloppe-exterieure": "solides",
   intersection: "solides",
   union: "solides",
@@ -147,12 +160,15 @@ export interface SectionBarre {
   outils: Outil[];
 }
 
-/** Barre d'opérations d'un outil : trois sections ①②③ (outils du catalogue), ou `null` pour un identifiant inconnu. */
-export function barreDe(id: string): SectionBarre[] | null {
+/**
+ * Barre d'opérations d'un outil : trois sections ①②③ (outils du catalogue), ou `null` pour un identifiant inconnu.
+ * `offerts` (facultatif) restreint les opérations aux outils offerts : ceux d'une extension désactivée n'y sont pas.
+ */
+export function barreDe(id: string, offerts?: readonly Outil[]): SectionBarre[] | null {
   const objet = OBJET_DE[id];
   if (!objet) return null;
   const b = BARRES[objet];
-  return SECTIONS.map((s) => ({ cle: s.cle, numero: s.numero, libelle: t(s.message), outils: b[s.cle].map((x) => outilParId(x)).filter((o): o is Outil => o !== null) }));
+  return SECTIONS.map((s) => ({ cle: s.cle, numero: s.numero, libelle: t(s.message), outils: b[s.cle].map((x) => outilParId(x)).filter((o): o is Outil => o !== null && (offerts === undefined || offerts.includes(o))) }));
 }
 
 /**

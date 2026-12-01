@@ -11,18 +11,29 @@
  * l'inférence courante, Échap annule. Un lecteur (`ctx.lecture`) mesure sans rien créer (CA-MET-4).
  */
 import { type Id, type Modele, modifierAnnotations as modifierGuides, redimensionner } from "../geometrie-libre.js";
-import { type Inference, type Verrou, geometrieVisible, inferer } from "../inference.js";
+import { type Inference, type Verrou, etatOutil, geometrieVisible, inferer } from "../inference.js";
 import { analyserSaisie } from "../saisie-vcb.js";
+import { repeterGuide } from "../saisie-projet.js";
 import { type Vec3, add, cross, dist, dot, len, normalize, scale, sub } from "../vecteur.js";
 import { contexteSaisie, formaterLongueur, formaterNombre, mesures, messageErreur, prefixe, axesDeSaisie } from "./commun-formes.js";
 import { type VerrouFleche, axeDeToucheFleche, consigneDe, libelleMesuresDe, reference, vueModif } from "./commun-modif.js";
 import { REPERE_MODELE } from "./axes.js";
+import { type AxesMesure, type HorsTout, AXES_MESURE, dessinHorsTout, horsTout, lireAxesMesure } from "./mesure-survol.js";
+import { cibleDans, viser } from "./selection.js";
 import type { ContexteOutil, MachineOutil, Rayon, Transition, VueOutil } from "./machine.js";
 
 export const ID_METRE = "metre";
 export type ModeMetre = "lignes" | "points" | "mesure";
 const MODES: readonly ModeMetre[] = ["lignes", "points", "mesure"];
 const POINTS_ACCROCHES = new Set(["extremite", "milieu", "intersection", "centre", "origine"]);
+
+/**
+ * (F10, lot 1) Mesure survolée en mode Mesure : dimensions hors-tout d'un groupe ou d'un composant (boîte dans les axes
+ * du modèle ou de l'objet) ou longueur d'une arête. Rien n'est créé.
+ */
+export type MesureSurvolee =
+  | { readonly genre: "objet"; readonly occurrence: Id; readonly hors: HorsTout; readonly direction: Vec3 }
+  | { readonly genre: "arete"; readonly a: Vec3; readonly b: Vec3 };
 
 export interface EtatMetre {
   readonly mode: ModeMetre;
@@ -43,6 +54,16 @@ export interface EtatMetre {
   readonly confirmation: { readonly facteur: number; readonly de: number; readonly a: number } | null;
   readonly texte: string | null;
   readonly erreur: string | null;
+  /** (Cas 2, lot 2, n° 87) Dernier guide créé et son pas depuis le départ : « x5 » le répète, « /5 » divise le pas. */
+  readonly dernierGuide?: { readonly id: Id; readonly pas: Vec3 } | null;
+  /** (Cas 2, lot 2, n° 27) Dernière mesure faite (guide créé ou mesure seule), décomposée par le panneau Mètre · Mesure. */
+  readonly derniere?: { readonly a: Vec3; readonly b: Vec3 } | null;
+  /** (F10, lot 1) Mesure sous le curseur (mode Mesure, étape 1). */
+  readonly survolee?: MesureSurvolee | null;
+  /** (F10, lot 1) Mesure figée par un clic : reste affichée jusqu'au clic suivant ou à Échap. */
+  readonly figee?: MesureSurvolee | null;
+  /** (F10, lot 1) Axes de la boîte hors-tout : modèle (défaut) ou objet ; option de la vue, mémorisée par l'interface. */
+  readonly axes?: AxesMesure;
 }
 
 const initial = (): EtatMetre => ({
@@ -72,7 +93,7 @@ function inferer2(e: EtatMetre, ctx: ContexteOutil, rayon: Rayon, tolerance: num
   return inferer({
     rayon,
     tolerance,
-    geometrie: geometrieVisible(ctx.modele),
+    geometrie: geometrieVisible(ctx.modele, etatOutil(ctx)),
     ...(e.depart ? { depart: e.depart } : {}),
     ...(v ? { verrou: v } : {}),
     ...(e.areteReference ? { areteReference: e.areteReference } : {}),
@@ -93,10 +114,35 @@ function aireFace(m: Modele, id: Id): number | null {
   return aireBoucle(f.exterieur) - f.trous.reduce((t, b) => t + aireBoucle(b), 0);
 }
 
+/** (F10, lot 1) Mesure survolée en mode Mesure : objet (groupe ou composant) sous le curseur, sinon arête ; null sinon. */
+export function mesureSurvolee(ctx: ContexteOutil, rayon: Rayon, tolerance: number, axes: AxesMesure): MesureSurvolee | null {
+  const el = viser(ctx.modele, rayon, tolerance, undefined, ctx.etatTravaux, ctx.etage);
+  if (!el) return null;
+  const c = cibleDans(el, ctx.dans, ctx.chemin);
+  if (!c) return null;
+  if (c.genre === "occurrence") {
+    const k = el.chemin.indexOf(c.id);
+    const hors = k >= 0 ? horsTout(ctx.modele, el.chemin.slice(0, k + 1), axes) : null;
+    return hors ? { genre: "objet", occurrence: c.id, hors, direction: normalize(rayon.direction) } : null;
+  }
+  if (el.genre === "arete") return { genre: "arete", a: el.a, b: el.b };
+  return null;
+}
+
+/** Texte du champ Mesures pour une mesure survolée : « 1,20 × 0,60 × 0,75 m » ou « 0,72 m ». */
+export function texteMesureSurvolee(s: MesureSurvolee, sep: "." | ","): string {
+  if (s.genre === "arete") return formaterLongueur(dist(s.a, s.b), sep);
+  return `${s.hors.dimensions.map((d) => formaterNombre(d, 2, sep)).join(" × ")} m`;
+}
+
+/** Couleurs de l'aperçu : bleu pour la boîte hors-tout, rouge pour l'arête (maquettes F10 lot 1). */
+export const TEINTE_HORS_TOUT = "#2563eb";
+export const TEINTE_ARETE_MESUREE = "#e0262b";
+
 /** Direction de l'arête visée par une inférence « sur l'arête » ou « milieu ». */
 function directionAreteDe(i: Inference, ctx: ContexteOutil): Vec3 | null {
   if (i.entite === undefined || (i.type !== "sur-arete" && i.type !== "milieu")) return null;
-  const a = geometrieVisible(ctx.modele).aretes.find((x) => x.id === i.entite);
+  const a = geometrieVisible(ctx.modele, etatOutil(ctx)).aretes.find((x) => x.id === i.entite);
   return a ? normalize(sub(a.b, a.a)) : null;
 }
 
@@ -108,7 +154,7 @@ export function formaterAire(v: number, sep: "." | ","): string {
 function creer(e: EtatMetre, ctx: ContexteOutil, arrivee: Vec3, accroche: boolean): Transition<EtatMetre> {
   const depart = e.depart as Vec3;
   if (ctx.lecture || e.mode === "mesure" || dist(arrivee, depart) < 1e-9) {
-    return { etat: { ...e, etape: 3, mesure: { a: depart, b: arrivee }, texte: null, erreur: null, confirmation: null } };
+    return { etat: { ...e, etape: 3, mesure: { a: depart, b: arrivee }, derniere: { a: depart, b: arrivee }, texte: null, erreur: null, confirmation: null } };
   }
   const direction = e.directionArete;
   const m = ctx.modele;
@@ -135,8 +181,10 @@ function creer(e: EtatMetre, ctx: ContexteOutil, arrivee: Vec3, accroche: boolea
         return g;
       });
     })();
-    if (!resultat) return { etat: { ...e, etape: 3, mesure: { a: depart, b: arrivee }, texte: null, erreur: null, confirmation: null } };
-    return { etat: { ...repos(e), texte: e.texte, erreur: null }, modele: resultat.modele, selection: ctx.selection, operation: e.mode === "points" ? "Point de guide" : "Ligne de guide" };
+    if (!resultat) return { etat: { ...e, etape: 3, mesure: { a: depart, b: arrivee }, derniere: { a: depart, b: arrivee }, texte: null, erreur: null, confirmation: null } };
+    const guide = (resultat as { extra?: unknown }).extra;
+    const dernierGuide = typeof guide === "string" ? { id: guide, pas: sub(arrivee, depart) } : null;
+    return { etat: { ...repos(e), texte: e.texte, erreur: null, dernierGuide, derniere: { a: depart, b: arrivee } }, modele: resultat.modele, selection: ctx.selection, operation: e.mode === "points" ? "Point de guide" : "Ligne de guide" };
   } catch (err) {
     return { etat: { ...repos(e), erreur: messageErreur(err) } };
   }
@@ -173,17 +221,23 @@ export const machineMetre: MachineOutil<EtatMetre> = {
     switch (ev.genre) {
       case "survol": {
         const i = inferer2(etat, ctx, ev.rayon, ev.tolerance);
-        const aire = etat.etape === 1 && i.type === "sur-face" && i.entite !== undefined ? aireFace(ctx.modele, i.entite) : null;
-        return { etat: { ...etat, inference: i, aire, areteReference: reference(etat.areteReference, i, ctx), erreur: null } };
+        const survolee = etat.etape === 1 && etat.mode === "mesure" ? mesureSurvolee(ctx, ev.rayon, ev.tolerance, etat.axes ?? "modele") : null;
+        const aire = etat.etape === 1 && !survolee && i.type === "sur-face" && i.entite !== undefined ? aireFace(ctx.modele, i.entite) : null;
+        return { etat: { ...etat, inference: i, aire, survolee, areteReference: reference(etat.areteReference, i, ctx), erreur: null } };
       }
       case "clic": {
         const i = inferer2(etat, ctx, ev.rayon, ev.tolerance);
         if (etat.etape === 2 && etat.depart) {
           return creer({ ...etat, inference: i }, ctx, i.point, POINTS_ACCROCHES.has(i.type));
         }
+        // (F10, lot 1) Mode Mesure, au repos : un clic sur un objet ou une arête (pas sur un point accroché) fige la mesure.
+        if (etat.etape === 1 && etat.mode === "mesure" && !POINTS_ACCROCHES.has(i.type)) {
+          const s = mesureSurvolee(ctx, ev.rayon, ev.tolerance, etat.axes ?? "modele");
+          if (s) return { etat: { ...etat, inference: i, survolee: s, figee: s, erreur: null } };
+        }
         // Étape 1 (ou 3 : nouvelle mesure) : départ.
         const directionArete = directionAreteDe(i, ctx);
-        return { etat: { ...etat, etape: 2, depart: i.point, directionArete, inference: i, mesure: null, confirmation: null, aire: null, texte: null, erreur: null } };
+        return { etat: { ...etat, etape: 2, depart: i.point, directionArete, inference: i, mesure: null, confirmation: null, aire: null, survolee: null, figee: null, texte: null, erreur: null } };
       }
       case "saisie": {
         if (etat.confirmation && ev.texte.trim() === "") {
@@ -193,6 +247,19 @@ export const machineMetre: MachineOutil<EtatMetre> = {
             return { etat: { ...repos(etat), texte: null, erreur: null }, modele: r.modele, selection: [], operation: "Redimensionner la Planche" };
           } catch (err) {
             return { etat: { ...repos(etat), erreur: messageErreur(err) } };
+          }
+        }
+        // (Cas 2, lot 2, n° 87) Après un guide : « x5 » / « 5x » le répète cinq fois au même pas, « /5 » divise le pas.
+        if (etat.etape !== 2 && etat.dernierGuide && !ctx.lecture) {
+          const r = analyserSaisie(ev.texte, contexteSaisie("distance-reseau", ctx));
+          if (r.genre === "reseau") {
+            try {
+              const g = etat.dernierGuide;
+              const res = repeterGuide(ctx.modele, g.id, g.pas, r.mode === "copies" ? { copies: r.nombre } : { divisions: r.nombre });
+              return { etat: { ...etat, texte: null, erreur: null, dernierGuide: null }, modele: res.modele, selection: ctx.selection, operation: "Guide en réseau" };
+            } catch (err) {
+              return { etat: { ...etat, texte: ev.texte, erreur: messageErreur(err) } };
+            }
           }
         }
         const res = analyserSaisie(ev.texte, contexteSaisie("longueur", ctx));
@@ -221,7 +288,7 @@ export const machineMetre: MachineOutil<EtatMetre> = {
         if (ev.etat !== "enfoncee") return { etat };
         if (t === "Ctrl") {
           const mode = MODES[(MODES.indexOf(etat.mode) + 1) % MODES.length] as ModeMetre;
-          return { etat: { ...etat, mode, erreur: null } };
+          return { etat: { ...etat, mode, survolee: null, figee: null, erreur: null } };
         }
         if (t === "Entree" && etat.confirmation) return machineMetre.traiter(etat, { genre: "saisie", texte: "" }, ctx);
         const axe = axeDeToucheFleche(t);
@@ -238,12 +305,19 @@ export const machineMetre: MachineOutil<EtatMetre> = {
         return { etat };
       }
       case "echap":
-        return { etat: { ...repos(etat), texte: null, erreur: null } };
+        return { etat: { ...repos(etat), survolee: null, figee: null, texte: null, erreur: null } };
       case "appui":
       case "glisser":
       case "relache":
         return { etat };
     }
+  },
+
+  configurer(etat, option, valeur): Transition<EtatMetre> {
+    if (option !== "axes") return { etat };
+    const axes = lireAxesMesure(valeur);
+    // La mesure figée est recalculée par le survol suivant ; on l'efface pour ne pas montrer une boîte d'autres axes.
+    return { etat: { ...etat, axes, survolee: null, figee: null } };
   },
 
   vue(etat, ctx): VueOutil {
@@ -255,8 +329,16 @@ export const machineMetre: MachineOutil<EtatMetre> = {
       consigne = `Redimensionner la Planche : ${formaterLongueur(etat.confirmation.de, sep)} → ${formaterLongueur(etat.confirmation.a, sep)} (× ${formaterNombre(etat.confirmation.facteur, 3, sep)}). Entrée = confirmer, Échap = annuler.`;
       m = mesures(libelleMesuresDe(ID_METRE, 4), etat.texte ?? "", contexteSaisie("longueur", ctx));
     } else if (etat.etape === 1) {
-      consigne = consigneDe(ID_METRE, indiceRepos);
-      m = etat.aire !== null ? mesures("Aire", formaterAire(etat.aire, sep), contexteSaisie("aucune", ctx)) : mesures("Mesures", etat.texte ?? "", contexteSaisie("aucune", ctx));
+      consigne =
+        consigneDe(ID_METRE, indiceRepos) +
+        (etat.dernierGuide && !ctx.lecture ? " Tapez « 5x » pour répéter le guide, « /5 » pour diviser." : "") +
+        (etat.mode === "mesure" ? " Survolez un objet pour ses dimensions hors-tout, une arête pour sa longueur ; un clic garde la mesure, Échap l'efface." : "");
+      const s = etat.survolee ?? etat.figee ?? null;
+      m = s
+        ? mesures(s.genre === "objet" ? "Hors-tout" : "Longueur", texteMesureSurvolee(s, sep), contexteSaisie("aucune", ctx))
+        : etat.aire !== null
+          ? mesures("Aire", formaterAire(etat.aire, sep), contexteSaisie("aucune", ctx))
+          : mesures("Mesures", etat.texte ?? "", contexteSaisie("aucune", ctx));
     } else if (etat.etape === 2) {
       consigne = consigneDe(ID_METRE, 3);
       const d = etat.inference && etat.depart ? dist(etat.inference.point, etat.depart) : 0;
@@ -280,7 +362,30 @@ export const machineMetre: MachineOutil<EtatMetre> = {
       lignes.push([etat.mesure.a, etat.mesure.b]);
       etiquettes.push({ point: etat.mesure.b, texte: formaterLongueur(dist(etat.mesure.a, etat.mesure.b), sep) });
     }
-    return vueModif({ consigne, mesures: m, inference: etat.inference, apercu: { lignes, faces: [], etiquettes } as VueOutil["apercu"], ctx, erreur: etat.erreur });
+    const metre = { derniere: etat.mesure ?? etat.derniere ?? null, guide: etat.dernierGuide ?? null };
+    // (F10, lot 1) Mesure survolée et mesure figée : boîte hors-tout en bleu (arêtes cachées en tirets), arête en rouge.
+    const pointilles: Vec3[][] = [];
+    let teinte: string | undefined;
+    if (etat.etape === 1 && etat.mode === "mesure") {
+      const meme = (x: MesureSurvolee, y: MesureSurvolee) => (x.genre === "objet" && y.genre === "objet" ? x.occurrence === y.occurrence : x.genre === "arete" && y.genre === "arete" && dist(x.a, y.a) + dist(x.b, y.b) < 1e-9);
+      const montrees = [etat.figee, etat.survolee].filter((x, k, t): x is MesureSurvolee => !!x && (k === 0 || !t[0] || !meme(x, t[0])));
+      for (const s of montrees) {
+        if (s.genre === "objet") {
+          const d = dessinHorsTout(s.hors, s.direction);
+          for (const [a, b] of d.vues) lignes.push([a, b]);
+          for (const [a, b] of d.cachees) pointilles.push([a, b]);
+          for (const e of d.etiquettes) etiquettes.push({ point: e.point, texte: formaterLongueur(s.hors.dimensions[e.axe], sep) });
+          teinte = TEINTE_HORS_TOUT;
+        } else {
+          lignes.push([s.a, s.b]);
+          etiquettes.push({ point: scale(add(s.a, s.b), 0.5), texte: formaterLongueur(dist(s.a, s.b), sep) });
+          teinte ??= TEINTE_ARETE_MESUREE;
+        }
+      }
+    }
+    const apercu = { lignes, faces: [], etiquettes, ...(pointilles.length > 0 ? { pointilles } : {}), ...(teinte ? { teinte } : {}) } as VueOutil["apercu"];
+    const options = etat.mode === "mesure" ? [{ id: "axes", valeur: etat.axes ?? "modele", valeurs: AXES_MESURE.map((a) => ({ id: a, disponible: true })) }] : undefined;
+    return { ...vueModif({ consigne, mesures: m, inference: etat.inference, apercu, ctx, erreur: etat.erreur }), metre, ...(options ? { options } : {}) };
   },
 };
 

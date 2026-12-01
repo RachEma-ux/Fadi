@@ -1,5 +1,31 @@
 # État — Studio
 
+## Checkpoint 2026-11-26 (heure suisse 16:10) — Planche 3D : pousser / tirer à la SketchUp et export direct vers Blender
+
+- Demande du maître d’ouvrage : pousser / tirer à la SketchUp et export direct vers Blender pour le rendu.
+- Pousser / tirer interactif (`apps/web/src/modules/studio/vue3d/pousser-tirer.ts`, pur, et `Vue3DStudio.tsx`) : l’outil
+  `studio.solide.face-decaler` saisit au pointeur une face d’un solide libre, la face haute ou basse d’un objet extrudé ou un
+  contour fermé à plat ; glisser (ou clic, déplacement, clic) le long de la normale, inférence sur le plan des faces
+  parallèles et sur le sol, sinon pas de 1 cm ; distance au clavier (m / cm / mm, virgule ou point), double-clic = répéter
+  la dernière distance, Échap = annuler. Aucune commande nouvelle : `studio.solide.face-decaler` et `studio.objet.extruder`
+  (direction donnée par le geste). Tests : `pousser-tirer.test.ts` (7).
+- Export glTF 2.0 (`packages/atelier-model/src/studio/export-gltf.ts`, contrat `studio-export-gltf/1`) : maillage par calque,
+  matériaux tirés des apparences, caméras des scènes, contours en lignes ; et script Blender `.py` (glTF embarqué, unités
+  métriques, Cycles, caméra active, `-- --blend chemin` enregistre le `.blend`). Route `GET …/export-3d?format=gltf|blender` ;
+  commandes « Exporter glTF » (Ctrl+Maj+F5) et « Exporter vers Blender » (Ctrl+Maj+B), icônes propres. Matrice des échanges
+  révision 13 (`maquette-gltf`, `maquette-blender` livrés ; import glTF non livré).
+- Validé dans Blender 5.3 réel (module `bpy`) : coordonnées Studio conservées, volumes justes, matériaux (verre transmissif),
+  caméra de scène, `.blend` enregistré. Recette navigateur du geste non jouée dans cette session (déclarée).
+- Aucun statut du registre changé ; compteurs inchangés.
+
+## Checkpoint 2026-11-26 (heure suisse 04:45) — libellés NAV-001 mobile et RISQ-02 suivent la barre du bas (chantier Design L6)
+
+- PR #436 (chantier `design`, lot L6) : au téléphone, la navigation de Fadi passe du rail à la barre du bas. Les contrôles
+  cités par le registre sont renommés dans `studio-navigation.mjs` (« NAV-001 mobile : entrée Studio présente et visible
+  (barre du bas) ») et `studio-domaines.mjs` (« RISQ-02 téléphone : … la navigation de Fadi (barre du bas) reste affichée,
+  aucun mode immersif ») ; `task-register.json` cite les nouveaux libellés, documents d'état régénérés
+  (`etat-studio.mjs --ecrire`). Aucun statut du registre changé ; compteurs inchangés.
+
 ## Checkpoint 2026-11-03 (heure suisse 06:20) — MIG-COEX-04 amendée (D-BD-12, chantier base-donnees, #384)
 
 - Décision du maître d'ouvrage du 2 novembre 2026 (D-BD-12) : la règle « ne jamais supprimer » de MIG-COEX-04 admet des
@@ -439,3 +465,7 @@ La validation personnelle et l'accès distant à la démo ne sont pas acquis. L'
 
 Vérifier la CI au SHA exact, faire constater le parcours au propriétaire et recueillir son acceptation. Fusion de #181 autorisée explicitement par le propriétaire après vérification du candidat réconcilié ; cette autorisation ne vaut pas constat d’une recette personnelle ni clôture du MVP. Le SQL Studio est appliqué uniquement à la base neuve attestée ; aucun migrateur, schéma existant, sauvegarde, réglage GitHub ou déploiement de production n'est autorisé implicitement.
 
+
+- 2026-11-26 (lot Design L6b) : libellé I.5-02 du registre (`task-register.json`) aligné sur la recette `studio-preuves-d1.mjs` ; le rail place GeoData entre Studio et Collaboration. Aucun autre changement Studio.
+- 2026-11-26 (menu Studio, capture de référence du maître d'ouvrage) : sous-menu de la barre latérale réordonné — Console (entrée du sous-menu, masquée avec lui), 01 à 04, « Choisir une étude » (icône document), trait de fin ; ligne « Accueil Studio » retirée (l'accueil reste l'entrée « Studio », `/studio`) ; chevron ˅/˄. Recettes `studio-navigation.mjs` et `studio-preuves-d1.mjs` (I.5-02) et libellés du registre alignés. Captures : `captures/menu-studio/`.
+- 2026-11-27 (demande du maître d'ouvrage) : rail du bureau, Collaboration remonte sous Studio dans la navigation principale et GeoData ouvre le groupe secondaire ; barre du bas et feuille « Plus » inchangées. Recettes parcours-scenario (R11) et studio-preuves-d1 (I.5-02) alignées.

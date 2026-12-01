@@ -26,6 +26,7 @@ import { appelPlaywright, inviterEtAccepter } from './lib-invitations.mjs';
 import { partagerEnBase, retirerPartagesEnBase } from './lib-partage-sql.mjs';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
+import { inscrire } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? 'http://localhost:3001').replace(/\/$/, '');
 const dbUrl = process.env.DATABASE_URL ?? '';
@@ -83,9 +84,11 @@ function totpAt(secret, step) {
 const nowStep = () => Math.floor(Date.now() / 30000);
 /** Le code suivant d'un compte : un pas jamais utilisé, dans la fenêtre acceptée (attend le pas suivant au besoin). */
 async function nextCode(acct) {
-  let s = acct.lastStep === undefined ? nowStep() - 1 : acct.lastStep + 1;
+  // Jamais un pas déjà passé : si le pas tourne entre le calcul du code et sa vérification par l'API, un code du pas
+  // courant reste dans la fenêtre (pas précédent), un code du pas précédent en sortirait (échec de main, 4e98ea1).
+  let s = acct.lastStep === undefined ? nowStep() : acct.lastStep + 1;
   while (s > nowStep() + 1) await new Promise((r) => setTimeout(r, 1000));
-  if (s < nowStep() - 1) s = nowStep() - 1;
+  if (s < nowStep()) s = nowStep();
   acct.lastStep = s;
   return totpAt(acct.secret, s);
 }
@@ -94,7 +97,7 @@ async function nextCode(acct) {
 async function register(tag) {
   const acct = { email: mail(tag), password: strong() };
   acct.a = agent();
-  const r = await acct.a.call('POST', '/auth/register', { email: acct.email, password: acct.password });
+  const r = await inscrire((m, p, b) => acct.a.call(m, p, b), { email: acct.email, password: acct.password }, "POST");
   if (r.status !== 201) throw new Error(`inscription ${tag} : ${r.status}`);
   acct.id = r.body.id;
   return acct;
@@ -119,7 +122,7 @@ async function enableMfa(acct, client) {
   if (s.status !== 200) throw new Error(`mfa/setup : ${s.status} ${JSON.stringify(s.body)}`);
   acct.secret = s.body.secret;
   acct.lastStep = undefined;
-  const e = await client.call('POST', '/auth/me/mfa/enable', { code: await nextCode(acct) });
+  const e = await client.call('POST', '/auth/me/mfa/enable', { password: acct.password, code: await nextCode(acct) });
   if (e.status !== 200) throw new Error(`mfa/enable : ${e.status} ${JSON.stringify(e.body)}`);
   acct.recovery = e.body.recoveryCodes;
   return e;

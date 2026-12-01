@@ -1,0 +1,49 @@
+/**
+ * Bibliothèque d'éléments de la Planche — administration (écart 8 de l'audit des extensions, 28.11.2026 ; maquette
+ * `analyses/conformite-extensions/bibliotheque/maquette-bib-3-administration.png`). Routes réservées à l'administrateur
+ * de la plateforme (404 sinon) : le fichier est jugé d'abord sans rien écrire, puis importé après accord.
+ */
+import type { ElementBibliotheque, RefusLigne } from "@parcours/sandbox-planche-model";
+import { apiRequest } from "./api";
+
+export interface FichierBibliothequeAdmin {
+  readonly id: string;
+  readonly nom: string;
+  readonly taille: number;
+  readonly empreinte: string;
+  readonly importeLe: string;
+  readonly elements: number;
+}
+export interface VersionPrise {
+  readonly id: string;
+  readonly version: number;
+  readonly motif: "version-existante";
+}
+export interface EssaiBibliotheque {
+  readonly nouveaux: readonly ElementBibliotheque[];
+  readonly deja: readonly ElementBibliotheque[];
+  readonly refus: readonly RefusLigne[];
+  readonly versions: readonly VersionPrise[];
+}
+
+/** Octets d'un fichier en base 64, tels quels (aucune conversion de texte). */
+export async function enBase64(f: Blob): Promise<string> {
+  const octets = new Uint8Array(await f.arrayBuffer());
+  let binaire = "";
+  for (let i = 0; i < octets.length; i += 0x8000) binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+  return btoa(binaire);
+}
+
+export const bibliothequeAdminApi = {
+  fichiers: async (): Promise<readonly FichierBibliothequeAdmin[]> => (await apiRequest<{ fichiers: FichierBibliothequeAdmin[] }>("/admin/addons/bibliotheque/fichiers")).fichiers,
+  essayer: (nom: string, contenu: string) => apiRequest<EssaiBibliotheque>("/admin/addons/bibliotheque?essai=1", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+  importer: (nom: string, contenu: string) => apiRequest<{ fichier: FichierBibliothequeAdmin; ajoutes: number; deja: number }>("/admin/addons/bibliotheque", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+  /** Le fichier archivé, octets en base 64. */
+  fichier: (id: string) => apiRequest<FichierBibliothequeAdmin & { contenu: string }>(`/admin/addons/bibliotheque/fichiers/${encodeURIComponent(id)}`),
+};
+
+/** Motif d'un fichier refusé en entier (`invalid_file`), ou `null` si l'erreur est d'une autre nature. */
+export function refusFichier(err: unknown): { readonly motif: string; readonly detail: string } | null {
+  const corps = (err as { body?: unknown } | null)?.body as { error?: unknown; motif?: unknown; detail?: unknown } | null | undefined;
+  return corps && corps.error === "invalid_file" && typeof corps.motif === "string" ? { motif: corps.motif, detail: typeof corps.detail === "string" ? corps.detail : "" } : null;
+}

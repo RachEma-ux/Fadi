@@ -5,10 +5,11 @@
  * leurs chiffres), douars d'une commune rurale (noms publiés en arabe, D-GD-21), impression.
  * Les noms et valeurs des sources sont des données (`translate="no"`) ; une valeur absente n'est jamais zéro.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { abregerValeur, indicateurPourCle, lireValeur, syntheseCouche, type CleIndicateur, formatNombre, controlerCoherence, estUniteDeCompte, grouperIndicateurs, LIBELLES_MILIEU, LIBELLES_SEXE, partDansEnsemble, tableauCroise, tableauVentilation, type FamilleIndicateurs } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DouarRecu, type FicheRecue, type LigneTable, type ProximiteCouche } from "../client";
 import { formaterValeur } from "./consultation";
+import { VentilationAvecGraphique } from "./GraphiqueFiche";
 import { SectionPrixFiche } from "./PrixImmobiliers";
 
 type IndicateurFiche = FicheRecue["indicateurs"][number];
@@ -149,10 +150,13 @@ function Famille({ f }: { f: FamilleIndicateurs<IndicateurFiche> }) {
   const plusieursMilieux = new Set(t.colonnes.map((c) => c.milieu)).size > 1;
   // Période de référence de la famille (ex. « CEE 2023/2024 » face au recensement) ; plusieurs périodes sont toutes citées.
   const periodes = [...new Set(f.indicateurs.map((i) => i.periode).filter((x): x is string => !!x))].join(", ");
+  const titre = `${f.famille}${unite}${periodes ? ` — ${periodes}` : ""}`;
+  // Graphique par défaut (pyramide des âges ou barres), bouton « Tableau » pour les chiffres ; le tableau reste dans la page.
   return (
     <div className="gd-ventilation-bloc">
+      <VentilationAvecGraphique t={t} titre={titre} tableau={
       <table className="gd-ventilation" data-gd-ventilation={f.famille}>
-        <caption translate="no">{`${f.famille}${unite}${periodes ? ` — ${periodes}` : ""}`}</caption>
+        <caption translate="no">{titre}</caption>
         <thead><tr>
           <th scope="col"><span className="sr-only">Modalité</span></th>
           {t.colonnes.map((c) => <th key={`${c.milieu}-${c.sexe}`} scope="col">{[plusieursMilieux || c.milieu !== "ensemble" ? LIBELLES_MILIEU[c.milieu] : null, c.sexe !== "ensemble" ? LIBELLES_SEXE[c.sexe] : null].filter(Boolean).join(" · ") || "Ensemble"}</th>)}
@@ -166,6 +170,7 @@ function Famille({ f }: { f: FamilleIndicateurs<IndicateurFiche> }) {
           ))}
         </tbody>
       </table>
+      } />
     </div>
   );
 }
@@ -358,18 +363,32 @@ export const PROPRIETES_CONFIANCE = ["confiance", "indice_confiance", "fiabilite
  * exposées), la précision, la période et la date de récupération déclarées pour la version. Rien n'est calculé ni
  * estimé : une information non déclarée est « Non évaluée ».
  */
+/**
+ * Rubrique pliable de la fiche (tête de flèche devant le titre, comme les thèmes d'indicateurs) ; ouverte par défaut,
+ * dépliée à l'impression comme tous les blocs pliables de la fiche.
+ */
+function Rubrique({ titre, cle, niveau = "h4", children }: { titre: string; cle: string; niveau?: "h4" | "dt"; children: ReactNode }) {
+  return (
+    <details className={`gd-rubrique${niveau === "dt" ? " gd-rubrique-ligne" : ""}`} open data-gd-rubrique={cle}>
+      <summary>{niveau === "h4" ? <h4>{titre}</h4> : <span className="gd-rubrique-titre">{titre}</span>}</summary>
+      <div className="gd-rubrique-corps">{children}</div>
+    </details>
+  );
+}
+
 function FiabiliteDeclaree({ fiche: f }: { fiche: FicheRecue }) {
   const v = f.couche.version;
   const cle = PROPRIETES_CONFIANCE.find((k) => Object.hasOwn(f.proprietes, k) && f.proprietes[k] !== null && f.proprietes[k] !== "");
   const recupere = v.recupereLe ? new Date(v.recupereLe).toLocaleDateString("fr-CH", { timeZone: "Europe/Zurich" }) : null;
   return (
-    <dl className="gd-fiche-version gd-fiabilite" data-gd-fiabilite={cle ? "declaree" : "non-evaluee"}>
-      <dt>Indice de confiance de l'entité</dt>
-      <dd>{cle ? <span translate="no">{String(f.proprietes[cle])}</span> : <span>Non évalué (non déclaré par la source)</span>}</dd>
-      <dt>Précision déclarée</dt><dd>{v.precision ? <span translate="no">{v.precision}</span> : <span>Non évaluée</span>}</dd>
-      <dt>Période</dt><dd>{v.periode ? <span translate="no">{v.periode}</span> : <span>Non évaluée</span>}</dd>
-      <dt>Données récupérées le</dt><dd>{recupere ? <span translate="no">{recupere}</span> : <span>Non évaluée</span>}</dd>
-    </dl>
+    <div className="gd-fiabilite" data-gd-fiabilite={cle ? "declaree" : "non-evaluee"}>
+      <Rubrique titre="Indice de confiance de l'entité" cle="confiance" niveau="dt">{cle ? <span translate="no">{String(f.proprietes[cle])}</span> : <span>Non évalué (non déclaré par la source)</span>}</Rubrique>
+      <Rubrique titre="Précision déclarée" cle="precision" niveau="dt">{v.precision ? <span translate="no">{v.precision}</span> : <span>Non évaluée</span>}</Rubrique>
+      <Rubrique titre="Période" cle="periode" niveau="dt">{v.periode ? <span translate="no">{v.periode}</span> : <span>Non évaluée</span>}</Rubrique>
+      <dl className="gd-fiche-version">
+        <dt>Données récupérées le</dt><dd>{recupere ? <span translate="no">{recupere}</span> : <span>Non évaluée</span>}</dd>
+      </dl>
+    </div>
   );
 }
 
@@ -397,7 +416,7 @@ function Proximite(p: { fiche: FicheRecue; couches: readonly { id: string; titre
   }, [cle]);
   return (
     <section className="gd-proximite gd-ecran-seulement" aria-label="À proximité" data-gd-proximite>
-      <h4>À proximité</h4>
+      <Rubrique titre="À proximité" cle="proximite">
       {!ids.length
         ? <p className="gd-discret" data-gd-proximite-vide>Affichez sur la carte une couche de points (équipements, services) pour compter ce qui se trouve à proximité.</p>
         : <>
@@ -423,6 +442,7 @@ function Proximite(p: { fiche: FicheRecue; couches: readonly { id: string; titre
           )}
           <p className="gd-discret">Distance géodésique en base, sur les versions publiées ; une surface compte ce qui se trouve dedans ou à moins du rayon de son bord.</p>
         </>}
+      </Rubrique>
     </section>
   );
 }
@@ -447,22 +467,28 @@ export function FicheObjet(p: {
   return (
     <article className="gd-fiche" data-gd-fiche={f.code}>
       <p className="gd-imprime-seulement">Fiche territoriale — GeoData (Fadi)</p>
-      <h3 translate="no">{f.nom ?? f.code}</h3>
-      <p className="gd-discret" translate="no">{`${f.couche.titre} · ${f.code}${f.niveau ? ` · ${f.niveau}` : ""}`}</p>
-      <div className="gd-actions gd-ecran-seulement">
-        {p.descendre && (
+      <div className="gd-fiche-entete">
+        <div className="gd-fiche-titre">
+          <h3 translate="no">{f.nom ?? f.code}</h3>
+          <p className="gd-discret" translate="no">{`${f.couche.titre} · ${f.code}${f.niveau ? ` · ${f.niveau}` : ""}`}</p>
+        </div>
+        <div className="gd-ecran-seulement gd-fiche-imprimer">
+          <button type="button" onClick={() => { if (!imprimerFiche()) window.alert(AVIS_IMPRESSION_BLOQUEE); }} disabled={refusImpressionFiche(f) !== null} title={refusImpressionFiche(f) ?? "Imprimer la fiche (Alt+P)"} aria-keyshortcuts="Alt+P" data-gd-imprimer>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={IMPRIMER} /></svg>
+            <span>Imprimer la fiche</span>
+          </button>
+        </div>
+      </div>
+      {p.descendre && (
+        <div className="gd-actions gd-ecran-seulement">
           <button type="button" className="gd-descendre" onClick={p.descendre.onDescendre} title={`${p.descendre.libelle} (Alt+↓)`} aria-keyshortcuts="Alt+ArrowDown" data-gd-descendre>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
             <span>{p.descendre.libelle}</span>
           </button>
-        )}
-        <button type="button" onClick={() => { if (!imprimerFiche()) window.alert(AVIS_IMPRESSION_BLOQUEE); }} disabled={refusImpressionFiche(f) !== null} title={refusImpressionFiche(f) ?? "Imprimer la fiche (Alt+P)"} aria-keyshortcuts="Alt+P" data-gd-imprimer>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={IMPRIMER} /></svg>
-          <span>Imprimer la fiche</span>
-        </button>
-      </div>
+        </div>
+      )}
       {f.geometrieReparee && <p className="gd-alerte">Géométrie réparée à l'import (consignée dans la fiche de la version).</p>}
-      <h4>Indicateurs</h4>
+      <Rubrique titre="Indicateurs" cle="indicateurs">
       {f.indicateurs.length === 0 && <p className="gd-discret">Aucun indicateur pour cette couche.</p>}
       {familles.some((x) => x.indicateurs.length > 1) && <p className="gd-discret">Tableaux : « … » sans objet, « . » non publiée, « n.d. » autre valeur absente (motif au survol) ; une colonne sans objet pour cette entité est masquée.</p>}
       {themes.length <= 1
@@ -473,15 +499,18 @@ export function FicheObjet(p: {
             <dl className="gd-valeurs">{familles.filter((x) => x.theme === t).map((x) => <Famille key={`${x.theme}|${x.famille}`} f={x} />)}</dl>
           </details>
         ))}
+      </Rubrique>
       <SectionPrixFiche fiche={f} />
       {p.subdivisions && p.indicateurActif && <SyntheseEntite fiche={f} s={p.subdivisions} cle={p.indicateurActif} />}
       {p.subdivisions && p.onFiche && <SubdivisionsDe parent={f.code} s={p.subdivisions} onFiche={p.onFiche} />}
       {p.proximite && <Proximite fiche={f} couches={p.proximite} onFiche={p.onFiche} />}
       {f.douars && f.douars.length > 0 && <Douars douars={f.douars} />}
-      <h4>Attributs</h4>
+      <Rubrique titre="Attributs" cle="attributs">
       <dl className="gd-valeurs">{Object.entries(f.proprietes).map(([k, v]) => <div key={k}><dt translate="no">{k}</dt><dd translate="no">{v === null || v === "" ? "—" : String(v)}</dd></div>)}</dl>
-      <h4>Source</h4>
+      </Rubrique>
+      <Rubrique titre="Source" cle="source">
       <p translate="no">{`${f.couche.version.source.titre} — ${f.couche.version.libelle}`}</p>
+      </Rubrique>
       {f.couche.version.qualification?.etat === "provisoire" && <p className="gd-alerte" data-gd-fiche-provisoire><span>Source provisoire, non qualifiée : valeurs à ne pas diffuser ni retenir pour une décision.</span>{" "}<span translate="no">{`(${f.couche.version.qualification.decision ?? ""}) ${f.couche.version.qualification.motif ?? ""}`}</span></p>}
       <FiabiliteDeclaree fiche={f} />
       <p className="gd-discret" translate="no">{f.couche.version.attribution}</p>

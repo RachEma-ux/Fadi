@@ -7,13 +7,15 @@
  * trackpad, bouton du milieu = orbite (Maj = panoramique), deux doigts = pincement + orbite ou panoramique, et les
  * outils Orbite, Panoramique et Zoom au bouton gauche. Rendu à la demande ; rien n'est écrit dans le modèle (R10).
  */
+import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
+import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
+import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
-import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, segmentsTriade } from "./triade";
+import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
 const RESERVES_TRIADE = { haut: 56, bas: 104, gauche: 72, droite: 72 };
@@ -21,6 +23,9 @@ const COULEURS_TRIADE: Readonly<Record<"x" | "y" | "z", string>> = { x: "#c62828
 
 /** Rayon d'accrochage à l'écran (px), converti en mètres à la profondeur visée (choix Fadi, cahier-planche §5.1). */
 export const TOLERANCE_PX = 10;
+/** (Cas 2, lot 1) Loupe d'accrochage au doigt : diamètre (px CSS) et grossissement. */
+const TAILLE_LOUPE = 120;
+const LOUPE_FACTEUR = 3;
 /** Au doigt, le point touché est masqué par le doigt et moins précis : rayon d'accrochage plus large (SketchUp web mobile). */
 export const TOLERANCE_TACTILE_PX = 22;
 /** Déplacement minimal (px) pour qu'un appui devienne un glisser. */
@@ -38,10 +43,21 @@ const COULEUR_ARETE = "#000000";
 const COULEUR_HORS_CONTEXTE = "#c3c9c5";
 const COULEUR_ARETE_HORS_CONTEXTE = "#a9b2ac";
 const COULEUR_CONTEXTE = "#5b6b63";
+/** (F04, lot 1) Dernier résultat d'un volume composé ouvert : pointillé gris estompé (maquette f04-lot1b). */
+const COULEUR_DERNIER_RESULTAT = "#9aa5b5";
 const COULEUR_SELECTION = "#1a5fd6";
+/** Plans de niveau (cas 4, niveaux d'étage) : même bleu que les étiquettes de niveau. */
+const COULEUR_NIVEAU = "#1a5fd6";
+/** Faces hors enveloppe (cas 4, étape 7c), toujours avec une hachure. */
+const COULEUR_HORS_ENVELOPPE = "#d6336c";
 const COULEUR_SURVOL = "#5b8fe8";
+/** (Cas 4, lot C4, étape 7f) Points mesurés choisis pour ajuster un plan (maquette validée). */
+const COULEUR_POINT_CHOISI = "#e8a33d";
+const boiteDe = (a: { x: number; y: number }, b: { x: number; y: number }) => ({ xmin: Math.min(a.x, b.x), ymin: Math.min(a.y, b.y), xmax: Math.max(a.x, b.x), ymax: Math.max(a.y, b.y) });
 const COULEUR_FOND = "#f4f6f8";
 const COULEUR_SOL = "#e4e3de";
+/** Trajectoire du plan de vol (cas 4, lot C2, étape P1 ; maquette `c2-p1a-plan-de-vol.png`) : l'or du jeton `--gold`. */
+const COULEUR_PLAN_DE_VOL = "#b3872f";
 /** Aperçu noir hors inférence ; couleur de l'axe ou de la direction quand une inférence linéaire est active (§5.1). */
 const INFERENCES_LINEAIRES = new Set(["axe-x", "axe-y", "axe-z", "parallele", "perpendiculaire", "perpendiculaire-face", "prolonger", "tangente"]);
 
@@ -64,8 +80,30 @@ export interface RappelsVuePlanche {
   dans?(): string | undefined;
   /** Isolement (Objets O-5) : contexte et entités isolés ; rien d'autre n'est rendu ni accroché. */
   isolement?(): { readonly chemin: readonly string[]; readonly ids: readonly string[] } | null;
+  /** (Cas 4, lot C1, étape 5) Objets propres à la variante active : cernés de pointillés. */
+  propresVariante?(): readonly string[];
+  /** (Cas 4, lot C1, étape 1a) Étage isolé par le sélecteur d'étage : les objets des autres niveaux ne sont pas rendus. */
+  etage?(): string | null;
+  /** (Cas 4, lot C1, étape 1a) Coupe horizontale de l'étage choisi (réglage de la vue) ; elle prime sur les plans du modèle. */
+  coupeEtage?(): PlanDeCoupe | null;
   /** Chemin complet du contexte ouvert (Objets O-2) : distingue les occurrences d'un même composant. */
   chemin?(): readonly string[];
+  /** (Cas 2, lot 1) L'outil actif montre une loupe d'accrochage au doigt (Cotation, Texte). */
+  loupe?(): boolean;
+  /** (Cas 4, lot C4, étape 7f) Boîte de découpe du nuage réglée par ses poignées (relâchement). */
+  boiteNuage?(b: { xmin: number; ymin: number; xmax: number; ymax: number }): void;
+}
+
+/** (Cas 4, lot C4, étape 7f) Nuage posé : points (m), tranche, points choisis, boîte et poignées. */
+export interface NuageVue {
+  readonly cle: string;
+  readonly points: Float32Array;
+  readonly tranche: Float32Array;
+  readonly choisis: readonly Vec3[];
+  readonly altitude: number;
+  readonly boite: { readonly xmin: number; readonly ymin: number; readonly xmax: number; readonly ymax: number };
+  /** Boîte et poignées affichées (panneau ouvert). */
+  readonly poignees: boolean;
 }
 
 /** Options d'affichage (panneaux Styles, Affichage, Ombres — état de vue, R10). */
@@ -91,8 +129,24 @@ export interface OptionsAffichage {
   readonly heure: number;
   readonly jour: number;
   readonly latitude: number;
+  /** (Cas 2, lot 5) Année du soleil, longitude de l'Emplacement et décalage du fuseau (minutes) : heure légale si les deux sont connus. */
+  readonly annee: number;
+  readonly longitude: number | null;
+  readonly decalage: number | null;
+  /** (Extension « Emplacement ») Nord vrai, en degrés depuis l'axe vert dans le sens horaire ; flèche du nord affichée. */
+  readonly nord: number;
+  readonly flecheNord: boolean;
+  /**
+   * (Cas 4, lot C4, étape 5) État montré : `tout`, `existant` (existant + à démolir) ou `projete` (existant + projeté) ;
+   * les objets sans statut sont toujours montrés.
+   */
+  readonly etatTravaux: "tout" | "existant" | "projete";
+  /** Couleurs des arêtes par statut des travaux (convention SIA 400 par défaut, réglables). */
+  readonly couleursStatut: Readonly<Record<StatutTravaux, string>>;
 }
-export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46 };
+/** Convention SIA 400 : existant noir, à démolir jaune, projeté rouge. */
+export const COULEURS_STATUT_DEFAUT: Readonly<Record<StatutTravaux, string>> = { existant: "#1f1f1f", "a-demolir": "#e0a800", projete: "#d32f2f" };
+export const OPTIONS_AFFICHAGE_DEFAUT: OptionsAffichage = { etatTravaux: "tout", couleursStatut: COULEURS_STATUT_DEFAUT, aretes: true, aretesArriere: false, rayonsX: false, modeFace: "ombre", couleurParBalise: false, ombres: false, ombresSol: true, guides: true, axes: true, plansDeCoupe: true, objetsMasques: false, geometrieMasquee: false, masquerReste: false, masquerSemblables: false, sol: true, heure: 13.5, jour: 312, latitude: 46, annee: new Date().getFullYear(), longitude: null, decalage: null, nord: 0, flecheNord: false };
 
 /** Vues standard (panneau Scènes) : direction de la caméra vers la cible, « sud » = −y du quadrillage (D-017). */
 export type VueStandard = "dessus" | "sud" | "est" | "nord" | "ouest" | "dessous" | "iso";
@@ -109,13 +163,15 @@ export const HAUTEUR_OEIL_DEFAUT = 1.68;
 
 type Point2 = { x: number; y: number };
 type Geste =
-  | { genre: "outil"; id: number; depart: Point2; dernier: Point2; glisse: boolean }
+  | { genre: "outil"; id: number; depart: Point2; dernier: Point2; glisse: boolean; debut?: number }
   | { genre: "fenetre"; id: number; depart: Point2; dernier: Point2 }
   | { genre: "positionner"; id: number; depart: Point2; dernier: Point2; glisse: boolean }
   | { genre: "regarder"; id: number; dernier: Point2 }
   | { genre: "marcher"; id: number; depart: Point2; dernier: Point2 }
   | { genre: "orbite" | "pan" | "zoom"; id: number; dernier: Point2 }
-  | { genre: "deux"; distance: number; centre: Point2 };
+  | { genre: "deux"; distance: number; centre: Point2 }
+  /** (Cas 4, lot C4, étape 7f) Poignée de la boîte de découpe d'un nuage : le coin opposé reste fixe. */
+  | { genre: "poignee"; id: number; dernier: Point2; oppose: { x: number; y: number } };
 
 const v3 = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
 const versVec3 = (v: THREE.Vector3): Vec3 => ({ x: v.x, y: v.y, z: v.z });
@@ -191,6 +247,14 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
   return g;
 }
 
+/** (Cas 2, lot 7) Couleurs du surlignage des différences : celles des états « conforme », « à reprendre », « refusé ». */
+const COULEUR_DIFF_AJOUTE = "#2f6f4f";
+const COULEUR_DIFF_MODIFIE = "#b54708";
+const COULEUR_DIFF_SUPPRIME = "#a1260d";
+/** (F06, lot 3) Surlignage du diagnostic de solide, une couleur par motif (maquette f06-lot3a). */
+const COULEURS_SOLIDE = { bords: "#c62828", proches: "#e67e00", multiples: "#7b1fa2", isolees: "#555555", retournees: "#1565c0" } as const;
+export type MotifSurlignageSolide = keyof typeof COULEURS_SOLIDE;
+
 function vider(groupe: THREE.Group): void {
   for (const enfant of [...groupe.children]) {
     groupe.remove(enfant);
@@ -225,6 +289,12 @@ export class VuePlanche {
   private readonly canvas: HTMLCanvasElement;
   private readonly surcouche: HTMLDivElement;
   private readonly marqueur: HTMLDivElement;
+  /** Cas 2, lot 8 (n° 29) : échelle graphique de la vue orthographique exacte, recalculée à chaque image. */
+  private readonly echelleDom: HTMLDivElement;
+  private echelleActive = false;
+  /** (Cas 2, lot 1) Loupe d'accrochage au doigt : agrandit la zone sous le doigt, au-dessus de lui. */
+  private readonly loupeCanvas: HTMLCanvasElement;
+  private loupeEn: Point2 | null = null;
   private readonly infobulle: HTMLDivElement;
   private readonly cadre: HTMLDivElement;
   private readonly contourSvg: SVGSVGElement;
@@ -233,15 +303,55 @@ export class VuePlanche {
   private readonly moteur: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(CHAMP_DE_VISION_INITIAL, 1, 0.02, 20000);
+  /**
+   * Cas 2, lot 8 (n° 12) : projection parallèle exacte. La caméra perspective reste le pilote (orbite, zoom, scènes,
+   * échelle nominale) ; en projection parallèle, l'image, la visée et la projection à l'écran passent par cette caméra
+   * orthographique, recalée à chaque usage sur la perspective (même position, même orientation, même demi-hauteur au plan
+   * de la cible) : les parallèles restent parallèles, sans approximation.
+   */
+  private readonly cameraOrtho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.02, 20000);
   private readonly cible = new THREE.Vector3(0, 0, 0);
   private readonly groupeModele = new THREE.Group();
   private readonly groupeSelection = new THREE.Group();
   private readonly groupeApercu = new THREE.Group();
   private readonly groupeAnnotations = new THREE.Group();
+  /** Poché de la matière coupée (cas 4, étape 5), posé sur le plan de coupe actif. */
+  private readonly groupeCoupe = new THREE.Group();
+  /** (Cas 2, lot 7, n° 48) Différences entre deux états : ajoutés, modifiés, supprimés (en pointillé). */
+  private readonly groupeDifferences = new THREE.Group();
+  /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
+  private readonly groupePropositions = new THREE.Group();
+  private readonly groupeConge = new THREE.Group();
+  private readonly groupeSolide = new THREE.Group();
+  /** (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger, en tirets bleus. */
+  private readonly groupeTerrain = new THREE.Group();
+  /** Contrôle de l'enveloppe (cas 4, étape 7c) : faces hors enveloppe hachurées et colorées, point le plus défavorable. */
+  private readonly groupeEnveloppe = new THREE.Group();
+  /** Références verrouillées (cas 4, lot C4, étape 3) : maquettes reçues dessinées d'un bloc, jamais fusionnées au dessin. */
+  private readonly groupeReferences = new THREE.Group();
+  /** (Cas 4, lot C4, étape 7f) Nuage de points : géométrie gardée tant que la clé ne change pas. */
+  private readonly groupeNuage = new THREE.Group();
+  private geometrieNuage: { cle: string; geometrie: THREE.BufferGeometry } | null = null;
+  private nuage: NuageVue | null = null;
+  private geometriesReferences = new Map<string, { cle: string; geometrie: THREE.BufferGeometry }>();
+  private etiquettesEnveloppe: Etiquette[] = [];
+  /** (D4-F5-027) Marques des jonctions de murs non résolues. */
+  private marquesJonctions: Etiquette[] = [];
+  private marquesControle: Etiquette[] = [];
+  /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
+  private readonly groupeParticipants = new THREE.Group();
+  private curseursParticipants: Etiquette[] = [];
+  private readonly groupePlanDeVol = new THREE.Group();
+  private stationsVol: Etiquette[] = [];
+  /** (F07, lot 2 : D4-F5-008) Baie montrée depuis le tableau des menuiseries : contour du trou et repère, en bleu. */
+  private readonly groupeBaieMontree = new THREE.Group();
+  private marqueBaie: Etiquette[] = [];
+  private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
   private readonly triadeSvg: SVGSVGElement;
   private triade: { prefs: PreferencesTriade; libelle: string } = { prefs: TRIADE_DEFAUT, libelle: "" };
+  private ancreTriade: { x: number; bas: number } | null = null;
   private etiquettesFixes: Etiquette[] = [];
   private etiquettesApercu: Etiquette[] = [];
   /** Pastilles annelées (SketchUp web) : point de départ du tracé et sommet de référence de l'inférence. */
@@ -253,6 +363,11 @@ export class VuePlanche {
   private readonly sol: THREE.Mesh;
   private readonly soleil: THREE.DirectionalLight;
   private options: OptionsAffichage = OPTIONS_AFFICHAGE_DEFAUT;
+  /** (Cas 2, lot 1) Précision d'affichage (préférence de l'appareil) et séparateur décimal des cotes. */
+  private precisionCotes = 2;
+  private separateurCotes: "." | "," = ",";
+  /** Échelle (m par pixel) à laquelle les annotations ont été construites : extrémités et cotes courtes en dépendent. */
+  private pasAnnotations = 0;
   private projectionParallele = false;
   private fovPerspective = CHAMP_DE_VISION_INITIAL;
   private readonly lanceur = new THREE.Raycaster();
@@ -264,6 +379,7 @@ export class VuePlanche {
   private hauteur = 1;
   private demande = 0;
   private inference: Inference | null = null;
+  private presque: Presque | null = null;
   private dernierEcran: Point2 | null = null;
   private pointeurs = new Map<number, Point2>();
   private geste: Geste | null = null;
@@ -279,6 +395,10 @@ export class VuePlanche {
     this.surcouche.setAttribute("aria-hidden", "true");
     this.marqueur = document.createElement("div");
     this.marqueur.className = "planche-marqueur";
+    this.echelleDom = document.createElement("div");
+    this.echelleDom.className = "planche-l8-echelle";
+    this.echelleDom.setAttribute("data-planche-echelle-graphique", "");
+    this.echelleDom.style.display = "none";
     this.infobulle = document.createElement("div");
     this.infobulle.className = "planche-infobulle";
     this.cadre = document.createElement("div");
@@ -301,7 +421,13 @@ export class VuePlanche {
     this.triadeSvg.setAttribute("height", String(TAILLE_TRIADE));
     this.triadeSvg.setAttribute("viewBox", `${-TAILLE_TRIADE / 2} ${-TAILLE_TRIADE / 2} ${TAILLE_TRIADE} ${TAILLE_TRIADE}`);
     this.triadeSvg.setAttribute("data-planche-triade", "");
-    this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg);
+    this.loupeCanvas = document.createElement("canvas");
+    this.loupeCanvas.className = "planche-loupe";
+    this.loupeCanvas.width = TAILLE_LOUPE;
+    this.loupeCanvas.height = TAILLE_LOUPE;
+    this.loupeCanvas.setAttribute("data-planche-loupe", "");
+    // Posée dans la surcouche seulement pendant qu'elle sert (un seul canevas dans la vue le reste du temps).
+    this.surcouche.append(this.contourSvg, this.marqueur, this.infobulle, this.cadre, this.etiquettesDom, this.triadeSvg, this.echelleDom);
     // WebGL2 (three.js ≥ r163 n'a plus de repli WebGL1) : une erreur ici est remontée à l'interface.
     this.moteur = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
     hote.append(this.canvas, this.surcouche);
@@ -328,7 +454,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeSelection, this.groupeApercu);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeBaieMontree, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -358,7 +484,7 @@ export class VuePlanche {
       return new Promise((resolve) => this.canvas.toBlob((b) => resolve(b), "image/png"));
     }
     this.camera.updateMatrixWorld();
-    this.moteur.render(this.scene, this.camera);
+    this.moteur.render(this.scene, this.cameraRendue());
     const c = document.createElement("canvas");
     c.width = this.canvas.width;
     c.height = this.canvas.height;
@@ -393,6 +519,197 @@ export class VuePlanche {
     return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
   }
 
+  /**
+   * Cas 2, lot 6 (n° 53) : cadre de l'image à `largeur` × `hauteur` pixels — même proportion, centré et inscrit dans la
+   * vue (pixels CSS de la vue). C'est exactement la partie de la vue écrite par `captureDefinition`.
+   */
+  cadreImage(largeur: number, hauteur: number): { readonly x: number; readonly y: number; readonly l: number; readonly h: number } {
+    const k = Math.min(this.largeur / largeur, this.hauteur / hauteur);
+    const l = largeur * k;
+    const h = hauteur * k;
+    return { x: (this.largeur - l) / 2, y: (this.hauteur - h) / 2, l, h };
+  }
+
+  /**
+   * Image de la vue à une définition choisie (n° 53) : le cadre est rendu par décalage de vue (`setViewOffset`) dans une
+   * cible hors écran de `largeur` × `hauteur` pixels, puis relu ; fond transparent en option (alpha gardé), sinon PNG opaque. La vue à
+   * l'écran n'est pas touchée. `null` si le navigateur refuse une cible de cette taille.
+   */
+  async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {
+    const max = this.moteur.capabilities.maxTextureSize;
+    if (!(largeur > 0 && hauteur > 0) || largeur > max || hauteur > max) return null;
+    const cadre = this.cadreImage(largeur, hauteur);
+    const cible = new THREE.WebGLRenderTarget(largeur, hauteur);
+    cible.texture.colorSpace = THREE.SRGBColorSpace;
+    const fond = this.scene.background;
+    const couleur = this.moteur.getClearColor(new THREE.Color());
+    const alpha = this.moteur.getClearAlpha();
+    const px = new Uint8Array(largeur * hauteur * 4);
+    try {
+      if (transparent) this.scene.background = null;
+      this.camera.setViewOffset(this.largeur, this.hauteur, cadre.x, cadre.y, cadre.l, cadre.h);
+      this.camera.updateProjectionMatrix();
+      this.camera.updateMatrixWorld();
+      this.eclairerDepuisCamera();
+      this.moteur.setRenderTarget(cible);
+      this.moteur.setClearColor(0x000000, 0);
+      this.moteur.clear();
+      this.moteur.render(this.scene, this.cameraRendue());
+      this.moteur.readRenderTargetPixels(cible, 0, 0, largeur, hauteur, px);
+    } catch {
+      return null;
+    } finally {
+      this.scene.background = fond;
+      this.camera.clearViewOffset();
+      this.camera.updateProjectionMatrix();
+      this.moteur.setRenderTarget(null);
+      this.moteur.setClearColor(couleur, alpha);
+      cible.dispose();
+      this.rendre();
+    }
+    const c = document.createElement("canvas");
+    c.width = largeur;
+    c.height = hauteur;
+    // Fond opaque : toile sans canal alpha, l'image est écrite en PNG sans transparence.
+    const g = c.getContext("2d", { alpha: transparent });
+    if (!g) return null;
+    // WebGL lit de bas en haut : les lignes sont retournées.
+    const image = g.createImageData(largeur, hauteur);
+    const ligne = largeur * 4;
+    for (let y = 0; y < hauteur; y++) image.data.set(px.subarray((hauteur - 1 - y) * ligne, (hauteur - y) * ligne), y * ligne);
+    if (!transparent) for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
+    g.putImageData(image, 0, 0);
+    return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
+  }
+
+  /**
+   * (Cas 2, lot 7, n° 48) Surligne les différences entre deux états : arêtes des objets ajoutés (vert) et modifiés (ocre)
+   * de l'état affiché, arêtes des objets supprimés (rouge, pointillé) de l'état de départ. `null` efface le surlignage.
+   */
+  poserDifferences(d: { readonly ajoutes: readonly (readonly [Vec3, Vec3])[]; readonly modifies: readonly (readonly [Vec3, Vec3])[]; readonly supprimes: readonly (readonly [Vec3, Vec3])[] } | null): void {
+    vider(this.groupeDifferences);
+    if (d) {
+      const lignes = (segs: readonly (readonly [Vec3, Vec3])[], couleur: string, pointille: boolean) => {
+        if (!segs.length) return;
+        const geo = new THREE.BufferGeometry().setFromPoints(segs.flatMap(([a, b]) => [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]));
+        const l = new THREE.LineSegments(geo, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: 0.15, gapSize: 0.1, depthTest: false }) : new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        if (pointille) l.computeLineDistances();
+        l.renderOrder = 4;
+        l.name = couleur;
+        this.groupeDifferences.add(l);
+      };
+      lignes(d.ajoutes, COULEUR_DIFF_AJOUTE, false);
+      lignes(d.modifies, COULEUR_DIFF_MODIFIE, false);
+      lignes(d.supprimes, COULEUR_DIFF_SUPPRIME, true);
+    }
+    this.rendre();
+  }
+
+  /**
+   * (Cas 4, lot C1, suite point 5b : D4-F23-036) Propositions de murs relevées sur un plan scanné, dessinées par leur
+   * contour sur le fond : acceptées (vert), en cours (orange, baies en pointillé), à venir (gris pointillé). `null` efface.
+   */
+  poserPropositionsMurs(d: { readonly acceptees: readonly (readonly Vec3[])[]; readonly courante: readonly (readonly Vec3[])[]; readonly baies: readonly (readonly Vec3[])[]; readonly aVenir: readonly (readonly Vec3[])[] } | null): void {
+    vider(this.groupePropositions);
+    if (d) {
+      const contours = (liste: readonly (readonly Vec3[])[], couleur: string, pointille: boolean, nom: string) => {
+        if (!liste.length) return;
+        const pts = liste.flatMap((c) => c.flatMap((a, i) => {
+          const b = c[(i + 1) % c.length]!;
+          return [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)];
+        }));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const l = new THREE.LineSegments(geo, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: 0.1, gapSize: 0.08, depthTest: false }) : new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        if (pointille) l.computeLineDistances();
+        l.renderOrder = 4;
+        l.name = nom;
+        this.groupePropositions.add(l);
+      };
+      contours(d.aVenir, "#8a8a8a", true, "a-venir");
+      contours(d.acceptees, COULEUR_DIFF_AJOUTE, false, "acceptees");
+      contours(d.courante, "#e8590c", false, "courante");
+      contours(d.baies, "#e8590c", true, "baies");
+    }
+    this.rendre();
+  }
+
+  /**
+   * (Cas 4, lot C1, suite point 6) Aperçu du congé ou du chanfrein : lignes ouvertes en bleu (nouvelles arêtes), en rouge
+   * les arêtes ou angles refusés. `null` efface.
+   */
+  poserApercuConge(d: { readonly bleu: readonly (readonly Vec3[])[]; readonly rouge: readonly (readonly Vec3[])[] } | null): void {
+    vider(this.groupeConge);
+    if (d) {
+      const lignes = (liste: readonly (readonly Vec3[])[], couleur: string, nom: string) => {
+        const pts = liste.flatMap((c) => c.slice(1).flatMap((b, i) => {
+          const a = c[i]!;
+          return [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)];
+        }));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        l.renderOrder = 4;
+        l.name = nom;
+        l.userData["polylignes"] = liste.length;
+        this.groupeConge.add(l);
+      };
+      lignes(d.bleu, "#2f6fed", "bleu");
+      lignes(d.rouge, "#d6336c", "rouge");
+    }
+    this.rendre();
+  }
+
+  /** Nombre de lignes de l'aperçu du congé, par couleur (recette). */
+  apercuCongeAffiche(): Readonly<Record<string, number>> {
+    const r: Record<string, number> = {};
+    for (const x of this.groupeConge.children) r[x.name] = Number(x.userData["polylignes"] ?? 0);
+    return r;
+  }
+
+  /** Nombre de contours de propositions dessinés par genre (recette). */
+  propositionsMursAffichees(): Readonly<Record<string, number>> {
+    const r: Record<string, number> = {};
+    for (const x of this.groupePropositions.children) r[x.name] = ((x as THREE.LineSegments).geometry.getAttribute("position")?.count ?? 0) / 8;
+    return r;
+  }
+
+  /** Nombre de segments surlignés par genre (recette). */
+  differencesAffichees(): { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } {
+    const n = (c: string) => {
+      const l = this.groupeDifferences.children.find((x) => x.name === c) as THREE.LineSegments | undefined;
+      return l ? (l.geometry.getAttribute("position")?.count ?? 0) / 2 : 0;
+    };
+    return { ajoutes: n(COULEUR_DIFF_AJOUTE), modifies: n(COULEUR_DIFF_MODIFIE), supprimes: n(COULEUR_DIFF_SUPPRIME) };
+  }
+
+  /** (F06, lot 3) Surligne les arêtes en défaut d'un solide par motif (repère monde) ; `null` efface le surlignage. */
+  poserDefautsSolide(d: Partial<Record<MotifSurlignageSolide, readonly (readonly [Vec3, Vec3])[]>> | null): void {
+    vider(this.groupeSolide);
+    if (d) {
+      for (const motif of Object.keys(COULEURS_SOLIDE) as MotifSurlignageSolide[]) {
+        const segs = d[motif];
+        if (!segs?.length) continue;
+        const geo = new THREE.BufferGeometry().setFromPoints(segs.flatMap(([a, b]) => [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)]));
+        const pointille = motif === "isolees";
+        const couleur = COULEURS_SOLIDE[motif];
+        const l = new THREE.LineSegments(geo, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: 0.08, gapSize: 0.06, depthTest: false }) : new THREE.LineBasicMaterial({ color: couleur, depthTest: false }));
+        if (pointille) l.computeLineDistances();
+        l.renderOrder = 4;
+        l.name = motif;
+        this.groupeSolide.add(l);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Nombre de segments surlignés par motif du diagnostic de solide (recette). */
+  defautsSolideAffiches(): Record<MotifSurlignageSolide, number> {
+    const n = (c: string) => {
+      const l = this.groupeSolide.children.find((x) => x.name === c) as THREE.LineSegments | undefined;
+      return l ? (l.geometry.getAttribute("position")?.count ?? 0) / 2 : 0;
+    };
+    return { bords: n("bords"), proches: n("proches"), multiples: n("multiples"), isolees: n("isolees"), retournees: n("retournees") };
+  }
+
   detruire(): void {
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
@@ -406,6 +723,26 @@ export class VuePlanche {
 
   // ---------------------------------------------------------------------------------------------------------------
   // Dessin
+
+  /** (Extension « Emplacement ») Flèche du nord vrai, posée à l'origine sur le sol : fût, pointe et lettre N. */
+  private flecheNord: THREE.LineSegments | null = null;
+  private majFlecheNord(): void {
+    if (this.flecheNord) {
+      this.scene.remove(this.flecheNord);
+      this.flecheNord.geometry.dispose();
+      this.flecheNord = null;
+    }
+    if (!this.options.flecheNord) return;
+    const n = directionNord(this.options.nord);
+    const e = { x: n.y, y: -n.x };
+    const p = (le: number, la: number) => new THREE.Vector3(n.x * le + e.x * la, n.y * le + e.y * la, 0.01);
+    // Segments : fût 0 → 5 m, pointe, puis la lettre N au-delà de la pointe.
+    const pts = [p(0, 0), p(5, 0), p(5, 0), p(4.2, 0.4), p(5, 0), p(4.2, -0.4), p(5.5, -0.3), p(6.4, -0.3), p(6.4, -0.3), p(5.5, 0.3), p(5.5, 0.3), p(6.4, 0.3)];
+    this.flecheNord = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#d9480f", depthTest: false }));
+    this.flecheNord.frustumCulled = false;
+    this.flecheNord.renderOrder = 5;
+    this.scene.add(this.flecheNord);
+  }
 
   private axes(): THREE.Group {
     const g = new THREE.Group();
@@ -453,9 +790,50 @@ export class VuePlanche {
     }
   }
 
+  /**
+   * (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger : rectangle en tirets bleus centré sur l'origine (là où est
+   * l'Emplacement), avec ses quatre coins. `null` efface.
+   */
+  poserEmpriseTerrain(e: { readonly largeur: number; readonly profondeur: number } | null): void {
+    vider(this.groupeTerrain);
+    if (e) {
+      const x = e.largeur / 2;
+      const y = e.profondeur / 2;
+      const coins = [new THREE.Vector3(-x, -y, 0), new THREE.Vector3(x, -y, 0), new THREE.Vector3(x, y, 0), new THREE.Vector3(-x, y, 0)];
+      const geo = new THREE.BufferGeometry().setFromPoints([...coins, coins[0]!]);
+      const l = new THREE.Line(geo, new THREE.LineDashedMaterial({ color: "#2f6fd6", dashSize: Math.max(e.largeur, e.profondeur) / 60, gapSize: Math.max(e.largeur, e.profondeur) / 120, depthTest: false }));
+      l.computeLineDistances();
+      l.renderOrder = 4;
+      l.name = "emprise";
+      l.userData["largeur"] = e.largeur;
+      l.userData["profondeur"] = e.profondeur;
+      this.groupeTerrain.add(l);
+      const pts = new THREE.Points(new THREE.BufferGeometry().setFromPoints(coins), new THREE.PointsMaterial({ color: "#2f6fd6", size: 8, sizeAttenuation: false, depthTest: false }));
+      pts.renderOrder = 4;
+      this.groupeTerrain.add(pts);
+    }
+    this.rendre();
+  }
+
+  /** Emprise affichée (recette) : dimensions, ou `null`. */
+  empriseTerrainAffichee(): { readonly largeur: number; readonly profondeur: number } | null {
+    const l = this.groupeTerrain.children.find((x) => x.name === "emprise");
+    return l ? { largeur: Number(l.userData["largeur"]), profondeur: Number(l.userData["profondeur"]) } : null;
+  }
+
   /** Nombre de faces de la géométrie rendue (instrumentation de recette, Objets O-5). */
   facesRendues(): number {
     return this.geometrie.faces.length;
+  }
+
+  /** Arêtes rendues par statut des travaux (instrumentation de recette, lot C4, étape 5). */
+  aretesParStatut(): Readonly<Record<string, number>> {
+    const n: Record<string, number> = {};
+    for (const o of this.groupeModele.children) {
+      const st = o.userData["statut"] as string | undefined;
+      if (st && o instanceof THREE.LineSegments) n[st] = (n[st] ?? 0) + (o.geometry.attributes["position"]?.count ?? 0) / 2;
+    }
+    return n;
   }
 
   /** Remplace la géométrie affichée par celle du modèle (aplatie : racine et occurrences). */
@@ -466,7 +844,8 @@ export class VuePlanche {
     const dans = this.rappels.dans?.();
     const chemin = dans !== undefined ? (this.rappels.chemin?.() ?? cheminOccurrence(modele, dans)) : [];
     const o = this.options;
-    this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables });
+    const etage = this.rappels.etage?.() ?? null;
+    this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
     const couleurDe = (f: FaceVisible): string => {
@@ -474,7 +853,20 @@ export class VuePlanche {
       if (o.couleurParBalise) return f.balise ? balises[f.balise]?.couleur ?? COULEUR_RECTO : COULEUR_RECTO;
       return f.materiau ? materiaux[f.materiau]?.couleur ?? COULEUR_MATERIAU_DEFAUT : COULEUR_RECTO;
     };
-    const g = geometrieFaces(this.geometrie.faces.filter((f) => !f.horsContexte), couleurDe);
+    // (Protocole 1.6) Une matière translucide (`opacite` < 1, posée par une extension : gabarit, servitude) se rend à part,
+    // sans écrire la profondeur ; en monochrome, par balise ou en rayons X, toutes les faces restent ensemble.
+    const opaciteDe = (f: FaceVisible): number => {
+      if (o.rayonsX || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees" || o.couleurParBalise || !f.materiau) return 1;
+      const a = materiaux[f.materiau]?.opacite;
+      return typeof a === "number" && a > 0 && a < 1 ? a : 1;
+    };
+    const dansContexte = this.geometrie.faces.filter((f) => !f.horsContexte);
+    const translucides = new Map<number, FaceVisible[]>();
+    for (const f of dansContexte) {
+      const a = opaciteDe(f);
+      if (a < 1) translucides.set(a, [...(translucides.get(a) ?? []), f]);
+    }
+    const g = geometrieFaces(translucides.size ? dansContexte.filter((f) => opaciteDe(f) === 1) : dansContexte, couleurDe);
     const transparent = o.rayonsX;
     const base = { vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, transparent, opacity: transparent ? 0.45 : 1, depthWrite: !transparent };
     const recto = o.modeFace === "lignes-cachees" ? new THREE.MeshBasicMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base }) : new THREE.MeshLambertMaterial({ color: "#ffffff", side: THREE.FrontSide, ...base });
@@ -483,8 +875,17 @@ export class VuePlanche {
     this.facesVerso = new THREE.Mesh(g.clone(), verso);
     this.facesRecto.castShadow = this.facesRecto.receiveShadow = o.ombres;
     this.facesVerso.receiveShadow = o.ombres;
-    const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte).map((a) => [a.a, a.b] as const);
+    const segments = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && !a.statut).map((a) => [a.a, a.b] as const);
+    // Statut des travaux : arêtes à la couleur de leur statut, celles à démolir en tirets ; toujours tracées, même sans « Arêtes ».
+    const statuees = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && a.statut);
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
+    if (o.modeFace !== "filaire")
+      for (const [a, fs] of translucides) {
+        const voile = new THREE.Mesh(geometrieFaces(fs, couleurDe), new THREE.MeshLambertMaterial({ color: "#ffffff", vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: a, depthWrite: false }));
+        voile.renderOrder = 1;
+        voile.userData["opacite"] = a;
+        this.groupeModele.add(voile);
+      }
     const delavees = this.geometrie.faces.filter((f) => f.horsContexte);
     if (delavees.length) {
       // Hors contexte : faces grises translucides, arêtes claires — visibles pour se repérer, jamais confondues avec l'objet ouvert.
@@ -501,8 +902,36 @@ export class VuePlanche {
         pointilles.renderOrder = 3;
         this.groupeModele.add(pointilles);
       }
+      // F04, lot 1 (maquette f04-lot1b) : volume composé ouvert, dernier résultat en pointillé gris estompé.
+      const fantome = aretesDernierResultat(modele, chemin);
+      if (fantome.length) {
+        const l = new THREE.LineSegments(geometrieSegments(fantome), new THREE.LineDashedMaterial({ color: COULEUR_DERNIER_RESULTAT, dashSize: 0.06, gapSize: 0.06, transparent: true, opacity: 0.7 }));
+        l.computeLineDistances();
+        l.userData["dernierResultat"] = true;
+        this.groupeModele.add(l);
+      }
+    }
+    // Cas 4, lot C1, étape 5 : les objets propres à la variante active sont cernés (maquette c1-etape-5a).
+    for (const id of this.rappels.propresVariante?.() ?? []) {
+      const b = boiteOccurrence(modele, id);
+      if (!b) continue;
+      const cerne = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(b.max.x - b.min.x || 1e-3, b.max.y - b.min.y || 1e-3, b.max.z - b.min.z || 1e-3)), new THREE.LineDashedMaterial({ color: COULEUR_POINT_CHOISI, dashSize: 0.1, gapSize: 0.07, depthTest: false }));
+      cerne.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+      cerne.computeLineDistances();
+      cerne.renderOrder = 3;
+      cerne.userData["variante"] = id;
+      this.groupeModele.add(cerne);
     }
     if (o.aretes || o.modeFace === "filaire" || o.modeFace === "lignes-cachees") this.groupeModele.add(new THREE.LineSegments(geometrieSegments(segments), new THREE.LineBasicMaterial({ color: COULEUR_ARETE })));
+    for (const statut of STATUTS_TRAVAUX) {
+      const lot = statuees.filter((a) => a.statut === statut).map((a) => [a.a, a.b] as const);
+      if (!lot.length) continue;
+      const couleur = o.couleursStatut[statut];
+      const l = new THREE.LineSegments(geometrieSegments(lot), statut === "a-demolir" ? new THREE.LineDashedMaterial({ color: couleur, dashSize: 0.15, gapSize: 0.1 }) : new THREE.LineBasicMaterial({ color: couleur }));
+      if (statut === "a-demolir") l.computeLineDistances();
+      l.userData["statut"] = statut;
+      this.groupeModele.add(l);
+    }
     if (o.aretesArriere && o.modeFace !== "filaire") {
       // Arêtes arrière (K) : les arêtes cachées par les faces, en pointillé léger (tracées sans test de profondeur sous les pleines).
       const arriere = new THREE.LineSegments(geometrieSegments(segments), new THREE.LineDashedMaterial({ color: "#6a6a6a", dashSize: 0.12, gapSize: 0.08, depthTest: false, transparent: true, opacity: 0.6 }));
@@ -582,16 +1011,297 @@ export class VuePlanche {
    */
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
-    const p = actifs[actifs.length - 1];
+    const p = this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
+    vider(this.groupeCoupe);
     if (!p) {
       this.moteur.clippingPlanes = [];
       return;
     }
     const n = v3(p.normale).multiplyScalar(p.inverse ? 1 : -1);
-    this.moteur.clippingPlanes = [new THREE.Plane(n, -n.dot(v3(p.origine)))];
+    const plans = [new THREE.Plane(n, -n.dot(v3(p.origine)))];
+    // Cas 2, lot 4 (n° 59) : profondeur vue limitée au-delà de la coupe (même règle que `gardeParCoupe`).
+    if (p.profondeur !== undefined) plans.push(new THREE.Plane(n.clone().negate(), n.dot(v3(p.origine)) + p.profondeur));
+    this.moteur.clippingPlanes = plans;
+    this.majPoche(modele, p);
+  }
+
+  /**
+   * Poché en direct (cas 4, étape 5) : la matière coupée par le plan actif est fermée par un aplat gris, ou hachurée selon
+   * le motif de sa matière (première famille du motif, à l'échelle 1:50 dans la vue 3D). Posé à 1 mm du côté conservé.
+   */
+  private majPoche(modele: Modele, p: NonNullable<Modele["annotations"]>["plansDeCoupe"][string]): void {
+    const o = v3(p.origine);
+    const u = v3(p.u);
+    const w = v3(p.w);
+    const decale = v3(p.normale).multiplyScalar(p.inverse ? 0.001 : -0.001);
+    const vers2 = (q: Vec3) => new THREE.Vector2(v3(q).sub(o).dot(u), v3(q).sub(o).dot(w));
+    const dans = (pt: THREE.Vector2, b: THREE.Vector2[]) => {
+      let r = false;
+      for (let i = 0, j = b.length - 1; i < b.length; j = i++) {
+        const a = b[i]!;
+        const c = b[j]!;
+        if (a.y > pt.y !== c.y > pt.y && pt.x < ((c.x - a.x) * (pt.y - a.y)) / (c.y - a.y) + a.x) r = !r;
+      }
+      return r;
+    };
+    for (const s of sectionsDeCoupe(modele, p, this.options.etatTravaux !== "tout" ? this.options.etatTravaux : undefined, this.rappels.etage?.() ?? null)) {
+      const boucles = s.boucles.map((b) => b.map(vers2));
+      // Pair-impair : une boucle contenue dans un nombre impair d'autres est un trou de la plus petite qui la contient.
+      const profondeur = boucles.map((b, i) => boucles.filter((c, j) => j !== i && dans(b[0]!, c)).length);
+      const aire = (b: THREE.Vector2[]) => Math.abs(THREE.ShapeUtils.area(b));
+      const motifId = s.materiau ? modele.annotations?.materiaux[s.materiau]?.motif : undefined;
+      const famille = motifId ? modele.annotations?.motifs?.[motifId]?.familles[0] : undefined;
+      boucles.forEach((exterieur, i) => {
+        if (profondeur[i]! % 2 === 1) return;
+        const trous = boucles.filter((b, j) => profondeur[j] === profondeur[i]! + 1 && dans(b[0]!, exterieur) && aire(b) < aire(exterieur));
+        const tous = [exterieur, ...trous];
+        const triangles = THREE.ShapeUtils.triangulateShape(exterieur, trous);
+        const plats = tous.flat();
+        const positions: number[] = [];
+        const uvs: number[] = [];
+        // Hachure : pas papier (mm) × 50 / 1000 = pas en mètres à 1:50 ; les lignes suivent l'angle du motif.
+        const pas = famille ? Math.max(Math.abs(famille.dy) * 0.05, 0.005) : 1;
+        const a = famille ? (famille.angle * Math.PI) / 180 : 0;
+        for (const t of triangles)
+          for (const k of t) {
+            const q = plats[k]!;
+            const m3 = o.clone().addScaledVector(u, q.x).addScaledVector(w, q.y).add(decale);
+            positions.push(m3.x, m3.y, m3.z);
+            uvs.push((Math.cos(a) * q.x + Math.sin(a) * q.y) / pas, (-Math.sin(a) * q.x + Math.cos(a) * q.y) / pas);
+          }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        const materiau = new THREE.MeshBasicMaterial({ color: famille ? 0xffffff : 0xd9d9d9, map: famille ? this.textureHachure() : null, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const mesh = new THREE.Mesh(g, materiau);
+        mesh.renderOrder = 1;
+        this.groupeCoupe.add(mesh);
+      });
+    }
+  }
+
+  /**
+   * Références verrouillées (cas 4, lot C4, étape 3) : chaque maquette reçue (triangles dans l'unité du fichier, 9 nombres
+   * par triangle) est posée par son placement (échelle, rotation autour de la verticale, translation), en gris translucide,
+   * sans écrire la profondeur ni être visée par les outils. Les points hors tolérance du récolement sont marqués en rouge.
+   * La géométrie est gardée tant que le fichier (clé) ne change pas.
+   */
+  poserReferences(liste: readonly { readonly id: string; readonly cle: string; readonly positions: Float32Array; readonly echelle: number; readonly placement: { readonly x: number; readonly y: number; readonly z: number; readonly rotation: number }; readonly visible: boolean; readonly opacite: number }[], horsTolerance: readonly Vec3[]): void {
+    for (const enfant of [...this.groupeReferences.children]) {
+      this.groupeReferences.remove(enfant);
+      const m = (enfant as THREE.Mesh).material as THREE.Material | undefined;
+      m?.dispose();
+      if (enfant instanceof THREE.Points) enfant.geometry.dispose();
+    }
+    for (const [id, g] of [...this.geometriesReferences]) {
+      const r = liste.find((x) => x.id === id);
+      if (!r || r.cle !== g.cle) {
+        g.geometrie.dispose();
+        this.geometriesReferences.delete(id);
+      }
+    }
+    for (const r of liste) {
+      let g = this.geometriesReferences.get(r.id)?.geometrie;
+      if (!g) {
+        g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.BufferAttribute(r.positions, 3));
+        g.computeVertexNormals();
+        g.computeBoundingSphere();
+        this.geometriesReferences.set(r.id, { cle: r.cle, geometrie: g });
+      }
+      if (!r.visible) continue;
+      const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ color: COULEUR_HORS_CONTEXTE, side: THREE.DoubleSide, transparent: true, opacity: r.opacite, depthWrite: false }));
+      mesh.position.set(r.placement.x, r.placement.y, r.placement.z);
+      mesh.rotation.set(0, 0, r.placement.rotation);
+      mesh.scale.setScalar(r.echelle);
+      mesh.renderOrder = 1;
+      mesh.userData["reference"] = r.id;
+      this.groupeReferences.add(mesh);
+    }
+    if (horsTolerance.length > 0) {
+      const points = new THREE.Points(new THREE.BufferGeometry().setFromPoints(horsTolerance.map(v3)), new THREE.PointsMaterial({ color: "#b3261e", size: 12, sizeAttenuation: false, depthTest: false }));
+      points.renderOrder = 4;
+      points.name = "hors-tolerance";
+      this.groupeReferences.add(points);
+    }
+    this.rendre();
+  }
+
+  /**
+   * Nuage de points (cas 4, lot C4, étape 7f) : tout le nuage affiché en gris clair, la tranche en sombre, les points
+   * choisis en orange ; panneau ouvert, la boîte de découpe en pointillé bleu à l'altitude de la tranche, avec ses quatre
+   * poignées (glisser une poignée règle la boîte, le coin opposé reste fixe). `null` efface. Rien n'est visé par les
+   * outils : l'accrochage aux points mesurés passe par le contexte des outils.
+   */
+  poserNuage(n: NuageVue | null): void {
+    this.nuage = n;
+    this.dessinerNuage(n?.boite ?? null);
+  }
+
+  private dessinerNuage(boite: NuageVue["boite"] | null): void {
+    for (const enfant of [...this.groupeNuage.children]) {
+      this.groupeNuage.remove(enfant);
+      const o = enfant as THREE.Points;
+      if (o.geometry !== this.geometrieNuage?.geometrie) o.geometry?.dispose();
+      (o.material as THREE.Material | undefined)?.dispose();
+    }
+    const n = this.nuage;
+    if (!n) {
+      this.geometrieNuage?.geometrie.dispose();
+      this.geometrieNuage = null;
+      this.rendre();
+      return;
+    }
+    if (this.geometrieNuage?.cle !== n.cle) {
+      this.geometrieNuage?.geometrie.dispose();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(n.points, 3));
+      g.computeBoundingSphere();
+      this.geometrieNuage = { cle: n.cle, geometrie: g };
+    }
+    const tous = new THREE.Points(this.geometrieNuage.geometrie, new THREE.PointsMaterial({ color: COULEUR_HORS_CONTEXTE, size: 2, sizeAttenuation: false, transparent: true, opacity: 0.55, depthWrite: false }));
+    tous.renderOrder = 1;
+    tous.name = "nuage";
+    this.groupeNuage.add(tous);
+    if (n.tranche.length >= 3) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(n.tranche, 3));
+      const tranche = new THREE.Points(g, new THREE.PointsMaterial({ color: COULEUR_CONTEXTE, size: 3, sizeAttenuation: false, depthTest: false }));
+      tranche.renderOrder = 3;
+      tranche.name = "nuage-tranche";
+      this.groupeNuage.add(tranche);
+    }
+    if (n.choisis.length > 0) {
+      const choisis = new THREE.Points(new THREE.BufferGeometry().setFromPoints(n.choisis.map(v3)), new THREE.PointsMaterial({ color: COULEUR_POINT_CHOISI, size: 8, sizeAttenuation: false, depthTest: false }));
+      choisis.renderOrder = 4;
+      choisis.name = "nuage-choisis";
+      this.groupeNuage.add(choisis);
+    }
+    if (n.poignees && boite) {
+      const z = n.altitude;
+      const coins = [new THREE.Vector3(boite.xmin, boite.ymin, z), new THREE.Vector3(boite.xmax, boite.ymin, z), new THREE.Vector3(boite.xmax, boite.ymax, z), new THREE.Vector3(boite.xmin, boite.ymax, z)];
+      const cadre = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(coins), new THREE.LineDashedMaterial({ color: COULEUR_SELECTION, dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+      cadre.computeLineDistances();
+      cadre.renderOrder = 4;
+      cadre.name = "nuage-boite";
+      this.groupeNuage.add(cadre);
+      const poignees = new THREE.Points(new THREE.BufferGeometry().setFromPoints(coins), new THREE.PointsMaterial({ color: COULEUR_SELECTION, size: 10, sizeAttenuation: false, depthTest: false }));
+      poignees.renderOrder = 5;
+      poignees.name = "nuage-poignees";
+      this.groupeNuage.add(poignees);
+    }
+    this.rendre();
+  }
+
+  /** Recette : coins de la boîte du nuage à l'écran (px), ou `null` sans poignées. */
+  poigneesNuageEcran(): Point2[] | null {
+    const n = this.nuage;
+    if (!n?.poignees) return null;
+    const b = n.boite;
+    const r = [[b.xmin, b.ymin], [b.xmax, b.ymin], [b.xmax, b.ymax], [b.xmin, b.ymax]].map(([x, y]) => this.versEcran({ x: x!, y: y!, z: n.altitude }));
+    return r.every((p): p is Point2 => p !== null) ? r : null;
+  }
+
+  /** Point du plan horizontal z = altitude sous le curseur, ou `null` (rayon parallèle ou derrière). */
+  private surPlanHorizontal(ecran: Point2, z: number): { x: number; y: number } | null {
+    const r = this.rayon(ecran);
+    if (Math.abs(r.direction.z) < 1e-9) return null;
+    const t = (z - r.origine.z) / r.direction.z;
+    return t > 0 ? { x: r.origine.x + r.direction.x * t, y: r.origine.y + r.direction.y * t } : null;
+  }
+
+  /**
+   * Contrôle de l'enveloppe (cas 4, étape 7c) : les triangles hors enveloppe (monde, 9 nombres chacun) sont couverts d'une
+   * hachure colorée — hachure ET couleur, jamais la couleur seule — ; le point le plus défavorable reçoit un anneau et
+   * une étiquette ; chaque seuil de hauteur saisi est tracé en pointillé à son altitude autour du projet. `null` efface.
+   */
+  poserControleEnveloppe(c: { readonly hors: readonly number[]; readonly point: Vec3 | null; readonly texte: string; readonly seuils: readonly { readonly z: number; readonly texte: string }[]; readonly emprise: { min: Vec3; max: Vec3 } | null } | null): void {
+    vider(this.groupeEnveloppe);
+    for (const e of this.etiquettesEnveloppe) e.el.remove();
+    this.etiquettesEnveloppe = [];
+    if (c) {
+      const etiquette = (texte: string, point: Vec3, classe: string): void => {
+        const el = document.createElement("div");
+        el.className = `planche-etiquette ${classe}`;
+        el.textContent = texte;
+        this.etiquettesDom.append(el);
+        this.etiquettesEnveloppe.push({ el, point });
+      };
+      if (c.hors.length >= 9) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute([...c.hors], 3));
+        // Coordonnées de hachure : projection sur un plan oblique (pas de 0,25 m), lisible quelle que soit l'orientation.
+        const uvs: number[] = [];
+        for (let i = 0; i < c.hors.length; i += 3) {
+          const x = c.hors[i]!;
+          const y = c.hors[i + 1]!;
+          const z = c.hors[i + 2]!;
+          uvs.push(0, (x + y + z) / 0.25);
+        }
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        const hachure = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COULEUR_HORS_ENVELOPPE, map: this.textureHachure(), side: THREE.DoubleSide, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        hachure.renderOrder = 2;
+        hachure.name = "hors-enveloppe";
+        this.groupeEnveloppe.add(hachure);
+      }
+      if (c.point) {
+        const anneau = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(c.point)]), new THREE.PointsMaterial({ color: COULEUR_HORS_ENVELOPPE, size: 14, sizeAttenuation: false, depthTest: false }));
+        anneau.renderOrder = 3;
+        this.groupeEnveloppe.add(anneau);
+        etiquette(c.texte, c.point, "planche-etiquette-enveloppe");
+      }
+      if (c.emprise) {
+        const { min, max } = c.emprise;
+        const pas = this.metresParPixel(this.cible);
+        for (const s of c.seuils) {
+          const pts = [v3({ x: min.x, y: min.y, z: s.z }), v3({ x: max.x, y: min.y, z: s.z }), v3({ x: max.x, y: max.y, z: s.z }), v3({ x: min.x, y: max.y, z: s.z }), v3({ x: min.x, y: min.y, z: s.z })];
+          const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: COULEUR_NIVEAU, dashSize: pas * 8, gapSize: pas * 5 }));
+          l.computeLineDistances();
+          l.frustumCulled = false;
+          this.groupeEnveloppe.add(l);
+          etiquette(s.texte, { x: max.x, y: min.y, z: s.z }, "planche-etiquette-seuil");
+        }
+      }
+    }
+    this.rendre();
+  }
+
+  /** Texture d'une hachure : une ligne noire par période, répétée. */
+  private textureHachure(): THREE.Texture {
+    const deja = this.texturesHachure.get("ligne");
+    if (deja) return deja;
+    const c = document.createElement("canvas");
+    c.width = 4;
+    c.height = 16;
+    const x = c.getContext("2d");
+    if (x) {
+      x.fillStyle = "rgb(255,255,255)";
+      x.fillRect(0, 0, 4, 16);
+      x.fillStyle = "rgb(0,0,0)";
+      x.fillRect(0, 0, 4, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.magFilter = THREE.NearestFilter;
+    this.texturesHachure.set("ligne", tex);
+    return tex;
   }
 
   /** Guides, cotes, textes, plans de coupe (lot 4) ; les annotations sélectionnées sont en couleur de sélection / orange. */
+  /** Textures des fonds calés (cas 4, lot C4, étape 1), gardées d'une mise à jour à l'autre tant que l'image ne change pas. */
+  private texturesFonds = new Map<string, { cle: string; texture: THREE.Texture }>();
+
+  private textureFond(id: string, image: string): THREE.Texture {
+    const cle = `${image.length}:${image.slice(-48)}`;
+    const deja = this.texturesFonds.get(id);
+    if (deja && deja.cle === cle) return deja.texture;
+    deja?.texture.dispose();
+    const texture = new THREE.TextureLoader().load(image, () => this.rendre());
+    texture.colorSpace = THREE.SRGBColorSpace;
+    this.texturesFonds.set(id, { cle, texture });
+    return texture;
+  }
+
   private majAnnotations(modele: Modele, selection: readonly string[]): void {
     vider(this.groupeAnnotations);
     for (const e of this.etiquettesFixes) e.el.remove();
@@ -615,6 +1325,15 @@ export class VuePlanche {
       this.etiquettesFixes.push({ el, point });
     };
     const cs = (id: string, defaut: string): string => (sel.has(id) ? COULEUR_SELECTION : defaut);
+    // (C2, D4b) Police, hauteur (relative aux 2,5 mm par défaut) et alignement d'un texte ou d'une cote, sur l'étiquette.
+    const styler = (st: StyleTexte): void => {
+      const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
+      if (!el) return;
+      if (st.police) el.style.fontFamily = st.police === "serif" ? "serif" : st.police === "mono" ? "monospace" : "sans-serif";
+      if (st.hauteurTexte) el.style.fontSize = `${st.hauteurTexte / 2.5}em`;
+      if (st.alignement) el.style.textAlign = st.alignement === "gauche" ? "left" : st.alignement === "droite" ? "right" : "center";
+      if (st.police) el.dataset["plancheStylePolice"] = st.police;
+    };
     for (const g of Object.values(a.guides)) {
       if (!this.options.guides) break;
       const c = cs(g.id, "#222222");
@@ -622,55 +1341,385 @@ export class VuePlanche {
         const L = 1000;
         const d = v3(g.direction);
         this.groupeAnnotations.add(tirets(c, [{ x: g.origine.x - d.x * L, y: g.origine.y - d.y * L, z: g.origine.z - d.z * L }, { x: g.origine.x + d.x * L, y: g.origine.y + d.y * L, z: g.origine.z + d.z * L }]));
-      } else if (g.genre === "segment") this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      } else if (g.genre === "segment") {
+        this.groupeAnnotations.add(tirets(c, [g.origine, g.fin]));
+        // (C2, D4b) Une file de trame nommée porte son nom à son origine.
+        if (g.nom) etiquette(g.nom, g.origine, "planche-etiquette-file");
+      }
       else {
         const r = pas * 5;
         const o = g.origine;
         this.groupeAnnotations.add(plein(c, [{ x: o.x - r, y: o.y, z: o.z }, { x: o.x + r, y: o.y, z: o.z }]), plein(c, [{ x: o.x, y: o.y - r, z: o.z }, { x: o.x, y: o.y + r, z: o.z }]), plein(c, [{ x: o.x, y: o.y, z: o.z - r }, { x: o.x, y: o.y, z: o.z + r }]));
       }
     }
-    const fmt = (v: number): string => `${v.toFixed(2).replace(".", ",")} m`;
-    const sommetMonde = (id: string): Vec3 | null => {
-      const s = modele.racine.sommets[id];
-      return s ? s.position : null;
-    };
-    for (const c of Object.values(a.cotes)) {
-      const couleur = cs(c.id, "#333333");
-      if (c.genre === "lineaire") {
-        const A = (c.sommets && sommetMonde(c.sommets[0])) ?? c.a;
-        const B = (c.sommets && sommetMonde(c.sommets[1])) ?? c.b;
-        const d = v3(B).sub(v3(A));
-        const L = d.length();
-        if (L < 1e-9) continue;
-        d.normalize();
-        const off = v3(c.position).sub(v3(A));
-        off.sub(d.clone().multiplyScalar(off.dot(d)));
-        const A2 = v3(A).add(off);
-        const B2 = v3(B).add(off);
-        this.groupeAnnotations.add(plein(couleur, [A, A2]), plein(couleur, [B, B2]), plein(couleur, [A2, B2]));
-        etiquette(fmt(L), A2.clone().add(B2).multiplyScalar(0.5), "planche-etiquette-cote");
-      } else {
-        this.groupeAnnotations.add(plein(couleur, [c.centre, c.position]));
-        etiquette(`⌀ ${fmt(2 * c.rayon)}`, c.position, "planche-etiquette-cote");
+    // Cas 4, lot C1, étape 2 (D4-F5-038) : battants (traits pleins) et arcs d'ouverture (tirets) des baies, au niveau fini ;
+    // dérivés des baies, hors de la géométrie du mur. Mur masqué, ou hors de l'étage isolé : rien.
+    const etageVu = this.rappels.etage?.() ?? null;
+    for (const w of mursDuModele(modele)) {
+      const o = modele.racine.occurrences[w.occurrence];
+      if (!w.baies?.length || !o || o.masquee || (etageVu && o.niveau !== etageVu)) continue;
+      const c = cs(w.occurrence, "#222222");
+      for (const b of w.baies) {
+        const tr = traceBaie(modele, w, b);
+        if (!tr) continue;
+        for (const [p, q] of tr.battants) this.groupeAnnotations.add(plein(c, [p, q]));
+        for (const arc of tr.arcs) this.groupeAnnotations.add(tirets(c, [...arc], 4));
       }
     }
+    // Cas 2, lot 1 (cotation) : géométrie des cotes calculée par le modèle (style, extrémités, format, cote trop courte,
+    // orpheline) ; le total d'une chaîne dont la somme affichée diffère est marqué en rouge.
+    this.pasAnnotations = pas;
+    const controle = Object.keys(a.cotes).length ? controlerCotes(modele, this.precisionCotes) : null;
+    const alertes = new Set(controle?.chaines.map((x) => x.total) ?? []);
+    for (const c of Object.values(a.cotes)) {
+      // Cas 2, lot 4 : une cote ou un texte d'une balise masquée n'est pas dessiné.
+      if (baliseMasquee(modele, c.balise)) continue;
+      const d = dessinerCote(modele, c, pas, this.precisionCotes, this.separateurCotes);
+      if (!d) continue;
+      const couleur = cs(c.id, d.orpheline ? "#b3261e" : "#333333");
+      for (const l of d.lignes) this.groupeAnnotations.add(d.orpheline ? tirets(couleur, [...l], 5) : plein(couleur, [...l]));
+      const texte = d.texte;
+      etiquette(texte, d.etiquette, `planche-etiquette-cote${d.orpheline ? " est-orpheline" : ""}${alertes.has(c.id) ? " est-alerte" : ""}${sel.has(c.id) ? " est-selectionne" : ""}`);
+      const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]?.el;
+      if (el) {
+        el.dataset["planchePlein"] = d.plein;
+        el.dataset["plancheCote"] = c.id;
+      }
+      styler(c);
+    }
     for (const t of Object.values(a.textes)) {
+      if (baliseMasquee(modele, t.balise)) continue;
       if (t.genre === "repere") {
         this.groupeAnnotations.add(plein(cs(t.id, "#333333"), [t.ancre, t.position]));
         etiquette(t.texte, t.position, `planche-etiquette-texte${sel.has(t.id) ? " est-selectionne" : ""}`);
+        styler(t);
       } else {
         const el = document.createElement("div");
         el.className = `planche-etiquette planche-etiquette-texte planche-etiquette-ecran${sel.has(t.id) ? " est-selectionne" : ""}`;
         el.textContent = t.texte;
         this.etiquettesDom.append(el);
         this.etiquettesFixes.push({ el, ecran: t.ecran });
+        styler(t);
       }
+    }
+    // Niveaux d'étage (cas 4) : plan de chaque niveau en pointillé autour du dessin, nom et altitude à son coin.
+    const niveaux = niveauxTries(modele);
+    if (niveaux.length > 0) {
+      const e = empriseNiveaux(modele);
+      for (const n of niveaux) {
+        const z = n.altitude;
+        this.groupeAnnotations.add(tirets(COULEUR_NIVEAU, [{ x: e.min.x, y: e.min.y, z }, { x: e.max.x, y: e.min.y, z }, { x: e.max.x, y: e.max.y, z }, { x: e.min.x, y: e.max.y, z }, { x: e.min.x, y: e.min.y, z }], 7));
+        etiquette(`${n.nom}  ${texteAltitude(n.altitude)}`, { x: e.min.x, y: e.min.y, z }, "planche-etiquette-niveau");
+      }
+    }
+    // Locaux (cas 4, étape 3) : étiquette liée au centre de la face de sol (numéro, nom, surface), recalculée avec elle.
+    for (const l of tableauLocaux(modele).lignes) {
+      if (l.centre === null || l.surface === null) continue;
+      etiquette(`${l.local.numero} · ${l.local.nom}\n${l.surface.toFixed(2).replace(".", ",")} m²`, { ...l.centre, z: l.centre.z + 0.01 }, "planche-etiquette-local");
+    }
+    // Fonds calés (cas 4, lot C4, étape 1) : image à plat à son altitude, sous le dessin ; points de calage en lettres.
+    const fonds = Object.values(a.fonds ?? {});
+    for (const id of [...this.texturesFonds.keys()]) if (!fonds.some((f) => f.id === id)) { this.texturesFonds.get(id)!.texture.dispose(); this.texturesFonds.delete(id); }
+    for (const [i, f] of fonds.entries()) {
+      // Fond redressé (étape 7c) : dans son plan vertical ; sinon à plat, juste sous son altitude.
+      const [hg, hd, bd, bg] = coinsFond(f).map((q) => (f.vertical ? pointDuFond(f, q) : { x: q.x, y: q.y, z: f.altitude - 0.002 }));
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([bg!.x, bg!.y, bg!.z, bd!.x, bd!.y, bd!.z, hd!.x, hd!.y, hd!.z, hg!.x, hg!.y, hg!.z], 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      const mat = new THREE.MeshBasicMaterial({ map: this.textureFond(f.id, f.image), transparent: true, opacity: f.opacite, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 });
+      const mesh = new THREE.Mesh(g, mat);
+      // Fonds superposés : le dernier de la liste est dessiné au-dessus, comme l'outil Calage le vise (fondVise).
+      mesh.renderOrder = -2 + (i + 1) / (fonds.length + 1);
+      mesh.userData["fond"] = f.id;
+      this.groupeAnnotations.add(mesh);
+      for (const p of f.points) {
+        etiquette(p.id, pointDuFond(f, versPlan(f.pose, p.pixel)), "planche-etiquette-calage");
+        const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]!.el;
+        el.dataset["calage"] = `${f.id}:${p.id}`;
+      }
+    }
+    // Réserves de chantier (cas 4, étape 7b) : épingle numérotée (ouverte / levée), le numéro toujours écrit.
+    for (const r of Object.values(a.reserves ?? {})) {
+      etiquette(String(r.numero), r.point, `planche-etiquette-reserve est-${r.statut}${sel.has(r.id) ? " est-selectionne" : ""}`);
+      const el = this.etiquettesFixes[this.etiquettesFixes.length - 1]!.el;
+      el.dataset["reserve"] = r.id;
+      el.dataset["statut"] = r.statut;
     }
     for (const p of Object.values(a.plansDeCoupe)) {
       if (!this.options.plansDeCoupe) break;
+      if (baliseMasquee(modele, p.balise)) continue;
       const couleur = sel.has(p.id) ? "#e8891c" : "#8a8a8a";
       this.groupeAnnotations.add(...rectanglePlan(p.origine, p.u, p.w, p.demiU, p.demiW, couleur, p.inverse ? v3(p.normale).multiplyScalar(-1) : v3(p.normale), pas));
     }
+  }
+
+  /**
+   * Raccord des murs (cas 4, lot C1, étape 7 : D4-F5-027) : une marque par jonction non résolue, posée à son lieu, avec
+   * son motif au survol (nœud : rouge ; couches incompatibles : orange). Vide : aucune marque.
+   */
+  poserMarquesJonctions(marques: readonly { readonly point: Vec3; readonly genre: "noeud" | "couches"; readonly motif: string }[]): void {
+    for (const e of this.marquesJonctions) e.el.remove();
+    this.marquesJonctions = [];
+    for (const q of marques) {
+      const el = document.createElement("div");
+      el.className = `planche-marque-jonction planche-marque-jonction-${q.genre}`;
+      el.textContent = "!";
+      el.title = q.motif;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", q.motif);
+      el.dataset["plancheMarqueJonction"] = q.genre;
+      this.etiquettesDom.append(el);
+      this.marquesJonctions.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
+  /**
+   * Contrôle de la maquette bâtiment (cas 4, suite C1, point 1 : D4-F5-039) : une marque numérotée par point, comme
+   * dans le panneau (rouge : la maquette, orange : le niveau), motif au survol ; le point courant est souligné.
+   */
+  poserMarquesControle(marques: readonly { readonly point: Vec3; readonly numero: number; readonly gravite: "maquette" | "niveau"; readonly courant: boolean; readonly motif: string }[]): void {
+    for (const e of this.marquesControle) e.el.remove();
+    this.marquesControle = [];
+    for (const q of marques) {
+      const el = document.createElement("div");
+      el.className = `planche-marque-controle planche-marque-controle-${q.gravite}${q.courant ? " planche-marque-controle-courant" : ""}`;
+      el.textContent = String(q.numero);
+      el.title = q.motif;
+      el.setAttribute("role", "img");
+      el.setAttribute("aria-label", `${q.numero} · ${q.motif}`);
+      el.dataset["plancheMarqueControle"] = q.gravite;
+      el.dataset["numero"] = String(q.numero);
+      this.etiquettesDom.append(el);
+      this.marquesControle.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
+  /**
+   * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; maquette `c1-etape-6a-a-plusieurs.png`) : le curseur de
+   * chaque autre participant, nommé et coloré, avec l'inférence qu'il vise et ce qu'il tape dans Mesures ; son tracé en
+   * cours en tirets à sa couleur, son volume en cours en transparence. Liste vide : rien.
+   */
+  poserParticipants(liste: readonly { readonly userId: string; readonly nom: string; readonly couleur: string; readonly point: Vec3 | null; readonly inference: string | null; readonly saisie: string | null; readonly trace: { readonly genre: "trait" | "volume"; readonly points: readonly Vec3[] } | null }[]): void {
+    vider(this.groupeParticipants);
+    for (const e of this.curseursParticipants) e.el.remove();
+    this.curseursParticipants = [];
+    const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    for (const q of liste) {
+      const t = q.trace;
+      if (t && t.points.length >= 2) {
+        const pts = t.genre === "volume" ? [...t.points, t.points[0]!] : [...t.points];
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(v)), new THREE.LineDashedMaterial({ color: new THREE.Color(q.couleur), dashSize: 0.15, gapSize: 0.1, depthTest: false }));
+        l.computeLineDistances();
+        l.renderOrder = 5;
+        l.name = `participant:${q.userId}`;
+        this.groupeParticipants.add(l);
+        if (t.genre === "volume" && t.points.length >= 3) {
+          const position: number[] = [];
+          for (let i = 1; i + 1 < t.points.length; i++) for (const p of [t.points[0]!, t.points[i]!, t.points[i + 1]!]) position.push(p.x, p.y, p.z);
+          const g = new THREE.BufferGeometry();
+          g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+          const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: new THREE.Color(q.couleur), transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+          f.renderOrder = 5;
+          this.groupeParticipants.add(f);
+        }
+      }
+      if (!q.point) continue;
+      const el = document.createElement("div");
+      el.className = "planche-curseur-participant";
+      el.style.setProperty("--planche-participant", q.couleur);
+      el.dataset["plancheParticipant"] = q.userId;
+      const fleche = document.createElement("span");
+      fleche.className = "planche-curseur-participant-fleche";
+      fleche.setAttribute("aria-hidden", "true");
+      const nom = document.createElement("span");
+      nom.className = "planche-curseur-participant-nom";
+      nom.textContent = q.nom;
+      el.append(fleche, nom);
+      if (q.inference) {
+        const i = document.createElement("span");
+        i.className = "planche-curseur-participant-inference";
+        i.dataset["plancheParticipantInference"] = "";
+        i.textContent = q.inference;
+        el.append(i);
+      }
+      if (q.saisie) {
+        const s = document.createElement("span");
+        s.className = "planche-curseur-participant-saisie";
+        s.dataset["plancheParticipantSaisie"] = "";
+        s.textContent = q.saisie;
+        el.append(s);
+      }
+      this.etiquettesDom.append(el);
+      this.curseursParticipants.push({ el, point: q.point });
+    }
+    this.rendre();
+  }
+
+  /**
+   * Plan de vol (cas 4, lot C2, volet P, étape 1 ; maquette `c2-p1a-plan-de-vol.png`) : trajectoire dorée, une station
+   * numérotée par plan et, pour le plan courant, la pointe de sa visée. On glisse une station pour déplacer la caméra
+   * (dans son plan horizontal), sa pointe pour changer la visée ; `surGlisser` est appelé au lâcher. `null` : rien.
+   */
+  poserPlanDeVol(
+    d: {
+      readonly trajectoire: readonly Vec3[];
+      readonly stations: readonly { readonly position: Vec3; readonly cible: Vec3; readonly titre: string; readonly courant: boolean }[];
+      readonly aide: string;
+      readonly surChoisir: (i: number) => void;
+      readonly surGlisser: (i: number, genre: "station" | "visee", p: Vec3) => void;
+    } | null,
+  ): void {
+    vider(this.groupePlanDeVol);
+    for (const e of this.stationsVol) e.el.remove();
+    this.stationsVol = [];
+    if (!d) return this.rendre();
+    const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+    if (d.trajectoire.length >= 2) {
+      // Tube plutôt qu'un trait : WebGL trace les lignes à 1 pixel ; la maquette montre un ruban lisible.
+      const courbe = new THREE.CatmullRomCurve3(d.trajectoire.map(v));
+      const l = new THREE.Mesh(new THREE.TubeGeometry(courbe, Math.max(32, d.trajectoire.length * 2), 0.06, 6, false), new THREE.MeshBasicMaterial({ color: COULEUR_PLAN_DE_VOL, depthTest: false, transparent: true, opacity: 0.9 }));
+      l.renderOrder = 6;
+      l.name = "plan-de-vol";
+      this.groupePlanDeVol.add(l);
+    }
+    d.stations.forEach((s, i) => {
+      if (s.courant) {
+        const visee = new THREE.Line(new THREE.BufferGeometry().setFromPoints([v(s.position), v(s.cible)]), new THREE.LineDashedMaterial({ color: COULEUR_PLAN_DE_VOL, dashSize: 0.2, gapSize: 0.12, depthTest: false }));
+        visee.computeLineDistances();
+        visee.renderOrder = 6;
+        this.groupePlanDeVol.add(visee);
+      }
+      const station = this.poignee(`${i + 1}`, s.titre + (s.courant ? ` · ${d.aide}` : ""), s.courant ? "planche-station-vol planche-station-vol-courante" : "planche-station-vol", s.position, i, "station", d);
+      station.dataset["plancheStationVol"] = String(i + 1);
+      if (s.courant) {
+        const pointe = this.poignee("", s.titre, "planche-visee-vol", s.cible, i, "visee", d);
+        pointe.dataset["plancheViseeVol"] = String(i + 1);
+      }
+    });
+    this.rendre();
+  }
+
+  /** Poignée HTML d'une station ou d'une visée : un clic choisit le plan, un glisser le déplace (plan horizontal du point). */
+  private poignee(texte: string, titre: string, classe: string, point: Vec3, i: number, genre: "station" | "visee", d: { readonly surChoisir: (i: number) => void; readonly surGlisser: (i: number, genre: "station" | "visee", p: Vec3) => void }): HTMLDivElement {
+    const el = document.createElement("div");
+    el.className = classe;
+    el.textContent = texte;
+    el.title = titre;
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", titre);
+    this.etiquettesDom.append(el);
+    const entree: { el: HTMLDivElement; point: Vec3 } = { el, point };
+    this.stationsVol.push(entree);
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      const cadre = this.canvas.getBoundingClientRect();
+      let bouge = false;
+      const surPlan = (ev: PointerEvent): Vec3 | null => {
+        const r = this.rayon({ x: ev.clientX - cadre.left, y: ev.clientY - cadre.top });
+        if (Math.abs(r.direction.z) < 1e-6) return null;
+        const k = (point.z - r.origine.z) / r.direction.z;
+        if (!(k > 0)) return null;
+        return { x: r.origine.x + r.direction.x * k, y: r.origine.y + r.direction.y * k, z: point.z };
+      };
+      const deplacer = (ev: PointerEvent) => {
+        const p = surPlan(ev);
+        if (!p) return;
+        bouge = true;
+        entree.point = p;
+        this.placerEtiquettes();
+      };
+      const lacher = (ev: PointerEvent) => {
+        el.removeEventListener("pointermove", deplacer);
+        el.removeEventListener("pointerup", lacher);
+        el.removeEventListener("pointercancel", lacher);
+        if (bouge && ev.type === "pointerup") d.surGlisser(i, genre, entree.point);
+        else d.surChoisir(i);
+      };
+      el.addEventListener("pointermove", deplacer);
+      el.addEventListener("pointerup", lacher);
+      el.addEventListener("pointercancel", lacher);
+    });
+    return el;
+  }
+
+  /**
+   * Vignettes du story-board : la vue rendue depuis chaque caméra, réduite (image JPEG en `data:`), puis la caméra de
+   * travail est rendue telle quelle. Synchrone : chaque image est lue juste après son rendu.
+   */
+  vignettes(cameras: readonly { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }[], largeur = 128, hauteur = 80): string[] {
+    const avant = this.etatCamera();
+    const toile = document.createElement("canvas");
+    toile.width = largeur;
+    toile.height = hauteur;
+    const ctx = toile.getContext("2d");
+    const sortie: string[] = [];
+    const masque = this.groupePlanDeVol.visible;
+    this.groupePlanDeVol.visible = false;
+    try {
+      for (const c of cameras) {
+        this.appliquerScene({ ...c, projection: "perspective" });
+        this.camera.updateMatrixWorld();
+        this.eclairerDepuisCamera();
+        this.moteur.render(this.scene, this.cameraRendue());
+        if (!ctx) {
+          sortie.push("");
+          continue;
+        }
+        const src = this.moteur.domElement;
+        const ratio = largeur / hauteur;
+        const sw = Math.min(src.width, src.height * ratio);
+        const sh = sw / ratio;
+        ctx.drawImage(src, (src.width - sw) / 2, (src.height - sh) / 2, sw, sh, 0, 0, largeur, hauteur);
+        sortie.push(toile.toDataURL("image/jpeg", 0.8));
+      }
+    } finally {
+      this.groupePlanDeVol.visible = masque;
+      this.appliquerScene(avant);
+    }
+    return sortie;
+  }
+
+  /** Stations du plan de vol posées dans la vue (recette). */
+  stationsPlanDeVol(): number {
+    return this.stationsVol.filter((e) => e.el.dataset["plancheStationVol"]).length;
+  }
+
+  /** Curseurs (texte affiché) et tracés des autres participants (recette). */
+  participantsAffiches(): { readonly curseurs: readonly string[]; readonly traces: number } {
+    return { curseurs: this.curseursParticipants.map((e) => e.el.textContent ?? ""), traces: this.groupeParticipants.children.filter((c) => c instanceof THREE.Line).length };
+  }
+
+  /**
+   * (F07, lot 2 : D4-F5-008) Montre une baie choisie dans le tableau des menuiseries : contour de son trou (et ses
+   * diagonales) à la couleur de la sélection, repère posé au centre ; `null` efface. Rien n'entre dans le modèle.
+   */
+  poserBaieMontree(b: { readonly trou: readonly Vec3[]; readonly repere: string } | null): void {
+    for (const o of [...this.groupeBaieMontree.children]) {
+      this.groupeBaieMontree.remove(o);
+      if (o instanceof THREE.Line) o.geometry.dispose();
+    }
+    for (const e of this.marqueBaie) e.el.remove();
+    this.marqueBaie = [];
+    if (b && b.trou.length === 4) {
+      const materiau = new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false });
+      const [a, c, d, e] = b.trou as [Vec3, Vec3, Vec3, Vec3];
+      this.groupeBaieMontree.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(b.trou.map(v3)), materiau));
+      this.groupeBaieMontree.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([v3(a), v3(d), v3(c), v3(e)]), materiau));
+      const centre = { x: (a.x + c.x + d.x + e.x) / 4, y: (a.y + c.y + d.y + e.y) / 4, z: (a.z + c.z + d.z + e.z) / 4 };
+      const el = document.createElement("div");
+      el.className = "planche-marque-baie";
+      el.textContent = b.repere;
+      el.dataset["plancheBaieMontree"] = b.repere;
+      this.etiquettesDom.append(el);
+      this.marqueBaie.push({ el, point: centre });
+    }
+    this.rendre();
   }
 
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
@@ -689,7 +1738,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
@@ -760,6 +1809,8 @@ export class VuePlanche {
       }
     }
     this.inference = vue?.inference && vue.inference.type !== "aucune" ? vue.inference : null;
+    // (Cas 2, lot 2, n° 17) Presque accroché : signalé près du point, jamais corrigé.
+    this.presque = vue?.inference?.presque ?? null;
     if (vue) {
       const lineaire = vue.inference && INFERENCES_LINEAIRES.has(vue.inference.type);
       const direction = lineaire ? vue.inference!.direction : undefined;
@@ -776,20 +1827,20 @@ export class VuePlanche {
       };
       for (const l of vue.apercu.lignes) {
         if (l.length < 2) continue;
-        const couleur = (l.length === 2 ? parallele(l) : !!lineaire) ? vue.inference!.couleur : "#000000";
+        const couleur = vue.apercu.teinte ?? ((l.length === 2 ? parallele(l) : !!lineaire) ? vue.inference!.couleur : "#000000");
         this.groupeApercu.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.map(v3)), new THREE.LineBasicMaterial({ color: couleur, depthTest: false })));
       }
       // Trajet en pointillé (Sélection : de la position d'origine de l'extrémité glissée au curseur).
       for (const l of vue.apercu.pointilles ?? []) {
         if (l.length < 2) continue;
         const fin = l[l.length - 1] as Vec3;
-        const ligne = new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.map(v3)), new THREE.LineDashedMaterial({ color: "#5b7468", dashSize: this.metresParPixel(fin) * 6, gapSize: this.metresParPixel(fin) * 4, depthTest: false }));
+        const ligne = new THREE.Line(new THREE.BufferGeometry().setFromPoints(l.map(v3)), new THREE.LineDashedMaterial({ color: vue.apercu.teinte ?? "#5b7468", dashSize: this.metresParPixel(fin) * 6, gapSize: this.metresParPixel(fin) * 4, depthTest: false }));
         ligne.computeLineDistances();
         this.groupeApercu.add(ligne);
       }
       // Poignées d'extrémité (Sélection) : carrés pleins, taille écran constante, toujours visibles.
       if (vue.apercu.points && vue.apercu.points.length) {
-        const poignees = new THREE.Points(new THREE.BufferGeometry().setFromPoints(vue.apercu.points.map(v3)), new THREE.PointsMaterial({ color: COULEUR_SELECTION, size: 10, sizeAttenuation: false, depthTest: false }));
+        const poignees = new THREE.Points(new THREE.BufferGeometry().setFromPoints(vue.apercu.points.map(v3)), new THREE.PointsMaterial({ color: vue.apercu.teinte ?? COULEUR_SELECTION, size: 10, sizeAttenuation: false, depthTest: false }));
         poignees.renderOrder = 10;
         this.groupeApercu.add(poignees);
       }
@@ -851,7 +1902,10 @@ export class VuePlanche {
       for (const q of vue.references ?? []) this.ajouterPastille(q);
       for (const e of vue.apercu.etiquettes ?? []) {
         const el = document.createElement("div");
-        el.className = "planche-etiquette planche-etiquette-apercu";
+        const extension = vue.apercu.teinte === TEINTE_APERCU_EXTENSION;
+        el.className = `planche-etiquette planche-etiquette-apercu${extension ? " planche-etiquette-extension" : ""}`;
+        // (F10, lot 1) Teinte propre d'un outil du cœur (boîte hors-tout du Mètre en bleu, arête en rouge) : cadre plein.
+        if (vue.apercu.teinte && !extension) Object.assign(el.style, { color: vue.apercu.teinte, border: `1px solid ${vue.apercu.teinte}`, borderRadius: "5px", padding: "0.1rem 0.45rem", background: "#ffffff", opacity: "1", fontWeight: "700" });
         el.textContent = e.texte;
         this.etiquettesDom.append(el);
         this.etiquettesApercu.push({ el, point: e.point });
@@ -916,7 +1970,22 @@ export class VuePlanche {
   }
 
   private majInfobulle(): void {
+    const plein = !this.tactile && this.dernierEcran ? this.valeurPleineSous(this.dernierEcran) : null;
+    if (plein && this.dernierEcran) {
+      this.infobulle.textContent = plein;
+      Object.assign(this.infobulle.style, { display: "block", left: `${this.dernierEcran.x + 16}px`, top: `${this.dernierEcran.y + 18}px` });
+      return;
+    }
     const inf = this.inference;
+    const presque = this.presque;
+    if (presque && this.dernierEcran) {
+      const ecart = presque.genre === "angle-droit" ? `${presque.ecart.toFixed(1).replace(".", ",")}°` : `${Math.round(presque.ecart * 1000)} mm`;
+      this.infobulle.textContent = t(`planche.presque.${presque.genre}`, { ecart });
+      this.infobulle.dataset["presque"] = presque.genre;
+      Object.assign(this.infobulle.style, { display: "block", left: `${this.dernierEcran.x + 16}px`, top: `${this.dernierEcran.y + 18}px` });
+      return;
+    }
+    delete this.infobulle.dataset["presque"];
     if (!inf || !inf.libelle.fr || !this.dernierEcran) {
       this.infobulle.style.display = "none";
       return;
@@ -943,11 +2012,148 @@ export class VuePlanche {
       this.camera.updateMatrixWorld();
       this.ajusterAxes();
       this.eclairerDepuisCamera();
-      this.moteur.render(this.scene, this.camera);
+      this.moteur.render(this.scene, this.cameraRendue());
+      this.dessinerLoupe();
       this.placerMarqueur();
       this.placerEtiquettes();
       this.majTriade();
+      this.recalerCotes();
+      this.placerEchelle();
     });
+  }
+
+  /** Affiche ou masque l'échelle graphique (n° 29) ; elle n'a de sens qu'en projection parallèle exacte. */
+  poserEchelleGraphique(active: boolean): void {
+    this.echelleActive = active;
+    this.rendre();
+  }
+
+  get echelleGraphiqueActive(): boolean {
+    return this.echelleActive;
+  }
+
+  private placerEchelle(): void {
+    const ppm = this.pixelsParMetre();
+    const e = this.echelleActive && ppm !== null ? echelleGraphique(ppm) : null;
+    if (!e) {
+      this.echelleDom.style.display = "none";
+      return;
+    }
+    const sep = (x: number) => String(Math.round(x * 1000) / 1000).replace(".", ",");
+    this.echelleDom.style.display = "block";
+    this.echelleDom.dataset["longueur"] = String(e.longueur);
+    this.echelleDom.dataset["denominateur"] = String(Math.round(e.denominateur));
+    const barre = document.createElement("div");
+    barre.className = "planche-l8-echelle-barre";
+    barre.style.width = `${e.pixels}px`;
+    // Graduations 0, L/4, L/2, L : trois cases alternées, la dernière deux fois plus longue.
+    [25, 25, 50].forEach((part, i) => {
+      const s = document.createElement("span");
+      s.className = i % 2 === 0 ? "planche-l8-echelle-plein" : "planche-l8-echelle-vide";
+      s.style.width = `${part}%`;
+      barre.append(s);
+    });
+    const graduations = document.createElement("div");
+    graduations.className = "planche-l8-echelle-graduations";
+    graduations.style.width = `${e.pixels}px`;
+    for (const g of e.graduations) {
+      const s = document.createElement("span");
+      s.style.left = `${(g / e.longueur) * 100}%`;
+      s.textContent = g === e.longueur ? `${sep(g)} m` : sep(g);
+      graduations.append(s);
+    }
+    const nominale = document.createElement("small");
+    nominale.textContent = t("planche.l8.echelle.nominale", { n: String(Math.round(e.denominateur)) });
+    this.echelleDom.replaceChildren(barre, graduations, nominale);
+  }
+
+  /**
+   * Loupe d'accrochage (cas 2, lot 1, D2-F2-017) : copie agrandie (×LOUPE_FACTEUR) de l'image juste rendue autour du
+   * doigt, posée au-dessus de lui pour qu'il ne la cache pas, avec la mire au centre. Lue dans le même tour que le rendu
+   * (le tampon WebGL n'est pas conservé ensuite).
+   */
+  private dessinerLoupe(): void {
+    const p = this.loupeEn;
+    if (!p) {
+      this.loupeCanvas.remove();
+      return;
+    }
+    if (!this.loupeCanvas.isConnected) this.surcouche.append(this.loupeCanvas);
+    const ctx = this.loupeCanvas.getContext("2d");
+    if (!ctx) return;
+    const ratio = this.canvas.width / Math.max(1, this.canvas.clientWidth);
+    const cote = (TAILLE_LOUPE / LOUPE_FACTEUR) * ratio;
+    ctx.clearRect(0, 0, TAILLE_LOUPE, TAILLE_LOUPE);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(TAILLE_LOUPE / 2, TAILLE_LOUPE / 2, TAILLE_LOUPE / 2 - 1, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(this.canvas, p.x * ratio - cote / 2, p.y * ratio - cote / 2, cote, cote, 0, 0, TAILLE_LOUPE, TAILLE_LOUPE);
+    ctx.restore();
+    const c = TAILLE_LOUPE / 2;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.75)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(c - 10, c);
+    ctx.lineTo(c + 10, c);
+    ctx.moveTo(c, c - 10);
+    ctx.lineTo(c, c + 10);
+    ctx.stroke();
+    const haut = p.y - TAILLE_LOUPE - 40 < 0 ? p.y + 40 : p.y - TAILLE_LOUPE - 40;
+    Object.assign(this.loupeCanvas.style, { left: `${p.x - TAILLE_LOUPE / 2}px`, top: `${haut}px` });
+  }
+
+  private majLoupe(p: Point2 | null): void {
+    this.loupeEn = p && this.rappels.loupe?.() ? p : null;
+    if (!this.loupeEn) this.loupeCanvas.remove();
+    this.rendre();
+  }
+
+  /** Après un zoom, les extrémités et le choix « cote trop courte » suivent la nouvelle échelle (cas 2, lot 1). */
+  private recalerCotes(): void {
+    const m = this.modele;
+    if (!m || !m.annotations || Object.keys(m.annotations.cotes).length === 0 || this.pasAnnotations <= 0) return;
+    const pas = this.metresParPixel(this.cible);
+    if (Math.abs(pas / this.pasAnnotations - 1) < 0.2) return;
+    this.majAnnotations(m, this.cleSelection ? this.cleSelection.split("|") : []);
+    this.rendre();
+  }
+
+  /** (Cas 2, lot 1) Précision d'affichage et séparateur des valeurs de cote. */
+  majFormatCotes(precision: number, separateur: "." | ","): void {
+    if (precision === this.precisionCotes && separateur === this.separateurCotes) return;
+    this.precisionCotes = precision;
+    this.separateurCotes = separateur;
+    if (this.modele) {
+      this.majAnnotations(this.modele, this.cleSelection ? this.cleSelection.split("|") : []);
+      this.rendre();
+    }
+  }
+
+  /** Valeur pleine d'une cote sous le pointeur (survol de son étiquette), sinon null. */
+  private valeurPleineSous(p: Point2): string | null {
+    const r = this.etiquettesDom.getBoundingClientRect();
+    for (const e of this.etiquettesFixes) {
+      const plein = e.el.dataset["planchePlein"];
+      if (!plein || e.el.style.display === "none") continue;
+      const b = e.el.getBoundingClientRect();
+      const x = p.x + r.left;
+      const y = p.y + r.top;
+      if (x >= b.left && x <= b.right && y >= b.top && y <= b.bottom) return plein;
+    }
+    return null;
+  }
+
+  /**
+   * Ancre de la triade dans le coin haut droit (24 novembre 2026, demande du maître d'ouvrage) : centrée sur l'axe vertical
+   * des boutons de la colonne de droite (`x`, px dans la vue) et posée juste au-dessus de la colonne (`bas` : haut de la
+   * colonne). `null` : place par défaut (réserves fixes).
+   */
+  ancrerTriade(ancre: { x: number; bas: number } | null): void {
+    const a = this.ancreTriade;
+    if (a === ancre || (a && ancre && Math.abs(a.x - ancre.x) < 0.5 && Math.abs(a.bas - ancre.bas) < 0.5)) return;
+    this.ancreTriade = ancre;
+    this.majTriade();
   }
 
   /** Préférences de la triade d'orientation et sa légende (repère représenté), données par la Planche. */
@@ -972,7 +2178,11 @@ export class VuePlanche {
     const svg = this.triadeSvg;
     svg.style.display = prefs.visible ? "" : "none";
     if (!prefs.visible) return;
-    const p = placerTriade(prefs.coin, this.largeur, this.hauteur, RESERVES_TRIADE);
+    const ancree = this.ancreTriade && prefs.coin === "haut-droite" ? placerTriadeAncree(this.ancreTriade, this.largeur) : null;
+    const p = ancree ?? placerTriade(prefs.coin, this.largeur, this.hauteur, RESERVES_TRIADE);
+    // Même dessin (viewBox inchangée), simplement réduit quand la triade est ancrée près du bord.
+    svg.setAttribute("width", String(ancree?.taille ?? TAILLE_TRIADE));
+    svg.setAttribute("height", String(ancree?.taille ?? TAILLE_TRIADE));
     svg.style.left = `${p.x}px`;
     svg.style.top = `${p.y}px`;
     svg.setAttribute("data-represente", prefs.represente);
@@ -1029,14 +2239,14 @@ export class VuePlanche {
 
   /** Position écran (px, relative au canevas) d'un point, ou `null` s'il est derrière la caméra. */
   versEcran(p: Vec3): Point2 | null {
-    const v = v3(p).project(this.camera);
+    const v = v3(p).project(this.cameraRendue());
     if (v.z < -1 || v.z > 1) return null;
     return { x: ((v.x + 1) / 2) * this.largeur, y: ((1 - v.y) / 2) * this.hauteur };
   }
 
   /** Rayon caméra → curseur (repère local du projet, mètres). */
   rayon(ecran: Point2): Rayon {
-    this.lanceur.setFromCamera(new THREE.Vector2((ecran.x / this.largeur) * 2 - 1, -(ecran.y / this.hauteur) * 2 + 1), this.camera);
+    this.lanceur.setFromCamera(new THREE.Vector2((ecran.x / this.largeur) * 2 - 1, -(ecran.y / this.hauteur) * 2 + 1), this.cameraRendue());
     return { origine: versVec3(this.lanceur.ray.origin), direction: versVec3(this.lanceur.ray.direction.clone().normalize()) };
   }
 
@@ -1053,7 +2263,55 @@ export class VuePlanche {
     return this.cible.clone();
   }
 
+  /** Demi-hauteur (m) de la vue au plan de la cible : la mesure commune à la perspective très fermée et à l'orthographique. */
+  private demiHauteurParallele(): number {
+    const avant = this.camera.getWorldDirection(new THREE.Vector3());
+    const d = Math.max(0.01, this.cible.clone().sub(this.camera.position).dot(avant));
+    return d * Math.tan((this.camera.fov * Math.PI) / 360);
+  }
+
+  /** Caméra du rendu et de la visée : la perspective, ou en projection parallèle l'orthographique recalée sur elle. */
+  private cameraRendue(): THREE.Camera {
+    if (!this.projectionParallele) return this.camera;
+    const c = this.camera;
+    const o = this.cameraOrtho;
+    const demi = this.demiHauteurParallele();
+    o.top = demi;
+    o.bottom = -demi;
+    o.left = -demi * c.aspect;
+    o.right = demi * c.aspect;
+    o.near = c.near;
+    o.far = c.far;
+    c.updateMatrixWorld();
+    o.position.copy(c.position);
+    o.quaternion.copy(c.quaternion);
+    o.up.copy(c.up);
+    const vue = c.view;
+    if (vue?.enabled) o.setViewOffset(vue.fullWidth, vue.fullHeight, vue.offsetX, vue.offsetY, vue.width, vue.height);
+    else o.clearViewOffset();
+    o.updateProjectionMatrix();
+    o.updateMatrixWorld();
+    return o;
+  }
+
+  /** Recette : genre de la caméra qui rend l'image (« OrthographicCamera » en projection parallèle exacte). */
+  cameraRendueType(): string {
+    return this.cameraRendue().type;
+  }
+
+  /** Recette : modèle affiché (le modèle d'affichage dérivé pendant une axonométrie éclatée). */
+  modeleAffiche(): Modele | null {
+    return this.modele ?? null;
+  }
+
+  /** Pixels par mètre à l'écran en projection parallèle (échelle graphique, n° 29) ; `null` en perspective. */
+  pixelsParMetre(): number | null {
+    return this.projectionParallele ? this.hauteur / (2 * this.demiHauteurParallele()) : null;
+  }
+
   private metresParPixel(p: Vec3 | THREE.Vector3): number {
+    // Projection parallèle exacte : la même valeur partout, quelle que soit la profondeur du point.
+    if (this.projectionParallele) return (2 * this.demiHauteurParallele()) / this.hauteur;
     const d = Math.max(0.01, this.camera.position.distanceTo(new THREE.Vector3(p.x, p.y, p.z)));
     return (2 * d * Math.tan((this.camera.fov * Math.PI) / 360)) / this.hauteur;
   }
@@ -1272,6 +2530,7 @@ export class VuePlanche {
     this.moteur.shadowMap.enabled = this.options.ombres;
     this.soleil.castShadow = this.options.ombres;
     this.majSoleil();
+    this.majFlecheNord();
     if (this.modele) this.majModele(this.modele);
     else this.rendre();
   }
@@ -1282,19 +2541,13 @@ export class VuePlanche {
 
   /** Position du soleil d'après l'heure, le jour de l'année et la latitude (formule de déclinaison simplifiée, nv). */
   private majSoleil(): void {
+    // Calcul pur du modèle (`soleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
+    // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
-    const decl = (23.44 * Math.PI) / 180 * Math.sin(((2 * Math.PI) / 365) * (o.jour - 81));
-    const lat = (o.latitude * Math.PI) / 180;
-    const h = ((o.heure - 12) * 15 * Math.PI) / 180;
-    const sinAlt = Math.sin(lat) * Math.sin(decl) + Math.cos(lat) * Math.cos(decl) * Math.cos(h);
-    const alt = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
-    const cosAz = (Math.sin(decl) - Math.sin(alt) * Math.sin(lat)) / (Math.cos(alt) * Math.cos(lat) || 1e-9);
-    let az = Math.acos(Math.max(-1, Math.min(1, cosAz)));
-    if (h > 0) az = 2 * Math.PI - az;
-    // Azimut depuis le nord (+y) vers l'est (+x) ; le soleil vient de cette direction, à l'altitude calculée.
+    const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
+    const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     const d = 120;
-    const z = Math.max(0.05, Math.sin(alt));
-    this.soleil.position.set(Math.sin(az) * Math.cos(alt) * d, Math.cos(az) * Math.cos(alt) * d, z * d);
+    this.soleil.position.set(s.x * d, s.y * d, Math.max(0.05, s.z) * d);
     this.soleil.target.position.set(0, 0, 0);
     this.soleil.intensity = intensiteLumiere(this.options.ombres);
   }
@@ -1322,7 +2575,7 @@ export class VuePlanche {
     });
   }
 
-  /** Projection : la projection parallèle est rendue par une perspective très fermée (1°) depuis loin — approximation déclarée. */
+  /** Projection : la perspective très fermée (1°) pilote la vue parallèle ; elle est rendue exacte par `cameraRendue` (lot 8). */
   get projection(): "perspective" | "parallele" {
     return this.projectionParallele ? "parallele" : "perspective";
   }
@@ -1362,6 +2615,35 @@ export class VuePlanche {
     this.camera.updateProjectionMatrix();
     if (s.projection === "parallele") this.projection = "parallele";
     this.rendre();
+  }
+
+  /**
+   * Cas 2, lot 4 (n° 43) : échelle nominale 1:n en projection parallèle — la hauteur de la vue à l'écran (pixels CSS à
+   * 96 ppp) vaut la hauteur du modèle divisée par n. Sans effet en perspective.
+   */
+  poserEchelleNominale(echelle: number): void {
+    if (!this.projectionParallele || !(echelle > 0)) return;
+    const hauteurPx = this.moteur.domElement.clientHeight || this.moteur.domElement.height;
+    const demiHauteur = ((hauteurPx / 2) * (25.4 / 96) * echelle) / 1000;
+    const direction = this.camera.position.clone().sub(this.cible).normalize();
+    const d = demiHauteur / Math.tan((this.camera.fov * Math.PI) / 360);
+    this.camera.position.copy(this.cible).add(direction.multiplyScalar(d));
+    this.camera.far = Math.max(20000, d * 4);
+    this.camera.updateProjectionMatrix();
+    this.rendre();
+  }
+
+  /** Nombre de plans de rognage posés par la coupe active (instrumentation). */
+  plansRognage(): number {
+    return this.moteur.clippingPlanes.length;
+  }
+
+  /** Échelle nominale rendue (dénominateur), en projection parallèle ; `null` en perspective (instrumentation). */
+  echelleRendue(): number | null {
+    if (!this.projectionParallele) return null;
+    const hauteurPx = this.moteur.domElement.clientHeight || this.moteur.domElement.height;
+    const demiHauteur = this.camera.position.distanceTo(this.cible) * Math.tan((this.camera.fov * Math.PI) / 360);
+    return (demiHauteur * 1000) / ((hauteurPx / 2) * (25.4 / 96));
   }
 
   /** Vue standard autour de la cible courante, à la même distance (sud = −y, D-017). */
@@ -1413,12 +2695,13 @@ export class VuePlanche {
    * machines appliquent leur propre seuil), relâché, puis clic — après un vrai glisser, la machine ignore ce clic.
    * Le clic porte `double` / `triple` quand il suit un ou deux clics rapprochés (temps et position).
    */
-  private emettre(genre: "survol" | "clic" | "appui" | "glisser" | "relache", p: Point2, nombre: 1 | 2 | 3 = 1): void {
+  private emettre(genre: "survol" | "clic" | "appui" | "glisser" | "relache", p: Point2, nombre: 1 | 2 | 3 = 1, toucherDepuis?: number): void {
     const rayon = this.rayon(p);
     const tolerance = this.tolerance(p);
     const ecran = { x: p.x, y: p.y };
     if (genre === "survol") this.rappels.evenement({ genre, rayon, tolerance, ecran });
     else if (genre === "clic") this.rappels.evenement({ genre, rayon, tolerance, ecran, ...(nombre === 2 ? { double: true } : nombre === 3 ? { triple: true } : {}) });
+    else if (genre === "glisser") this.rappels.evenement({ genre, rayon, tolerance, ecran, ...(toucherDepuis !== undefined ? { toucherDepuis } : {}) });
     else this.rappels.evenement({ genre, rayon, tolerance, ecran });
   }
 
@@ -1448,6 +2731,18 @@ export class VuePlanche {
       return;
     }
     if (e.button !== 0) return;
+    // (Cas 4, lot C4, étape 7f) Poignée de la boîte du nuage sous le pointeur : elle se glisse, l'outil ne reçoit rien.
+    const coins = this.poigneesNuageEcran();
+    if (coins && this.nuage) {
+      const rayonPx = e.pointerType === "touch" ? TOLERANCE_TACTILE_PX : TOLERANCE_PX;
+      const i = coins.findIndex((c) => Math.hypot(c.x - p.x, c.y - p.y) <= rayonPx);
+      if (i >= 0) {
+        const b = this.nuage.boite;
+        const oppose = [{ x: b.xmax, y: b.ymax }, { x: b.xmin, y: b.ymax }, { x: b.xmin, y: b.ymin }, { x: b.xmax, y: b.ymin }][i]!;
+        this.geste = { genre: "poignee", id: e.pointerId, dernier: p, oppose };
+        return;
+      }
+    }
     const camera = this.rappels.outilCamera();
     if (camera) {
       if (camera === "zoom-fenetre") this.geste = { genre: "fenetre", id: e.pointerId, depart: p, dernier: p };
@@ -1463,8 +2758,9 @@ export class VuePlanche {
       this.dernierEcran = p;
       this.emettre("survol", p);
     }
-    this.geste = { genre: "outil", id: e.pointerId, depart: p, dernier: p, glisse: false };
+    this.geste = { genre: "outil", id: e.pointerId, depart: p, dernier: p, glisse: false, ...(e.pointerType === "touch" ? { debut: performance.now() } : {}) };
     this.emettre("appui", p);
+    if (e.pointerType === "touch") this.majLoupe(p);
   };
 
   private surMouvement = (e: PointerEvent): void => {
@@ -1484,6 +2780,13 @@ export class VuePlanche {
       if (nav.deuxDoigts === "orbite") this.orbiter(dx * borneSensibilite(nav.sensibiliteOrbite) * (nav.inverserOrbite ? -1 : 1), dy * borneSensibilite(nav.sensibiliteOrbite) * (nav.inverserOrbite ? -1 : 1));
       else this.panoramique(dx * facteurPan(nav), dy * facteurPan(nav));
       this.geste = { genre: "deux", distance, centre };
+      return;
+    }
+    if (g?.genre === "poignee") {
+      if (g.id !== e.pointerId || !this.nuage) return;
+      g.dernier = p;
+      const q = this.surPlanHorizontal(p, this.nuage.altitude);
+      if (q) this.dessinerNuage(boiteDe(g.oppose, q));
       return;
     }
     if (g && g.genre !== "outil") {
@@ -1520,8 +2823,11 @@ export class VuePlanche {
       if (!g.glisse && Math.hypot(p.x - g.depart.x, p.y - g.depart.y) >= SEUIL_GLISSER_PX) g.glisse = true;
       // Au doigt, le glisser tient lieu de survol : l'aperçu (ligne, rectangle, inférence) suit le doigt, et le
       // relâcher pose le point là où le doigt s'arrête — appuyer-glisser-lâcher, sans touche ni saisie.
-      if (e.pointerType === "touch") this.emettre("survol", p);
-      this.emettre("glisser", p);
+      if (e.pointerType === "touch") {
+        this.emettre("survol", p);
+        this.majLoupe(p);
+      }
+      this.emettre("glisser", p, 1, g.debut === undefined ? undefined : performance.now() - g.debut);
       this.majInfobulle();
       return;
     }
@@ -1539,8 +2845,18 @@ export class VuePlanche {
       if (this.pointeurs.size === 0) this.geste = null;
       return;
     }
+    if (g?.genre === "poignee" && g.id === e.pointerId) {
+      this.geste = null;
+      const q = this.nuage ? this.surPlanHorizontal(p, this.nuage.altitude) : null;
+      const b = q ? boiteDe(g.oppose, q) : null;
+      // Une boîte réduite à un trait (moins d'un centimètre) n'est pas retenue : la boîte précédente revient.
+      if (b && b.xmax - b.xmin >= 0.01 && b.ymax - b.ymin >= 0.01) this.rappels.boiteNuage?.(b);
+      else this.dessinerNuage(this.nuage?.boite ?? null);
+      return;
+    }
     if (g?.genre === "outil" && g.id === e.pointerId) {
       this.geste = null;
+      if (this.loupeEn) this.majLoupe(null);
       this.emettre("relache", p);
       const maintenant = performance.now();
       const d = this.dernierClic;
@@ -1569,6 +2885,7 @@ export class VuePlanche {
 
   private surAnnulation = (e: PointerEvent): void => {
     this.pointeurs.delete(e.pointerId);
+    if (this.loupeEn) this.majLoupe(null);
     if (this.geste?.genre === "outil") this.emettre("relache", this.geste.dernier);
     if (this.pointeurs.size === 0) this.geste = null;
   };

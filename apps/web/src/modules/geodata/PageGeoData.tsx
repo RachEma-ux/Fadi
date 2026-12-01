@@ -11,16 +11,16 @@
  * qui ouvre en surimpression le catalogue rangé par catégorie (Catalogue / Couches / Légende) ; menu hamburger en haut à
  * droite (Données, Mes cartes, Études, Importer, Exporter).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende } from "@parcours/geodata-model";
-import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type ValeurRasterRecue, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ZoneRecue, type ExportRecu } from "./client";
+import { cheminOnglet, ongletDeChemin, ONGLETS_GEODATA, type OngletGeoData, type PaysTerritorial, type CleIndicateur, cleIndicateur, indicateurPourCle, unionIndicateurs, niveauxDeSelection, niveauxDuPoint, rangPourClics, ancetresDe, DELAI_CLICS_MS, combinerFiltres, COMPOSITION_INITIALE, couleurCategorie, filtresNiveaux, type CoucheNiveau, type EtapeNiveau, type Parents, type RangAdministratif, lireValeur, valeursEtiquettes, lireAdresseVue, ecrireAdresseVue, syntheseCouche, fondBascule, regrouperCatalogue, type Composition, type FiltreCouche, type StyleCouche, type ValeurIndicateur, type EntreeLegende, legendeLue, type LegendeLue, type ClassificationLue, assemblerLectureSite, constituerReferenceSite, type Reponse } from "@parcours/geodata-model";
+import { api, ErreurGeoData, type DecoupageRecu, type IndicateurRecu, type CarteRecue, type RangementRecu, type Fond, type CoucheRecue, type EspaceRecu, type FicheRecue, type ResultatRecherche, type ExportRecu } from "./client";
 import { colorationIndicateur, basculerTheme, etatTheme, sansColorationThematique, ajouterCouche, basculerRegroupement, basculerTousRegroupements, regroupementsTousActifs, basculerEtiquettes, basculerToutesEtiquettes, basculerVisibilite, etiquettesToutesAffichees, definirFiltre, definirOpacite, definirStyle, deplacerCouche, etatDepuis, LIBELLES_ENREGISTREMENT, entreesCategories, entreesRaster, retirerCouche, type Categorie, type EtatEnregistrement } from "./composition-ops";
 import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, type OutilCarte } from "./carte/moteur";
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
-import { Etudes, Export, Import, MesCartes, type TraceEnCours } from "./panneaux/travail";
+import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { BarreOutilsCarte } from "./panneaux/BarreOutilsCarte";
-import { BarreRecherche, type ChoixFond, type PlacementOutils } from "./panneaux/BarreRecherche";
+import { BarreRecherche, type ChoixFond } from "./panneaux/BarreRecherche";
 import { PanneauCollection, useCollection, type ModeCollection } from "./panneaux/collection";
 import { BarreTerritoriale } from "./panneaux/BarreTerritoriale";
 import { AVIS_IMPRESSION_BLOQUEE, FicheObjet, imprimerFiche, refusImpressionFiche } from "./panneaux/FicheTerritoriale";
@@ -28,19 +28,38 @@ import { GestionDonnees, rangementDepuis } from "./panneaux/donnees";
 import { TableauDeBord, type ZoneCarte } from "./panneaux/TableauDeBord";
 import { SyntheseVue, type LigneSynthese } from "./panneaux/SyntheseVue";
 import { PastillesThemes, type PastilleTheme } from "./panneaux/PastillesThemes";
+import { BoutonSites } from "./panneaux/BoutonSites";
 import { BarreBas } from "./panneaux/BarreBas";
+import { LIBELLE_EMPLACEMENTS, PanneauEmplacements } from "./panneaux/Emplacements";
+import { BoutonTerrain, PanneauTerrain, useTerrain } from "./panneaux/Terrain";
+import { ConsigneAccueil } from "./panneaux/ConsigneAccueil";
+import { commandeDeTouche, type CommandeClavier } from "./raccourcis";
+import { useOutilsZones } from "./etat/useOutilsZones";
+import { useSelectionFiche } from "./etat/useSelectionFiche";
+import { decisionPremierClic } from "./etat/selection-ops";
+import { outilQuiEnregistre, outilTerrain, voletDeOutil, zoneARetablir } from "./etat/outils-ops";
+import { focaliserSaisie } from "./panneaux/SaisieCoordonnees";
+import { VoletSite, type EtatSite } from "./panneaux/VoletSite";
+import type { TraceSaisi } from "./etat/outils-ops";
+import { usePanneaux } from "./etat/usePanneaux";
+import { AideRaccourcis } from "./panneaux/AideRaccourcis";
+import { basculerOnglet, basculerVolet, carteSeule, cibleEchap, ouvrirOnglet as ouvrirOngletPur, type EtatPanneaux, type OngletPanneau, type VoletPage } from "./etat/panneaux-ops";
+import { etatInitial, generationMoteur, messageMoteur, noterRefus, oublierAvis, transitionMoteur, type AvisCouches } from "./carte/etat-moteur";
+import { carteVide, consigneVisible, niveauAccueil } from "./etat/accueil-ops";
 import { lireFondsNavigateur } from "./fonds-navigateur";
 import { composerPng, ouvrirFenetreImpression, telecharger } from "./export-png";
 import "./geodata.css";
 
-type Onglet = "catalogue" | "couches" | "legende";
-type Volet = "fiche" | "valeur" | "donnees" | "cartes" | "collection" | "etudes" | "import" | "export";
+type Onglet = OngletPanneau;
+type Volet = VoletPage;
 
 const CLE_DERNIERE_CARTE = "geodata.derniere-carte";
 const lireLocal = (k: string) => { try { return window.localStorage.getItem(k); } catch { return null; } };
 const ecrireLocal = (k: string, v: string | null) => { try { if (v === null) window.localStorage.removeItem(k); else window.localStorage.setItem(k, v); } catch { /* stockage indisponible : simple confort perdu */ } };
+/** Rayon de lecture des équipements de l'analyse de site (P13), le défaut de la proximité (D-GD-49). */
+const RAYON_SITE_M = 500;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const estTelephone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches;
+const estTelephone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 700px)").matches;
 const empriseDe = (coords: number[][][] | undefined): [number, number, number, number] | null => {
   const ps = coords?.[0];
   if (!ps?.length) return null;
@@ -61,14 +80,21 @@ export function PageGeoData() {
   // Onglets de GeoData (D-GD-37) : une adresse par onglet (/geodata, /geodata/chiffres-cles…) ; la carte reste montée
   // derrière les autres onglets : couches, sélection, indicateur actif et zoom sont conservés au retour.
   const ongletPage: OngletGeoData = ongletDeChemin(useLocation().pathname);
-  const [bordVisite, setBordVisite] = useState(ongletPage !== "cartes");
-  useEffect(() => { if (ongletPage !== "cartes") setBordVisite(true); }, [ongletPage]);
+  // Panneaux, volets, menus et annonces (P4 : domaine extrait dans `etat/usePanneaux.ts`, comportement inchangé).
+  const {
+    bordVisite, onglet, setOnglet, panneauOuvert, setPanneauOuvert, consigneEcartee, setConsigneEcartee, volet, setVolet,
+    panneauMini, setPanneauMini, placementOutils, setPlacementOutils, annonce, setAnnonce, menuOuvert, setMenuOuvert,
+    menuCartes, setMenuCartes, pastillesOuvertes, setPastillesOuvertes, aideRaccourcis, setAideRaccourcis,
+  } = usePanneaux(ongletPage === "cartes");
   const conteneurCarte = useRef<HTMLDivElement>(null);
   const moteur = useRef<MoteurCarte | null>(null);
   // Composition courante lue par le moteur à sa création (chargé de façon asynchrone, après une éventuelle réouverture).
   const compositionCourante = useRef<Composition>(COMPOSITION_INITIALE);
   const [hauteurHaut, setHauteurHaut] = useState(62);
   const [espace, setEspace] = useState<EspaceRecu | null>(null);
+  // Analyse de site (P13) : dernière lecture du volet « Site ».
+  const [site, setSite] = useState<EtatSite | null>(null);
+  const jetonSite = useRef(0);
   const [erreurEspace, setErreurEspace] = useState<string | null>(null);
   const [catalogue, setCatalogue] = useState<CoucheRecue[] | null>(null);
   const [erreurCatalogue, setErreurCatalogue] = useState<string | null>(null);
@@ -84,30 +110,29 @@ export function PageGeoData() {
   const [valeurs, setValeurs] = useState<Map<string, Map<string, ValeurIndicateur>>>(new Map());
   const [filtres, setFiltres] = useState<Map<string, string[]>>(new Map());
   const [categories, setCategories] = useState<Map<string, Categorie[]>>(new Map());
-  const [valeurPoint, setValeurPoint] = useState<{ titre: string; etat: "chargement" | "erreur" | "ok"; recue?: ValeurRasterRecue; erreur?: string } | null>(null);
-  const [selection, setSelection] = useState<{ coucheId: string; code: string } | null>(null);
-  // Sélection par nombre de clics (D-GD-34) : niveau sélectionné (recette) et contour d'une entité sans couche chargée.
-  const [entite, setEntite] = useState<{ rang: RangAdministratif; code: string; nom: string; coucheId?: string } | null>(null);
-  const [entiteContour, setEntiteContour] = useState<unknown | null>(null);
-  const [fiche, setFiche] = useState<FicheRecue | null>(null);
-  const [ficheEtat, setFicheEtat] = useState<{ chargement: boolean; erreur: string | null }>({ chargement: false, erreur: null });
-  const [coucheTable, setCoucheTable] = useState<string | null>(null);
-  const [onglet, setOnglet] = useState<Onglet>("catalogue");
-  const [panneauOuvert, setPanneauOuvert] = useState(() => !estTelephone());
-  const [volet, setVolet] = useState<Volet | null>(null);
-  const [outil, setOutil] = useState<OutilCarte>("navigation");
-  const [trace, setTrace] = useState<TraceEnCours | null>(null);
-  const [tracePret, setTracePret] = useState<TraceEnCours | null>(null);
-  const [zones, setZones] = useState<ZoneRecue[]>([]);
-  // Zone d'étude qui filtre la carte, la table et la synthèse (D-GD-41) ; codes des objets qui la recoupent, par couche.
-  const [zonesLues, setZonesLues] = useState(false);
-  const [zoneFiltre, setZoneFiltre] = useState<string | null>(null);
-  const derniereZone = useRef<string | null>(null);
-  const [codesZone, setCodesZone] = useState<{ zone: string; couches: Map<string, { codes: string[]; tronque: boolean } | { erreur: string }> } | null>(null);
-  const [analysesIds, setAnalysesIds] = useState<string[]>([]);
-  const [webgl] = useState(webglDisponible);
-  const [erreurCarte, setErreurCarte] = useState<string | null>(webgl ? null : "WebGL n'est pas disponible dans ce navigateur : la carte ne peut pas s'afficher. La recherche, le catalogue, la table et les fiches restent utilisables.");
-  const [chargementMoteur, setChargementMoteur] = useState(webgl);
+  // Sélection, fiche, valeur au point et table (P11 : domaine D4 extrait, `etat/useSelectionFiche.ts`).
+  const { valeurPoint, setValeurPoint, selection, setSelection, entite, setEntite, entiteContour, setEntiteContour, fiche, setFiche,
+    ficheEtat, setFicheEtat, coucheTable, setCoucheTable } = useSelectionFiche();
+  // Catalogue fermé à chaque ouverture de la page (P1, décision D1 de la feuille de route) : la carte d'arrivée reste
+  // dégagée ; le bouton « Données » ou la consigne l'ouvrent.
+  // Consigne d'arrivée écartée pour la session : première fiche, premier outil, première recherche ou fermeture (P1).
+  // Outils, tracé et zones d'étude (P6 : domaine D6 extrait, `etat/useOutilsZones.ts`).
+  const { outil, setOutil, trace, setTrace, tracePret, setTracePret, zones, zonesLues, zoneFiltre, setZoneFiltre, derniereZone,
+    codesZone, setCodesZone, analysesIds, chargerZones, zoneActive } = useOutilsZones();
+  // Terrain haute résolution (TER-05) : état gardé par la page, les couches restent affichées panneau fermé.
+  const terrain = useTerrain(() => moteur.current?.emprise() ?? null);
+  const terrainRef = useRef(terrain);
+  const finirTraceRef = useRef<(o: OutilCarte, s: readonly [number, number][], provenance: "dessin" | "coordonnees") => void>(() => undefined);
+  terrainRef.current = terrain;
+  // État du moteur (P2) : chargement, prêt, sans WebGL, échec de démarrage, contexte perdu — jamais une tuile refusée.
+  const [etatMoteur, envoyerMoteur] = useReducer(transitionMoteur, undefined, () => etatInitial(webglDisponible()));
+  const webgl = etatMoteur.cas !== "sans-webgl";
+  /** Message de l'alerte de la carte ; null = carte disponible (prête ou en chargement), outils et raccourcis actifs. */
+  const erreurCarte = messageMoteur(etatMoteur);
+  /** Change à la création du moteur et à la restauration du contexte : les effets qui posent l'état sur la carte en dépendent. */
+  const generation = generationMoteur(etatMoteur);
+  // Couches dont les tuiles sont refusées (P2) : avis non bloquant par couche.
+  const [avisCouches, setAvisCouches] = useState<AvisCouches>(new Map());
   const [recherche, setRecherche] = useState("");
   const [resultats, setResultats] = useState<ResultatRecherche[] | null>(null);
   const [avisRecherche, setAvisRecherche] = useState<string | null>(null);
@@ -115,16 +140,11 @@ export function PageGeoData() {
   // Panneaux de la mini-barre (D-GD-38) : recherche (loupe), fil de navigation administrative (≡) et fonds — un seul
   // ouvert à la fois ; en ouvrir un referme l'autre sans perdre son état (texte de recherche, fil à jour). État de la page :
   // conservé quand on change d'onglet (la carte reste montée).
-  const [panneauMini, setPanneauMini] = useState<"recherche" | "navigation" | "fonds" | null>(null);
   const rechercheOuverte = panneauMini === "recherche";
-  const [placementOutils, setPlacementOutils] = useState<PlacementOutils | null>(null);
   const basculerPanneauMini = (q: "recherche" | "navigation" | "fonds", ouvert: boolean) => setPanneauMini((a) => (ouvert ? q : a === q ? null : a));
   const basculerRecherche = (ouverte: boolean) => { basculerPanneauMini("recherche", ouverte); if (!ouverte) { setResultats(null); setAvisRecherche(null); } };
-  const [annonce, setAnnonce] = useState("");
-  const [menuOuvert, setMenuOuvert] = useState(false);
   // Menu ☰ : rubrique « Cartes » dépliée (Mes cartes, Collection, Fournisseurs) ; panneau Collection et son mode ;
   // « Enregistrer sous » de Mes cartes (D-GD-36).
-  const [menuCartes, setMenuCartes] = useState(false);
   const [modeCollection, setModeCollection] = useState<ModeCollection>("ouverte");
   const [enregistrerSousCarte, setEnregistrerSousCarte] = useState(false);
   const collection = useCollection();
@@ -182,7 +202,6 @@ export function PageGeoData() {
   const [etatsCouches, setEtatsCouches] = useState<ReadonlyMap<string, EtatCouche>>(new Map());
   const [nombresVus, setNombresVus] = useState<ReadonlyMap<string, number>>(new Map());
   // Pastilles de thème (D-GD-48) : bande repliable, état mémorisé dans ce navigateur (simple confort).
-  const [pastillesOuvertes, setPastillesOuvertes] = useState(() => lireLocal("geodata.pastilles") !== "0");
   const [vues, setVues] = useState<Map<string, { cle: string; etat: "chargement" | "ok" | "erreur"; codes: string[]; total: number; tronque: boolean; erreur?: string }>>(new Map());
   const conteneurMini = useRef<HTMLDivElement>(null);
 
@@ -215,7 +234,6 @@ export function PageGeoData() {
   const themes = useMemo(() => (rangementCatalogue ? regrouperCatalogue(catalogue ?? [], "vecteurs", new Set<string>(), rangementCatalogue) : [])
     .map((g) => ({ cle: g.categorie.cle, libelle: g.categorie.libelle, couches: g.couches.filter((c) => !c.niveauAdministratif) }))
     .filter((g) => g.couches.length > 0), [catalogue, rangementCatalogue]);
-  const chargerZones = useCallback(() => { api.zones().then((r) => { setZones(r.zones); setZonesLues(true); }).catch(() => undefined); api.analyses().then((r) => setAnalysesIds(r.analyses.map((a) => a.id))).catch(() => undefined); }, []);
 
   useEffect(() => {
     api.espace().then(setEspace).catch((e) => setErreurEspace(message(e)));
@@ -299,7 +317,20 @@ export function PageGeoData() {
   useEffect(() => setAvisFond(null), [fond.id]);
   const disponibilite = carte?.disponibilite ?? {};
   const compositionAffichee = useMemo(() => ({ ...composition, couches: composition.couches.filter((k) => !disponibilite[k.coucheId] || disponibilite[k.coucheId]!.etat === "disponible") }), [composition, disponibilite]);
-  const attributions = useMemo(() => [...new Set([...compositionAffichee.couches.filter((k) => k.visible).map((k) => couchesConnues.get(k.coucheId)?.version.attribution), contourTerritoire?.attribution].filter((x): x is string => !!x))], [compositionAffichee, couchesConnues, contourTerritoire]);
+  // Avis de tuiles refusées (P2) : oubliés quand leur couche quitte la carte ou est masquée.
+  useEffect(() => { setAvisCouches((a) => oublierAvis(a, new Set(compositionAffichee.couches.filter((k) => k.visible).map((k) => k.coucheId)))); }, [compositionAffichee]);
+  // Carte d'arrivée (P1, E-01, Q1) : carte vide → contour du niveau le plus global du découpage lu en base, avec sa source.
+  const etatArrivee = { ongletCartes: ongletPage === "cartes", carteOuverte: !!carte, couchesVisibles: compositionAffichee.couches.filter((k) => k.visible).length };
+  const vide = carteVide(etatArrivee);
+  const niveauArrivee = useMemo(() => niveauAccueil(decoupageRecu?.niveaux), [decoupageRecu]);
+  const coucheArrivee = vide && webgl ? niveauArrivee?.coucheId ?? null : null;
+  const metaArrivee = coucheArrivee ? couchesConnues.get(coucheArrivee) ?? catalogue?.find((c) => c.id === coucheArrivee) ?? null : null;
+  useEffect(() => {
+    // Couche du contour absente du catalogue (non listée) : ses métadonnées sont lues une fois, pour l'attribution.
+    if (coucheArrivee && catalogue && !metaArrivee) api.couche(coucheArrivee).then((c) => connaitre([c])).catch(() => undefined);
+  }, [coucheArrivee, catalogue, metaArrivee, connaitre]);
+  const consigne = consigneVisible({ ...etatArrivee, webgl, ecartee: consigneEcartee });
+  const attributions = useMemo(() => [...new Set([...compositionAffichee.couches.filter((k) => k.visible).map((k) => couchesConnues.get(k.coucheId)?.version.attribution), contourTerritoire?.attribution, metaArrivee?.version.attribution].filter((x): x is string => !!x))], [compositionAffichee, couchesConnues, contourTerritoire, metaArrivee]);
   // Couches raster (D-GD-13) connues ; référence lue par le moteur (créé une fois) au moment d'un clic.
   const rasters = useMemo(() => new Set([...couchesConnues.values()].filter((c) => c.typeGeometrie === "raster").map((c) => c.id)), [couchesConnues]);
   // Rang administratif des couches de limites (D-GD-16, D-GD-42) : celui de leur niveau dans la table des niveaux en base.
@@ -345,7 +376,7 @@ export function PageGeoData() {
   }, [compositionAffichee, indicateursParCouche, indicateursMasques, valeurs]);
   // Coloration selon l'indicateur actif (D-GD-55) : classes des valeurs lues en base, par couche visible qui le porte.
   const colorations = useMemo(() => {
-    const m = new Map<string, { indicateur: IndicateurRecu; couleurs: Map<string, string>; entrees: EntreeLegende[] }>();
+    const m = new Map<string, { indicateur: IndicateurRecu; couleurs: Map<string, string>; entrees: EntreeLegende[]; classification: ClassificationLue; classeDe: Map<string, number | "absente"> }>();
     for (const k of compositionAffichee.couches) {
       const i = indicateursParCouche.get(k.coucheId);
       const vs = i ? valeurs.get(i.id) : undefined;
@@ -355,6 +386,18 @@ export function PageGeoData() {
     }
     return m;
   }, [compositionAffichee, indicateursParCouche, colorationsCoupees, valeurs]);
+  // Légende lue (P9, L1-L5) : période, classification nommée, absences par motif, source, lieu sélectionné ; calculée à
+  // part pour qu'une sélection ne recolore pas la carte.
+  const legendesLues = useMemo(() => {
+    const m = new Map<string, { indicateur: IndicateurRecu; entrees: readonly EntreeLegende[]; lue: LegendeLue | null }>();
+    for (const [id, c] of colorations) {
+      const version = couchesConnues.get(id)?.version;
+      const vs = valeurs.get(c.indicateur.id);
+      const lue = version && vs ? legendeLue({ indicateur: c.indicateur, version, valeurs: vs, entrees: c.entrees, classification: c.classification, classeDe: c.classeDe, selection: selection?.coucheId === id ? selection.code : null }) : null;
+      m.set(id, { indicateur: c.indicateur, entrees: c.entrees, lue });
+    }
+    return m;
+  }, [colorations, couchesConnues, valeurs, selection]);
   const couleursIndicateur = useMemo(() => new Map([...colorations].map(([id, c]) => [id, c.couleurs])), [colorations]);
   // Chemin venu du découpage en base (étapes sans coucheId) : il ne s'applique qu'aux couches dont la version forme ce
   // découpage — jamais à une couche d'un autre pays ou d'une autre source aux codes semblables. Chemin lu dans les couches
@@ -364,7 +407,6 @@ export function PageGeoData() {
     const versions = new Set(paysListe?.find((x) => x.code === paysCourant)?.versions ?? []);
     return couchesNiveau.filter((c) => versions.has(couchesConnues.get(c.coucheId)?.version.id ?? ""));
   }, [chemin, couchesNiveau, paysListe, paysCourant, couchesConnues]);
-  const zoneActive = useMemo(() => zones.find((z) => z.id === zoneFiltre && z.nature === "zone") ?? null, [zones, zoneFiltre]);
   // Zone archivée ou inconnue (adresse d'un autre espace) : le filtre est retiré une fois les zones lues.
   useEffect(() => { if (zoneFiltre && zonesLues && !zoneActive) { setZoneFiltre(null); setAnnonce("Zone d'étude introuvable : filtre de zone retiré."); } }, [zoneFiltre, zonesLues, zoneActive]);
   const cleCouchesVectorielles = [...vectorielles].sort().join(",");
@@ -404,8 +446,7 @@ export function PageGeoData() {
   /** Alt+Z : retire le filtre de zone, ou rétablit la dernière zone filtrée (sinon la zone d'étude la plus récente). */
   const basculerFiltreZone = () => {
     if (zoneFiltre) return filtrerZone(null);
-    const candidates = zones.filter((z) => z.nature === "zone");
-    const cible = candidates.find((z) => z.id === derniereZone.current) ?? candidates[0];
+    const cible = zoneARetablir(zones, derniereZone.current);
     if (!cible) return setAnnonce("Aucune zone d'étude : tracez-en une avec « Tracer une zone d'étude ».");
     filtrerZone(cible.id);
   };
@@ -415,7 +456,7 @@ export function PageGeoData() {
   const jetonVue = useRef(0);
   const cleCouchesSynthese = couchesSynthese.map((k) => `${k.coucheId}@${k.versionId}`).join(",");
   useEffect(() => {
-    if (!syntheseOuverte || chargementMoteur) return;
+    if (!syntheseOuverte || etatMoteur.cas !== "pret") return;
     const jeton = ++jetonVue.current;
     const minuterie = window.setTimeout(() => {
       const emprise = moteur.current?.emprise();
@@ -430,7 +471,10 @@ export function PageGeoData() {
     }, 250);
     return () => window.clearTimeout(minuterie);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [syntheseOuverte, chargementMoteur, composition.camera, cleCouchesSynthese, versionEmprise]);
+  }, [syntheseOuverte, etatMoteur.cas, generation, composition.camera, cleCouchesSynthese, versionEmprise]);
+  // Terrain (TER-09, « comme une carte normale ») : le jeu affiché suit le centre de la vue (levé local sur son emprise,
+  // sinon fond mondial), tant qu'aucun jeu n'a été choisi à la main.
+  useEffect(() => { terrainRef.current.suivreVue(moteur.current?.emprise() ?? null, composition.camera.zoom); }, [composition.camera, versionEmprise]);
   const lignesSynthese = useMemo<LigneSynthese[]>(() => couchesSynthese.map((k) => {
     const titre = couchesConnues.get(k.coucheId)?.titre ?? k.coucheId;
     const v = vues.get(k.coucheId);
@@ -441,7 +485,7 @@ export function PageGeoData() {
     return {
       coucheId: k.coucheId, titre, etat: "ok", tronque: v.tronque,
       synthese: syntheseCouche({ codes: v.codes, total: v.total, retenus: retenus ? new Set(retenus) : null, valeurs: i ? valeursI ?? new Map() : null }),
-      indicateur: i ? { titre: i.titre, unite: i.unite } : null,
+      indicateur: i ? { titre: i.titre, unite: i.unite, periode: i.periode } : null,
     };
   }), [couchesSynthese, couchesConnues, vues, indicateursParCouche, filtresAffiches, valeurs]);
   const rastersCourants = useRef<{ rasters: Set<string>; couches: Map<string, CoucheRecue> }>({ rasters, couches: couchesConnues });
@@ -495,15 +539,19 @@ export function PageGeoData() {
     }
     // Premier clic : toute fiche différée d'une série précédente est abandonnée.
     annulerFicheDifferee();
+    // Décision du premier clic (P11, `etat/selection-ops.ts`) : objet simple, entité administrative, raster, unités au point.
+    const decision = decisionPremierClic({
+      objets, administratives: admin.map((a) => ({ coucheId: a.k.coucheId, rang: a.rang })),
+      rastersVisibles: composition.couches.filter((k) => k.visible && rs.has(k.coucheId)).map((k) => k.coucheId),
+      pays: paysClic, rangsDuPays: (pays ?? []).filter((x) => x.code === paysClic).flatMap((x) => x.niveaux.map((n) => n.rang)),
+    });
     // Un objet d'une couche qui n'est pas une limite administrative (point d'intérêt, ligne…) garde la sélection simple.
-    const autre = objets.find((o) => !admin.some((a) => a.k.coucheId === o.coucheId));
-    if (autre) { serie.current = null; setEntite(null); setEntiteContour(null); setSelection(autre); void ouvrirFiche(autre.coucheId, autre.code); return; }
+    if (decision.cas === "objet") { const autre = decision.objet; serie.current = null; setEntite(null); setEntiteContour(null); setSelection(autre); void ouvrirFiche(autre.coucheId, autre.code); return; }
     const jeton = ++jetons.current;
-    if (admin.length) {
+    if (decision.cas === "effacer") { effacerSelection(); return; }
+    if (decision.cas === "administratif") {
       // Entité la plus fine touchée parmi les couches chargées (un arrondissement s'il y en a un à cet endroit, sinon la commune…).
-      const touches = objets.flatMap((x) => { const a = admin.find((y) => y.k.coucheId === x.coucheId); return a ? [{ o: x, rang: a.rang }] : []; }).sort((a, b) => b.rang - a.rang);
-      if (!touches.length) { effacerSelection(); return; }
-      const { o, rang: rang0 } = touches[0]!;
+      const { objet: o, rang: rang0 } = decision;
       const charges = admin.map((a) => a.rang);
       // Niveaux provisoires (ceux chargés, à partir de l'entité touchée), précisés par ses ancêtres en base dès leur arrivée.
       const niveaux = niveauxDeSelection(charges.filter((r) => r <= rang0), []);
@@ -527,14 +575,11 @@ export function PageGeoData() {
       return;
     }
     // Aucune couche de limites : une couche raster visible garde la lecture de sa valeur au point (D-GD-13).
-    const haut = [...composition.couches].reverse().find((k) => k.visible && rs.has(k.coucheId));
-    if (haut) { effacerSelection(); void ouvrirValeur(haut.coucheId, couches.get(haut.coucheId)?.titre ?? haut.coucheId, p); return; }
+    if (decision.cas === "raster") { effacerSelection(); void ouvrirValeur(decision.coucheId, couches.get(decision.coucheId)?.titre ?? decision.coucheId, p); return; }
     // Carte vierge : les unités du pays courant (barre territoriale) qui contiennent le point ; hors du pays, aucune sélection.
-    const niveauxBase = (pays ?? []).filter((x) => x.code === paysClic).flatMap((x) => x.niveaux.map((n) => n.rang));
-    if (!paysClic || !niveauxDeSelection([], niveauxBase).length) { effacerSelection(); return; }
     const s: SerieSelection = { niveaux: [], unites: new Map(), attendu: 1, jeton };
     serie.current = s;
-    api.unitesAuPoint(paysClic, p.lon, p.lat).then((r) => {
+    api.unitesAuPoint(decision.pays, p.lon, p.lat).then((r) => {
       if (serie.current !== s) return;
       // Niveaux réels de l'endroit (D-GD-42) : toutes les unités en base qui contiennent le point, de la plus fine à la plus globale.
       const us = r.unites;
@@ -559,29 +604,34 @@ export function PageGeoData() {
         moteur.current = creerMoteur(conteneurCarte.current, compositionCourante.current, {
           surEmprise: () => setVersionEmprise((n) => n + 1),
           surEtatsCouches: (e, n) => { setEtatsCouches(new Map(e)); setNombresVus(new Map(n)); },
+          // Terrain (TER-09) : tuiles en chargement ou indisponibles, dites dans le panneau Terrain.
+          surEtatTerrain: (e) => terrainRef.current.setTuiles(e),
           surDeplacement: (camera) => setComposition((c) => (c.camera.lon === camera.lon && c.camera.lat === camera.lat && c.camera.zoom === camera.zoom && c.camera.cap === camera.cap ? c : { ...c, camera })),
           surClic: (objets, p, nbClics) => clicRef.current(objets, p, nbClics),
           surTrace: (o, s) => setTrace({ outil: o, sommets: [...s] }),
-          surTraceTermine: (o, s) => { setTrace({ outil: o, sommets: [...s] }); if (o === "zone" || o === "annotation") setTracePret({ outil: o, sommets: [...s] }); },
-          surErreur: (m) => setErreurCarte(m),
+          surTraceTermine: (o, s) => finirTraceRef.current(o, s, "dessin"),
+          // Seule cause signalée par surErreur : la perte du contexte WebGL ; sa restauration rend la carte (P2).
+          surErreur: () => envoyerMoteur({ type: "contexte-perdu" }),
+          surRestauration: () => envoyerMoteur({ type: "contexte-restaure" }),
+          surRefusTuiles: (source, statut) => setAvisCouches((a) => noterRefus(a, source, statut)),
           surErreurFond: (m) => setAvisFond(m),
         });
-        setChargementMoteur(false);
+        envoyerMoteur({ type: "cree" });
       } catch (e) {
-        setErreurCarte(`La carte n'a pas pu démarrer (${message(e)}). La recherche, la table et les fiches restent utilisables.`);
-        setChargementMoteur(false);
+        envoyerMoteur({ type: "echec-creation", detail: message(e) });
       }
-    }).catch(() => { setErreurCarte("Le moteur cartographique n'a pas pu être chargé (réseau ?). La recherche, la table et les fiches restent utilisables."); setChargementMoteur(false); });
+    }).catch(() => envoyerMoteur({ type: "echec-import" }));
     // Une animation de chargement ne reste jamais affichée indéfiniment.
-    const garde = setTimeout(() => setChargementMoteur(false), 15_000);
+    const garde = setTimeout(() => envoyerMoteur({ type: "delai-depasse" }), 15_000);
     return () => { detruit = true; clearTimeout(garde); moteur.current?.detruire(); moteur.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webgl]);
 
   useEffect(() => {
     moteur.current?.appliquer(compositionAffichee, fond, { valeurs, categories: couleursCategories, rangs, rasters, filtres: filtresAffiches, selection, zones: zonesGeo, attributions, valeursAffichees, couleursIndicateur });
-  }, [compositionAffichee, fond, valeurs, couleursCategories, rangs, rasters, filtresAffiches, selection, zonesGeo, attributions, valeursAffichees, couleursIndicateur, chargementMoteur]);
-  useEffect(() => { moteur.current?.definirOutil(outil); setTrace(null); setTracePret(null); }, [outil, chargementMoteur]);
+  }, [compositionAffichee, fond, valeurs, couleursCategories, rangs, rasters, filtresAffiches, selection, zonesGeo, attributions, valeursAffichees, couleursIndicateur, generation]);
+  useEffect(() => { moteur.current?.definirOutil(outil); setTrace(null); setTracePret(null); }, [outil, generation]);
+  useEffect(() => { moteur.current?.afficherTerrain(terrain.affichage); }, [terrain.affichage, generation]);
 
   compositionCourante.current = composition;
   const etat: EtatEnregistrement = etatForce ?? etatDepuis(composition, carte?.composition ?? null);
@@ -609,6 +659,7 @@ export function PageGeoData() {
 
   async function ouvrirFiche(coucheId: string, code: string) {
     setVolet("fiche");
+    setConsigneEcartee(true);
     if (estTelephone()) setPanneauOuvert(false);
     setFicheEtat({ chargement: true, erreur: null });
     try { setFiche(await api.fiche(coucheId, code)); setFicheEtat({ chargement: false, erreur: null }); }
@@ -679,6 +730,7 @@ export function PageGeoData() {
   async function lancerRecherche() {
     const q = recherche.trim();
     if (q.length < 2) return;
+    setConsigneEcartee(true);
     setAvisRecherche(null);
     try {
       const r = await api.rechercher(q);
@@ -825,34 +877,44 @@ export function PageGeoData() {
   // Alt+↑ remonte, Alt+↓ descend dans l'entité de la fiche ouverte ; jamais pendant une saisie.
   const raccourcisNiveaux = useRef<(e: globalThis.KeyboardEvent) => void>(() => undefined);
   raccourcisNiveaux.current = (e) => {
-    if (e.altKey && (e.key === "p" || e.key === "P" || e.code === "KeyP") && volet === "fiche" && fiche) { e.preventDefault(); const refus = refusImpressionFiche(fiche); if (refus) setAnnonce(refus); else if (!imprimerFiche()) setAnnonce(AVIS_IMPRESSION_BLOQUEE); return; }
+    // Table unique des raccourcis (P3, `raccourcis.ts`) : la commande d'une touche dépend du contexte, jamais d'une cascade.
     const cible = e.target as HTMLElement | null;
-    const saisie = !!cible?.closest("input, select, textarea, [contenteditable='true']");
-    // Alt+M : mini-carte de situation ; Alt+I : impression directe de la carte (boutons de la barre d'outils).
-    if (e.altKey && (e.key === "m" || e.key === "M" || e.code === "KeyM") && !saisie && !erreurCarte) { e.preventDefault(); basculerMiniCarte(); return; }
-    if (e.altKey && (e.key === "i" || e.key === "I" || e.code === "KeyI") && !saisie && !erreurCarte) { e.preventDefault(); imprimerCarte(); return; }
-    // Alt+R : barre de recherche de la carte ouverte ou fermée (loupe de la mini-barre) ; aussi depuis son propre champ.
-    if (e.altKey && (e.key === "r" || e.key === "R" || e.code === "KeyR") && (!saisie || !!cible?.closest("[data-gd-recherche-flottante]"))) { e.preventDefault(); basculerRecherche(!rechercheOuverte); return; }
-    // Alt+L : libellés de la carte affichés ou masqués (bouton « Libellés » de la barre d'outils).
-    if (e.altKey && (e.key === "l" || e.key === "L" || e.code === "KeyL") && !cible?.closest("input, select, textarea, [contenteditable='true']")) { e.preventDefault(); basculerLibelles(); return; }
-    // Lecture de l'emprise (D-GD-40) : Alt+V synthèse de la vue, Alt+G regroupement des points, Alt+K adresse de la vue.
-    if (e.altKey && (e.key === "v" || e.key === "V" || e.code === "KeyV") && !saisie && !erreurCarte) { e.preventDefault(); basculerSynthese(); return; }
-    if (e.altKey && (e.key === "g" || e.key === "G" || e.code === "KeyG") && !saisie && !erreurCarte) { e.preventDefault(); basculerRegroupements(); return; }
-    if (e.altKey && (e.key === "k" || e.key === "K" || e.code === "KeyK") && !saisie) { e.preventDefault(); void copierLien(); return; }
-    // Barre du bas (D-GD-52) : Alt+X carte seule, Alt+C panneau Couches, Alt+E enregistrer.
-    if (e.altKey && (e.key === "x" || e.key === "X" || e.code === "KeyX") && !saisie) { e.preventDefault(); afficherCarteSeule(); return; }
-    if (e.altKey && (e.key === "c" || e.key === "C" || e.code === "KeyC") && !saisie) { e.preventDefault(); basculerCouches(); return; }
-    if (e.altKey && (e.key === "e" || e.key === "E" || e.code === "KeyE") && !saisie) { e.preventDefault(); if (!enregistrementImpossible) void enregistrer(); return; }
-    // Alt+T : bande des pastilles de thème repliée ou affichée (D-GD-48).
-    if (e.altKey && (e.key === "t" || e.key === "T" || e.code === "KeyT") && !saisie) { e.preventDefault(); basculerPastilles(); return; }
-    // Alt+S : vue plan ↔ vue satellite (D-GD-46).
-    if (e.altKey && (e.key === "s" || e.key === "S" || e.code === "KeyS") && !saisie && !erreurCarte) { e.preventDefault(); basculerPlanSatellite(); return; }
-    // Alt+Z : filtre de zone d'étude retiré ou rétabli (D-GD-41).
-    if (e.altKey && (e.key === "z" || e.key === "Z" || e.code === "KeyZ") && !saisie) { e.preventDefault(); basculerFiltreZone(); return; }
-    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-    if (cible?.closest("input, select, textarea, [contenteditable='true']")) return;
-    if (e.key === "ArrowUp" && chemin.length) { e.preventDefault(); remonter(); }
-    if (e.key === "ArrowDown" && volet === "fiche" && fiche && descentePossible(fiche)) { e.preventDefault(); descendre(fiche); }
+    const commande = commandeDeTouche(e, {
+      saisie: !!cible?.closest("input, select, textarea, [contenteditable='true']"),
+      dansRecherche: !!cible?.closest("[data-gd-recherche-flottante]"),
+      carteDisponible: !erreurCarte,
+      ficheOuverte: volet === "fiche" && !!fiche,
+      niveauChoisi: chemin.length > 0,
+      descentePossible: volet === "fiche" && !!fiche && !!descentePossible(fiche),
+    });
+    if (!commande) return;
+    e.preventDefault();
+    const actions: Record<CommandeClavier, () => void> = {
+      "imprimer-fiche": () => { const refus = refusImpressionFiche(fiche!); if (refus) setAnnonce(refus); else if (!imprimerFiche()) setAnnonce(AVIS_IMPRESSION_BLOQUEE); },
+      "mini-carte": basculerMiniCarte,
+      imprimer: imprimerCarte,
+      recherche: () => basculerRecherche(!rechercheOuverte),
+      libelles: basculerLibelles,
+      synthese: basculerSynthese,
+      regrouper: basculerRegroupements,
+      lien: () => void copierLien(),
+      "carte-seule": afficherCarteSeule,
+      couches: basculerCouches,
+      enregistrer: () => { if (!enregistrementImpossible) void enregistrer(); },
+      pastilles: basculerPastilles,
+      "plan-satellite": basculerPlanSatellite,
+      zone: basculerFiltreZone,
+      emplacements: basculerEmplacements,
+      terrain: basculerTerrain,
+      // Sans carte (P7) : l'outil s'ouvre avec sa saisie de coordonnées, qui reçoit le focus.
+      altitude: () => { if (erreurCarte) { choisirOutil("altitude"); focaliserSaisie(); } else basculerOutilTerrain("altitude"); },
+      profil: () => { if (erreurCarte) { choisirOutil("profil"); focaliserSaisie(); } else basculerOutilTerrain("profil"); },
+      remonter,
+      descendre: () => descendre(fiche!),
+      "aide-raccourcis": () => setAideRaccourcis(true),
+      site: basculerSite,
+    };
+    actions[commande]();
   };
   useEffect(() => {
     const ecouter = (e: globalThis.KeyboardEvent) => raccourcisNiveaux.current(e);
@@ -882,10 +944,12 @@ export function PageGeoData() {
     const presentes = new Set(composition.couches.map((k) => k.coucheId));
     if ([...indicateursMasques].some((id) => !presentes.has(id))) setIndicateursMasques(new Set([...indicateursMasques].filter((id) => presentes.has(id))));
   }, [composition, indicateursMasques]);
-  const ouvrirVolet = (v: Volet) => { setVolet(volet === v ? null : v); if (estTelephone()) setPanneauOuvert(false); };
-  const ouvrirOnglet = (o: Onglet) => { setOnglet(o); setPanneauOuvert(true); if (estTelephone()) setVolet(null); };
+  /** Applique une transition pure des panneaux (P4, `etat/panneaux-ops.ts`). */
+  const panneaux = (f: (e: EtatPanneaux) => EtatPanneaux) => { const e = f({ onglet, panneauOuvert, volet }); setOnglet(e.onglet); setPanneauOuvert(e.panneauOuvert); setVolet(e.volet); };
+  const ouvrirVolet = (v: Volet) => panneaux((e) => basculerVolet(e, v, estTelephone()));
+  const ouvrirOnglet = (o: Onglet) => panneaux((e) => ouvrirOngletPur(e, o, estTelephone()));
   // Bouton « Données » (sur la carte et dans le menu) : ouvre le catalogue rangé par catégorie, ou referme le panneau.
-  const basculerDonnees = () => { if (panneauOuvert && onglet === "catalogue") setPanneauOuvert(false); else ouvrirOnglet("catalogue"); };
+  const basculerDonnees = () => panneaux((e) => basculerOnglet(e, "catalogue", estTelephone()));
   const basculerLibelles = () => {
     const avant = etiquettesToutesAffichees(composition, vectorielles);
     if (!composition.couches.some((k) => k.visible && vectorielles.has(k.coucheId))) return;
@@ -893,10 +957,83 @@ export function PageGeoData() {
     setAnnonce(avant ? "Libellés masqués" : "Libellés affichés");
   };
   /** Barre du bas (D-GD-52) : carte seule (panneaux et recherche fermés), panneau Couches ouvert ou refermé. */
-  const afficherCarteSeule = () => { setPanneauOuvert(false); setVolet(null); basculerRecherche(false); };
-  const basculerCouches = () => { if (panneauOuvert && onglet === "couches") setPanneauOuvert(false); else ouvrirOnglet("couches"); };
-  const basculerLegende = () => { if (panneauOuvert && onglet === "legende") setPanneauOuvert(false); else ouvrirOnglet("legende"); };
-  const choisirOutil = (o: OutilCarte) => { setOutil(o); if (o !== "navigation") { setVolet("etudes"); if (estTelephone()) setPanneauOuvert(false); } };
+  const afficherCarteSeule = () => { panneaux(carteSeule); basculerRecherche(false); };
+  const basculerCouches = () => panneaux((e) => basculerOnglet(e, "couches", estTelephone()));
+  const basculerLegende = () => panneaux((e) => basculerOnglet(e, "legende", estTelephone()));
+  /** Tracé terminé, dessiné sur la carte ou saisi au clavier (P7) : mêmes suites, aucune écriture hors zone et annotation. */
+  const finirTrace = (o: OutilCarte, s: readonly [number, number][], provenance: "dessin" | "coordonnees") => {
+    // Outils du terrain (TER-05) : le résultat s'affiche dans le panneau Terrain, aucun tracé n'est gardé ici.
+    if (outilTerrain(o)) { setTrace(null); terrainRef.current.surTrace(o, s); return; }
+    setTrace({ outil: o, sommets: [...s], provenance }); if (outilQuiEnregistre(o)) setTracePret({ outil: o, sommets: [...s], provenance });
+  };
+  finirTraceRef.current = finirTrace;
+  /** Tracé saisi au clavier : le tracé en cours sur la carte est abandonné, puis le tracé saisi suit le chemin commun. */
+  const tracerParCoordonnees = (t: TraceSaisi) => { moteur.current?.annulerTrace(); finirTrace(t.outil, t.sommets, "coordonnees"); };
+  const choisirOutil = (o: OutilCarte) => { setOutil(o); const v = voletDeOutil(o); if (v) { setConsigneEcartee(true); setVolet(v); if (estTelephone()) setPanneauOuvert(false); } };
+  /** Panneau Terrain (TER-05, Alt+H) ; altitude au point (Alt+O) et profil (Alt+U) : outils de la carte, panneau ouvert. */
+  const basculerTerrain = () => { if (volet === "terrain") { setVolet(null); if (outilTerrain(outil)) setOutil("navigation"); } else afficherVolet("terrain"); };
+  /** « Emplacements Projets » (Alt+J) : volet des emplacements à ouvrir dans la Planche. */
+  // Analyse de site (P13, UX-6) : « Que sait-on d'ici ? » — lieu = fiche ouverte, sinon centre de la carte, sinon
+  // coordonnées saisies dans le volet. Cinq lectures au plus, toutes en base ; rien n'est écrit, rien n'est estimé.
+  const lireSite = (lieu: { lon: number; lat: number; libelle: string }) => {
+    const jeton = ++jetonSite.current;
+    setSite({ etat: "chargement", lieu });
+    const rep = <T,>(x: Promise<T>): Promise<Reponse<T>> => x.then((valeur) => ({ ok: true as const, valeur }), (e: unknown) => ({ ok: false as const, erreur: message(e) }));
+    const points = composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => k.coucheId).slice(0, 20);
+    const unitesP = paysCourant ? rep(api.unitesAuPoint(paysCourant, lieu.lon, lieu.lat).then((r) => r.unites.map((u) => ({ code: u.code, nom: u.nom, rang: u.rang, coucheId: u.coucheId, versionId: u.versionId })))) : Promise.resolve(null);
+    const servicesP = points.length ? rep(api.proximitePoint(lieu.lon, lieu.lat, RAYON_SITE_M, points).then((r) => r.couches.map((c) => (c.accessible && c.version ? { ...c, version: c.version } : { coucheId: c.coucheId, accessible: false as const, titre: couchesConnues.get(c.coucheId)?.titre ?? c.coucheId })))) : Promise.resolve({ ok: true as const, valeur: [] });
+    // Grilles affichées (I3 / I6) : valeur au point, chacune rattachée à sa version ; une couche refusée n'est jamais 0.
+    const grillesAffichees = composition.couches.filter((k) => k.visible && rasters.has(k.coucheId)).map((k) => k.coucheId).slice(0, 10);
+    const grillesP = grillesAffichees.length ? rep(Promise.all(grillesAffichees.map((id) => api.valeurRaster(id, Number(lieu.lon.toFixed(6)), Number(lieu.lat.toFixed(6))).then(
+      (v) => (v.version ? { coucheId: id, accessible: true as const, titre: couchesConnues.get(id)?.titre ?? id, grandeur: v.grandeur, unite: v.unite, valeur: v.valeur, classe: v.classe, version: v.version } : { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }),
+      (e: unknown) => { if (e instanceof ErreurGeoData && (e.statut === 404 || e.statut === 403)) return { coucheId: id, accessible: false as const, titre: couchesConnues.get(id)?.titre ?? id }; throw e; })))) : Promise.resolve({ ok: true as const, valeur: [] });
+    const terrainP = rep(api.terrainPoint(lieu.lon, lieu.lat, "MNT").then((t) => (t.disponible ? { disponible: true as const, altitude: t.altitude, produit: "MNT", source: { versionId: t.source.versionId, titre: t.source.titre, attribution: t.source.attribution, licence: t.source.licence.nom, date: t.source.date } } : { disponible: false as const, motif: t.motif })));
+    void (async () => {
+      const unites = await unitesP;
+      const fine = unites?.ok ? [...unites.valeur].sort((a, b) => b.rang - a.rang)[0] : undefined;
+      const [fiche, prix, services, terrainLu, grilles] = await Promise.all([
+        fine ? rep(api.fiche(fine.coucheId, fine.code).then((f) => ({ indicateurs: f.indicateurs.map((i) => ({ titre: i.titre, unite: i.unite || null, periode: i.periode, valeur: lireValeur(i.valeur, i.motifAbsence) })), version: f.couche.version }))) : Promise.resolve(null),
+        // Prix : une route absente (module non activé) vaut « aucune source de prix publiée », jamais une valeur. Les
+        // territoires qui contiennent le lieu sont lus du plus fin au plus global : la première édition trouvée garde son
+        // périmètre réel (une édition de la commune n'est jamais attribuée à l'arrondissement).
+        fine && unites?.ok ? (async () => {
+          for (const u of [...unites.valeur].sort((a, b) => b.rang - a.rang)) {
+            const r = await api.prixAgregats(u.code);
+            if (r.editions.length) return { ok: true as const, valeur: r.editions.map((x) => ({ versionId: x.versionId, libelle: x.libelle, editeur: x.editeur, periode: typeof x.periode === "string" ? x.periode : x.periode ? `${x.periode.debut} – ${x.periode.fin}` : null, attribution: x.attribution, licence: x.licence, perimetre: { code: u.code, nom: u.nom } })) };
+          }
+          return { ok: true as const, valeur: [] };
+        })().catch((e: unknown) => (e instanceof ErreurGeoData && e.statut === 404 ? { ok: true as const, valeur: [] } : { ok: false as const, erreur: message(e) })) : Promise.resolve(null),
+        servicesP, terrainP, grillesP,
+      ]);
+      if (jetonSite.current !== jeton) return;
+      const lecture = assemblerLectureSite({ entree: { nature: "point", repere: "geographic", crs: "EPSG:4326", point: { lon: lieu.lon, lat: lieu.lat }, rayonM: RAYON_SITE_M }, maintenant: new Date(), unites, fiche, services, prix, grilles, terrain: terrainLu });
+      setSite({ etat: "ok", lieu, lecture });
+      setAnnonce("Lecture du site terminée.");
+    })();
+  };
+  const lieuParDefaut = (): { lon: number; lat: number; libelle: string } | null => {
+    if (volet === "fiche" && fiche) return { lon: fiche.centre.coordinates[0], lat: fiche.centre.coordinates[1], libelle: fiche.nom ?? fiche.code };
+    if (!erreurCarte) return { lon: composition.camera.lon, lat: composition.camera.lat, libelle: "Centre de la carte" };
+    return null;
+  };
+  const basculerSite = () => {
+    if (volet === "site") { setVolet(null); return; }
+    setConsigneEcartee(true);
+    const lieu = lieuParDefaut();
+    afficherVolet("site");
+    if (lieu) lireSite(lieu);
+  };
+  /** Référence du site (P14) : renvoi aux versions lues, aucune valeur ; copiée dans le presse-papiers. */
+  const copierReferenceSite = async (): Promise<string> => {
+    if (site?.etat !== "ok") return "Aucune lecture à référencer.";
+    const ref = constituerReferenceSite(site.lecture, espace?.capacites ?? [], new Date());
+    // Dernière référence constituée, lisible par la recette (aucune donnée envoyée).
+    (window as unknown as { __referenceSite?: unknown }).__referenceSite = ref;
+    try { await navigator.clipboard.writeText(JSON.stringify(ref, null, 2)); } catch { return "Copie refusée par le navigateur."; }
+    return `Référence du site copiée : ${ref.lectures.length} lecture(s), ${ref.exclusions.length} exclusion(s).`;
+  };
+  const basculerEmplacements = () => { if (volet === "emplacements") setVolet(null); else afficherVolet("emplacements"); };
+  const basculerOutilTerrain = (o: "altitude" | "profil") => choisirOutil(outil === o ? "navigation" : o);
   const localiser = () => {
     if (!navigator.geolocation) return setAnnonce("Localisation indisponible dans ce navigateur.");
     navigator.geolocation.getCurrentPosition((pos) => moteur.current?.allerA({ lon: pos.coords.longitude, lat: pos.coords.latitude, zoom: 13 }), () => setAnnonce("Localisation refusée ou indisponible."), { timeout: 10_000 });
@@ -941,7 +1078,8 @@ export function PageGeoData() {
   const imageAutorisee = async (analyseIds: string[]) => {
     const r = await api.exporter(carte!.id, carte!.revision, analyseIds);
     if (r.etat !== "autorise") return { r, png: null };
-    if (!moteur.current) throw new Error("Export autorisé, mais la carte n'est pas affichée (WebGL indisponible) : seule la fiche de sources est produite.");
+    // Moteur absent, ou présent mais sans rendu (contexte perdu, P2) : aucune image tentée.
+    if (!moteur.current || etatMoteur.cas !== "pret") throw new Error("Export autorisé, mais la carte n'est pas affichée (WebGL indisponible) : seule la fiche de sources est produite.");
     // Le contour de la barre territoriale est une aide de navigation, hors de la carte enregistrée : il n'entre ni dans
     // l'image ni dans ses attributions (l'export n'autorise que les couches de la carte).
     const m = moteur.current;
@@ -996,7 +1134,7 @@ export function PageGeoData() {
     const vus = t.couches.filter((c) => nombresVus.has(c.id));
     return { cle: t.cle, libelle: t.libelle, etat, couches: t.couches.length, objets: vus.length ? vus.reduce((s, c) => s + (nombresVus.get(c.id) ?? 0), 0) : null };
   }), [themes, composition, nombresVus]);
-  const basculerPastilles = () => setPastillesOuvertes((v) => { ecrireLocal("geodata.pastilles", v ? "0" : null); setAnnonce(v ? "Thèmes repliés" : "Thèmes affichés"); return !v; });
+  const basculerPastilles = () => setPastillesOuvertes((v) => { setAnnonce(v ? "Thèmes repliés" : "Thèmes affichés"); return !v; });
   const basculerThemeCarte = (cle: string) => {
     const t = themes.find((x) => x.cle === cle);
     if (!t) return;
@@ -1031,19 +1169,35 @@ export function PageGeoData() {
     const parRang = vecteurs.filter((k) => rangs.has(k.coucheId)).sort((a, b) => rangs.get(a.coucheId)! - rangs.get(b.coucheId)!);
     return (parRang[0] ?? vecteurs[0])?.coucheId ?? null;
   }, [compositionAffichee, rasters, rangs]);
-  useEffect(() => { moteur.current?.afficherTerritoire(contourTerritoire?.contour ?? null); }, [contourTerritoire, chargementMoteur]);
-  useEffect(() => { moteur.current?.afficherEntite(entiteContour); }, [entiteContour, chargementMoteur]);
-  useEffect(() => { moteur.current?.afficherMiniCarte(miniCarte ? conteneurMini.current : null, coucheSituation); }, [miniCarte, coucheSituation, chargementMoteur]);
+  useEffect(() => { moteur.current?.afficherTerritoire(contourTerritoire?.contour ?? null); }, [contourTerritoire, generation]);
+  useEffect(() => { moteur.current?.afficherAccueil(coucheArrivee); }, [coucheArrivee, generation]);
+  // Signes du lieu lu (P13) : seulement volet « Site » ouvert ; jamais enregistrés ni exportés.
+  useEffect(() => { moteur.current?.afficherSite(volet === "site" && site ? { lon: site.lieu.lon, lat: site.lieu.lat, rayonM: RAYON_SITE_M } : null); }, [volet, site, generation]);
+  useEffect(() => { moteur.current?.afficherEntite(entiteContour); }, [entiteContour, generation]);
+  useEffect(() => { moteur.current?.afficherMiniCarte(miniCarte ? conteneurMini.current : null, coucheSituation); }, [miniCarte, coucheSituation, generation]);
 
+  // Voie clavier du tracé (P7, UX-3), carte active : Espace ajoute un sommet au centre, Retour arrière retire le dernier.
+  // Le gestionnaire clavier de MapLibre ne traite ni l'un ni l'autre ; Alt, Ctrl et Méta restent aux raccourcis.
+  const voieClavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (outil === "navigation" || e.altKey || e.ctrlKey || e.metaKey || !(e.target as HTMLElement).classList.contains("maplibregl-canvas")) return;
+    if (e.key !== " " && e.key !== "Backspace") return;
+    e.preventDefault();
+    const m = moteur.current; if (!m) return;
+    const n = e.key === " " ? m.ajouterSommet() : m.retirerSommet();
+    setAnnonce(e.key === " " ? (outil === "annotation" || outil === "altitude" ? "Point placé au centre de la carte." : `Sommet ajouté au centre de la carte : ${n}.`) : `Dernier sommet retiré : ${n}.`);
+  };
   const clavier = (e: KeyboardEvent<HTMLDivElement>) => {
+    voieClavier(e);
     if (e.key === "Escape") {
-      if (outil !== "navigation" && trace) { moteur.current?.annulerTrace(); setTrace(null); e.stopPropagation(); }
-      else if (menuOuvert) setMenuOuvert(false);
-      else if (resultats) setResultats(null);
-      else if (panneauMini) setPanneauMini(null);
-      else if (volet && estTelephone()) setVolet(null);
+      // Ordre de fermeture par Échap (P4, `cibleEchap`) : tracé, menu, résultats, panneau de la mini-barre, volet (téléphone).
+      const cible = cibleEchap({ traceEnCours: outil !== "navigation" && !!trace, menuOuvert, resultats: !!resultats, panneauMini: !!panneauMini, volet: !!volet, telephone: estTelephone() });
+      if (cible === "trace") { moteur.current?.annulerTrace(); setTrace(null); e.stopPropagation(); }
+      else if (cible === "menu") setMenuOuvert(false);
+      else if (cible === "resultats") setResultats(null);
+      else if (cible === "panneau-mini") setPanneauMini(null);
+      else if (cible === "volet") setVolet(null);
     }
-    if (e.key === "Enter" && outil !== "navigation" && outil !== "annotation" && (e.target as HTMLElement).classList.contains("maplibregl-canvas")) moteur.current?.terminerTrace();
+    if (e.key === "Enter" && outil !== "navigation" && outil !== "annotation" && outil !== "altitude" && (e.target as HTMLElement).classList.contains("maplibregl-canvas")) moteur.current?.terminerTrace();
   };
 
   // Zone des onglets du tableau de bord : l'entité sélectionnée sur la carte, sinon le niveau courant de la barre
@@ -1051,6 +1205,9 @@ export function PageGeoData() {
   const dernierNiveau = chemin[chemin.length - 1];
   const zoneCarte = useMemo<ZoneCarte | null>(() => (entite ? { pays: paysCourant, rang: entite.rang, code: entite.code, nom: entite.nom, coucheId: entite.coucheId ?? null }
     : dernierNiveau ? { pays: paysCourant, rang: dernierNiveau.rang, code: dernierNiveau.code, nom: dernierNiveau.nom, coucheId: dernierNiveau.coucheId || null } : null), [entite, dernierNiveau, paysCourant]);
+
+  // Fiche d'information : un seul élément, rendu à l'identique dans le panneau latéral et dans l'onglet « Fiche d'information ».
+  const ficheObjet = <FicheObjet indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />;
 
   return (
     <div ref={racine} className="geodata-page" style={{ height: `calc(100dvh - ${hauteurHaut}px)` }} onKeyDown={clavier} data-geodata-page data-gd-valeurs-affichees={[...valeursAffichees.keys()].join(" ")} data-gd-selection={entite ? `${entite.rang}:${entite.code}` : ""} data-gd-onglet-actif={ongletPage} data-gd-etats-couches={[...etatsCouches].map(([k, v]) => `${k}:${v}`).join(" ")}>
@@ -1106,7 +1263,13 @@ export function PageGeoData() {
       {etat.etat === "erreur" && <div role="alert" className="gd-bandeau gd-alerte"><p>{etat.message}</p><button type="button" onClick={() => void enregistrer()}>Réessayer</button></div>}
       {erreurEspace && <div role="alert" className="gd-bandeau gd-alerte"><p>{erreurEspace}</p></div>}
       <div className="gd-corps">
-        {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
+        {bordVisite && <TableauDeBord onglet={ongletPage === "cartes" || ongletPage === "fiche" ? "chiffres-cles" : ongletPage} visible={ongletPage !== "cartes" && ongletPage !== "fiche"} paysCourant={paysCourant} paysPret={paysListe !== null || erreurTerritoires !== null} zoneCarte={zoneCarte} zoneEtude={zoneActive?.nom ?? null} />}
+        {ongletPage === "fiche" && (
+          <div className="gd-tableau-bord gd-onglet-fiche" data-gd-onglet-fiche>
+            <div className="gd-ligne-titre"><h2>Fiche d'information</h2></div>
+            {ficheObjet}
+          </div>
+        )}
         {panneauOuvert && <aside className="gd-panneau gd-ouvert" aria-label="Catalogue, couches et légende" data-gd-panneau>
           <div className="gd-onglets">
             <div role="tablist" aria-label="Panneau GeoData" className="gd-liste-onglets">
@@ -1116,66 +1279,84 @@ export function PageGeoData() {
           </div>
           <div id="gd-panneau-contenu" role="tabpanel" aria-labelledby={`gd-onglet-${onglet}`} className="gd-contenu">
               {onglet === "catalogue" && <PanneauCatalogue rangement={rangementCatalogue} couches={catalogue} erreur={erreurCatalogue} composition={composition} onRecharger={chargerCatalogue} indicateurs={{ liste: indicateursCatalogue, actif: indicateurActif, onChoix: choisirIndicateur }} niveaux={decoupage.niveaux} onAjouter={(c) => { setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); setAnnonce(`Couche « ${c.titre} » ajoutée.`); const e = empriseDe(c.emprise?.coordinates); if (e && !composition.couches.length) moteur.current?.allerA({ emprise: e }); }} />}
-              {onglet === "couches" && <PanneauCouches composition={composition} couches={couchesConnues} disponibilite={disponibilite} etats={etatsCouches} nombres={nombresVus} indicateurs={indicateursParCouche} masques={indicateursMasques} onAfficherIndicateur={afficherIndicateur} colorationsCoupees={colorationsCoupees} onColorerIndicateur={colorerIndicateur}
+              {onglet === "couches" && <PanneauCouches composition={composition} couches={couchesConnues} disponibilite={disponibilite} etats={etatsCouches} refusees={avisCouches} nombres={nombresVus} indicateurs={indicateursParCouche} masques={indicateursMasques} onAfficherIndicateur={afficherIndicateur} colorationsCoupees={colorationsCoupees} onColorerIndicateur={colorerIndicateur}
                 onVisibilite={(id) => setComposition((c) => basculerVisibilite(c, id))} onOpacite={(id, o) => setComposition((c) => definirOpacite(c, id, o))}
                 onEtiquettes={(id) => setComposition((c) => basculerEtiquettes(c, id))} onRegrouper={(id) => setComposition((c) => basculerRegroupement(c, id))}
                 onDeplacer={(id, s) => setComposition((c) => deplacerCouche(c, id, s))} onRetirer={(id) => setComposition((c) => retirerCouche(c, id))} onStyle={changerStyle} onTable={setCoucheTable} />}
-              {onglet === "legende" && <PanneauLegende composition={composition} couches={couchesConnues} categories={categories} colorations={colorations} />}
+              {onglet === "legende" && <PanneauLegende composition={composition} couches={couchesConnues} categories={categories} colorations={legendesLues} />}
           </div>
         </aside>}
         <main className="gd-carte" aria-label="Carte" data-gd-zoom={composition.camera.zoom.toFixed(2)}>
-          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur />
+          <div ref={conteneurCarte} className="gd-moteur" data-gd-moteur data-gd-etat-moteur={etatMoteur.cas} />
           <button type="button" className="gd-bouton-donnees" aria-pressed={panneauOuvert && onglet === "catalogue"} onClick={basculerDonnees} data-gd-donnees>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M12 3 3 8l9 5 9-5-9-5ZM3 12l9 5 9-5M3 16l9 5 9-5" /></svg>
             <span>Données</span>
           </button>
+          <BoutonTerrain ouvert={volet === "terrain"} onBasculer={basculerTerrain} />
           <BarreOutilsCarte outil={outil} pleinEcran={pleinEcran} legendeOuverte={panneauOuvert && onglet === "legende"} carteDisponible={!erreurCarte}
             etiquettes={composition.couches.some((k) => k.visible && vectorielles.has(k.coucheId)) ? etiquettesToutesAffichees(composition, vectorielles) : null} onEtiquettes={basculerLibelles}
             miniCarte={miniCarte} onMiniCarte={basculerMiniCarte} onImprimer={imprimerCarte}
             synthese={syntheseOuverte} onSynthese={basculerSynthese} onCopierLien={() => void copierLien()}
             regroupement={composition.couches.some((k) => k.visible && couchesPoints.has(k.coucheId)) ? regroupementsTousActifs(composition, couchesPoints) : null} onRegroupement={basculerRegroupements}
+            site={volet === "site"} onSite={basculerSite}
             onZoom={(d) => moteur.current?.zoomer(d)} onNord={() => moteur.current?.orienterNord()} onPosition={localiser} onPleinEcran={basculerPleinEcran} onOutil={choisirOutil} onLegende={basculerLegende}
             onPlacement={(r) => setPlacementOutils((a) => (a && a.droite === r.droite && a.haut === r.haut && a.largeur === r.largeur && a.hauteur === r.hauteur ? a : r))} />
           <BarreRecherche outils={placementOutils} ouverte={rechercheOuverte} onBasculer={basculerRecherche} texte={recherche} onTexte={setRecherche} onLancer={() => void lancerRecherche()}
             resultats={resultats} avis={avisRecherche} onChoisir={choisirResultat} onFermerResultats={() => { setResultats(null); setAvisRecherche(null); }}
             enregistrement={{ libelle: "Enregistrer", desactive: enregistrementImpossible, onEnregistrer: () => void enregistrer(), etat: etat.etat, etatLibelle: LIBELLES_ENREGISTREMENT[etat.etat], carteNom: carte?.nom ?? null }}
-            planSatellite={planSatellite ? { versSatellite: planSatellite.versSatellite } : null} onPlanSatellite={basculerPlanSatellite}
+           
+            emplacements={{ ouvert: volet === "emplacements", onBasculer: basculerEmplacements }}
             fonds={{ choix: choixFonds, actif: composition.fond, onChoisir: choisirFond, ouverts: panneauMini === "fonds", onBasculer: (o) => basculerPanneauMini("fonds", o) }}
             navigation={{ ouverte: panneauMini === "navigation", onBasculer: (o) => basculerPanneauMini("navigation", o),
               contenu: <BarreTerritoriale pays={paysListe} erreur={erreurTerritoires} paysCourant={paysCourant} chemin={chemin} onPays={changerPays} onChoisir={choisirTerritoire} onRetour={remonter} /> }} />
           {miniCarte && !erreurCarte && <div ref={conteneurMini} className={`gd-mini-carte${panneauOuvert ? " gd-mini-decalee" : ""}`} title="Carte de situation : touchez pour recentrer la carte" aria-label="Carte de situation" role="img" data-gd-mini-carte />}
           {syntheseOuverte && !erreurCarte && <SyntheseVue lignes={lignesSynthese} zoom={composition.camera.zoom} zone={zoneActive?.nom ?? null} decalee={panneauOuvert} haute={miniCarte} onFermer={basculerSynthese} />}
-          {!erreurCarte && <PastillesThemes pastilles={pastilles} ouverte={pastillesOuvertes} decalee={panneauOuvert} onBasculer={basculerPastilles} onTheme={basculerThemeCarte} />}
+          {!erreurCarte && <PastillesThemes pastilles={pastilles} ouverte={pastillesOuvertes} decalee={panneauOuvert} onBasculer={basculerPastilles} onTheme={basculerThemeCarte}
+            apres={<BoutonSites centre={() => { const e = moteur.current?.emprise(); return e ? { lon: (e[0] + e[2]) / 2, lat: (e[1] + e[3]) / 2 } : null; }} allerA={(c) => moteur.current?.allerA(c)} onAnnonce={setAnnonce} />} />}
           {zoneActive && <div className="gd-puce-zone" role="status" data-gd-puce-zone={zoneActive.id}>
             <span>Zone d'étude :</span> <span translate="no">{zoneActive.nom}</span>{zonePartielle && <span> (partiel)</span>}
             {zoneEnCalcul && <span data-gd-zone-calcul> (calcul…)</span>}
             {zoneEchecs > 0 && <span className="gd-alerte" data-gd-zone-echec><span>— filtre impossible, objets masqués pour</span> <span>{zoneEchecs}</span> <span>couche(s)</span></span>}
             <button type="button" onClick={() => filtrerZone(null)} aria-label="Retirer le filtre de zone (Alt+Z)" title="Retirer le filtre de zone (Alt+Z)" aria-keyshortcuts="Alt+Z" data-gd-retirer-zone>×</button>
           </div>}
-          {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={colorations} couches={couchesConnues} decalee={panneauOuvert} />}
+          {!erreurCarte && colorations.size > 0 && <LegendeIndicateur colorations={legendesLues} couches={couchesConnues} decalee={panneauOuvert} />}
           {!erreurCarte && <p className="gd-zoom-affiche" aria-label={`Zoom ${composition.camera.zoom.toFixed(1)}`} data-gd-zoom-affiche><span>Zoom</span> <span>{composition.camera.zoom.toFixed(1).replace(".", ",")}</span></p>}
-          {chargementMoteur && <p role="status" className="gd-sur-carte">Chargement de la carte…</p>}
+          {consigne && <ConsigneAccueil contour={coucheArrivee && niveauArrivee ? { niveau: niveauArrivee.pluriel, pays: paysListe?.find((x) => x.code === paysCourant)?.nom ?? paysCourant ?? "" } : null}
+            decalee={panneauOuvert} onFermer={() => setConsigneEcartee(true)}
+            onCatalogue={() => { setConsigneEcartee(true); ouvrirOnglet("catalogue"); }} onChercher={() => { setConsigneEcartee(true); basculerRecherche(true); }} />}
+          {aideRaccourcis && <AideRaccourcis onFermer={() => setAideRaccourcis(false)} />}
+          {etatMoteur.cas === "chargement" && etatMoteur.animation && <p role="status" className="gd-sur-carte">Chargement de la carte…</p>}
+          {avisCouches.size > 0 && <div role="status" className="gd-sur-carte gd-alerte gd-avis-couches" data-gd-avis-couches={[...avisCouches.keys()].join(" ")}>
+            <p>Une couche n'est plus accessible : ses tuiles sont refusées par le serveur.</p>
+            <ul>{[...avisCouches.keys()].map((id) => <li key={id} translate="no">{couchesConnues.get(id)?.titre ?? id}</li>)}</ul>
+            <div className="gd-actions"><button type="button" onClick={() => setAvisCouches(new Map())} data-gd-fermer-avis-couches>Fermer</button></div>
+          </div>}
           {avisFond && <div role="status" className="gd-sur-carte gd-alerte" data-gd-avis-fond><p>{avisFond}</p><div className="gd-actions"><button type="button" onClick={() => setComposition((c) => ({ ...c, fond: "neutre" }))}>Fond neutre</button><button type="button" onClick={() => setAvisFond(null)}>Fermer</button></div></div>}
           {erreurCarte && <div role="alert" className="gd-sur-carte gd-alerte" data-gd-erreur-carte><p>{erreurCarte}</p></div>}
-          {trace && outil !== "navigation" && <p className="gd-sur-carte gd-mesure-carte" role="status">{trace.sommets.length < 2 ? "Cliquez sur la carte pour commencer." : (outil === "distance" || outil === "surface" || outil === "zone") ? "Tracé en cours — détails dans Études." : ""}</p>}
+          {trace && outil !== "navigation" && <p className="gd-sur-carte gd-mesure-carte" role="status">{trace.sommets.length < 2 ? "Cliquez sur la carte pour commencer." : (outil === "distance" || outil === "surface" || outil === "zone") ? "Tracé en cours — détails dans Études." : outil === "profil" ? "Double-clic ou Entrée pour tracer le profil." : ""}</p>}
         </main>
         <BarreBas carteSeule={!panneauOuvert && !volet} rechercheOuverte={rechercheOuverte} couchesOuvertes={panneauOuvert && onglet === "couches"}
           enregistrementImpossible={enregistrementImpossible} enregistrementLibelle="Enregistrer"
           onCarte={afficherCarteSeule} onChercher={() => basculerRecherche(!rechercheOuverte)} onCouches={basculerCouches} onEnregistrer={() => void enregistrer()} />
         {volet && (
-          <aside className="gd-volet gd-ouvert" aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter" })[volet]} data-gd-volet-ouvert={volet}>
-            <div className="gd-ligne-titre"><h2>{({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données : catégories et couches", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer des données", export: "Exporter" })[volet]}</h2><button type="button" onClick={() => setVolet(null)}>Fermer</button></div>
+          <aside className="gd-volet gd-ouvert" aria-label={({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer", export: "Exporter", terrain: "Terrain", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?" })[volet]} data-gd-volet-ouvert={volet}>
+            <div className="gd-ligne-titre"><h2>{({ fiche: "Fiche d'information", valeur: "Valeur au point", donnees: "Données : catégories et couches", cartes: "Mes cartes", collection: "Collection", etudes: "Études", import: "Importer des données", export: "Exporter", terrain: "Terrain haute résolution", emplacements: LIBELLE_EMPLACEMENTS, site: "Que sait-on d'ici ?" })[volet]}</h2><button type="button" onClick={() => setVolet(null)}>Fermer</button></div>
             {volet === "valeur" && valeurPoint && <FicheValeur {...valeurPoint} onFermer={() => { setVolet(null); setValeurPoint(null); }} />}
-            {volet === "fiche" && <FicheObjet indicateurActif={indicateurActif} proximite={composition.couches.filter((k) => k.visible && couchesPoints.has(k.coucheId)).map((k) => ({ id: k.coucheId, titre: couchesConnues.get(k.coucheId)?.titre ?? k.coucheId }))} subdivisions={fiche ? subdivisionsDe(fiche) : null} onFiche={(id, code) => { setSelection({ coucheId: id, code }); void ouvrirFiche(id, code); }} descendre={(() => { const r = descentePossible(fiche); if (!r || !fiche) return null; const n = nomNiveauEnfant(fiche); return { libelle: n ? `Voir ses ${n}` : "Voir le niveau inférieur", onDescendre: () => descendre(fiche) }; })()} fiche={fiche} chargement={ficheEtat.chargement} erreur={ficheEtat.erreur} onFermer={() => { setVolet(null); effacerSelection(); }} onCentrer={(f) => { const e = empriseDe(f.emprise.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+            {volet === "fiche" && ficheObjet}
             {volet === "donnees" && <GestionDonnees rangement={rangement} erreur={erreurRangement} couches={catalogue} onChange={chargerRangement} />}
             {volet === "cartes" && <MesCartes carte={carte} nouvelle={!carte} enregistrerSous={enregistrerSousCarte} onFinEnregistrerSous={() => setEnregistrerSousCarte(false)} onOuvrir={(id) => void ouvrirCarte(id)} onCarteModifiee={(c) => { setCarte(c); setEtatForce(null); }}
               onNouvelle={nouvelleCarte}
               onEnregistrerSous={async (nom, collectionId) => { const c = await api.creerCarte(nom, composition, collectionId); setCarte(c); setComposition(c.composition); setEtatForce(null); ecrireLocal(CLE_DERNIERE_CARTE, c.id); setAnnonce(`Carte « ${c.nom} » enregistrée.`); if (collectionId) await collection.rafraichir(collectionId).catch(() => undefined); }} />}
             {volet === "collection" && <PanneauCollection etat={collection} mode={modeCollection} onMode={setModeCollection} carte={carte} onOuvrirCarte={(id) => void ouvrirCarte(id)} onAnnonce={setAnnonce} />}
             {volet === "etudes" && <Etudes outil={outil} trace={trace} tracePret={tracePret} couchesPolygones={couchesPolygones} zones={zones} onOutil={setOutil} zoneFiltre={zoneFiltre} onFiltrerZone={filtrerZone}
-              onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones}
+              onTerminer={() => moteur.current?.terminerTrace()} onAnnulerTrace={() => { moteur.current?.annulerTrace(); setTrace(null); setTracePret(null); }} onZonesChangees={chargerZones} onTraceCoordonnees={tracerParCoordonnees}
               onCentrer={(g) => { const e = empriseGeometrie(g); if (e) moteur.current?.allerA({ emprise: e }); }} />}
             {volet === "import" && <Import onCoucheImportee={async (id) => { const c = await api.couche(id); connaitre([c]); chargerCatalogue(); setComposition((x) => ajouterCouche(x, c.id, c.version.id, c.styleDefaut)); const e = empriseDe(c.emprise?.coordinates); if (e) moteur.current?.allerA({ emprise: e }); }} />}
+            {volet === "terrain" && <PanneauTerrain t={terrain} outil={outil} onOutil={choisirOutil} onCentrer={(e) => moteur.current?.allerA({ emprise: e })}
+              vue={versionEmprise >= 0 ? moteur.current?.emprise() ?? null : null} zoneEtude={zoneActive ? { nom: zoneActive.nom, geometrie: zoneActive.geometrie } : null} zoom={composition.camera.zoom} onTraceCoordonnees={tracerParCoordonnees} />}
+            {volet === "emplacements" && <PanneauEmplacements centre={() => (erreurCarte ? null : { lon: composition.camera.lon, lat: composition.camera.lat })}
+              onCentrer={(c) => moteur.current?.allerA({ lon: c.lon, lat: c.lat, zoom: Math.max(composition.camera.zoom, 15) })} onAnnonce={setAnnonce} />}
+            {volet === "site" && <VoletSite site={site} rayonM={RAYON_SITE_M} onLire={lireSite} onCopierReference={copierReferenceSite} />}
             {volet === "export" && <Export carte={carte} enregistree={etat.etat === "enregistree"} analyses={analysesIds} onExporter={exporter} />}
           </aside>
         )}

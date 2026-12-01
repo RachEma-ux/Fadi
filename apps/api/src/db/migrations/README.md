@@ -16,6 +16,8 @@ départ `../init.sql`.
 - Un fichier déjà appliqué dont le contenu change est **refusé** : on n'édite pas l'histoire, on ajoute un fichier.
 - Le journal de migration contient toujours `Schema applied (init.sql).` en cas de succès (contrôle de la préproduction).
 
+À l’intégration de main (27ec8342), la base de départ inclut le schéma déjà livré sur cette branche. Son empreinte est recalculée avant la première livraison des migrations versionnées. Les migrations 0001 à 0011 conservent leur contenu.
+
 ## Nommer un fichier
 
 | Fichier | Exécution |

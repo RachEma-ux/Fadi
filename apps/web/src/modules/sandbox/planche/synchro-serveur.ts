@@ -1,0 +1,150 @@
+/**
+ * Envoi des Planches au serveur après chaque enregistrement local (écart 7 de l'audit des extensions, option A du
+ * 29.11.2026). Partie sans interface : la Planche lui confie chaque dessin enregistré dans ce navigateur et les
+ * opérations d'extension appliquées ; elle annonce l'état du serveur pour la Planche (enregistré avec sa version, en
+ * attente hors ligne, conflit, refus). Règles :
+ *  - un envoi à la fois ; seul le dernier dessin demandé part (les précédents sont dépassés) ;
+ *  - la version connue du serveur est mémorisée par Planche dans ce navigateur ; 0 = jamais envoyée (première
+ *    synchronisation : le serveur refuse d'écraser une Planche du même identifiant, c'est un conflit, rien n'est perdu) ;
+ *  - la Planche donne avec chaque dessin les opérations d'extension qu'il contient et que le serveur n'a pas encore
+ *    acceptées (une opération annulée n'y est plus) ; `accepte` est rappelé quand le serveur les a acceptées ;
+ *  - en conflit ou en refus, rien n'est renvoyé pour cette Planche tant que la personne n'a pas choisi (`resoudre`).
+ */
+import type { Modele, OperationDeclaree, OperationRefusee } from "@parcours/sandbox-planche-model";
+import type { IssueEnvoi, PlancheServeur } from "./planches-client";
+
+export type EtatServeur =
+  | { readonly genre: "inconnu" }
+  | { readonly genre: "envoi" }
+  | { readonly genre: "enregistre"; readonly version: number; readonly modifieLe: string }
+  | { readonly genre: "attente" }
+  | { readonly genre: "conflit"; readonly serveur: PlancheServeur | null; readonly versionBase: number }
+  | { readonly genre: "refus"; readonly champ: string | null; readonly operation: OperationRefusee | null }
+  | { readonly genre: "limite" };
+
+export interface DependancesSynchro {
+  readonly envoyer: (id: string, nom: string, modele: Modele, versionBase: number, operations: readonly OperationDeclaree[]) => Promise<IssueEnvoi>;
+  readonly lireVersions: () => Promise<Readonly<Record<string, number>>>;
+  readonly ecrireVersions: (v: Readonly<Record<string, number>>) => Promise<void>;
+  readonly annoncer: (id: string, etat: EtatServeur) => void;
+  /** (F19, lot 1) Nom et dessin acceptés par le serveur : la Planche en garde l'empreinte (ouverture d'une version plus récente). */
+  readonly envoye?: (id: string, nom: string, modele: Modele) => void;
+}
+
+interface Demande {
+  readonly nom: string;
+  readonly modele: Modele;
+  readonly operations: readonly OperationDeclaree[];
+  readonly accepte?: () => void;
+}
+
+export function creerSynchroServeur(d: DependancesSynchro) {
+  let versions: Record<string, number> | null = null;
+  /** Planches arrêtées : en conflit (jusqu'au choix) ou refusées (jusqu'au prochain dessin). */
+  const bloquees = new Map<string, "conflit" | "refus">();
+  /** Planches supprimées de ce navigateur : plus rien ne part pour elles (jusqu'à un nouvel enregistrement du même identifiant). */
+  const oubliees = new Set<string>();
+  const enAttente = new Map<string, Demande>();
+  const derniers = new Map<string, Demande>();
+  let file = Promise.resolve();
+  const lesVersions = async () => (versions ??= { ...(await d.lireVersions().catch(() => ({}))) });
+
+  const envoyerUne = async (id: string) => {
+    const demande = enAttente.get(id);
+    if (!demande || bloquees.has(id) || oubliees.has(id)) return;
+    enAttente.delete(id);
+    const v = await lesVersions();
+    const base = v[id] ?? 0;
+    d.annoncer(id, { genre: "envoi" });
+    const issue = await d.envoyer(id, demande.nom, demande.modele, base, demande.operations);
+    switch (issue.genre) {
+      case "enregistre":
+        v[id] = issue.version;
+        demande.accepte?.();
+        d.envoye?.(id, demande.nom, demande.modele);
+        await d.ecrireVersions(v).catch(() => undefined);
+        // Un dessin plus récent a pu arriver pendant l'envoi : il part maintenant, sur la nouvelle version.
+        if (!enAttente.has(id)) d.annoncer(id, { genre: "enregistre", version: issue.version, modifieLe: issue.modifieLe });
+        break;
+      case "conflit":
+        bloquees.set(id, "conflit");
+        enAttente.delete(id);
+        d.annoncer(id, { genre: "conflit", serveur: issue.serveur, versionBase: base });
+        break;
+      case "refus":
+        bloquees.set(id, "refus");
+        enAttente.delete(id);
+        d.annoncer(id, { genre: "refus", champ: issue.champ, operation: issue.operation });
+        break;
+      case "limite":
+        enAttente.delete(id);
+        d.annoncer(id, { genre: "limite" });
+        break;
+      case "hors-ligne":
+        if (!enAttente.has(id)) enAttente.set(id, demande);
+        d.annoncer(id, { genre: "attente" });
+        return;
+    }
+    if (enAttente.has(id)) await envoyerUne(id);
+  };
+
+  const planifier = (id: string) => {
+    file = file.then(() => envoyerUne(id)).catch(() => undefined);
+    return file;
+  };
+
+  return {
+    /** Dessin que la Planche vient d'écrire dans ce navigateur : il part vers le serveur (un refus est rejugé). */
+    enregistre(id: string, nom: string, modele: Modele, operations: readonly OperationDeclaree[] = [], accepte?: () => void) {
+      if (bloquees.get(id) === "refus") bloquees.delete(id);
+      oubliees.delete(id);
+      const demande: Demande = { nom, modele, operations, ...(accepte ? { accepte } : {}) };
+      derniers.set(id, demande);
+      enAttente.set(id, demande);
+      return planifier(id);
+    },
+    /** Reprend les envois en attente (retour de la connexion). */
+    reprendre() {
+      for (const id of [...enAttente.keys()]) void planifier(id);
+      return file;
+    },
+    /** Planche supprimée de ce navigateur : plus rien n'est envoyé pour elle ; rend la version connue (0 = aucune). */
+    async oublierPlanche(id: string) {
+      // Plus rien ne part ; l'envoi déjà en cours se termine d'abord (revue Codex de #568) : la version rendue est celle
+      // qu'il a laissée sur le serveur, pour que le retrait vise la bonne version.
+      oubliees.add(id);
+      enAttente.delete(id);
+      await file;
+      const v = await lesVersions();
+      const avant = v[id] ?? 0;
+      enAttente.delete(id);
+      derniers.delete(id);
+      bloquees.delete(id);
+      delete v[id];
+      await d.ecrireVersions(v).catch(() => undefined);
+      return avant;
+    },
+    /** Version du serveur connue pour `id` (0 = jamais envoyée). */
+    async version(id: string) {
+      return (await lesVersions())[id] ?? 0;
+    },
+    /**
+     * Fin d'un conflit ou d'un refus. `garderLaMienne` : le dessin local repart sur la version du serveur (il la
+     * remplace) ; `adopter` : la version du serveur devient la version connue (la Planche vient de la reprendre) ;
+     * `oublier` : la Planche n'a plus de lien au serveur (sa copie partira comme une nouvelle Planche).
+     */
+    async resoudre(id: string, choix: { readonly genre: "garderLaMienne"; readonly version: number } | { readonly genre: "adopter"; readonly version: number } | { readonly genre: "oublier" }) {
+      const v = await lesVersions();
+      bloquees.delete(id);
+      if (choix.genre === "oublier") delete v[id];
+      else v[id] = choix.version;
+      await d.ecrireVersions(v).catch(() => undefined);
+      if (choix.genre === "garderLaMienne") {
+        const dernier = derniers.get(id);
+        if (dernier) enAttente.set(id, dernier);
+        return planifier(id);
+      }
+      return file;
+    },
+  };
+}

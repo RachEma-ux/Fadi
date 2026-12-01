@@ -5,12 +5,17 @@
  * eux-mêmes (la Planche applique les opérations, un pas d'historique chacune).
  */
 import { texteSource } from "./sections-planche";
-import { type DragEvent as EvenementGlisse, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Pictogramme as DescriptionPictogramme, REGLAGES_DEFAUT, aire, contexte, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene } from "@parcours/sandbox-planche-model";
+import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
+import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
+import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
+import { ALIGNEMENTS_TEXTE, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, styleCommun } from "@parcours/sandbox-planche-model";
+import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
 
@@ -192,7 +197,13 @@ export function DialogueComposant({ nomDefaut, onCreer, onAnnuler }: { nomDefaut
 // ---------------------------------------------------------------------------------------------------------------
 // Info entité
 
-export interface ActionsInfoEntite {
+export interface ActionsInfoEntite extends ActionsInfoCote {
+  /** (Cas 2, lot 2, n° 34) Longueur d'une arête de la racine ; coordonnées d'un sommet. */
+  longueurArete?(id: Id, longueur: number): void;
+  placerSommet?(id: Id, position: Vec3): void;
+  /** (Cas 2, lot 2, n° 49) Objet ou balise exclu de l'accrochage, sans être masqué. */
+  exclureAccrochage?(id: Id, exclu: boolean): void;
+  exclureBalise?(id: Id, exclue: boolean): void;
   renommerOccurrence(id: Id, nom: string): void;
   modifierDefinition(def: Id, meta: MetadonneesDefinition & { nom?: string }): void;
   verrouiller(id: Id, verrou: boolean): void;
@@ -200,10 +211,602 @@ export interface ActionsInfoEntite {
   materiauFace(id: Id, cote: "recto" | "verso", materiau: Id | null): void;
   materiauObjet(id: Id, materiau: Id | null): void;
   balise(id: Id, balise: Id | null): void;
+  /** (Cas 4, niveaux d'étage) Rattache l'objet de la racine à un niveau, ou l'en détache (`null`). */
+  niveau(id: Id, niveau: Id | null): void;
   renommerPlan(id: Id, nom: string): void;
+  /** (C2, D4b) Nom de file de trame d'un guide (droite ou segment) ; vide : retiré. */
+  nommerGuide?(id: Id, nom: string): void;
+  /** (C2, D4b) Police, hauteur ou alignement des textes et cotes choisis, en un pas. */
+  styliserTextes?(ids: readonly Id[], c: ChangementStyle): void;
+  /** (Cas 4, lot C1, étape 7) Change les couches d'un mur (texte saisi ; vide : retirées) : reconstruit en un pas. */
+  murCouches?(mur: Id, texte: string): void;
+  /** (Cas 4, suite C1, point 2 : D4-F5-123) Remplace le type d'un ou plusieurs murs, en un pas ; `false` si refusé. */
+  murType?(murs: readonly Id[], type: Id): boolean;
+  /** (Suite C1, point 3 : D4-F5-073) Ouvre « Scinder le mur » sur ce mur. */
+  murScinder?(mur: Id): void;
+  /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
+  baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
+  /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
+  dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
+  /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
+  toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
+  /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
+  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
+  /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
+  segmentsCourbe?(courbe: Id, texte: string): void;
 }
 
-export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, actions }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; actions: ActionsInfoEntite }) {
+/** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
+const texteProjete = (c: CoordonneesProjetees, sep: "." | ","): string => `E ${texteCoordonnee(c.e, sep)} · N ${texteCoordonnee(c.n, sep)}${c.h === null ? "" : ` · H ${c.h.toFixed(2).replace(".", sep)}`}`;
+
+function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: { modele: Modele; occ: { readonly niveau?: Id; readonly transformation: readonly number[] }; lecture: boolean; separateur: "." | ","; reference: number | null; onNiveau: (v: Id | null) => void }) {
+  const niveaux = niveauxTries(modele);
+  const n = occ.niveau ? modele.annotations?.niveaux?.[occ.niveau] : undefined;
+  const ngf = n ? altitudeNGF(n.altitude, reference) : null;
+  const pb = modele.annotations?.reglages?.pointDeBase;
+  return (
+    <>
+      <dt>{t("planche.info.niveau")}</dt>
+      <dd>
+        <select value={n?.id ?? ""} disabled={lecture} aria-label={t("planche.info.niveau")} onChange={(e) => onNiveau(e.target.value || null)} data-planche-info-niveau>
+          <option value="">{t("planche.info.sans-niveau")}</option>
+          {niveaux.map((x) => (
+            <option key={x.id} value={x.id}>{`${x.nom} (${texteAltitude(x.altitude, separateur)} m)`}</option>
+          ))}
+        </select>
+      </dd>
+      {n && (
+        <>
+          <dt>{t("planche.info.altitude-niveau")}</dt>
+          <dd data-planche-info-niveau-altitude>{`${texteAltitude(n.altitude, separateur)} m${ngf === null ? "" : ` · ${ngf.toFixed(2).replace(".", separateur)} m NGF`}`}</dd>
+        </>
+      )}
+      {/* Cas 4, étape 2 : position projetée de l'origine de l'objet (point de base déclaré ; H avec le niveau de référence). */}
+      <dt>{t("planche.info.position")}</dt>
+      <dd data-planche-info-position={pb ? "projetee" : "non-evaluee"}>{pb ? texteProjete(versProjete(pb, { x: occ.transformation[3] ?? 0, y: occ.transformation[7] ?? 0, z: occ.transformation[11] ?? 0 }, reference), separateur) : t("planche.info.position.non-evaluee")}</dd>
+    </>
+  );
+}
+
+/** (C2, D4b) Repère de menuiserie d'une baie : texte saisi, envoyé à la sortie du champ ou sur Entrée ; vide = retiré. */
+function ChampRepereBaie({ valeur, lecture, libelle, onValeur }: { valeur: string; lecture: boolean; libelle: string; onValeur: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(valeur);
+  useEffect(() => setSaisie(valeur), [valeur]);
+  const valider = () => {
+    if (saisie.trim() === valeur) setSaisie(valeur);
+    else onValeur(saisie.trim());
+  };
+  return <input value={saisie} maxLength={16} disabled={lecture} aria-label={libelle} placeholder="?" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule="repere" />;
+}
+
+/** Champ numérique d'une baie : la valeur est envoyée à la sortie du champ ou sur Entrée, si elle a changé. */
+function ChampBaie({ valeur, separateur, lecture, libelle, onValeur, cle }: { valeur: number; separateur: "." | ","; lecture: boolean; libelle: string; onValeur: (v: number) => void; cle: string }) {
+  const texte = valeur.toFixed(2).replace(".", separateur);
+  const [saisie, setSaisie] = useState(texte);
+  useEffect(() => setSaisie(texte), [texte]);
+  const valider = () => {
+    const v = lireNombreSaisi(saisie);
+    if (v === null || Math.abs(v - valeur) < 1e-9) setSaisie(texte);
+    else onValeur(v);
+  };
+  return <input value={saisie} inputMode="decimal" disabled={lecture} aria-label={libelle} onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule={cle} />;
+}
+
+/** Ouvertures possibles d'une baie : main et côté de poussée (gauche de l'axe = intérieur, comme le nu intérieur du Mur). */
+const OUVERTURES: readonly { readonly main: BaieMur["main"]; readonly cote: BaieMur["cote"] }[] = [
+  { main: "gauche", cote: "gauche" },
+  { main: "droite", cote: "gauche" },
+  { main: "gauche", cote: "droite" },
+  { main: "droite", cote: "droite" },
+];
+
+/** (Cas 4, lot C1, étape 2) Baies d'un mur : tableau modifiable (maquette c1-etape-2b-baie-plan.png). */
+function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<ReturnType<typeof murDeOccurrence>>; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const baies = [...(w.baies ?? [])].sort((a, b) => a.distance - b.distance);
+  if (!baies.length || !actions.baie) return null;
+  const changer = (b: BaieMur, c: Partial<SaisieBaie> | null) => actions.baie!(w.id, b.id, c);
+  const cote = (c: BaieMur["cote"]) => t(c === "gauche" ? "planche.baie.ouverture.interieur" : "planche.baie.ouverture.exterieur");
+  return (
+    <table className="planche-baies" data-planche-baies>
+      <thead>
+        <tr>
+          <th>{t("planche.baie.colonne.baie")}</th>
+          <th>{t("planche.baie.colonne.repere")}</th>
+          <th>{t("planche.baie.genre")}</th>
+          <th>{t("planche.baie.colonne.distance")}</th>
+          <th>{t("planche.baie.largeur")}</th>
+          <th>{t("planche.baie.hauteur")}</th>
+          <th>{t("planche.baie.allege")}</th>
+          <th>{t("planche.baie.vantaux")}</th>
+          <th>{t("planche.baie.colonne.ouverture")}</th>
+          <th />
+        </tr>
+      </thead>
+      <tbody>
+        {baies.map((b) => (
+          <tr key={b.id} data-planche-baie={b.id}>
+            <td translate="no">{b.id}</td>
+            <td>
+              <ChampRepereBaie valeur={b.repere ?? ""} lecture={lecture} libelle={`${b.id} · ${t("planche.baie.colonne.repere")}`} onValeur={(v) => changer(b, { repere: v })} />
+            </td>
+            <td>
+              <select value={b.genre} disabled={lecture} aria-label={t("planche.baie.genre")} onChange={(e) => changer(b, { genre: e.target.value as BaieMur["genre"] })} data-planche-baie-cellule="genre">
+                {GENRES_BAIE.map((g) => (
+                  <option key={g} value={g}>{t(`planche.baie.genre.${g}`)}</option>
+                ))}
+              </select>
+            </td>
+            {(["distance", "largeur", "hauteur", "allege"] as const).map((k) => (
+              <td key={k}>
+                <ChampBaie valeur={b[k]} separateur={separateur} lecture={lecture} libelle={`${b.id} · ${t(k === "distance" ? "planche.baie.colonne.distance" : `planche.baie.${k}`)}`} onValeur={(v) => changer(b, { [k]: v })} cle={k} />
+              </td>
+            ))}
+            <td>
+              {b.genre === "ouverture" ? "—" : (
+                <select value={b.vantaux} disabled={lecture} aria-label={t("planche.baie.vantaux")} onChange={(e) => changer(b, { vantaux: e.target.value === "2" ? 2 : 1 })} data-planche-baie-cellule="vantaux">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                </select>
+              )}
+            </td>
+            <td>
+              {b.genre === "ouverture" ? "—" : b.vantaux === 2 ? (
+                <select value={b.cote} disabled={lecture} aria-label={t("planche.baie.colonne.ouverture")} onChange={(e) => changer(b, { cote: e.target.value === "droite" ? "droite" : "gauche" })} data-planche-baie-cellule="ouverture">
+                  {(["gauche", "droite"] as const).map((c) => (
+                    <option key={c} value={c}>{cote(c)}</option>
+                  ))}
+                </select>
+              ) : (
+                <select value={`${b.main}:${b.cote}`} disabled={lecture} aria-label={t("planche.baie.colonne.ouverture")} onChange={(e) => { const [main, c] = e.target.value.split(":") as [BaieMur["main"], BaieMur["cote"]]; changer(b, { main, cote: c }); }} data-planche-baie-cellule="ouverture">
+                  {OUVERTURES.map((o) => (
+                    <option key={`${o.main}:${o.cote}`} value={`${o.main}:${o.cote}`}>{`${t(`planche.baie.main.${o.main}`)}, ${cote(o.cote)}`}</option>
+                  ))}
+                </select>
+              )}
+            </td>
+            <td>
+              <button type="button" disabled={lecture} aria-label={t("planche.baie.retirer", { baie: b.id })} title={t("planche.baie.retirer", { baie: b.id })} onClick={() => changer(b, null)} data-planche-baie-retirer={b.id}>
+                <IconeSandbox nom="fermer" />
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Texte des couches d'un mur, tel qu'il se saisit (« enduit 0,02 ; brique 0,20 »). */
+const texteCouches = (couches: readonly { readonly nom: string | null; readonly epaisseur: number }[] | undefined, separateur: "." | ","): string =>
+  (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
+
+/**
+ * (Cas 4, suite C1, point 2 : D4-F5-123, maquette `c1-suite-2b-remplacer-type.png`) Type d'un ou plusieurs murs et
+ * « Remplacer le type… » : nouveau type choisi, ce qui est gardé, épaisseur avant → après, puis Remplacer en un pas.
+ */
+export function TypeDesMurs({ modele, murs, separateur, lecture, actions }: { modele: Modele; murs: readonly Mur[]; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const types = typesMursTries(modele);
+  const [ouvert, setOuvert] = useState(false);
+  const [choix, setChoix] = useState("");
+  if (murs.length === 0) return null;
+  const m = (v: number) => v.toFixed(2).replace(".", separateur);
+  const nomType = (id: Id | undefined) => (id ? modele.annotations?.typesMurs?.[id]?.nom : undefined);
+  const actuels = new Set(murs.map((w) => nomType(w.type) ?? ""));
+  const actuel = actuels.size > 1 ? t("planche.info.multiple") : [...actuels][0] || t("planche.types-murs.sans-type");
+  const cible = types.find((x) => x.id === choix) ?? types.find((x) => murs.some((w) => w.type !== x.id)) ?? null;
+  const baies = murs.flatMap((w) => (w.baies ?? []).map((b) => b.id));
+  const references = new Set(murs.map((w) => w.reference));
+  const fige = lecture || !actions.murType || types.length === 0;
+  const remplacer = () => {
+    if (!cible || !actions.murType) return;
+    if (actions.murType(murs.map((w) => w.id), cible.id)) setOuvert(false);
+  };
+  const epaisseursAvant = [...new Set(murs.map((w) => m(w.epaisseur)))].join(" / ");
+  return (
+    <>
+      <dt>{t("planche.types-murs.type")}</dt>
+      <dd className="planche-info-large">
+        <span className="planche-type-mur-actuel" data-planche-info-mur-type={murs.length === 1 ? (murs[0]!.type ?? "") : ""}>{actuel}</span>{" "}
+        <button type="button" disabled={fige} title={types.length === 0 ? t("planche.types-murs.motif.aucun") : undefined} aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} data-planche-info-mur-remplacer>
+          {t("planche.types-murs.remplacer")}
+        </button>
+        {ouvert && cible && (
+          <div className="planche-remplacer-type" data-planche-remplacer-type={murs.length}>
+            <b>{murs.length === 1 ? t("planche.types-murs.remplacer.titre.un") : t("planche.types-murs.remplacer.titre", { nombre: String(murs.length) })}</b>
+            <label className="planche-elevations-ligne">
+              <span>{t("planche.types-murs.nouveau-type")}</span>
+              <select value={cible.id} disabled={lecture} onChange={(e) => setChoix(e.target.value)} data-planche-remplacer-type-choix>
+                {types.map((x) => (
+                  <option key={x.id} value={x.id}>{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
+                ))}
+              </select>
+            </label>
+            <table className="planche-info-tableau">
+              <thead><tr><th>{t("planche.types-murs.garde")}</th><th /></tr></thead>
+              <tbody>
+                <tr><td>{t("planche.types-murs.garde.axe", { reference: references.size === 1 ? t(`planche.option.mur.reference.${[...references][0]!}`) : t("planche.info.multiple") })}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{baies.length ? t("planche.types-murs.garde.baies", { baies: baies.join(", ") }) : t("planche.types-murs.garde.baies.aucune")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.raccords")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.recalcules")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.niveau")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+              </tbody>
+            </table>
+            <p data-planche-remplacer-type-epaisseur={epaisseurType(cible)}>{t("planche.types-murs.apercu", { avant: epaisseursAvant, apres: m(epaisseurType(cible)) })}</p>
+            <button type="button" className="est-principal" disabled={lecture} onClick={remplacer} data-planche-remplacer-type-valider>{t("planche.types-murs.remplacer.valider")}</button>{" "}
+            <button type="button" onClick={() => setOuvert(false)} data-planche-remplacer-type-annuler>{t("planche.types-murs.annuler")}</button>
+            <p className="planche-info-note">{t("planche.types-murs.remplacer.note")}</p>
+          </div>
+        )}
+      </dd>
+    </>
+  );
+}
+
+/**
+ * (Cas 4, étape 4 ; lot C1, étape 7 : D4-F5-027, maquette `c1-etape-7b-couches.png`) Mur à épaisseur : paramètres, couches
+ * (modifiables), longueur d'axe, jonctions recalculées et jonctions non résolues avec leur lieu.
+ */
+function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const w = murDeOccurrence(modele, occurrence);
+  const [couches, setCouches] = useState(texteCouches(w?.couches, separateur));
+  useEffect(() => setCouches(texteCouches(w?.couches, separateur)), [w?.id, w?.couches, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!w) return null;
+  const m = (v: number) => `${v.toFixed(2).replace(".", separateur)} m`;
+  const j = jonctionsDuMur(modele, w);
+  const fige = lecture || !murIntact(modele, w) || !actions.murCouches;
+  const validerCouches = () => {
+    if (couches !== texteCouches(w.couches, separateur)) actions.murCouches?.(w.id, couches);
+  };
+  const xy = (v: number) => v.toFixed(2).replace(".", separateur);
+  const base = baseDesBaies(modele, w);
+  return (
+    <>
+      <dt>{t("planche.info.mur")}</dt>
+      <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
+      <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
+      <dt>{t("planche.mur.epaisseur")}</dt>
+      <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>
+      <dt>{t("planche.mur.couches")}</dt>
+      <dd className="planche-info-large">
+        {(w.couches?.length ?? 0) > 0 && (
+          <table className="planche-info-tableau" data-planche-info-mur-couches={w.couches!.length}>
+            <thead><tr><th>{t("planche.info.mur.couche")}</th><th>{t("planche.mur.epaisseur")}</th></tr></thead>
+            <tbody>
+              {w.couches!.map((c, k) => (
+                <tr key={k}><td>{c.nom ?? t("planche.info.mur.couche.n", { n: String(k + 1) })}</td><td>{m(c.epaisseur)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <input value={couches} disabled={fige} placeholder={t("planche.mur.couches.aide")} aria-label={t("planche.mur.couches")} onChange={(e) => setCouches(e.target.value)} onBlur={validerCouches} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") validerCouches(); }} data-planche-info-mur-couches-saisie />
+        <p className="planche-info-note">{t("planche.info.mur.couches.note")}</p>
+      </dd>
+      <dt>{t("planche.mur.hauteur")}</dt>
+      <dd>{m(w.hauteur)}</dd>
+      <dt>{t("planche.mur.reference")}</dt>
+      <dd>{t(`planche.option.mur.reference.${w.reference}`)}</dd>
+      <dt>{t("planche.info.mur.longueur")}</dt>
+      <dd>
+        {/* La valeur seule porte la marque : le bouton Scinder ne se lit pas avec la longueur. */}
+        <span data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</span>{" "}
+        {actions.murScinder && !w.ferme && (
+          <button type="button" disabled={lecture} onClick={() => actions.murScinder?.(w.id)} data-planche-info-mur-scinder>
+            {t("planche.scinder-mur.info")}
+          </button>
+        )}
+      </dd>
+      <dt>{t("planche.info.mur.jonctions")}</dt>
+      <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croix}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croix: String(j.croix) })}</dd>
+      {j.nonResolues.length > 0 && (
+        <>
+          <dt>{t("planche.info.mur.non-resolues")}</dt>
+          <dd className="planche-info-alerte" data-planche-info-mur-non-resolues={j.nonResolues.length}>
+            {j.nonResolues.map((l, k) => (
+              <span key={k} data-planche-info-mur-non-resolue={l.jonction}>{t(`planche.info.mur.non-resolue.${l.jonction === "noeud" ? "noeud" : "couches"}`, { x: xy(l.x), y: xy(l.y) })}</span>
+            ))}
+          </dd>
+        </>
+      )}
+      <dt>{t("planche.info.mur.baies")}</dt>
+      <dd data-planche-info-mur-baies={w.baies?.length ?? 0}>{String(w.baies?.length ?? 0)}</dd>
+      <dt>{t("planche.info.mur.allege")}</dt>
+      <dd data-planche-info-mur-allege={base.depuis}>{base.depuis === "fini" ? t("planche.info.mur.allege.fini", { altitude: texteAltitude(base.z, separateur) }) : t("planche.info.mur.allege.pied")}</dd>
+      {(w.baies?.length ?? 0) > 0 && (
+        <dd className="planche-info-large">
+          <TableauBaies w={w} separateur={separateur} lecture={lecture} actions={actions} />
+          <p className="planche-info-note">{t("planche.baie.note")}</p>
+        </dd>
+      )}
+    </>
+  );
+}
+
+/** (Cas 4, lot C1, étape 4a) Dalle reprise de l'Atelier : épaisseur, usage, dessus, surface, trémies (maquette c1-etape-4a). */
+function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const d = dalleDeOccurrence(modele, occurrence);
+  const [epaisseur, setEpaisseur] = useState(d ? d.epaisseur.toFixed(2).replace(".", separateur) : "");
+  useEffect(() => setEpaisseur(d ? d.epaisseur.toFixed(2).replace(".", separateur) : ""), [d?.epaisseur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null;
+  const intacte = dalleIntacte(modele, d);
+  const fige = lecture || !intacte || !actions.dalle;
+  const valider = () => {
+    if (epaisseur !== d.epaisseur.toFixed(2).replace(".", separateur)) actions.dalle?.(d.id, { epaisseur });
+  };
+  return (
+    <>
+      <dt>{t("planche.info.dalle")}</dt>
+      <dd data-planche-info-dalle={intacte ? "intacte" : "modifiee"}>{intacte ? "" : t("planche.info.dalle.modifiee")}</dd>
+      <dt>{t("planche.dalle.epaisseur")}</dt>
+      <dd>
+        <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.dalle.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-dalle-epaisseur={d.epaisseur} /> m
+      </dd>
+      <dt>{t("planche.dalle.usage")}</dt>
+      <dd>
+        <select value={d.usage ?? ""} disabled={fige} aria-label={t("planche.dalle.usage")} onChange={(e) => actions.dalle?.(d.id, { usage: e.target.value === "" ? null : (e.target.value as UsageDalle) })} data-planche-info-dalle-usage>
+          {USAGES_DALLE.map((u) => (
+            <option key={u} value={u}>{t(`planche.dalle.usage.${u}`)}</option>
+          ))}
+          {d.usage === null && <option value="">{t("planche.dalle.usage.aucun")}</option>}
+        </select>
+      </dd>
+      <dt>{t("planche.info.dalle.dessus")}</dt>
+      <dd data-planche-info-dalle-decalage={d.decalage}>{d.decalage === 0 ? t("planche.info.dalle.dessus.brut") : t("planche.info.dalle.dessus.decale", { decalage: `${d.decalage > 0 ? "+" : ""}${d.decalage.toFixed(2).replace(".", separateur)}` })}</dd>
+      <dt>{t("planche.info.dalle.surface")}</dt>
+      <dd data-planche-info-dalle-surface={surfaceDalle(d)}>{`${surfaceDalle(d).toFixed(2).replace(".", separateur)} m²`}</dd>
+      <dt>{t("planche.info.dalle.tremies")}</dt>
+      <dd data-planche-info-dalle-tremies={d.tremies.length}>
+        {d.tremies.length}
+        {d.tremies.map((_, k) => (
+          <button key={k} type="button" className="planche-info-retirer" disabled={fige} aria-label={t("planche.info.dalle.retirer-tremie", { numero: String(k + 1) })} title={t("planche.info.dalle.retirer-tremie", { numero: String(k + 1) })} onClick={() => actions.dalle?.(d.id, { retirerTremie: k })} data-planche-info-dalle-retirer={k}>
+            <IconeSandbox nom="fermer" />
+          </button>
+        ))}
+      </dd>
+      <dd className="planche-info-large">
+        <p className="planche-info-note">{t("planche.dalle.note")}</p>
+        <p className="planche-info-note">{t("planche.dalle.note.niveau")}</p>
+      </dd>
+    </>
+  );
+}
+
+/** (Cas 4, lot C1, étape 4b) Toiture reprise de l'Atelier : type, pente, épaisseur, faîtage et surface rampante calculés (maquette c1-etape-4b). */
+function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const tt = toitureDeOccurrence(modele, occurrence);
+  const ecrire = (v: number, n: number) => v.toFixed(n).replace(".", separateur);
+  const angle = (v: number) => String(Math.round(v * 100) / 100).replace(".", separateur);
+  const [pente, setPente] = useState(tt?.pente !== null && tt?.pente !== undefined ? angle(tt.pente) : "");
+  const [epaisseur, setEpaisseur] = useState(tt ? ecrire(tt.epaisseur, 2) : "");
+  useEffect(() => setPente(tt?.pente !== null && tt?.pente !== undefined ? angle(tt.pente) : ""), [tt?.pente, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setEpaisseur(tt ? ecrire(tt.epaisseur, 2) : ""), [tt?.epaisseur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!tt) return null;
+  const intacte = toitureIntacte(modele, tt);
+  const fige = lecture || !intacte || !actions.toiture;
+  const faitage = altitudeFaitage(tt);
+  const rampante = surfaceRampante(tt);
+  const touche = (valider: () => void) => (e: { key: string; stopPropagation(): void }) => {
+    e.stopPropagation();
+    if (e.key === "Enter") valider();
+  };
+  const validerPente = () => {
+    if (tt.pente === null || pente !== angle(tt.pente)) actions.toiture?.(tt.id, { pente });
+  };
+  const validerEpaisseur = () => {
+    if (epaisseur !== ecrire(tt.epaisseur, 2)) actions.toiture?.(tt.id, { epaisseur });
+  };
+  return (
+    <>
+      <dt>{t("planche.info.toiture")}</dt>
+      <dd data-planche-info-toiture={intacte ? "intacte" : "modifiee"}>{intacte ? "" : t("planche.info.toiture.modifiee")}</dd>
+      <dt>{t("planche.toiture.type")}</dt>
+      <dd>
+        <select value={tt.type} disabled={fige} aria-label={t("planche.toiture.type")} onChange={(e) => actions.toiture?.(tt.id, { type: e.target.value as TypeToiture })} data-planche-info-toiture-type>
+          {TYPES_TOITURE.map((g) => (
+            <option key={g} value={g}>{t(`planche.toiture.type.${g}`)}</option>
+          ))}
+        </select>
+      </dd>
+      {tt.type !== "plate" && (
+        <>
+          <dt>{t("planche.toiture.pente")}</dt>
+          <dd>
+            <input value={pente} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.pente")} onChange={(e) => setPente(e.target.value)} onBlur={validerPente} onKeyDown={touche(validerPente)} data-planche-info-toiture-pente={tt.pente ?? ""} /> °
+          </dd>
+        </>
+      )}
+      <dt>{t("planche.toiture.epaisseur")}</dt>
+      <dd>
+        <input value={epaisseur} inputMode="decimal" disabled={fige} aria-label={t("planche.toiture.epaisseur")} onChange={(e) => setEpaisseur(e.target.value)} onBlur={validerEpaisseur} onKeyDown={touche(validerEpaisseur)} data-planche-info-toiture-epaisseur={tt.epaisseur} /> m
+      </dd>
+      <dt>{t("planche.info.toiture.faitage")}</dt>
+      <dd data-planche-info-toiture-faitage={faitage ?? ""}>{faitage === null ? t("planche.info.toiture.non-evaluee") : t("planche.info.toiture.calcule", { valeur: `${faitage >= 0 ? "+" : ""}${ecrire(faitage, 2)}` })}</dd>
+      <dt>{t("planche.info.toiture.surface")}</dt>
+      <dd data-planche-info-toiture-surface={rampante ?? ""}>{rampante === null ? t("planche.info.toiture.non-evaluee") : `${ecrire(rampante, 2)} m²`}</dd>
+      <dd className="planche-info-large">
+        <p className="planche-info-note">{t("planche.toiture.note")}</p>
+      </dd>
+    </>
+  );
+}
+
+/** (Cas 4, lot C1, étape 4c) Escalier droit entre deux niveaux finis : hauteur et giron calculés, trémie proposée (maquette c1-etape-4c). */
+function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const es = escalierDeOccurrence(modele, occurrence);
+  const ecrire = (v: number, n: number) => v.toFixed(n).replace(".", separateur);
+  const [largeur, setLargeur] = useState(es ? ecrire(es.largeur, 2) : "");
+  const [contremarches, setContremarches] = useState(es ? String(es.contremarches) : "");
+  const [paillasse, setPaillasse] = useState(es ? ecrire(es.paillasse, 2) : "");
+  useEffect(() => setLargeur(es ? ecrire(es.largeur, 2) : ""), [es?.largeur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setContremarches(es ? String(es.contremarches) : ""), [es?.contremarches]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setPaillasse(es ? ecrire(es.paillasse, 2) : ""), [es?.paillasse, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!es) return null;
+  const intact = escalierIntact(modele, es);
+  const fige = lecture || !intact || !actions.escalier;
+  const calcul = calculEscalier(modele, es);
+  const niveaux = modele.annotations?.niveaux ?? {};
+  const nomNiveau = (id: Id) => niveaux[id]?.nom ?? id;
+  const dalle = dalleDArrivee(modele, es);
+  const percee = dalle !== null && tremiePercee(dalle, es);
+  const touche = (valider: () => void) => (e: { key: string; stopPropagation(): void }) => {
+    e.stopPropagation();
+    if (e.key === "Enter") valider();
+  };
+  const valider = (champ: "largeur" | "contremarches" | "paillasse", saisie: string, actuelle: string) => () => {
+    if (saisie !== actuelle) actions.escalier?.(es.id, { [champ]: saisie });
+  };
+  const validerLargeur = valider("largeur", largeur, ecrire(es.largeur, 2));
+  const validerContremarches = valider("contremarches", contremarches, String(es.contremarches));
+  const validerPaillasse = valider("paillasse", paillasse, ecrire(es.paillasse, 2));
+  return (
+    <>
+      <dt>{t("planche.info.escalier")}</dt>
+      <dd data-planche-info-escalier={intact ? "intact" : "modifie"}>{intact ? "" : t("planche.info.escalier.modifie")}</dd>
+      <dt>{t("planche.info.escalier.niveaux")}</dt>
+      <dd data-planche-info-escalier-niveaux translate="no">{`${nomNiveau(es.depart)} – ${nomNiveau(es.arrivee)}`}</dd>
+      <dt>{t("planche.info.escalier.hauteur")}</dt>
+      <dd data-planche-info-escalier-hauteur={calcul?.hauteur ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.hauteur.valeur", { valeur: ecrire(calcul.hauteur, 2) })}</dd>
+      <dt>{t("planche.info.escalier.contremarches")}</dt>
+      <dd>
+        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} onChange={(e) => setContremarches(e.target.value)} onBlur={validerContremarches} onKeyDown={touche(validerContremarches)} data-planche-info-escalier-contremarches={es.contremarches} />
+        {calcul !== null && <span data-planche-info-escalier-contremarche={calcul.contremarche}>{` · ${ecrire(calcul.contremarche, 3)} m`}</span>}
+      </dd>
+      <dt>{t("planche.info.escalier.giron")}</dt>
+      <dd data-planche-info-escalier-giron={calcul?.giron ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.giron.valeur", { valeur: ecrire(calcul.giron, 3) })}</dd>
+      <dt>{t("planche.escalier.largeur")}</dt>
+      <dd>
+        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} onChange={(e) => setLargeur(e.target.value)} onBlur={validerLargeur} onKeyDown={touche(validerLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
+      </dd>
+      <dt>{t("planche.escalier.paillasse")}</dt>
+      <dd>
+        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} onChange={(e) => setPaillasse(e.target.value)} onBlur={validerPaillasse} onKeyDown={touche(validerPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
+      </dd>
+      {dalle === null ? (
+        <dd className="planche-info-large" data-planche-info-escalier-tremie="sans-dalle">{t("planche.info.escalier.tremie.sans-dalle")}</dd>
+      ) : (
+        <>
+          <dt>{t("planche.info.escalier.tremie", { niveau: nomNiveau(es.arrivee) })}</dt>
+          <dd data-planche-info-escalier-tremie={percee ? "percee" : "proposee"}>
+            {percee ? t("planche.info.escalier.tremie.percee") : t("planche.info.escalier.tremie.proposee")}
+            {!percee && (
+              <button type="button" disabled={fige} onClick={() => actions.escalier?.(es.id, { percer: true })} data-planche-info-escalier-percer>
+                {t("planche.escalier.percer")}
+              </button>
+            )}
+          </dd>
+        </>
+      )}
+      <dd className="planche-info-large">
+        <p className="planche-info-note">{t("planche.escalier.note")}</p>
+        <p className="planche-info-note">{t("planche.escalier.note.tremie")}</p>
+      </dd>
+    </>
+  );
+}
+
+/** (C2, D4b) Nom de file de trame d'un guide : validé à la sortie du champ ou par Entrée. */
+function ChampNomFile({ nom, lecture, onValider }: { nom: string; lecture: boolean; onValider: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(nom);
+  useEffect(() => setSaisie(nom), [nom]);
+  const valider = () => saisie.trim() !== nom && onValider(saisie.trim());
+  return <input value={saisie} maxLength={8} disabled={lecture} aria-label={t("planche.info.file")} placeholder="A, 1" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-file />;
+}
+
+/**
+ * (C2, D4b) Police, hauteur et alignement des textes et cotes choisis (réglages, sans raccourci) : une valeur mixte
+ * s'affiche « — » ; un changement vaut pour toute la sélection, en un pas. Polices de l'application seulement.
+ */
+function SectionStyleTexte({ modele, ids, lecture, separateur, actions }: { modele: Modele; ids: readonly Id[]; lecture: boolean; separateur: "." | ","; actions: ActionsInfoEntite }) {
+  const s = styleCommun(modele, ids);
+  if (s.nombre === 0 || !actions.styliserTextes) return null;
+  const mixte = "\u2014";
+  const valeur = <T extends string | number>(v: T | undefined | "mixte") => (v === "mixte" ? "mixte" : v === undefined ? "" : String(v));
+  const changer = (c: ChangementStyle) => actions.styliserTextes!(ids, c);
+  const nombre = (h: number) => (separateur === "," ? String(h).replace(".", ",") : String(h));
+  return (
+    <>
+      <dt>{t("planche.info.style-texte", { nombre: String(s.nombre) })}</dt>
+      <dd className="planche-info-style" data-planche-info-style={s.nombre}>
+        <label>
+          {t("planche.info.police")}
+          <select value={valeur(s.police)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ police: e.target.value ? (e.target.value as (typeof POLICES_TEXTE)[number]) : null })} data-planche-info-police>
+            {s.police === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {POLICES_TEXTE.map((p) => <option key={p} value={p}>{t(`planche.info.police.${p}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.hauteur-texte")}
+          <select value={valeur(s.hauteurTexte)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ hauteurTexte: e.target.value ? Number(e.target.value) : null })} data-planche-info-hauteur-texte>
+            {s.hauteurTexte === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {HAUTEURS_TEXTE.map((h) => <option key={h} value={String(h)}>{`${nombre(h)} mm`}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.alignement")}
+          <select value={valeur(s.alignement)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ alignement: e.target.value ? (e.target.value as (typeof ALIGNEMENTS_TEXTE)[number]) : null })} data-planche-info-alignement>
+            {s.alignement === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {ALIGNEMENTS_TEXTE.map((a) => <option key={a} value={a}>{t(`planche.info.alignement.${a}`)}</option>)}
+          </select>
+        </label>
+      </dd>
+    </>
+  );
+}
+
+/** Info entité d'une courbe libre (F03, lot 0 ; maquette `f03-lot0-info-entite.png`). */
+function InfoCourbeLibre({ modele, courbe, dans, separateur, lecture, actions }: { modele: Modele; courbe: Id; dans: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const info = infoCourbeLibre(modele, courbe, dans !== undefined ? { dans } : {});
+  const [segments, setSegments] = useState(info ? String(info.segments) : "");
+  useEffect(() => setSegments(info ? String(info.segments) : ""), [info?.segments, courbe]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!info) return null;
+  const ecrire = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || info.segmentsMin === null || !actions.segmentsCourbe;
+  const valider = () => {
+    if (segments.trim() !== String(info.segments)) actions.segmentsCourbe?.(courbe, segments.trim());
+  };
+  const balise = info.balise === "multiple" ? t("planche.info.multiple") : info.balise === null ? t("planche.info.sans-balise") : (modele.annotations?.balises?.[info.balise]?.nom ?? info.balise);
+  return (
+    <dl className="planche-info" data-planche-info="courbe-libre" data-planche-info-courbe-genre={info.genre}>
+      <dt>{t("planche.info.courbe-libre.genre")}</dt>
+      <dd>{t(`planche.info.courbe-libre.genre.${info.genre}`)}</dd>
+      {info.points && (
+        <>
+          <dt>{t("planche.info.courbe-libre.points")}</dt>
+          <dd data-planche-info-courbe-points={info.points.total}>{t("planche.info.courbe-libre.points.valeur", { total: String(info.points.total), angles: String(info.points.angles), lisses: String(info.points.lisses) })}</dd>
+        </>
+      )}
+      <dt>{t("planche.info.segments")}</dt>
+      <dd>
+        <input
+          value={segments}
+          inputMode="numeric"
+          size={4}
+          disabled={fige}
+          aria-label={t("planche.info.segments")}
+          onChange={(e) => setSegments(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-info-courbe-segments={info.segments}
+        />
+        {info.segmentsMin !== null && <span className="planche-info-note">{` ${t("planche.info.courbe-libre.bornes", { min: String(info.segmentsMin) })}`}</span>}
+      </dd>
+      <dt>{t("planche.info.longueur")}</dt>
+      <dd data-planche-info-courbe-longueur={info.longueur}>{`${ecrire(info.longueur)} m`}</dd>
+      <dt>{t("planche.info.courbe-libre.plan")}</dt>
+      <dd>{info.plan.altitude === null ? t(`planche.info.courbe-libre.plan.${info.plan.orientation}`) : t("planche.info.courbe-libre.plan.horizontal-altitude", { altitude: ecrire(info.plan.altitude) })}</dd>
+      <dt>{t("planche.info.courbe-libre.fermee")}</dt>
+      <dd data-planche-info-courbe-fermee={info.fermee}>{info.fermee ? t("planche.info.courbe-libre.oui") : t("planche.info.courbe-libre.non")}</dd>
+      <dt>{t("planche.info.balise")}</dt>
+      <dd>{balise}</dd>
+    </dl>
+  );
+}
+
+export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -229,6 +832,9 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
     </select>
   );
   if (ids.length === 0) return <p className="inspecteur-aide" data-planche-info="aucune">{t("planche.info.aucune")}</p>;
+  // F03, lot 0 : une courbe libre sélectionnée (toutes ses arêtes) a sa propre Info entité.
+  const courbeLibre = courbeLibreDeLaSelection(modele, ids, dans !== undefined ? { dans } : {});
+  if (courbeLibre) return <InfoCourbeLibre key={courbeLibre} modele={modele} courbe={courbeLibre} dans={dans} separateur={separateur} lecture={lecture} actions={actions} />;
   if (ids.length > 1) {
     const faces = ids.filter((id) => c.faces[id]);
     const recto = new Set(faces.map((id) => c.faces[id]!.materiauRecto ?? ""));
@@ -243,6 +849,9 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <dd>{recto.size > 1 ? t("planche.info.multiple") : choixMateriau([...recto][0] || undefined, (v) => faces.forEach((id) => actions.materiauFace(id, "recto", v)), t("planche.info.recto"))}</dd>
           </>
         )}
+        {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} />}
+        {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
+        <SectionStyleTexte modele={modele} ids={ids} lecture={lecture} separateur={separateur} actions={actions} />
       </dl>
     );
   }
@@ -261,6 +870,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>{choixMateriau(f.materiauVerso, (v) => actions.materiauFace(id, "verso", v), t("planche.info.verso"))}</dd>
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
+        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
       </dl>
     );
   }
@@ -289,8 +899,22 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
       <dl className="planche-info" data-planche-info="arete">
         <dt>{t("planche.info.arete")}</dt>
         <dd>{a.masquee ? t("planche.info.masque") : a.adoucie ? t("planche.menu.adoucir") : ""}</dd>
-        <dt>{t("planche.info.longueur")}</dt>
-        <dd>{fmtL(dist(c.sommets[a.a]!.position, c.sommets[a.b]!.position))}</dd>
+        {dans === undefined && actions.longueurArete && actions.placerSommet ? (
+          <SectionAreteSommets debut={{ id: a.a, position: c.sommets[a.a]!.position }} fin={{ id: a.b, position: c.sommets[a.b]!.position }} lecture={lecture} separateur={separateur} unite={modele.annotations?.reglages?.uniteSaisie} onLongueur={(l) => actions.longueurArete!(id, l)} onSommet={(s, p) => actions.placerSommet!(s, p)} />
+        ) : (
+          <>
+            <dt>{t("planche.info.longueur")}</dt>
+            <dd>{fmtL(dist(c.sommets[a.a]!.position, c.sommets[a.b]!.position))}</dd>
+          </>
+        )}
+        {provenanceArete(c, id) && (
+          <>
+            <dt>{t("planche.info.provenance")}</dt>
+            <dd data-planche-info-provenance={provenanceArete(c, id)!}>
+              <b>{t(`planche.info.provenance.${provenanceArete(c, id)!}`)}</b>
+            </dd>
+          </>
+        )}
       </dl>
     );
   }
@@ -325,6 +949,10 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <dd data-planche-info-source {...(d.piece.source.genre === "saisie" ? {} : { translate: "no" as const })}>{d.piece.source.genre === "saisie" ? t("planche.info.piece.saisie") : texteSource(d.piece.source)}</dd>
           </>
         )}
+        {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoDalle modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoToiture modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {dans === undefined && <InfoEscalier modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.occurrence")}</dt>
         <dd>
           <input value={occ.nom ?? ""} disabled={lecture} placeholder={occ.id} aria-label={t("planche.info.occurrence")} onChange={(e) => actions.renommerOccurrence(id, e.target.value)} data-planche-info-occurrence />
@@ -337,6 +965,8 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>{choixMateriau(occ.materiau, (v) => actions.materiauObjet(id, v), t("planche.info.materiau"))}</dd>
         <dt>{t("planche.info.balise")}</dt>
         <dd>{choixBalise(occ.balise, (v) => actions.balise(id, v))}</dd>
+        {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} onNiveau={(v) => actions.niveau(id, v)} />}
+        {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
         <dt>
@@ -349,6 +979,17 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <input type="checkbox" checked={occ.masquee === true} disabled={lecture} onChange={(e) => actions.masquer([id], e.target.checked)} data-planche-info-masque /> {t("planche.info.masque")}
           </label>
         </dd>
+        {actions.exclureAccrochage && (
+          <SectionAccrochageObjet
+            nom={occ.nom || d?.nom || occ.id}
+            exclu={occ.horsAccrochage === true}
+            balise={occ.balise && modele.annotations?.balises[occ.balise] ? { nom: modele.annotations.balises[occ.balise]!.nom, exclue: modele.annotations.balises[occ.balise]!.horsAccrochage === true } : null}
+            lecture={lecture}
+            onExclure={(v) => actions.exclureAccrochage!(id, v)}
+            onExclureBalise={(v) => occ.balise && actions.exclureBalise?.(occ.balise, v)}
+          />
+        )}
+        {dans === undefined && echelle}
       </dl>
     );
   }
@@ -362,16 +1003,40 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>
           <input value={p.nom} disabled={lecture} aria-label={t("planche.info.nom")} onChange={(e) => actions.renommerPlan(id, e.target.value)} />
         </dd>
+        {coupe?.(id)}
       </dl>
     );
   }
+  if (g === "cote" && an?.cotes[id])
+    return (
+      <>
+        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />
+        <dl className="planche-info">
+          <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} />
+        </dl>
+      </>
+    );
   if (g === "cote" || g === "texte" || g === "guide") {
+    const guide = g === "guide" ? an?.guides[id] : undefined;
     return (
       <dl className="planche-info" data-planche-info={g}>
         <dt>{t(g === "cote" ? "planche.info.cote" : g === "texte" ? "planche.info.texte" : "planche.info.guide")}</dt>
         <dd>{g === "texte" ? an?.textes[id]?.texte : ""}</dd>
-        <dt>{t("planche.infomodele.police")}</dt>
-        <dd />
+        {guide && guide.genre !== "point" && actions.nommerGuide && (
+          <>
+            <dt>{t("planche.info.file")}</dt>
+            <dd>
+              <ChampNomFile key={id} nom={guide.nom ?? ""} lecture={lecture} onValider={(v) => actions.nommerGuide!(id, v)} />
+              <p className="inspecteur-aide">{t("planche.info.file.aide")}</p>
+            </dd>
+          </>
+        )}
+        {g === "texte" ? <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} /> : g === "cote" ? (
+          <>
+            <dt>{t("planche.infomodele.police")}</dt>
+            <dd />
+          </>
+        ) : null}
       </dl>
     );
   }
@@ -459,28 +1124,131 @@ export function PanneauStyles({ options, onOptions }: { options: OptionsAffichag
   );
 }
 
-export function PanneauOmbres({ options, onOptions, latitudeParcelle }: { options: OptionsAffichage; onOptions: (o: Partial<OptionsAffichage>) => void; latitudeParcelle: number | null }) {
+/**
+ * Ombres (cas 2, lot 5 : n° 77, 105, 110) : date du calendrier, heure légale (fuseau de l'Emplacement, longitude,
+ * équation du temps) ou heure solaire sans fuseau ; position du soleil par l'algorithme de référence ; commande
+ * « Course solaire depuis un point ».
+ */
+export function PanneauOmbres({ options, onOptions, latitudeParcelle, emplacement = null, lecture = false, fuseaux = [], onFuseau, onNord, courseSolaire }: {
+  options: OptionsAffichage;
+  onOptions: (o: Partial<OptionsAffichage>) => void;
+  latitudeParcelle: number | null;
+  emplacement?: Emplacement | null;
+  lecture?: boolean;
+  fuseaux?: readonly string[];
+  onFuseau?: (fuseau: string | null) => void;
+  /**
+   * Écart 5 (maquette validée le 28 novembre 2026) : nord vrai lu et modifié ici, même valeur que le panneau
+   * Emplacement (aucune copie). Absent quand l'extension Emplacement est désactivée : la ligne disparaît.
+   */
+  onNord?: (nord: number) => void;
+  courseSolaire?: ReactNode;
+}) {
   const h = Math.floor(options.heure);
   const mn = Math.round((options.heure - h) * 60);
+  const annee = Number.isFinite(options.annee) ? options.annee : new Date().getFullYear();
+  const date = dateDuRang(annee, options.jour);
+  const iso = `${String(annee).padStart(4, "0")}-${String(date.mois).padStart(2, "0")}-${String(date.jour).padStart(2, "0")}`;
+  const s = positionSoleil({ annee, ...date, heure: options.heure, decalageMinutes: options.decalage ?? null, latitude: options.latitude, longitude: options.longitude ?? null });
+  const eq = Math.abs(s.equationTemps);
+  const eqTexte = `${s.equationTemps < 0 ? "−" : "+"}${t("planche.l5.ombres.minutes", { m: String(Math.floor(eq)), s: String(Math.round((eq - Math.floor(eq)) * 60)).padStart(2, "0") })}`;
+  const hs = Math.floor(s.heureSolaire);
+  const ms = Math.round((s.heureSolaire - hs) * 60);
+  const fuseau = emplacement?.fuseau ?? "";
   return (
-    <div className="planche-options" data-planche-ombres>
+    <div className="planche-options" data-planche-ombres data-planche-ombres-heure={s.legale ? "legale" : "solaire"}>
       <Bascule cle="ombres" libelle={t("planche.ombres.activer")} options={options} onOptions={onOptions} />
       <Bascule cle="ombresSol" libelle={t("planche.ombres.sol")} options={options} onOptions={onOptions} />
       <label>
-        {t("planche.ombres.heure")} : {h}:{String(mn).padStart(2, "0")}
-        <input type="range" min={5} max={21} step={0.25} value={options.heure} onChange={(e) => onOptions({ heure: Number(e.target.value) })} data-planche-option="heure" />
+        {t("planche.l5.ombres.date")}
+        <input
+          type="date"
+          value={iso}
+          onChange={(e) => {
+            const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(e.target.value);
+            if (m) onOptions({ annee: Number(m[1]), jour: rangDuJour(Number(m[1]), Number(m[2]), Number(m[3])) });
+          }}
+          data-planche-option="date"
+        />
       </label>
       <label>
-        {t("planche.ombres.date")} : {options.jour}
-        <input type="range" min={1} max={365} step={1} value={options.jour} onChange={(e) => onOptions({ jour: Number(e.target.value) })} data-planche-option="jour" />
+        {t(s.legale ? "planche.l5.ombres.heure-legale" : "planche.l5.ombres.heure-solaire")} : {h}:{String(mn).padStart(2, "0")}
+        <input type="range" min={0} max={24} step={0.25} value={options.heure} onChange={(e) => onOptions({ heure: Number(e.target.value) })} data-planche-option="heure" />
       </label>
+      <label>
+        {t("planche.l5.ombres.fuseau")}
+        <select value={fuseau} disabled={lecture || !emplacement || !onFuseau} onChange={(e) => onFuseau?.(e.target.value || null)} data-planche-ombres-fuseau>
+          <option value="">{t("planche.l5.ombres.fuseau-aucun")}</option>
+          {fuseau && !fuseaux.includes(fuseau) && <option value={fuseau} translate="no">{fuseau}</option>}
+          {fuseaux.map((f) => (
+            <option key={f} value={f} translate="no">{f}</option>
+          ))}
+        </select>
+      </label>
+      {!emplacement && <p className="inspecteur-aide" data-planche-ombres-fuseau-absent>{t("planche.l5.ombres.fuseau-sans-emplacement")}</p>}
       <label>
         {t("planche.ombres.latitude")} : {virgule(options.latitude, 1)}°
-        <input type="range" min={-66} max={66} step={0.5} value={options.latitude} onChange={(e) => onOptions({ latitude: Number(e.target.value) })} data-planche-option="latitude" />
+        <input type="range" min={-66} max={66} step={0.5} value={options.latitude} disabled={latitudeParcelle !== null} onChange={(e) => onOptions({ latitude: Number(e.target.value) })} data-planche-option="latitude" />
       </label>
-      {latitudeParcelle === null && <p className="inspecteur-aide">{t("planche.ombres.non-evalue")}</p>}
+      {latitudeParcelle === null ? <p className="inspecteur-aide">{t("planche.ombres.non-evalue")}</p> : <p className="inspecteur-aide" data-planche-ombres-emplacement>{t("planche.ombres.latitude.emplacement")}</p>}
+      {onNord && <ChampNordOmbres nord={emplacement?.nord ?? null} lecture={lecture} onNord={onNord} />}
+      <dl data-planche-ombres-soleil>
+        <dt>{t("planche.l5.ombres.solaire-vraie")}</dt>
+        <dd data-planche-ombres-solaire={s.heureSolaire}>{`${hs % 24}:${String(ms % 60).padStart(2, "0")}`}</dd>
+        <dt>{t("planche.l5.ombres.equation")}</dt>
+        <dd>{eqTexte}</dd>
+        <dt>{t("planche.l5.ombres.azimut")}</dt>
+        <dd data-planche-ombres-azimut={s.azimut}>{`${virgule(s.azimut, 1)}°`}</dd>
+        <dt>{t("planche.l5.ombres.hauteur")}</dt>
+        <dd data-planche-ombres-hauteur={s.hauteur}>{`${virgule(s.hauteur, 1)}°`}</dd>
+      </dl>
+      <p className="inspecteur-aide">{t("planche.l5.ombres.source")}</p>
+      {courseSolaire}
       <p className="inspecteur-aide">{t("planche.styles.note")}</p>
     </div>
+  );
+}
+
+/** Nord vrai dans Ombres : saisi en degrés (virgule ou point), validé à Entrée ou en quittant le champ, une annulation. */
+function ChampNordOmbres({ nord, lecture, onNord }: { nord: number | null; lecture: boolean; onNord: (nord: number) => void }) {
+  // Le champ garde la valeur exacte (un nord aligné sur une arête n'est pas arrondi en passant par le champ) ; seul le
+  // libellé l'arrondit. Rien n'est validé sans modification réelle, et Entrée puis la sortie du champ ne font qu'un pas.
+  const texte = nord === null ? "" : String(nord).replace(".", ",");
+  const [saisie, setSaisie] = useState(texte);
+  const validee = useRef<string | null>(null);
+  useEffect(() => {
+    validee.current = null;
+    setSaisie(texte);
+  }, [texte]);
+  const valider = () => {
+    if (saisie === texte || saisie === validee.current) return;
+    const n = Number(saisie.trim().replace(",", "."));
+    if (saisie.trim() === "" || !Number.isFinite(n)) return setSaisie(texte);
+    // Ramené dans [0, 360) sans toucher une valeur déjà dans l'intervalle (le modulo ajouterait une erreur d'arrondi).
+    const norme = n >= 0 && n < 360 ? n : ((n % 360) + 360) % 360;
+    validee.current = saisie;
+    if (nord === null || Math.abs(norme - nord) > 1e-9) onNord(norme);
+  };
+  return (
+    <>
+      <label data-planche-ombres-nord>
+        {t("planche.ombres.nord", { angle: nord === null ? "—" : virgule(nord, 1) })}
+        <input
+          type="text"
+          inputMode="decimal"
+          value={saisie}
+          disabled={lecture || nord === null}
+          onChange={(e) => setSaisie(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-ombres-nord-champ
+        />
+      </label>
+      <p className="inspecteur-aide">{t("planche.ombres.nord.aide")}</p>
+    </>
   );
 }
 
@@ -510,7 +1278,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions }: {
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -520,14 +1288,15 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   champDeVision: number;
   onAjouter: () => void;
   onMettreAJour: (id: Id) => void;
-  onAppliquer: (s: Scene) => void;
-  onSupprimer: (id: Id) => void;
+  /** (F14, lot 1) Scène active, renommage en cours et opérations de la liste « Mes scènes ». */
+  active: Id | null;
+  edition: EditionListe;
+  onEdition: (e: EditionListe) => void;
+  actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
   onChampDeVision: (deg: number) => void;
 }) {
-  const scenes = Object.values(modele.annotations?.scenes ?? {});
-  const [active, setActive] = useState<Id | null>(null);
   return (
     <div className="planche-options" data-planche-scenes>
       <div className="barre-groupe">
@@ -559,26 +1328,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
-      {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau">
-        {scenes.map((s) => (
-          <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
-            <button
-              type="button"
-              className="planche-ligne-choix"
-              onClick={() => {
-                setActive(s.id);
-                onAppliquer(s);
-              }}
-            >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
-            </button>
-            {!lecture && (
-              <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} />
     </div>
   );
 }
@@ -611,10 +1361,38 @@ export function PanneauAdoucir({ selection, lecture, onAppliquer }: { selection:
 // ---------------------------------------------------------------------------------------------------------------
 // Info modèle
 
-export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void }) {
+/** Style par défaut des cotes (absent = réglages ci-dessus), sans réordonner les champs existants. */
+function avecStyleParDefaut(r: ReglagesPlanche, id: Id | null): ReglagesPlanche {
+  const { styleCote: _ancien, ...reste } = r;
+  return id ? { ...reste, styleCote: id } : reste;
+}
+/** Enregistre les extrémités, l'alignement et le format courants comme style nommé (un nom déjà pris est remplacé). */
+function enregistrerStyle(r: ReglagesPlanche, nom: string): ReglagesPlanche {
+  const styles = { ...(r.stylesCote ?? {}) };
+  const deja = Object.values(styles).find((s) => s.nom.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr"));
+  let id = deja?.id;
+  if (!id) {
+    let i = 1;
+    while (styles[`style-cote-${i}`]) i++;
+    id = `style-cote-${i}`;
+  }
+  styles[id] = { id, nom, extremites: r.extremitesCote, aligner: r.alignerCote, format: r.formatCote ?? "metres" };
+  return { ...r, stylesCote: styles, styleCote: id };
+}
+
+export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onReglages, onAppliquerStyle, unites, parametres, rappelSysteme }: { modele: Modele; lecture: boolean; precision: number; onPrecision: (d: number) => void; onReglages: (r: ReglagesPlanche) => void; onAppliquerStyle?: (style: Id | null) => void; /** (Cas 2, lot 2) Unité d'affichage et de saisie, contrôle d'écart. */ unites?: ReactNode; /** (Cas 2, lot 2) Paramètres du projet. */ parametres?: ReactNode; /** (Cas 2, lot 5, n° 92) Rappel du système et du ±0,00. */ rappelSysteme?: ReactNode }) {
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const [brouillon, setBrouillon] = useState(r);
-  useEffect(() => setBrouillon(r), [r]);
+  const [nomStyle, setNomStyle] = useState("");
+  const [ressautTexte, setRessautTexte] = useState(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
+  const [ressautSource, setRessautSource] = useState(r.ressautMax?.source ?? "");
+  useEffect(() => {
+    setBrouillon(r);
+    setRessautTexte(r.ressautMax ? String(r.ressautMax.valeur).replace(".", ",") : "");
+    setRessautSource(r.ressautMax?.source ?? "");
+  }, [r]);
+  const controle = useMemo(() => controlerCotes(modele, precision), [modele, precision]);
+  const nbCotes = Object.keys(modele.annotations?.cotes ?? {}).length;
   const ext = (valeur: ReglagesPlanche["extremitesCote"], onChange: (v: ReglagesPlanche["extremitesCote"]) => void, nom: string) => (
     <select value={valeur} disabled={lecture} aria-label={nom} onChange={(e) => onChange(e.target.value as ReglagesPlanche["extremitesCote"])}>
       {(["aucune", "barre", "fleche-ouverte", "fleche-fermee", "point"] as const).map((v) => (
@@ -628,10 +1406,17 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
       data-planche-info-modele
       onSubmit={(e) => {
         e.preventDefault();
-        onReglages(brouillon);
+        // Ressaut maximal : une valeur sans source est refusée (jamais de seuil sans origine) ; vide = non évalué.
+        const v = Number(ressautTexte.trim().replace(",", "."));
+        const { ressautMax: _r, ...sans } = brouillon;
+        if (ressautTexte.trim() === "") onReglages(sans);
+        else if (Number.isFinite(v) && v > 0 && ressautSource.trim() !== "") onReglages({ ...sans, ressautMax: { valeur: v, source: ressautSource.trim() } });
+        else onReglages(brouillon);
       }}
     >
       <h4>{t("planche.infomodele.unites")}</h4>
+      {rappelSysteme}
+      {unites}
       <p className="inspecteur-aide">{t("planche.infomodele.longueur", { precision: `0,${"0".repeat(precision)} m` })}</p>
       <label>
         {t("planche.infomodele.precision")}
@@ -649,6 +1434,20 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
         {t("planche.infomodele.accrochage-angle")}
         <input inputMode="decimal" disabled={lecture} value={brouillon.accrochageAngle ?? ""} onChange={(e) => setBrouillon({ ...brouillon, accrochageAngle: e.target.value ? Number(e.target.value.replace(",", ".")) : null })} data-planche-accrochage-angle />
       </label>
+      {parametres}
+      {/* Cas 2, lot 2 (n° 83) : ressaut maximal saisi avec sa source ; aucun seuil fourni par Fadi. */}
+      <h4>{t("planche.ressaut.titre")}</h4>
+      <label>
+        {t("planche.ressaut.max")}
+        <input inputMode="decimal" disabled={lecture} placeholder={t("planche.ressaut.placeholder")} value={ressautTexte} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautTexte(e.target.value)} data-planche-ressaut-max />
+      </label>
+      {ressautTexte.trim() !== "" && (
+        <label>
+          {t("planche.ressaut.source")}
+          <input disabled={lecture} value={ressautSource} onKeyDown={(e) => e.stopPropagation()} onChange={(e) => setRessautSource(e.target.value)} data-planche-ressaut-source />
+        </label>
+      )}
+      <p className="inspecteur-aide" data-planche-ressaut-aide>{t(brouillon.ressautMax ? "planche.ressaut.saisi" : "planche.ressaut.aide", brouillon.ressautMax ? { valeur: String(brouillon.ressautMax.valeur).replace(".", ","), source: brouillon.ressautMax.source } : {})}</p>
       <h4>{t("planche.infomodele.texte")}</h4>
       <label>
         {t("planche.infomodele.extremites")}
@@ -674,6 +1473,50 @@ export function PanneauInfoModele({ modele, lecture, precision, onPrecision, onR
           ))}
         </select>
       </label>
+      <label>
+        {t("planche.infomodele.format")}
+        <select value={brouillon.formatCote ?? "metres"} disabled={lecture} onChange={(e) => setBrouillon({ ...brouillon, formatCote: e.target.value as FormatCote })} data-planche-format-cote>
+          {(["metres", "metres-mm", "centimetres"] as const).map((v) => (
+            <option key={v} value={v}>{t(`planche.infomodele.format.${v}`)}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("planche.infomodele.style-cote")}
+        <select value={brouillon.styleCote ?? ""} disabled={lecture} onChange={(e) => setBrouillon(avecStyleParDefaut(brouillon, e.target.value || null))} data-planche-style-cote>
+          <option value="">{t("planche.infomodele.style-cote.reglages")}</option>
+          {Object.values(brouillon.stylesCote ?? {}).map((st) => (
+            <option key={st.id} value={st.id}>{st.nom}</option>
+          ))}
+        </select>
+      </label>
+      <div className="planche-debit-barre">
+        <input value={nomStyle} disabled={lecture} placeholder={t("planche.infomodele.style-cote.nom")} aria-label={t("planche.infomodele.style-cote.nom")} onChange={(e) => setNomStyle(e.target.value)} data-planche-style-cote-nom />
+        <button type="button" disabled={lecture || nomStyle.trim() === ""} onClick={() => {
+          setBrouillon(enregistrerStyle(brouillon, nomStyle.trim()));
+          setNomStyle("");
+        }} data-planche-style-cote-enregistrer>{t("planche.infomodele.style-cote.enregistrer")}</button>
+      </div>
+      {onAppliquerStyle && (
+        <button type="button" disabled={lecture || nbCotes === 0} onClick={() => onAppliquerStyle(brouillon.styleCote ?? null)} data-planche-style-cote-appliquer>
+          {t("planche.infomodele.style-cote.appliquer", { nombre: String(nbCotes) })}
+        </button>
+      )}
+      <h4>{t("planche.infomodele.controle-chaines")}</h4>
+      {controle.chaines.length === 0 && controle.orphelines.length === 0 && controle.horsPlage.length === 0 ? (
+        <p className="inspecteur-aide" data-planche-controle-chaines="ok">{t("planche.infomodele.controle-chaines.ok")}</p>
+      ) : (
+        <ul className="planche-controle-points" data-planche-controle-chaines={controle.chaines.length}>
+          {controle.chaines.map((ch) => (
+            <li key={ch.total} className="planche-info-cote-alerte">
+              {t("planche.infomodele.controle-chaines.ecart", { partielles: String(ch.partielles.length), ecart: `${Math.abs(ch.ecart * 1000).toFixed(0)} mm` })}
+            </li>
+          ))}
+          {controle.orphelines.length > 0 && <li className="planche-info-cote-alerte">{t("planche.cote.orphelines.nombre", { nombre: String(controle.orphelines.length) })}</li>}
+          {controle.horsPlage.length > 0 && <li className="planche-info-cote-alerte">{t("planche.cote.hors-plage.nombre", { nombre: String(controle.horsPlage.length) })}</li>}
+        </ul>
+      )}
+      <p className="inspecteur-aide">{t("planche.infomodele.arrondi")}</p>
       <p className="inspecteur-aide">{t("planche.infomodele.police")}</p>
       <button type="submit" disabled={lecture} data-planche-reglages-enregistrer>{t("planche.composants.enregistrer")}</button>
     </form>

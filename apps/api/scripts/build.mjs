@@ -13,7 +13,7 @@
  * typecheck).
  */
 import { build } from "esbuild";
-import { readFileSync, cpSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -44,13 +44,14 @@ await build({
   logLevel: "info",
 });
 
-// Outils d'exploitation GeoData (ADR-GEODATA-02) et contrôle des contraintes NOT VALID (BD-5, `node apps/api/dist/verifier-contraintes.js`) : bundles à côté du serveur, exécutables dans l'image de production
+// Outils d'exploitation GeoData (ADR-GEODATA-02) contrôle des contraintes NOT VALID (BD-5, `node apps/api/dist/verifier-contraintes.js`) et rapport du verrou de
+// l'Atelier (BD-9, `node apps/api/dist/atelier-mesures.js`) : bundles à côté du serveur, exécutables dans l'image de production
 // comme `create-admin.mjs` (`node apps/api/dist/geodata-role.js …`, `node apps/api/dist/geodata-reference.js …`), sans
 // tsx ni sources TypeScript. Mêmes dépendances externes que le serveur (pg, dotenv présents en production).
 await build({
   // BD-9.1 : reprise des fichiers vers le stockage objet (`node apps/api/dist/fichiers-vers-objet.js`), @aws-sdk externe.
   // BD-9.6 : chargement des catalogues de données (`node apps/api/dist/catalogues-charger.js`).
-  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/geodata-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts") },
+  entryPoints: { "geodata-role": join(root, "src/db/geodata-role.ts"), "geodata-reference": join(root, "src/db/geodata-reference.ts"), "geodata-terrain": join(root, "src/db/geodata-terrain.ts"), "verifier-contraintes": join(root, "src/db/verifier-contraintes.ts"), "fichiers-vers-objet": join(root, "src/db/fichiers-vers-objet.ts"), "catalogues-charger": join(root, "src/db/catalogues-charger.ts"), "atelier-mesures": join(root, "src/db/atelier-mesures.ts") },
   outdir: join(root, "dist"),
   bundle: true,
   platform: "node",
@@ -82,4 +83,25 @@ for (const [from, to] of [
   }
   cpSync(src, join(root, to), { recursive: true });
   console.log(`copié ${from} -> ${to}`);
+}
+
+// Extensions du dépôt (28 novembre 2026) : les paquets `apps/web/extensions/<id>/<id>.fadi-addon.json`, déposés en base
+// au démarrage et seuls admis à l'import (`src/lib/extensions-depot.ts`). Seuls les paquets assemblés sont copiés.
+{
+  const src = join(root, "../web/extensions");
+  if (!existsSync(src)) {
+    console.error(`build: source manquante ${src}`);
+    process.exit(1);
+  }
+  const dest = join(root, "dist/extensions-depot");
+  rmSync(dest, { recursive: true, force: true });
+  let n = 0;
+  for (const id of readdirSync(src).sort()) {
+    const paquet = join(src, id, `${id}.fadi-addon.json`);
+    if (!existsSync(paquet)) continue;
+    mkdirSync(join(dest, id), { recursive: true });
+    cpSync(paquet, join(dest, id, `${id}.fadi-addon.json`));
+    n++;
+  }
+  console.log(`copié ${n} extension(s) du dépôt -> dist/extensions-depot`);
 }

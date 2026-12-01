@@ -1497,8 +1497,53 @@ export const sandboxToolPreferences = pgTable("sandbox_tool_preferences", {
   leftBar: jsonb("left_bar").$type<string[]>().notNull().default([]),
   favorites: jsonb("favorites").$type<string[]>().notNull().default([]),
   groups: jsonb("groups").$type<{ id: string; nom: string; entrees: string[] }[]>().notNull().default([]),
+  /** Extensions (25 novembre 2026) : écarts du compte aux défauts, `{ <id>: booléen }` ; vide = défauts. */
+  extensions: jsonb("extensions").$type<Record<string, boolean>>().notNull().default({}),
+  /** « Mes scripts » (extension Scripts, 25 novembre 2026) : `[{ id, nom, code }]` ; texte rangé, jamais exécuté ici. */
+  scripts: jsonb("scripts").$type<{ id: string; nom: string; code: string }[]>().notNull().default([]),
+  /** Choix du compte parmi les extensions ajoutées à la plateforme : `{ <id>: booléen }` ; vide = réglages d'origine. */
+  packages: jsonb("packages").$type<Record<string, boolean>>().notNull().default({}),
   format: text("format").notNull().default("sandbox-preferences/1"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Catalogue des extensions, réglages de la plateforme (25 novembre 2026, `lib/addons.ts`) : une ligne par extension
+ * réglée par l'administrateur ; sans ligne, l'extension est disponible avec le réglage livré par Fadi.
+ */
+export const addonPlatformSettings = pgTable("addon_platform_settings", {
+  addonId: text("addon_id").primaryKey(),
+  state: text("state").$type<"disponible" | "experimentale" | "retiree">().notNull().default("disponible"),
+  defaultActive: boolean("default_active").notNull(),
+  updatedBy: text("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
+ * Extensions installées sur la plateforme (protocole des extensions 1.0, lot 3) : un paquet `fadi-addon/1` par ligne,
+ * importé par l'administrateur et validé par le serveur (`lib/addon-paquets.ts`). Rangé et rendu, jamais exécuté ici.
+ */
+export const addonPackages = pgTable("addon_packages", {
+  addonId: text("addon_id").primaryKey(),
+  version: text("version").notNull(),
+  package: jsonb("package").$type<Record<string, unknown>>().notNull(),
+  importedBy: text("imported_by").references(() => users.id, { onDelete: "set null" }),
+  importedAt: timestamp("imported_at", { withTimezone: true }).defaultNow().notNull(),
+  /** Écran d'administration (26 novembre 2026) : état, « installée d'origine », origine (importée ou créée ici). */
+  state: text("state").$type<"disponible" | "experimentale">().notNull().default("experimentale"),
+  defaultActive: boolean("default_active").notNull().default(true),
+  origin: text("origin").$type<"importee" | "creee">().notNull().default("importee"),
+});
+
+/**
+ * Extensions du dépôt retirées par l'administrateur (28 novembre 2026) : le dépôt au démarrage (`lib/extensions-depot-db.ts`)
+ * ne les remet pas d'office ; un import du même paquet efface la ligne.
+ */
+export const addonPackagesRetirees = pgTable("addon_packages_retirees", {
+  addonId: text("addon_id").primaryKey(),
+  version: text("version").notNull(),
+  removedBy: text("removed_by").references(() => users.id, { onDelete: "set null" }),
+  removedAt: timestamp("removed_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
 /**
@@ -1728,6 +1773,22 @@ export const studioAgentProposals = pgTable("studio_agent_proposals", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("studio_agent_proposals_request_unique").on(t.variantId, t.userId, t.requestId), index("studio_agent_proposals_user_idx").on(t.projectId, t.userId, t.createdAt)]);
+
+/**
+ * Jetons d'agent de la Planche (famille F23, lot 1 ; miroir de `sandbox_agents_jetons` dans init.sql) : déclarés ici
+ * pour que la révocation de tous les jetons d'un compte (`revokeUserAgentTokens`) les couvre dans la même transaction.
+ */
+export const sandboxAgentsJetons = pgTable("sandbox_agents_jetons", {
+  id: text("id").primaryKey(),
+  proprietaireId: text("proprietaire_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  nom: text("nom").notNull(),
+  empreinte: text("empreinte").notNull(),
+  plancheId: text("planche_id"),
+  creeLe: timestamp("cree_le", { withTimezone: true }).defaultNow().notNull(),
+  expireLe: timestamp("expire_le", { withTimezone: true }).notNull(),
+  revoqueLe: timestamp("revoque_le", { withTimezone: true }),
+  dernierUsageLe: timestamp("dernier_usage_le", { withTimezone: true }),
+}, (t) => [uniqueIndex("sandbox_agents_jetons_empreinte_unique").on(t.empreinte), index("sandbox_agents_jetons_proprietaire_idx").on(t.proprietaireId, t.creeLe)]);
 
 export type StudioAgentEventAction = "jeton.creer" | "jeton.revoquer" | "outil.appeler" | "proposition.creer" | "proposition.confirmer" | "proposition.refuser" | "proposition.echec";
 export const studioAgentEvents = pgTable("studio_agent_events", {

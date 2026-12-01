@@ -13,6 +13,7 @@ import { appelPlaywright, inviterEtAccepter } from "./lib-invitations.mjs";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/studio";
@@ -33,10 +34,7 @@ async function nouvelUtilisateur(nom, viewport = { width: 1280, height: 900 }) {
   page.setDefaultTimeout(20000);
   page.on("pageerror", (e) => erreurs.push(`${nom} : ${e.message}`));
   page.on("dialog", (d) => void d.accept());
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', `studio-${nom}-${Date.now()}@example.com`);
-  await page.fill('input[name="password"]', "studio-navigation-ci-123");
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, `studio-${nom}-${Date.now()}@example.com`, "studio-navigation-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
     const r = await page.request[method](`${BASE}${path}`, data === undefined ? undefined : { data });
@@ -89,7 +87,7 @@ try {
   check("NAV-001 : entrée Studio dans la navigation principale", await entree.isVisible());
   check("NAV-001 : nom accessible et infobulle « Studio »", (await entree.getAttribute("aria-label")) === "Studio" && (await entree.getAttribute("title")) === "Studio");
   const position = await page.evaluate(() => {
-    const e = document.querySelector("#workspace-navigation a[data-nav-studio]"), p = document.querySelector("#workspace-navigation .sidebar-projects"), c = document.querySelector('#workspace-navigation a[aria-label="Collaboration"]');
+    const e = document.querySelector("#workspace-navigation a[data-nav-studio]"), p = document.querySelector("#workspace-navigation .sidebar-projects"), c = document.querySelector('a[data-nav-collaboration]');
     return { apresProjets: !!(p.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING), avantCollaboration: !!(e.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) };
   });
   check("NAV-001 : Studio placé après Projets (et avant Collaboration)", position.apresProjets && position.avantCollaboration, JSON.stringify(position));
@@ -104,8 +102,11 @@ try {
     ["dessin", "01 · Dessin et modélisation", "01 · Dessin et modélisation"], ["bim", "02 · BIM et coordination", "02 · BIM et coordination"],
     ["visualisation", "03 · Visualisation, rendu et immersion", "03 · Visualisation, rendu et immersion"], ["documentation", "04 · Documentation, métrés et collaboration", "04 · Documentation, métrés et collaboration"],
   ]), JSON.stringify(entreesDomaines));
-  check("menu Studio : accès permanents à l'accueil et au choix des études ; aucune planche en entrée", (await page.locator("[data-studio-menu-accueil]").getAttribute("href")) === "/studio"
-    && (await page.locator("[data-studio-menu-etudes]").count()) === 1 && !(((await sousMenu.textContent()) ?? "").match(/Planche|Double vue/)));
+  const ordreSousMenu = await sousMenu.locator("a").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  check("menu Studio : sous-menu dans l'ordre de la capture de référence (Console, 01 à 04, Choisir une étude) ; aucune planche en entrée",
+    JSON.stringify(ordreSousMenu) === JSON.stringify(["Console", "01 · Dessin et modélisation", "02 · BIM et coordination", "03 · Visualisation, rendu et immersion", "04 · Documentation, métrés et collaboration", "Choisir une étude"])
+    && !(((await sousMenu.textContent()) ?? "").match(/Planche|Double vue/)), JSON.stringify(ordreSousMenu));
+  check("menu Studio : l'accueil de Studio reste l'entrée « Studio » (/studio)", (await page.locator("#workspace-navigation a[data-nav-studio]").getAttribute("href")) === "/studio");
   check("menu Studio : hors d'une variante, chaque domaine passe par l'accueil (aucune variante ouverte d'office)", (await page.locator('[data-studio-menu-domaine="bim"]').getAttribute("href")) === "/studio?domaine=bim");
   await page.keyboard.press("ArrowLeft");
   check("menu Studio : flèche gauche le replie", (await bascule.getAttribute("aria-expanded")) === "false" && !(await sousMenu.isVisible()));
@@ -1187,8 +1188,18 @@ try {
   // commandes non envoyées seules en attente ; un nouvel « Enregistrer » envoie ce reste.
   let lotsVus = 0;
   await page.route("**/commands", (route) => (++lotsVus === 2 ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_commands" }) }) : route.continue()));
+  // État observable avant Ctrl+S : l'import est au brouillon et l'enregistrement est possible (sinon Ctrl+S ne fait rien).
+  await page.waitForFunction((b) => !b.disabled && Number(document.querySelector("[data-studio-annuler-portee]")?.getAttribute("data-studio-en-attente-nombre") ?? 0) > 0,
+    await element(outils, "Enregistrer").elementHandle(), { timeout: 15000 });
   await page.keyboard.press("Control+s");
-  await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor();
+  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor(); }
+  catch (e) {
+    // Intermittent non reproduit en local (30.11) : l'état de la page est relevé pour en trouver la cause.
+    console.log("· diagnostic enregistrement partiel :", JSON.stringify({ lotsVus, attente: await portee(),
+      bandeau: await page.locator("[data-studio-erreur-planche]").allTextContents(), statuts: await page.getByRole("status").allTextContents(),
+      enregistrerDesactive: await element(outils, "Enregistrer").isDisabled() }));
+    throw e;
+  }
   await page.unroute("**/commands");
   const apresPremier = await a.api("get", cheminInitial);
   // EX-014 : la source déclarée accompagne le lot (600 lignes + 1 source = 601 commandes : 500 puis 101).
@@ -1676,12 +1687,12 @@ try {
   mobile.setDefaultTimeout(20000);
   mobile.on("pageerror", (e) => erreurs.push(`mobile : ${e.message}`));
   await mobile.goto(`${BASE}/accueil`);
-  const entreeMobile = mobile.locator("#workspace-navigation a[data-nav-studio]");
+  // Lot Design L6 : au téléphone (≤ 700 px), la navigation de Fadi est la barre du bas ; « Studio » y est un lien vers
+  // l'accueil Studio (`/studio`), qui propose les quatre domaines. Le menu dépliable des domaines reste au rail du bureau.
+  const entreeMobile = mobile.locator('[data-fd-barre-bas] [data-fd-entree="studio"]');
   await entreeMobile.waitFor({ state: "visible" }).catch(() => {});
-  check("NAV-001 mobile : entrée Studio présente et visible", await entreeMobile.isVisible());
-  const basculeMobile = mobile.locator("[data-studio-menu-lateral-bascule]");
-  await basculeMobile.tap();
-  check("menu Studio (tactile) : le chevron déplie les quatre domaines", (await basculeMobile.getAttribute("aria-expanded")) === "true" && (await mobile.locator("[data-studio-menu-domaine]:visible").count()) === 4);
+  check("NAV-001 mobile : entrée Studio présente et visible (barre du bas)", await entreeMobile.isVisible() && await entreeMobile.getAttribute("href") === "/studio");
+  check("NAV-001 mobile : rail et son menu des domaines masqués au téléphone", !(await mobile.locator("#workspace-navigation a[data-nav-studio]").isVisible()) && (await mobile.locator("[data-studio-menu-lateral-bascule]:visible").count()) === 0);
   await entreeMobile.tap();
   await mobile.waitForURL(`${BASE}/studio`);
   await mobile.goto(`${base}?domaine=documentation`);

@@ -283,6 +283,8 @@ export type InvitationStatus = "pending" | "accepted" | "declined" | "expired" |
 export interface InvitationView {
   id: string;
   purpose: "platform_account" | "project_participation" | "organization_membership" | "review_package";
+  /** Inscription libre (Issue #425) : lien demandé par la personne elle-même. */
+  selfSignup?: boolean;
   email: string;
   status: InvitationStatus;
   expiresAt: string;
@@ -501,7 +503,7 @@ export const accountApi = {
   revokeOtherSessions: () => request<{ revoked: number }>("/auth/me/sessions", { method: "DELETE" }),
   mfaStatus: () => request<MfaStatus>("/auth/me/mfa"),
   mfaSetup: () => request<MfaSetup>("/auth/me/mfa/setup", { method: "POST" }),
-  mfaEnable: (code: string) => request<{ enabled: true; recoveryCodes: string[] }>("/auth/me/mfa/enable", json(withLocale({ code }))),
+  mfaEnable: (password: string, code: string) => request<{ enabled: true; recoveryCodes: string[] }>("/auth/me/mfa/enable", json(withLocale({ password, code }))),
   mfaDisable: (password: string, code: string) => request<{ enabled: false }>("/auth/me/mfa/disable", json(withLocale({ password, code }))),
   mfaRecoveryCodes: (password: string, code: string) => request<{ recoveryCodes: string[] }>("/auth/me/mfa/recovery-codes", json({ password, code })),
   exportUrl: "/auth/me/export",
@@ -1201,7 +1203,7 @@ const studioArchives = (archives?: boolean) => (archives ? "?archives=1" : "");
  * Adresse d'export d'une variante (pièce jointe SVG, DXF ou IFC produite par le serveur, même origine : le cookie de session
  * suit le lien). Sans `revisionId`, le serveur exporte la tête ; avec, la révision historique affichée.
  */
-export function studioExportUrl(p: string, s: string, v: string, format: "svg" | "dxf" | "ifc" | "obj" | "stl" | "step", revisionId?: string | null): string {
+export function studioExportUrl(p: string, s: string, v: string, format: "svg" | "dxf" | "ifc" | "obj" | "stl" | "step" | "gltf" | "blender", revisionId?: string | null): string {
   return `${studioVariantPath(p, s, v)}/export?format=${format}${revisionId ? `&revision=${encodeURIComponent(revisionId)}` : ""}`;
 }
 /** Commentaire d'une variante (règles de la Collaboration : tout membre commente, l'auteur seul supprime). */
@@ -1535,8 +1537,9 @@ export const api = {
   importStudioProfil: (p: string, profil: unknown, resolution?: "ecarter") => request<StudioToolPreferences & { ecartes: StudioConflitRaccourci[] }>(`/projects/${encodeURIComponent(p)}/studio/preferences/outils/import`, { method: "POST", body: JSON.stringify(resolution ? { profil, resolution } : { profil }) }),
   /** Catalogue autorisé : droit réel d'exécution de chaque outil du manifeste pour le compte (lecture seule). */
   studioCatalogueOutils: (p: string) => request<StudioCatalogueAutorise>(`/projects/${encodeURIComponent(p)}/studio/preferences/catalogue`),
-  register: (email: string, password: string) =>
-    request<CurrentUser>("/auth/register", { method: "POST", body: JSON.stringify(withLocale({ email, password })) }),
+  /** Inscription (Issue #425) : même réponse pour toute adresse, aucune session ; le lien part par courriel. */
+  register: (email: string) =>
+    request<{ accepted: true; message: string }>("/auth/register", { method: "POST", body: JSON.stringify(withLocale({ email })) }),
   login: (email: string, password: string) =>
     request<LoginResult>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   logout: () => request<void>("/auth/logout", { method: "POST" }),
@@ -1670,6 +1673,10 @@ export const api = {
   /** « Essayer une autre répartition en copie » (`copy()` de l'exemple résolu) : un nouveau projet modifiable, la référence intacte. */
   copyProject: (projectId: string, name?: string) =>
     request<{ id: string; code: string; name: string; warnings: string[] }>(`/projects/${projectId}/copies`, { method: "POST", body: JSON.stringify(name ? { name } : {}) }),
+  /** Site de projet (base dédiée `sites_*`) rattaché au projet pour le compte connecté, ou `null`. */
+  getSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null }>(`/projects/${projectId}/steps/1/site/site-projet`),
+  /** « Enregistrer comme site de projet » : parcelle, données du site et altimétrie de l'étape 01 rangées dans la base des sites. */
+  enregistrerSiteProjet: (projectId: string) => request<{ site: SiteProjetResume | null; cree: boolean }>(`/projects/${projectId}/steps/1/site/site-projet`, { method: "POST", body: "{}" }),
   putSiteObservations: (projectId: string, input: SiteObservationsInput) =>
     request<ParcoursStep>(`/projects/${projectId}/steps/1/site`, { method: "PUT", body: JSON.stringify(input) }),
   /** « Collecter centre + sommets » : les altitudes reçues du service (contrôlées par le navigateur) deviennent l'altimétrie du site. */
@@ -2195,3 +2202,13 @@ export const comApi = {
   transitionDemande: (projectId: string, id: string, input: { action: "repondre" | "cloturer" | "rouvrir" | "reattribuer"; body?: string; responderId?: string }) =>
     request<Demande>(`/projects/${encodeURIComponent(projectId)}/collaboration/demandes/${encodeURIComponent(id)}/transitions`, { method: "POST", ...corpsJson(input) }),
 };
+
+/** Résumé d'un site de projet (base dédiée `sites_*`, 27 novembre 2026). */
+export interface SiteProjetResume {
+  id: string;
+  nom: string;
+  nature: string | null;
+  lieu: string;
+  revision: number;
+  modifieLe: string;
+}

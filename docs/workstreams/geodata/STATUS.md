@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-11-02 (UTC).
+Mis à jour : 2026-11-03 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -9,6 +9,69 @@ Mis à jour : 2026-11-02 (UTC).
 
 ## Faits vérifiés
 
+- Améliorations équipe A, suite après P14 (grilles I3 / I6 dans la lecture de site) : **implémenté et vérifié** en
+  local, non accepté, **non fusionné** (consigne du maître d'ouvrage du 27 novembre 2026 à 17 h 29 : aucune fusion avant
+  le déploiement complet). Modèle pur testé (`site.test.ts`, `reference-site.test.ts`), recette `geodata.mjs` conforme
+  (contrôles « site · grille »), capture `captures/site-grille/`.
+- Améliorations équipe A, jalon F P11-P14 site (branche `claude/project-thread-q30312`) : **implémenté et vérifié**, non
+  accepté. Sélection extraite, routes `versions/etats` et `proximite`, lecture de site et référence (modèle pur testé),
+  volet « Que sait-on d'ici ? » (contrôles « P13 », « P14 » de `geodata.mjs`), captures `captures/p13/`. Feuille de
+  route de l'équipe A entièrement livrée.
+- Améliorations équipe A, jalon E P8-P10 légende (PR #494, fusionnée) : **implémenté et vérifié**, non
+  accepté. Version et couverture dans l'API, légende lue (modèle pur testé), hachures de la valeur absente (contrôles
+  « P8 » à « P10 » de `geodata.mjs`), captures `captures/p9/`.
+- Améliorations équipe A, jalon D P6-P7 clavier (PR #491, fusionnée) : **implémenté et vérifié**, non
+  accepté. Outils extraits (tests purs), saisie de coordonnées et voie clavier (contrôles « P7 » de `geodata.mjs`),
+  captures `captures/p7/`.
+- Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : groupes « Mesurer » et
+  « Affichage » de P5 retirés (D3 et D4 annulées), chaque outil retrouve son bouton ; globe « Plan / satellite » retiré de
+  la mini-barre, Plan et Satellite choisis dans « Fond de carte » (Alt+S inchangé). **Implémenté**, recette `geodata.mjs` adaptée.
+- Améliorations équipe A, jalon C P3-P5 commandes (PR #487, fusionnée) : **implémenté et vérifié**, non
+  accepté. Table unique des raccourcis et panneaux extraits (tests purs), groupes nommés et aide « ? » (contrôles « P5 » de
+  `geodata.mjs`), captures `captures/p5/` ; décisions D3 à D5 prises selon la recommandation.
+- Améliorations équipe A, P2 carte robuste (PR #482) : **implémenté et vérifié**, non accepté.
+  État du moteur pur et testé, avis par couche non bloquant, recette `geodata.mjs` conforme en local (contrôles « P2 »),
+  captures bureau et Pixel 7 avec tuiles refusées (`captures/p2/`).
+- Améliorations équipe A, P1 carte d'arrivée (PR #472, **fusionnée** le 27 novembre 2026, `7fbab00`) : implémenté et vérifié,
+  non accepté. Tests web verts, recette `geodata.mjs` conforme en local (contrôles « ARRIVÉE »), captures bureau et
+  Pixel 7 sur le découpage réel du Maroc (`captures/p1/`) ; compte rendu `AMELIORATIONS-EQUIPE-A.md`.
+- Terrain TER-09 (fond mondial à la demande, Issue #381) : **fusionné** (PR #391, `dce8066`, 4 novembre 2026, CI verte sur
+  `9a1c8d2`), non déployé ; porte G3 (appareil Android réel) non passée. Fiches distantes GEDTM30 mondial (MNT) et GLO-30 mondial (MNS, dalles), service
+  `terrain-distant` (liste fermée, budget, cache LRU dans le volume), mêmes services et métadonnées pour toute zone, levés
+  locaux prioritaires, « indisponible » sinon. Preuves locales : paquet 266, API sans base 21, DB-3 fond mondial 4/4 et
+  terrain 18/18 + 8/8, web 1 369, recettes `geodata-terrain.mjs` 39/0 et `geodata.mjs` 265/0, `run.sh` 248/0,
+  `run-auto.sh` 85/0 ; imports réels en quarantaine (mêmes motifs que les extraits) ; mesures point p95 ≤ 19 ms, vue ≤ 34 ms
+  en cache, vue à froid 0,3 à 3,5 s (`terrain/TER-09.md`). Décisions TER-D22 à TER-D28 **acceptées** par le maître d'ouvrage le 4 novembre 2026
+  (recommandations retenues).
+- Terrain TER-05 (interface, Issue #381, branche `feat/381-ter-05-interface`) : **implémenté et vérifié**, non accepté.
+  Panneau Terrain (Alt+H) : MNT / MNS, jeux publiés et couvertures, altitude / pente / ombrage avec opacité, légende
+  verrouillée ou adaptée (portée dite : vue ou zone d'étude), courbes jamais sous le seuil TER-D17, Altitude au point (Alt+O,
+  arrondie à la précision de la source), Profil du terrain (Alt+U : raccords, lacunes, interpolation), « Sources et
+  précision », étiquette des jeux partout. Tests web 66/66, recette navigateur `geodata-terrain.mjs` 32/0 (après revue Codex) (services du
+  terrain interceptés, jeu synthétique « test seulement »), recette `geodata.mjs` 265/0 en local, DB-3 services 8/8 en
+  local (`terrain/TER-05.md`).
+  Q-TER-05-1 (rattachement au projet) soumise.
+- Préproduction terrain (TER-D7 révisée, PR #386, branche `fix/terrain-preprod-garde-commande`) : **implémenté et
+  vérifié**, non accepté, non déployé. Garde `fadi-preprod` sur `--profile recette --profile terrain` avec règles propres à
+  `terrain-import` ; sous-commande `fadi-preprod terrain` (rôles, arguments fermés, `< /dev/null`) ; quota par défaut 30 Go ;
+  liste fermée des 4 fiches testée (`apps/api/src/lib/geodata/terrain/fiches.test.ts`, 4 tests). Preuves au commit
+  `7c9f78a` : `deploy/preprod/tests/run.sh` 152/0 (16 mutations `terrain-import`), `run-auto.sh` 85/0, typecheck et build
+  verts, CI de la PR (validate, e2e, image) verte. Complément (demande VPS) : liste fermée des services et règles
+  `terrain-worker` (PR #387) avec `fadi-preprod terrain worker …` ; après fusion de `main` (#387) : `run.sh` 181/0,
+  quota du travailleur aligné sur 30 Go, `--decider` exposé ; `--controler` exposé depuis l'emplacement fermé
+  `/opt/fadi-preprod/controles/<nom>.csv` (TER-D20, entrée standard) : `run.sh` 193/0 ; après fusion de `main` (TER-04, #389) :
+  `worker --publier | --exports | --continu <s> | --arreter` (TER-D21, conteneur détaché unique, restart "no"), quota 30 Go
+  conservé, `GEODATA_TERRAIN_ENABLED` repris : `run.sh` 212/0. En attente : réinstallation du script par le maître d'ouvrage.
+- Terrain TER-04 (services, tuiles, droits, publication, export ; Issue #381, branche `feat/381-ter-04-services`) :
+  **implémenté et vérifié**, non accepté. Routes `/geodata/api/terrain` (jeux, point, profil, statistiques, tuiles, courbes
+  MVT, exports, publication / retour arrière), droits par usage, drapeau `GEODATA_TERRAIN_ENABLED`. Tests : 253 du paquet,
+  DB-3 8/8 (services) et 18/18 (terrain) en local, remarques Codex corrigées, travailleur 9/9. Performances locales sur Lucerne (essai) : point
+  p95 ≈ 30 ms, profil 1 152 points 0,57 s, vue 5 × 3 tuiles ≤ 1,2 s (`terrain/TER-04.md`). TER-D19 (retour arrière) soumise.
+- Terrain TER-03 (traitement et porte qualité, Issue #381, branche `feat/381-ter-03-traitement-qualite`) : **implémenté et
+  vérifié**, non accepté. Calculs purs (pente, ombrage, courbes, profils, priorité TER-D16, statistiques de contrôle), travailleur
+  GDAL (COG vérifié cellule à cellule, dérivés à géoréférence recopiée), couverture WGS 84, courbes, rapports qualité,
+  décision de revue ; image `terrain-worker` (GDAL 3.6.2 épinglé). Tests : 246 du paquet, 9 sans base, DB-3 18/18 local,
+  préproduction 107/0. Essais réels locaux : Lucerne 71 s, GEDTM30 1,6 s, GLO-30 ≈ 90 s (`terrain/TER-03.md`).
 - Terrain TER-02 (catalogue et import contrôlé, Issue #381, branche `feat/381-ter-02-catalogue-import`) : **implémenté et
   vérifié**, non accepté. Toutes les décisions TER-Dx décidées (recommandations retenues le 2 novembre 2026). Modèle pur
   (229 tests du paquet), tests sans base (7), suite DB-3 `geodata-terrain.test.ts` (13, exécutée aussi sur PostGIS 16

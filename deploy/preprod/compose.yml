@@ -96,6 +96,10 @@ services:
       MIGRATE_ON_START: "0"
       FADI_ADMIN_ENABLED: ${PREPROD_FADI_ADMIN_ENABLED:-false}
       FADI_ENCRYPTION_KEY: ${PREPROD_FADI_ENCRYPTION_KEY:-}
+      # Temps réel (Issue #283, RTC-1 à RTC-5) : canal WebSocket du Studio et sessions de dessin de la Planche. Activé en
+      # préproduction seulement (accord du maître d'ouvrage du 29 novembre 2026) ; « 0 » dans .env.preprod le coupe. La
+      # production n'est pas concernée (son compose ne pose pas ce drapeau).
+      FADI_TEMPS_REEL: ${PREPROD_FADI_TEMPS_REEL:-1}
       ARCHIVE_SIGNING_KEY: ${PREPROD_ARCHIVE_SIGNING_KEY:?PREPROD_ARCHIVE_SIGNING_KEY manquant}
       AUTH_RATE_LIMIT: ${PREPROD_AUTH_RATE_LIMIT:-500}
       API_RATE_LIMIT: ${PREPROD_API_RATE_LIMIT:-5000}
@@ -121,6 +125,10 @@ services:
       FADI_S3_ACCESS_KEY_ID: ${PREPROD_FADI_S3_ACCESS_KEY_ID:-}
       FADI_S3_SECRET_ACCESS_KEY: ${PREPROD_FADI_S3_SECRET_ACCESS_KEY:-}
       FADI_S3_FORCE_PATH_STYLE: ${PREPROD_FADI_S3_FORCE_PATH_STYLE:-1}
+
+      # Recettes (inscription par lien, Issue #425) : les courriels des domaines réservés, jamais remis, sont copiés dans
+      # ce fichier du volume fadi-preprod-courriels, lu par la recette (API_LOG). Jamais une adresse réelle ; jamais en production.
+      MAIL_CAPTURE_RECETTE: /data/courriels/recette.jsonl
       # Organisations-participation (OP-5) : effacement automatique des contacts sans compte 2 ans après la clôture de
       # tous leurs projets — réserve d'OP-2 levée par le maître d'ouvrage ; activé en préproduction (données synthétiques).
       CONTACT_RETENTION_ENABLED: ${PREPROD_CONTACT_RETENTION_ENABLED:-1}
@@ -132,11 +140,22 @@ services:
       # 31 octobre 2026) ; « non » les coupe. Jamais réglé en production : une source provisoire n'y est ni importée ni servie.
       GEODATA_SOURCES_PROVISOIRES: ${PREPROD_GEODATA_SOURCES_PROVISOIRES:-oui}
       # Terrain haute résolution (TER-02, TER-D5, TER-D7) : volume nommé, lu par l'API en lecture seule ; écrit seulement
-      # par le service `terrain-import` (profil terrain). Quota du volume : 60 Go par défaut.
+      # par le service `terrain-import` (profil terrain). Quota du volume : 30 Go par défaut (TER-D7 révisée : le disque
+      # /mnt/data, racine des données Docker, porte aussi la base et les sauvegardes de la production).
       GEODATA_TERRAIN_DIR: /data/terrain
-      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-60}
+      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}
+      # Drapeau de retour arrière du terrain (TER-04) : « false » ferme les services /geodata/api/terrain (404).
+      GEODATA_TERRAIN_ENABLED: ${PREPROD_GEODATA_TERRAIN_ENABLED:-true}
+      # Fond mondial à la demande (TER-09) : l'API lit les sources distantes à travers le service terrain-distant (réseau
+      # internal ; conteneur lancé par `fadi-preprod terrain distant --demarrer`). Service arrêté : fond mondial
+      # « indisponible », jamais une valeur. L'API elle-même ne sort jamais vers les sources distantes.
+      GEODATA_TERRAIN_DISTANT_URL: http://fadi-preprod-terrain-distant:3002
+      # Dérogation TER-D26 (une version distante n'est pas archivée telle quelle, D-GD-29) : « accordee » seulement après
+      # la décision écrite du maître d'ouvrage ; sinon la publication d'une version distante est refusée.
+      GEODATA_TERRAIN_DEROGATION_TER_D26: ${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}
     volumes:
       - fadi-preprod-terrain:/data/terrain:ro
+      - fadi-preprod-courriels:/data/courriels
     ports:
       - "127.0.0.1:3101:3001"
     networks:
@@ -175,17 +194,20 @@ services:
       ARCHIVE_SIGNING_KEY: ${PREPROD_ARCHIVE_SIGNING_KEY}
       AUTH_RATE_LIMIT: ${PREPROD_AUTH_RATE_LIMIT:-500}
       API_RATE_LIMIT: ${PREPROD_API_RATE_LIMIT:-5000}
+      # Liens d'inscription et d'invitation des comptes de recette, copiés par l'application (MAIL_CAPTURE_RECETTE).
+      API_LOG: /data/courriels/recette.jsonl
     # Rapports et sauvegardes dans des volumes nommés (jamais l'hôte) ; `fadi-preprod` en extrait les fichiers ordinaires.
     volumes:
       - fadi-preprod-out:/out
       - fadi-preprod-backups:/backups
+      - fadi-preprod-courriels:/data/courriels:ro
     mem_limit: 3g
     cpus: 2
     logging: *logging
 
   # Terrain haute résolution (TER-02, TER-D10) : commande d'administration à usage unique, seule à écrire dans le volume
-  # terrain (dépôt, originaux par empreinte). Même image que `app`, compte fadi_app ; lancée à
-  # la demande : `docker compose … --profile terrain run --rm terrain-import --etat` (voir docs/geodata/README.md).
+  # terrain (dépôt, originaux par empreinte). Même image que `app`, compte fadi_app ; lancée seulement par
+  # `fadi-preprod terrain …` (garde comprise, voir docs/geodata/README.md), jamais par un `docker compose` direct.
   terrain-import:
     image: fadi-preprod-app:${FADI_COMMIT:?FADI_COMMIT manquant}
     profiles: ["terrain"]
@@ -198,7 +220,7 @@ services:
       DATABASE_URL: postgresql://fadi_app:${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi
       NODE_ENV: production
       GEODATA_TERRAIN_DIR: /data/terrain
-      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-60}
+      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}
     volumes:
       - fadi-preprod-terrain:/data/terrain
     # `front` : sortie vers les seules adresses des fiches livrées (`--telecharger`) ; aucun port publié.
@@ -207,6 +229,64 @@ services:
       - front
     mem_limit: 1g
     cpus: 1
+    logging: *logging
+
+  # Fond mondial à la demande (TER-09) : seul service du terrain qui lit les sources distantes, par plages HTTP, vers les
+  # seules adresses des fiches livrées « distant » (liste fermée, aucune redirection, budget borné) ; écrit seulement le
+  # cache `cache-distant/` du volume terrain (quota à l'intérieur des 30 Go, éviction LRU). Aucune base, aucun secret,
+  # aucun port publié ; l'API le joint sur le réseau internal. Lancé seulement par `fadi-preprod terrain distant
+  # --demarrer` (conteneur détaché unique fadi-preprod-terrain-distant, restart "no"), arrêté par `--arreter`.
+  terrain-distant:
+    image: fadi-preprod-app:${FADI_COMMIT:?FADI_COMMIT manquant}
+    profiles: ["terrain"]
+    restart: "no"
+    entrypoint: ["node", "apps/api/dist/geodata-terrain.js", "--distant-serveur"]
+    environment:
+      NODE_ENV: production
+      GEODATA_TERRAIN_DIR: /data/terrain
+      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}
+      GEODATA_TERRAIN_CACHE_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_CACHE_QUOTA_GO:-10}
+      GEODATA_TERRAIN_DISTANT_PAR_MINUTE: ${PREPROD_GEODATA_TERRAIN_DISTANT_PAR_MINUTE:-300}
+      GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR: ${PREPROD_GEODATA_TERRAIN_DISTANT_GO_PAR_JOUR:-5}
+      GEODATA_TERRAIN_DISTANT_SIMULTANEES: ${PREPROD_GEODATA_TERRAIN_DISTANT_SIMULTANEES:-6}
+      GEODATA_TERRAIN_DISTANT_PORT: "3002"
+    volumes:
+      - fadi-preprod-terrain:/data/terrain
+    networks:
+      - internal
+      - front
+    mem_limit: 768m
+    cpus: 1
+    logging: *logging
+
+  # Travailleur terrain (TER-03, TER-D6) : image applicative + GDAL épinglé ; calcule les dérivés (COG, pente, ombrage),
+  # la couverture et les courbes des versions prêtes au traitement, et prépare les exports (TER-04). Lancé seulement par
+  # `fadi-preprod terrain worker …` (garde comprise, voir docs/geodata/README.md), jamais par un `docker compose` direct ;
+  # mode continu : `fadi-preprod terrain worker --continu <secondes>` (conteneur détaché unique, restart "no", TER-D20).
+  terrain-worker:
+    image: fadi-preprod-app:${FADI_COMMIT:?FADI_COMMIT manquant}-terrain
+    build:
+      context: ${FADI_SRC:?FADI_SRC manquant}
+      dockerfile: deploy/preprod/terrain-worker.Dockerfile
+      args:
+        APP_IMAGE: fadi-preprod-app:${FADI_COMMIT:?FADI_COMMIT manquant}
+    profiles: ["terrain"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://fadi_app:${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi
+      NODE_ENV: production
+      GEODATA_TERRAIN_DIR: /data/terrain
+      GEODATA_TERRAIN_QUOTA_GO: ${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}
+      GEODATA_TERRAIN_DEROGATION_TER_D26: ${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}
+    volumes:
+      - fadi-preprod-terrain:/data/terrain
+    networks:
+      - internal
+    mem_limit: 3g
+    cpus: 2
     logging: *logging
 
 volumes:
@@ -218,6 +298,8 @@ volumes:
     name: fadi-preprod-out
   fadi-preprod-terrain:
     name: fadi-preprod-terrain
+  fadi-preprod-courriels:
+    name: fadi-preprod-courriels
 
 networks:
   internal:

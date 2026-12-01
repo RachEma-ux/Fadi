@@ -16,6 +16,8 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 
 // Les pages lourdes (projet ouvert avec ses sept modules, bibliothèque des bâtiments) sont chargées à leur première ouverture ;
 // l'enveloppe (connexion, accueil, liste des projets) reste légère. Le moteur de l'Atelier est lui-même un morceau séparé.
+const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
+const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
 const PageGeoData = lazy(() => import("./modules/geodata/PageGeoData").then((m) => ({ default: m.PageGeoData })));
 const StudioShell = lazy(() => import("./modules/studio/StudioShell").then((m) => ({ default: m.StudioShell })));
@@ -27,6 +29,8 @@ const BuildingLibraryPage = lazy(() => import("./modules/bibliotheque/BuildingLi
 const OrganisationsPage = lazy(() => import("./routes/organisations/OrganisationsPage").then((m) => ({ default: m.OrganisationsPage })));
 const MesRevuesPage = lazy(() => import("./routes/revues/RevuesPage").then((m) => ({ default: m.MesRevuesPage })));
 const RevuePage = lazy(() => import("./routes/revues/RevuesPage").then((m) => ({ default: m.RevuePage })));
+// Extensions de la Planche (page de la barre latérale) : chargée à la demande.
+const ExtensionsPage = lazy(() => import("./routes/addons/ExtensionsPage").then((m) => ({ default: m.ExtensionsPage })));
 const OrganisationPage = lazy(() => import("./routes/organisations/OrganisationsPage").then((m) => ({ default: m.OrganisationPage })));
 const AdminUsersPage = lazy(() => import("./routes/admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
 const AdminJournalPage = lazy(() => import("./routes/admin/AdminJournalPage").then((m) => ({ default: m.AdminJournalPage })));
@@ -64,10 +68,31 @@ export function App() {
         <Route path="/inscription" element={<RegisterPage />} />
         {/* Pages publiques des comptes : le jeton du lien reçu est dans le fragment (#jeton=…). */}
         <Route path="/compte/invitation" element={<InvitationPage />} />
+        {/* Lien d'inscription (Issue #425) : même page, chemin distinct de celui des invitations. */}
+        <Route path="/compte/creer" element={<InvitationPage />} />
         <Route path="/compte/mot-de-passe-oublie" element={<MotDePasseOubliePage />} />
         <Route path="/compte/reinitialiser" element={<ReinitialiserPage />} />
         <Route path="/compte/verifier-email" element={<VerifierEmailPage />} />
         <Route path="/compte/annuler-suppression" element={<AnnulerSuppressionPage />} />
+        {/* Lien de consultation d'une Planche (cas 4, étape 7d) : copie figée, lecture seule, sans compte. */}
+        <Route
+          path="/consultation/:jeton"
+          element={
+            <Suspense fallback={<Loading />}>
+              <PageConsultation />
+            </Suspense>
+          }
+        />
+        {/* Présentation 3D publiée (cas 4, lot C2, étape 5) : réservée aux organisations du propriétaire, jamais publique ; la
+            page demande la connexion elle-même, sans rien montrer du projet. */}
+        <Route
+          path="/presentation/:jeton"
+          element={
+            <Suspense fallback={<Loading />}>
+              <PagePresentation />
+            </Suspense>
+          }
+        />
 
         <Route
           element={
@@ -137,6 +162,7 @@ export function App() {
           {/* Revue externe (phase 4) : espace du destinataire, hors du module projet. */}
           <Route path="/revues" element={<Suspense fallback={<Loading />}><MesRevuesPage /></Suspense>} />
           <Route path="/revues/:packageId" element={<Suspense fallback={<Loading />}><RevuePage /></Suspense>} />
+          <Route path="/extensions" element={<Suspense fallback={<Loading />}><ExtensionsPage /></Suspense>} />
           <Route path="/organisations" element={<Suspense fallback={<Loading />}><OrganisationsPage /></Suspense>} />
           <Route path="/organisations/:orgId" element={<Suspense fallback={<Loading />}><OrganisationPage /></Suspense>} />
           <Route path="/admin/utilisateurs" element={<AdminRoute><Suspense fallback={<Loading />}><AdminUsersPage /></Suspense></AdminRoute>} />

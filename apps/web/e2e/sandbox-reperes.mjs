@@ -16,6 +16,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-reperes";
@@ -67,10 +68,7 @@ async function png() {
 }
 
 try {
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', `reperes-${Date.now()}@example.com`);
-  await page.fill('input[name="password"]', "sandbox-reperes-ci-123");
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, `reperes-${Date.now()}@example.com`, "sandbox-reperes-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   await ouvrir();
 
@@ -80,6 +78,14 @@ try {
   const boite = await triade.boundingBox();
   const vue = await page.locator("[data-planche-vue]").boundingBox();
   check("triade : lettres X, Y, Z (jamais la couleur seule), en haut à droite de la vue", lettres === "XYZ" && !!boite && !!vue && boite.x > vue.x + vue.width / 2 && boite.y < vue.y + vue.height / 2, `${lettres} ${JSON.stringify(boite)}`);
+  // Demande du 24 novembre 2026 : sur l'axe vertical des boutons de la colonne de droite, au-dessus d'elle (sans la recouvrir).
+  const alignement = await page.evaluate(() => {
+    const t = document.querySelector("[data-planche-triade]").getBoundingClientRect();
+    const p = document.querySelector(".planche-colonne [data-planche-panneau-icone] .canevas-picto").getBoundingClientRect();
+    const c = document.querySelector(".planche-colonne").getBoundingClientRect();
+    return { ecart: Math.round(Math.abs(t.left + t.width / 2 - (p.left + p.width / 2))), dessus: t.bottom <= c.top + 1 };
+  });
+  check("triade : centrée sur l'axe des boutons de la colonne, au-dessus d'elle", alignement.ecart <= 2 && alignement.dessus, JSON.stringify(alignement));
   check("triade : ne capte pas le pointeur", (await triade.evaluate((el) => getComputedStyle(el).pointerEvents)) === "none");
 
   // AX08 — enregistrer un repère placé au clavier.
@@ -97,7 +103,7 @@ try {
   const ids = Object.keys(e.reperes);
   const id = ids[0];
   check("AX08 : repère enregistré (nom, révision 1, instantané), devenu le repère actif, un pas d'historique", ids.length === 1 && e.reperes[id].nom === "Façade sud" && e.reperes[id].revision === 1 && e.reperes[id].source.mode === "instantane" && e.ctx.contexte.source.genre === "enregistre" && e.ctx.contexte.source.id === id && e.pas === pas0 + 1, JSON.stringify(e.reperes[id]));
-  check("ligne d'état : nom du repère enregistré", /Repère : Façade sud/.test(await page.locator("[data-reperes-etat] button").innerText()));
+  check("ligne d'état : nom du repère enregistré", /Repère : Façade sud/.test(await page.locator("[data-reperes-etat]").textContent()));
 
   // « Modifié » après une rotation ; Enregistrer les modifications.
   await vueFocus();
@@ -105,7 +111,7 @@ try {
   await page.fill("[data-reperes-pivoter-angle]", "90");
   await page.click("[data-reperes-pivoter]");
   e = await etat();
-  check("« Modifié » : rotation d'un repère enregistré — définition intacte, contexte temporaire issu de « Façade sud »", e.reperes[id].revision === 1 && e.ctx.contexte.source.genre === "temporaire" && e.ctx.contexte.source.depuis?.id === id && (await page.locator("[data-reperes-modifie]").count()) === 1 && /Modifié/.test(await page.locator("[data-reperes-etat] button").innerText()));
+  check("« Modifié » : rotation d'un repère enregistré — définition intacte, contexte temporaire issu de « Façade sud »", e.reperes[id].revision === 1 && e.ctx.contexte.source.genre === "temporaire" && e.ctx.contexte.source.depuis?.id === id && (await page.locator("[data-reperes-modifie]").count()) === 1 && /Modifié/.test(await page.locator("[data-reperes-etat]").textContent()));
   await page.click("[data-reperes-inspecteur-fermer]");
   await page.click("[data-reperes-enregistrer-modifications]");
   e = await etat();

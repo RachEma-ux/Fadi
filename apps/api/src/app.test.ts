@@ -5,7 +5,7 @@
  * qu'un mock masquerait. Nécessite une TEST_DATABASE_URL attestée et
  * un schéma déjà provisionné ; essais DB-3 soumis à autorisation distincte.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { accepterEnBase, exportAccordeEnBase, partager, partagerEnBase } from "./test-helpers/partage.js";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
@@ -15,6 +15,11 @@ import { resetTestDatabase } from "./testing/guarded-test-pool.js";
 import { pool } from "./db/client.js";
 import { georeferenceFromParcel } from "./lib/site-context.js";
 import { base32Decode, hotp, stepAt } from "./lib/security/totp.js";
+import { inscrire } from "./test-helpers/inscription.js";
+import { REGISTER_ANSWER } from "./routes/auth.js";
+import { resetMailRuntime } from "./lib/mailer/index.js";
+import { deposerExtensionsDuDepot } from "./lib/extensions-depot-db.js";
+import { extensionsDuDepot } from "./lib/extensions-depot.js";
 
 const app = createApp();
 
@@ -51,7 +56,7 @@ function agent() {
 
 async function registerAndLogin(email: string) {
   const client = agent();
-  const res = await client.post("/auth/register").send({ email, password: "correct-horse-battery" });
+  const res = await inscrire(client, email, "correct-horse-battery");
   expect(res.status).toBe(201);
   return client;
 }
@@ -101,8 +106,11 @@ describe("hébergement : l'API sert l'application construite (WEB_DIST)", () => 
 
 describe("auth", () => {
   it("rejects a password shorter than 12 characters (D-6, gestion des comptes)", async () => {
-    const res = await agent().post("/auth/register").send({ email: "a@example.com", password: "short" });
+    // Le mot de passe se choisit sur la page du lien (Issue #425) : c'est l'activation qui le refuse.
+    const res = await inscrire(agent(), "a@example.com", "short");
     expect(res.status).toBe(400);
+    expect(res.body.error).toBe("weak_password");
+    expect((await pool.query("SELECT count(*)::int AS n FROM users WHERE email = 'a@example.com'")).rows[0].n).toBe(0);
   });
 
   it("registers, sets a session cookie, and exposes /auth/me", async () => {
@@ -127,11 +135,58 @@ describe("auth", () => {
     expect((await agent().patch("/auth/me").send({ displayName: "Roch" })).status).toBe(401);
   });
 
-  it("rejects a duplicate registration with a generic error", async () => {
+  it("inscription : même réponse pour une adresse connue ou nouvelle, aucune session, aucun compte avant le lien (Issue #425)", async () => {
     await registerAndLogin("bob@example.com");
-    // Mot de passe conforme (12 caractères au moins, D-6) : le refus vient bien du doublon, pas de la politique.
-    const res = await agent().post("/auth/register").send({ email: "bob@example.com", password: "whatever-12345" });
-    expect(res.status).toBe(409);
+    const known = agent();
+    const fresh = agent();
+    const a = await known.post("/auth/register").send({ email: "bob@example.com", password: "whatever-12345" });
+    const b = await fresh.post("/auth/register").send({ email: "nouveau-bob@example.com", password: "whatever-12345" });
+    expect([a.status, b.status]).toEqual([202, 202]);
+    expect(a.body).toEqual(b.body);
+    expect(a.headers["set-cookie"]).toBeUndefined();
+    expect(b.headers["set-cookie"]).toBeUndefined();
+    expect((await known.get("/auth/me")).status).toBe(401);
+    expect((await fresh.get("/auth/me")).status).toBe(401);
+    // Adresse nouvelle : aucune ligne de compte, une invitation de création de compte (sans invitant, sans rôle).
+    expect((await pool.query("SELECT count(*)::int AS n FROM users WHERE email = 'nouveau-bob@example.com'")).rows[0].n).toBe(0);
+    const inv = (await pool.query("SELECT purpose, invited_by, grant_platform_role, status FROM auth.invitations WHERE email = 'nouveau-bob@example.com'")).rows;
+    expect(inv).toEqual([{ purpose: "platform_account", invited_by: null, grant_platform_role: null, status: "pending" }]);
+    // Adresse connue : aucune invitation nouvelle (seule celle, acceptée, de sa propre inscription), un courriel « compte
+    // existant » à sa boîte.
+    expect((await pool.query("SELECT status FROM auth.invitations WHERE email = 'bob@example.com'")).rows).toEqual([{ status: "accepted" }]);
+    expect((await pool.query("SELECT template FROM admin.mail_outbox WHERE to_address = 'bob@example.com' ORDER BY created_at DESC LIMIT 1")).rows[0].template).toBe("signup_existing");
+    // Une seconde demande renouvelle la même invitation (nouveau lien), sans doublon.
+    expect((await fresh.post("/auth/register").send({ email: "nouveau-bob@example.com" })).status).toBe(202);
+    expect((await pool.query("SELECT count(*)::int AS n FROM auth.invitations WHERE email = 'nouveau-bob@example.com' AND status = 'pending'")).rows[0].n).toBe(1);
+    // Le lien crée le compte, adresse vérifiée d'office, rôle utilisateur ; la connexion marche ensuite.
+    const created = await inscrire(fresh, "nouveau-bob@example.com", "whatever-12345");
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ email: "nouveau-bob@example.com", platformRole: "user", emailVerified: true });
+    expect((await fresh.get("/auth/me")).status).toBe(200);
+  });
+
+  it("inscription : quota du destinataire atteint, le dernier lien délivré reste valable et le refus est journalisé (revue Codex de la PR #428)", async () => {
+    vi.stubEnv("MAIL_TRANSPORT", "console");
+    vi.stubEnv("MAIL_RECIPIENT_HOURLY_LIMIT", "2");
+    resetMailRuntime();
+    try {
+      const email = "quota-bob@example.com";
+      const hash = async () => (await pool.query("SELECT token_hash FROM auth.invitations WHERE email = $1 AND status = 'pending'", [email])).rows.map((r) => r.token_hash);
+      expect((await agent().post("/auth/register").send({ email })).status).toBe(202);
+      expect((await agent().post("/auth/register").send({ email })).status).toBe(202);
+      const delivre = await hash();
+      expect(delivre).toHaveLength(1);
+      const refuse = await agent().post("/auth/register").send({ email });
+      expect(refuse.status).toBe(202);
+      expect(refuse.body).toEqual(REGISTER_ANSWER);
+      expect(await hash()).toEqual(delivre);
+      const derniere = (await pool.query("SELECT status, payload, last_error FROM admin.mail_outbox WHERE to_address = $1 ORDER BY created_at DESC LIMIT 1", [email])).rows[0];
+      expect(derniere).toEqual({ status: "skipped", payload: {}, last_error: "recipient_limit" });
+      expect((await pool.query("SELECT count(*)::int AS n FROM admin.audit_log WHERE action = 'mail.quota_exceeded'")).rows[0].n).toBeGreaterThanOrEqual(1);
+    } finally {
+      vi.unstubAllEnvs();
+      resetMailRuntime();
+    }
   });
 
   it("rejects login with a wrong password using the same error as an unknown user", async () => {
@@ -2260,7 +2315,7 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
     expect(setup.status).toBe(200);
     acct.secret = setup.body.secret;
     acct.lastStep = undefined;
-    const enabled = await client.post("/auth/me/mfa/enable").send({ code: await nextCode(acct) });
+    const enabled = await client.post("/auth/me/mfa/enable").send({ password: PASSWORD, code: await nextCode(acct) });
     expect(enabled.status).toBe(200);
     acct.recovery = enabled.body.recoveryCodes;
     return enabled;
@@ -2962,6 +3017,610 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
       expect(row).toEqual({ approved_self_control: true, manifest_hash: before, approved_manifest_hash: before });
     });
   });
+
+  describe("9. catalogue des extensions : réglages de la plateforme (25 novembre 2026)", () => {
+    const CORPS = { profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [] };
+    type Fiche = { id: string; etat: string; activeParDefaut: boolean; version: string; reglee?: boolean; updatedBy?: string | null };
+    const fiche = (corps: { catalogue?: Fiche[]; addons?: Fiche[] }, id: string) => (corps.catalogue ?? corps.addons ?? []).find((f) => f.id === id);
+    async function admin() {
+      const boss = await account("addons-admin");
+      await enableMfa(boss, boss.a);
+      await promoteInDb(boss.id);
+      return boss;
+    }
+
+    it("réservé à l'administrateur : 404 pour un compte ordinaire et pour une personne anonyme", async () => {
+      const plain = await account("addons-simple");
+      expect((await plain.a.get("/admin/addons")).status).toBe(404);
+      expect((await plain.a.patch("/admin/addons/bois").send({ etat: "retiree" })).status).toBe(404);
+      expect((await agent().get("/admin/addons")).status).toBe(404);
+      expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_platform_settings")).rows[0].n)).toBe(0);
+    });
+
+    it("sans réglage : tout est disponible avec le réglage livré ; les préférences d'un compte portent le catalogue", async () => {
+      const boss = await admin();
+      const liste = await boss.a.get("/admin/addons");
+      expect(liste.status).toBe(200);
+      expect(fiche(liste.body, "bois")).toMatchObject({ etat: "disponible", activeParDefaut: true, reglee: false, updatedBy: null });
+      expect(fiche(liste.body, "controle")).toMatchObject({ etat: "disponible", activeParDefaut: false, reglee: false });
+      const user = await account("addons-lecteur");
+      const prefs = await user.a.get("/sandbox/preferences");
+      expect(prefs.status).toBe(200);
+      expect(prefs.body.extensions).toEqual({});
+      expect(fiche(prefs.body, "bois")).toMatchObject({ etat: "disponible", activeParDefaut: true });
+      expect(fiche(prefs.body, "bois")!.version).toMatch(/^\d+\.\d+\.\d+$/);
+    });
+
+    it("retrait et réglage d'origine : vus par tous les comptes, choix du compte gardé, chaque changement journalisé une fois", async () => {
+      const boss = await admin();
+      const user = await account("addons-compte");
+      expect((await user.a.put("/sandbox/preferences").send({ ...CORPS, extensions: { volumes: true } })).status).toBe(200);
+
+      const retrait = await boss.a.patch("/admin/addons/volumes").send({ etat: "retiree" });
+      expect(retrait.status).toBe(200);
+      expect(retrait.body.addon).toMatchObject({ id: "volumes", etat: "retiree", activeParDefaut: true, reglee: true, updatedBy: boss.id });
+      const origine = await boss.a.patch("/admin/addons/controle").send({ etat: "experimentale", activeParDefaut: true });
+      expect(origine.body.addon).toMatchObject({ etat: "experimentale", activeParDefaut: true, activeParDefautLivre: false });
+
+      const prefs = await user.a.get("/sandbox/preferences");
+      expect(prefs.body.extensions).toEqual({ volumes: true });
+      expect(fiche(prefs.body, "volumes")).toMatchObject({ etat: "retiree" });
+      expect(fiche(prefs.body, "controle")).toMatchObject({ etat: "experimentale", activeParDefaut: true });
+      // L'enregistrement des préférences renvoie le même catalogue.
+      const ecrit = await user.a.put("/sandbox/preferences").send({ ...CORPS, extensions: { volumes: true, controle: false } });
+      expect(ecrit.body.extensions).toEqual({ volumes: true, controle: false });
+      expect(fiche(ecrit.body, "volumes")).toMatchObject({ etat: "retiree" });
+
+      // Une demande qui ne change rien n'écrit pas au journal ; le rétablissement, si.
+      expect((await boss.a.patch("/admin/addons/volumes").send({ etat: "retiree" })).status).toBe(200);
+      expect(await auditCount("admin.addon.updated", "volumes")).toBe(1);
+      expect((await boss.a.patch("/admin/addons/volumes").send({ etat: "disponible" })).body.addon).toMatchObject({ etat: "disponible", activeParDefaut: true });
+      expect(await auditCount("admin.addon.updated", "volumes")).toBe(2);
+      const journal = (await pool.query("SELECT actor_id, target_type, metadata FROM admin.audit_log WHERE action = 'admin.addon.updated' AND target_id = 'volumes' ORDER BY id")).rows;
+      expect(journal[0]).toMatchObject({ actor_id: boss.id, target_type: "addon", metadata: { avant: { etat: "disponible", activeParDefaut: true }, apres: { etat: "retiree", activeParDefaut: true } } });
+      expect(fiche((await user.a.get("/sandbox/preferences")).body, "volumes")).toMatchObject({ etat: "disponible" });
+    });
+
+    it("refus : extension inconnue → 404 ; corps invalide → 400 invalid_input ; rien n'est écrit", async () => {
+      const boss = await admin();
+      expect((await boss.a.patch("/admin/addons/fantome").send({ etat: "retiree" })).status).toBe(404);
+      for (const corps of [{}, { etat: "supprimee" }, { activeParDefaut: "oui" }, { etat: "retiree", version: "2.0.0" }]) {
+        const r = await boss.a.patch("/admin/addons/bois").send(corps);
+        expect(r.status).toBe(400);
+        expect(r.body.error).toBe("invalid_input");
+      }
+      expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_platform_settings")).rows[0].n)).toBe(0);
+      expect(await auditCount("admin.addon.updated", "bois")).toBe(0);
+    });
+
+    describe("extensions installées (protocole des extensions, lot 3)", () => {
+      // Extensions d'essai des recettes, hors dépôt : admises par le mode d'essai seulement (28 novembre 2026).
+      beforeAll(() => void (process.env["FADI_EXTENSIONS_HORS_DEPOT"] = "essai"));
+      afterAll(() => void delete process.env["FADI_EXTENSIONS_HORS_DEPOT"]);
+      const paquet = (): { fiche: { id: string; version: string; commandes: { raccourci: string }[] }; code: string; pages: Record<string, string> } =>
+        JSON.parse(readFileSync(new URL("../../web/e2e/donnees/essai-commandes.fadi-addon.json", import.meta.url), "utf8"));
+      const nombre = async () => Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages")).rows[0].n);
+
+      it("réservé à l'administrateur ; la lecture par un compte exige une session", async () => {
+        const plain = await account("paquets-simple");
+        expect((await plain.a.get("/admin/addons/paquets")).status).toBe(404);
+        expect((await plain.a.post("/admin/addons/paquets").send(paquet())).status).toBe(404);
+        expect((await plain.a.delete("/admin/addons/paquets/essai-commandes")).status).toBe(404);
+        expect((await agent().post("/admin/addons/paquets").send(paquet())).status).toBe(404);
+        expect((await agent().get("/sandbox/preferences/extensions")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/preferences/extensions")).body).toEqual({ extensions: [] });
+        expect(await nombre()).toBe(0);
+      });
+
+      it("import : validé, rangé, journalisé, puis rendu entier à tout compte ; un second import remplace", async () => {
+        const boss = await admin();
+        const importe = await boss.a.post("/admin/addons/paquets").send(paquet());
+        expect(importe.status).toBe(201);
+        expect(importe.body.paquet).toMatchObject({ id: "essai-commandes", version: "1.0.0", auteur: "Fadi", commandes: 7, servie: true, importedBy: boss.id, nom: { fr: "Essai des commandes" } });
+        expect(JSON.stringify(importe.body)).not.toContain("planche.sur(");
+        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(1);
+
+        const liste = await boss.a.get("/admin/addons/paquets");
+        expect(liste.body.paquets.map((f: { id: string }) => f.id)).toEqual(["essai-commandes"]);
+        const user = await account("paquets-compte");
+        const recu = await user.a.get("/sandbox/preferences/extensions");
+        expect(recu.status).toBe(200);
+        expect(recu.headers["cache-control"]).toBe("private, no-store");
+        expect(recu.body.extensions).toHaveLength(1);
+        expect(recu.body.extensions[0]).toEqual(paquet());
+
+        const suivant = paquet();
+        suivant.fiche.version = "1.1.0";
+        const remplace = await boss.a.post("/admin/addons/paquets").send(suivant);
+        expect(remplace.status).toBe(200);
+        expect(remplace.body.paquet.version).toBe("1.1.0");
+        expect(await nombre()).toBe(1);
+        const journal = (await pool.query("SELECT actor_id, target_type, metadata FROM admin.audit_log WHERE action = 'admin.addon.package.imported' AND target_id = 'essai-commandes' ORDER BY id")).rows;
+        expect(journal).toHaveLength(2);
+        expect(journal[0]).toMatchObject({ actor_id: boss.id, target_type: "addon", metadata: { version: "1.0.0", versionRemplacee: null, auteur: "Fadi", commandes: 7 } });
+        expect(journal[1].metadata).toMatchObject({ version: "1.1.0", versionRemplacee: "1.0.0" });
+        // Le journal ne garde pas le code.
+        expect(JSON.stringify(journal)).not.toContain("planche.sur(");
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions[0].fiche.version).toBe("1.1.0");
+      });
+
+      it("refus motivés : rien n'est rangé ni journalisé", async () => {
+        const boss = await admin();
+        const refus = async (corps: unknown, motif: string) => {
+          const r = await boss.a.post("/admin/addons/paquets").send(corps as object);
+          expect(r.status, motif).toBe(400);
+          expect(r.body, motif).toMatchObject({ error: "invalid_package", motif });
+          expect(typeof r.body.detail, motif).toBe("string");
+        };
+        await refus({ format: "fadi-addon/1" }, "forme_invalide");
+        await refus({ ...paquet(), format: "fadi-addon/9" }, "version_non_prise_en_charge");
+        await refus({ ...paquet(), code: "x".repeat(200_001) }, "hors_bornes");
+        const reserve = paquet();
+        reserve.fiche.id = "bois";
+        await refus(reserve, "identifiant_reserve");
+        const pris = paquet();
+        pris.fiche.commandes[0]!.raccourci = "Ctrl+G";
+        await refus(pris, "raccourci_refuse");
+        const icone = paquet();
+        icone.pages["poser-boite.svg"] = "<p>pas un dessin</p>";
+        await refus(icone, "icone_invalide");
+        expect(await nombre()).toBe(0);
+        // Un raccourci déjà tenu par une autre extension installée est refusé lui aussi.
+        expect((await boss.a.post("/admin/addons/paquets").send(paquet())).status).toBe(201);
+        const autre = paquet();
+        autre.fiche.id = "autre-essai";
+        await refus(autre, "raccourci_refuse");
+        expect(await nombre()).toBe(1);
+        expect(await auditCount("admin.addon.package.imported", "autre-essai")).toBe(0);
+      });
+
+      it("écran d'administration : essai sans écriture, réglage à l'ajout, réglage modifié et journalisé, paquet entier", async () => {
+        const boss = await admin();
+        // Le journal garde les lignes des essais précédents : les comptes se lisent par rapport au départ.
+        const importsAvant = await auditCount("admin.addon.package.imported", "essai-commandes");
+        const reglagesAvant = await auditCount("admin.addon.package.updated", "essai-commandes");
+        const essai = await boss.a.post("/admin/addons/paquets?essai=1").send(paquet());
+        expect(essai.status).toBe(200);
+        expect(essai.body.paquet).toMatchObject({ id: "essai-commandes", commandes: 7, remplace: false });
+        expect(await nombre()).toBe(0);
+        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(importsAvant);
+        expect((await boss.a.post("/admin/addons/paquets?essai=1").send({ format: "fadi-addon/1" })).body).toMatchObject({ error: "invalid_package", motif: "forme_invalide" });
+        for (const q of ["etat=retiree", "origine=ailleurs", "installee=peut-etre", "essai=2"]) expect((await boss.a.post(`/admin/addons/paquets?${q}`).send(paquet())).status, q).toBe(400);
+        expect(await nombre()).toBe(0);
+
+        const ajout = await boss.a.post("/admin/addons/paquets?etat=disponible&origine=creee&installee=non").send(paquet());
+        expect(ajout.status).toBe(201);
+        expect(ajout.body.paquet).toMatchObject({ etat: "disponible", activeParDefaut: false, origine: "creee" });
+        const entier = await boss.a.get("/admin/addons/paquets/essai-commandes");
+        expect(entier.body.paquet).toEqual(paquet());
+        expect(entier.body.fiche).toMatchObject({ id: "essai-commandes", origine: "creee" });
+        expect((await boss.a.get("/admin/addons/paquets/fantome")).status).toBe(404);
+
+        const regle = await boss.a.patch("/admin/addons/paquets/essai-commandes").send({ etat: "experimentale", activeParDefaut: true });
+        expect(regle.body.paquet).toMatchObject({ etat: "experimentale", activeParDefaut: true, origine: "creee", servie: true });
+        expect(await auditCount("admin.addon.package.updated", "essai-commandes")).toBe(reglagesAvant + 1);
+        expect((await boss.a.patch("/admin/addons/paquets/essai-commandes").send({ etat: "experimentale" })).status).toBe(200);
+        expect(await auditCount("admin.addon.package.updated", "essai-commandes")).toBe(reglagesAvant + 1);
+        expect((await boss.a.patch("/admin/addons/paquets/essai-commandes").send({ etat: "retiree" })).status).toBe(400);
+        expect((await boss.a.patch("/admin/addons/paquets/fantome").send({ etat: "disponible" })).status).toBe(404);
+        // Un remplacement garde le réglage en place et l'origine.
+        const suivant = paquet();
+        suivant.fiche.version = "1.2.0";
+        expect((await boss.a.post("/admin/addons/paquets").send(suivant)).body.paquet).toMatchObject({ version: "1.2.0", etat: "experimentale", activeParDefaut: true, origine: "creee" });
+        const plain = await account("paquets-reglage-simple");
+        expect((await plain.a.get("/admin/addons/paquets/essai-commandes")).status).toBe(404);
+        expect((await plain.a.patch("/admin/addons/paquets/essai-commandes").send({ etat: "disponible" })).status).toBe(404);
+      });
+
+      it("un compte ne reçoit que les extensions ajoutées qu'il a installées ; son choix est rangé à part", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/paquets?installee=non").send(paquet())).status).toBe(201);
+        const user = await account("paquets-choix");
+        expect((await agent().get("/sandbox/preferences/extensions/catalogue")).status).toBe(401);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
+        const catalogue = await user.a.get("/sandbox/preferences/extensions/catalogue");
+        expect(catalogue.body.paquets).toEqual([expect.objectContaining({ id: "essai-commandes", etat: "experimentale", installee: false, commandes: 7 })]);
+        expect(JSON.stringify(catalogue.body)).not.toContain("planche.sur(");
+        // Écart 2 (28 novembre 2026) : commandes et outils nommés, sans code, pour la recherche d'outil de la Planche.
+        expect(catalogue.body.paquets[0].entrees.filter((e: { genre: string }) => e.genre === "commande")).toHaveLength(7);
+        expect(catalogue.body.paquets[0].entrees[0]).toEqual({ genre: "commande", id: expect.any(String), libelle: { fr: expect.any(String), en: expect.any(String) } });
+
+        const installe = await user.a.put("/sandbox/preferences/extensions/essai-commandes").send({ installee: true });
+        expect(installe.status).toBe(200);
+        expect(installe.body.paquets[0]).toMatchObject({ id: "essai-commandes", installee: true });
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+        // Un autre compte suit le réglage d'origine ; la Planche, qui réécrit ses préférences, ne touche pas ce choix.
+        const autre = await account("paquets-choix-autre");
+        expect((await autre.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
+        expect((await user.a.put("/sandbox/preferences").send({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [] })).status).toBe(200);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+
+        expect((await boss.a.patch("/admin/addons/paquets/essai-commandes").send({ activeParDefaut: true })).status).toBe(200);
+        expect((await autre.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+        expect((await autre.a.put("/sandbox/preferences/extensions/essai-commandes").send({ installee: false })).body.paquets[0].installee).toBe(false);
+        expect((await autre.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
+
+        expect((await user.a.put("/sandbox/preferences/extensions/fantome").send({ installee: true })).status).toBe(404);
+        for (const corps of [{}, { installee: "oui" }, { installee: true, autre: 1 }]) expect((await user.a.put("/sandbox/preferences/extensions/essai-commandes").send(corps)).status).toBe(400);
+      });
+
+      it("protocole 1.2 : un fichier ouvert par une extension installée est archivé tel quel, une fois ; jamais vu d'un autre compte", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/paquets?installee=non").send(paquet())).status).toBe(201);
+        const user = await account("fichiers-archives");
+        const b64 = (t: string | Buffer) => (typeof t === "string" ? Buffer.from(t, "utf8") : t).toString("base64");
+        const corps = { extension: "essai-commandes", nom: "regles.json", contenu: b64('{"seuils":[]}') };
+        expect((await agent().post("/sandbox/preferences/fichiers").send(corps)).status).toBe(401);
+        // Extension ajoutée mais pas installée par ce compte, ou inconnue : 404.
+        expect((await user.a.post("/sandbox/preferences/fichiers").send(corps)).status).toBe(404);
+        expect((await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, extension: "fantome" })).status).toBe(404);
+        expect((await user.a.put("/sandbox/preferences/extensions/essai-commandes").send({ installee: true })).status).toBe(200);
+
+        const premier = await user.a.post("/sandbox/preferences/fichiers").send(corps);
+        expect(premier.status).toBe(201);
+        expect(premier.body.archive).toMatchObject({ id: expect.any(String), empreinte: expect.stringMatching(/^[0-9a-f]{64}$/), ajouteLe: expect.any(String) });
+        const encore = await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, nom: "copie.json" });
+        expect(encore.status).toBe(200);
+        expect(encore.body.archive).toEqual(premier.body.archive);
+        // Rangé octet pour octet : la marque d'ordre UTF-8 fait un autre fichier, gardée telle quelle.
+        const avecMarque = await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, contenu: b64(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"seuils":[]}')])) });
+        expect(avecMarque.status).toBe(201);
+        expect(avecMarque.body.archive.empreinte).not.toBe(premier.body.archive.empreinte);
+        expect((await user.a.get(`/sandbox/preferences/fichiers/${avecMarque.body.archive.id}`)).body).toMatchObject({ contenu: b64(Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('{"seuils":[]}')])), taille: 16 });
+
+        const liste = await user.a.get("/sandbox/preferences/fichiers?extension=essai-commandes");
+        expect(liste.body.archives).toHaveLength(2);
+        const lu = await user.a.get(`/sandbox/preferences/fichiers/${premier.body.archive.id}`);
+        expect(lu.body).toMatchObject({ nom: "regles.json", texte: '{"seuils":[]}', contenu: corps.contenu, extension: "essai-commandes", version: "1.0.0" });
+
+        const autre = await account("fichiers-archives-autre");
+        expect((await autre.a.get(`/sandbox/preferences/fichiers/${premier.body.archive.id}`)).status).toBe(404);
+        expect((await autre.a.get("/sandbox/preferences/fichiers")).body.archives).toEqual([]);
+
+        for (const mauvais of [{}, { ...corps, nom: "../x.json" }, { ...corps, contenu: 3 }, { ...corps, contenu: "pas du base 64 !" }, { ...corps, contenu: b64(Buffer.from([0xff, 0xfe, 0x00])) }, { ...corps, texte: "{}" }]) expect((await user.a.post("/sandbox/preferences/fichiers").send(mauvais)).status).toBe(400);
+        expect((await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, contenu: b64("x".repeat(200_001)) })).status).toBe(413);
+        // Un fichier dans la borne passe la lecture du corps même quand ses octets dépassent 256 ko : 150 000 « é » font
+        // 300 000 octets, 400 000 caractères en base 64.
+        expect((await user.a.post("/sandbox/preferences/fichiers").send({ ...corps, contenu: b64("é".repeat(150_000)) })).status).toBe(201);
+      });
+
+      it("extension livrée du Sandbox : son fichier de règles n'est archivé que si le compte l'a activée", async () => {
+        const user = await account("fichiers-livree");
+        const corps = { extension: "controle", nom: "pieces.json", contenu: Buffer.from('{"source":"essai","pieces":[]}', "utf8").toString("base64") };
+        // « Contrôle et nettoyage » est inactive d'origine : 404 tant que le compte ne l'a pas activée.
+        expect((await user.a.post("/sandbox/preferences/fichiers").send(corps)).status).toBe(404);
+        expect((await user.a.put("/sandbox/preferences").send({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], extensions: { controle: true } })).status).toBe(200);
+        const r = await user.a.post("/sandbox/preferences/fichiers").send(corps);
+        expect(r.status).toBe(201);
+        const lu = await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`);
+        expect(lu.body).toMatchObject({ extension: "controle", nom: "pieces.json", texte: '{"source":"essai","pieces":[]}' });
+      });
+
+      it("gabarit d'agence de la Planche (cas 2, lot 4) : rangé tel quel pour le compte, relu par la liste", async () => {
+        const user = await account("fichiers-gabarit");
+        const texte = '{"format":"fadi-gabarit/1","nom":"Agence","source":"essai","balises":[{"nom":"Existant","couleur":"#222222"}]}';
+        const r = await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-gabarit", nom: "agence.fadi-gabarit.json", contenu: Buffer.from(texte, "utf8").toString("base64") });
+        expect(r.status).toBe(201);
+        const liste = await user.a.get("/sandbox/preferences/fichiers?extension=planche-gabarit");
+        expect(liste.body.archives).toHaveLength(1);
+        expect(liste.body.archives[0]).toMatchObject({ extension: "planche-gabarit", version: "fadi-gabarit/1", nom: "agence.fadi-gabarit.json" });
+        expect((await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`)).body.texte).toBe(texte);
+        // Un autre compte ne voit pas ce gabarit.
+        const autre = await account("fichiers-gabarit-autre");
+        expect((await autre.a.get("/sandbox/preferences/fichiers?extension=planche-gabarit")).body.archives).toEqual([]);
+      });
+
+      it("fichier importé dans la Planche et son rapport d'échange (cas 2, lot 6) : rangés tels quels sous « planche-echange »", async () => {
+        const user = await account("fichiers-echange");
+        const texte = "ISO-10303-21;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n";
+        const r = await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-echange", nom: "Immeuble.ifc", contenu: Buffer.from(texte, "utf8").toString("base64") });
+        expect(r.status).toBe(201);
+        const rapport = await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-echange", nom: "Immeuble.ifc.rapport.txt", contenu: Buffer.from("Rapport d'échange — Import IFC\n", "utf8").toString("base64") });
+        expect(rapport.status).toBe(201);
+        const liste = await user.a.get("/sandbox/preferences/fichiers?extension=planche-echange");
+        expect(liste.body.archives.map((a: { nom: string; version: string }) => [a.nom, a.version]).sort()).toEqual([["Immeuble.ifc", "fadi-echange/1"], ["Immeuble.ifc.rapport.txt", "fadi-echange/1"]]);
+        expect((await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`)).body.texte).toBe(texte);
+      });
+
+      it("fichier de composant d'agence (cas 2, lot 8) : rangé tel quel sous « planche-composant »", async () => {
+        const user = await account("fichiers-composant");
+        const texte = JSON.stringify({ format: "fadi-composant/1", source: "Agence (essai)", nom: "Fenêtre bois", genre: "fenetre", cadre: { largeur: 0.06, profondeur: 0.07 } });
+        const r = await user.a.post("/sandbox/preferences/fichiers").send({ extension: "planche-composant", nom: "fenetre.json", contenu: Buffer.from(texte, "utf8").toString("base64") });
+        expect(r.status).toBe(201);
+        const liste = await user.a.get("/sandbox/preferences/fichiers?extension=planche-composant");
+        expect(liste.body.archives.map((a: { nom: string; version: string }) => [a.nom, a.version])).toEqual([["fenetre.json", "fadi-composant/1"]]);
+        expect((await user.a.get(`/sandbox/preferences/fichiers/${r.body.archive.id}`)).body.texte).toBe(texte);
+      });
+
+      it("un paquet de la taille maximale du protocole passe la lecture du corps ; au-delà, 413", async () => {
+        const boss = await admin();
+        const gros = paquet();
+        gros.pages["notice.txt"] = "a".repeat(1_000_000 - gros.code.length - Object.values(gros.pages).reduce((n, t) => n + t.length, 0));
+        expect((await boss.a.post("/admin/addons/paquets").send(gros)).status).toBe(201);
+        gros.pages["trop.txt"] = "a".repeat(400_000);
+        expect((await boss.a.post("/admin/addons/paquets").send(gros)).status).toBe(413);
+      });
+
+      it("retrait : l'extension n'est plus rendue aux comptes ; journalisé ; inconnue → 404", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/paquets").send(paquet())).status).toBe(201);
+        expect((await boss.a.delete("/admin/addons/paquets/fantome")).status).toBe(404);
+        expect((await boss.a.delete("/admin/addons/paquets/essai-commandes")).status).toBe(204);
+        expect(await nombre()).toBe(0);
+        expect(await auditCount("admin.addon.package.removed", "essai-commandes")).toBe(1);
+        expect((await boss.a.get("/sandbox/preferences/extensions")).body).toEqual({ extensions: [] });
+        expect((await boss.a.delete("/admin/addons/paquets/essai-commandes")).status).toBe(404);
+      });
+    });
+
+    describe("extensions du dépôt de Fadi : rien à importer, rien d'autre admis (28 novembre 2026)", () => {
+      const depot = () => extensionsDuDepot().paquets;
+      const ids = () => depot().map((d) => d.paquet.fiche.id).sort();
+      const ligne = async (id: string) => (await pool.query("SELECT version, state, default_active, origin, imported_by, package FROM addon_packages WHERE addon_id = $1", [id])).rows[0] as { version: string; state: string; default_active: boolean; origin: string; imported_by: string | null; package: { code: string } } | undefined;
+      const essai = () => JSON.parse(readFileSync(new URL("../../web/e2e/donnees/essai-commandes.fadi-addon.json", import.meta.url), "utf8")) as Record<string, unknown>;
+
+      it("dépôt : toutes les extensions ajoutées, disponibles et non installées d'origine ; un second dépôt n'écrit rien", async () => {
+        expect(depot().length).toBeGreaterThanOrEqual(15);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect([...bilan.ajoutees].sort()).toEqual(ids());
+        expect(bilan.refusees).toEqual([]);
+        const premiere = await ligne(ids()[0]!);
+        expect(premiere).toMatchObject({ state: "disponible", default_active: false, origin: "importee", imported_by: null });
+        expect(await auditCount("platform.addon.package.deposited", ids()[0]!)).toBe(1);
+        const encore = await deposerExtensionsDuDepot(depot());
+        expect(encore.ajoutees).toEqual([]);
+        expect([...encore.inchangees].sort()).toEqual(ids());
+        expect(await auditCount("platform.addon.package.deposited", ids()[0]!)).toBe(1);
+        // Visibles de tout compte dans « Disponibles », reçues seulement une fois installées.
+        const user = await account("depot-compte");
+        const catalogue = (await user.a.get("/sandbox/preferences/extensions/catalogue")).body.paquets as { id: string; installee: boolean }[];
+        expect(catalogue.map((f) => f.id).sort()).toEqual(ids());
+        expect(catalogue.every((f) => !f.installee)).toBe(true);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
+        expect((await user.a.put(`/sandbox/preferences/extensions/${ids()[0]}`).send({ installee: true })).status).toBe(200);
+        expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+      });
+
+      it("nouvelle version : le paquet est remplacé, le réglage de l'administrateur gardé ; une extension retirée n'est pas remise", async () => {
+        const boss = await admin();
+        await deposerExtensionsDuDepot(depot());
+        const [a, b] = ids() as [string, string];
+        expect((await boss.a.patch(`/admin/addons/paquets/${a}`).send({ etat: "experimentale", activeParDefaut: true })).status).toBe(200);
+        await pool.query("UPDATE addon_packages SET version = '0.0.1', package = jsonb_set(package, '{code}', '\"// ancien\"') WHERE addon_id = $1", [a]);
+        expect((await boss.a.delete(`/admin/addons/paquets/${b}`)).status).toBe(204);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect(bilan.remplacees).toEqual([a]);
+        expect(bilan.retirees).toEqual([b]);
+        expect(await ligne(a)).toMatchObject({ state: "experimentale", default_active: true, imported_by: null });
+        expect((await ligne(a))!.package.code).not.toBe("// ancien");
+        expect(await ligne(b)).toBeUndefined();
+        // Importée de nouveau par l'administrateur : rétablie, et le dépôt la suit ensuite.
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${b}/${b}.fadi-addon.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+        expect((await boss.a.post("/admin/addons/paquets").send(fichier)).status).toBe(201);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages_retirees")).rows[0].n)).toBe(0);
+        expect((await deposerExtensionsDuDepot(depot())).inchangees).toContain(b);
+      });
+
+      it("import : un fichier du dépôt passe (même réindenté) ; tout autre paquet est refusé « hors_depot », rien n'est écrit", async () => {
+        delete process.env["FADI_EXTENSIONS_HORS_DEPOT"];
+        const boss = await admin();
+        const id = ids()[0]!;
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8")) as Record<string, unknown>;
+        // Le journal d'audit n'est pas vidé entre les tests : on compare au compte d'avant.
+        const importsAvant = await auditCount("admin.addon.package.imported", "essai-commandes");
+        expect((await boss.a.post("/admin/addons/paquets?essai=1").send(JSON.parse(JSON.stringify(fichier, null, 4)))).status).toBe(200);
+        for (const corps of [essai(), { ...fichier, code: `${String(fichier["code"])}\n// modifié` }]) {
+          for (const q of ["?essai=1", ""]) {
+            const r = await boss.a.post(`/admin/addons/paquets${q}`).send(corps);
+            expect(r.status, q).toBe(400);
+            expect(r.body, q).toMatchObject({ error: "invalid_package", motif: "hors_depot" });
+          }
+        }
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM addon_packages")).rows[0].n)).toBe(0);
+        expect(await auditCount("admin.addon.package.imported", "essai-commandes")).toBe(importsAvant);
+        expect((await boss.a.post("/admin/addons/paquets").send(fichier)).status).toBe(201);
+      });
+
+      it("une extension déjà en base qui tient un raccourci du dépôt fait écarter le paquet du dépôt, nommé au bilan", async () => {
+        const id = ids()[0]!;
+        const fichier = JSON.parse(readFileSync(new URL(`../../web/extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8")) as { fiche: { id: string; commandes: { raccourci: string }[] } };
+        fichier.fiche.id = "occupante";
+        await pool.query("INSERT INTO addon_packages (addon_id, version, package) VALUES ('occupante', '1.0.0', $1::jsonb)", [JSON.stringify(fichier)]);
+        const bilan = await deposerExtensionsDuDepot(depot());
+        expect(bilan.refusees.map((r) => r.id)).toEqual([id]);
+        expect(bilan.refusees[0]!.detail).toMatch(/raccourci_refuse/);
+        expect(await ligne(id)).toBeUndefined();
+      });
+    });
+    describe("bibliothèque d'éléments de la Planche : import d'un fichier sourcé, lecture (écart 8, 28 novembre 2026)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      const ENTETE = "identifiant;genre;nom;version;source;epaisseur;hauteur;reference;largeur;allege;vantaux";
+      // Valeurs d'essai (aucun produit réel).
+      const FICHIER = [ENTETE, "mur-essai;mur;Mur d'essai;1;Catalogue d'essai 2026;0,20;2,50;;;;", "f-essai;fenetre;Fenêtre d'essai;1;Catalogue d'essai 2026;;1,35;;1,20;0,95;2", "x;fenetre;Sans source;1;;;1,35;;1,2;0,9;2"].join("\n");
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_bibliotheque_elements");
+        await pool.query("DELETE FROM sandbox_bibliotheque_fichiers");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la lecture exige un compte ; tables livrées vides", async () => {
+        const plain = await account("bib-simple");
+        expect((await plain.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/bibliotheque/fichiers")).status).toBe(404);
+        expect((await agent().get("/sandbox/bibliotheque")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/bibliotheque")).body).toEqual({ elements: [] });
+      });
+
+      it("essai : rien n'est écrit ; import : fichier archivé tel quel, éléments rangés, lignes refusées rendues, journalisé", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/bibliotheque?essai=1").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(essai.status).toBe(200);
+        expect(essai.body.nouveaux.map((e: { id: string }) => e.id)).toEqual(["mur-essai", "f-essai"]);
+        expect(essai.body.refus).toEqual([{ ligne: 4, motif: "source" }]);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM admin.audit_log WHERE action = 'admin.bibliotheque.imported'")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(r.status).toBe(201);
+        expect(r.body).toMatchObject({ ajoutes: 2, deja: 0, refus: [{ ligne: 4, motif: "source" }], versions: [], fichier: { nom: "essai.csv", elements: 2 } });
+        const archive = await boss.a.get(`/admin/addons/bibliotheque/fichiers/${r.body.fichier.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.bibliotheque.imported", r.body.fichier.id as string)).toBe(1);
+
+        const plain = await account("bib-lecteur");
+        const lu = await plain.a.get("/sandbox/bibliotheque");
+        expect(lu.status).toBe(200);
+        expect(lu.body.elements).toEqual([
+          { id: "mur-essai", genre: "mur", nom: "Mur d'essai", version: 1, source: "Catalogue d'essai 2026", parametres: { epaisseur: 0.2, hauteur: 2.5, reference: "axe" }, fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+          { id: "f-essai", genre: "fenetre", nom: "Fenêtre d'essai", version: 1, source: "Catalogue d'essai 2026", parametres: { largeur: 1.2, hauteur: 1.35, allege: 0.95, vantaux: 2 }, fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+        ]);
+      });
+
+      it("versions : le même fichier n'ajoute rien ; une version rangée ne change jamais ; la plus haute est lue", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(201);
+        const encore = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(encore.body).toMatchObject({ ajoutes: 0, deja: 2 });
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(1);
+        const change = [ENTETE, "mur-essai;mur;Mur d'essai;1;Catalogue d'essai 2026;0,25;2,50;;;;", "mur-essai;mur;Mur d'essai;2;Catalogue d'essai 2027;0,25;2,50;;;;"].join("\n");
+        const v2 = await boss.a.post("/admin/addons/bibliotheque").send({ nom: "essai-2.csv", contenu: b64(change) });
+        expect(v2.body).toMatchObject({ ajoutes: 1, versions: [{ id: "mur-essai", version: 1, motif: "version-existante" }] });
+        const lu = (await boss.a.get("/sandbox/bibliotheque")).body.elements as { id: string; version: number; parametres: { epaisseur?: number } }[];
+        expect(lu.find((e) => e.id === "mur-essai")).toMatchObject({ version: 2, parametres: { epaisseur: 0.25 } });
+        expect((await boss.a.get("/admin/addons/bibliotheque/fichiers")).body.fichiers.map((f: { nom: string; elements: number }) => [f.nom, f.elements])).toEqual([["essai-2.csv", 1], ["essai.csv", 2]]);
+      });
+
+      it("fichier illisible ou sans élément valable : 400 invalid_file avec son motif ; corps mal formé : 400", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "vide.csv", contenu: b64("") })).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: b64("nom;couleur") })).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: b64(`${ENTETE}\nx;mur;M;1;;0,2;2,5;;;;`) })).body).toMatchObject({ error: "invalid_file", motif: "aucun-element" });
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "../a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: "%%%" })).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/bibliotheque?essai=oui").send({ nom: "a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
+  });
+
+  describe("10. revue Multi-Arena du module comptes (26 novembre 2026)", () => {
+    const agentTokens = async (id: string) => (await pool.query("SELECT count(*)::int AS n FROM studio_agent_tokens WHERE user_id = $1 AND revoked_at IS NULL", [id])).rows[0].n as number;
+    async function projetAvecJeton(acct: Account) {
+      const pid = (await acct.a.post("/projects").send({ code: `AG.${n}`, name: "Agents" })).body.id as string;
+      const refus = await acct.a.post(`/projects/${pid}/studio/agents/jetons`).send({ nom: "Agent", motDePasse: "pas-le-bon-mot-de-passe" });
+      expect(refus.status).toBe(403);
+      expect(refus.body.error).toBe("invalid_password");
+      expect((await acct.a.post(`/projects/${pid}/studio/agents/jetons`).send({ nom: "Agent" })).status).toBe(400);
+      const ok = await acct.a.post(`/projects/${pid}/studio/agents/jetons`).send({ nom: "Agent", motDePasse: PASSWORD });
+      expect(ok.status).toBe(201);
+      expect(await agentTokens(acct.id)).toBe(1);
+      return ok.body.jeton as string;
+    }
+
+    it("accès support : un administrateur sans double authentification n'est ni proposé ni accordé ; une session sans preuve ne lit rien", async () => {
+      const owner = await account("arena-proprio");
+      const pid = (await owner.a.post("/projects").send({ code: "AR.1", name: "Support" })).body.id as string;
+      const sansMfa = await account("arena-admin-sans");
+      await promoteInDb(sansMfa.id);
+      const avecMfa = await account("arena-admin-avec");
+      await enableMfa(avecMfa, avecMfa.a);
+      await promoteInDb(avecMfa.id);
+      const liste = await owner.a.get(`/projects/${pid}/support-grants`);
+      const proposes = (liste.body.admins as { id: string }[]).map((a) => a.id);
+      expect(proposes).toContain(avecMfa.id);
+      expect(proposes).not.toContain(sansMfa.id);
+      const refus = await owner.a.post(`/projects/${pid}/support-grants`).send({ adminId: sansMfa.id, hours: 1, purpose: "Diagnostic" });
+      expect(refus.status).toBe(422);
+      expect(refus.body.error).toBe("admin_without_mfa");
+      // Un accès accordé en base à un administrateur sans TOTP (état antérieur) n'ouvre rien.
+      await pool.query("INSERT INTO project_support_grants (id, project_id, admin_id, granted_by, purpose, granted_at, expires_at) VALUES ($1, $2, $3, $4, 'ancien', now(), now() + interval '1 hour')", [`sg_arena_${n}`, pid, sansMfa.id, owner.id]);
+      expect((await sansMfa.a.get(`/projects/${pid}`)).status).toBe(404);
+      // Administrateur avec TOTP : la session prouvée lit ; une session sans preuve (héritée) est refusée.
+      expect((await owner.a.post(`/projects/${pid}/support-grants`).send({ adminId: avecMfa.id, hours: 1, purpose: "Diagnostic" })).status).toBe(201);
+      expect((await avecMfa.a.get(`/projects/${pid}`)).status).toBe(200);
+      await pool.query("UPDATE sessions SET mfa_verified_at = NULL WHERE user_id = $1", [avecMfa.id]);
+      const sansPreuve = await avecMfa.a.get(`/projects/${pid}`);
+      expect(sansPreuve.status).toBe(403);
+      expect(sansPreuve.body.error).toBe("mfa_session_required");
+    });
+
+    it("code TOTP : chaque code faux compte sur le compte, le bon mot de passe ne remet pas le compteur à zéro, le compte se verrouille", async () => {
+      const acct = await account("arena-totp");
+      await enableMfa(acct, acct.a);
+      for (let i = 0; i < 4; i++) {
+        const { c, r } = await passwordLogin(acct);
+        expect(r.status).toBe(202);
+        expect((await c.post("/auth/login/mfa").send({ code: "000000" })).status).toBe(401);
+      }
+      expect((await pool.query("SELECT failed_login_count FROM users WHERE id = $1", [acct.id])).rows[0].failed_login_count).toBe(4);
+      const { c, r } = await passwordLogin(acct);
+      expect(r.status).toBe(202);
+      expect((await c.post("/auth/login/mfa").send({ code: "000000" })).status).toBe(401);
+      const etat = (await pool.query("SELECT failed_login_count, locked_until FROM users WHERE id = $1", [acct.id])).rows[0];
+      expect(etat.failed_login_count).toBe(5);
+      expect(new Date(etat.locked_until).getTime()).toBeGreaterThan(Date.now());
+      // Étape en cours close, et un bon code n'ouvre plus rien tant que le compte est verrouillé.
+      expect((await c.post("/auth/login/mfa").send({ code: await nextCode(acct) })).body.error).toBe("mfa_session_expired");
+      expect((await passwordLogin(acct)).r.status).toBe(401);
+      expect(await auditCount("auth.login.locked", acct.id)).toBeGreaterThanOrEqual(1);
+      // Après le verrouillage, un bon code remet le compteur à zéro.
+      await pool.query("UPDATE users SET locked_until = NULL WHERE id = $1", [acct.id]);
+      await mfaLogin(acct);
+      expect((await pool.query("SELECT failed_login_count FROM users WHERE id = $1", [acct.id])).rows[0].failed_login_count).toBe(0);
+    });
+
+    it("activation du TOTP : le mot de passe est redemandé", async () => {
+      const acct = await account("arena-enable");
+      const setup = await acct.a.post("/auth/me/mfa/setup");
+      acct.secret = setup.body.secret;
+      expect((await acct.a.post("/auth/me/mfa/enable").send({ code: await nextCode(acct) })).status).toBe(400);
+      const faux = await acct.a.post("/auth/me/mfa/enable").send({ password: "pas-le-bon-mot-de-passe", code: await nextCode(acct) });
+      expect(faux.status).toBe(403);
+      expect(faux.body.error).toBe("invalid_password");
+      expect((await pool.query("SELECT totp_enabled_at FROM users WHERE id = $1", [acct.id])).rows[0].totp_enabled_at).toBeNull();
+      expect((await acct.a.post("/auth/me/mfa/enable").send({ password: PASSWORD, code: await nextCode(acct) })).status).toBe(200);
+    });
+
+    it("jetons d'agent de Studio : mot de passe à la création, révoqués au changement ou à la réinitialisation du mot de passe, à la suspension et à la suppression", async () => {
+      // Changement du mot de passe.
+      const a = await account("arena-jeton-a");
+      const jeton = await projetAvecJeton(a);
+      expect((await a.a.post("/auth/me/password").send({ currentPassword: PASSWORD, newPassword: "une-autre-phrase-solide" })).status).toBe(200);
+      expect(await agentTokens(a.id)).toBe(0);
+      expect((await request(app).post("/mcp/studio").set("Authorization", `Bearer ${jeton}`).send({ jsonrpc: "2.0", id: 1, method: "tools/list" })).status).toBe(401);
+      // Réinitialisation par lien.
+      const b = await account("arena-jeton-b");
+      await projetAvecJeton(b);
+      const brut = `arena-reset-${n}-${randomBytes(8).toString("hex")}`;
+      const { createHash } = await import("node:crypto");
+      await pool.query("INSERT INTO auth.account_tokens (id, user_id, purpose, token_hash, expires_at) VALUES ($1, $2, 'reset_password', $3, now() + interval '1 hour')", [`tok_arena_${n}`, b.id, createHash("sha256").update(brut).digest("hex")]);
+      expect((await request(app).post("/auth/reset-password").send({ token: brut, password: "une-autre-phrase-solide" })).status).toBe(200);
+      expect(await agentTokens(b.id)).toBe(0);
+      // Suppression programmée.
+      const c = await account("arena-jeton-c");
+      await projetAvecJeton(c);
+      expect((await c.a.delete("/auth/me").send({ password: PASSWORD, confirm: "SUPPRIMER" })).status).toBeLessThan(300);
+      expect(await agentTokens(c.id)).toBe(0);
+      // Suspension par l'administration.
+      const d = await account("arena-jeton-d");
+      await projetAvecJeton(d);
+      const boss = await account("arena-jeton-admin");
+      await enableMfa(boss, boss.a);
+      await promoteInDb(boss.id);
+      expect((await boss.a.post(`/admin/users/${d.id}/suspend`).send({ reason: "Recette" })).status).toBeLessThan(300);
+      expect(await agentTokens(d.id)).toBe(0);
+    });
+
+    it("inscription : une adresse connue répond comme une adresse nouvelle, sans mot de passe ni hachage (UM-33)", async () => {
+      // L'inscription par lien (Issue #425) remplace l'égalisation du hachage : aucune des deux branches ne hache plus.
+      const known = await account("arena-connu");
+      const connu = await request(app).post("/auth/register").send({ email: known.email });
+      const nouveau = await request(app).post("/auth/register").send({ email: "arena-nouveau@example.com" });
+      expect([connu.status, nouveau.status]).toEqual([202, 202]);
+      expect(connu.body).toEqual(nouveau.body);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3390,6 +4049,8 @@ describe("Invitations acceptées liées à une participation — fin de l'ajout 
     expect((await x.get("/notifications")).body.items.some((i: { invitation?: { id: string } }) => i.invitation?.id === id)).toBe(true);
     // Une autre adresse ne la voit pas ; une adresse non vérifiée ne l'accepte pas depuis la notification.
     expect((await accept(other, id)).status).toBe(404);
+    // Compte antérieur à l'inscription par lien (Issue #425) : adresse jamais confirmée.
+    await pool.query("UPDATE users SET email_verified_at = NULL WHERE email = $1", ["p3-x@example.com"]);
     expect((await accept(x, id)).body.error).toBe("email_unverified");
     await verify("p3-x@example.com");
     // Double soumission simultanée : une seule activation.

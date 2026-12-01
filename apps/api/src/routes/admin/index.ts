@@ -18,6 +18,9 @@
  *                                            même anonymisation que la tâche des 30 jours (`anonymiseAccountIn`), irréversible
  *   POST   /admin/users/invitations          { email } → invitation à créer un compte (UM-3)
  *   GET    /admin/audit                      journal d'activité en lecture seule (routes/admin/journal.ts, phase 3 bis)
+ *   GET    /admin/addons                     catalogue des extensions et réglages de la plateforme (routes/admin/addons.ts)
+ *   PATCH  /admin/addons/:id                 { etat?, activeParDefaut? } — état et réglage d'origine d'une extension
+ *   POST   /admin/addons/bibliotheque        import d'un fichier sourcé de la bibliothèque d'éléments (routes/admin/bibliotheque.ts)
  *   GET    /admin/surveillance               règles d'alerte et consommation des noyaux (routes/admin/surveillance.ts, R.5-03)
  *   GET    /admin/invitations                filtres `status`, `hideTest` (UM-31) · DELETE /admin/invitations/:id
  *   « Renvoyer » une invitation de compte = POST /admin/users/invitations sur la même adresse : nouveau jeton (seule
@@ -33,7 +36,7 @@ import { z } from "zod";
 import { db } from "../../db/client.js";
 import { auditLog, invitations, projectMembers, projectSupportGrants, projects, sessions, users } from "../../db/schema.js";
 import { removesLastAdmin, requirePlatformRole } from "../../lib/platform-access.js";
-import { revokeUserSessions } from "../../lib/auth.js";
+import { revokeUserAgentTokens, revokeUserSessions } from "../../lib/auth.js";
 import { audit, clientIp } from "../../lib/audit.js";
 import { displayStatus } from "../../lib/security/auth-policy.js";
 import { assertTransition, AccountTransitionRefused } from "../../lib/security/account-state.js";
@@ -45,6 +48,8 @@ import { anonymiseAccountIn } from "../../lib/account-jobs.js";
 import { RESERVED_ADDRESS_PATTERN } from "../../lib/mailer/quota.js";
 import { adminJournalRouter } from "./journal.js";
 import { adminSurveillanceRouter } from "./surveillance.js";
+import { adminAddonsRouter } from "./addons.js";
+import { adminBibliothequeRouter } from "./bibliotheque.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
@@ -54,6 +59,10 @@ adminRouter.use(requirePlatformRole("admin"));
 adminRouter.use(adminJournalRouter);
 // Surveillance d'exploitation (R.5-03, OPS-08) : GET /admin/surveillance, lecture seule, derrière la même garde.
 adminRouter.use(adminSurveillanceRouter);
+// Catalogue des extensions (25 novembre 2026) : GET /admin/addons, PATCH /admin/addons/:id, derrière la même garde.
+adminRouter.use(adminAddonsRouter);
+// Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : import d'un fichier sourcé, derrière la même garde.
+adminRouter.use(adminBibliothequeRouter);
 
 const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
@@ -196,6 +205,8 @@ adminRouter.post("/users/:userId/suspend", async (req, res) => {
     if (removesLastAdmin(admins, id)) return "last_admin" as const;
     const [updated] = await tx.update(users).set({ status: "suspended" }).where(eq(users.id, id)).returning();
     const revoked = await revokeUserSessions(id, null, tx);
+    // Un compte suspendu perd aussi ses jetons d'agent de Studio (ils ne revivent pas à la réactivation).
+    await revokeUserAgentTokens(id, tx);
     // Réservations d'édition (« un seul éditeur actif ») détenues : libérées, le projet redevient modifiable par les autres.
     const released = await tx.execute(sql`UPDATE projects SET editing_lock = NULL WHERE editing_lock->>'userId' = ${id} RETURNING id`);
     await audit(tx, { actorId: req.user!.id, action: "admin.user.suspended", target: { type: "user", id }, metadata: { revokedSessions: revoked, releasedLocks: released.rows.length }, ip: clientIp(req) });

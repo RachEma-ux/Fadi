@@ -14,9 +14,13 @@
  * de la mini-barre, aligné sur ≡. Plié, le fil reste monté (caché) : il suit la sélection et se retrouve à jour. Un clic
  * sur la carte ne le ferme pas (il met le fil à jour) ; ≡ ou Échap le ferment. Un seul panneau (recherche, fil, fonds)
  * ouvert à la fois : l'état est tenu par la page.
+ *
+ * 27 novembre 2026 : « Emplacements Projets » ferme la mini-barre (Alt+J) et ouvre le volet des emplacements à ouvrir dans
+ * la Planche (`Emplacements.tsx`).
  */
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ResultatRecherche } from "../client";
+import { ICONE_EMPLACEMENTS, LIBELLE_EMPLACEMENTS, RACCOURCI_EMPLACEMENTS } from "./Emplacements";
 
 /** Écart entre deux groupes de la barre d'outils (px), repris entre la barre d'outils et la mini-barre. */
 export const ECART_GROUPES = 8;
@@ -73,7 +77,6 @@ const FOND = "M8.3 11.9 2.5 14.6 12 19.1l9.5-4.5-5.8-2.7M2.5 18 12 22.5l9.5-4.5M
 /** Fil de navigation administrative : trois traits décroissants (même tracé que l'icône du fil). */
 const NAVIGATION = "M4 6h16M7 12h13M10 18h10";
 /** Plan / Satellite (D-GD-46) : un globe. */
-const GLOBE = "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18";
 const Picto = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={d} /></svg>;
 
 /** Un choix de fond tel que la page le calcule pour le sélecteur « Fond » (même source pour la liste de la mini-barre). */
@@ -100,8 +103,8 @@ export interface ProprietesRecherche {
   fonds: { choix: readonly ChoixFond[]; actif: string; onChoisir(id: string): void; ouverts: boolean; onBasculer(ouverts: boolean): void };
   /** Fil de navigation administrative (D-GD-38) : déplié ou plié (état de la page) et le fil lui-même. */
   navigation: { ouverte: boolean; onBasculer(ouverte: boolean): void; contenu: ReactNode };
-  /** Bascule Plan / Satellite (D-GD-46) : sens de la bascule ; `null` = aucun fond satellite réglé (bouton désactivé). */
-  planSatellite?: { versSatellite: boolean } | null; onPlanSatellite?(): void;
+  /** « Emplacements Projets » (27 novembre 2026) : panneau des emplacements à ouvrir dans la Planche, en bas de la mini-barre. */
+  emplacements?: { ouvert: boolean; onBasculer(): void };
 }
 
 export function BarreRecherche(p: ProprietesRecherche) {
@@ -129,7 +132,8 @@ export function BarreRecherche(p: ProprietesRecherche) {
   mesurer.current = () => {
     const m = mini.current, carte = m?.parentElement;
     if (!m || !carte || !p.outils) return;
-    const dims = { largeur: carte.clientWidth, hauteur: carte.clientHeight };
+    // Hauteur utile : sans la marge basse réservée à la barre du bas au téléphone (lot Design L2).
+    const dims = { largeur: carte.clientWidth, hauteur: carte.clientHeight - (parseFloat(getComputedStyle(carte).paddingBottom) || 0) };
     const bas = carte.querySelector<HTMLElement>(".maplibregl-ctrl-bottom-right");
     // Les contrôles du bas (échelle, sources) apparaissent et grandissent quand MapLibre les remplit : suivis dès qu'ils existent.
     if (bas && basObserve.current !== bas) { basObserve.current = bas; observateur.current?.observe(bas); }
@@ -141,7 +145,7 @@ export function BarreRecherche(p: ProprietesRecherche) {
     setPanneau((a) => (a && a.gauche === r.gauche && a.haut === r.haut && a.largeur === r.largeur && a.resultatsVersLeHaut === r.resultatsVersLeHaut ? a : r));
     const d = boutonFond.current?.offsetTop ?? 0;
     setDecalageFond((a) => (a === d ? a : d));
-    setHauteurCarte((a) => (a === dims.hauteur ? a : dims.hauteur));
+    setHauteurCarte((a) => (a === carte.clientHeight ? a : carte.clientHeight));
     setLargeurCarte((a) => (a === dims.largeur ? a : dims.largeur));
     const dn = boutonNavigation.current?.offsetTop ?? 0;
     setDecalageNavigation((a) => (a === dn ? a : dn));
@@ -223,15 +227,12 @@ export function BarreRecherche(p: ProprietesRecherche) {
           <button ref={boutonFond} type="button" className="gd-outil" title="Fond de carte" aria-label="Fond de carte" aria-expanded={fondsOuverts} aria-controls="gd-fonds-flottants" onClick={basculerFonds} data-gd-mini-fond data-gd-fond-actif={p.fonds.actif}>
             <Picto d={FOND} />
           </button>
-          {p.onPlanSatellite && (() => {
-            const libelle = !p.planSatellite ? "Vue satellite indisponible : réglez la clé MapTiler dans Paramètres" : p.planSatellite.versSatellite ? "Vue satellite (Alt+S)" : "Vue plan (Alt+S)";
-            return (
-              <button type="button" className="gd-outil" title={libelle} aria-label={libelle} aria-keyshortcuts="Alt+S" aria-pressed={p.planSatellite ? !p.planSatellite.versSatellite : false}
-                disabled={!p.planSatellite} onClick={p.onPlanSatellite} data-gd-mini-plan-satellite={p.planSatellite ? (p.planSatellite.versSatellite ? "vers-satellite" : "vers-plan") : "indisponible"}>
-                <Picto d={GLOBE} />
-              </button>
-            );
-          })()}
+          {p.emplacements && (
+            <button type="button" className="gd-outil" title={`${LIBELLE_EMPLACEMENTS} : enregistrer un emplacement et l'ouvrir dans la Planche (${RACCOURCI_EMPLACEMENTS})`} aria-label={LIBELLE_EMPLACEMENTS}
+              aria-keyshortcuts={RACCOURCI_EMPLACEMENTS} aria-pressed={p.emplacements.ouvert} onClick={p.emplacements.onBasculer} data-gd-mini-emplacements>
+              <Picto d={ICONE_EMPLACEMENTS} />
+            </button>
+          )}
         </div>
       </nav>
       {/* Fil de navigation : toujours monté (il suit la sélection), affiché seulement déplié, à gauche de la mini-barre et

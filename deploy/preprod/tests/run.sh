@@ -1,6 +1,7 @@
 #!/bin/bash
 # Tests de fadi-preprod sans root ni démon Docker : dispositions jetables, doubles de docker / curl (doubles/), rôles
-# simulés par SUDO_USER. Couvre la garde d'isolation (cas normaux + 10 configurations dangereuses), la propagation des
+# simulés par SUDO_USER. Couvre la garde d'isolation (cas normaux + configurations dangereuses, dont le service
+# terrain-import du profil terrain), la commande `terrain` (rôles, arguments fermés, entrée /dev/null), la propagation des
 # échecs (build, check, smoke, backup, restore-check, migrate, e2e), la séparation D-7 (service migrate, app en fadi_app), l'extraction des rapports (liens, chemins),
 # les droits des résultats, la séparation administrateur / opérateur et l'intégrité du code approuvé ; puis lance
 # run-auto.sh (déploiement automatique, fadi-preprod-auto).
@@ -15,7 +16,8 @@ T=$(mktemp -d)
 trap 'chmod -R u+rwX "$T" 2>/dev/null; rm -rf "$T"' EXIT
 ok=0; ko=0
 
-liste_e2e() { sed -n '/^E2E_DEFAUT="/,/"$/p' "$SCRIPT" | tr -d '"' | sed 's/^E2E_DEFAUT=//'; }
+# Liste e2e par défaut, calculée par fadi-preprod (e2e_defaut) sur le ci.yml de ce dépôt.
+liste_e2e() { ( die() { echo "$*" >&2; exit 1; }; SRC=$REPO; eval "$(sed -n '/^E2E_HORS=/p;/^e2e_defaut() {/,/^}/p' "$SCRIPT")"; e2e_defaut ); }
 
 # Disposition jetable : src = dépôt git (deploy/preprod + scénarios vides), commit approuvé, secrets factices 0600.
 dispo() {
@@ -24,6 +26,11 @@ dispo() {
   mkdir -p "$B/src/deploy" "$B/src/apps/web/e2e"
   cp -r "$PREPROD" "$B/src/deploy/"; rm -rf "$B/src/deploy/preprod/tests"
   for s in $(liste_e2e); do : > "$B/src/apps/web/e2e/$s.mjs"; done
+  mkdir -p "$B/src/.github/workflows"; cp "$REPO/.github/workflows/ci.yml" "$B/src/.github/workflows/"   # source de E2E_DEFAUT
+  for f in "$REPO"/apps/web/e2e/*.mjs; do   # recettes écartées pour lecture de courriel : marqueur seul
+    [ -e "$B/src/apps/web/e2e/${f##*/}" ] || ! grep -qE 'lib-invitations|MAILPIT|API_LOG' "$f" || echo lib-invitations > "$B/src/apps/web/e2e/${f##*/}"
+  done
+  mkdir -p "$B/src/docs/geodata"; cp -r "$REPO/docs/geodata/terrain" "$B/src/docs/geodata/"   # liste fermée des fiches
   git -C "$B/src" init -q
   git -C "$B/src" add -A
   git -C "$B/src" -c user.name=test -c user.email=test@invalid commit -qm dispo
@@ -38,7 +45,8 @@ fp() { env FADI_PREPROD_BASE="$B" FADI_PREPROD_TEST_BIN="$ICI/doubles" SUDO_USER
 # Idem avec une variable de double (MOCK_…=valeur) ; fpa : administrateur (SUDO_USER vide).
 fpe() { local vars=(); while [[ ${1:-} =~ ^[A-Z_]+= ]]; do vars+=("$1"); shift; done
   env "${vars[@]}" FADI_PREPROD_BASE="$B" FADI_PREPROD_TEST_BIN="$ICI/doubles" SUDO_USER=claude-fadi "$SCRIPT" "$@"; }
-fpa() { env FADI_PREPROD_BASE="$B" FADI_PREPROD_TEST_BIN="$ICI/doubles" SUDO_USER= "$SCRIPT" "$@"; }
+fpa() { local vars=(); while [[ ${1:-} =~ ^[A-Z_]+= ]]; do vars+=("$1"); shift; done
+  env "${vars[@]}" FADI_PREPROD_BASE="$B" FADI_PREPROD_TEST_BIN="$ICI/doubles" SUDO_USER= "$SCRIPT" "$@"; }
 
 # attendu <0|nz> <libellé> [motif attendu dans la sortie] -- commande…
 attendu() {
@@ -51,14 +59,17 @@ attendu() {
   if [ $bon -eq 1 ]; then ok=$((ok + 1)); echo "✓ $lib (code $rc)"
   else ko=$((ko + 1)); echo "✗ $lib (code $rc, attendu $exp${motif:+, motif « $motif »})"; tail -8 <<< "$out" | sed 's/^/    /'; fi
 }
-# Modifie compose.yml de la disposition (remplacement unique), commit et approbation du nouveau commit.
+# Modifie compose.yml de la disposition (remplacements uniques, par paires motif / remplacement), commit et approbation
+# du nouveau commit.
 muter() {
-  python3 -I - "$B/src/deploy/preprod/compose.yml" "$1" "$2" <<'PY' || return 1
+  python3 -I - "$B/src/deploy/preprod/compose.yml" "$@" <<'PY' || return 1
 import sys
-p, a, b = sys.argv[1:4]
+p, paires = sys.argv[1], sys.argv[2:]
 t = open(p).read()
-if a not in t: sys.exit(f"motif absent : {a!r}")
-open(p, "w").write(t.replace(a, b, 1))
+for a, b in zip(paires[::2], paires[1::2]):
+    if a not in t: sys.exit(f"motif absent : {a!r}")
+    t = t.replace(a, b, 1)
+open(p, "w").write(t)
 PY
   git -C "$B/src" -c user.name=test -c user.email=test@invalid commit -qam mutation
   git -C "$B/src" rev-parse HEAD > "$B/approved-commit"
@@ -116,6 +127,158 @@ for m in "${MUT[@]}"; do
   if muter "$a" "$b"; then attendu nz "garde refuse : $lib" "${MOTIF[$lib]:-}" -- fp garde
   else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
 done
+
+echo "== Garde : service terrain-import (profil terrain, TER-02)"
+B=$(dispo garde-terrain); : > "$T/trace-garde"
+attendu 0 "garde : terrain-import contrôlé dans la configuration normale" "terrain-import borné" -- fpe MOCK_TRACE="$T/trace-garde" garde
+grep -q -- '--profile recette --profile terrain config --format json' "$T/trace-garde" \
+  && { ok=$((ok + 1)); echo "✓ garde : configuration rendue avec les profils recette ET terrain"; } \
+  || { ko=$((ko + 1)); echo "✗ garde : profil terrain absent de la configuration contrôlée"; sed 's/^/    /' "$T/trace-garde"; }
+TI_VOL="      - fadi-preprod-terrain:/data/terrain${NL}    # \`front\`"
+TI_DB="      DATABASE_URL: postgresql://fadi_app:\${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi${NL}      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR"
+TI_PROF="    profiles: [\"terrain\"]${NL}    restart: \"no\""
+TI_IMG="image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}    profiles: [\"terrain\"]"
+TI_NETS="    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 1g"
+VOLS="volumes:${NL}  fadi-preprod-db:"
+NETS="networks:${NL}  internal:"
+# terrain_mut <libellé> <motif de refus exact> <motif> <remplacement> [<motif> <remplacement>…]
+terrain_mut() {
+  local lib=$1 motif=$2; shift 2
+  B=$(dispo "ti-$RANDOM$RANDOM")
+  if muter "$@"; then attendu nz "garde refuse (terrain-import) : $lib" "$motif" -- fp garde
+  else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
+}
+terrain_mut "montage de l'hôte" "service terrain-import : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
+  "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    # \`front\`"
+terrain_mut "volume externe (production)" "service terrain-import : volume 'prod' interdit (fadi-preprod-terrain seul)" \
+  "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - prod:/prod${NL}    # \`front\`" \
+  "$VOLS" "volumes:${NL}  prod:${NL}    name: app_fadi-db${NL}    external: true${NL}  fadi-preprod-db:"
+terrain_mut "second volume fadi-preprod (sauvegardes)" "service terrain-import : volume 'fadi-preprod-backups' interdit" \
+  "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - fadi-preprod-backups:/backups${NL}    # \`front\`"
+terrain_mut "volume terrain en lecture seule" "service terrain-import : fadi-preprod-terrain en écriture exigé" \
+  "$TI_VOL" "      - fadi-preprod-terrain:/data/terrain:ro${NL}    # \`front\`"
+terrain_mut "port publié (même local)" "service terrain-import : aucun port publié" \
+  "$TI_PROF" "${TI_PROF}${NL}    ports:${NL}      - \"127.0.0.1:3102:3001\""
+terrain_mut "réseau inconnu" "service terrain-import : réseaux ['autre', 'front', 'internal'] (attendu front et internal seuls)" \
+  "$TI_NETS" "    networks:${NL}      - internal${NL}      - front${NL}      - autre${NL}    mem_limit: 1g" \
+  "$NETS" "networks:${NL}  autre:${NL}    name: fadi-preprod-autre${NL}  internal:"
+terrain_mut "réseau de l'hôte" "service terrain-import : network_mode interdit" \
+  "$TI_NETS" "    network_mode: host${NL}    mem_limit: 1g"
+terrain_mut "rôle superutilisateur" "service terrain-import : DATABASE_URL doit utiliser le rôle fadi_app sur @db:5432" \
+  "$TI_DB" "      DATABASE_URL: postgresql://fadi:\${PREPROD_POSTGRES_PASSWORD}@db:5432/fadi${NL}      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR"
+terrain_mut "base hors préproduction" "service terrain-import : DATABASE_URL doit utiliser le rôle fadi_app sur @db:5432" \
+  "$TI_DB" "      DATABASE_URL: postgresql://fadi_app:x@172.18.0.2:5432/fadi${NL}      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR"
+terrain_mut "SMTP_PASS" "service terrain-import : SMTP_PASS interdit" \
+  "$TI_DB" "${TI_DB%GEODATA_TERRAIN_DIR}SMTP_PASS: \${PREPROD_SMTP_PASS:-}${NL}      GEODATA_TERRAIN_DIR"
+terrain_mut "identifiant de migration" "service terrain-import : DATABASE_MIGRATION_URL interdit" \
+  "$TI_DB" "${TI_DB%GEODATA_TERRAIN_DIR}DATABASE_MIGRATION_URL: postgresql://fadi:x@db:5432/fadi${NL}      GEODATA_TERRAIN_DIR"
+terrain_mut "relancé en boucle" "service terrain-import : restart 'unless-stopped' (attendu \"no\")" \
+  "$TI_PROF" "    profiles: [\"terrain\"]${NL}    restart: unless-stopped"
+terrain_mut "image de la recette" "service terrain-import : image 'fadi-preprod-recette:" \
+  "$TI_IMG" "image: fadi-preprod-recette:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}    profiles: [\"terrain\"]"
+terrain_mut "image d'un autre commit" "service terrain-import : image 'fadi-preprod-app:0123456789ab'" \
+  "$TI_IMG" "image: fadi-preprod-app:0123456789ab${NL}    profiles: [\"terrain\"]"
+terrain_mut "service hors du profil contrôlé" "service terrain-import absent" \
+  "$TI_PROF" "    profiles: [\"autre\"]${NL}    restart: \"no\""
+terrain_mut "service inconnu du profil terrain (liste fermée)" "service 'terrain-extra' inconnu (liste fermée" \
+  "$VOLS" "  terrain-extra:${NL}    image: fadi-preprod-app:\${FADI_COMMIT}${NL}    profiles: [\"terrain\"]${NL}    restart: \"no\"${NL}    networks:${NL}      - internal${NL}${NL}${VOLS}"
+terrain_mut "service inconnu sans profil (liste fermée)" "service 'outil' inconnu (liste fermée" \
+  "$VOLS" "  outil:${NL}    image: fadi-preprod-app:\${FADI_COMMIT}${NL}    restart: \"no\"${NL}    networks:${NL}      - internal${NL}${NL}${VOLS}"
+
+echo "== Garde : service terrain-worker (TER-03, PR #387)"
+# Bloc de la PR #387 (tête 7a786af), quota aligné sur 30 Go : inséré dans compose.yml de la disposition.
+TW_NETS="    networks:${NL}      - internal${NL}    mem_limit: 3g"
+TW_IMG="    image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}-terrain"
+TW_DF="      dockerfile: deploy/preprod/terrain-worker.Dockerfile"
+TW_REST="    profiles: [\"terrain\"]${NL}    restart: \"no\"${NL}    depends_on:${NL}      db:${NL}        condition: service_healthy${NL}    environment:${NL}      DATABASE_URL: postgresql://fadi_app:"
+TW_ENV="      NODE_ENV: production${NL}      GEODATA_TERRAIN_DIR: /data/terrain${NL}      GEODATA_TERRAIN_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_QUOTA_GO:-30}${NL}      GEODATA_TERRAIN_DEROGATION_TER_D26: \${PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26:-non}${NL}    volumes:${NL}      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}"
+WORKER="  terrain-worker:${NL}${TW_IMG}${NL}    build:${NL}      context: \${FADI_SRC:?FADI_SRC manquant}${NL}${TW_DF}${NL}      args:${NL}        APP_IMAGE: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}${TW_REST}\${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}@db:5432/fadi${NL}${TW_ENV}${NL}    mem_limit: 3g${NL}    cpus: 2${NL}    logging: *logging${NL}${NL}${VOLS}"
+WORKER=${WORKER/${TW_NETS}${NL}    mem_limit: 3g/${TW_NETS}}
+# Depuis la fusion de la PR #387, compose.yml contient le bloc réel : il est alors contrôlé tel quel (aucune insertion).
+grep -q '^  terrain-worker:$' "$PREPROD/compose.yml" && WORKER=$VOLS
+B=$(dispo garde-worker); muter "$VOLS" "$WORKER"
+attendu 0 "garde : terrain-worker (bloc de compose.yml) admis" "terrain-import borné" -- fp garde
+worker_mut() {  # comme terrain_mut, sur une disposition où terrain-worker est présent
+  local lib=$1 motif=$2; shift 2
+  B=$(dispo "tw-$RANDOM$RANDOM")
+  if muter "$VOLS" "$WORKER" "$@"; then attendu nz "garde refuse (terrain-worker) : $lib" "$motif" -- fp garde
+  else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
+}
+worker_mut "sortie vers l'extérieur (réseau front)" "service terrain-worker : réseaux ['front', 'internal'] (attendu internal seul)" \
+  "$TW_NETS" "    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 3g"
+worker_mut "port publié" "service terrain-worker : aucun port publié" \
+  "$TW_NETS" "    ports:${NL}      - \"127.0.0.1:3103:3001\"${NL}${TW_NETS}"
+worker_mut "montage de l'hôte" "service terrain-worker : volume '/mnt/data' interdit" \
+  "      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}${TW_NETS}"
+worker_mut "volume des sauvegardes" "service terrain-worker : volume 'fadi-preprod-backups' interdit" \
+  "      - fadi-preprod-terrain:/data/terrain${NL}${TW_NETS}" "      - fadi-preprod-terrain:/data/terrain${NL}      - fadi-preprod-backups:/b${NL}${TW_NETS}"
+worker_mut "rôle superutilisateur" "service terrain-worker : DATABASE_URL doit utiliser le rôle fadi_app" \
+  "${TW_REST}\${PREPROD_FADI_APP_DB_PASSWORD:?PREPROD_FADI_APP_DB_PASSWORD manquant (fadi-preprod init-env)}" "${TW_REST%fadi_app:}fadi:\${PREPROD_POSTGRES_PASSWORD}"
+worker_mut "SMTP_PASS" "service terrain-worker : SMTP_PASS interdit" \
+  "$TW_ENV" "      SMTP_PASS: x${NL}${TW_ENV}"
+worker_mut "identifiant de migration" "service terrain-worker : DATABASE_MIGRATION_URL interdit" \
+  "$TW_ENV" "      DATABASE_MIGRATION_URL: postgresql://fadi:x@db:5432/fadi${NL}${TW_ENV}"
+worker_mut "relancé en boucle" "service terrain-worker : restart 'unless-stopped'" \
+  "$TW_REST" "${TW_REST/restart: \"no\"/restart: unless-stopped}"
+worker_mut "image de l'application (sans -terrain)" "service terrain-worker : image 'fadi-preprod-app:" \
+  "$TW_IMG" "    image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}"
+worker_mut "Dockerfile étranger" "service terrain-worker : build hors de deploy/preprod/terrain-worker.Dockerfile" \
+  "$TW_DF" "      dockerfile: Dockerfile"
+worker_mut "image de base étrangère" "service terrain-worker : build hors de deploy/preprod/terrain-worker.Dockerfile" \
+  "        APP_IMAGE: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}${NL}${TW_REST}" "        APP_IMAGE: osgeo/gdal:latest${NL}${TW_REST}"
+
+echo "== Garde : service terrain-distant (fond mondial à la demande, TER-09)"
+# Bloc réel de compose.yml (contrôlé tel quel dans la configuration normale), puis configurations dangereuses.
+TD_ENT="    entrypoint: [\"node\", \"apps/api/dist/geodata-terrain.js\", \"--distant-serveur\"]"
+TD_PORT="      GEODATA_TERRAIN_DISTANT_PORT: \"3002\""
+TD_VOL="      - fadi-preprod-terrain:/data/terrain${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
+TD_IMG="  terrain-distant:${NL}    image: fadi-preprod-app:\${FADI_COMMIT:?FADI_COMMIT manquant}"
+TD_REST="    profiles: [\"terrain\"]${NL}    restart: \"no\"${NL}${TD_ENT}"
+TD_CACHE="      GEODATA_TERRAIN_CACHE_QUOTA_GO: \${PREPROD_GEODATA_TERRAIN_CACHE_QUOTA_GO:-10}"
+TD_APP="      GEODATA_TERRAIN_DISTANT_URL: http://fadi-preprod-terrain-distant:3002"
+grep -q '^  terrain-distant:$' "$PREPROD/compose.yml" \
+  && { ok=$((ok + 1)); echo "✓ compose.yml déclare terrain-distant (profil terrain)"; } || { ko=$((ko + 1)); echo "✗ terrain-distant absent de compose.yml"; }
+B=$(dispo garde-distant)
+attendu 0 "garde : terrain-distant (bloc de compose.yml) admis" "terrain-distant borné" -- fp garde
+distant_mut() {  # distant_mut <libellé> <motif de refus> <motif> <remplacement> [<motif> <remplacement>…]
+  local lib=$1 motif=$2; shift 2
+  B=$(dispo "td-$RANDOM$RANDOM")
+  if muter "$@"; then attendu nz "garde refuse (terrain-distant) : $lib" "$motif" -- fp garde
+  else ko=$((ko + 1)); echo "✗ mutation non appliquée : $lib"; fi
+}
+distant_mut "montage de l'hôte" "service terrain-distant : volume '/mnt/data' interdit (fadi-preprod-terrain seul)" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - /mnt/data:/hote${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
+distant_mut "volume des sauvegardes" "service terrain-distant : volume 'fadi-preprod-backups' interdit" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}      - fadi-preprod-backups:/b${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
+distant_mut "volume terrain en lecture seule" "service terrain-distant : fadi-preprod-terrain en écriture exigé" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain:ro${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
+distant_mut "port publié (même local)" "service terrain-distant : aucun port publié" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}    ports:${NL}      - \"127.0.0.1:3102:3002\"${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"
+distant_mut "réseau supplémentaire" "service terrain-distant : réseaux ['autre', 'front', 'internal'] (attendu front et internal seuls)" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}    networks:${NL}      - internal${NL}      - front${NL}      - autre${NL}    mem_limit: 768m" \
+  "$NETS" "networks:${NL}  autre:${NL}    name: fadi-preprod-autre${NL}  internal:"
+distant_mut "réseau de l'hôte" "service terrain-distant : network_mode interdit" \
+  "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}    network_mode: host${NL}    mem_limit: 768m"
+distant_mut "accès à la base" "service terrain-distant : variable DATABASE_URL interdite" \
+  "$TD_PORT" "${TD_PORT}${NL}      DATABASE_URL: postgresql://fadi_app:x@db:5432/fadi"
+distant_mut "SMTP_PASS" "service terrain-distant : variable SMTP_PASS interdite" \
+  "$TD_PORT" "${TD_PORT}${NL}      SMTP_PASS: x"
+distant_mut "secret quelconque" "service terrain-distant : variable ARCHIVE_SIGNING_KEY interdite" \
+  "$TD_PORT" "${TD_PORT}${NL}      ARCHIVE_SIGNING_KEY: x"
+distant_mut "relancé en boucle" "service terrain-distant : restart 'unless-stopped' (attendu \"no\")" \
+  "$TD_REST" "${TD_REST/restart: \"no\"/restart: unless-stopped}"
+distant_mut "point d'entrée détourné" "service terrain-distant : point d'entrée" \
+  "$TD_ENT" "    entrypoint: [\"node\", \"apps/api/dist/geodata-terrain.js\", \"--telecharger\"]"
+distant_mut "commande ajoutée" "service terrain-distant : command interdite" \
+  "$TD_ENT" "${TD_ENT}${NL}    command: [\"--etat\"]"
+distant_mut "image de la recette" "service terrain-distant : image 'fadi-preprod-recette:" \
+  "$TD_IMG" "  terrain-distant:${NL}    image: fadi-preprod-recette:\${FADI_COMMIT:?FADI_COMMIT manquant}"
+distant_mut "image d'un autre commit" "service terrain-distant : image 'fadi-preprod-app:0123456789ab'" \
+  "$TD_IMG" "  terrain-distant:${NL}    image: fadi-preprod-app:0123456789ab"
+distant_mut "cache plus grand que le volume terrain" "service terrain-distant : quota du cache 40.0 Go hors du quota du volume terrain" \
+  "$TD_CACHE" "      GEODATA_TERRAIN_CACHE_QUOTA_GO: \"40\""
+distant_mut "API pointée vers un autre hôte" "service app : GEODATA_TERRAIN_DISTANT_URL 'http://exemple.test:3002'" \
+  "$TD_APP" "      GEODATA_TERRAIN_DISTANT_URL: http://exemple.test:3002"
 
 echo "== Propagation des échecs"
 B=$(dispo codes)
@@ -182,6 +345,7 @@ PY
 attendu nz "up en échec → code non nul" -- fpe MOCK_FAIL=up up
 attendu 0  "e2e réussi (2 scénarios)" "2 réussi(s)" -- fp e2e accueils-design studio-domaines
 attendu nz "e2e avec un scénario en échec → code non nul" "échecs : studio-domaines" -- fpe MOCK_FAIL=e2e-studio-domaines e2e accueils-design studio-domaines
+attendu 0  "e2e sans argument : liste lue dans le ci.yml approuvé" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fp e2e
 attendu nz "e2e : scénario inconnu refusé" "scénario inconnu" -- fp e2e inexistant
 attendu nz "e2e : nom de scénario invalide refusé" "scénario invalide" -- fp e2e '../x'
 
@@ -229,7 +393,8 @@ larges=$(find "$B/out" \( -type d -perm /077 \) -o \( -type f -perm /177 \) | he
 grep -nE '0?777|a\+[rwx]|o\+[rwx]|go\+' "$SCRIPT" "$PREPROD"/*.yml "$PREPROD"/recette.Dockerfile > "$T/larges" \
   && { ko=$((ko + 1)); echo "✗ droits globaux dans les fichiers :"; cat "$T/larges"; } \
   || { ok=$((ok + 1)); echo "✓ aucun 0777 ni droit global dans les fichiers de la préproduction"; }
-RUNID=$(ls "$B/out" | grep -- '-e2e$' | tail -1)
+# Exécution la plus récente par date de modification (deux exécutions dans la même seconde se classent par PID, pas par ordre).
+RUNID=$(ls -t "$B/out" | grep -- '-e2e$' | head -1)
 attendu 0  "show : liste des fichiers d'une exécution" "rapport.txt" -- fp show "$RUNID"
 attendu 0  "show : lecture d'un rapport" "ok" -- fp show "$RUNID" out/parcours-scenario/rapport.txt
 attendu nz "show : remontée de dossier refusée" "fichier invalide" -- fp show "$RUNID" ../../env/.env.preprod
@@ -239,6 +404,162 @@ attendu nz "show : lien symbolique refusé" "chemin refusé" -- fp show "$RUNID"
 printf '{"commit":"%s","resultat":"succes"}\n' "$(git -C "$B/src" rev-parse HEAD)" > "$B/etat.json"
 attendu 0  "status : état du déploiement automatique affiché" '"resultat":"succes"' -- fp status
 attendu 0  "show : état du déploiement automatique affiché" '"resultat":"succes"' -- fp show
+# Verrou (27.11.2026) : un chevauchement bref attend au lieu d'échouer ; aucun processus ne garde le verrou après sync.
+( flock "$B/.verrou" sleep 3 ) & sleep 0.5
+attendu 0  "verrou tenu 3 s : la commande attend puis passe" '"resultat":"succes"' -- fp status
+wait
+grep -q 'flock -w 120 9' "$SCRIPT" && grep -q 'maintenance.auto=false' "$SCRIPT" && grep -q '9>&-' "$SCRIPT" \
+  && { ok=$((ok + 1)); echo "✓ sync : git sans maintenance détachée ni descripteur du verrou"; } \
+  || { ko=$((ko + 1)); echo "✗ sync : git peut garder le verrou après sync"; }
+
+echo "== Terrain haute résolution (fadi-preprod terrain, TER-02)"
+B=$(dispo terrain); : > "$T/trace-terrain"
+attendu 0 "opérateur : terrain --etat (lecture)" "terrain-import ok" -- fpe MOCK_TRACE="$T/trace-terrain" terrain --etat
+python3 -I - "$T/trace-terrain" <<'PY' && { ok=$((ok + 1)); echo "✓ terrain --etat : garde (profil terrain), puis run --rm --no-deps -T terrain-import avec le fichier d'environnement, entrée /dev/null"; } || { ko=$((ko + 1)); echo "✗ terrain --etat : appels"; sed 's/^/    /' "$T/trace-terrain"; }
+import sys
+l = open(sys.argv[1]).read().splitlines()
+g = next(i for i, x in enumerate(l) if "--profile terrain config" in x)
+r = next(i for i, x in enumerate(l) if x.endswith("--profile terrain run --rm --no-deps -T terrain-import --etat"))
+s = l[r + 1] if r + 1 < len(l) else ""
+sys.exit(0 if g < r and "--env-file" in l[r] and "/src/deploy/preprod/compose.yml" in l[r] and s == "stdin=/dev/null" else 1)
+PY
+for a in --telecharger --importer --lever; do
+  attendu nz "opérateur : terrain $a refusé" "« terrain $a » est réservée à l'administrateur" -- fp terrain $a lucerne-dtm2024-mnt-1150337
+done
+attendu nz "terrain sans action" "terrain --etat |" -- fp terrain
+attendu nz "terrain : action inconnue" "terrain --etat |" -- fpa terrain --sql x
+: > "$T/trace-terrain-a"
+attendu 0 "administrateur : terrain --telecharger d'une fiche livrée" "terrain-import ok" -- fpa MOCK_TRACE="$T/trace-terrain-a" terrain --telecharger gedtm30-v1-2-benslimane
+grep -q -- '-T terrain-import --telecharger gedtm30-v1-2-benslimane$' "$T/trace-terrain-a" \
+  && { ok=$((ok + 1)); echo "✓ terrain --telecharger : fiche transmise seule"; } || { ko=$((ko + 1)); echo "✗ terrain --telecharger : $(grep terrain-import "$T/trace-terrain-a")"; }
+attendu 0 "administrateur : terrain --importer --par" "terrain-import ok" -- fpa terrain --importer lucerne-dtm2024-mnt-1150337 --par gestion@example.test
+attendu nz "terrain : adresse au lieu d'une fiche" "fiche invalide" -- fpa terrain --telecharger https://exemple.test/a.tif
+attendu nz "terrain : chemin au lieu d'une fiche" "fiche invalide" -- fpa terrain --importer ../../etc/passwd --par gestion@example.test
+attendu nz "terrain : fiche hors de la liste fermée" "fiche inconnue" -- fpa terrain --telecharger fiche-inventee
+attendu nz "terrain --importer sans --par" "--par <courriel> requis" -- fpa terrain --importer lucerne-dtm2024-mnt-1150337
+attendu nz "terrain : courriel invalide" "courriel invalide" -- fpa terrain --importer lucerne-dtm2024-mnt-1150337 --par 'x;rm'
+attendu nz "terrain : option inconnue (--url)" "option refusée pour terrain --telecharger : --url" -- fpa terrain --telecharger lucerne-dtm2024-mnt-1150337 --url https://exemple.test
+attendu nz "terrain : option répétée" "option répétée : --par" -- fpa terrain --importer lucerne-dtm2024-mnt-1150337 --par a@example.test --par b@example.test
+attendu nz "terrain --etat avec argument" "option refusée pour terrain --etat" -- fp terrain --etat x
+V=gdtv_01234567-89ab-cdef-0123-456789abcdef; : > "$T/trace-lever"
+attendu 0 "administrateur : terrain --lever consigné" "terrain-import ok" -- fpa MOCK_TRACE="$T/trace-lever" terrain --lever $V --par resp@example.test --motif "Réponse écrite du producteur" --reference-libelle "LN02" --reference-source "Courriel du 3.11.2026" --reference-code EPSG:5728
+grep -qF -- "-T terrain-import --lever $V --par resp@example.test --motif Réponse écrite du producteur --reference-libelle LN02 --reference-source Courriel du 3.11.2026 --reference-code EPSG:5728" "$T/trace-lever" \
+  && { ok=$((ok + 1)); echo "✓ terrain --lever : arguments transmis tels quels"; } || { ko=$((ko + 1)); echo "✗ terrain --lever : $(grep terrain-import "$T/trace-lever")"; }
+attendu nz "terrain --lever : identifiant invalide" "identifiant de version invalide" -- fpa terrain --lever 'x; drop' --par resp@example.test --motif m
+attendu nz "terrain --lever sans --motif" "--motif" -- fpa terrain --lever $V --par resp@example.test
+attendu nz "terrain --lever : motif pris pour une option" "texte invalide pour --motif" -- fpa terrain --lever $V --par resp@example.test --motif --telecharger
+attendu nz "terrain --lever : code de référence invalide" "code de référence invalide" -- fpa terrain --lever $V --par resp@example.test --motif m --reference-code 'EPSG:1;x'
+B=$(dispo terrain-sans-worker); muter "$VOLS" "$WORKER" "$TW_REST" "    profiles: [\"autre\"]${TW_REST#    profiles: \[\"terrain\"\]}"
+attendu nz "terrain worker : service absent du commit approuvé → refus" "service terrain-worker absent" -- fpa terrain worker --essai-gdal
+attendu nz "opérateur : terrain worker refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --essai-gdal
+attendu nz "terrain worker : action inconnue" "terrain worker --essai-gdal |" -- fpa terrain worker --sql
+B=$(dispo terrain-worker); muter "$VOLS" "$WORKER"; : > "$T/trace-worker"
+attendu 0 "administrateur : terrain worker --essai-gdal" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-worker" terrain worker --essai-gdal
+attendu 0 "administrateur : terrain worker --traiter <version> --par" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-worker" terrain worker --traiter $V --par gestion@example.test
+attendu 0 "administrateur : terrain worker --traiter (toutes les versions prêtes)" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-worker" terrain worker --traiter
+attendu 0 "administrateur : terrain worker --decider" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-worker" terrain worker --decider $V --decision accepte --motif "Rapport qualité relu" --par resp@example.test
+python3 -I - "$T/trace-worker" "$V" <<'PY' && { ok=$((ok + 1)); echo "✓ terrain worker : run --rm --no-deps -T terrain-worker, arguments fermés, entrée /dev/null"; } || { ko=$((ko + 1)); echo "✗ terrain worker : appels"; sed 's/^/    /' "$T/trace-worker"; }
+import sys
+l = open(sys.argv[1]).read().splitlines(); v = sys.argv[2]
+r = [x.split("-T terrain-worker ", 1)[1] for x in l if "--profile terrain run --rm --no-deps -T terrain-worker " in x]
+s = [x for x in l if x.startswith("stdin=")]
+sys.exit(0 if r == ["--essai-gdal", f"--traiter {v} --par gestion@example.test", "--traiter", f"--decider {v} --decision accepte --motif Rapport qualité relu --par resp@example.test"] and s == ["stdin=/dev/null"] * 4 else 1)
+PY
+attendu nz "terrain worker --traiter : identifiant invalide" "identifiant de version invalide" -- fpa terrain worker --traiter ../x
+attendu nz "terrain worker --essai-gdal : argument refusé" "option refusée pour terrain --essai-gdal" -- fpa terrain worker --essai-gdal --par a@example.test
+attendu nz "terrain worker --traiter : option inconnue" "option refusée pour terrain --traiter : --url" -- fpa terrain worker --traiter --url https://exemple.test
+attendu nz "terrain worker --decider : décision inconnue" "décision invalide" -- fpa terrain worker --decider $V --decision publie --motif m --par resp@example.test
+attendu nz "terrain worker --decider sans --motif" "--decision, --motif" -- fpa terrain worker --decider $V --decision accepte --par resp@example.test
+# --controler : points de contrôle seulement depuis $BASE/controles/<nom>.csv, transmis sur l'entrée standard.
+attendu nz "terrain worker --controler : chemin au lieu d'un nom" "points de contrôle invalides" -- fpa terrain worker --controler $V --points /etc/passwd --methode m --par g@example.test
+attendu nz "terrain worker --controler : dossier controles absent" "controles absent" -- fpa terrain worker --controler $V --points releve-gnss --methode m --par g@example.test
+mkdir -m 0700 "$B/controles"; printf 'id;x;y;z;classe;incertitude\np1;1;2;3;sol-nu;0.02\n' > "$B/controles/releve-gnss.csv"; chmod 0600 "$B/controles/releve-gnss.csv"
+attendu nz "terrain worker --controler : fichier inconnu" "points de contrôle inconnus" -- fpa terrain worker --controler $V --points autre-releve --methode m --par g@example.test
+: > "$T/trace-ctl"
+attendu 0 "administrateur : terrain worker --controler (CSV de controles/ sur l'entrée standard)" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-ctl" terrain worker --controler $V --points releve-gnss --methode "GNSS RTK, points indépendants" --par g@example.test --cible-rmsez 0.10 --cible-p95 0.20 --cible-classe sol-nu
+grep -qF -- "-T terrain-worker --controler $V --points /dev/stdin --methode GNSS RTK, points indépendants --par g@example.test --cible-rmsez 0.10 --cible-p95 0.20 --cible-classe sol-nu" "$T/trace-ctl" \
+  && grep -qx "stdin=$B/controles/releve-gnss.csv" "$T/trace-ctl" \
+  && { ok=$((ok + 1)); echo "✓ terrain worker --controler : --points /dev/stdin, entrée = controles/releve-gnss.csv, aucun chemin transmis"; } \
+  || { ko=$((ko + 1)); echo "✗ terrain worker --controler : appels"; sed 's/^/    /' "$T/trace-ctl"; }
+attendu 0 "terrain worker --controler : empreinte du CSV journalisée" "$(sha256sum "$B/controles/releve-gnss.csv" | cut -d' ' -f1)" -- fpa terrain worker --controler $V --points releve-gnss --methode m --par g@example.test
+attendu nz "terrain worker --controler : cible incomplète" "--cible-rmsez et --cible-p95 vont ensemble" -- fpa terrain worker --controler $V --points releve-gnss --methode m --par g@example.test --cible-rmsez 0.10
+attendu nz "terrain worker --controler : cible non numérique" "valeur invalide pour --cible-p95" -- fpa terrain worker --controler $V --points releve-gnss --methode m --par g@example.test --cible-rmsez 0.10 --cible-p95 'x;y'
+attendu nz "terrain worker --controler sans --methode" "--points <nom>, --methode" -- fpa terrain worker --controler $V --points releve-gnss --par g@example.test
+ln -s /etc/passwd "$B/controles/lien.csv"
+attendu nz "terrain worker --controler : lien symbolique refusé" "lien symbolique" -- fpa terrain worker --controler $V --points lien --methode m --par g@example.test
+cp "$B/controles/releve-gnss.csv" "$B/controles/ouvert.csv"; chmod 0666 "$B/controles/ouvert.csv"
+attendu nz "terrain worker --controler : CSV modifiable par d'autres refusé" "modifiable par le groupe ou les autres" -- fpa terrain worker --controler $V --points ouvert --methode m --par g@example.test
+head -c 10000001 /dev/zero > "$B/controles/gros.csv"
+attendu nz "terrain worker --controler : CSV > 10 Mo refusé" "trop volumineux" -- fpa terrain worker --controler $V --points gros --methode m --par g@example.test
+# TER-04 : publication, exports, mode continu (conteneur détaché unique, restart "no").
+: > "$T/trace-t4"
+attendu 0 "administrateur : terrain worker --publier" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-t4" terrain worker --publier $V --motif "Revue acceptée" --par resp@example.test
+attendu nz "terrain worker --publier sans --motif" "--motif" -- fpa terrain worker --publier $V --par resp@example.test
+attendu nz "terrain worker --publier : identifiant invalide" "identifiant de version invalide" -- fpa terrain worker --publier x --motif m --par resp@example.test
+attendu 0 "administrateur : terrain worker --exports" "terrain-worker ok" -- fpa MOCK_TRACE="$T/trace-t4" terrain worker --exports
+attendu nz "terrain worker --exports : argument refusé" "option refusée pour terrain --exports" -- fpa terrain worker --exports --url https://exemple.test
+attendu 0 "administrateur : terrain worker --continu 30" "travailleur continu lancé (fadi-preprod-terrain-continu, pause 30 s)" -- fpa MOCK_TRACE="$T/trace-t4" terrain worker --continu 30
+grep -qF -- "--profile terrain run --rm --no-deps -T terrain-worker --publier $V --motif Revue acceptée --par resp@example.test" "$T/trace-t4" \
+  && grep -q -- "--profile terrain run --rm --no-deps -T terrain-worker --exports$" "$T/trace-t4" \
+  && grep -q -- "--profile terrain run -d --rm --no-deps -T --name fadi-preprod-terrain-continu terrain-worker --continu 30$" "$T/trace-t4" \
+  && { ok=$((ok + 1)); echo "✓ terrain worker TER-04 : --publier, --exports, --continu (détaché, nommé, --rm)"; } \
+  || { ko=$((ko + 1)); echo "✗ terrain worker TER-04 : appels"; sed 's/^/    /' "$T/trace-t4"; }
+attendu nz "terrain worker --continu : déjà en marche" "déjà en marche" -- fpa MOCK_CONTINU=1 terrain worker --continu 30
+for s in 4 3601 abc '30;x' ''; do
+  attendu nz "terrain worker --continu « $s » refusé" "pause invalide" -- fpa terrain worker --continu "$s"
+done
+attendu nz "terrain worker --continu : argument en trop" "option refusée pour terrain --continu" -- fpa terrain worker --continu 30 --par a@example.test
+: > "$T/trace-arret"
+attendu 0 "administrateur : terrain worker --arreter" "travailleur continu arrêté" -- fpa MOCK_CONTINU=1 MOCK_TRACE="$T/trace-arret" terrain worker --arreter
+grep -q ' stop fadi-preprod-terrain-continu$' "$T/trace-arret" && ! grep -q ' compose ' "$T/trace-arret" \
+  && { ok=$((ok + 1)); echo "✓ terrain worker --arreter : docker stop du seul conteneur continu, aucune action compose"; } \
+  || { ko=$((ko + 1)); echo "✗ terrain worker --arreter : $(cat "$T/trace-arret")"; }
+attendu 0 "terrain worker --arreter sans conteneur en marche" "aucun travailleur continu en marche" -- fpa terrain worker --arreter
+attendu nz "opérateur : terrain worker --continu refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --continu 30
+attendu nz "opérateur : terrain worker --arreter refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --arreter
+attendu nz "opérateur : terrain worker --controler refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --controler $V --points releve-gnss --methode m --par g@example.test
+attendu nz "opérateur : terrain worker --decider refusé" "« terrain worker » est réservée à l'administrateur" -- fp terrain worker --decider $V --decision accepte --motif m --par resp@example.test
+attendu nz "terrain en échec → code non nul, journal nommé" "journal : terrain.log" -- fpe MOCK_FAIL=run-terrain terrain --etat
+B=$(dispo terrain-garde)
+muter "$TI_PROF" "${TI_PROF}${NL}    ports:${NL}      - \"127.0.0.1:3102:3001\""; : > "$T/trace-terrain-g"
+attendu nz "terrain : garde refusée → refus" "service terrain-import : aucun port publié" -- fpe MOCK_TRACE="$T/trace-terrain-g" terrain --etat
+! grep -q 'terrain-import' "$T/trace-terrain-g" && ! grep -q ' up -d db' "$T/trace-terrain-g" \
+  && { ok=$((ok + 1)); echo "✓ terrain : garde en échec, ni base démarrée ni terrain-import lancé"; } || { ko=$((ko + 1)); echo "✗ terrain lancé malgré la garde"; }
+
+echo "== Fond mondial à la demande (fadi-preprod terrain distant, TER-09)"
+B=$(dispo distant)
+attendu nz "opérateur : terrain distant --etat, service arrêté" "service terrain-distant non démarré" -- fp terrain distant --etat
+: > "$T/trace-distant"
+attendu 0 "opérateur : terrain distant --etat (lecture)" "gedtm30-v1-2-mondial" -- fpe MOCK_DISTANT=1 MOCK_TRACE="$T/trace-distant" terrain distant --etat
+grep -q -- "exec -e GEODATA_TERRAIN_DISTANT_URL=http://localhost:3002 fadi-preprod-terrain-distant node apps/api/dist/geodata-terrain.js --distant-etat$" "$T/trace-distant" \
+  && { ok=$((ok + 1)); echo "✓ terrain distant --etat : lecture dans le conteneur, sans garde ni lancement"; } || { ko=$((ko + 1)); echo "✗ terrain distant --etat : $(cat "$T/trace-distant")"; }
+for a in --demarrer --arreter --vider; do
+  attendu nz "opérateur : terrain distant $a refusé" "« terrain distant $a » est réservée à l'administrateur" -- fp terrain distant $a
+done
+: > "$T/trace-distant-a"
+attendu 0 "administrateur : terrain distant --demarrer" "service terrain-distant lancé (fadi-preprod-terrain-distant" -- fpa MOCK_TRACE="$T/trace-distant-a" terrain distant --demarrer
+python3 -I - "$T/trace-distant-a" <<'PY' && { ok=$((ok + 1)); echo "✓ terrain distant --demarrer : garde (profils recette et terrain), puis conteneur détaché unique, sans argument ni base"; } || { ko=$((ko + 1)); echo "✗ terrain distant --demarrer : appels"; sed 's/^/    /' "$T/trace-distant-a"; }
+import sys
+l = open(sys.argv[1]).read().splitlines()
+g = next(i for i, x in enumerate(l) if "--profile recette --profile terrain config --format json" in x)
+r = next(i for i, x in enumerate(l) if x.endswith("--profile terrain run -d --rm --no-deps -T --name fadi-preprod-terrain-distant terrain-distant"))
+assert g < r and not any(" up -d db" in x for x in l), l
+PY
+attendu nz "terrain distant --demarrer : déjà en marche" "déjà en marche" -- fpa MOCK_DISTANT=1 terrain distant --demarrer
+attendu nz "terrain distant --demarrer : démarrage non constaté" "terrain-distant n'a pas démarré" -- fpa MOCK_DISTANT_LOG="erreur" terrain distant --demarrer
+attendu 0 "administrateur : terrain distant --arreter" "service terrain-distant arrêté" -- fpa MOCK_DISTANT=1 terrain distant --arreter
+attendu nz "terrain distant --vider : service en marche" "terrain distant --arreter d'abord" -- fpa MOCK_DISTANT=1 terrain distant --vider
+: > "$T/trace-distant-v"
+attendu 0 "administrateur : terrain distant --vider (service arrêté)" "terrain-import ok" -- fpa MOCK_TRACE="$T/trace-distant-v" terrain distant --vider
+grep -q -- "--profile terrain run --rm --no-deps -T terrain-import --distant-vider$" "$T/trace-distant-v" \
+  && { ok=$((ok + 1)); echo "✓ terrain distant --vider : par terrain-import (volume terrain), sans argument libre"; } || { ko=$((ko + 1)); echo "✗ terrain distant --vider : $(grep run "$T/trace-distant-v")"; }
+attendu nz "terrain distant : argument en trop" "terrain distant --demarrer | --arreter | --etat | --vider" -- fpa terrain distant --demarrer --par a@example.test
+attendu nz "terrain distant : action inconnue" "terrain distant --demarrer | --arreter | --etat | --vider" -- fpa terrain distant --telecharger
+B=$(dispo distant-garde)
+muter "$TD_VOL" "      - fadi-preprod-terrain:/data/terrain${NL}    ports:${NL}      - \"127.0.0.1:3102:3002\"${NL}    networks:${NL}      - internal${NL}      - front${NL}    mem_limit: 768m"; : > "$T/trace-distant-g"
+attendu nz "terrain distant --demarrer : garde refusée → refus" "service terrain-distant : aucun port publié" -- fpa MOCK_TRACE="$T/trace-distant-g" terrain distant --demarrer
+! grep -q 'terrain-distant$' "$T/trace-distant-g" \
+  && { ok=$((ok + 1)); echo "✓ terrain distant : garde en échec, aucun conteneur lancé"; } || { ko=$((ko + 1)); echo "✗ terrain-distant lancé malgré la garde"; }
 
 echo "== Rôles et intégrité du code approuvé"
 B=$(dispo roles)
@@ -345,23 +666,33 @@ courriel() {  # $1 = libellé, $2 = attendu (python), reste = variables PREPROD_
 }
 courriel "sans PREPROD_MAIL_TRANSPORT : aucun envoi, quota 50 / 24 h, 5 / h / destinataire" \
   "a['MAIL_TRANSPORT'] == '' and a['MAIL_DAILY_LIMIT'] == '50' and a['MAIL_RECIPIENT_HOURLY_LIMIT'] == '5' and a['SMTP_SECURE'] == 'true' and a['SMTP_PASS'] == ''"
+courriel "recettes (Issue #425) : liens des domaines réservés copiés par app, lus par la recette en lecture seule" \
+  "a['MAIL_CAPTURE_RECETTE'] == r['API_LOG'] == '/data/courriels/recette.jsonl' and any(v['source'] == 'fadi-preprod-courriels' and v['target'] == '/data/courriels' and not v.get('read_only') for v in s['app']['volumes']) and any(v['source'] == 'fadi-preprod-courriels' and v.get('read_only') for v in s['recette']['volumes'])"
+env FADI_SRC="$REPO" FADI_COMMIT=x PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_SIGNING_KEY=x PREPROD_FADI_APP_DB_PASSWORD=x \
+  docker compose -f "$REPO/deploy/preprod/compose.yml" --profile terrain config --format json 2>/dev/null \
+  | python3 -I -c "import json, sys; s = json.load(sys.stdin)['services']; sys.exit(0 if s['app']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' and s['terrain-import']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' else 1)" \
+  && { ok=$((ok + 1)); echo "✓ quota terrain : 30 Go par défaut pour app et terrain-import (TER-D7 révisée, disque partagé avec la production)"; } \
+  || { ko=$((ko + 1)); echo "✗ quota terrain : défaut différent de 30 Go"; }
+courriel "temps réel (Issue #283) : drapeau FADI_TEMPS_REEL posé par défaut sur app seule" \
+  "a['FADI_TEMPS_REEL'] == '1' and 'FADI_TEMPS_REEL' not in r and 'FADI_TEMPS_REEL' not in m"
+courriel "temps réel : PREPROD_FADI_TEMPS_REEL=0 le coupe" "a['FADI_TEMPS_REEL'] == '0'" PREPROD_FADI_TEMPS_REEL=0
 courriel "avec les variables PREPROD_* : SMTP transmis à app seul, SMTP_PASS jamais à la recette" \
   "a['MAIL_TRANSPORT'] == 'smtp' and a['SMTP_HOST'] == 'mail.infomaniak.com' and a['SMTP_PORT'] == '465' and a['SMTP_USER'] == 'noreply@fadimmo.com' and a['SMTP_PASS'] == 'secret-test' and a['MAIL_FROM'] == 'Fadi <noreply@fadimmo.com>' and a['MAIL_DAILY_LIMIT'] == '20'" \
   PREPROD_MAIL_TRANSPORT=smtp PREPROD_SMTP_USER=noreply@fadimmo.com PREPROD_SMTP_PASS=secret-test "PREPROD_MAIL_FROM=Fadi <noreply@fadimmo.com>" PREPROD_MAIL_DAILY_LIMIT=20
 
 echo "== Liste e2e identique à la CI"
-python3 -I - "$REPO/.github/workflows/ci.yml" "$SCRIPT" <<'PY' && { ok=$((ok + 1)); echo "✓ E2E_DEFAUT = scénarios de la CI, même ordre, sans comptes-* ni geodata (base jetable) ni lecture de courriel"; } || { ko=$((ko + 1)); echo "✗ E2E_DEFAUT ≠ CI"; }
+python3 -I - "$REPO/.github/workflows/ci.yml" "$(liste_e2e)" <<'PY' && { ok=$((ok + 1)); echo "✓ E2E_DEFAUT = scénarios de la CI, même ordre, sans comptes-* ni geodata (base jetable) ni lecture de courriel"; } || { ko=$((ko + 1)); echo "✗ E2E_DEFAUT ≠ CI"; }
 import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "studio-preuves-e"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque : promotion administrateur et lignes de recette en base) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]
 courriel = lambda s: re.search(r"lib-invitations|MAILPIT|API_LOG", open(f"{racine}/apps/web/e2e/{s}.mjs").read())
 order = [s for s in order if s not in hors and not courriel(s)]
-lst = re.search(r'E2E_DEFAUT="([^"]+)"', open(sys.argv[2]).read()).group(1).split()
+lst = sys.argv[2].split()   # liste calculée par fadi-preprod (e2e_defaut)
 print(f"   CI {len(order)}, préproduction {len(lst)}")
 sys.exit(0 if order == lst else 1)
 PY

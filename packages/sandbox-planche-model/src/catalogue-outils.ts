@@ -724,6 +724,54 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "observe",
   },
   {
+    id: "courbe-bezier",
+    libelle: "Courbe de Bézier",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click a corner point, or press and drag a smooth point. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez un point d'angle, ou appuyez et glissez pour un point lisse. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, ses segments répartis selon la courbure ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "courbe-points",
+    libelle: "Courbe par points",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click the points the curve passes through. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez les points par lesquels passe la courbe. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, passant par chaque point ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 2",
+    statutReleve: "fadi",
+  },
+  {
     id: "texte-3d",
     libelle: "Texte 3D",
     libelleSketchUp: "3D Text",
@@ -758,6 +806,169 @@ export const OUTILS: readonly Outil[] = [
     apresFin: "La pièce (un composant portant sa section, sa source et son placement) est posée et sélectionnée ; l'outil revient à l'étape 1.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-profiles.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "mur",
+    libelle: "Mur",
+    libelleSketchUp: "Wall",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the start of the wall axis.", "Cliquez le début de l'axe du mur.", "Length", "Longueur", "longueur", { condition: "épaisseur et hauteur saisies dans la barre d'options" }),
+      e("Click the next point or type a length; Enter or double-click ends, Esc cancels the current segment.", "Cliquez le point suivant ou tapez une longueur ; Entrée ou double-clic termine, Échap annule le segment en cours.", "Length", "Longueur", "longueur"),
+    ],
+    modificateurs: [m("Ctrl", null, "Fait défiler le côté de référence : axe, nu intérieur, nu extérieur.", "fadi")],
+    inferences: ["extremite", "milieu", "sur-arete", "sur-face"],
+    apresFin: "Le mur (un groupe extrudé de sa hauteur, onglets en L, arrêt en T) est posé et sélectionné en un pas ; l'outil revient à l'étape 1.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-murs.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "baie",
+    libelle: "Baie",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Click in a wall to place the opening, or type the distance to the nearest end.", "Cliquez dans un mur pour poser la baie, ou tapez la distance au bout le plus proche.", "Distance", "Distance", "longueur", { condition: "largeur, hauteur et allège saisies dans la barre d'options" })],
+    modificateurs: [m("Ctrl", null, "Fait passer la main de la baie de gauche à droite.", "fadi")],
+    inferences: ["sur-face"],
+    apresFin: "La baie est posée dans le mur, percé de part en part en un pas ; le mur est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-baies.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "dalle",
+    libelle: "Dalle",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Click the next point of the outline; Enter closes the outline. Shift: floor opening.", "Cliquez le point suivant du contour ; Entrée ferme le contour. Maj : trémie.", "Length", "Longueur", "longueur", { condition: "épaisseur et décalage saisis dans la barre d'options" })],
+    modificateurs: [m("Maj", null, "Passe du contour de dalle au contour de trémie, et retour.", "fadi")],
+    inferences: ["sur-face"],
+    apresFin: "La dalle est posée en un pas, dessus au plan de travail plus le décalage, épaisseur vers le bas ; elle est sélectionnée et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-dalles.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "lire-pente",
+    libelle: "Lire la pente",
+    libelleSketchUp: "Read Slope",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Hover a face or an edge; click: pin; Esc: quit.", "Survolez une face ou une arête ; clic : épingler ; Échap : quitter.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Lecture seule : la pente de la face ou de l'arête survolée s'affiche en pourcentage et en degrés, avec le sens de la descente ; un clic l'épingle jusqu'à Échap. Rien n'est modifié.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "rendre-coplanaire",
+    libelle: "Rendre coplanaire",
+    libelleSketchUp: "Make Coplanar",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the vertices (faces, edges), choose the target plane; Enter: apply.", "Sélectionnez les sommets (faces, arêtes), choisissez le plan visé ; Entrée : appliquer.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Les sommets de la sélection vont sur le plan visé (plan moyen, face désignée ou altitude saisie) en un pas ; les faces voisines qui ne restent pas planes sont pliées ; un composant posé plusieurs fois change partout.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 2",
+    statutReleve: "fadi",
+  },
+  {
+    id: "toiture",
+    libelle: "Toiture",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the next point of the outline; Enter closes the outline.", "Cliquez le point suivant du contour ; Entrée ferme le contour.", "Length", "Longueur", "longueur", { condition: "type, pente, épaisseur et base saisis dans la barre d'options" }),
+      e("Click the ridge edge, or Enter for the longest side.", "Cliquez l'arête du faîtage, ou Entrée pour le côté le plus long.", null, null, null, { condition: "toiture monopente ou à deux pans" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "La toiture est posée en un pas, base au plan de travail plus le décalage, épaisseur vers le haut ; elle est sélectionnée et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-toitures.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "escalier",
+    libelle: "Escalier",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the foot of the flight, then its top.", "Cliquez le pied de la volée, puis son arrivée.", null, null, null, { condition: "niveaux, largeur, marches et paillasse saisis dans la barre d'options" }),
+      e("Click the top of the flight, or type its length.", "Cliquez l'arrivée de la volée, ou tapez sa longueur.", "Length", "Longueur", "longueur"),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-escaliers.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "garde-corps",
+    libelle: "Garde-corps",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the points of the path or type a length; Enter or double-click finishes.", "Cliquez les points du chemin ou tapez une longueur ; Entrée ou double-clic termine.", "Length", "Longueur", "longueur", { condition: "suivre un chemin tracé ; valeurs saisies dans la barre d'options" }),
+      e("Click a slab or opening edge, then the next one; Enter finishes.", "Cliquez une rive de dalle ou de trémie, puis la voisine ; Entrée termine.", null, null, null, { condition: "suivre une rive de dalle" }),
+      e("Click the free edge of a flight: the guardrail follows its slope.", "Cliquez le bord libre d'une volée : le garde-corps suit sa pente.", null, null, null, { condition: "suivre une rive d'escalier" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le garde-corps (poteaux, barreaux, main courante) est posé en un pas le long du chemin ; il est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-garde-corps.md § 1 bis",
+    statutReleve: "fadi",
+  },
+  {
+    id: "reserve",
+    libelle: "Réserve",
+    libelleSketchUp: "—",
+    famille: "annotation",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Click the object or point where the snag is pinned; its record is filled in the Snags panel.", "Cliquez l'objet ou le point où épingler la réserve ; la fiche se remplit dans le panneau Réserves.", null, null, null)],
+    modificateurs: [],
+    inferences: ["extremite", "milieu", "sur-arete", "sur-face"],
+    apresFin: "La réserve (ouverte, datée du jour) est épinglée en un pas ; le panneau Réserves s'ouvre sur sa fiche ; l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-reserves.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "calage",
+    libelle: "Calage",
+    libelleSketchUp: "—",
+    famille: "annotation",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Click the backdrop to place the next registration point; its position is entered in the Registered backdrops panel.", "Cliquez le fond pour poser le point de calage suivant ; la position se saisit dans le panneau Fonds calés.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Le point (A, B, C…) est posé au pixel visé en un pas ; le panneau Fonds calés s'ouvre sur son fond ; l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-fonds.md § 1",
     statutReleve: "fadi",
   },
   {
@@ -865,6 +1076,33 @@ export const OUTILS: readonly Outil[] = [
       "La surface devient un volume fermé : chaque face avance de l'épaisseur le long de sa normale (sommets décalés pour que les faces restent planes), des parois ferment les bords. Un pas ; une épaisseur retapée juste après corrige.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-extrusion.md § 1",
+    statutReleve: "fadi",
+  },
+
+  // Phase 1, lot 1 (26 novembre 2026) : outil de l'extension « Composants dynamiques », d'après Interact de SketchUp
+  // (non relevé en direct : écart Fadi déclaré).
+  {
+    id: "interagir",
+    libelle: "Interagir",
+    libelleSketchUp: "Interact",
+    famille: "selection",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click a dynamic component to trigger its on-click action.",
+        "Cliquez un composant dynamique pour déclencher son action au clic.",
+        null,
+        null,
+        "aucune",
+      ),
+    ],
+    modificateurs: [],
+    inferences: [],
+    apresFin:
+      "Le composant visé le plus profond qui porte une action au clic l'exécute : chaque paramètre nommé passe à la valeur suivante de sa liste, puis le composant est redessiné. Un clic = un pas ; une action en erreur ne change rien.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-dynamiques.md § 1",
     statutReleve: "fadi",
   },
 
@@ -2354,8 +2592,60 @@ const SYNONYMES: Readonly<Record<string, string>> = {
 };
 const AFFICHAGE: Readonly<Record<string, string>> = { ctrl: "Ctrl", alt: "Alt", maj: "Maj", espace: "Espace" };
 
-/** Forme canonique d'un raccourci : modificateurs dans l'ordre Ctrl, Alt, Maj, puis la touche (`Ctrl+Maj+E`). */
+/**
+ * Raccourcis en deux temps (décision du maître d'ouvrage, 27 novembre 2026) : les touches libres étant épuisées, une
+ * commande peut se taper en deux temps, la touche d'entrée puis une touche (« Ctrl+Maj+Espace, R »).
+ */
+export const ENTREE_DEUX_TEMPS = "Ctrl+Maj+Espace";
+/** Seconde touche d'un raccourci en deux temps (« R », « Maj+R »), sinon null. */
+export function secondTemps(r: string): string | null {
+  const [a, b, ...reste] = r.split(",");
+  if (b === undefined || reste.length > 0) return null;
+  return normaliserRaccourci(a!) === ENTREE_DEUX_TEMPS ? normaliserRaccourci(b) : null;
+}
+
+/**
+ * Menu par familles (décision du maître d'ouvrage, 28 novembre 2026, maquette `c4-deux-temps-familles.png`) : les lettres
+ * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
+ * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
+ */
+export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
+export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
+  { id: "echanges", porte: "Maj+I" },
+  { id: "batiment", porte: "Maj+B" },
+  { id: "site", porte: "Maj+T" },
+  { id: "rendu", porte: "Maj+M" },
+  { id: "mise-en-page", porte: "Maj+S" },
+  { id: "collaboration", porte: "Maj+L" },
+  { id: "modification", porte: "Maj+Q" },
+]);
+/**
+ * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque
+ * commande prend la rubrique de sa famille de commande. Une famille sans rubriques affiche ses commandes d'un bloc.
+ */
+export const RUBRIQUES_DEUX_TEMPS: Readonly<Partial<Record<FamilleDeuxTemps, readonly { readonly famille: string; readonly libelle: string }[]>>> = Object.freeze({
+  rendu: [
+    { famille: "matiere", libelle: "matieres" },
+    { famille: "scene", libelle: "scenes" },
+  ],
+});
+/** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
+export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {
+  const parts = r.split(",");
+  if (parts.length !== 3 || normaliserRaccourci(parts[0]!) !== ENTREE_DEUX_TEMPS) return null;
+  const porte = normaliserRaccourci(parts[1]!);
+  const f = FAMILLES_DEUX_TEMPS.find((x) => x.porte === porte);
+  return f ? { famille: f.id, touche: normaliserRaccourci(parts[2]!) } : null;
+}
+/** Texte comparé par la recherche de l'encadré : minuscules, sans accents ni espaces superflus. */
+export function texteRecherche(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** Forme canonique d'un raccourci : modificateurs dans l'ordre Ctrl, Alt, Maj, puis la touche (`Ctrl+Maj+E`) ; en deux
+ * temps, chaque temps sous cette forme, séparés par « , » (`Ctrl+Maj+Espace, R`). */
 export function normaliserRaccourci(r: string): string {
+  if (r.includes(",")) return r.split(",").map((x) => normaliserRaccourci(x)).join(", ");
   const morceaux = r
     .split("+")
     .map((x) => x.trim())

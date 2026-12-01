@@ -1,10 +1,11 @@
 import { COMMANDES_REPERES } from "./commandes-reperes";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { OUTILS, normaliserRaccourci, outilParId } from "@parcours/sandbox-planche-model";
+import { OUTILS, RACCOURCIS_NAVIGATEUR, REGISTRE_SANDBOX, normaliserRaccourci, outilParId, troisTemps } from "@parcours/sandbox-planche-model";
+import { OUTILS_TROIS_TEMPS, commandeDuTroisiemeTemps } from "./registre-commandes";
 import { BARRES, FAMILLES, OBJET_DE, SECTIONS, barreDe, groupesOutils, libelleOperation, premierOutil } from "./barres-outils";
 import { CATALOGUE } from "../messages";
-import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, commandeObjet, raccourcisObjets } from "./commandes-objets";
+import { COMMANDES_CONTEXTE, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, commandeObjet, raccourcisObjets } from "./commandes-objets";
 import { RACCOURCIS_FADI, afficherRaccourci, commenceSaisie, nomOutil, outilDuClavier, outilsBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
 import { ICONES_INTERFACE, type IconeInterface } from "../pictogrammes/interface";
@@ -57,6 +58,10 @@ describe("Barres d'opérations (D-198) — correspondance outil → ① Créer �
       expect(new Set(ids).size, o.id).toBe(ids.length);
     }
     expect(barreDe("inconnu")).toBeNull();
+    // Extensions : une barre d'opérations ne montre que les outils offerts.
+    const sansProfile = barreDe("pousser-tirer", OUTILS.filter((o) => o.id !== "profile"))!.flatMap((s) => s.outils.map((o) => o.id));
+    expect(barreDe("pousser-tirer")!.flatMap((s) => s.outils.map((o) => o.id))).toContain("profile");
+    expect(sansProfile).not.toContain("profile");
   });
 
   it("exemple de la demande : Ligne", () => {
@@ -108,17 +113,25 @@ describe("Couche de raccourcis Fadi (écart déclaré, D-198)", () => {
       expect(RESERVES_PLANCHE, `${o.id} : ${r}`).not.toContain(r);
     }
     for (const [id, r] of Object.entries(RACCOURCIS_FADI)) {
+      // Lot C1, étape 2 : un outil rangé dans le menu par familles (Baie : Ctrl+Maj+Espace, Maj+B, B) se tape en trois
+      // temps ; sa touche est contrôlée par le routage du menu (test suivant).
+      if (troisTemps(r)) continue;
       const e = evenement(r);
       expect(commenceSaisie(e.key), `${id} : ${r} commencerait une saisie`).toBe(false);
-      // Forme : Maj + lettre ou Alt + Maj + lettre.
-      expect(/^(Alt\+)?Maj\+[A-Z]$/.test(r), r).toBe(true);
+      // Forme : Maj + lettre ou Alt + Maj + lettre ; Ctrl + Maj + lettre depuis la phase 1 (lot 1, outil Interagir),
+      // toutes les lettres des deux premières formes étant prises — jamais une combinaison que garde le navigateur.
+      // Ctrl + Alt + Maj + F1 à F12 depuis le lot C4 (outil Calage) : toutes les formes à lettre sont prises (écart déclaré).
+      expect(/^((Alt|Ctrl)\+)?Maj\+[A-Z]$/.test(r) || /^Ctrl\+Alt\+Maj\+F([1-9]|1[0-2])$/.test(r), r).toBe(true);
+      expect(RACCOURCIS_NAVIGATEUR, `${id} : ${r}`).not.toContain(r);
     }
   });
 
   it("chaque raccourci active son outil au clavier (catalogue et couche Fadi), y compris Option sur macOS", () => {
     for (const o of OUTILS) {
       const r = raccourciOutil(o)!;
-      expect(outilDuClavier(evenement(r))?.id, `${o.id} : ${r}`).toBe(o.id);
+      const t3 = troisTemps(r);
+      if (t3) expect(commandeDuTroisiemeTemps(t3.famille, evenement(t3.touche), OUTILS_TROIS_TEMPS)?.id, `${o.id} : ${r}`).toBe(o.id);
+      else expect(outilDuClavier(evenement(r))?.id, `${o.id} : ${r}`).toBe(o.id);
     }
     expect(raccourciClavier(evenement("Alt+Maj+P", { mac: true }))).toBe("Alt+Maj+P");
     expect(outilDuClavier(evenement("Alt+Maj+M", { mac: true }))?.id).toBe("marcher");
@@ -334,5 +347,22 @@ describe("Règle d'or — commandes de vue (Objets O-5, D-207)", () => {
     expect(source).toContain("...commandesVue(),");
     expect(source).toContain('.filter((c) => c.id === "isoler" && c.motif === null)');
     expect(source).toContain('COMMANDES_VUE.filter((c) => c.id === "masquer-reste")');
+  });
+});
+
+describe("Règle d'or — Finaliser le volume composé (famille F04, lot 1, relecture Codex)", () => {
+  it("icône propre, bouton nommé dans la barre d'état (recours), « Outils ▾ », raccourci de la porte Modification", () => {
+    const autres = REGISTRE_SANDBOX.filter((e) => e.id !== COMMANDE_FINALISER_VOLUME.id);
+    expect(autres.map((e) => k(e.pictogramme))).not.toContain(k(COMMANDE_FINALISER_VOLUME.picto));
+    expect(troisTemps(COMMANDE_FINALISER_VOLUME.raccourci)).toEqual({ famille: "modification", touche: "F" });
+    const r = normaliserRaccourci(COMMANDE_FINALISER_VOLUME.raccourci);
+    expect(autres.map((e) => (e.raccourci === null ? null : normaliserRaccourci(e.raccourci)))).not.toContain(r);
+    expect(RESERVES_PLANCHE).not.toContain(r);
+    const ui = readFileSync(new URL("./volume-compose-ui.tsx", import.meta.url), "utf8");
+    expect(ui).toContain("data-planche-commande={COMMANDE_FINALISER_VOLUME.id}");
+    expect(ui).toContain("<Pictogramme picto={COMMANDE_FINALISER_VOLUME.picto} />");
+    const source = readFileSync(new URL("./Planche.tsx", import.meta.url), "utf8");
+    expect(source).toContain("{ id: COMMANDE_FINALISER_VOLUME.id, picto: COMMANDE_FINALISER_VOLUME.picto");
+    expect(source).toContain('c.famille === "volume-compose"');
   });
 });

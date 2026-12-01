@@ -1,16 +1,21 @@
 /**
  * Menu de la Planche de Sandbox (pictogramme ☰ Tabler « menu-2 », MIT) : Ouvrir, Nouvelle, Enregistrer, Enregistrer
  * sous, Renommer / niveau de référence, Supprimer, Partager, Exporter et Importer (IFC, OBJ, STL), Informations
- * (page dans le style d'Excel) et PNG de la vue. Les Planches de Sandbox sont nommées mais locales à ce navigateur :
- * aucun projet, aucun serveur. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
+ * (page dans le style d'Excel), PNG de la vue et Extensions (25 novembre 2026 : la fenêtre à interrupteurs s'ouvre à la
+ * place de la liste, sous ☰). Les Planches de Sandbox sont nommées, écrites dans ce navigateur puis sur le compte (lot 7) :
+ * aucun projet ; l'état du serveur lui est donné. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
  */
 import { useEffect, useRef, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
-import { IconeSandbox } from "../pictogrammes/Pictogramme";
+import type { Modele, Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
+import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecrirePositionMenu, lirePositionMenu, stockageLocal, type PositionMenu } from "./deplacement-menu";
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
+import type { EtatServeur } from "./synchro-serveur";
+import type { ListePlanches } from "./planches-du-compte";
+import { dateHeureServeur } from "./informations-planche";
 
 export type FormatEchange = "ifc" | "obj" | "stl";
 export const FORMATS_ECHANGE: readonly FormatEchange[] = ["ifc", "obj", "stl"];
@@ -20,16 +25,65 @@ const ACCEPT: Readonly<Record<FormatEchange, string>> = { ifc: ".ifc", obj: ".ob
 
 export interface ActionsMenuPlanche {
   ouvrir(id: string): Promise<void>;
-  creer(nom: string, altitude: number | null): Promise<void>;
+  /** (F19, lot 1) Liste réunie : Planches de ce navigateur (versions) et Planches du compte absentes d'ici. */
+  listerCompte(): Promise<ListePlanches>;
+  /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
+  ouvrirDuCompte(id: string): Promise<void>;
+  /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. */
+  creer(nom: string, altitude: number | null, modele?: Modele): Promise<void>;
   enregistrer(): Promise<void>;
   enregistrerSous(nom: string): Promise<void>;
   renommer(nom: string, altitude: number | null): Promise<void>;
   supprimer(): Promise<void>;
   partager(): Promise<void>;
-  exporter(format: FormatEchange): Promise<void>;
+  /** Liens de consultation (cas 4, étape 7d) : ouvre le panneau « Liens de consultation ». */
+  liensConsultation(): Promise<void>;
+  /** Fonds calés (cas 4, lot C4, étape 1) : ouvre le panneau « Fonds calés » et le choix d'une image. */
+  importerFond(): Promise<void>;
+  /** F15, lot 4b : « glb » (glTF binaire) s'exporte seulement (l'import glTF passe par Formats des fabricants). */
+  exporter(format: FormatEchange | "glb"): Promise<void>;
   importer(format: FormatEchange, fichier: File, unite: UniteFichier): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
+}
+
+/** Une extension telle que la fenêtre « Extensions » l'affiche : textes déjà traduits, état du compte. */
+export interface ExtensionAffichee {
+  readonly id: string;
+  readonly nom: string;
+  readonly description: string;
+  readonly picto: DescriptionPictogramme;
+  /** « 6 outils · 5 commandes · 1 panneau ». */
+  readonly contenu: string;
+  readonly active: boolean;
+}
+
+/** Fenêtre « Extensions » du menu : la liste, la bascule (effet immédiat) et l'état d'enregistrement du compte. */
+export interface ExtensionsMenu {
+  readonly liste: readonly ExtensionAffichee[];
+  basculer(id: string, active: boolean): void;
+  /** Les choix n'ont pas encore rejoint le compte (hors connexion, erreur) : la fenêtre le dit. */
+  readonly enAttente: boolean;
+}
+
+/**
+ * Formats d'une extension rangés dans Exporter / Importer (écart 3, maquette validée le 28 novembre 2026) : quand
+ * « Échanges DXF » est active, ses commandes y figurent à côté d'IFC, OBJ et STL ; désactivée, elles disparaissent.
+ */
+export interface FormatsExtension {
+  readonly exporter: readonly EntreeFormatExtension[];
+  readonly importer: readonly EntreeFormatExtension[];
+}
+export interface EntreeFormatExtension {
+  readonly cle: string;
+  readonly libelle: string;
+  readonly executer: () => void;
+}
+
+/** Pastille de l'entrée « Extensions » : nombre d'extensions actives. */
+export function pastilleExtensions(liste: readonly Pick<ExtensionAffichee, "active">[]): string {
+  const n = liste.filter((x) => x.active).length;
+  return n === 0 ? t("planche.sb.extensions.aucune") : n === 1 ? t("planche.sb.extensions.active") : t("planche.sb.extensions.actives", { n: String(n) });
 }
 
 type Section = "ouvrir" | "exporter" | "importer" | null;
@@ -38,7 +92,11 @@ type Volet = "nouvelle" | "renommer" | "copier" | "supprimer" | null;
 /** Nom affiché d'une Planche : le nom choisi, sinon le nom par défaut du brouillon d'origine. */
 export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t("planche.sb.defaut"));
 
-export function MenuPlanche({ planches, courante, etat, actions }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; actions: ActionsMenuPlanche }) {
+/**
+ * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
+ * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
+ */
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -48,6 +106,9 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
   const [unite, setUnite] = useState<UniteFichier>("m");
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
+  const [fenetreExtensions, setFenetreExtensions] = useState(false);
+  /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
+  const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const fichierRef = useRef<HTMLInputElement | null>(null);
   const formatImportRef = useRef<FormatEchange>("ifc");
@@ -80,6 +141,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
     }
   };
   const surAppui = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!deplacable) return;
     if (e.button !== 0 && e.pointerType === "mouse") return;
     const m = mesures();
     if (!m) return;
@@ -93,6 +155,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
       setSection(null);
       setVolet(null);
       setInfos(null);
+      setFenetreExtensions(false);
       setPos({ x: a.x, y: a.y });
       if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") navigator.vibrate(30);
     }, DELAI_APPUI_MS);
@@ -120,7 +183,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
     if (m) setPos(bornerPosition({ x: a.x + dx, y: a.y + dy }, m.taille, m.zone));
   };
   const surClavier = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (!e.altKey) return;
+    if (!deplacable || !e.altKey) return;
     const pas = e.shiftKey ? 32 : 8;
     const d = e.key === "ArrowLeft" ? [-pas, 0] : e.key === "ArrowRight" ? [pas, 0] : e.key === "ArrowUp" ? [0, -pas] : e.key === "ArrowDown" ? [0, pas] : null;
     const m = mesures();
@@ -134,12 +197,13 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
   const basculerMenu = () => {
     if (clicIgnore.current) return;
     if (ouvert) return fermer();
-    const m = mesures();
+    const m = deplacable ? mesures() : null;
+    if (!deplacable) setCote({ horizontal: "gauche", vertical: "bas" });
     if (m) setCote(coteOuverture({ x: m.x, y: m.y }, m.taille, m.zone));
     setOuvert(true);
   };
   useEffect(() => {
-    if (pos === null) return;
+    if (pos === null || !deplacable) return;
     const w = ref.current?.ownerDocument.defaultView ?? window;
     const replacer = () => {
       const m = mesures();
@@ -147,7 +211,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
     };
     w.addEventListener("resize", replacer);
     return () => w.removeEventListener("resize", replacer);
-  }, [pos === null]);
+  }, [pos === null, deplacable]);
   useEffect(() => () => finAppui(false), []);
 
   const fermer = () => {
@@ -156,6 +220,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
     setVolet(null);
     setErreur(null);
     setInfos(null);
+    setFenetreExtensions(false);
   };
   useEffect(() => {
     if (!ouvert) return;
@@ -167,6 +232,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
       e.stopPropagation();
       if (infosOuvertes) setInfos(null);
       else if (volet) setVolet(null);
+      else if (fenetreExtensions) setFenetreExtensions(false);
       else fermer();
     };
     // Fenêtre où vit le menu (page ou Planche détachée).
@@ -177,7 +243,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
       w.removeEventListener("pointerdown", dehors, true);
       w.removeEventListener("keydown", clavier, true);
     };
-  }, [ouvert, volet, infosOuvertes]);
+  }, [ouvert, volet, infosOuvertes, fenetreExtensions]);
 
   const executer = async (fn: () => Promise<void>, fermerApres = true) => {
     setOccupe(true);
@@ -200,6 +266,11 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
     } else if (v === "copier") {
       setNom(`${nomAffiche(courante)} (${LANGUE_INTERFACE === "en" ? "copy" : "copie"})`);
     }
+  };
+  const ouvrirExtensions = () => {
+    setVolet(null);
+    setSection(null);
+    setFenetreExtensions(true);
   };
   const ouvrirInformations = () => {
     setVolet(null);
@@ -228,22 +299,29 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
   const basculer = (s: Exclude<Section, null>) => {
     setVolet(null);
     setSection(section === s ? null : s);
+    if (s === "ouvrir" && section !== s) {
+      setListeCompte(null);
+      void actions.listerCompte().then(setListeCompte, () => setListeCompte(null));
+    }
   };
-  const item = (cle: string, icone: Parameters<typeof IconeSandbox>[0]["nom"], libelle: string, onClick: () => void, options: { desactive?: boolean; etendu?: boolean } = {}) => (
+  const item = (cle: string, icone: Parameters<typeof IconeSandbox>[0]["nom"], libelle: string, onClick: () => void, options: { desactive?: boolean; etendu?: boolean; pastille?: string } = {}) => (
     <li role="none">
-      <button type="button" role="menuitem" disabled={options.desactive || occupe} aria-haspopup={options.etendu === undefined ? undefined : "true"} aria-expanded={options.etendu} onClick={onClick} data-planche-menu-item={cle}>
+      <button type="button" role="menuitem" disabled={options.desactive || occupe} aria-haspopup={options.pastille !== undefined ? "dialog" : options.etendu === undefined ? undefined : "true"} aria-expanded={options.etendu} onClick={onClick} data-planche-menu-item={cle}>
         <span className="planche-menu-item-libelle"><IconeSandbox nom={icone} className="planche-menu-item-icone" />{libelle}</span>
+        {options.pastille !== undefined && <span className="planche-menu-pastille" data-planche-extensions-pastille>{options.pastille}</span>}
         {options.etendu !== undefined && <IconeSandbox nom={options.etendu ? "menu" : "sousMenu"} className="planche-menu-item-chevron" />}
       </button>
     </li>
   );
   const titre = nomAffiche(courante);
+  const place = deplacable ? pos : null;
   return (
     <div
-      className={`planche-menu-principal${pos ? " est-deplace" : ""}${enDeplacement ? " en-deplacement" : ""}`}
+      className={`planche-menu-principal${place ? " est-deplace" : ""}${enDeplacement ? " en-deplacement" : ""}${deplacable ? "" : " dans-bandeau"}`}
       ref={ref}
-      style={pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : undefined}
+      style={place ? { left: `${place.x}px`, top: `${place.y}px` } : undefined}
       data-planche-menu-principal
+      data-planche-menu-deplacable={deplacable}
       data-cote-h={cote.horizontal}
       data-cote-v={cote.vertical}
     >
@@ -253,7 +331,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
         aria-haspopup="menu"
         aria-expanded={ouvert}
         aria-label={`${t("planche.menu-principal")} — ${titre}`}
-        title={`${t("planche.menu-principal")} — ${titre}\n${t("planche.sb.menu-deplacer")}`}
+        title={deplacable ? `${t("planche.menu-principal")} — ${titre}\n${t("planche.sb.menu-deplacer")}` : `${t("planche.menu-principal")} — ${titre}`}
         onClick={basculerMenu}
         onPointerDown={surAppui}
         onPointerMove={surMouvement}
@@ -276,22 +354,84 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
           if (f) void executer(() => actions.importer(formatImportRef.current, f, unite));
         }}
       />
-      {ouvert && (
+      {ouvert && fenetreExtensions && extensions && (
+        <div className="planche-menu planche-menu-liste planche-extensions" role="dialog" aria-label={t("extensions.titre")} data-planche-extensions>
+          <header className="planche-extensions-tete">
+            <button type="button" className="planche-extensions-bouton" onClick={() => setFenetreExtensions(false)} aria-label={t("extensions.retour")} title={t("extensions.retour")} data-planche-extensions-retour>
+              <IconeSandbox nom="menuRetour" />
+            </button>
+            <h3><IconeSandbox nom="menuExtensions" className="planche-menu-item-icone" />{t("extensions.titre")}</h3>
+            <button type="button" className="planche-extensions-bouton" onClick={fermer} aria-label={t("extensions.fermer")} title={t("extensions.fermer")} data-planche-extensions-fermer>
+              <IconeSandbox nom="fermer" />
+            </button>
+          </header>
+          <p className="planche-extensions-aide">{t("extensions.aide")}</p>
+          <ul className="planche-extensions-liste">
+            {extensions.liste.map((x) => (
+              <li key={x.id} className="planche-extension" data-planche-extension={x.id} data-planche-extension-active={x.active}>
+                <span className="planche-extension-picto" aria-hidden="true"><Pictogramme picto={x.picto} /></span>
+                <span className="planche-extension-texte">
+                  <strong id={`planche-extension-${x.id}`}>{x.nom}</strong>
+                  <span className="planche-extension-description">{x.description}</span>
+                  <span className="planche-extension-contenu">{x.contenu}</span>
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  className="planche-extension-interrupteur"
+                  aria-checked={x.active}
+                  aria-labelledby={`planche-extension-${x.id}`}
+                  title={`${x.nom} — ${t(x.active ? "extensions.etat.active" : "extensions.etat.inactive")}`}
+                  onClick={() => extensions.basculer(x.id, !x.active)}
+                  data-planche-extension-interrupteur={x.id}
+                />
+              </li>
+            ))}
+          </ul>
+          <p className="planche-extensions-pied" role="status" data-planche-extensions-etat={extensions.enAttente ? "attente" : "compte"}>{t(extensions.enAttente ? "extensions.copie" : "extensions.compte")}</p>
+        </div>
+      )}
+      {ouvert && !(fenetreExtensions && extensions) && (
         <div className="planche-menu planche-menu-liste" role="menu" aria-label={t("planche.menu-principal")}>
           <ul role="none">
             {item("ouvrir", "menuOuvrir", t("planche.sb.ouvrir"), () => basculer("ouvrir"), { etendu: section === "ouvrir" })}
             {section === "ouvrir" && (
               <li role="none" className="planche-menu-sous-liste">
-                <p className="inspecteur-aide">{t("planche.sb.ouvrir.aide")}</p>
+                <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.aide")}</p>
                 <ul role="none">
-                  {planches.map((p) => (
-                    <li key={p.id} role="none">
-                      <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
-                        {nomAffiche(p)}
-                      </button>
-                    </li>
-                  ))}
+                  {planches.map((p) => {
+                    const l = listeCompte?.locales.find((x) => x.info.id === p.id);
+                    return (
+                      <li key={p.id} role="none">
+                        <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
+                          <span className="planche-menu-planche">{nomAffiche(p)}</span>
+                          {l && l.version > 0 && <span className="planche-menu-version">{t("planche.sb.ouvrir.version", { version: String(l.version) })}</span>}
+                          {l?.plusRecente && <span className="planche-menu-plus-recente" data-planche-plus-recente={l.plusRecente}>{t("planche.sb.ouvrir.plus-recente", { version: String(l.plusRecente) })}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
+                {listeCompte?.injoignable && <p className="inspecteur-aide" data-planche-compte-injoignable>{t("planche.sb.ouvrir.injoignable")}</p>}
+                {listeCompte && listeCompte.compte.length > 0 && (
+                  <>
+                    <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.compte")}</p>
+                    <ul role="none">
+                      {listeCompte.compte.map((p) => {
+                        const q = dateHeureServeur(p.modifieLe);
+                        return (
+                          <li key={p.id} role="none">
+                            <button type="button" role="menuitem" disabled={occupe} data-planche-ouvrir-compte={p.id} onClick={() => void executer(() => actions.ouvrirDuCompte(p.id))}>
+                              <span className="planche-menu-planche">{p.nom || t("planche.sb.defaut")}</span>
+                              <span className="planche-menu-version">{q ? t("planche.sb.ouvrir.version-date", { version: String(p.version), jour: q.date.slice(0, 5), heure: q.heure }) : t("planche.sb.ouvrir.version", { version: String(p.version) })}</span>
+                              <span className="planche-menu-serveur"><IconeSandbox nom="menuServeur" className="planche-menu-item-icone" />{t("planche.sb.ouvrir.serveur")}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
               </li>
             )}
             {item("nouvelle", "menuNouvelle", t("planche.sb.nouvelle"), () => ouvrirVolet("nouvelle"))}
@@ -306,7 +446,8 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
 
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("partager", "menuPartager", t("planche.sb.partager"), () => void executer(() => actions.partager()))}
-            {item("exporter", "menuExporter", t("planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
+            {item("partager-lien", "menuLienConsultation", t("planche.sb.partager-lien"), () => void executer(() => actions.liensConsultation()))}
+            {item("exporter", "menuExporter", t(formatsDxf ? "planche.sb.exporter.dxf" : "planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
             {section === "exporter" && (
               <li role="none" className="planche-menu-sous-liste">
                 <ul role="none">
@@ -315,14 +456,22 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
                       <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={f} onClick={() => void executer(() => actions.exporter(f))}>{t("planche.sb.format-exporter", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  <li role="none">
+                    <button type="button" role="menuitem" disabled={occupe} data-planche-exporter="glb" onClick={() => void executer(() => actions.exporter("glb"))}>{t("planche.sb.exporter-gltf")}</button>
+                  </li>
+                  {formatsDxf?.exporter.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
+                    </li>
+                  ))}
                 </ul>
               </li>
             )}
-            {item("importer", "menuImporter", t("planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
+            {item("importer", "menuImporter", t(formatsDxf ? "planche.sb.importer.dxf" : "planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
             {section === "importer" && (
               <li role="none" className="planche-menu-sous-liste">
                 <label className="planche-menu-unite">
-                  {t("planche.sb.unite")}
+                  {t(formatsDxf ? "planche.sb.unite.dxf" : "planche.sb.unite")}
                   <select value={unite} onChange={(e) => setUnite(e.target.value as UniteFichier)} data-planche-importer-unite>
                     {(["m", "cm", "mm"] as const).map((u) => <option key={u} value={u}>{t(`planche.sb.unite.${u}`)}</option>)}
                   </select>
@@ -333,13 +482,22 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer={f} onClick={() => choisirFichier(f)}>{t("planche.sb.format-importer", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  {formatsDxf?.importer.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
+                    </li>
+                  ))}
                 </ul>
               </li>
             )}
+            {item("importer-fond", "menuImporterFond", t("planche.sb.importer-fond"), () => void executer(() => actions.importerFond()))}
 
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("informations", "menuInformations", t("planche.sb.informations"), ouvrirInformations)}
             {item("png", "menuImage", t("planche.telecharger-png"), () => void executer(() => actions.telechargerPng()))}
+
+            <li role="none" className="avec-separateur" aria-hidden="true" />
+            {item("extensions", "menuExtensions", t("planche.sb.extensions"), ouvrirExtensions, { desactive: !extensions, pastille: extensions ? pastilleExtensions(extensions.liste) : "" })}
           </ul>
           {volet && (
             <form className="planche-menu-volet" data-planche-menu-volet={volet} onSubmit={validerVolet}>
@@ -373,6 +531,7 @@ export function MenuPlanche({ planches, courante, etat, actions }: { planches: r
           total={planches.length}
           stats={infos}
           etat={etat}
+          {...(serveur ? { serveur } : {})}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}

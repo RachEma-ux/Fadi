@@ -3,7 +3,9 @@
  * défaut, déplaçable par sa poignée (souris, doigt ou flèches du clavier), bornée à la carte ; sa position est un confort
  * mémorisé dans ce navigateur seulement. Outils : zoom, nord, position,
  * plein écran, mesures, zone, annotation, libellés (Alt+L), mini-carte (Alt+M), légende, impression (Alt+I), lecture de
- * l'emprise (D-GD-40) : synthèse de la vue (Alt+V), regroupement des points (Alt+G), adresse de la vue (Alt+K). Icônes tracées ici (module isolé). Chaque bouton a un nom accessible
+ * l'emprise (D-GD-40) : synthèse de la vue (Alt+V), regroupement des points (Alt+G), adresse de la vue (Alt+K), analyse
+ * de site (Alt+Q). Colonne à plat : les groupes « Mesurer » et « Affichage » du lot P5 (D3, D4) sont retirés à la demande
+ * du maître d'ouvrage (28 novembre 2026). Icônes tracées ici (module isolé). Chaque bouton a un nom accessible
  * et une infobulle ; les outils de tracé sont des bascules (aria-pressed) et retournent à la navigation au second appui.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
@@ -14,10 +16,14 @@ export interface PositionBarre { readonly droite: number; readonly haut: number 
 export const POSITION_PAR_DEFAUT: PositionBarre = { droite: 10, haut: 10 };
 const CLE_POSITION = "geodata.barre-outils";
 
-/** Borne la position pour que la barre reste entière dans la carte (marge de 4 px). */
+/** Hauteur toujours réservée à la colonne (poignée + deux boutons) : une colonne déjà réduite par sa hauteur maximale ne
+ * laisse jamais descendre la barre jusqu'à s'effondrer à zéro (revue de la PR L2). */
+export const HAUTEUR_UTILE_MIN = 96;
+/** Borne la position pour que la barre reste entière dans la carte (marge de 4 px), avec au moins HAUTEUR_UTILE_MIN visibles. */
 export function bornerPosition(p: PositionBarre, carte: { largeur: number; hauteur: number }, barre: { largeur: number; hauteur: number }): PositionBarre {
   const borne = (v: number, max: number) => Math.round(Math.min(Math.max(4, v), Math.max(4, max)));
-  return { droite: borne(p.droite, carte.largeur - barre.largeur - 4), haut: borne(p.haut, carte.hauteur - barre.hauteur - 4) };
+  const reserve = Math.max(barre.hauteur, HAUTEUR_UTILE_MIN);
+  return { droite: borne(p.droite, carte.largeur - barre.largeur - 4), haut: borne(p.haut, carte.hauteur - reserve - 4) };
 }
 const lirePosition = (): PositionBarre => {
   try { const v = JSON.parse(window.localStorage.getItem(CLE_POSITION) ?? "null") as PositionBarre | null; return v && Number.isFinite(v.droite) && Number.isFinite(v.haut) ? v : POSITION_PAR_DEFAUT; } catch { return POSITION_PAR_DEFAUT; }
@@ -48,10 +54,14 @@ export const ICONES = {
   grappes: "M4 8a3 3 0 1 0 6 0a3 3 0 1 0-6 0M14 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M11 16a4 4 0 1 0 8 0a4 4 0 1 0-8 0",
   /** Adresse de la vue (D-GD-40) : maillons d'une chaîne. */
   lien: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1",
+  /** P13 : analyse de site (repère et cercle de lecture). */
+  site: "M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10ZM12 13a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM3 21h18",
 } as const;
 
 /** Raccourcis des commandes de la barre (Alt + lettre), contrôlés par test : une commande, une touche. */
-export const RACCOURCIS_BARRE = { etiquettes: "Alt+L", "mini-carte": "Alt+M", imprimer: "Alt+I", synthese: "Alt+V", regrouper: "Alt+G", lien: "Alt+K" } as const;
+/** Dérivée de la table unique des raccourcis (P3). */
+export { RACCOURCIS_BARRE } from "../raccourcis";
+import { RACCOURCIS_BARRE } from "../raccourcis";
 
 function Pictogramme({ d }: { d: string }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={d} /></svg>;
@@ -81,6 +91,9 @@ export interface ActionsBarreCarte {
   regroupement: boolean | null;
   onRegroupement(): void;
   onCopierLien(): void;
+  /** Analyse de site (P13) : volet « Site », lieu = fiche ouverte ou centre de la carte. */
+  onSite(): void;
+  site: boolean;
   /** Placement de la barre dans la carte (position et taille), signalé à chaque changement : la mini-barre de recherche la suit. */
   onPlacement?(r: { droite: number; haut: number; largeur: number; hauteur: number }): void;
 }
@@ -90,9 +103,12 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
   const [position, setPosition] = useState<PositionBarre>(lirePosition);
   const glisse = useRef<{ x: number; y: number; depart: PositionBarre } | null>(null);
   const borner = (q: PositionBarre) => {
-    const parent = barre.current?.parentElement?.getBoundingClientRect();
+    const el = barre.current?.parentElement;
+    const parent = el?.getBoundingClientRect();
     const b = barre.current?.getBoundingClientRect();
-    return parent && b ? bornerPosition(q, { largeur: parent.width, hauteur: parent.height }, { largeur: b.width, hauteur: b.height }) : q;
+    // Hauteur utile : la marge basse de la carte est occupée par la barre du bas au téléphone (lot Design L2).
+    const utile = parent && el ? parent.height - (parseFloat(getComputedStyle(el).paddingBottom) || 0) : 0;
+    return parent && b ? bornerPosition(q, { largeur: parent.width, hauteur: utile }, { largeur: b.width, hauteur: b.height }) : q;
   };
   // Carte redimensionnée (rotation, plein écran) : la barre reste visible.
   useEffect(() => {
@@ -134,7 +150,7 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
   };
   const trace = (o: Exclude<OutilCarte, "navigation">, libelle: string, d: string) => bouton(o, libelle, d, () => p.onOutil(p.outil === o ? "navigation" : o), { pressed: p.outil === o, disabled: !p.carteDisponible });
   return (
-    <nav ref={barre} className="gd-barre-outils" aria-label="Outils de la carte" style={{ right: position.droite, top: position.haut }} data-gd-barre-outils>
+    <nav ref={barre} className="gd-barre-outils" aria-label="Outils de la carte" style={{ right: position.droite, top: position.haut, maxHeight: `calc(100% - ${position.haut}px - var(--gd-barre-bas, 0px) - 4px)` }} data-gd-barre-outils>
       <button type="button" className="gd-poignee" title="Déplacer la barre d'outils (glisser ou flèches ; double-clic : position par défaut)" aria-label="Déplacer la barre d'outils" {...poignee} data-gd-poignee>
         <svg viewBox="0 0 24 24" width="18" height="10" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="7" cy="9" r="1.6" /><circle cx="12" cy="9" r="1.6" /><circle cx="17" cy="9" r="1.6" /><circle cx="7" cy="15" r="1.6" /><circle cx="12" cy="15" r="1.6" /><circle cx="17" cy="15" r="1.6" /></svg>
       </button>
@@ -159,6 +175,7 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
         {bouton("synthese", p.synthese ? "Fermer la synthèse de la vue (Alt+V)" : "Synthèse de la vue (Alt+V)", ICONES.synthese, p.onSynthese, { pressed: p.synthese, disabled: !p.carteDisponible })}
         {bouton("regrouper", p.regroupement ? "Afficher chaque point seul (Alt+G)" : "Regrouper les points (Alt+G)", ICONES.grappes, p.onRegroupement, { pressed: !!p.regroupement, disabled: !p.carteDisponible || p.regroupement === null })}
         {bouton("lien", "Copier l'adresse de cette vue (Alt+K)", ICONES.lien, p.onCopierLien)}
+        {bouton("site", "Que sait-on d'ici ? (Alt+Q)", ICONES.site, p.onSite, { pressed: p.site })}
       </div>
     </nav>
   );

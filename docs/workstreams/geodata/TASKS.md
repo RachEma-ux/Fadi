@@ -73,10 +73,15 @@
 - [ ] GEO-TERRAIN — Terrain haute résolution (plan v1.0, Issue #381, `terrain/`) :
   - [x] Étape 0 : plan déposé, audit TER-00, décisions TER-Dx, cahier TER-01 à compléter (PR documentaire).
   - [x] Décisions TER-Dx : toutes décidées (recommandations retenues le 2 novembre 2026).
-  - [x] TER-02 catalogue et import contrôlé (`terrain/TER-02.md`), en revue.
+  - [x] TER-02 catalogue et import contrôlé (`terrain/TER-02.md`), fusionné (PR #383, `426c37b`).
   - [ ] Levées de quarantaine Q-TER-02-1 à 3 (responsable de publication, avec source).
-  - [ ] TER-03 traitement et porte qualité ; TER-04 services numériques et tuiles ;
-    TER-05 interface — un lot à la fois, une PR par lot.
+  - [x] TER-03 traitement et porte qualité (`terrain/TER-03.md`), fusionné (PR #387, `22e22eb`).
+  - [x] TER-04 services numériques, tuiles, droits, publication et export (`terrain/TER-04.md`), fusionné (PR #389, `79141f3`).
+  - [x] TER-05 interface (`terrain/TER-05.md`), fusionné (PR #390, `5a5885a`).
+  - [x] TER-09 fond mondial à la demande (`terrain/TER-09.md`), fusionné (PR #391, `dce8066`) ; décisions TER-D22 à
+    TER-D28 acceptées le 4 novembre 2026.
+  - [ ] TER-09 en préproduction : procédure VPS (`TER-09.md` § Procédure), puis porte G3 sur un appareil Android réel.
+  - [ ] Q-TER-05-1 rattachement d'une version de terrain au projet (Parcours, Atelier) : décision du maître d'ouvrage.
   - Hors portée de la session : TER-01 (contacts, achats), TER-06 / TER-07 (levé et contrôle indépendant, porte G2),
     TER-08 (Release du maître d'ouvrage).
 - [ ] GEO-V11 — Extensions V1.1 : partage nominatif, espaces collectifs, KML/KMZ/Shapefile, analyses avancées.

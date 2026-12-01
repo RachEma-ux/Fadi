@@ -14,6 +14,7 @@ import { startAccountWorkers } from "./lib/account-jobs.js";
 import { startSurveillance } from "./lib/studio-surveillance-db.js";
 import { attacherTempsReel } from "./lib/temps-reel-canal.js";
 import { arreterImportAuto, lancerImportAuto } from "./lib/geodata/import-auto.js";
+import { lancerDepotExtensions } from "./lib/extensions-depot-db.js";
 
 const port = Number(process.env["PORT"] ?? 3001);
 const host = process.env["HOST"];
@@ -42,7 +43,7 @@ async function migrateOnStart(): Promise<void> {
     // eslint-disable-next-line no-console
     console.log(`Schema applied (init.sql). Base de départ ${rapport.baseAppliquee ? "appliquée" : "inchangée"} ; ${rapport.appliquees.length} migration(s) appliquée(s).`);
     // eslint-disable-next-line no-console
-    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${rapport.base.tentatives} essai(s), statistiques des requêtes ${rapport.base.pgStatStatements}.`);
+    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${rapport.base.tentatives} essai(s), rôle ${rapport.base.role}, statistiques des requêtes ${rapport.base.pgStatStatements}.`);
     // BD-9.6 (D-GD-29) : catalogues de données du Parcours chargés en base depuis les fichiers livrés (dist/data, idempotent).
     // eslint-disable-next-line no-console
     console.log(ligneBilanCatalogues(await chargerCatalogues(migrationPool)));
@@ -99,7 +100,7 @@ Promise.resolve()
     // Courriel (D-1) : configuration invalide = refus de démarrer (MAIL_FROM ≠ SMTP_USER, console en production…).
     const { config } = mailRuntime();
     // eslint-disable-next-line no-console
-    console.log(`Courriel : transport ${config.transport}${config.transport === "disabled" ? " (aucun envoi : liens à copier affichés)" : ""}${config.transport === "smtp" ? (config.allowReservedDomains ? " ; domaines réservés envoyés (MAIL_ALLOW_RESERVED_DOMAINS, serveur de capture)" : " ; domaines réservés jamais envoyés") : ""}.`);
+    console.log(`Courriel : transport ${config.transport}${config.transport === "disabled" ? " (aucun envoi : liens à copier affichés)" : ""}${config.transport === "smtp" ? (config.allowReservedDomains ? " ; domaines réservés envoyés (MAIL_ALLOW_RESERVED_DOMAINS, serveur de capture)" : " ; domaines réservés jamais envoyés") : ""}${config.captureRecette ? ` ; courriels des domaines réservés copiés pour la recette (${config.captureRecette})` : ""}.`);
     // Stockage des fichiers (BD-9.1, D-BD-8) : configuration FADI_STOCKAGE / FADI_S3_* invalide = refus de démarrer.
     // eslint-disable-next-line no-console
     console.log(initialiserStockageFichiers());
@@ -114,6 +115,8 @@ Promise.resolve()
       // Données GeoData livrées avec le code (D-GD-23, D-GD-29) : au démarrage, fichiers archivés en base, fiches importées et
       // publiées par la livraison (ou au nom de GEODATA_IMPORT_AUTO_PAR), découpage territorial écrit ; GEODATA_IMPORT_AUTO=non coupe.
       lancerImportAuto();
+      // Extensions du dépôt de Fadi (28 novembre 2026) : déposées en base, rien à importer ; EXTENSIONS_DEPOT_AUTO=non coupe.
+      void lancerDepotExtensions();
     });
     // Connexions persistantes gardées plus longtemps que celles des relais et des clients (60 s) : un client qui
     // réutilise une connexion au moment où le serveur la ferme recevrait sinon un ECONNRESET.

@@ -3,7 +3,8 @@
 # autres verbes réussissent ou échouent selon MOCK_FAIL (liste de mots : build up run-check run-backup run-restore
 # run-migrate image-rm e2e-<scénario>) ; MOCK_IMAGES liste les étiquettes rendues par `image ls`. MOCK_MIGRATE_LOG
 # remplace la sortie du service migrate, MOCK_FADI_APP_CREATE le droit CREATE de fadi_app relu après migration, MOCK_TAR
-# l'archive des rapports ; MOCK_TRACE reçoit chaque appel (avec les arguments de version de l'image).
+# l'archive des rapports ; MOCK_TRACE reçoit chaque appel (avec les arguments de version de l'image) ; pour terrain-import
+# (MOCK_FAIL run-terrain), l'entrée standard reçue est tracée (« stdin=… »).
 orig=("$@")
 [ -n "${MOCK_TRACE:-}" ] && echo "FADI_BUILD_COMMIT=${FADI_BUILD_COMMIT:-} FADI_BUILD_DATE=${FADI_BUILD_DATE:-} $*" >> "$MOCK_TRACE"
 has() { [[ " ${MOCK_FAIL:-} " == *" $1 "* ]]; }
@@ -11,7 +12,13 @@ fail() { echo "double docker : échec simulé ($1)" >&2; exit 3; }
 if [ "${1:-}" != compose ]; then
   case "${1:-}" in
     inspect) echo "${MOCK_HEALTH:-healthy}" ;;
-    ps) echo "prod0001  app-db-1  Up 3 days" ;;
+    ps) if [[ " $* " == *terrain-continu* ]]; then [ -n "${MOCK_CONTINU:-}" ] && echo cont0001
+        elif [[ " $* " == *terrain-distant* ]]; then [ -n "${MOCK_DISTANT:-}" ] && echo dist0001
+        else echo "prod0001  app-db-1  Up 3 days"; fi ;;
+    stop) : ;;
+    # Service terrain-distant (TER-09) : journal de démarrage (MOCK_DISTANT_LOG le remplace) et état.
+    logs) echo "${MOCK_DISTANT_LOG-terrain-distant : port 3002 ; sources copernicus-glo30-mondial, gedtm30-v1-2-mondial ; cache 0 / 10000000000 octets}" ;;
+    exec) echo '{"ok":true,"sources":["copernicus-glo30-mondial","gedtm30-v1-2-mondial"]}' ;;
     image)
       case "${2:-}" in
         ls) for t in ${MOCK_IMAGES:-}; do echo "$t"; done ;;
@@ -34,6 +41,10 @@ case "$verb" in
   run)
     if [[ $cmdline == *"tar --null"* ]]; then
       if [ -n "${MOCK_TAR:-}" ]; then cat "$MOCK_TAR"; else tar -cf - -T /dev/null; fi; exit 0
+    fi
+    if [[ $cmdline =~ \ (terrain-import|terrain-worker|terrain-distant)(\ |$) ]]; then
+      [ -n "${MOCK_TRACE:-}" ] && echo "stdin=$(readlink /proc/self/fd/0)" >> "$MOCK_TRACE"
+      has run-terrain && fail terrain; echo "${BASH_REMATCH[1]} ok"; exit 0
     fi
     if [[ $cmdline =~ \ migrate$ ]]; then
       has run-migrate && { echo "Schema applied (init.sql)."; fail migrate; }

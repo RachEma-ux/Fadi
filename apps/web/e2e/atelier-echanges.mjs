@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3001";
 const OUT = process.env.OUT ?? "docs/atelier/captures";
@@ -35,6 +36,9 @@ const mesurer = async (nom, fn) => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
 const page = await ctx.newPage();
+// Interception du sélecteur de fichier active dès la création de la page : sans cet écouteur, Playwright ne l'active
+// qu'à l'appel de waitForEvent, et sous charge le raccourci part avant (sélecteur jamais reçu, planche-fonds sur main 5713a28).
+page.on("filechooser", () => {});
 const erreursPage = [];
 page.on("pageerror", (e) => erreursPage.push(e.message));
 
@@ -56,10 +60,7 @@ const fermerRapport = async () => {
 };
 
 // Compte, exemple P.118 (référence protégée), copie de travail.
-await page.goto(`${BASE}/inscription`);
-await page.fill('input[name="email"]', `echanges-${Date.now()}@example.com`);
-await page.fill('input[name="password"]', "echanges-pass-123");
-await page.click('button[type="submit"]');
+await inscrireDansLaPage(page, `echanges-${Date.now()}@example.com`, "echanges-pass-123", BASE);
 await page.waitForURL(/\/(projets|accueil)/);
 await page.goto(`${BASE}/projets`);
 await page.locator('.example-card button:has-text("Importer")').first().click();

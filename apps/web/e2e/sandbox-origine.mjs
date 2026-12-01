@@ -14,6 +14,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-origine";
@@ -68,10 +69,7 @@ const etat = () =>
   });
 
 try {
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', `origine-${Date.now()}@example.com`);
-  await page.fill('input[name="password"]', "sandbox-origine-ci-123");
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, `origine-${Date.now()}@example.com`, "sandbox-origine-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   await page.goto(`${BASE}/sandbox`);
   await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
@@ -88,6 +86,8 @@ try {
   await touche("Control+g");
   await touche("Control+c");
   await touche("Control+v");
+  // Cas 2, lot 6 : le collage interne attend 120 ms qu'un tracé du presse-papiers du système soit lu (Ctrl+V).
+  await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 2, null, { timeout: 5000 }).catch(() => undefined);
   let e = await etat();
   check("deux occurrences d'une même définition, la copie sélectionnée", e.occurrences.length === 2 && e.occurrences[0].definition === e.occurrences[1].definition && e.selection.length === 1, JSON.stringify(e.occurrences.map((o) => o.definition)));
   const copie = e.selection[0];

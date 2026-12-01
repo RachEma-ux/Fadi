@@ -24,6 +24,9 @@ Chaque **chantier** dispose d'un dossier de contexte et d'un point de reprise ; 
 | Bases de données | **En cours** : analyse et plan (BD-1 à BD-11) ; PR de remédiation ; BD-7 à BD-9 attendent le maître d'ouvrage | [bases-de-donnees/](bases-de-donnees/CONTEXT.md) · [plan](bases-de-donnees/PLAN.md) | [Issue #379](https://github.com/RachEma-ux/Fadi/issues/379) |
 | Base de données : fiabilité et performance | **En cours** : audit (2026-11-02), plan BD-0 à BD-9 et décisions D-BD-1 à D-BD-12 du maître d'ouvrage ; remédiation implémentée (branche `feat/384-base-donnees`), intègre les livraisons de #379 / #380 | [base-donnees/](base-donnees/CONTEXT.md) | [#384](https://github.com/RachEma-ux/Fadi/issues/384) |
 
+| Design WebApp | **En cours** : conception validée (équipe A), lots L0 à L4 autorisés le 26-11-2026, PR empilées ; aucune acceptation | [design/](design/CONTEXT.md) · [lots](design/PLAN-LOTS.md) | [Issue #412](https://github.com/RachEma-ux/Fadi/issues/412) |
+| Design | À définir | [design/](design/CONTEXT.md) | [Issue #412](https://github.com/RachEma-ux/Fadi/issues/412) |
+
 ## Ouvrir un chantier
 
 1. Vérifier qu'il n'existe pas de dossier ou journal métier équivalent.

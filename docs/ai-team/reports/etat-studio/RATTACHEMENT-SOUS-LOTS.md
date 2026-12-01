@@ -1,7 +1,7 @@
 # Rattachement des fiches EX / INV / IF / AC aux sous-lots et aux composants (X.3-01)
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` (module `scripts/registre/rattachements-studio.mjs`) ; la CI
-> le recalcule à chaque commit. Registre SHA-256 `331734127d5bd81de7b52bdd579a7789281233d295346366b293fa5ef63522be` ; sous-lots relus dans `Studio/Fadi_Studio_Checklist_Execution_V1_0.md`.
+> le recalcule à chaque commit. Registre SHA-256 `f09bd2e9c22fb4590d78e44247f6a55266851ab3fc6693451300b58272946f0e` ; sous-lots relus dans `Studio/Fadi_Studio_Checklist_Execution_V1_0.md`.
 
 Règle contrôlée (`controlerRattachement`, `node --test scripts/registre/controles-suivi.test.mjs`) : les identifiants sont
 exactement ceux des 141 fiches REF-02 (M004) et des obligations TR-* du registre — aucun renuméroté ; chaque fiche a au

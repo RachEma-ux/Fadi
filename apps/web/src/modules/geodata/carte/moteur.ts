@@ -9,7 +9,36 @@ import type { Fond } from "../client";
 /** État d'affichage d'une couche dans la vue (P3-4). */
 export type EtatCouche = "chargement" | "vide" | "ok";
 
-export type OutilCarte = "navigation" | "distance" | "surface" | "zone" | "annotation";
+/** Outils de la carte ; `altitude` (un clic) et `profil` (une ligne) interrogent le terrain haute résolution (TER-05). */
+export type OutilCarte = "navigation" | "distance" | "surface" | "zone" | "annotation" | "altitude" | "profil";
+
+/**
+ * Affichage du terrain haute résolution (TER-05) : couches d'image d'une version publiée (altitude, pente, ombrage) avec
+ * leur opacité, courbes de niveau à une équidistance admise, contours des couvertures disponibles, point interrogé et
+ * ligne du profil. `plage` : légende adaptative (portée explicite) ; null = légende verrouillée sur la version.
+ */
+export interface AffichageTerrain {
+  readonly versionId: string | null;
+  readonly altitude: { readonly visible: boolean; readonly opacite: number; readonly plage: readonly [number, number] | null };
+  readonly pente: { readonly visible: boolean; readonly opacite: number };
+  readonly ombrage: { readonly visible: boolean; readonly opacite: number };
+  readonly courbes: { readonly visible: boolean; readonly equidistance: number | null; readonly opacite?: number };
+  readonly couvertures: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] } | null;
+  readonly repere: readonly [number, number] | null;
+  readonly profil: readonly (readonly [number, number])[] | null;
+  readonly attribution: string | null;
+  /**
+   * Fond mondial lu à la demande (TER-09) : sous ces zooms, ses tuiles et ses courbes ne sont pas demandées (rien n'est lu) ;
+   * null pour une version locale.
+   */
+  readonly zoomMinimal?: number | null;
+  readonly zoomMinimalCourbes?: number | null;
+  /** Bulle de l'altitude au point, à l'endroit touché (« 221 m », « indisponible »…), ou null. */
+  readonly bulle?: { readonly lon: number; readonly lat: number; readonly texte: string } | null;
+}
+
+/** Tuiles du terrain en cours de chargement, ou refusées (« indisponible », « chargement » trop long) après nouveaux essais. */
+export interface EtatTuilesTerrain { readonly chargement: boolean; readonly indisponibles: number }
 
 export interface ObjetDesigne { readonly coucheId: string; readonly code: string }
 
@@ -52,7 +81,12 @@ export interface EvenementsMoteur {
   surTrace(outil: OutilCarte, sommets: readonly [number, number][]): void;
   /** Tracé terminé (double-clic, Entrée ou « Terminer »). */
   surTraceTermine(outil: OutilCarte, sommets: readonly [number, number][]): void;
+  /** Panne du rendu (perte du contexte WebGL) : la carte ne dessine plus jusqu'à `surRestauration`. */
   surErreur(message: string): void;
+  /** Contexte WebGL restauré (P2) : la page repose l'état sur la carte (couches, outil, terrain…). */
+  surRestauration?(): void;
+  /** Tuiles d'une couche refusées (403 / 404) : avis non bloquant sur cette couche, la carte reste utilisable (P2). */
+  surRefusTuiles?(sourceId: string, statut: number): void;
   /** Tuiles du fond refusées (clé absente, invalide, quota) : avis non bloquant, la carte reste utilisable. */
   surErreurFond?(message: string): void;
   /**
@@ -61,6 +95,8 @@ export interface EvenementsMoteur {
    * points). Signalé seulement quand il change.
    */
   surEtatsCouches?(etats: ReadonlyMap<string, EtatCouche>, nombres: ReadonlyMap<string, number>): void;
+  /** Tuiles du terrain (TER-09) : chargement en cours, tuiles indisponibles ; signalé seulement quand il change. */
+  surEtatTerrain?(e: EtatTuilesTerrain): void;
 }
 
 export interface MoteurCarte {
@@ -76,6 +112,10 @@ export interface MoteurCarte {
   definirOutil(outil: OutilCarte): void;
   terminerTrace(): void;
   annulerTrace(): void;
+  /** Voie clavier (P7) : ajoute un sommet au tracé, au centre de la carte par défaut (Espace) ; rend le nombre de sommets. */
+  ajouterSommet(point?: readonly [number, number]): number;
+  /** Voie clavier (P7) : retire le dernier sommet (Retour arrière) ; rend le nombre de sommets restants. */
+  retirerSommet(): number;
   /** Toutes les tuiles visibles sont-elles chargées (export sans trou) ? Attend au plus `delaiMs`. */
   attendreChargement(delaiMs: number): Promise<boolean>;
   /** Image de la carte telle qu'affichée (canevas WebGL). */
@@ -89,11 +129,23 @@ export interface MoteurCarte {
    * (null : fond seul), emprise de la vue courante en rectangle ; un clic y recentre la carte.
    */
   afficherMiniCarte(conteneur: HTMLElement | null, coucheId: string | null): void;
+  /**
+   * Carte d'arrivée (P1, E-01) : contours des unités de la couche `coucheId` (niveau le plus global du découpage en base),
+   * calque hors composition, jamais enregistré ni exporté ; null : retiré. Une tuile refusée ne bloque pas la carte.
+   */
+  afficherAccueil(coucheId: string | null): void;
+  /**
+   * Signes du lieu lu par l'analyse de site (P13, carto C3) : repère du point et cercle du rayon des services ; calque hors
+   * composition (jamais enregistré), masqué à l'export comme le contour territorial.
+   */
+  afficherSite(site: { lon: number; lat: number; rayonM: number } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;
-  /** Masque (ou rétablit) le contour territorial le temps d'une capture ; résolu une fois la carte redessinée. */
+  /** Terrain haute résolution (TER-05) ; null : tout retiré. */
+  afficherTerrain(t: AffichageTerrain | null): void;
+  /** Masque (ou rétablit) le contour territorial et le terrain (TER-05, hors carte enregistrée) le temps d'une capture ; résolu une fois la carte redessinée. */
   masquerTerritoire(masque: boolean): Promise<void>;
   /** Image de la mini-carte (impression), ou null si elle n'est pas affichée. */
   canevasMiniCarte(): HTMLCanvasElement | null;

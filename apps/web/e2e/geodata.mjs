@@ -24,6 +24,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/geodata";
@@ -41,10 +42,7 @@ const AVEC_WEBGL = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "-
 const lancer = (args) => chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args });
 
 async function inscrire(page, email) {
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', email);
-  await page.fill('input[name="password"]', MDP);
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, email, MDP, BASE);
   await page.waitForURL(/\/(accueil|projets)/);
 }
 async function connecter(page, email) {
@@ -84,6 +82,8 @@ async function onglet(p, o) { if (!(await p.locator("[data-gd-panneau]").count()
 /** Barre de recherche flottante de la carte, ouverte par la loupe de sa mini-barre si elle est fermée. */
 /** Fil de navigation administrative (D-GD-38) : déplié par ≡ dans la mini-barre (plié par défaut). */
 async function deplierFil(p) { if ((await p.locator("[data-gd-mini-navigation]").getAttribute("aria-expanded")) !== "true") await p.locator("[data-gd-mini-navigation]").click(); await p.locator("[data-gd-territoires]").waitFor(); }
+/** Outil de la colonne (colonne à plat depuis le 28 novembre 2026 : chaque outil a son bouton visible). */
+async function outilBarre(p, cle) { return p.locator(`[data-gd-barre-outil='${cle}']`); }
 async function ouvrirRecherche(p) { if (!(await p.locator("[data-gd-recherche]").count())) await p.locator("[data-gd-loupe]").click(); await p.locator("[data-gd-recherche]").waitFor(); }
 const npmApi = (script, args) => execFileSync("npm", ["run", "-s", script, "--workspace=@fadi/api", "--", ...args], { cwd: RACINE, env: process.env, encoding: "utf8" });
 
@@ -133,6 +133,8 @@ await inscrire(page, alice);
 const projets = await (await page.request.get(`${BASE}/projects`)).json();
 check("GEO 01 · le compte n'a aucun projet", Array.isArray(projets) && projets.length === 0);
 const entree = page.locator("[data-nav-geodata]");
+// La coquille se monte après la redirection de l'inscription : attendre l'entrée plutôt que la compter aussitôt.
+await entree.first().waitFor({ state: "attached", timeout: 15_000 }).catch(() => undefined);
 check("GEO 02 · entrée GeoData dans la navigation générale", (await entree.count()) === 1);
 await entree.click();
 await page.waitForURL(/\/geodata(#.*)?$/);
@@ -143,10 +145,43 @@ check("GEO 02 · titre du bandeau général : GeoData", ((await page.locator(".f
 await page.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
 check("carte : moteur chargé (canevas MapLibre)", (await page.locator(".maplibregl-canvas").count()) === 1);
 
+// --- Carte d'arrivée (P1, E-01, Q1, D1, D2) : contour du découpage en base, une consigne, catalogue fermé ---
+await page.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+check("ARRIVÉE · carte vide : une seule consigne, catalogue fermé (D1)", (await page.locator("[data-gd-accueil]").count()) === 1 && (await page.locator("[data-gd-panneau]").count()) === 0);
+await page.locator("[data-gd-accueil-contour]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+const contourArrivee = await page.locator("[data-gd-accueil-contour]").innerText().catch(() => "");
+check("ARRIVÉE · contour du niveau le plus global lu en base (jamais écrit dans le code), nommé", /Régions/.test(contourArrivee) && /Pays synthétique/.test(contourArrivee), contourArrivee);
+await page.waitForTimeout(800);
+const sourcesArrivee = (await page.locator(".maplibregl-ctrl-attrib").innerText().catch(() => "")) ?? "";
+check("ARRIVÉE · le calque d'accueil porte son attribution dans la ligne des sources", /Jeu synthétique GeoData/.test(sourcesArrivee), sourcesArrivee.slice(0, 160));
+await page.addScriptTag({ path: AXE });
+const axeArrivee = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-accueil]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+check("ARRIVÉE · axe-core sur la consigne : aucune violation, même « moderate » (D2)", axeArrivee.length === 0, axeArrivee.join(" ; "));
+await page.screenshot({ path: join(OUT, "arrivee-1440.png") });
+await page.locator("[data-gd-accueil-catalogue]").click();
+check("ARRIVÉE · « Ouvrir le catalogue » ouvre le catalogue et écarte la consigne", (await page.locator("[data-gd-catalogue]").count()) === 1 && (await page.locator("[data-gd-accueil]").count()) === 0);
+
 // --- Disposition (D-GD-14) : barre d'outils verticale à gauche, bouton « Données », menu hamburger ---
 const barreOutils = page.locator("[data-gd-barre-outils]");
-const outils = await barreOutils.locator("[data-gd-barre-outil]").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
-check("carte : barre d'outils verticale (zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue), chaque bouton nommé", outils.length === 16 && outils.every(Boolean), outils.join(" | "));
+// Colonne à plat (28 novembre 2026, D3 et D4 du lot P5 retirées) : 17 outils visibles, chacun son bouton, aucun groupe.
+const outils = await page.locator("[data-gd-barre-outil]").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+const colonne = await barreOutils.locator("button[data-gd-barre-outil]").evaluateAll((bs) => bs.filter((b) => b.checkVisibility()).map((b) => b.getAttribute("data-gd-barre-outil")));
+check("colonne à plat : 17 outils visibles dans l'ordre d'origine, aucun groupe à divulgation", colonne.join(",") === "zoom-plus,zoom-moins,nord,position,plein-ecran,distance,surface,zone,annotation,etiquettes,mini-carte,legende,imprimer,synthese,regrouper,lien,site" && (await page.locator("[data-gd-groupe], [data-gd-panneau-groupe]").count()) === 0, colonne.join(","));
+const axeColonne = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-barre-outils]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+check("colonne à plat : axe-core sans violation (même moderate, D2)", axeColonne.length === 0, axeColonne.join(" ; "));
+await page.evaluate(() => document.activeElement?.blur());
+await page.keyboard.press("Alt+n");
+await page.keyboard.press("Alt+a");
+check("colonne à plat : Alt+N et Alt+A n'ouvrent plus aucun groupe, la colonne reste entière", (await page.locator("[data-gd-panneau-groupe]").count()) === 0 && (await barreOutils.locator("button[data-gd-barre-outil]").count()) === 17);
+await page.evaluate(() => document.activeElement?.blur());
+await page.keyboard.press("Shift+Slash");
+await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch(() => undefined);
+const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
+await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
+await page.keyboard.press("Escape");
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (22 lignes), Échap la ferme", lignesAide === 22 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
+check("carte : barre d'outils verticale (zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 17 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
 const boiteCarte = await page.locator("main.gd-carte").boundingBox();
 check("carte : barre d'outils flottante, verticale, à droite par défaut", !!boiteBarre && !!boiteCarte && boiteCarte.x + boiteCarte.width - (boiteBarre.x + boiteBarre.width) < 30 && boiteBarre.height > boiteBarre.width * 3);
@@ -187,9 +222,10 @@ const basBarre = groupes[groupes.length - 1].bottom;
 // Place : sous la barre d'outils (même bord droit, écart des groupes) quand la carte est assez haute ; sinon, pour ne
 // jamais chevaucher l'échelle ni les sources, à gauche du bas de la barre d'outils (même écart, bas alignés).
 const dessous = Math.abs(boiteLoupe.y - basBarre - ecartGroupes) <= 1.5 && Math.abs(boiteLoupe.x + boiteLoupe.width - (retour.x + retour.width)) <= 1.5;
-const aCote = Math.abs(retour.x - ecartGroupes - (boiteLoupe.x + boiteLoupe.width)) <= 1.5 && Math.abs(boiteLoupe.y + boiteLoupe.height - basBarre) <= 1.5;
-check("mini-barre : séparée de la barre d'outils (qui garde ses 16 outils), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
-  (await barreOutils.locator("[data-gd-loupe]").count()) === 0 && (await miniBarre.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")).join("|"))) === "Rechercher|Enregistrer|Navigation administrative|Fond de carte|Vue satellite indisponible : réglez la clé MapTiler dans Paramètres" && (dessous || aCote),
+// À côté : bas alignés, ou remontée au-dessus de la ligne des sources quand elle est haute (contour d'arrivée, P1).
+const aCote = Math.abs(retour.x - ecartGroupes - (boiteLoupe.x + boiteLoupe.width)) <= 1.5 && boiteLoupe.y + boiteLoupe.height <= basBarre + 1.5;
+check("mini-barre : séparée de la barre d'outils (qui garde ses 17 outils), de haut en bas Loupe, Enregistrer, ≡ Navigation administrative, Fond (Plan et Satellite dans sa liste), Emplacements Projets, sous elle (ou à côté de son bas si la carte est trop basse), à l'écart de ses groupes",
+  (await barreOutils.locator("[data-gd-loupe]").count()) === 0 && (await miniBarre.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")).join("|"))) === "Rechercher|Enregistrer|Navigation administrative|Fond de carte|Emplacements Projets" && (dessous || aCote),
   `écart groupes ${ecartGroupes}, mini ${JSON.stringify(boiteLoupe)} bas barre=${basBarre} barre x=${retour.x}`);
 const styles = await page.evaluate(() => { const s = (q) => { const c = getComputedStyle(document.querySelector(q)); return [c.backgroundColor, c.borderRadius, c.boxShadow].join(" | "); }; return [s("[data-gd-barre-outils] .gd-groupe-outils"), s("[data-gd-barre-recherche] .gd-groupe-outils")]; });
 const tailles = await page.evaluate(() => [document.querySelector("[data-gd-barre-outil='zoom-plus']"), document.querySelector("[data-gd-loupe]")].map((b) => `${b.offsetWidth}x${b.offsetHeight}`));
@@ -206,9 +242,9 @@ await page.locator("[data-gd-volet-ouvert='cartes'] [data-gd-nom-carte]").waitFo
 check("mini-barre (D-GD-38) : Enregistrer d'une carte jamais enregistrée ouvre la saisie du titre et referme le panneau ouvert (≡)", filOuvertAvant && (await page.locator("[data-gd-navigation-flottante]").getAttribute("data-gd-navigation-ouverte")) === "non" && (await page.locator("[data-gd-navigation-flottante]").isHidden()));
 check("mini-barre : « Enregistrer » d'une carte jamais enregistrée ouvre Mes cartes pour la nommer (comme le bouton de la barre)", (await page.locator("[data-gd-formulaire-enregistrer='nouvelle']").count()) === 1);
 await page.locator("[data-gd-volet-ouvert] .gd-ligne-titre").getByRole("button", { name: "Fermer" }).click();
-// Plan / Satellite (D-GD-46) : sans clé MapTiler, aucun fond satellite n'est réglé — bouton désactivé, raison donnée ; Alt+S l'annonce.
-const boutonPlanSat = page.locator("[data-gd-mini-plan-satellite]");
-check("Plan / Satellite (D-GD-46) : bouton de la mini-barre (Alt+S), désactivé sans fond satellite réglé, avec sa raison", (await boutonPlanSat.getAttribute("data-gd-mini-plan-satellite")) === "indisponible" && (await boutonPlanSat.isDisabled()) && (await boutonPlanSat.getAttribute("aria-keyshortcuts")) === "Alt+S");
+// Plan / Satellite (D-GD-46, 28 novembre 2026) : plus de bouton à part dans la mini-barre ; Plan et Satellite se choisissent dans
+// la liste « Fond de carte ». Alt+S bascule toujours ; sans clé MapTiler, il annonce la raison.
+check("Plan / Satellite : aucun bouton à part dans la mini-barre (choix dans « Fond de carte »)", (await page.locator("[data-gd-mini-plan-satellite]").count()) === 0);
 await page.locator("body").press("Alt+s");
 await page.waitForTimeout(200);
 check("Plan / Satellite : Alt+S sans fond satellite annonce la raison, le fond ne change pas", ((await page.locator("[data-geodata-page] p.sr-only[role='status']").textContent()) ?? "").includes("Vue satellite indisponible"));
@@ -269,11 +305,11 @@ const canevasRecherche = await page.locator(".maplibregl-canvas").boundingBox();
 await page.mouse.click(canevasRecherche.x + canevasRecherche.width * 0.5, canevasRecherche.y + canevasRecherche.height - 80);
 await page.waitForTimeout(200);
 check("recherche : un clic sur la carte referme la barre", (await flottante.count()) === 0, `${await flottante.count()} ; ${JSON.stringify(canevasRecherche)}`);
-await page.locator("[data-gd-barre-outil='distance']").click();
+await (await outilBarre(page, "distance")).click();
 await loupe.click();
 check("recherche : la loupe reste utilisable avec un outil de mesure actif, sans le désactiver", (await flottante.count()) === 1 && (await page.locator("[data-gd-barre-outil='distance']").getAttribute("aria-pressed")) === "true");
 await loupe.click();
-await page.locator("[data-gd-barre-outil='distance']").click();
+await (await outilBarre(page, "distance")).click();
 // La mini-barre suit la barre d'outils déplacée, puis revient avec elle.
 await page.locator("[data-gd-poignee]").focus();
 await page.keyboard.press("Shift+ArrowLeft");
@@ -282,7 +318,7 @@ const miniSuivie = await miniBarre.boundingBox();
 const barreSuivie = await barreOutils.boundingBox();
 const basSuivi = await barreOutils.locator(".gd-groupe-outils").last().evaluate((g) => g.getBoundingClientRect().bottom);
 const suitDessous = Math.abs(miniSuivie.x + miniSuivie.width - (barreSuivie.x + barreSuivie.width)) <= 1.5 && Math.abs(miniSuivie.y - basSuivi - ecartGroupes) <= 1.5;
-const suitACote = Math.abs(barreSuivie.x - ecartGroupes - (miniSuivie.x + miniSuivie.width)) <= 1.5 && Math.abs(miniSuivie.y + miniSuivie.height - basSuivi) <= 1.5;
+const suitACote = Math.abs(barreSuivie.x - ecartGroupes - (miniSuivie.x + miniSuivie.width)) <= 1.5 && miniSuivie.y + miniSuivie.height <= basSuivi + 1.5;
 check("mini-barre : suit la barre d'outils quand elle est déplacée (dessous, ou à côté de son bas)", (suitDessous || suitACote) && Math.abs(barreSuivie.x - retour.x) > 5, `barre ${retour.x} → ${barreSuivie.x} ; mini ${boiteLoupe.x} → ${miniSuivie.x}`);
 await page.locator("[data-gd-poignee]").dblclick();
 await page.waitForTimeout(100);
@@ -348,9 +384,9 @@ const caseLibelles = page.locator("[data-gd-couche-active]").first().locator("[d
 check("libellés : la case « Libellés (nom) » de la couche est cochée (le nom seul, jamais « nom + valeur »)", (await caseLibelles.isChecked()) && ((await caseLibelles.locator("xpath=..").textContent()) ?? "").trim() === "Libellés (nom)");
 await caseLibelles.uncheck();
 check("libellés : décochés sur la couche → bouton non pressé", (await boutonLibelles.getAttribute("aria-pressed")) === "false");
-await boutonLibelles.click();
+await (await outilBarre(page, "etiquettes")).click();
 check("libellés : le bouton les rétablit", (await caseLibelles.isChecked()) && (await boutonLibelles.getAttribute("aria-pressed")) === "true");
-await boutonLibelles.click();
+await (await outilBarre(page, "etiquettes")).click();
 check("libellés : le bouton les masque", !(await caseLibelles.isChecked()));
 page.off("request", surRequete);
 await onglet(page, "legende");
@@ -369,7 +405,7 @@ await page.waitForTimeout(1000);
 await page.screenshot({ path: join(OUT, "01d-mini-carte.png") });
 await page.locator("[data-gd-mini-carte]").click({ position: { x: 20, y: 20 } });
 check("mini-carte : un clic ne provoque aucune erreur de carte", (await page.locator("[data-gd-erreur-carte]").count()) === 0);
-await boutonMini.click();
+await (await outilBarre(page, "mini-carte")).click();
 check("mini-carte : le bouton la masque", (await page.locator("[data-gd-mini-carte]").count()) === 0 && (await boutonMini.getAttribute("aria-pressed")) === "false");
 // --- Lecture de l'emprise (D-GD-40) : zoom affiché, synthèse de la vue (Alt+V), regroupement (Alt+G), adresse (Alt+K) ---
 const zoomAffiche = ((await page.locator("[data-gd-zoom-affiche]").textContent()) ?? "").replace(/\s+/g, " ").trim();
@@ -417,7 +453,7 @@ await page.locator("body").press("Alt+v");
 check("emprise : Alt+V referme la synthèse", (await page.locator("[data-gd-synthese]").count()) === 0 && (await boutonSynthese.getAttribute("aria-pressed")) === "false");
 
 // Impression directe : une carte non enregistrée n'est pas imprimée (mêmes droits que l'export).
-await page.locator("[data-gd-barre-outil='imprimer']").click();
+await (await outilBarre(page, "imprimer")).click();
 check("impression : carte non enregistrée → invitation à l'enregistrer (aucune fenêtre)", ((await annonceGd.textContent()) ?? "").includes("Enregistrez la carte pour l'imprimer"));
 
 // --- Rubrique « Indicateurs » du catalogue (D-GD-31, D-GD-32) : choix dans le catalogue seulement ; valeur affichée en texte propre, jamais de coloration ---
@@ -462,6 +498,67 @@ await caseCouleur.check();
 check("coloration selon l'indicateur : recochée, la légende revient", (await page.locator("[data-gd-legende-indicateur]").count()) === 1);
 await onglet(page, "legende");
 check("coloration selon l'indicateur : l'onglet « Légende » donne les mêmes classes", (await page.locator("[data-gd-legende] [data-gd-legende-classes] .gd-entree").count()) === (await legendeIndic.locator(".gd-entree").count()));
+// P9 (légende lue, L1-L4) : période, classification nommée, absences par motif, source et version, sur la carte ET dans l'onglet.
+{
+  const lire = async (racine) => ({
+    periode: await racine.locator("[data-gd-legende-periode]").first().getAttribute("data-gd-legende-periode").catch(() => null),
+    classification: await racine.locator("[data-gd-legende-classification]").first().getAttribute("data-gd-legende-classification").catch(() => null),
+    motifs: await racine.locator("[data-gd-legende-motif]").count(),
+    source: await racine.locator("[data-gd-legende-source] [data-gd-legende-version]").count(),
+    hachure: await racine.locator("[data-gd-legende-classe='absente'] .gd-pastille").first().evaluate((e) => getComputedStyle(e).backgroundImage).catch(() => ""),
+  });
+  const surCarte = await lire(legendeIndic);
+  const dansOnglet = await lire(page.locator("[data-gd-legende]"));
+  check("P9 · légende lue : période, « Quantiles, n classes · Jaune → rouge », motif de l'absence, source et version (carte)", !!surCarte.periode && /^quantiles:\d+:jaune-rouge$/.test(surCarte.classification ?? "") && surCarte.motifs >= 1 && surCarte.source === 1, JSON.stringify(surCarte));
+  check("P9 · onglet « Légende » complet comme la carte (source et version comprises)", JSON.stringify({ ...dansOnglet, hachure: "" }) === JSON.stringify({ ...surCarte, hachure: "" }), JSON.stringify(dansOnglet));
+  check("P9 · pastille de la valeur absente hachurée (pas seulement grise)", surCarte.hachure.includes("repeating-linear-gradient"), surCarte.hachure.slice(0, 60));
+  await page.addScriptTag({ path: AXE });
+  const axeLegende = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-legende-indicateur]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+  check("P9 · axe-core sur la légende de l'indicateur : aucune violation, même « moderate » (D2)", axeLegende.length === 0, axeLegende.join(" ; "));
+  await page.screenshot({ path: join(OUT, "p9-legende.png") });
+}
+// P10 (carto C2) : la valeur absente est hachurée sur la carte elle-même, pas seulement grise ; décochée, plus de hachures.
+check("P10 · hachures de la valeur absente sur la carte (couche colorée)", ((await page.locator("[data-gd-moteur]").getAttribute("data-gd-hachures")) ?? "").trim().length > 0);
+await onglet(page, "couches");
+await caseCouleur.uncheck();
+await page.waitForTimeout(300);
+check("P10 · sans coloration, aucune hachure", ((await page.locator("[data-gd-moteur]").getAttribute("data-gd-hachures")) ?? "").trim() === "");
+await caseCouleur.check();
+await page.waitForTimeout(300);
+// P13 (UX-6) : « Que sait-on d'ici ? » (Alt+Q) — rubriques lues en base, valeur avec provenance ou « non évaluée » motivée.
+// Le focus est sur une case à cocher du panneau (champ de saisie : raccourcis coupés) : il est rendu au corps de la page.
+await page.evaluate(() => document.activeElement?.blur());
+await page.locator("body").press("Alt+q");
+await page.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() => undefined);
+{
+  const rubriques = await page.locator("[data-gd-site-rubrique]").evaluateAll((rs) => rs.map((r) => `${r.getAttribute("data-gd-site-rubrique")}:${r.getAttribute("data-gd-site-etat")}`));
+  check("P13 · Alt+Q ouvre le volet « Site » et lit sept rubriques, chacune évaluée ou non évaluée", (await page.locator("[data-gd-volet-ouvert='site']").count()) === 1 && rubriques.length === 7 && rubriques.every((r) => /:(evaluee|non-evaluee)$/.test(r)), rubriques.join(" "));
+  check("P13 · parcelle et urbanisme : « Non évalué, source à qualifier », jamais une valeur", (await page.locator("[data-gd-site-rubrique='parcelle'] [data-gd-site-motif='source-a-qualifier']").count()) === 1);
+  const nonEvaluees = await page.locator("[data-gd-site-etat='non-evaluee'] [data-gd-site-motif]").allTextContents();
+  check("P13 · une rubrique non évaluée dit son motif (aucun « 0 », aucun « — » seul)", nonEvaluees.length > 0 && nonEvaluees.every((t) => t.trim().length > 3 && t.trim() !== "0"), nonEvaluees.join(" | ").slice(0, 200));
+  check("P13 · signes du lieu sur la carte (repère et cercle), hors composition", (await page.locator("[data-gd-moteur]").getAttribute("data-gd-site-signes")) === "1");
+  await page.addScriptTag({ path: AXE });
+  const axeSite = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-site]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+  check("P13 · axe-core sur le volet « Site » : aucune violation, même « moderate » (D2)", axeSite.length === 0, axeSite.join(" ; "));
+  // Lieu saisi dans le territoire synthétique : les unités qui le contiennent sont lues en base, avec leurs indicateurs.
+  // Province synthétique 1001 (de -8 à -7,8 ; de 31,2 à 31,6), dans la région 1.
+  await page.locator("[data-gd-site-lon]").fill("-7.9");
+  await page.locator("[data-gd-site-lat]").fill("31.4");
+  await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
+  await page.waitForFunction(() => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes("31.4"), null, { timeout: 20_000 }).catch(() => undefined);
+  const etatUnites = await page.locator("[data-gd-site-rubrique='unites']").getAttribute("data-gd-site-etat");
+  check("P13 · lieu saisi dans le territoire : unités lues en base (évaluées), chaque rubrique dite", etatUnites === "evaluee" && (await page.locator("[data-gd-site-rubrique]").count()) === 7, `unités : ${etatUnites}`);
+  await page.screenshot({ path: join(OUT, "p13-site.png") });
+  // P14 : référence du site — renvoi aux versions lues (empreinte), aucune valeur, aucun champ d'un autre module.
+  await page.locator("[data-gd-site-copier-reference]").click();
+  await page.locator("[data-gd-site-copie]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  const ref = await page.evaluate(() => window.__referenceSite ?? null);
+  const texteRef = JSON.stringify(ref ?? {});
+  check("P14 · référence du site : format, empreinte SHA-256, versions avec leur empreinte, exclusions motivées", ref?.format === "geodata.reference-site/1" && /^[0-9a-f]{64}$/.test(ref?.empreinte ?? "") && ref.lectures.every((l) => /^[0-9a-f]{64}$/.test(l.empreinteVersion)) && ref.exclusions.every((x) => x.motif.length > 0), texteRef.slice(0, 200));
+  check("P14 · la référence ne contient aucune valeur ni le mot « projet »", !/"(nombre|altitude|valeur)"/.test(texteRef) && !/proj/i.test(texteRef));
+  await page.locator("body").press("Alt+q");
+  check("P13 · Alt+Q referme le volet ; les signes du lieu disparaissent", (await page.locator("[data-gd-volet-ouvert='site']").count()) === 0 && !(await page.locator("[data-gd-moteur]").getAttribute("data-gd-site-signes")));
+}
 await onglet(page, "couches");
 // Les quatre combinaisons nom / valeur : deux cases sans aucun lien entre elles.
 check("nom / valeur : état de départ — noms masqués, valeurs affichées", !(await caseNoms.isChecked()) && (await caseIndicateur.isChecked()));
@@ -701,21 +798,37 @@ await page.locator(".gd-succes").waitFor();
 const coucheImportee = await page.evaluate(async () => (await (await fetch("/geodata/api/catalogue")).json()).couches.find((c) => c.titre === "Mon secteur"));
 check("GEO 07 · import confirmé : couche privée versionnée", coucheImportee?.version?.privee === true);
 // --- Pastilles de thème (D-GD-48) : catégories du catalogue sur la carte, badge, afficher / masquer un thème, Alt+T ---
+// Liste déroulante sous « Thèmes » (29 novembre 2026) : fermée à l'ouverture de la page, repliée par un clic en dehors.
+const basculeThemes = page.locator("[data-gd-pastilles-bascule]");
+const ouvrirThemes = async () => { if ((await basculeThemes.getAttribute("aria-expanded")) !== "true") await basculeThemes.click(); };
+await basculeThemes.waitFor({ timeout: 15_000 }).catch(() => undefined);
+check("pastilles : liste des thèmes fermée à l'ouverture de la page", (await basculeThemes.getAttribute("aria-expanded")) === "false" && (await page.locator("[data-gd-pastille-theme]").count()) === 0);
+await ouvrirThemes();
 const pastilleImport = page.locator("[data-gd-pastille-theme]").filter({ hasText: "Mes données importées" });
 await pastilleImport.waitFor({ timeout: 15_000 }).catch(() => undefined);
 // L'import vient d'ajouter sa couche à la carte : le thème est affiché.
 check("pastilles (D-GD-48) : un thème par catégorie du catalogue, dont « Mes données importées », affiché (couche importée sur la carte)", (await pastilleImport.count()) === 1 && (await pastilleImport.getAttribute("aria-pressed")) === "true");
+check("pastilles : thèmes en liste verticale sous le bouton « Thèmes »", await page.evaluate(() => {
+  const b = [...document.querySelectorAll("[data-gd-pastille-theme]")].map((e) => e.getBoundingClientRect());
+  const t = document.querySelector("[data-gd-pastilles-bascule]")?.getBoundingClientRect();
+  return !!t && b.length > 0 && b[0].top >= t.bottom && b.every((r, i) => i === 0 || r.top >= b[i - 1].bottom);
+}));
 const visibleDansCouches = async () => { await onglet(page, "couches"); const carteCouche = page.locator(`[data-gd-couche-active='${coucheImportee?.id}']`); return (await carteCouche.count()) ? carteCouche.locator("input[type=checkbox]").first().isChecked() : null; };
 await pastilleImport.click();
 await page.waitForTimeout(400);
-check("pastilles : un clic masque le thème (couche gardée sur la carte, masquée)", (await pastilleImport.getAttribute("aria-pressed")) === "false" && (await visibleDansCouches()) === false);
+check("pastilles : un clic masque le thème (couche gardée sur la carte, masquée), la liste reste ouverte", (await pastilleImport.getAttribute("aria-pressed")) === "false" && (await visibleDansCouches()) === false);
+check("pastilles : un clic en dehors replie la liste", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await basculeThemes.getAttribute("aria-expanded")) === "false");
+await ouvrirThemes();
 await pastilleImport.click();
 await page.waitForTimeout(400);
 check("pastilles : un second clic le réaffiche", (await pastilleImport.getAttribute("aria-pressed")) === "true" && (await visibleDansCouches()) === true);
+await ouvrirThemes();
 await page.locator("body").press("Alt+t");
-check("pastilles : Alt+T replie la bande (bouton « Thèmes » seul)", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await page.locator("[data-gd-pastilles-bascule]").getAttribute("aria-expanded")) === "false");
+check("pastilles : Alt+T replie la liste (bouton « Thèmes » seul)", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await basculeThemes.getAttribute("aria-expanded")) === "false");
 await page.locator("body").press("Alt+t");
 check("pastilles : Alt+T la rouvre", (await page.locator("[data-gd-pastille-theme]").count()) > 0);
+await page.keyboard.press("Escape");
+check("pastilles : Échap replie la liste", (await page.locator("[data-gd-pastille-theme]").count()) === 0);
 
 // --- Zone par coordonnées (clavier) et analyse (GEO 10 côté interface) ---
 await volet(page, "etudes");
@@ -762,13 +875,52 @@ await volet(page, "etudes");
 // Mesure indicative au tracé.
 // Outil choisi depuis la barre verticale ; le panneau Données est refermé pour dégager la carte.
 if (await page.locator("[data-gd-panneau]").count()) await page.locator("[data-gd-fermer-panneau]").click();
-await page.locator("[data-gd-barre-outil='distance']").click();
+await (await outilBarre(page, "distance")).click();
 check("barre d'outils : « Mesurer une distance » active l'outil et ouvre Études", (await page.locator("[data-gd-barre-outil='distance']").getAttribute("aria-pressed")) === "true" && (await page.locator("[data-gd-outil='distance']").isChecked()));
 const boite = await page.locator(".maplibregl-canvas").boundingBox();
 await page.mouse.click(boite.x + boite.width * 0.4, boite.y + boite.height * 0.5);
 await page.mouse.click(boite.x + boite.width * 0.6, boite.y + boite.height * 0.5);
 await page.locator("[data-gd-mesure]").waitFor();
 check("mesure indicative : distance affichée avec sa méthode", /Distance : .*(m|km)/.test((await page.locator("[data-gd-mesure]").textContent()) ?? "") && ((await page.locator("[data-gd-mesure]").textContent()) ?? "").includes("indicative"));
+// P7 (UX-3) : voie clavier, carte active — Espace ajoute un sommet au centre, Retour arrière retire le dernier.
+await page.locator("[data-gd-outil='navigation']").check();
+await page.locator("[data-gd-outil='distance']").check();
+const ecritsZones = [];
+const noterZone = (r) => { if (r.method() === "POST" && /\/geodata\/api\/zones/.test(r.url())) ecritsZones.push(r.url()); };
+page.on("request", noterZone);
+await page.locator(".maplibregl-canvas").focus();
+await page.keyboard.press("Space");
+await page.keyboard.press("ArrowRight");
+await page.waitForTimeout(700);
+await page.keyboard.press("Space");
+await page.locator("[data-gd-mesure]").waitFor({ timeout: 5000 }).catch(() => undefined);
+check("P7 · voie clavier : Espace pose deux sommets au centre, la distance s'affiche", /Distance : /.test((await page.locator("[data-gd-mesure]").textContent().catch(() => "")) ?? ""));
+await page.keyboard.press("Backspace");
+check("P7 · voie clavier : Retour arrière retire le dernier sommet (plus de mesure à un sommet)", (await page.locator("[data-gd-mesure]").count()) === 0 && ((await page.locator("[role='status'], [aria-live]").allTextContents()).join(" ")).includes("Dernier sommet retiré : 1."));
+// Saisie de coordonnées : distance, surface et annotation sans souris ; aucune écriture avant « Enregistrer ».
+await page.locator("[data-gd-saisie-points]").fill("-7.62 33.59\n-7.60 33.60");
+await page.locator("[data-gd-saisie-valider]").click();
+check("P7 · coordonnées : distance mesurée depuis deux points saisis", /Distance : /.test((await page.locator("[data-gd-mesure]").textContent().catch(() => "")) ?? ""));
+await page.locator("[data-gd-saisie-points]").fill("-7.62 33.59");
+await page.locator("[data-gd-saisie-valider]").click();
+check("P7 · coordonnées : un seul point pour une distance est refusé, avec son motif", ((await page.locator("[data-gd-saisie-erreur]").textContent().catch(() => "")) ?? "").includes("au moins 2 points"));
+await page.locator("[data-gd-outil='surface']").check();
+await page.locator("[data-gd-saisie-points]").fill("-7.62 33.59\n-7.60 33.59\n-7.60 33.61");
+await page.locator("[data-gd-saisie-valider]").click();
+check("P7 · coordonnées : surface mesurée depuis trois points saisis", /Surface : /.test((await page.locator("[data-gd-mesure]").textContent().catch(() => "")) ?? ""));
+await page.locator("[data-gd-outil='annotation']").check();
+await page.locator("[data-gd-saisie-lon]").fill("-7.61");
+await page.locator("[data-gd-saisie-lat]").fill("33.6");
+await page.locator("[data-gd-saisie-valider]").click();
+await page.locator("[data-gd-enregistrer-zone]").waitFor({ timeout: 5000 }).catch(() => undefined);
+check("P7 · coordonnées : l'annotation saisie ouvre le formulaire d'enregistrement existant", (await page.locator("[data-gd-enregistrer-zone]").count()) === 1);
+await page.getByRole("button", { name: "Abandonner" }).click();
+check("P7 · coordonnées : mesures et annotation abandonnée n'écrivent rien en base", ecritsZones.length === 0, ecritsZones.join(", "));
+page.off("request", noterZone);
+await page.addScriptTag({ path: AXE });
+const axeSaisie = await page.evaluate(async () => (await window.axe.run(document.querySelector("[data-gd-saisie-coordonnees]"), { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] } })).violations.map((v) => `${v.id}:${v.impact}`));
+check("P7 · axe-core sur la saisie de coordonnées : aucune violation, même « moderate » (D2)", axeSaisie.length === 0, axeSaisie.join(" ; "));
+await page.screenshot({ path: join(OUT, "p7-saisie-coordonnees.png") });
 await page.locator("[data-gd-outil='navigation']").check();
 
 // --- GEO 09 : export autorisé (PNG + fiche) ---
@@ -831,6 +983,37 @@ const idRaster = (await legendeRaster.getAttribute("data-gd-legende-couche")) ??
 const valeurRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.79&lat=30.15`)).json();
 const horsRaster = await (await page.request.get(`${BASE}/geodata/api/raster/${idRaster}/valeur?lon=-8.995&lat=30.295`)).json();
 check("raster : valeur au point exacte ; cellule sans donnée « non évaluée » (null, jamais 0)", valeurRaster.valeur === 225 && horsRaster.valeur === null, `${valeurRaster.valeur} / ${horsRaster.valeur}`);
+// P8 (champs additifs de l'API) : version de la valeur au point ; version et couverture « non évaluée » de la proximité.
+check("P8 · valeur au point : version publiée jointe (empreinte SHA-256)", /^[0-9a-f]{64}$/.test(valeurRaster.version?.empreinte ?? ""), JSON.stringify(valeurRaster.version?.empreinte));
+{
+  const cat = await (await page.request.get(`${BASE}/geodata/api/catalogue`)).json();
+  const unites = cat.couches.find((c) => c.titre === "Unités synthétiques (test)");
+  const prox = unites ? await (await page.request.get(`${BASE}/geodata/api/couches/${unites.id}/objets/001/proximite?rayon=500&couches=${unites.id}`)).json() : null;
+  const c0 = prox?.couches?.[0];
+  check("P8 · proximité : version comptée et couverture du rayon « non évaluée », jamais déduite", /^[0-9a-f]{64}$/.test(c0?.version?.empreinte ?? "") && c0?.couverture?.etat === "non-evaluee" && "declaree" in (c0?.couverture ?? {}), JSON.stringify(c0?.couverture ?? prox));
+}
+// Grille affichée dans « Que sait-on d'ici ? » (I3 / I6) : valeur de la cellule avec sa version ; cellule sans donnée
+// « non évaluée », jamais 0.
+{
+  const lireSiteA = async (lon, lat) => {
+    await page.locator("[data-gd-site-lon]").fill(String(lon));
+    await page.locator("[data-gd-site-lat]").fill(String(lat));
+    await page.locator("[data-gd-site-coordonnees] button[type='submit']").click();
+    await page.waitForFunction((y) => document.querySelector("[data-gd-site]")?.getAttribute("data-gd-site") === "ok" && document.querySelector("[data-gd-site-lieu]")?.textContent?.includes(y), String(lat), { timeout: 20_000 }).catch(() => undefined);
+  };
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.locator("body").press("Alt+q");
+  await page.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+  await lireSiteA(-8.79, 30.15);
+  const grille = page.locator("[data-gd-site-rubrique='grilles']");
+  const texteGrille = ((await grille.textContent()) ?? "").replace(/\s+/g, " ");
+  check("site · grille affichée : valeur de la cellule lue (225) avec sa source", (await grille.getAttribute("data-gd-site-etat")) === "evaluee" && texteGrille.includes("225") && (await grille.locator("[data-gd-site-provenance]").count()) === 1, texteGrille.slice(0, 200));
+  await page.screenshot({ path: join(OUT, "site-grille.png") });
+  await lireSiteA(-8.995, 30.295);
+  check("site · cellule sans donnée : grille « non évaluée » (hors emprise), jamais 0", (await grille.getAttribute("data-gd-site-etat")) === "non-evaluee" && (await grille.locator("[data-gd-site-motif='hors-emprise']").count()) === 1, ((await grille.textContent()) ?? "").slice(0, 200));
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.locator("body").press("Alt+q");
+}
 await onglet(page, "couches");
 await page.locator(`[data-gd-couche-active='${idRaster}']`).getByRole("button", { name: "Retirer" }).click();
 
@@ -933,7 +1116,7 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   const bord = page.locator("[data-gd-tableau-bord]");
   const zoneBord = () => bord.getAttribute("data-gd-zone");
   const attendreZone = (z) => page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }).catch(() => undefined);
-  check("onglets : cinq onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions"
+  check("onglets : six onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
     && (await page.locator('[data-gd-onglet-page="cartes"]').getAttribute("aria-current")) === "page"
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
@@ -1139,6 +1322,94 @@ await page.keyboard.press("Tab");
 const focusApres = await page.evaluate(() => document.activeElement?.textContent?.trim());
 check("GEO 12 · clavier : la recherche mène au bouton « Rechercher »", focusApres === "Rechercher", focusApres);
 
+// --- Design L1 : bascule téléphone à 700 px (barre du bas globale, brief Design Fadi, arbitrage 1) et « Carte » pressé lisible ---
+/** Rapport de contraste WCAG entre deux couleurs CSS calculées (rgb / rgba opaque). */
+const contraste = (a, b) => {
+  const lum = (c) => { const [r, g, bl] = c.match(/[\d.]+/g).slice(0, 3).map(Number).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
+  const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (l1 + 0.05) / (l2 + 0.05);
+};
+for (const [largeur, attendue] of [[700, true], [701, false]]) {
+  await page.setViewportSize({ width: largeur, height: 839 });
+  await page.goto(`${BASE}/geodata`);
+  await page.locator("[data-geodata-page]").waitFor();
+  const visible = await page.locator("[data-gd-barre-bas-nav]").isVisible();
+  check(`DESIGN L1 · ${largeur} px : barre du bas GeoData ${attendue ? "affichée" : "absente"}`, visible === attendue, `visible=${visible}`);
+}
+await page.setViewportSize({ width: 412, height: 839 });
+await page.goto(`${BASE}/geodata`);
+await page.locator("[data-geodata-page]").waitFor();
+const carteBas = page.locator("[data-gd-barre-bas='carte']");
+for (const survol of [false, true]) {
+  if (survol) await carteBas.hover();
+  // Fond effectif : les fonds translucides (L7 : voile blanc sur le vert de la barre) sont composés sur ceux des parents.
+  const { pressed, couleur, fond } = await carteBas.evaluate((b) => {
+    const rgba = (c) => { const v = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0]; return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+    const couches = [];
+    for (let e = b; e && couches.at(-1)?.[3] !== 1; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) couches.push(c); }
+    let [r, g, bl] = [255, 255, 255];
+    for (const [cr, cg, cb, a] of couches.reverse()) [r, g, bl] = [cr * a + r * (1 - a), cg * a + g * (1 - a), cb * a + bl * (1 - a)];
+    return { pressed: b.getAttribute("aria-pressed"), couleur: getComputedStyle(b).color, fond: `rgb(${r.toFixed(1)}, ${g.toFixed(1)}, ${bl.toFixed(1)})` };
+  });
+  const r = contraste(couleur, fond);
+  check(`DESIGN L1 · « Carte » pressé${survol ? " et survolé" : ""} : libellé ≥ 4,5:1 (WCAG 1.4.3)`, pressed === "true" && r >= 4.5, `${r.toFixed(2)}:1 (${couleur} sur ${fond})`);
+}
+await page.screenshot({ path: join(OUT, "design-l1-carte-pressee-412.png") });
+
+// --- Design L2 : au téléphone (Pixel 7, tactile), la colonne d'outils s'arrête au-dessus de la barre du bas et défile au doigt ---
+{
+  const { devices } = await import("playwright");
+  const tactile = await navigateur.newContext({ ...devices["Pixel 7"], storageState: await contexte.storageState(), permissions: ["clipboard-read", "clipboard-write"] });
+  const tel = await tactile.newPage();
+  await tel.goto(`${BASE}/geodata`);
+  await tel.locator("[data-gd-barre-outils]").waitFor();
+  await tel.waitForTimeout(500);
+  // Carte d'arrivée au téléphone (P1, E-03) : carte vide (aucune dernière carte), consigne ≤ 25 % de la hauteur de la
+  // carte, hors de la colonne d'outils.
+  const tel0 = await tactile.newPage();
+  await tel0.addInitScript(() => { try { localStorage.removeItem("geodata.derniere-carte"); } catch { /* sans stockage */ } });
+  await tel0.goto(`${BASE}/geodata`);
+  await tel0.locator("[data-gd-accueil]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  await tel0.waitForTimeout(800);
+  const a = await tel0.evaluate(() => {
+    const c = document.querySelector("[data-gd-accueil]")?.getBoundingClientRect(), m = document.querySelector("main.gd-carte").getBoundingClientRect();
+    const o = document.querySelector("[data-gd-barre-outils]").getBoundingClientRect();
+    return c ? { part: c.height / m.height, chevauche: c.right > o.left && c.left < o.right && c.bottom > o.top && c.top < o.bottom, largeurCarte: m.width / window.innerWidth, colonne: o.width } : null;
+  });
+  check("ARRIVÉE · téléphone : consigne ≤ 25 % de la carte, sans recouvrir la colonne (≤ 56 px) ; carte ≥ 75 % de la largeur", !!a && a.part <= 0.25 && !a.chevauche && a.largeurCarte >= 0.75 && a.colonne <= 56, JSON.stringify(a));
+  await tel0.screenshot({ path: join(OUT, "arrivee-pixel7.png") });
+  await tel0.close();
+  const g = await tel.evaluate(() => {
+    const col = document.querySelector("[data-gd-barre-outils]"), poignee = document.querySelector("[data-gd-poignee]");
+    const r = col.getBoundingClientRect(), barre = document.querySelector("[data-gd-barre-bas-nav]").getBoundingClientRect();
+    const mini = document.querySelector("[data-gd-barre-recherche]").getBoundingClientRect();
+    return { bas: r.bottom, miniBas: mini.bottom, barreHaut: barre.top, defile: col.scrollHeight > col.clientHeight, ta: getComputedStyle(col).touchAction, taPoignee: getComputedStyle(poignee).touchAction, hPoignee: poignee.getBoundingClientRect().height };
+  });
+  check("DESIGN L2 · téléphone : colonne d'outils et mini-barre au-dessus de la barre du bas (aucun outil caché dessous)", g.bas <= g.barreHaut && g.miniBas <= g.barreHaut, JSON.stringify(g));
+  check("DESIGN L2 · téléphone : la colonne défile au doigt (pan-y), la poignée seule capte le glisser (≥ 24 px)", g.ta === "pan-y" && g.taPoignee === "none" && g.hPoignee >= 24, JSON.stringify(g));
+  // Geste tactile réel (événements tactiles CDP) : un balayage vers le haut dans la colonne la fait défiler. Avec
+  // `touch-action: none` (avant le lot), le même geste ne la fait pas bouger.
+  const col = await tel.locator("[data-gd-barre-outils]").boundingBox();
+  const cdp = await tactile.newCDPSession(tel);
+  const x = Math.round(col.x + col.width / 2), y0 = Math.round(col.y + col.height - 30);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: y0 }] });
+  for (let y = y0 - 10; y >= y0 - 200; y -= 10) { await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y }] }); await tel.waitForTimeout(16); }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await tel.waitForTimeout(400);
+  const defilement = await tel.locator("[data-gd-barre-outils]").evaluate((c) => c.scrollTop);
+  check("DESIGN L2 · téléphone : un balayage du doigt fait défiler la colonne d'outils", !g.defile || defilement > 0, `scrollTop=${defilement}`);
+  // Le dernier outil (« Copier l'adresse de cette vue ») est atteignable et répond au toucher.
+  const lien = tel.locator("[data-gd-barre-outil='lien']");
+  await lien.scrollIntoViewIfNeeded();
+  const bl = await lien.boundingBox();
+  await lien.tap();
+  await tel.waitForTimeout(300);
+  const annonce = await tel.getByText(/Adresse de la vue copiée|Copiez l'adresse de la vue/).count();
+  check("DESIGN L2 · téléphone : « Copier l'adresse de cette vue » visible au-dessus de la barre et activé par tap()", !!bl && bl.y + bl.height <= g.barreHaut && annonce > 0, JSON.stringify(bl));
+  await tel.screenshot({ path: join(OUT, "design-l2-outils-defiles-412.png") });
+  await tactile.close();
+}
+
 // --- GEO 12 : téléphone, un seul panneau ouvert à la fois ---
 await page.setViewportSize({ width: 390, height: 844 });
 await page.goto(`${BASE}/geodata`);
@@ -1152,7 +1423,7 @@ const boiteMenuCartes = await page.locator("#gd-menu-liste").boundingBox();
 check("GEO 12 · téléphone : la rubrique « Cartes » dépliée reste dans l'écran", boiteMenuCartes.x >= 0 && boiteMenuCartes.x + boiteMenuCartes.width <= 391 && boiteMenuCartes.y + boiteMenuCartes.height <= 845, JSON.stringify(boiteMenuCartes));
 await page.locator("[data-gd-menu]").click();
 const barreMiniTel = await page.locator("[data-gd-barre-recherche]").boundingBox(), basTel = await page.locator(".maplibregl-ctrl-bottom-right").boundingBox();
-check("GEO 12 · téléphone : mini-barre (Loupe, Enregistrer, ≡, Fond, Plan / Satellite) entière, sans chevaucher l'échelle ni les sources", (await page.locator("[data-gd-barre-recherche] button").count()) === 5 && barreMiniTel.x >= 0 && barreMiniTel.x + barreMiniTel.width <= 391 && (!basTel || barreMiniTel.y + barreMiniTel.height <= basTel.y || barreMiniTel.x + barreMiniTel.width <= basTel.x), `${JSON.stringify(barreMiniTel)} / ${JSON.stringify(basTel)}`);
+check("GEO 12 · téléphone : mini-barre (Loupe, Enregistrer, ≡, Fond, Emplacements Projets) entière, sans chevaucher l'échelle ni les sources", (await page.locator("[data-gd-barre-recherche] button").count()) === 5 && barreMiniTel.x >= 0 && barreMiniTel.x + barreMiniTel.width <= 391 && (!basTel || barreMiniTel.y + barreMiniTel.height <= basTel.y || barreMiniTel.x + barreMiniTel.width <= basTel.x), `${JSON.stringify(barreMiniTel)} / ${JSON.stringify(basTel)}`);
 // Téléphone : le panneau Données (posé en bas) est refermé avant de déplier le fil.
 if (await page.locator("[data-gd-panneau]").count()) await page.locator("[data-gd-fermer-panneau]").click();
 await deplierFil(page);
@@ -1164,11 +1435,35 @@ await volet(page, "cartes");
 const ouverts = await page.evaluate(() => [document.querySelector(".gd-panneau.gd-ouvert"), document.querySelector("[data-gd-volet-ouvert]")].filter(Boolean).length);
 check("GEO 12 · téléphone : un seul panneau principal ouvert", ouverts === 1);
 check("GEO 12 · téléphone : aucun débordement horizontal", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-// Barre du bas (D-GD-52) : Carte · Chercher · Couches · Enregistrer, en bas de l'écran, sous les panneaux.
+// Barre du bas (D-GD-52, chantier Design L7) : Carte · Chercher · Couches · Enregistrer · Plus, seule barre en bas de l'écran.
 const barreBas = page.locator("[data-gd-barre-bas-nav]");
 const boiteBas = await barreBas.boundingBox();
-check("barre du bas (D-GD-52) : au téléphone, quatre boutons nommés en bas de l'écran, panneaux au-dessus", !!boiteBas && Math.abs(boiteBas.y + boiteBas.height - 844) <= 2 && (await barreBas.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-gd-barre-bas")).join(","))) === "carte,chercher,couches,enregistrer"
+check("barre du bas (D-GD-52, L7) : au téléphone, cinq boutons nommés en bas de l'écran, panneaux au-dessus", !!boiteBas && Math.abs(boiteBas.y + boiteBas.height - 844) <= 2 && (await barreBas.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("data-gd-barre-bas")).join(","))) === "carte,chercher,couches,enregistrer,plus"
   && await page.evaluate(() => { const v = document.querySelector("[data-gd-volet-ouvert], .gd-panneau.gd-ouvert")?.getBoundingClientRect(); const b = document.querySelector("[data-gd-barre-bas-nav]")?.getBoundingClientRect(); return !v || !b || v.bottom <= b.top + 1; }), JSON.stringify(boiteBas));
+// L7 : une seule barre (la barre de l'application n'est pas rendue sur GeoData), au moins 64 px, cibles d'au moins 48 px ;
+// « Plus » ouvre la feuille de l'application avec la navigation principale en tête, Échap la ferme et rend le focus.
+check("L7 · GeoData : une seule barre du bas (pas de barre de l'application), hauteur ≥ 64 px, boutons ≥ 48 px", (await page.locator("[data-fd-barre-bas]").count()) === 0 && (boiteBas?.height ?? 0) >= 63.5
+  && (await barreBas.locator("button").evaluateAll((bs) => bs.every((b) => b.getBoundingClientRect().height >= 48))), JSON.stringify(boiteBas));
+if (await page.locator("[data-gd-volet-ouvert]").count()) await page.locator("[data-gd-volet-ouvert] .gd-ligne-titre").getByRole("button", { name: "Fermer" }).click();
+const plusGd = barreBas.locator("[data-gd-barre-bas='plus']");
+// Survol d'un bouton non pressé : le fond reste sur le vert de la barre (la règle générique du survol, presque blanche, ne
+// s'applique pas), le libellé blanc reste lisible.
+await barreBas.locator("[data-gd-barre-bas='chercher']").hover();
+const survolBas = await barreBas.locator("[data-gd-barre-bas='chercher']").evaluate((b) => ({ fond: getComputedStyle(b).backgroundColor, texte: getComputedStyle(b).color }));
+check("L7 · survol de « Chercher » : fond translucide sur le vert, libellé blanc", survolBas.texte === "rgb(255, 255, 255)" && /^rgba\(255, 255, 255, 0\.0\d+\)$/.test(survolBas.fond), JSON.stringify(survolBas));
+await plusGd.click();
+const feuilleGd = page.locator("[data-fd-feuille-plus]");
+await feuilleGd.waitFor({ state: "visible", timeout: 5_000 });
+await page.waitForTimeout(400);
+check("L7 · « Plus » de GeoData : feuille ouverte, navigation principale en tête (Accueil, Projets, Studio, GeoData courant), aria-expanded", (await plusGd.getAttribute("aria-expanded")) === "true"
+  && (await feuilleGd.locator("section").first().locator("[data-fd-entree]").evaluateAll((as) => as.map((a) => a.getAttribute("data-fd-entree")).join(","))) === "accueil,projets,studio,geodata"
+  && (await feuilleGd.locator("[data-fd-entree='geodata']").getAttribute("aria-current")) === "page"
+  && await page.evaluate(() => document.activeElement?.id === "fd-feuille-plus-titre"));
+await page.screenshot({ path: join(OUT, "02d-telephone-plus.png") });
+await page.keyboard.press("Escape");
+await feuilleGd.waitFor({ state: "hidden", timeout: 5_000 });
+await page.waitForFunction(() => document.querySelector("[data-gd-barre-bas='plus']")?.getAttribute("aria-expanded") === "false" && document.activeElement?.getAttribute("data-gd-barre-bas") === "plus", null, { timeout: 5_000 }).catch(() => undefined);
+check("L7 · Échap ferme la feuille, rend le focus à « Plus » et remet aria-expanded à false", (await plusGd.getAttribute("aria-expanded")) === "false" && await page.evaluate(() => document.activeElement?.getAttribute("data-gd-barre-bas") === "plus"));
 await barreBas.locator("[data-gd-barre-bas='carte']").click();
 check("barre du bas : « Carte » ferme panneaux et volets", (await page.locator("[data-gd-volet-ouvert], .gd-panneau.gd-ouvert").count()) === 0 && (await barreBas.locator("[data-gd-barre-bas='carte']").getAttribute("aria-pressed")) === "true");
 await barreBas.locator("[data-gd-barre-bas='couches']").click();
@@ -1257,6 +1552,38 @@ const statutCouche = (await tiers.request.get(`${BASE}/geodata/api/couches/${cou
 const statutFiche = (await tiers.request.get(`${BASE}${lienFiche}`)).status();
 check("GEO 08 · un tiers : carte, couche privée et fiche d'export refusées (404)", statutCarte === 404 && statutCouche === 404 && statutFiche === 404, `${statutCarte}/${statutCouche}/${statutFiche}`);
 
+// --- Carte robuste (P2) : tuiles d'une couche refusées → avis sur cette couche, la carte et ses outils restent ---
+{
+  const ctxRefus = await navigateur.newContext({ viewport: { width: 1440, height: 900 } });
+  const pr = await ctxRefus.newPage();
+  pr.on("pageerror", (e) => erreurs.push(e.message));
+  await connecter(pr, alice);
+  await pr.addInitScript(() => { try { localStorage.removeItem("geodata.derniere-carte"); } catch { /* sans stockage */ } });
+  // Toutes les tuiles vectorielles des couches (et du contour d'arrivée) refusées par « le serveur ».
+  await pr.route("**/geodata/api/tuiles/**", (r) => r.fulfill({ status: 403, body: "" }));
+  await pr.goto(`${BASE}/geodata`);
+  await pr.locator(".maplibregl-canvas").waitFor({ timeout: 20_000 });
+  await pr.waitForFunction(() => document.querySelector("[data-gd-moteur]")?.getAttribute("data-gd-etat-moteur") === "pret", null, { timeout: 20_000 }).catch(() => undefined);
+  check("P2 · contour d'arrivée refusé : aucune panne de la carte", (await pr.locator("[data-gd-erreur-carte]").count()) === 0);
+  await onglet(pr, "catalogue");
+  await pr.locator("[data-gd-entete-categorie='test']").click();
+  const carteRefus = pr.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" });
+  await carteRefus.waitFor();
+  await carteRefus.locator("[data-gd-ajouter]").click();
+  await pr.locator("[data-gd-avis-couches]").waitFor({ timeout: 15_000 }).catch(() => undefined);
+  const etatMoteur = await pr.locator("[data-gd-moteur]").getAttribute("data-gd-etat-moteur");
+  check("P2 · tuiles d'une couche refusées : avis non bloquant qui nomme la couche, moteur prêt, outils disponibles",
+    (await pr.locator("[data-gd-avis-couches]").count()) === 1 && ((await pr.locator("[data-gd-avis-couches]").textContent()) ?? "").includes("Unités synthétiques") &&
+    (await pr.locator("[data-gd-erreur-carte]").count()) === 0 && etatMoteur === "pret" && !(await pr.locator("[data-gd-barre-outil='zoom-plus']").isDisabled()), `moteur ${etatMoteur}`);
+  await onglet(pr, "couches");
+  check("P2 · panneau Couches : état « refusée » sur la couche", (await pr.locator("[data-gd-etat-couche='refusee']").count()) === 1);
+  await pr.screenshot({ path: join(OUT, "p2-couche-refusee-1440.png") });
+  await pr.locator("[data-gd-couche-active]").first().getByRole("button", { name: "Retirer", exact: true }).click().catch(() => undefined);
+  await pr.waitForTimeout(300);
+  check("P2 · avis oublié quand la couche quitte la carte", (await pr.locator("[data-gd-avis-couches]").count()) === 0);
+  await ctxRefus.close();
+}
+
 // --- GEO 11 : sans WebGL ---
 const sansGl = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ["--disable-gpu", "--disable-software-rasterizer", "--disable-webgl", "--disable-3d-apis"] });
 const p2 = await (await sansGl.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
@@ -1270,6 +1597,37 @@ await p2.locator("[data-gd-recherche]").press("Enter");
 await p2.locator("[data-gd-resultat='002']").click();
 await p2.locator("[data-gd-fiche='002']").waitFor();
 check("GEO 11 · sans WebGL : recherche et fiche restent utilisables", true);
+// Correction de la porte dev → tests (P2) : sans WebGL, une couche s'ajoute et sa table liste ses lignes.
+await onglet(p2, "catalogue");
+await p2.locator("[data-gd-entete-categorie='test']").click();
+const ajouterSansGl = p2.locator("[data-gd-couche-catalogue]").filter({ hasText: "Unités synthétiques (test)" }).locator("[data-gd-ajouter]");
+await ajouterSansGl.waitFor();
+// La dernière carte rouverte peut déjà porter la couche (« Déjà sur la carte ») : l'ajout n'est fait que s'il est offert.
+if (await ajouterSansGl.isEnabled()) await ajouterSansGl.click();
+await onglet(p2, "couches");
+await p2.locator("[data-gd-couche-active]").filter({ hasText: "Unités synthétiques" }).first().getByRole("button", { name: "Table" }).click();
+await p2.waitForFunction(() => document.querySelectorAll("[data-gd-table] [data-gd-ligne]").length > 0, null, { timeout: 10_000 }).catch(() => undefined);
+check("GEO 11 · sans WebGL : catalogue, ajout d'une couche et table de ses lignes utilisables", (await p2.locator("[data-gd-table] [data-gd-ligne]").count()) > 0 && (await p2.locator("[data-gd-moteur]").getAttribute("data-gd-etat-moteur")) === "sans-webgl");
+// P7 : sans carte, Alt+O ouvre l'altitude au point avec le focus sur la longitude ; la lecture se fait par coordonnées.
+await p2.locator("[data-gd-table]").getByRole("button", { name: "Fermer la table" }).click().catch(() => undefined);
+await p2.locator("body").press("Alt+o");
+await p2.waitForFunction(() => document.activeElement?.hasAttribute("data-gd-saisie-lon"), null, { timeout: 5000 }).catch(() => undefined);
+check("P7 · sans WebGL : Alt+O met le focus sur la longitude de la saisie", await p2.evaluate(() => !!document.activeElement?.hasAttribute("data-gd-saisie-lon")));
+await p2.keyboard.type("-7.6");
+await p2.locator("[data-gd-saisie-lat]").fill("33.5");
+await p2.keyboard.press("Enter");
+await p2.locator("[data-gd-terrain-point]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+check("P7 · sans WebGL : l'altitude par coordonnées répond (valeur ou motif, jamais estimée)", (await p2.locator("[data-gd-terrain-point]").count()) === 1);
+await p2.screenshot({ path: join(OUT, "p7-sans-webgl-altitude.png") });
+// P13 sans WebGL : l'analyse de site se fait par la fiche ou par coordonnées saisies.
+await p2.evaluate(() => document.activeElement?.blur());
+await p2.locator("body").press("Alt+q");
+await p2.locator("[data-gd-site-lon]").waitFor({ timeout: 5000 }).catch(() => undefined);
+await p2.locator("[data-gd-site-lon]").fill("-8.9");
+await p2.locator("[data-gd-site-lat]").fill("30.1");
+await p2.locator("[data-gd-site-coordonnees] button[type='submit']").click();
+await p2.locator("[data-gd-site='ok']").waitFor({ timeout: 20_000 }).catch(() => undefined);
+check("P13 · sans WebGL : lecture de site par coordonnées saisies (sept rubriques)", (await p2.locator("[data-gd-site-rubrique]").count()) === 7);
 await sansGl.close();
 
 // --- Prix immobiliers (lot P7, Concept Prix v1.1 §4–§6) : panneau du catalogue et section de la fiche ---
@@ -1397,9 +1755,7 @@ const en = await (await navigateur.newContext({ viewport: { width: 1440, height:
 await en.goto(`${BASE}/inscription`);
 await en.locator("[data-choix-langue]").selectOption("en");
 await en.waitForFunction(() => document.documentElement.lang === "en");
-await en.fill('input[name="email"]', `gd-en-${suffixe}@example.test`);
-await en.fill('input[name="password"]', MDP);
-await en.click('button[type="submit"]');
+await inscrireDansLaPage(en, `gd-en-${suffixe}@example.test`, MDP, BASE, { dejaSurLaPage: true });
 await en.waitForURL(/\/(accueil|projets)/);
 const FR = /[éèêàùçœ«»]|\b(le|la|les|des|du|une|est|sont|pour|avec|aucun|aucune|sans|dans|sur|au|aux|et|ou|ce|cette|vos|votre|carte|couche|valeur)\b/i;
 const residus = new Set();
@@ -1416,6 +1772,8 @@ async function releve() {
 }
 await en.goto(`${BASE}/geodata`);
 await en.locator("[data-geodata-page]").waitFor();
+await en.locator("[data-gd-accueil]").waitFor({ timeout: 10_000 }).catch(() => undefined);
+if (await en.locator("[data-gd-accueil]").count()) check("interface anglaise : consigne d'arrivée traduite (P1)", ((await en.locator("[data-gd-accueil] h2").textContent()) ?? "") === "Welcome to GeoData" && ((await en.locator("[data-gd-accueil-catalogue]").textContent()) ?? "").trim() === "Open the catalogue");
 await releve();
 for (const v of ["donnees", "cartes", "etudes", "import", "export"]) { await volet(en, v); await releve(); }
 for (const e of ["collection:nouveau", "collection:ouvrir"]) { await entreeMenu(en, e); await en.locator("[data-gd-collection-panneau]").waitFor(); await releve(); }

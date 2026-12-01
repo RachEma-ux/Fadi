@@ -1,0 +1,57 @@
+/* Page d'une présentation 3D publiée (cas 4, lot C2, étape 5 ; maquette p5/c2-p5b-lien-telephone.png) : téléphone
+   d'abord ; mêmes teintes que le lecteur (aucune couleur nouvelle). */
+.presentation-page {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 28px;
+  background: #2c2c2c;
+  color: #fffaf0;
+  font-family: Inter, system-ui, sans-serif;
+}
+.presentation-page-marque {
+  position: absolute;
+  left: 24px;
+  top: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.presentation-page h1 {
+  margin: 0 0 14px;
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1.08;
+}
+.presentation-page p {
+  margin: 0 0 22px;
+  font-size: 15px;
+  line-height: 1.5;
+  opacity: 0.8;
+  max-width: 36em;
+}
+.presentation-page-bouton {
+  align-self: flex-start;
+  border: 1px solid currentColor;
+  border-radius: 22px;
+  padding: 11px 20px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+.presentation-page .presentation-page-pied {
+  position: absolute;
+  left: 28px;
+  right: 28px;
+  bottom: 34px;
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.55;
+}

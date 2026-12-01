@@ -25,7 +25,7 @@ async function main() {
     // eslint-disable-next-line no-console
     console.log(`Schema applied (init.sql). Base de départ ${rapport.baseAppliquee ? "appliquée" : "inchangée"} ; ${rapport.appliquees.length} migration(s) appliquée(s).`);
     // eslint-disable-next-line no-console
-    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${rapport.base.tentatives} essai(s), statistiques des requêtes ${rapport.base.pgStatStatements}.`);
+    if (rapport.base) console.log(`Migration : ${rapport.base.dureeMs} ms, ${rapport.base.tentatives} essai(s), rôle ${rapport.base.role}, statistiques des requêtes ${rapport.base.pgStatStatements}.`);
     // BD-9.6 (D-GD-29) : catalogues de données du Parcours chargés en base depuis les fichiers livrés (idempotent).
     // eslint-disable-next-line no-console
     console.log(ligneBilanCatalogues(await chargerCatalogues(pool)));

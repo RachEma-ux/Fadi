@@ -25,6 +25,7 @@
  */
 import { chromium } from "playwright";
 import { randomUUID } from "node:crypto";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const erreurs = [];
@@ -49,10 +50,7 @@ try {
   page.on("pageerror", (e) => erreurs.push(e.message));
   const dialogues = [];
   page.on("dialog", (d) => { dialogues.push(d.message()); void d.dismiss(); });
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', `studio-domaines-${Date.now()}@example.com`);
-  await page.fill('input[name="password"]', "studio-domaines-ci-123");
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, `studio-domaines-${Date.now()}@example.com`, "studio-domaines-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   const api = async (method, path, data) => {
     const r = await page.request[method](`${BASE}${path}`, data === undefined ? undefined : { data });
@@ -282,7 +280,8 @@ try {
   check("NAV-007 : changer de domaine ne demande rien et garde le brouillon", dialogues.length === 0
     && (await enAttente()) === "1" && (await page.locator("[data-studio-etat]").textContent()) === "Brouillon non enregistré", dialogues.join(" | "));
   // Ctrl + clic : l'adresse du domaine s'ouvre ailleurs ; la variante n'est ni quittée ni gardée.
-  const ailleurs = context.waitForEvent("page", { timeout: 10000 }).catch(() => null);
+  // Sous charge, l'ouverture d'un onglet par le navigateur peut dépasser 10 s : l'attente passe à 30 s.
+  const ailleurs = context.waitForEvent("page", { timeout: 30000 }).catch(() => null);
   await nav.getByRole("link", { name: "BIM et coordination", exact: true }).click({ modifiers: ["Control"] });
   const onglet = await ailleurs;
   check("I-6 : Ctrl + clic sur un domaine ouvre son adresse ailleurs, sans garde ni changement ici", !!onglet && dialogues.length === 0 && page.url() === `${base}?domaine=visualisation`
@@ -331,10 +330,11 @@ try {
   check("I-5 : téléphone, boutons de planche de 44 px ; échelle dans la barre d'état", m.planches.length === 3 && m.planches.every((h) => h >= 44) && m.echelle, m.planches.join(","));
   // RISQ-02 : l'ancien mode immersif (qui supprimait la barre latérale) n'est pas réemployé par Studio, au gabarit téléphone.
   const immersif = await mobile.evaluate(() => {
-    const barre = document.querySelector(".app-sidebar"), r = barre?.getBoundingClientRect();
+    // Lot Design L6 : au téléphone, la navigation de Fadi est la barre du bas (le rail est masqué sous 700 px).
+    const barre = document.querySelector("[data-fd-barre-bas]"), r = barre?.getBoundingClientRect();
     return { immersif: document.body.classList.contains("atelier-immersive"), barre: !!barre && getComputedStyle(barre).display !== "none" && getComputedStyle(barre).visibility !== "hidden" && !!r && r.width > 0 && r.height > 0 };
   });
-  check("RISQ-02 téléphone : sur la planche de Studio, la barre latérale de Fadi reste affichée, aucun mode immersif", !immersif.immersif && immersif.barre && await mobile.locator(".app-sidebar").isVisible(), JSON.stringify(immersif));
+  check("RISQ-02 téléphone : sur la planche de Studio, la navigation de Fadi (barre du bas) reste affichée, aucun mode immersif", !immersif.immersif && immersif.barre && await mobile.locator("[data-fd-barre-bas]").isVisible(), JSON.stringify(immersif));
   const menu = mobile.locator("[data-studio-domaines-menu]");
   check("téléphone : le menu nomme le domaine affiché", ((await menu.textContent()) ?? "").includes("Dessin et modélisation") && (await menu.getAttribute("aria-expanded")) === "false");
   await menu.focus();

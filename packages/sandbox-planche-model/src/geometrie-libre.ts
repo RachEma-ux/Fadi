@@ -32,6 +32,7 @@
  *    ne recalcule pas l'intersection avec la géométrie traversée (seuls les sommets confondus fusionnent) ;
  *  - `decaler` ne traite que la boucle extérieure (pas d'élagage des recouvrements, Alt non modélisé).
  */
+import { suivreAnnotations } from "./cotes.js";
 import {
   type Vec3,
   AXE_X,
@@ -53,7 +54,10 @@ import {
 } from "./vecteur.js";
 
 import { erreurPlanche, exigerComplexite } from "./diagnostics.js";
+import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS_LIBRE_MAX, compterAncres, echantillonner, estPlane, msgSegmentsLibre, normaleDesPoints, segmentsMinimum, seCroise, transformerControle } from "./courbes-libres.js";
 import { triangulerFace } from "./maillage.js";
+import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
+import type { VolumeCompose } from "./volume-compose.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation } from "./annotations.js";
 import {
   type BoutPiece,
@@ -87,6 +91,13 @@ export interface Arete {
   readonly masquee?: boolean;
   /** Courbe d'appartenance (cercle, polygone, arc) : la gomme efface la courbe entière. */
   readonly courbe?: Id;
+  /** (Cas 2, lot 4) Balise de l'arête nue (balise courante à la création ou classement). */
+  readonly balise?: Id;
+  /**
+   * (Cas 4, lot C1, étape 3 : D1-F19-028) Longueur relevée au télémètre laser quand l'arête a été validée depuis un tir
+   * (m). La provenance « mesurée » ne vaut que tant que l'arête garde cette longueur (`provenanceArete`).
+   */
+  readonly mesureeTelemetre?: number;
 }
 
 export interface Face {
@@ -98,9 +109,12 @@ export interface Face {
   readonly materiauVerso?: string;
   /** Masquée (menu contextuel « Masquer », lot 5) : ni affichée, ni accrochée, ni sélectionnable. */
   readonly masquee?: boolean;
+  /** (Cas 2, lot 4) Balise de la face nue. */
+  readonly balise?: Id;
 }
 
-export type GenreCourbe = "cercle" | "polygone" | "arc";
+/** (F03, lot 0) « libre » : courbe de Bézier ou courbe par points, qui garde sa définition (`controle`). */
+export type GenreCourbe = "cercle" | "polygone" | "arc" | "libre";
 
 export interface Courbe {
   readonly id: Id;
@@ -109,6 +123,8 @@ export interface Courbe {
   readonly centre: Vec3;
   readonly rayon: number;
   readonly normale: Vec3;
+  /** (F03, lot 0) Définition d'une courbe libre : ancres et poignées, ou points de passage ; absente = courbe figée. */
+  readonly controle?: ControleCourbe;
 }
 
 /** Matrice 4×4 en lignes (m[4*ligne + colonne]), transformation affine. */
@@ -124,13 +140,48 @@ export interface Occurrence {
   readonly balise?: string;
   /** Nom de l'occurrence (Info entité, lot 5). */
   readonly nom?: string;
+  /** (Protocole des extensions, lot 5) Données attachées par les extensions, rangées par extension ; suivent l'objet copié. */
+  readonly donnees?: DonneesExtensions;
   /** Masquée (lot 5) : ni affichée, ni accrochée, ni sélectionnable, jusqu'à « Réafficher ». */
   readonly masquee?: boolean;
   /** Verrouillée (lot 5) : aucune transformation, aucun effacement, aucune édition tant que le verrou tient. */
   readonly verrouille?: boolean;
   /** (Lot L14) Repère de pièce (liste de débit) : posé par la renumérotation, gardé par une copie. */
   readonly repere?: string;
+  /** (Cas 4, niveaux d'étage) Niveau d'étage de l'objet (`annotations.niveaux`) : l'objet suit son altitude. */
+  readonly niveau?: Id;
+  /** (Cas 4, lot C4, étape 5) Statut des travaux ; hérité par le contenu ; absent = sans statut. */
+  readonly statut?: StatutTravaux;
+  /** (Cas 2, lot 2) Exclu de l'accrochage : affiché et sélectionnable, mais aucun point ne s'y accroche. */
+  readonly horsAccrochage?: boolean;
+  /**
+   * (Cas 4, lot C4, étape 6) Identité IFC d'un objet importé d'un IFC structuré : classe (« IfcWall ») et GlobalId,
+   * gardés pour le réexport. Absente = objet de la Planche.
+   */
+  readonly ifc?: IdentiteIfc;
+  /**
+   * (Cas 2, lot 8, n° 25) Ouverture découpée par ce composant dans sa face d'appui : contexte de la face (`dans`, absent =
+   * racine) et contour du trou dans ce contexte. Le trou suit l'occurrence (déplacée, remplacée, effacée).
+   */
+  readonly ouverture?: { readonly dans?: Id; readonly contour: readonly Vec3[] };
+  /** (Cas 4, lot C1, étape 1c) Copie liée : occurrence de l'étage source dont cet objet est la copie sur un étage lié. */
+  readonly copieDe?: Id;
 }
+
+/** Identité IFC d'un objet : classe IFC en casse d'origine et GlobalId (22 caractères). */
+export interface IdentiteIfc {
+  readonly classe: string;
+  readonly globalId: string;
+}
+
+/** Identité IFC reçue (document, delta) : jamais crue sur parole. */
+export const estIdentiteIfc = (v: unknown): v is IdentiteIfc =>
+  typeof v === "object" && v !== null && !Array.isArray(v) && typeof (v as Record<string, unknown>)["classe"] === "string" && /^Ifc[A-Za-z0-9]{1,60}$/.test((v as Record<string, string>)["classe"]!) && typeof (v as Record<string, unknown>)["globalId"] === "string" && /^[0-9A-Za-z_$]{22}$/.test((v as Record<string, string>)["globalId"]!);
+
+/** Statut des travaux d'un objet (D10-F14-123) : existant, à démolir, projeté. */
+export type StatutTravaux = "existant" | "a-demolir" | "projete";
+export const STATUTS_TRAVAUX: readonly StatutTravaux[] = ["existant", "a-demolir", "projete"];
+export const estStatutTravaux = (v: unknown): v is StatutTravaux => v === "existant" || v === "a-demolir" || v === "projete";
 
 export interface Contexte {
   readonly sommets: Readonly<Record<Id, Sommet>>;
@@ -143,13 +194,77 @@ export interface Contexte {
 export type GenreDefinition = "groupe" | "composant";
 
 /** Options de la boîte « Créer un composant » (§5.6) ; `collerA` et les interrupteurs sont conservés tels quels (effets nv, déclarés). */
+/**
+ * (Protocole des extensions, lot 5) Données attachées par les extensions : `{ <extension> : { <clé> : valeur } }`.
+ * Des données seulement (texte, nombre, booléen, `null`, listes et objets de ceux-ci) ; formes jugées par
+ * `donnees-extensions.ts`.
+ */
+export type DonneesExtensions = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
 export interface MetadonneesDefinition {
   readonly description?: string;
+  /** (Protocole des extensions, lot 5) Données attachées au composant par les extensions. */
+  readonly donnees?: DonneesExtensions;
   readonly collerA?: "aucun" | "tout" | "horizontal" | "vertical" | "incline";
   readonly decouperOuverture?: boolean;
   readonly faceCamera?: boolean;
   /** (Lot L11) Pièce de profilé : de quoi régénérer la géométrie sur commande ; jamais une seconde géométrie. */
   readonly piece?: MetadonneesPiece;
+  /** (Extension « Composants dynamiques ») Paramètres, options et règles du composant ; absent = composant ordinaire. */
+  readonly dynamique?: ComposantDynamique;
+  /** (Cas 2, lot 8) Composant d'agence (fichier `fadi-composant/1` archivé en base) : de quoi le régénérer à la demande. */
+  readonly composantAgence?: ComposantAgenceDefinition;
+  /** (Famille F04, lot 0) Volume composé : booléen qui garde ses volumes sources (`volume-compose.ts`). */
+  readonly volumeCompose?: VolumeCompose;
+}
+
+/** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
+export interface ComposantAgenceDefinition {
+  readonly fichier: string;
+  /** Identifiant de l'archive du fichier en base (absent si l'archivage a échoué ou n'est pas encore fait). */
+  readonly archive?: string;
+  readonly genre: "fenetre" | "porte" | "baie" | "garde-corps";
+  /** Main déclarée par le fichier (porte, équipement) : le miroir lisible la garde. */
+  readonly main?: "gauche" | "droite";
+  /** Valeurs en mètres (largeur, hauteur, allège, vantaux, longueur, vide maximal…), saisies ou reprises de la baie. */
+  readonly valeurs: Readonly<Record<string, number>>;
+  /** Texte du fichier tel qu'il a été lu (pour régénérer sans relire la base). */
+  readonly texte: string;
+}
+
+/** Option montrée à l'utilisateur pour un paramètre : zone de texte, ou liste quand `choix` est donné. */
+export interface OptionDynamique {
+  readonly libelle: string;
+  readonly choix?: readonly { readonly libelle: string; readonly valeur: string }[];
+}
+/** Paramètre d'un composant dynamique : un nom, une valeur ou une formule (« =… »), exposé ou non comme option. */
+export interface ParametreDynamique {
+  readonly nom: string;
+  readonly valeur: string;
+  readonly option?: OptionDynamique;
+}
+/**
+ * Attributs prédéfinis qu'une règle peut fixer sur un objet enfant (noms de SketchUp ; longueurs en mètres, angles en
+ * degrés). RotX et RotY : phase 1, lot 1 (26 novembre 2026).
+ */
+export const ATTRIBUTS_DYNAMIQUES = ["X", "Y", "Z", "LenX", "LenY", "LenZ", "RotX", "RotY", "RotZ", "Hidden", "Material", "Copies"] as const;
+export type AttributDynamique = (typeof ATTRIBUTS_DYNAMIQUES)[number];
+/** Règle : l'attribut d'un objet enfant (occurrence du contenu du composant) donné par une valeur ou une formule. */
+export interface RegleDynamique {
+  readonly objet: Id;
+  readonly attribut: AttributDynamique;
+  readonly formule: string;
+}
+export interface ComposantDynamique {
+  readonly parametres: readonly ParametreDynamique[];
+  readonly regles: readonly RegleDynamique[];
+  /** Copies tenues par le moteur (attribut `Copies`) : objet d'origine → ses copies, dans l'ordre. */
+  readonly copies?: Readonly<Record<Id, readonly Id[]>>;
+  /**
+   * (Phase 1, lot 1) Action au clic de l'outil Interagir (« onClick » de SketchUp) : `SET("Nom", v1, v2…)` ou
+   * `ALTER("Nom", v1, v2…)`, plusieurs actions séparées par « ; ». Absent = le composant ne réagit pas au clic.
+   */
+  readonly surClic?: string;
 }
 
 /** (Lot L11) Métadonnées d'une pièce de profilé, portées par sa définition (composant). */
@@ -587,7 +702,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -631,7 +746,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -675,6 +790,8 @@ class Travail {
     const { occ } = this.occurrence(dans);
     const def = this.definitions.get(occ.definition);
     if (!def) throw new Error(`Définition inconnue : ${occ.definition}`);
+    // (F04, décision de Roch du 29.11.2026) Le résultat d'un volume composé fermé ne se retouche pas directement.
+    if (def.volumeCompose && !def.volumeCompose.ouvert) throw new Error(MOTIF_RETOUCHE_VOLUME);
     // Édition d'un groupe partagé : l'occurrence éditée garde les identifiants, les autres reçoivent la copie.
     if (def.genre === "groupe" && this.nombreOccurrences(def.id) > 1) return this.rendreUnique(dans, true);
     return this.salir(def.contenu);
@@ -695,11 +812,13 @@ class Travail {
     const def = this.definitions.get(occ.definition);
     if (!def) throw new Error(`Définition inconnue : ${occ.definition}`);
     this.salir(ctx);
-    const copie = cloner(this, def.contenu);
+    const map = new Map<Id, Id>();
+    const copie = cloner(this, def.contenu, map);
     const id = this.id("d");
     const pourOcc = garderIds ? def.contenu : copie;
-    if (garderIds) this.definitions.set(def.id, { ...def, contenu: copie });
-    this.definitions.set(id, { id, nom: this.nomUnique(def.nom), genre: def.genre, contenu: pourOcc, ...metaDe(def) });
+    // Composants dynamiques : la définition qui reçoit le clone voit ses règles suivre les nouveaux identifiants.
+    if (garderIds) this.definitions.set(def.id, reporterDynamique({ ...def, contenu: copie }, map));
+    this.definitions.set(id, { id, nom: this.nomUnique(def.nom), genre: def.genre, contenu: pourOcc, ...metaDe(garderIds ? def : reporterDynamique(def, map)) });
     ctx.occurrences.set(occId, { ...occ, definition: id });
     return this.salir(pourOcc);
   }
@@ -711,8 +830,11 @@ class Travail {
 
   fermer(): Modele {
     const definitions: Record<Id, Definition> = {};
+    // (F04) Les définitions citées par un volume composé gardé (sources, résultat rangé) ne sont jamais purgées.
+    const posees = [...this.definitions.values()].filter((d) => this.nombreOccurrences(d.id) > 0).map((d) => d.id);
+    const citees = definitionsCitees(Object.fromEntries(this.definitions), posees);
     for (const d of this.definitions.values()) {
-      if (this.nombreOccurrences(d.id) === 0) continue;
+      if (this.nombreOccurrences(d.id) === 0 && !citees.has(d.id)) continue;
       const ancienne = this.modele.definitions[d.id];
       const contenu = this.figer(d.contenu);
       definitions[d.id] =
@@ -721,7 +843,7 @@ class Travail {
           : Object.freeze({ id: d.id, nom: d.nom, genre: d.genre, contenu, ...metaDe(d) });
     }
     const base = { racine: this.figer(this.racine), definitions: Object.freeze(definitions), prochainId: this.prochain };
-    if (!this.annotationsSales) return Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base);
+    if (!this.annotationsSales) return suivreAnnotations(this.modele, Object.freeze(this.modele.annotations ? { ...base, annotations: this.modele.annotations } : base));
     const a = this.annotations;
     const annotations: Annotations = Object.freeze({
       guides: Object.freeze({ ...a.guides }),
@@ -737,8 +859,26 @@ class Travail {
       ...(Object.keys(a.pieces).length ? { pieces: Object.freeze({ ...a.pieces }) } : {}),
       ...(Object.keys(a.reperes).length ? { reperes: Object.freeze({ ...a.reperes }) } : {}),
       ...(Object.keys(a.correspondances).length ? { correspondances: Object.freeze({ ...a.correspondances }) } : {}),
+      ...(Object.keys(a.niveaux).length ? { niveaux: Object.freeze({ ...a.niveaux }) } : {}),
+      ...(Object.keys(a.locaux).length ? { locaux: Object.freeze({ ...a.locaux }) } : {}),
+      ...(Object.keys(a.murs).length ? { murs: Object.freeze({ ...a.murs }) } : {}),
+      ...(Object.keys(a.dalles).length ? { dalles: Object.freeze({ ...a.dalles }) } : {}),
+      ...(Object.keys(a.toitures).length ? { toitures: Object.freeze({ ...a.toitures }) } : {}),
+      ...(Object.keys(a.escaliers).length ? { escaliers: Object.freeze({ ...a.escaliers }) } : {}),
+      ...(Object.keys(a.gardeCorps).length ? { gardeCorps: Object.freeze({ ...a.gardeCorps }) } : {}),
+      ...(Object.keys(a.variantes).length ? { variantes: Object.freeze({ ...a.variantes }) } : {}),
+      ...(Object.keys(a.typesMurs).length ? { typesMurs: Object.freeze({ ...a.typesMurs }) } : {}),
+      ...(Object.keys(a.motifs).length ? { motifs: Object.freeze({ ...a.motifs }) } : {}),
+      ...(Object.keys(a.notes).length ? { notes: Object.freeze({ ...a.notes }) } : {}),
+      ...(Object.keys(a.feuilles).length ? { feuilles: Object.freeze({ ...a.feuilles }) } : {}),
+      ...(Object.keys(a.reserves).length ? { reserves: Object.freeze({ ...a.reserves }) } : {}),
+      ...(Object.keys(a.fonds).length ? { fonds: Object.freeze({ ...a.fonds }) } : {}),
+      ...(Object.keys(a.references).length ? { references: Object.freeze({ ...a.references }) } : {}),
+      ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}),
+      ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}),
+      ...(a.presentation ? { presentation: a.presentation } : {}),
     });
-    return Object.freeze({ ...base, annotations });
+    return suivreAnnotations(this.modele, Object.freeze({ ...base, annotations }));
   }
 
   /** Efface les annotations dont l'identifiant est donné (ids géométriques ignorés). */
@@ -756,9 +896,17 @@ class Travail {
 }
 
 /** Copie d'un contexte avec de nouveaux identifiants (I2). */
-function cloner(t: Travail, c: Ctx): Ctx {
+/** Description dynamique d'une définition dont le contenu vient d'être cloné : règles et copies suivent les nouveaux identifiants. */
+function reporterDynamique<D extends MetadonneesDefinition>(d: D, map: ReadonlyMap<Id, Id>): D {
+  const dyn = d.dynamique;
+  if (!dyn) return d;
+  const neuf = (id: Id): Id => map.get(id) ?? id;
+  const copies = dyn.copies ? Object.fromEntries(Object.entries(dyn.copies).map(([o, ids]) => [neuf(o), ids.map(neuf)])) : undefined;
+  return { ...d, dynamique: { parametres: dyn.parametres, regles: dyn.regles.map((r) => ({ ...r, objet: neuf(r.objet) })), ...(copies ? { copies } : {}), ...(dyn.surClic !== undefined ? { surClic: dyn.surClic } : {}) } };
+}
+
+function cloner(t: Travail, c: Ctx, map: Map<Id, Id> = new Map()): Ctx {
   const r: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-  const map = new Map<Id, Id>();
   const neuf = (ancien: Id): Id => {
     let n = map.get(ancien);
     if (!n) {
@@ -794,11 +942,14 @@ function aplatir(m: Modele): Map<Id, string> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
     }
     if (a.repere) r.set("repere", JSON.stringify(a.repere));
     if (a.reglages) r.set("reglages", JSON.stringify(a.reglages));
+    if (a.enveloppe) r.set("enveloppe", JSON.stringify(a.enveloppe));
+    if (a.planDeVol) r.set("planDeVol", JSON.stringify(a.planDeVol));
+    if (a.presentation) r.set("presentation", JSON.stringify(a.presentation));
   }
   return r;
 }
@@ -1246,6 +1397,7 @@ interface SegmentSource {
     readonly centre: Vec3;
     readonly rayon: number;
     readonly normale: Vec3;
+    readonly controle?: ControleCourbe;
   };
 }
 
@@ -1267,7 +1419,7 @@ function insererGeometrie(
         courbe = t.id("c");
         courbes.set(sg.courbe.cle, courbe);
         const k = sg.courbe;
-        c.courbes.set(courbe, { id: courbe, genre: k.genre, aretes: [], centre: k.centre, rayon: k.rayon, normale: k.normale });
+        c.courbes.set(courbe, { id: courbe, genre: k.genre, aretes: [], centre: k.centre, rayon: k.rayon, normale: k.normale, ...(k.controle ? { controle: k.controle } : {}) });
       }
     }
     const attrs: AttributsArete = {
@@ -1403,6 +1555,17 @@ export function ajouterSegment(m: Modele, p: Vec3, q: Vec3, o: OptionsContexte =
   });
 }
 
+/**
+ * (Protocole des extensions 1.1) Plusieurs segments en une seule opération — un plan importé (DXF) en compte des
+ * milliers : un segment par opération recopierait le modèle à chaque fois. Mêmes règles que `ajouterSegment`
+ * (découpe aux croisements, faces automatiques) ; un segment de longueur nulle est ignoré.
+ */
+export function ajouterSegments(m: Modele, segments: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    insererGeometrie(t, c, segments.filter(([p, q]) => dist(p, q) > TOL).map(([a, b]) => ({ a, b })), [], true);
+  });
+}
+
 /** Rectangle (outil Rectangle) de coins coin, coin+cote1, coin+cote1+cote2, coin+cote2. */
 export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3, o: OptionsContexte = {}): Resultat {
   const p = [coin, add(coin, cote1), add(add(coin, cote1), cote2), add(coin, cote2)];
@@ -1419,15 +1582,419 @@ export function ajouterRectangle(m: Modele, coin: Vec3, cote1: Vec3, cote2: Vec3
  */
 export function ajouterTriangles(m: Modele, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
+    // Seules les faces nées de cet appel fusionnent entre elles : une géométrie voisine déjà dessinée, même coplanaire,
+    // garde ses arêtes.
+    const avant = new Set(c.faces.keys());
     for (const [p, q, r] of triangles) {
       const n = normalize(cross(sub(q, p), sub(r, p)));
       insererGeometrie(t, c, [{ a: p, b: q }, { a: q, b: r }, { a: r, b: p }], [{ exterieur: [p, q, r], trous: [], normale: n, role: "face" }], false);
     }
     const internes = [...c.aretes.values()].filter((a) => {
       const fs = facesDeArete(c, a);
-      return fs.length === 2 && dot((fs[0] as Face).normale, (fs[1] as Face).normale) > 1 - 1e-9;
+      return fs.length === 2 && fs.every((x) => !avant.has((x as Face).id)) && dot((fs[0] as Face).normale, (fs[1] as Face).normale) > 1 - 1e-9;
     });
     if (internes.length > 0) effacerAretesInterne(t, c, internes.map((a) => a.id));
+  });
+}
+
+/**
+ * (F06, lot 3) Face plane posée sur un contour fermé, par exemple pour boucher le trou d'un solide ouvert : les arêtes du
+ * contour déjà présentes sont réutilisées, la face prend la normale donnée. Une seule transaction.
+ */
+export function ajouterFaceContour(m: Modele, contour: readonly Vec3[], normale: Vec3, o: OptionsContexte = {}): Resultat {
+  if (contour.length < 3) throw new RangeError("Un contour fermé compte au moins trois sommets.");
+  const n = normalize(normale);
+  return operer(m, o.dans, (t, c) => {
+    insererGeometrie(t, c, contour.map((a, i) => ({ a, b: contour[(i + 1) % contour.length] as Vec3 })), [{ exterieur: [...contour], trous: [], normale: n, role: "face" }], false);
+  });
+}
+
+/** Contenu d'un maillage importé, construit hors du modèle (travailleur d'import) : identifiants locaux, renumérotés à la pose. */
+export interface ContenuImporte {
+  readonly nom: string;
+  readonly contenu: Contexte;
+  /** Triangles insérés (aire non nulle). */
+  readonly triangles: number;
+}
+
+/**
+ * (Cas 4, étape 7a, D10-F14-027) Construction d'un maillage importé en temps quasi linéaire, sans toucher au modèle :
+ * sommets fusionnés à TOL par une grille de hachage, arêtes par table de paires, puis fusion des triangles coplanaires de
+ * même sens (même règle que `ajouterTriangles` : arête entre deux triangles de normales égales à 1e-9 près) par
+ * union-find ; le bord de chaque région devient la boucle extérieure (sens direct autour de la normale) et ses trous.
+ * Une région dont le bord n'est pas une suite simple de boucles (sommet singulier) garde ses triangles séparés.
+ * Les sommets de degré 2 alignés sont retirés (comme `cicatriser`). `progression(fait, total)` est appelée par paquets.
+ */
+export function construireMaillageImporte(nom: string, triangles: readonly (readonly [Vec3, Vec3, Vec3])[], progression?: (fait: number, total: number) => void): ContenuImporte {
+  let compteur = 1;
+  const nouvelId = (p: string): Id => `${p}${compteur++}`;
+  const sommets = new Map<Id, Sommet>();
+  const grille = new Map<string, Id[]>();
+  const pas = TOL * 4;
+  const sommetEnGrille = (p: Vec3): Id => {
+    const ix = Math.floor(p.x / pas);
+    const iy = Math.floor(p.y / pas);
+    const iz = Math.floor(p.z / pas);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const l = grille.get(`${ix + dx},${iy + dy},${iz + dz}`);
+          if (l) for (const id of l) if (egal((sommets.get(id) as Sommet).position, p)) return id;
+        }
+    const id = nouvelId("s");
+    sommets.set(id, { id, position: p });
+    const k = `${ix},${iy},${iz}`;
+    const l = grille.get(k);
+    if (l) l.push(id);
+    else grille.set(k, [id]);
+    return id;
+  };
+  // Triangles indexés (sommets fusionnés) ; un triangle dégénéré après fusion est ignoré.
+  const tris: { s: [Id, Id, Id]; n: Vec3 }[] = [];
+  const total = triangles.length;
+  for (let i = 0; i < total; i++) {
+    const [p, q, r] = triangles[i] as readonly [Vec3, Vec3, Vec3];
+    const n = cross(sub(q, p), sub(r, p));
+    if (len(n) < 1e-12) continue;
+    const s: [Id, Id, Id] = [sommetEnGrille(p), sommetEnGrille(q), sommetEnGrille(r)];
+    if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) continue;
+    tris.push({ s, n: normalize(n) });
+    if (progression && (i + 1) % 2000 === 0) progression(i + 1, total);
+  }
+  // Jonctions en T : une arête bordée d'un seul triangle sur laquelle tombent des sommets d'autres arêtes libres est
+  // découpée (éventail depuis le sommet opposé), comme le faisait l'insertion arête par arête de `ajouterTriangles`.
+  scinderJonctionsT(tris, position0(sommets));
+  // Arêtes (paires de sommets) et triangles qui les bordent.
+  const parArete = new Map<string, number[]>();
+  tris.forEach((tr, i) => {
+    for (let k = 0; k < 3; k++) {
+      const cleA = cle(tr.s[k] as Id, tr.s[(k + 1) % 3] as Id);
+      const l = parArete.get(cleA);
+      if (l) l.push(i);
+      else parArete.set(cleA, [i]);
+    }
+  });
+  // Union-find des triangles coplanaires de même sens reliés par une arête partagée par exactement deux triangles.
+  const parent = tris.map((_, i) => i);
+  const racineDe = (i: number): number => {
+    while (parent[i] !== i) {
+      parent[i] = parent[parent[i] as number] as number;
+      i = parent[i] as number;
+    }
+    return i;
+  };
+  for (const l of parArete.values()) {
+    if (l.length !== 2) continue;
+    const [i, j] = l as [number, number];
+    if (dot((tris[i] as (typeof tris)[number]).n, (tris[j] as (typeof tris)[number]).n) > 1 - 1e-9) {
+      const a = racineDe(i);
+      const b = racineDe(j);
+      if (a !== b) parent[a] = b;
+    }
+  }
+  const regions = new Map<number, number[]>();
+  tris.forEach((_, i) => {
+    const r = racineDe(i);
+    const l = regions.get(r);
+    if (l) l.push(i);
+    else regions.set(r, [i]);
+  });
+  const aretes = new Map<string, Arete>();
+  const faces = new Map<Id, Face>();
+  const areteDe = (u: Id, w: Id): void => {
+    const k = cle(u, w);
+    if (!aretes.has(k)) {
+      const id = nouvelId("a");
+      aretes.set(k, { id, a: u, b: w });
+    }
+  };
+  const poserFace = (exterieur: Id[], trous: Id[][], n: Vec3): void => {
+    const id = nouvelId("f");
+    faces.set(id, { id, exterieur, trous, normale: n });
+    for (const b of [exterieur, ...trous]) for (let k = 0; k < b.length; k++) areteDe(b[k] as Id, b[(k + 1) % b.length] as Id);
+  };
+  const position = (s: Id): Vec3 => (sommets.get(s) as Sommet).position;
+  for (const membres of regions.values()) {
+    const n = (tris[membres[0] as number] as (typeof tris)[number]).n;
+    const separes = (): void => {
+      for (const i of membres) poserFace([...(tris[i] as (typeof tris)[number]).s], [], (tris[i] as (typeof tris)[number]).n);
+    };
+    if (membres.length === 1) {
+      separes();
+      continue;
+    }
+    // Bord orienté : arêtes dirigées d'un triangle dont l'opposée n'est pas dans la région.
+    const dirigees = new Set<string>();
+    for (const i of membres) {
+      const s = (tris[i] as (typeof tris)[number]).s;
+      for (let k = 0; k < 3; k++) dirigees.add(`${s[k]}>${s[(k + 1) % 3]}`);
+    }
+    const suivant = new Map<Id, Id>();
+    let singulier = false;
+    for (const d of dirigees) {
+      const [u, w] = d.split(">") as [Id, Id];
+      if (dirigees.has(`${w}>${u}`)) continue;
+      if (suivant.has(u)) singulier = true;
+      suivant.set(u, w);
+    }
+    if (singulier || suivant.size === 0) {
+      separes();
+      continue;
+    }
+    const boucles: Id[][] = [];
+    const vus = new Set<Id>();
+    for (const depart of suivant.keys()) {
+      if (vus.has(depart)) continue;
+      const b: Id[] = [];
+      let x: Id | undefined = depart;
+      while (x !== undefined && !vus.has(x)) {
+        vus.add(x);
+        b.push(x);
+        x = suivant.get(x);
+      }
+      if (x !== depart) {
+        singulier = true;
+        break;
+      }
+      boucles.push(b);
+    }
+    if (singulier) {
+      separes();
+      continue;
+    }
+    // Aire signée autour de la normale : positive = extérieur, négative = trou.
+    const aire = (b: readonly Id[]): number => {
+      let v = v3(0, 0, 0);
+      for (let k = 0; k < b.length; k++) v = add(v, cross(position(b[k] as Id), position(b[(k + 1) % b.length] as Id)));
+      return dot(v, n) / 2;
+    };
+    const positives = boucles.filter((b) => aire(b) > 0);
+    if (positives.length !== 1) {
+      separes();
+      continue;
+    }
+    poserFace(positives[0] as Id[], boucles.filter((b) => aire(b) <= 0), n);
+  }
+  // Cicatrisation : sommet de degré 2 dont les deux arêtes sont alignées et opposées.
+  const degre = new Map<Id, Arete[]>();
+  for (const a of aretes.values()) for (const s of [a.a, a.b]) (degre.get(s) ?? degre.set(s, []).get(s) as Arete[]).push(a);
+  const retires = new Set<Id>();
+  for (const [s, ar] of degre) {
+    if (ar.length !== 2) continue;
+    const [e1, e2] = ar as [Arete, Arete];
+    const o1 = e1.a === s ? e1.b : e1.a;
+    const o2 = e2.a === s ? e2.b : e2.a;
+    if (retires.has(o1) || retires.has(o2)) continue;
+    const S = position(s);
+    const d1 = sub(position(o1), S);
+    const d2 = sub(position(o2), S);
+    if (!colineaires(d1, d2, 1e-9) || dot(d1, d2) > 0 || aretes.has(cle(o1, o2))) continue;
+    retires.add(s);
+    aretes.delete(cle(s, o1));
+    aretes.delete(cle(s, o2));
+    const id = e1.id;
+    aretes.set(cle(o1, o2), { id, a: o1, b: o2 });
+    for (const x of [degre.get(o1), degre.get(o2)]) if (x) for (let k = 0; k < x.length; k++) if (x[k] === e1 || x[k] === e2) x[k] = aretes.get(cle(o1, o2)) as Arete;
+  }
+  if (retires.size > 0) {
+    for (const [id, f] of faces) {
+      if (!f.exterieur.some((x) => retires.has(x)) && !f.trous.some((b) => b.some((x) => retires.has(x)))) continue;
+      faces.set(id, { ...f, exterieur: f.exterieur.filter((x) => !retires.has(x)), trous: f.trous.map((b) => b.filter((x) => !retires.has(x))) });
+    }
+    for (const s of retires) sommets.delete(s);
+  }
+  progression?.(total, total);
+  const ctx: Ctx = { sommets, aretes: new Map([...aretes.values()].map((a) => [a.id, a])), faces, courbes: new Map(), occurrences: new Map() };
+  return { nom, contenu: versContexte(ctx), triangles: tris.length };
+}
+
+const position0 =
+  (sommets: ReadonlyMap<Id, Sommet>) =>
+  (s: Id): Vec3 =>
+    (sommets.get(s) as Sommet).position;
+
+/**
+ * Découpe en place les triangles dont une arête libre (bordée d'un seul triangle) porte en son intérieur des sommets
+ * d'autres arêtes libres (jonction en T). Candidats rangés dans une grille de pas égal à la longueur moyenne des arêtes
+ * libres ; une arête dont la boîte couvre plus de cases qu'il n'y a de candidats les parcourt directement.
+ */
+function scinderJonctionsT(tris: { s: [Id, Id, Id]; n: Vec3 }[], position: (s: Id) => Vec3): void {
+  const compte = new Map<string, number>();
+  for (const tr of tris) for (let k = 0; k < 3; k++) {
+    const c = cle(tr.s[k] as Id, tr.s[(k + 1) % 3] as Id);
+    compte.set(c, (compte.get(c) ?? 0) + 1);
+  }
+  const libres: [Id, Id][] = [];
+  const candidats = new Set<Id>();
+  for (const tr of tris) for (let k = 0; k < 3; k++) {
+    const u = tr.s[k] as Id;
+    const w = tr.s[(k + 1) % 3] as Id;
+    if (compte.get(cle(u, w)) !== 1) continue;
+    libres.push([u, w]);
+    candidats.add(u);
+    candidats.add(w);
+  }
+  if (libres.length < 3) return;
+  let somme = 0;
+  for (const [u, w] of libres) somme += len(sub(position(w), position(u)));
+  const pas = Math.max(somme / libres.length, TOL * 4);
+  const grille = new Map<string, Id[]>();
+  const cellule = (p: Vec3) => [Math.floor(p.x / pas), Math.floor(p.y / pas), Math.floor(p.z / pas)] as const;
+  for (const c of candidats) {
+    const [x, y, z] = cellule(position(c));
+    const k = `${x},${y},${z}`;
+    (grille.get(k) ?? grille.set(k, []).get(k) as Id[]).push(c);
+  }
+  const toutes = [...candidats];
+  const interieurs = new Map<string, Id[]>();
+  for (const [u, w] of libres) {
+    const U = position(u);
+    const d = sub(position(w), U);
+    const l2 = dot(d, d);
+    const a = cellule({ x: Math.min(U.x, U.x + d.x) - TOL, y: Math.min(U.y, U.y + d.y) - TOL, z: Math.min(U.z, U.z + d.z) - TOL });
+    const b = cellule({ x: Math.max(U.x, U.x + d.x) + TOL, y: Math.max(U.y, U.y + d.y) + TOL, z: Math.max(U.z, U.z + d.z) + TOL });
+    const cases = (b[0] - a[0] + 1) * (b[1] - a[1] + 1) * (b[2] - a[2] + 1);
+    const pres: Id[] = [];
+    if (cases > toutes.length) pres.push(...toutes);
+    else
+      for (let x = a[0]; x <= b[0]; x++)
+        for (let y = a[1]; y <= b[1]; y++)
+          for (let z = a[2]; z <= b[2]; z++) {
+            const l = grille.get(`${x},${y},${z}`);
+            if (l) pres.push(...l);
+          }
+    const sur: { id: Id; t: number }[] = [];
+    for (const c of pres) {
+      if (c === u || c === w) continue;
+      const v = sub(position(c), U);
+      const t = dot(v, d) / l2;
+      if (t * Math.sqrt(l2) <= TOL || (1 - t) * Math.sqrt(l2) <= TOL) continue;
+      if (len(sub(v, scale(d, t))) > TOL) continue;
+      sur.push({ id: c, t });
+    }
+    if (sur.length) interieurs.set(`${u}>${w}`, sur.sort((p, q) => p.t - q.t).map((x) => x.id));
+  }
+  if (!interieurs.size) return;
+  const resultat: { s: [Id, Id, Id]; n: Vec3 }[] = [];
+  const decouper = (tr: { s: [Id, Id, Id]; n: Vec3 }, profondeur: number): void => {
+    for (let k = 0; k < 3 && profondeur < 3; k++) {
+      const u = tr.s[k] as Id;
+      const w = tr.s[(k + 1) % 3] as Id;
+      const c = tr.s[(k + 2) % 3] as Id;
+      const pts = interieurs.get(`${u}>${w}`);
+      if (!pts) continue;
+      const chaine = [u, ...pts, w];
+      for (let i = 0; i + 1 < chaine.length; i++) decouper({ s: [chaine[i] as Id, chaine[i + 1] as Id, c], n: tr.n }, profondeur + 1);
+      return;
+    }
+    resultat.push(tr);
+  };
+  for (const tr of tris) decouper(tr, 0);
+  tris.length = 0;
+  tris.push(...resultat);
+}
+
+/** Pose des maillages construits hors du modèle : un groupe chacun (origine du contexte), identifiants renumérotés, une seule opération. */
+export function poserMaillagesImportes(m: Modele, contenus: readonly ContenuImporte[]): Resultat & { readonly occurrences: readonly Id[] } {
+  const r = operer(m, undefined, (t, c) => {
+    const occs: Id[] = [];
+    for (const x of contenus) {
+      if (Object.keys(x.contenu.faces).length === 0) continue;
+      const g = cloner(t, versCtx(x.contenu));
+      const def = t.id("d");
+      t.definitions.set(def, { id: def, nom: x.nom, genre: "groupe", contenu: g });
+      const occ = t.id("o");
+      c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
+      occs.push(occ);
+    }
+    return occs;
+  });
+  return { modele: r.modele, rapport: r.rapport, occurrences: r.extra };
+}
+
+/** (Cas 4, lot C4, étape 7) Objet importé prêt à poser : un contenu, une ou plusieurs poses, une matière éventuelle. */
+export interface ObjetImportePose {
+  readonly contenu: ContenuImporte;
+  /** « composant » quand le maillage est posé plusieurs fois (une définition, plusieurs occurrences). */
+  readonly genre: "groupe" | "composant";
+  /** Une transformation par occurrence (mètres, repère du projet). */
+  readonly poses: readonly Matrice4[];
+  /** Clé dans `matieres` (même appel) ; absente = sans matière. */
+  readonly matiere?: string;
+}
+
+/**
+ * (Cas 4, lot C4, étape 7) Pose des objets importés d'une scène (glTF, COLLADA, 3MF, 3DS, PLY) en un seul pas : les
+ * matières lues (nom, couleur) sont ajoutées aux matières du modèle (une matière de même nom et de même couleur déjà
+ * présente est reprise), puis chaque objet devient une définition et ses occurrences, matière posée sur l'objet.
+ */
+export function poserObjetsImportes(m: Modele, objets: readonly ObjetImportePose[], matieres: Readonly<Record<string, { readonly nom: string; readonly couleur: string }>>): Resultat & { readonly occurrences: readonly Id[]; readonly matieresCreees: number } {
+  const r = operer(m, undefined, (t, c) => {
+    const ids = new Map<string, Id>();
+    let creees = 0;
+    for (const [cle, mat] of Object.entries(matieres)) {
+      if (!objets.some((o) => o.matiere === cle)) continue;
+      const existante = Object.values(t.annotations.materiaux).find((x) => x.nom === mat.nom && x.couleur.toLowerCase() === mat.couleur.toLowerCase());
+      if (existante) {
+        ids.set(cle, existante.id);
+        continue;
+      }
+      const id = t.id("m");
+      t.annotations.materiaux[id] = { id, nom: mat.nom, couleur: mat.couleur };
+      t.annotationsSales = true;
+      ids.set(cle, id);
+      creees++;
+    }
+    const occs: Id[] = [];
+    for (const x of objets) {
+      if (Object.keys(x.contenu.contenu.faces).length === 0 || x.poses.length === 0) continue;
+      const g = cloner(t, versCtx(x.contenu.contenu));
+      const def = t.id("d");
+      t.definitions.set(def, { id: def, nom: x.contenu.nom, genre: x.genre, contenu: g });
+      const materiau = x.matiere !== undefined ? ids.get(x.matiere) : undefined;
+      for (const pose of x.poses) {
+        const occ = t.id("o");
+        c.occurrences.set(occ, { id: occ, definition: def, transformation: pose, ...(materiau ? { materiau } : {}) });
+        occs.push(occ);
+      }
+    }
+    return { occs, creees };
+  });
+  return { modele: r.modele, rapport: r.rapport, occurrences: r.extra.occs, matieresCreees: r.extra.creees };
+}
+
+/**
+ * (Cas 4, lot C1, suite point 4 : D3-F15b-001) Remplace le contenu de la définition d'une occurrence par un contenu
+ * construit hors du modèle (`construireMaillageImporte`) : identifiants renumérotés, métadonnées et nom de la définition
+ * gardés, toutes les occurrences de la définition changent ensemble (une seule définition). `materiau` est posé recto sur
+ * chaque face ; les arêtes entre deux faces d'angle dièdre au plus `adoucirSous` (degrés) sont adoucies. Un seul pas.
+ */
+export function remplacerContenuDefinition(m: Modele, occurrence: Id, contenu: Contexte, o: OptionsContexte & { readonly materiau?: string; readonly adoucirSous?: number } = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const occ = c.occurrences.get(occurrence);
+    if (!occ) throw new Error(`Occurrence inconnue : ${occurrence}`);
+    const d = t.definitions.get(occ.definition);
+    if (!d) throw new Error(`Définition inconnue : ${occ.definition}`);
+    const g = cloner(t, versCtx(contenu));
+    if (o.materiau) for (const [id, f] of g.faces) g.faces.set(id, { ...f, materiauRecto: o.materiau });
+    if (o.adoucirSous !== undefined) {
+      const parArete = new Map<string, Face[]>();
+      for (const f of g.faces.values()) {
+        for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) {
+          const k = cle(b[i] as Id, b[(i + 1) % b.length] as Id);
+          const l = parArete.get(k);
+          if (l) l.push(f);
+          else parArete.set(k, [f]);
+        }
+      }
+      for (const [id, a] of g.aretes) {
+        const fs = parArete.get(cle(a.a, a.b));
+        if (!fs || fs.length !== 2) continue;
+        const angle = (Math.acos(Math.max(-1, Math.min(1, dot(fs[0]!.normale, fs[1]!.normale)))) * 180) / Math.PI;
+        if (angle <= o.adoucirSous + 1e-9) g.aretes.set(id, { ...a, adoucie: true });
+      }
+    }
+    d.contenu = g;
   });
 }
 
@@ -1965,7 +2532,10 @@ export function etirerFace(m: Modele, face: Id, distance: number, o: OptionsCont
         const a = c.aretes.get(aid);
         return a !== undefined && bouges.has(a.a) && bouges.has(a.b);
       });
-      if (tous) c.courbes.set(k.id, { ...k, centre: add(k.centre, dep) });
+      if (tous) c.courbes.set(k.id, { ...k, centre: add(k.centre, dep), ...(k.controle ? { controle: transformerControle(k.controle, (p) => add(p, dep)) } : {}) });
+      // (F03) Courbe libre déformée en partie : sa définition ne la décrit plus, elle devient figée (une courbe dont aucun
+      // sommet ne bouge garde la sienne).
+      else if (k.controle && touchee(c, k, bouges)) c.courbes.set(k.id, sansControle(k));
     }
   });
 }
@@ -2024,6 +2594,110 @@ function lier(t: Travail, c: Ctx, dans: Id | undefined, lien: Omit<Extrusion, "i
  * Liens d'extrusion (D-196) dont la surface créée touche l'une des faces données (racine seulement) : statut « Liée aux
  * arêtes sources » de la sélection (Objets O-2, EX-UI-06).
  */
+/**
+ * F02, lot 0 (socle « déformer un objet », 29.11.2026) : chaque sommet donné va à sa nouvelle position (contexte
+ * d'édition `dans`). Les faces qui restent planes gardent leur contour (normale recalculée) ; une face qui ne reste pas
+ * plane est pliée comme les voisines d'un étirement (lot L20 : triangulation contrainte, triangles coplanaires
+ * regroupés, arêtes de pli créées). Une face qui s'annulerait, se retournerait ou dont un pli se recouperait refuse
+ * l'opération entière (modèle inchangé). Les courbes dont un sommet bouge perdent leur centre et redeviennent des arêtes
+ * simples, sauf si tous leurs sommets suivent la même translation. Un seul pas. `extra.pliees` = faces pliées.
+ */
+export const ERREUR_SOMMETS_AUCUN = "Aucun sommet à déplacer : rien n'est modifié.";
+export const ERREUR_FACE_RECOUPEE = "Une face déplacée se recouperait (deux de ses bords se croiseraient) : rien n'est modifié.";
+
+/** Contours plans (extérieur puis trous) dont deux segments se croisent : dans un même bord ou d'un bord à l'autre. */
+function contoursSeCroisent(bords: readonly (readonly Vec3[])[], n: Vec3): boolean {
+  if (bords.some((b) => recoupementContour(b, n) !== null)) return true;
+  for (let i = 0; i < bords.length; i++) {
+    for (let j = i + 1; j < bords.length; j++) {
+      const A = bords[i] as readonly Vec3[];
+      const B = bords[j] as readonly Vec3[];
+      for (let k = 0; k < A.length; k++) {
+        for (let l = 0; l < B.length; l++) {
+          if (segmentsSeCoupent(A[k] as Vec3, A[(k + 1) % A.length] as Vec3, B[l] as Vec3, B[(l + 1) % B.length] as Vec3, n)) return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+export function deplacerSommets(m: Modele, positions: ReadonlyMap<Id, Vec3>, o: OptionsContexte = {}): Resultat & { extra: { readonly deplaces: number; readonly pliees: number } } {
+  return operer(m, o.dans, (t, c) => {
+    const bouges = new Map<Id, Vec3>();
+    for (const [s, p] of positions) {
+      if (!c.sommets.has(s)) throw new Error(`Sommet inconnu : ${s}`);
+      if (dist(pos(c, s), p) > 1e-12) bouges.set(s, p);
+    }
+    if (bouges.size === 0) return { deplaces: 0, pliees: 0 };
+    const nouvelle = (s: Id): Vec3 => bouges.get(s) ?? pos(c, s);
+    const touchees = [...c.faces.values()].filter((g) => [g.exterieur, ...g.trous].some((b) => b.some((s) => bouges.has(s))));
+    const normales = new Map<Id, Vec3>();
+    const pliees: { face: Face; groupes: Id[][][] }[] = [];
+    for (const g of touchees) {
+      const ext = g.exterieur.map(nouvelle);
+      const nw = newell(ext);
+      const n = len(nw) < EPS ? null : normalize(nw);
+      const pl = n ? planCanonique(n, ext[0] as Vec3) : null;
+      const plane = n !== null && pl !== null && [g.exterieur, ...g.trous].every((b) => b.every((s) => surPlan(pl, nouvelle(s))));
+      if (plane) {
+        if (dot(n as Vec3, g.normale) <= 0) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_PLI_RETOURNE);
+        if (contoursSeCroisent([g.exterieur, ...g.trous].map((bord) => bord.map(nouvelle)), n as Vec3)) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_FACE_RECOUPEE);
+        normales.set(g.id, n as Vec3);
+        continue;
+      }
+      pliees.push({ face: g, groupes: plisDeFace(c, g, nouvelle) });
+    }
+    const avant = new Map<Id, Vec3>([...bouges.keys()].map((s) => [s, pos(c, s)] as const));
+    for (const [s, p] of bouges) c.sommets.set(s, { id: s, position: p });
+    for (const [id, n] of normales) {
+      const g = c.faces.get(id) as Face;
+      c.faces.set(id, { ...g, normale: n });
+    }
+    for (const { face: g, groupes } of pliees) {
+      c.faces.delete(g.id);
+      groupes.forEach(([exterieur, ...trous], i) => {
+        for (const b of [exterieur as Id[], ...trous]) {
+          for (let k = 0; k < b.length; k++) {
+            const x = b[k] as Id;
+            const y = b[(k + 1) % b.length] as Id;
+            if (!areteEntre(c, x, y)) {
+              const id = t.id("a");
+              c.aretes.set(id, { id, a: x, b: y });
+            }
+          }
+        }
+        const id = i === 0 ? g.id : t.id("f");
+        const nf = normalize(newell((exterieur as Id[]).map((s) => pos(c, s))));
+        c.faces.set(id, { ...g, id, exterieur: exterieur as Id[], trous, normale: nf });
+      });
+    }
+    for (const k of [...c.courbes.values()]) {
+      const sommetsK = new Set<Id>();
+      for (const aid of k.aretes) {
+        const a = c.aretes.get(aid);
+        if (a) sommetsK.add(a.a).add(a.b);
+      }
+      const touches = [...sommetsK].filter((s) => bouges.has(s));
+      if (touches.length === 0) continue;
+      const translations = [...sommetsK].map((s) => (bouges.has(s) ? sub(bouges.get(s) as Vec3, avant.get(s) as Vec3) : v3(0, 0, 0)));
+      const t0 = translations[0] as Vec3;
+      const uniforme = touches.length === sommetsK.size && translations.every((d) => dist(d, t0) <= 1e-9);
+      if (uniforme) c.courbes.set(k.id, { ...k, centre: add(k.centre, t0) });
+      else {
+        c.courbes.delete(k.id);
+        for (const aid of k.aretes) {
+          const a = c.aretes.get(aid);
+          if (a && a.courbe === k.id) {
+            const { courbe: _c, ...reste } = a;
+            c.aretes.set(aid, reste);
+          }
+        }
+      }
+    }
+    return { deplaces: bouges.size, pliees: pliees.length };
+  });
+}
+
 export function liensDesFaces(m: Modele, faces: readonly Id[]): Id[] {
   const liens = m.annotations?.extrusions ?? {};
   const c = m.racine;
@@ -2139,7 +2813,7 @@ export const ERREUR_RECALCUL_LIEN = "Modification refusée : la surface liée à
 function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3, symetrique: boolean): void {
   for (const kid of new Set([...ids].map((id) => c.aretes.get(id)?.courbe).filter((k): k is Id => k !== undefined))) {
     const k = c.courbes.get(kid) as Courbe;
-    if (k.genre !== "arc" && Math.abs(dot(normalize(k.normale), vecteur)) < 1e-9 * len(vecteur)) {
+    if ((k.genre === "cercle" || k.genre === "polygone") && Math.abs(dot(normalize(k.normale), vecteur)) < 1e-9 * len(vecteur)) {
       throw erreurPlanche("EX_SELF_INTERSECTION", "Une courbe fermée tirée dans son propre plan se recouvrirait : utilisez le Décalage pour une couronne.");
     }
   }
@@ -2169,7 +2843,7 @@ function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3,
     const B1 = add(B0, course);
     const k = a.courbe ? c.courbes.get(a.courbe) : undefined;
     const translatee = (cle: string, d: Vec3): SegmentSource["courbe"] =>
-      k ? { cle: `${k.id}${cle}`, genre: k.genre, centre: add(k.centre, d), rayon: k.rayon, normale: k.normale } : undefined;
+      k ? { cle: `${k.id}${cle}`, genre: k.genre, centre: add(k.centre, d), rayon: k.rayon, normale: k.normale, ...(k.controle ? { controle: transformerControle(k.controle, (p) => add(p, d)) } : {}) } : undefined;
     const fin = translatee("+", add(depart, course));
     segments.push({ a: A1, b: B1, ...(fin ? { courbe: fin } : {}) });
     if (symetrique) {
@@ -2183,7 +2857,8 @@ function balayerInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, vecteur: Vec3,
     }
     // Surface orientée vers l'extérieur d'une courbe (centre), sinon selon le sens de l'arête.
     let nn = normalize(n);
-    if (k) {
+    // (F03) Courbe libre : pas de centre, la surface suit le sens de l'arête.
+    if (k && k.genre !== "libre") {
       const milieu = scale(add(A, B), 0.5);
       const radial = sub(milieu, k.centre);
       const r = sub(radial, scale(normalize(course), dot(radial, normalize(course))));
@@ -2270,7 +2945,7 @@ function couronneInterne(t: Travail, c: Ctx, ids: ReadonlySet<Id>, distance: num
   const kids = new Set([...ids].map((id) => c.aretes.get(id)?.courbe));
   const k = kids.size === 1 ? c.courbes.get([...kids][0] as Id) : undefined;
   const courbeDe = (boucle: Vec3[], cle: string): SegmentSource["courbe"] => {
-    if (!k || k.genre === "arc" || k.aretes.length !== ids.size) return undefined;
+    if (!k || k.genre === "arc" || k.genre === "libre" || k.aretes.length !== ids.size) return undefined;
     const apotheme = k.rayon * Math.cos(Math.PI / k.aretes.length);
     const decalage = dot(sub(boucle[0] as Vec3, pts[0] as Vec3), normalize(sub(pts[0] as Vec3, k.centre)));
     const rayon = (k.rayon * (apotheme + decalage * Math.cos(Math.PI / k.aretes.length))) / apotheme;
@@ -2531,15 +3206,19 @@ function fusionnerSommets(c: Ctx, deplaces: ReadonlySet<Id>): void {
 }
 
 /** Un objet verrouillé (§5.6, lot 5) ne se transforme pas, ne se copie pas et ne s'efface pas. */
-function refuserVerrouilles(c: Ctx, entites: readonly Id[]): void {
+function refuserVerrouilles(c: Ctx, entites: readonly Id[], t?: Travail): void {
   for (const id of entites) {
     const occ = c.occurrences.get(id);
     if (occ?.verrouille) throw new Error(`L'objet ${occ.nom ? `« ${occ.nom} » ` : ""}est verrouillé : déverrouillez-le (Info entité ou menu contextuel) pour le modifier.`);
+    // Cas 2, lot 4 (n° 82) : une entité d'une balise verrouillée n'est ni modifiée ni effacée.
+    const b = t ? (occ ?? c.faces.get(id) ?? c.aretes.get(id))?.balise : undefined;
+    const balise = b ? t!.annotations.balises[b] : undefined;
+    if (balise?.verrouillee) throw new Error(`La balise « ${balise.nom} » est verrouillée : déverrouillez-la (panneau Balises) pour modifier ce qu'elle porte.`);
   }
 }
 
 function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matrice4): void {
-  refuserVerrouilles(c, entites);
+  refuserVerrouilles(c, entites, t);
   const S = sommetsDe(c, entites);
   for (const s of S) c.sommets.set(s, { id: s, position: appliquer(M, pos(c, s)) });
   const det = determinant3(M);
@@ -2565,8 +3244,11 @@ function transformerSurPlace(t: Travail, c: Ctx, entites: readonly Id[], M: Matr
     if (!k.aretes.every((e) => {
       const a = c.aretes.get(e);
       return a !== undefined && S.has(a.a) && S.has(a.b);
-    })) continue;
-    c.courbes.set(k.id, { ...k, centre: appliquer(M, k.centre), normale: transformerNormale(M, k.normale) });
+    })) {
+      if (k.controle && touchee(c, k, S)) c.courbes.set(k.id, sansControle(k));
+      continue;
+    }
+    c.courbes.set(k.id, { ...k, centre: appliquer(M, k.centre), normale: transformerNormale(M, k.normale), ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(M, p)) } : {}) });
   }
   fusionnerSommets(c, S);
 }
@@ -2612,6 +3294,7 @@ function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: 
                 centre: appliquer(M, kc.centre),
                 rayon: kc.rayon * echelleL,
                 normale: transformerNormale(M, kc.normale),
+                ...(kc.controle ? { controle: transformerControle(kc.controle, (p) => appliquer(M, p)) } : {}),
               },
             }
           : {}),
@@ -2711,6 +3394,39 @@ export function mettreAEchelle(
     const autres = entites.filter((id) => !pieces.includes(id));
     if (autres.length) transformerSurPlace(t, c, autres, echelle(origine, f));
     for (const id of pieces) echellePieceAxe(t, c, id, origine, f);
+  });
+}
+
+/**
+ * (Cas 2 du catalogue, lot 8, n° 50) Transformation affine quelconque des entités, sur place, en un pas : calage par deux
+ * points (translation, rotation et échelle uniforme calculées). Les verrous sont respectés comme pour Déplacer.
+ */
+export function transformer(m: Modele, entites: readonly Id[], M: Matrice4, o: OptionsContexte = {}): Resultat {
+  if (Math.abs(determinant3(M)) < EPS) throw new RangeError("Transformation singulière : rien n'a été modifié.");
+  return operer(m, o.dans, (t, c) => transformerSurPlace(t, c, entites, M));
+}
+
+/**
+ * (Cas 2, lot 8, n° 25) Bouche le trou de `face` dont le contour passe par `contour` (positions, à la tolérance) : le trou
+ * disparaît de la face ; ses arêtes et sommets, s'ils ne bordent plus rien, sont effacés. `false` si aucun trou ne
+ * correspond (déjà bouché ou face disparue).
+ */
+export function boucherTrou(m: Modele, contour: readonly Vec3[], o: OptionsContexte = {}): Resultat & { extra: boolean } {
+  return operer(m, o.dans, (_t, c) => {
+    const proche = (s: Id): boolean => contour.some((p) => dist(pos(c, s), p) <= 1e-5);
+    for (const f of [...c.faces.values()]) {
+      const i = f.trous.findIndex((b) => b.length === contour.length && b.every(proche));
+      if (i < 0) continue;
+      const trou = f.trous[i] as readonly Id[];
+      c.faces.set(f.id, { ...f, trous: f.trous.filter((_, j) => j !== i) });
+      for (let k = 0; k < trou.length; k++) {
+        const a = areteEntre(c, trou[k] as Id, trou[(k + 1) % trou.length] as Id);
+        if (a && facesDeArete(c, a).length === 0) c.aretes.delete(a.id);
+      }
+      for (const s of trou) if (aretesDuSommet(c, s).length === 0) c.sommets.delete(s);
+      return true;
+    }
+    return false;
   });
 }
 
@@ -2842,7 +3558,7 @@ export function grouper(
     if (coin && (Math.abs(coin.x) > EPS || Math.abs(coin.y) > EPS || Math.abs(coin.z) > EPS)) {
       const retour = translation(scale(coin, -1));
       for (const [id, sm] of g.sommets) g.sommets.set(id, { ...sm, position: sub(sm.position, coin) });
-      for (const [id, k] of g.courbes) g.courbes.set(id, { ...k, centre: sub(k.centre, coin) });
+      for (const [id, k] of g.courbes) g.courbes.set(id, { ...k, centre: sub(k.centre, coin), ...(k.controle ? { controle: transformerControle(k.controle, (p) => sub(p, coin)) } : {}) });
       for (const [id, io] of g.occurrences) g.occurrences.set(id, { ...io, transformation: composer(retour, io.transformation) });
       c.occurrences.set(occ, { id: occ, definition: def, transformation: translation(coin) });
     } else c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
@@ -2879,7 +3595,7 @@ export function eclater(m: Modele, occurrence: Id, o: OptionsContexte = {}): Res
   return operer(m, dans, (t, c) => {
     const occ = c.occurrences.get(occurrence);
     if (!occ) throw new Error(`Occurrence inconnue : ${occurrence}`);
-    refuserVerrouilles(c, [occurrence]);
+    refuserVerrouilles(c, [occurrence], t);
     const def = t.definitions.get(occ.definition);
     if (!def) throw new Error(`Définition inconnue : ${occ.definition}`);
     c.occurrences.delete(occurrence);
@@ -2900,6 +3616,7 @@ export function eclater(m: Modele, occurrence: Id, o: OptionsContexte = {}): Res
                 centre: appliquer(M, k.centre),
                 rayon: k.rayon * Math.cbrt(Math.abs(determinant3(M))),
                 normale: transformerNormale(M, k.normale),
+                ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(M, p)) } : {}),
               },
             }
           : {}),
@@ -2983,7 +3700,7 @@ export function redefinirReperesDefinitions(m: Modele, operations: readonly { re
     const c = t.salir(d.contenu);
     for (const so of c.sommets.values()) c.sommets.set(so.id, { ...so, position: appliquer(Finv, so.position) });
     for (const f of c.faces.values()) c.faces.set(f.id, { ...f, normale: normalize(transformerNormale(Finv, f.normale)) });
-    for (const k of c.courbes.values()) c.courbes.set(k.id, { ...k, centre: appliquer(Finv, k.centre), normale: normalize(transformerNormale(Finv, k.normale)) });
+    for (const k of c.courbes.values()) c.courbes.set(k.id, { ...k, centre: appliquer(Finv, k.centre), normale: normalize(transformerNormale(Finv, k.normale)), ...(k.controle ? { controle: transformerControle(k.controle, (p) => appliquer(Finv, p)) } : {}) });
     for (const o of c.occurrences.values()) c.occurrences.set(o.id, { ...o, transformation: composer(Finv, o.transformation) });
     for (const ctx of t.tousContextes()) {
       if (ctx === c) continue;
@@ -3089,7 +3806,7 @@ export function effacerAretes(m: Modele, aretes: readonly Id[], o: OptionsContex
  */
 export function effacerEntites(m: Modele, ids: readonly Id[], o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
-    refuserVerrouilles(c, ids);
+    refuserVerrouilles(c, ids, t);
     for (const id of ids) {
       c.faces.delete(id);
       c.occurrences.delete(id);
@@ -3109,6 +3826,17 @@ export function modifierAnnotations<X>(m: Modele, fn: (a: AnnotationsMutables, i
   });
 }
 
+/**
+ * (Cas 4, lot C1, étape 1c) Écrit occurrences de la racine et annotations dans le même pas : réservé aux étages liés, qui
+ * créent, remplacent et retirent des copies en même temps qu'ils changent les niveaux.
+ */
+export function ecrireRacineEtAnnotations<X>(m: Modele, fn: (occurrences: Map<Id, Occurrence>, a: AnnotationsMutables, id: (prefixe: string) => Id) => X): Resultat & { extra: X } {
+  return operer(m, undefined, (t, c) => {
+    t.annotationsSales = true;
+    return fn(c.occurrences, t.annotations, (p) => t.id(p));
+  });
+}
+
 /** Peinture : pose (ou retire, `null`) la matière recto des faces données du contexte. */
 export function peindreFaces(m: Modele, faces: readonly Id[], materiau: Id | null, o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (_t, c) => {
@@ -3117,6 +3845,27 @@ export function peindreFaces(m: Modele, faces: readonly Id[], materiau: Id | nul
       if (!f) continue;
       const { materiauRecto: _ancien, ...reste } = f;
       c.faces.set(id, materiau ? { ...reste, materiauRecto: materiau } : reste);
+    }
+  });
+}
+
+/** Attributs d'une face ou d'une arête reportés après un redessin (préparation d'un fond DAO, cas 2 lot 3). */
+export type AttributsReportFace = Pick<Face, "materiauRecto" | "materiauVerso" | "masquee">;
+export type AttributsReportArete = Pick<Arete, "adoucie" | "masquee" | "courbe">;
+
+/** Reporte des attributs sur des faces et des arêtes existantes du contexte (les champs absents restent absents). */
+export function reporterAttributs(m: Modele, faces: ReadonlyMap<Id, AttributsReportFace>, aretes: ReadonlyMap<Id, AttributsReportArete>, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const [id, x] of faces) {
+      const f = c.faces.get(id);
+      if (f) c.faces.set(id, { ...f, ...x });
+    }
+    for (const [id, x] of aretes) {
+      const a = c.aretes.get(id);
+      if (!a) continue;
+      // Une courbe disparue entre-temps n'est pas rattachée : l'arête reste libre.
+      const { courbe, ...reste } = x;
+      c.aretes.set(id, { ...a, ...reste, ...(courbe !== undefined && c.courbes.has(courbe) ? { courbe } : {}) });
     }
   });
 }
@@ -3179,6 +3928,53 @@ export function baliserDefinition(m: Modele, definition: Id, balise: Id | null):
   });
 }
 
+/**
+ * (Cas 4, niveaux d'étage) Rattache (ou détache, `null`) les occurrences données de la racine à un niveau ; les autres
+ * identifiants sont ignorés. Rien ne bouge : seul le rattachement change.
+ */
+export function rattacherOccurrencesNiveau(m: Modele, occurrences: readonly Id[], niveau: Id | null): Resultat {
+  return operer(m, undefined, (_t, c) => {
+    for (const id of occurrences) {
+      const occ = c.occurrences.get(id);
+      if (!occ) continue;
+      const { niveau: _ancien, ...reste } = occ;
+      c.occurrences.set(id, niveau ? { ...reste, niveau } : reste);
+    }
+  });
+}
+
+/** (Cas 4, lot C4, étape 5) Statut des travaux : pose (ou retire, `null`) le statut des occurrences données du contexte. */
+export function statuerOccurrences(m: Modele, occurrences: readonly Id[], statut: StatutTravaux | null, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const id of occurrences) {
+      const occ = c.occurrences.get(id);
+      if (!occ) continue;
+      const { statut: _ancien, ...reste } = occ;
+      c.occurrences.set(id, statut ? { ...reste, statut } : reste);
+    }
+  });
+}
+
+/** (Cas 4, lot C4, étape 6) Pose l'identité IFC des occurrences de la racine données (import d'un IFC structuré). */
+export function identifierOccurrencesIfc(m: Modele, identites: Readonly<Record<Id, IdentiteIfc>>): Resultat {
+  return operer(m, undefined, (_t, c) => {
+    for (const [id, ifc] of Object.entries(identites)) {
+      const occ = c.occurrences.get(id);
+      if (occ && estIdentiteIfc(ifc)) c.occurrences.set(id, { ...occ, ifc: { classe: ifc.classe, globalId: ifc.globalId } });
+    }
+  });
+}
+
+/**
+ * (Cas 4, lot C4, étape 5) Compte des occurrences par statut des travaux, dans la racine et dans chaque définition
+ * (chaque occurrence écrite est comptée une fois) ; `sans` = occurrences sans statut.
+ */
+export function compterStatuts(m: Modele): Readonly<Record<StatutTravaux | "sans", number>> {
+  const n = { existant: 0, "a-demolir": 0, projete: 0, sans: 0 };
+  for (const c of [m.racine, ...Object.values(m.definitions).map((d) => d.contenu)]) for (const o of Object.values(c.occurrences)) n[o.statut ?? "sans"]++;
+  return n;
+}
+
 /** Balise : pose (ou retire, `null`) la balise des occurrences données du contexte. */
 export function baliserOccurrences(m: Modele, occurrences: readonly Id[], balise: Id | null, o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (_t, c) => {
@@ -3188,6 +3984,30 @@ export function baliserOccurrences(m: Modele, occurrences: readonly Id[], balise
       const { balise: _ancienne, ...reste } = occ;
       c.occurrences.set(id, balise ? { ...reste, balise } : reste);
     }
+  });
+}
+
+/**
+ * (Cas 2, lot 4) Balise posée (ou retirée, `null`) sur des entités du contexte : arêtes et faces nues comme objets. Rend le
+ * nombre d'entités touchées.
+ */
+export function baliserEntites(m: Modele, ids: readonly Id[], balise: Id | null, o: OptionsContexte = {}): Resultat & { extra: number } {
+  return operer(m, o.dans, (_t, c) => {
+    let n = 0;
+    const poser = <T extends { readonly balise?: Id }>(x: T): T => {
+      n++;
+      const { balise: _ancienne, ...reste } = x;
+      return (balise ? { ...reste, balise } : reste) as T;
+    };
+    for (const id of ids) {
+      const a = c.aretes.get(id);
+      if (a) c.aretes.set(id, poser(a));
+      const f = c.faces.get(id);
+      if (f) c.faces.set(id, poser(f));
+      const occ = c.occurrences.get(id);
+      if (occ) c.occurrences.set(id, poser(occ));
+    }
+    return n;
   });
 }
 
@@ -3204,7 +4024,7 @@ export function redimensionner(m: Modele, facteur: number): Resultat {
     for (const c of t.tousContextes()) {
       t.salir(c);
       for (const s of c.sommets.values()) c.sommets.set(s.id, { ...s, position: e(s.position) });
-      for (const kc of c.courbes.values()) c.courbes.set(kc.id, { ...kc, centre: e(kc.centre), rayon: kc.rayon * k });
+      for (const kc of c.courbes.values()) c.courbes.set(kc.id, { ...kc, centre: e(kc.centre), rayon: kc.rayon * k, ...(kc.controle ? { controle: transformerControle(kc.controle, e) } : {}) });
       for (const o of c.occurrences.values()) {
         const M = [...o.transformation];
         M[3] = (M[3] as number) * k;
@@ -3219,7 +4039,14 @@ export function redimensionner(m: Modele, facteur: number): Resultat {
       a.guides[g.id] = g.genre === "ligne" ? { ...g, origine: e(g.origine) } : g.genre === "segment" ? { ...g, origine: e(g.origine), fin: e(g.fin) } : { ...g, origine: e(g.origine) };
     }
     for (const ct of Object.values(a.cotes)) {
-      a.cotes[ct.id] = ct.genre === "lineaire" ? { ...ct, a: e(ct.a), b: e(ct.b), position: e(ct.position) } : { ...ct, centre: e(ct.centre), rayon: ct.rayon * k, position: e(ct.position) };
+      a.cotes[ct.id] =
+        ct.genre === "lineaire" || ct.genre === "pente"
+          ? { ...ct, a: e(ct.a), b: e(ct.b), position: e(ct.position) }
+          : ct.genre === "diametre"
+            ? { ...ct, centre: e(ct.centre), rayon: ct.rayon * k, position: e(ct.position) }
+            : ct.genre === "niveau"
+              ? { ...ct, point: e(ct.point), position: e(ct.position) }
+              : { ...ct, centre: e(ct.centre), a: e(ct.a), b: e(ct.b), position: e(ct.position) };
     }
     for (const tx of Object.values(a.textes)) if (tx.genre === "repere") a.textes[tx.id] = { ...tx, ancre: e(tx.ancre), position: e(tx.position) };
     for (const pc of Object.values(a.plansDeCoupe)) a.plansDeCoupe[pc.id] = { ...pc, origine: e(pc.origine) };
@@ -3333,6 +4160,150 @@ export function ajouterCourbeLibre(m: Modele, points: readonly Vec3[], o: Option
   });
 }
 
+/** (F03) Vrai si au moins un sommet de la courbe fait partie des sommets transformés. */
+function touchee(c: { readonly aretes: { get(id: Id): Arete | undefined } }, k: Courbe, sommets: { has(id: Id): boolean }): boolean {
+  return k.aretes.some((e) => {
+    const a = c.aretes.get(e);
+    return a !== undefined && (sommets.has(a.a) || sommets.has(a.b));
+  });
+}
+
+/** (F03) Courbe sans sa définition (déformée autrement que par une transformation de toute la courbe). */
+function sansControle(k: Courbe): Courbe {
+  const { controle: _c, ...reste } = k;
+  return reste;
+}
+
+/**
+ * (F03, lot 0) Courbe libre (Bézier ou par points) : `segments` segments répartis selon la courbure, enregistrés comme
+ * UNE courbe de genre « libre » qui garde sa définition. Fermée : elle doit être plane et reçoit sa face. Une courbe
+ * qui se croise est refusée. Lève une `RangeError` (motif en français) sans rien changer.
+ */
+export function ajouterCourbeControlee(m: Modele, controle: ControleCourbe, segments: number, o: OptionsContexte = {}): Resultat {
+  const pts = echantillonner(controle, segments);
+  const n = normaleDesPoints(pts);
+  if (controle.fermee && !estPlane(pts, n)) throw new RangeError(MSG_COURBE_NON_PLANE);
+  if (seCroise(pts, controle.fermee, estPlane(pts, n) ? n : null)) throw new RangeError(MSG_COURBE_CROISEE);
+  const courbe = { cle: "k", genre: "libre" as const, centre: pts[0] as Vec3, rayon: 0, normale: n ?? AXE_Z, controle };
+  const boucle = controle.fermee ? [...pts, pts[0] as Vec3] : pts;
+  const segs: SegmentSource[] = [];
+  for (let i = 0; i + 1 < boucle.length; i++) {
+    const a = boucle[i] as Vec3;
+    const b = boucle[i + 1] as Vec3;
+    if (dist(a, b) > TOL) segs.push({ a, b, courbe });
+  }
+  return operer(m, o.dans, (t, c) => {
+    insererGeometrie(t, c, segs, [], controle.fermee);
+  });
+}
+
+export const MSG_SEGMENTS_FIGEE = "Cette courbe n'a plus sa définition (déformée) : ses segments ne se changent plus.";
+export const MSG_SEGMENTS_VOLUME = "Cette courbe a servi à un volume : ses segments ne se changent plus.";
+
+/**
+ * (F03, lot 0) Change le nombre de segments d'une courbe libre (Info entité) : la courbe est retracée depuis sa
+ * définition, en un pas ; sa face, si elle est fermée, est recréée. Refusé si la courbe est figée ou si une de ses
+ * arêtes borde plus d'une face (la courbe a servi à un volume).
+ */
+export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe];
+  if (!k) throw new RangeError("Courbe introuvable.");
+  if (!k.controle) throw new RangeError(MSG_SEGMENTS_FIGEE);
+  const min = segmentsMinimum(k.controle);
+  if (!Number.isInteger(segments) || segments < min || segments > SEGMENTS_LIBRE_MAX) throw new RangeError(msgSegmentsLibre(min));
+  const faces = Object.values(c.faces);
+  for (const a of k.aretes) {
+    const ar = c.aretes[a];
+    if (!ar) continue;
+    const n = faces.filter((f) => [f.exterieur, ...f.trous].some((b) => b.some((s, i) => { const s2 = b[(i + 1) % b.length]; return (s === ar.a && s2 === ar.b) || (s === ar.b && s2 === ar.a); }))).length;
+    if (n > 1) throw new RangeError(MSG_SEGMENTS_VOLUME);
+  }
+  // Attributs gardés : ceux de la première arête (balise, masquée, adoucie) et ceux de la face bordée par la courbe fermée
+  // (matières, balise, masquée) ; changer la résolution ne change ni l'aspect ni la visibilité par balise.
+  const a0 = c.aretes[k.aretes[0] ?? ""];
+  const attrsArete = a0 ? { ...(a0.balise !== undefined ? { balise: a0.balise } : {}), ...(a0.masquee ? { masquee: true } : {}), ...(a0.adoucie ? { adoucie: true } : {}) } : {};
+  const sommetsCourbe = new Set(k.aretes.flatMap((e) => { const a = c.aretes[e]; return a ? [a.a, a.b] : []; }));
+  const faceAvant = faces.find((f) => f.trous.length === 0 && f.exterieur.length > 0 && f.exterieur.every((x) => sommetsCourbe.has(x)));
+  const attrsFace = faceAvant
+    ? { ...(faceAvant.materiauRecto !== undefined ? { materiauRecto: faceAvant.materiauRecto } : {}), ...(faceAvant.materiauVerso !== undefined ? { materiauVerso: faceAvant.materiauVerso } : {}), ...(faceAvant.balise !== undefined ? { balise: faceAvant.balise } : {}), ...(faceAvant.masquee ? { masquee: true } : {}) }
+    : {};
+  const efface = effacerAretes(m, k.aretes, o);
+  const r = ajouterCourbeControlee(efface.modele, k.controle, segments, o);
+  const apres = contexte(r.modele, o.dans);
+  const neuve = Object.values(apres.courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
+  if (!neuve || (Object.keys(attrsArete).length === 0 && Object.keys(attrsFace).length === 0)) return { ...r, courbe: neuve ? neuve.id : null };
+  const facesNeuves = Object.values(apres.faces).filter((f) => !c.faces[f.id]).map((f) => f.id);
+  const r2 = operer(r.modele, o.dans, (_t, c2) => {
+    for (const e of neuve.aretes) {
+      const a = c2.aretes.get(e);
+      if (a) c2.aretes.set(e, { ...a, ...attrsArete });
+    }
+    for (const id of facesNeuves) {
+      const f = c2.faces.get(id);
+      if (f) c2.faces.set(id, { ...f, ...attrsFace });
+    }
+  });
+  return { ...r2, courbe: neuve.id };
+}
+
+/** (F03, lot 0) Courbe libre dont la sélection est faite : son identifiant, ou toutes ses arêtes et rien d'autre ; sinon null. */
+export function courbeLibreDeLaSelection(m: Modele, ids: readonly Id[], o: OptionsContexte = {}): Id | null {
+  const c = contexte(m, o.dans);
+  if (ids.length === 0) return null;
+  const k = c.courbes[ids[0]!] ?? (c.aretes[ids[0]!]?.courbe ? c.courbes[c.aretes[ids[0]!]!.courbe!] : undefined);
+  if (!k || k.genre !== "libre") return null;
+  if (ids.length === 1 && ids[0] === k.id) return k.id;
+  const aretes = new Set(k.aretes);
+  return ids.length === aretes.size && ids.every((id) => aretes.has(id)) ? k.id : null;
+}
+
+/** (F03, lot 0) Ce que l'Info entité montre d'une courbe libre (maquette `f03-lot0-info-entite.png`). */
+export interface InfoCourbeLibre {
+  /** « figee » : déformée en partie, la courbe a perdu sa définition. */
+  readonly genre: "bezier" | "points" | "figee";
+  readonly points: { readonly total: number; readonly angles: number; readonly lisses: number } | null;
+  readonly segments: number;
+  readonly segmentsMin: number | null;
+  readonly longueur: number;
+  readonly fermee: boolean;
+  /** Orientation du plan de la courbe ; altitude (m) d'un plan horizontal. */
+  readonly plan: { readonly orientation: "horizontal" | "vertical" | "incline"; readonly altitude: number | null };
+  /** Balise commune des arêtes : identifiant, null sans balise, « multiple » si elles diffèrent. */
+  readonly balise: Id | null | "multiple";
+}
+
+export function infoCourbeLibre(m: Modele, courbe: Id, o: OptionsContexte = {}): InfoCourbeLibre | null {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe];
+  if (!k || k.genre !== "libre") return null;
+  const aretes = k.aretes.map((a) => c.aretes[a]).filter((a): a is Arete => a !== undefined);
+  const longueur = aretes.reduce((s, a) => s + dist(c.sommets[a.a]!.position, c.sommets[a.b]!.position), 0);
+  const ctl = k.controle;
+  const degre = new Map<Id, number>();
+  for (const a of aretes) for (const v of [a.a, a.b]) degre.set(v, (degre.get(v) ?? 0) + 1);
+  const fermee = ctl ? ctl.fermee : aretes.length > 2 && [...degre.values()].every((d) => d === 2);
+  const n = normalize(k.normale);
+  const vertical = Math.abs(n.z);
+  const orientation = vertical > 1 - 1e-6 ? "horizontal" : vertical < 1e-6 ? "vertical" : "incline";
+  const balises = new Set(aretes.map((a) => a.balise ?? null));
+  let points: InfoCourbeLibre["points"] = null;
+  if (ctl) {
+    const { angles, lisses } = compterAncres(ctl);
+    points = { total: angles + lisses, angles, lisses };
+  }
+  return {
+    genre: ctl ? ctl.type : "figee",
+    points,
+    segments: k.aretes.length,
+    segmentsMin: ctl ? segmentsMinimum(ctl) : null,
+    longueur,
+    fermee,
+    plan: { orientation, altitude: orientation === "horizontal" ? (c.sommets[aretes[0]?.a ?? ""]?.position.z ?? k.centre.z) : null },
+    balise: balises.size > 1 ? "multiple" : ([...balises][0] ?? null),
+  };
+}
+
 /** Arêtes bordant une face (boucle extérieure et trous). */
 export function aretesDeFace(m: Modele, face: Id, o: OptionsContexte = {}): Id[] {
   const c = versCtx(contexte(m, o.dans));
@@ -3383,12 +4354,12 @@ export function entitesConnectees(m: Modele, id: Id, o: OptionsContexte = {}): I
  * l'origine du contexte `o.dans`. Elle n'est jamais purgée tant qu'elle a une occurrence (seules les définitions sans
  * occurrence le sont, `Travail.fermer`).
  */
-export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: GenreDefinition; readonly nom?: string } = {}): ResultatGroupe {
+export function grouperVide(m: Modele, o: OptionsContexte & { readonly genre?: GenreDefinition; readonly nom?: string; readonly description?: string } = {}): ResultatGroupe {
   const r = operer(m, o.dans, (t, c) => {
     const genre = o.genre ?? "groupe";
     const def = t.id("d");
     const contenu: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
-    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu });
+    t.definitions.set(def, { id: def, nom: o.nom ?? (genre === "groupe" ? "Groupe" : "Composant"), genre, contenu, ...(o.description ? { description: o.description } : {}) });
     const occ = t.id("o");
     c.occurrences.set(occ, { id: occ, definition: def, transformation: IDENTITE });
     return { occ, def };
@@ -3437,7 +4408,7 @@ export function deplacerVersContexte(m: Modele, ids: readonly Id[], cible: Id | 
   // un rangement (l'objet bougerait dans toutes) : refus.
   if (t.ouvrir(cible) === src) throw new RangeError(ERREUR_DEPLACER_MEME_CONTENU);
   for (const id of ids) if (!src.occurrences.has(id)) throw new RangeError(`L'objet ${id} n'est pas dans le contexte ouvert : seuls les groupes et composants se déplacent vers un groupe.`);
-  refuserVerrouilles(src, ids);
+  refuserVerrouilles(src, ids, t);
   const occs = ids.map((id) => src.occurrences.get(id) as Occurrence);
   let composantPartage = 0;
   if (cible !== undefined) {
@@ -4099,6 +5070,16 @@ export function verrouillerOccurrences(m: Modele, ids: readonly Id[], verrou: bo
   });
 }
 
+/** (Cas 2, lot 2) Exclure des objets de l'accrochage sans les masquer (ou les y rendre). */
+export function exclureDeLAccrochage(m: Modele, ids: readonly Id[], exclu: boolean, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const id of ids) {
+      const occ = c.occurrences.get(id);
+      if (occ) c.occurrences.set(id, sansFaux(occ, "horsAccrochage", exclu));
+    }
+  });
+}
+
 /** Nom d'une occurrence (Info entité). */
 export function renommerOccurrence(m: Modele, id: Id, nom: string, o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (_t, c) => {
@@ -4108,6 +5089,41 @@ export function renommerOccurrence(m: Modele, id: Id, nom: string, o: OptionsCon
     const { nom: _ancien, ...reste } = occ;
     c.occurrences.set(id, n ? { ...reste, nom: n } : reste);
   });
+}
+
+/** (Cas 2, lot 1) Renomme plusieurs objets du contexte en une seule opération (un seul pas d'annulation). */
+export function renommerOccurrences(m: Modele, noms: Readonly<Record<Id, string>>, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const [id, nom] of Object.entries(noms)) {
+      const occ = c.occurrences.get(id);
+      if (!occ) throw new Error(`Occurrence inconnue : ${id}`);
+      if (occ.verrouille) throw new RangeError("Un objet verrouillé ne peut pas être renommé : déverrouillez-le d'abord.");
+      const n = nom.trim();
+      const { nom: _ancien, ...reste } = occ;
+      c.occurrences.set(id, n ? { ...reste, nom: n } : reste);
+    }
+  });
+}
+
+/** (Protocole des extensions, lot 5) Pose (ou retire, `undefined`) les données d'extensions d'un objet du contexte. */
+export function definirDonneesOccurrence(m: Modele, id: Id, donnees: DonneesExtensions | undefined, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    const occ = c.occurrences.get(id);
+    if (!occ) throw new Error(`Occurrence inconnue : ${id}`);
+    const { donnees: _anciennes, ...reste } = occ;
+    c.occurrences.set(id, donnees ? { ...reste, donnees } : reste);
+  });
+}
+
+/** (Protocole des extensions, lot 5) Pose (ou retire, `undefined`) les données d'extensions d'une définition. */
+export function definirDonneesDefinition(m: Modele, definition: Id, donnees: DonneesExtensions | undefined): Resultat {
+  const t = new Travail(m);
+  const d = t.definitions.get(definition);
+  if (!d) throw new Error(`Définition inconnue : ${definition}`);
+  const { donnees: _anciennes, ...reste } = d;
+  t.definitions.set(definition, donnees ? { ...reste, donnees } : reste);
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
 }
 
 /** Nom, description et options d'une définition (boîte « Modifier les détails du composant », Info entité). */
@@ -5467,5 +6483,92 @@ export function loft(m: Modele, profilA: Id, profilB: Id, o: OptionsContexte & {
       anneaux.push(pa.map((p, i) => add(scale(p, 1 - u), scale(pb[i] as Vec3, u))));
     }
     insererAnneaux(t, c, A, profilA, anneaux, [], o.bouchons !== false, profilB);
+  });
+}
+
+// ————————————————————————————————————————————————————————————— Remplacement explicite de faces (cas 4, C1, suite point 6)
+
+/** Face donnée par ses positions (contour puis trous), avec ses attributs. */
+export interface FaceExplicite {
+  readonly boucles: readonly (readonly Vec3[])[];
+  readonly normale: Vec3;
+  readonly materiauRecto?: string | undefined;
+  readonly materiauVerso?: string | undefined;
+  readonly balise?: Id | undefined;
+  readonly masquee?: boolean | undefined;
+}
+
+/**
+ * Remplace des faces sans aucune reconstruction de plan (congé 3D) : les faces `retirer` sont ôtées, les faces `ajouter`
+ * posées telles quelles (sommets fusionnés à la tolérance, arêtes réutilisées entre deux mêmes sommets), les arêtes entre
+ * les paires `adoucir` adoucies ; une arête des faces ôtées qui ne borde plus aucune face est effacée. Un seul pas.
+ */
+export function remplacerFaces(m: Modele, retirer: readonly Id[], ajouter: readonly FaceExplicite[], adoucir: readonly (readonly [Vec3, Vec3])[], o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const touchees = new Set<Id>();
+    for (const id of retirer) {
+      const f = c.faces.get(id);
+      if (!f) throw new Error(`Face inconnue : ${id}`);
+      for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) {
+        const a = areteEntre(c, b[i] as Id, b[(i + 1) % b.length] as Id);
+        if (a) touchees.add(a.id);
+      }
+      c.faces.delete(id);
+    }
+    const sommet = (p: Vec3): Id => {
+      for (const s of c.sommets.values()) if (egal(s.position, p)) return s.id;
+      return creerSommet(t, c, p);
+    };
+    const relier = (u: Id, w: Id): Arete => {
+      const e = areteEntre(c, u, w);
+      if (e) return e;
+      const id = t.id("a");
+      const a: Arete = { id, a: u, b: w };
+      c.aretes.set(id, a);
+      return a;
+    };
+    for (const f of ajouter) {
+      const boucles = f.boucles.map((b) => {
+        const ids: Id[] = [];
+        for (const p of b) {
+          const s = sommet(p);
+          if (ids[ids.length - 1] !== s) ids.push(s);
+        }
+        if (ids.length > 1 && ids[0] === ids[ids.length - 1]) ids.pop();
+        if (ids.length < 3) throw new Error("Face dégénérée.");
+        for (let i = 0; i < ids.length; i++) relier(ids[i] as Id, ids[(i + 1) % ids.length] as Id);
+        return ids;
+      });
+      const id = t.id("f");
+      c.faces.set(id, {
+        id,
+        exterieur: boucles[0] as Id[],
+        trous: boucles.slice(1),
+        normale: normalize(f.normale),
+        ...(f.materiauRecto ? { materiauRecto: f.materiauRecto } : {}),
+        ...(f.materiauVerso ? { materiauVerso: f.materiauVerso } : {}),
+        ...(f.balise ? { balise: f.balise } : {}),
+        ...(f.masquee ? { masquee: true } : {}),
+      });
+    }
+    for (const [p, q] of adoucir) {
+      const u = [...c.sommets.values()].find((s) => egal(s.position, p));
+      const w = [...c.sommets.values()].find((s) => egal(s.position, q));
+      const e = u && w ? areteEntre(c, u.id, w.id) : undefined;
+      if (e) c.aretes.set(e.id, { ...e, adoucie: true });
+    }
+    for (const id of touchees) {
+      const a = c.aretes.get(id);
+      if (!a || facesDeArete(c, a).length > 0) continue;
+      c.aretes.delete(id);
+      if (a.courbe) {
+        const k = c.courbes.get(a.courbe);
+        if (k) {
+          const reste = k.aretes.filter((x) => x !== id);
+          if (reste.length) c.courbes.set(k.id, { ...k, aretes: reste });
+          else c.courbes.delete(k.id);
+        }
+      }
+    }
   });
 }

@@ -18,6 +18,7 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/sandbox-axes";
@@ -93,21 +94,32 @@ async function outils(page) {
   return { cliquer, survoler, touche, saisir };
 }
 
-const ligneEtat = (page) => page.locator("[data-reperes-etat] button").innerText();
+// Le contexte de travail n'est plus affiché dans le pied (pied façon SketchUp, 24 novembre 2026) : il reste annoncé au
+// lecteur d'écran par la zone vivante masquée `[data-reperes-etat]`, que la recette lit.
+const ligneEtat = (page) => page.locator("[data-reperes-etat]").textContent();
 
 try {
   // ———————————————————————————————————————————————————————————— Ordinateur
   const { context, page } = await nouvellePage({ width: 1440, height: 900 });
-  await page.goto(`${BASE}/inscription`);
-  await page.fill('input[name="email"]', `axes-${Date.now()}@example.com`);
-  await page.fill('input[name="password"]', "sandbox-axes-ci-123");
-  await page.click('button[type="submit"]');
+  await inscrireDansLaPage(page, `axes-${Date.now()}@example.com`, "sandbox-axes-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   await ouvrirSandbox(page);
   const { cliquer, touche, saisir } = await outils(page);
 
   let e = await etat(page);
   check("ligne d'état au départ : repère du modèle, plan XY du modèle, portée Modèle, unité m", /Repère : Modèle · Plan : XY du modèle · Portée : Modèle · Unité : m/.test(await ligneEtat(page)), await ligneEtat(page));
+  {
+    // Pied façon SketchUp (24 novembre 2026) : la ligne n'est plus visible ; seule reste la zone annoncée au lecteur d'écran (1 px).
+    const pied = await page.evaluate(() => {
+      const annonce = document.querySelector("[data-reperes-etat]")?.getBoundingClientRect();
+      const visibles = [...document.querySelectorAll(".planche-bas *")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 2 && r.height > 2 && [...el.childNodes].some((n) => n.nodeType === 3 && /Repère :/.test(n.textContent ?? ""));
+      }).length;
+      return { visibles, annonce: annonce ? annonce.width <= 1 && annonce.height <= 1 : false };
+    });
+    check("pied façon SketchUp : la ligne Repère · Plan · Portée · Unité n'est plus affichée, seulement annoncée au lecteur d'écran", pied.visibles === 0 && pied.annonce, JSON.stringify(pied));
+  }
 
   // Une face de référence (rectangle de 2 m × 1 m au sol) : elle ne doit jamais bouger.
   await touche("r");
@@ -248,10 +260,7 @@ try {
   // ———————————————————————————————————————————————————————————— Téléphone
   const tel = await nouvellePage({ width: 390, height: 844 });
   await tel.page.goto(`${BASE}/connexion`).catch(() => undefined);
-  await tel.page.goto(`${BASE}/inscription`);
-  await tel.page.fill('input[name="email"]', `axes-tel-${Date.now()}@example.com`);
-  await tel.page.fill('input[name="password"]', "sandbox-axes-ci-123");
-  await tel.page.click('button[type="submit"]');
+  await inscrireDansLaPage(tel.page, `axes-tel-${Date.now()}@example.com`, "sandbox-axes-ci-123", BASE);
   await tel.page.waitForURL(/\/(accueil|projets)$/);
   await ouvrirSandbox(tel.page);
   await tel.page.keyboard.press("Alt+Shift+Digit1");

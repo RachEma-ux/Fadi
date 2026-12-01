@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { serialize } from "cookie";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../db/client.js";
-import { sessions, users, type AccountStatus, type PlatformRole } from "../db/schema.js";
+import { sandboxAgentsJetons, sessions, studioAgentTokens, users, type AccountStatus, type PlatformRole } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { MFA_PENDING_MS, newSessionTimes, SESSION_TOUCH_MS, sessionMfaVerified, sessionValid, slideExpiry } from "./security/auth-policy.js";
 export { sessionMfaVerified };
@@ -123,6 +123,20 @@ export async function revokeUserSessions(userId: string, exceptSessionId: string
   const rows = await executor.update(sessions).set({ revokedAt: new Date() }).where(where).returning({ id: sessions.id });
   for (const r of rows) signalerTempsReel({ type: "session-compte", sessionId: r.id });
   return rows.length;
+}
+
+/**
+ * Révoque tous les jetons d'agent (Studio et Planche) encore actifs d'un compte (changement ou réinitialisation du mot de passe,
+ * suspension, suppression programmée, anonymisation) : un jeton (jusqu'à 90 jours) ne survit jamais à la perte de
+ * confiance dans le compte. Renvoie le nombre de jetons révoqués.
+ */
+export async function revokeUserAgentTokens(userId: string, executor: Pick<typeof db, "update"> = db): Promise<number> {
+  const rows = await executor.update(studioAgentTokens).set({ revokedAt: new Date() })
+    .where(and(eq(studioAgentTokens.userId, userId), isNull(studioAgentTokens.revokedAt))).returning({ id: studioAgentTokens.id });
+  // Jetons d'agent de la Planche (F23, lot 1) : même règle, même transaction.
+  const planche = await executor.update(sandboxAgentsJetons).set({ revoqueLe: new Date() })
+    .where(and(eq(sandboxAgentsJetons.proprietaireId, userId), isNull(sandboxAgentsJetons.revoqueLe))).returning({ id: sandboxAgentsJetons.id });
+  return rows.length + planche.length;
 }
 
 /** Le jeton de session présenté par le client (cookie courant, sinon l'ancien `fadi_session`). */

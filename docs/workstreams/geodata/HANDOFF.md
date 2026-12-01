@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-11-02 (UTC).
+Mis à jour : 2026-11-03 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -15,6 +15,47 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
+  `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
+  Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.
+- Améliorations selon l'équipe A (Multi-Arena du 27 novembre 2026, feuille de route en 14 PR) : **P1 carte d'arrivée** fusionnée
+  (PR #472), **P2 carte robuste** (PR #482), **jalon C P3-P5
+  commandes** (PR #487), **jalon D P6-P7 clavier** (PR #491),
+  **jalon E P8-P10 légende** (PR #494),
+  **jalon F P11-P14 site** sur `claude/project-thread-q30312` (compte rendu `AMELIORATIONS-EQUIPE-A.md`, décisions
+  D1 et D2 prises selon la recommandation). Le maître d'ouvrage a délégué la fusion de chaque jalon CI verte et captures
+  jointes (27 novembre 2026). Après fusion du jalon F, la feuille de route est livrée ;
+  restent au maître d'ouvrage : légende du téléphone repliée ou non, rasters I3 / I6 dans la lecture de site, acceptation.
+- Terrain TER-09 (fond mondial à la demande, Issue #381) : **fusionné** (PR #391, `dce8066`, 4 novembre 2026), aucun
+  déploiement. Décisions TER-D22 à TER-D28 **acceptées** le 4 novembre 2026 (recommandations). Prochaine étape, sur le VPS
+  par l'administrateur, après déploiement : réinstaller `/usr/local/sbin/fadi-preprod` (SHA-256
+  `386dfbb0a2cbe264af2e6daf11624137c7c28a96b92aef68170e8113bff18b19`), `sudo fadi-preprod terrain distant --demarrer`,
+  `terrain --importer gedtm30-v1-2-mondial`, levée consignée (TER-D28, responsable de publication), poser
+  `PREPROD_GEODATA_TERRAIN_DEROGATION_TER_D26=accordee` (TER-D26) puis `fadi-preprod up`, `worker --traiter | --decider |
+  --publier` (procédure exacte dans `TER-09.md`) ; puis porte G3 sur un appareil Android réel.
+- Terrain TER-05 (Issue #381) : PR sur `feat/381-ter-05-interface` (compte rendu `terrain/TER-05.md`). Dernier lot de la
+  portée de la session (TER-02 → TER-05). Après fusion et déploiement : ouvrir GeoData › Terrain (Alt+H) ; rien ne
+  s'affiche tant qu'aucune version n'est publiée (Q-TER-02-1 à 3). Restent au maître d'ouvrage : TER-D19, Q-TER-05-1,
+  TER-01, TER-06 / TER-07 (porte G2), porte G3 en préproduction, TER-08.
+- Préproduction terrain (TER-D7 révisée, 3 novembre 2026) : PR #386 sur `fix/terrain-preprod-garde-commande`, **non
+  fusionnée** (fusion seulement sur accord écrit du maître d'ouvrage), aucun déploiement. Constat VPS fait : racine Docker
+  `/mnt/data/docker`, 112 Go libres, disque partagé avec la base et les sauvegardes de la production → quota terrain
+  **30 Go**. Garde étendue au profil `terrain` ; `terrain-import` ne se lance plus que par `sudo fadi-preprod terrain …`
+  (`--etat` opérateur ; `--telecharger` / `--importer` / `--lever` administrateur). **Prochaine action** après fusion : le
+  maître d'ouvrage réinstalle `/usr/local/sbin/fadi-preprod` (sha256 dans la PR), puis lance
+  `sudo fadi-preprod terrain --telecharger|--importer` des 4 fiches (`docs/geodata/README.md` § Terrain) — l'ancienne
+  procédure `docker compose … run terrain-import` ci-dessous est caduque. Compte rendu : `terrain/TER-02.md` § Correctif.
+  La garde refuse tout service hors liste fermée et couvre `terrain-worker` (#387, fusionnée) : `main` fusionné dans la
+  branche, conflits résolus, quota du travailleur aligné sur 30 Go, `sudo fadi-preprod terrain worker --essai-gdal |
+  --traiter | --controler | --decider` remplace le `docker compose … run terrain-worker` ; points de contrôle dans
+  `/opt/fadi-preprod/controles/<nom>.csv` (TER-D20). TER-04 couvert : `worker --publier | --exports | --continu <s> |
+  --arreter` (TER-D21). La PR #390 (TER-05) n'ajoute que le scénario `geodata-terrain` à `E2E_DEFAUT` (conflit trivial).
+- Terrain TER-04 (Issue #381) : PR sur `feat/381-ter-04-services` (compte rendu `terrain/TER-04.md`). Après fusion et
+  déploiement : `GEODATA_TERRAIN_ENABLED` (vrai par défaut), travailleur `--continu` pour les exports ; mesurer les budgets
+  en préproduction (porte G3). Les versions réelles restent en quarantaine (Q-TER-02-1 à 3). Lot suivant : TER-05.
+- Terrain TER-03 (Issue #381) : PR sur `feat/381-ter-03-traitement-qualite` (compte rendu `terrain/TER-03.md`). Après fusion
+  et déploiement : construire et essayer le travailleur (`terrain-worker --essai-gdal`), puis `--traiter` dès qu'une version
+  sort de quarantaine (Q-TER-02-1 à 3). Lot suivant : TER-04.
 - Terrain TER-02 (Issue #381) : PR #383 sur `feat/381-ter-02-catalogue-import`, fusion accordée par le maître d'ouvrage le
   3 novembre 2026 (après correction des deux remarques de la revue Codex) (compte rendu `terrain/TER-02.md`). Après fusion
   et déploiement : la session VPS constate `/mnt/data` et la racine Docker (TER-D7), puis lance `terrain-import`

@@ -12,12 +12,14 @@ import { adminRouter } from "./admin.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { consultationRouter } from "./consultation.js";
+import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
+import { terrainRouter } from "./terrain.js";
 
 export const geodataRouter = Router();
 
@@ -46,8 +48,12 @@ geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(cartesRouter);
 geodataRouter.use(etudesRouter);
+// Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
+geodataRouter.use(emplacementsRouter);
 geodataRouter.use(importsRouter);
 geodataRouter.use(exportsRouter);
 // Prix immobiliers (Concept Prix v1.1) : /prix/… — registre, couches, agrégats publiés, cellules, imports, publications.
 geodataRouter.use(prixRouter);
+// Terrain haute résolution (plan v1.0, TER-04) : /terrain/… — catalogue, point, profil, statistiques, tuiles, courbes, exports.
+geodataRouter.use(terrainRouter);
 geodataRouter.use(adminRouter);
