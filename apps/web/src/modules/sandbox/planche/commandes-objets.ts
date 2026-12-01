@@ -1317,6 +1317,15 @@ export function disponibiliteVolumeBatiment(s: { readonly objets: number; readon
   return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.volume-batiment.motif.selection" };
 }
 
+/** Tableau des menuiseries (famille F07, lot 2 : D4-F5-008) : une commande, toujours disponible ; elle ouvre le panneau. */
+export interface CommandeMenuiseries {
+  readonly id: "menuiseries";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "menuiseries", ...depuisRegistre("menuiseries"), libelle: "planche.menuiseries.titre" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
