@@ -65,8 +65,10 @@ try {
   const groupe = async (q, fx, fy) => {
     const avant = new Set(Object.keys((await modele(q)).racine.occurrences));
     const faces = Object.keys((await modele(q)).racine.faces).length;
+    await q.page.bringToFront();
     await q.vue.focus();
     await q.page.keyboard.press("r");
+    await q.page.waitForFunction(() => window.fadiPlanche.outil() === "rectangle");
     const b = await q.page.locator("[data-planche-vue] canvas").boundingBox();
     await q.page.mouse.move(b.x + b.width * fx, b.y + b.height * fy, { steps: 4 });
     await q.page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
@@ -75,6 +77,7 @@ try {
     await q.page.keyboard.press("Enter");
     await q.page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length > n, faces);
     await q.page.keyboard.press("Space");
+    await q.page.waitForFunction(() => window.fadiPlanche.outil() === "selection");
     const m = await modele(q);
     await q.page.evaluate((ids) => window.fadiPlanche.choisir(ids), [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes)]);
     await q.vue.focus();
@@ -87,6 +90,11 @@ try {
   const renommer = async (q, id, nom) => {
     await q.page.evaluate((x) => window.fadiPlanche.choisir([x]), id);
     if ((await q.page.evaluate(() => window.fadiPlanche.panneau())) !== "info-entite") await q.racine.locator("[data-planche-panneau-icone='info-entite']").click();
+    await q.page.waitForFunction((x) => {
+      const m = window.fadiPlanche.modele();
+      return window.fadiPlanche.selection().includes(x) &&
+        document.querySelector("[data-planche-info-definition]")?.value === m.definitions[m.racine.occurrences[x].definition]?.nom;
+    }, id);
     await q.racine.locator("[data-planche-info-definition]").fill(nom);
     await q.racine.locator("[data-planche-info-definition]").press("Tab");
   };
@@ -197,7 +205,7 @@ try {
 
   check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 } catch (e) {
-  check("déroulé de la recette", false, e instanceof Error ? e.message : String(e));
+  check("déroulé de la recette", false, e instanceof Error ? e.stack : String(e));
 } finally {
   await browser.close();
 }
