@@ -45,6 +45,8 @@ export const ICONES_INTERFACE = {
   menuExtensions: "puzzle",
   menuRetour: "arrow-left",
   menuHistorique: "history",
+  // F19, lot 1 : Planche du compte enregistrée depuis un autre appareil (« serveur »).
+  menuServeur: "cloud-download",
   // Barre d'état (pied de page façon SketchUp) : langue et périphérique en icônes, la liste s'ouvre au clic.
   langue: "world",
   peripherique: "mouse",

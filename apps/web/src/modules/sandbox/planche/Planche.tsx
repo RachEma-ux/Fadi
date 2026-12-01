@@ -453,6 +453,10 @@ import {
   lireVolume,
   joindreMurs,
   longueurAxe as longueurAxeMur,
+  lignesMenuiseries,
+  traceBaie,
+  csvMenuiseries,
+  type LigneMenuiserie,
   mursDuType,
   epaisseurType,
   couchesDuMur,
@@ -474,6 +478,14 @@ import {
   retirerTremie,
   modifierToiture,
   modifierEscalier,
+  gardeCorpsDeOccurrence,
+  gardeCorpsAgence,
+  modifierGardeCorps,
+  repereGardeCorps,
+  calculGardeCorps,
+  lireChemin,
+  erreurParametresGardeCorps,
+  type ParametresOutilGardeCorps,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -695,7 +707,10 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { envoyerPlanche, listerPlanchesServeur, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
+import { empreinteDessin } from "./empreinte-dessin";
+import { dateHeureServeur } from "./informations-planche";
 import { creerSynchroServeur, type EtatServeur } from "./synchro-serveur";
 import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from "./serveur-planche";
 import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
@@ -713,7 +728,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -758,9 +773,12 @@ import { BulleNuage, PanneauNuage } from "./panneau-nuage";
 import { ETAT_TELEMETRE_INITIAL, PanneauTelemetre, PastilleTelemetre, type EtatTelemetre } from "./panneau-telemetre";
 import { ajouterServiceTelemetre, enregistrerProfilTelemetre, lireProfilsTelemetre, lireServicesTelemetre, oublierProfilTelemetre } from "./telemetre-client";
 import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from "./telemetre-bluetooth";
-import { PanneauBibliotheque, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
+import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
+import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauTypesMurs } from "./panneau-types-murs";
+import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
@@ -956,7 +974,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site";
+type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -971,7 +989,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -1238,6 +1256,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 4, lot C1, étape 4b : type, pente, épaisseur et base de l'outil Toiture (barre d'options).
   // Cas 4, lot C1, étape 4c : niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options).
   const escalierRef = useRef<{ depart: string; arrivee: string; largeur: number; contremarches: number; paillasse: number } | null>(null);
+  // Famille F07, lot 1 : façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options).
+  const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
+  // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
+  const ouvrirGardeCorpsRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1431,6 +1453,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (e.genre === "enregistre") void ecrireSuivi((x) => ({ ...x, envois: { ...x.envois, [id]: new Date().toISOString() } }));
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
+      // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
+      envoye: (id, nom, modele) => void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
     });
     synchroRef.current = s;
     return s;
@@ -1540,6 +1564,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(dalleRef.current ? { parametresDalle: dalleRef.current } : {}),
       ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
+      ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1725,7 +1750,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
       if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
       if (tr.pointDesigne) surPointDesigneRef.current(tr.pointDesigne);
-      if (tr.dans !== undefined) {
+      // Famille F07, lot 1 : un double-clic sur un garde-corps de la racine ouvre son panneau au lieu d'entrer dans le groupe
+      // (« Modifier le groupe », au menu contextuel, l'ouvre toujours pour l'éditer à la main).
+      const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
+      if (gcOuvert) {
+        ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
+        change = true;
+      } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
         change = true;
       }
@@ -3365,6 +3396,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
       await enregistrerBrouillon(s.modele, id);
       await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      // F19, lot 1 : la version adoptée est connue telle quelle (une version plus récente pourra ensuite être prise).
+      const empreinte = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: empreinte } }));
       setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
       idx = avecInfo(idx, id, { nom: s.nom, modifieA: new Date().toISOString() });
       indexRef.current = idx;
@@ -3380,6 +3414,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setConflitOccupe(false);
     }
   };
+  /** (F19, lot 1) Dernière liste réunie lue pour « Ouvrir une Planche » (versions plus récentes sur le serveur). */
+  const listeCompteRef = useRef<ListePlanches | null>(null);
   const actionsMenu = useMemo<ActionsMenuPlanche>(() => {
     const courante = () => plancheDe(indexRef.current);
     const poserIndex = async (idx: IndexPlanches) => {
@@ -3419,16 +3455,77 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       await poserIndex(idx);
       setChargeId((n) => n + 1);
     };
+    /** (F19, lot 1) La version `s` du serveur devient la version connue de `id`, écrite ici avec son empreinte. */
+    const adopterServeur = async (id: string, s: { readonly nom: string; readonly version: number; readonly modifieLe: string; readonly modele: Modele }) => {
+      await enregistrerBrouillon(s.modele, id);
+      await synchro.resoudre(id, { genre: "adopter", version: s.version });
+      const e = await empreinteDessin(s.modele, s.nom);
+      await ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }));
+      setEtatsServeur((x) => ({ ...x, [id]: { genre: "enregistre", version: s.version, modifieLe: s.modifieLe } }));
+    };
+    const quand = (iso: string) => dateHeureServeur(iso) ?? { date: "—", heure: "—" };
     return {
       ouvrir: async (id) => {
         try {
-          if (id === indexRef.current.courante) return;
+          // F19, lot 1 : le serveur a une version plus récente (enregistrée ailleurs) : prise si rien n'a changé ici,
+          // sinon le conflit déjà validé s'ouvre. Rien n'est remplacé en silence. Vaut aussi pour la Planche déjà
+          // ouverte (revue Codex de #630) : son dessin à l'écran est d'abord écrit, puis comparé.
+          const plusRecente = listeCompteRef.current?.locales.some((p) => p.info.id === id && p.plusRecente !== null) ?? false;
+          const dejaOuverte = id === indexRef.current.courante;
+          if (dejaOuverte && !plusRecente) return;
           await ecrireCourante();
+          if (plusRecente) {
+            const [s, local, suivi, connue] = await Promise.all([lirePlancheServeur(id), chargerBrouillon(id), lireSuivi(), synchro.version(id)]);
+            if (s && local) {
+              // Le nom compte aussi (revue Codex de #630) : un renommage non envoyé ouvre le conflit, il n'est jamais perdu.
+              const nomLocal = nomAffiche(plancheDe(indexRef.current, id)).slice(0, BORNES_PLANCHE_SERVEUR.nom);
+              const choix = choixOuverture({ versionConnue: connue, versionServeur: s.version, empreinteLocale: await empreinteDessin(local, nomLocal), empreinteEnvoyee: suivi.empreintes?.[id] ?? null });
+              if (choix === "serveur") {
+                await adopterServeur(id, s);
+                journalRef.current = ajouterEntree(await chargerJournal(id).catch(() => []), { a: new Date().toISOString(), auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-serveur", { version: String(s.version) }) });
+                await enregistrerJournal(id, journalRef.current).catch(() => undefined);
+                const idx = avecInfo(avecCourante(indexRef.current, id), id, { nom: s.nom, modifieA: new Date().toISOString() });
+                await basculerVers(idx);
+                return setMessage(t("planche.sb.ouverte-serveur", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+              }
+              if (choix === "conflit") {
+                const idx = avecCourante(indexRef.current, id);
+                await basculerVers(idx);
+                setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
+                // Le dessin d'ici part sur sa version connue : le serveur répond « conflit », le dialogue à trois choix s'ouvre.
+                return void synchro.enregistre(id, nomAffiche(plancheDe(idx)).slice(0, BORNES_PLANCHE_SERVEUR.nom), local);
+              }
+            }
+          }
+          if (dejaOuverte) return;
           const idx = avecCourante(indexRef.current, id);
           await basculerVers(idx);
           setMessage(t("planche.sb.ouverte", { nom: nomAffiche(plancheDe(idx)) }));
         } catch (e) {
           echec(e);
+        }
+      },
+      listerCompte: async () => {
+        const l = reunirPlanches(indexRef.current.planches, await listerPlanchesServeur(), (await lireSuivi()).versions);
+        listeCompteRef.current = l;
+        return l;
+      },
+      ouvrirDuCompte: async (id) => {
+        try {
+          // Déjà dans ce navigateur (liste périmée) : rien n'est copié, la Planche d'ici est montrée.
+          if (indexRef.current.planches.some((p) => p.id === id)) return void (await ecrireCourante(), await basculerVers(avecCourante(indexRef.current, id)));
+          const s = await lirePlancheServeur(id);
+          if (!s) return setMessage(t("planche.sb.ouvrir-compte.echec"));
+          await ecrireCourante();
+          const maintenant = new Date().toISOString();
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: null, creeA: maintenant, modifieA: maintenant });
+          await adopterServeur(id, s);
+          await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
+          await basculerVers(idx);
+          setMessage(t("planche.sb.ouverte-compte", { nom: nomAffiche(plancheDe(idx)), version: String(s.version), ...quand(s.modifieLe) }));
+        } catch (e) {
+          if (e instanceof RangeError) setMessage(t("planche.sb.max", { n: String(BORNES_PLANCHE_SERVEUR.planches) }));
+          else echec(e);
         }
       },
       creer: async (nom, altitude, modele) => {
@@ -6430,6 +6527,60 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     escalierRef.current = parametresEscalier;
     rafraichir();
   }, [parametresEscalier?.depart, parametresEscalier?.arrivee, parametresEscalier?.largeur, parametresEscalier?.contremarches, parametresEscalier?.paillasse, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * Garde-corps (famille F07, lot 1, point 45) : façon de suivre et valeurs saisies dans la barre d'options (vides au départ :
+   * Fadi ne fournit aucune hauteur ni aucun vide) ; « Modifier le chemin » d'un garde-corps rouvert met son identifiant
+   * dans `remplace` le temps du tracé.
+   */
+  const [saisieGardeCorps, setSaisieGardeCorps] = useState<SaisieGardeCorpsBarre>({ suivre: "rive", hauteur: "", pas: "", barreau: "", vide: "", mainCourante: "", agence: null });
+  const [gardeCorpsRemplace, setGardeCorpsRemplace] = useState<string | null>(null);
+  const parametresGardeCorps = ((): ParametresOutilGardeCorps | null => {
+    const [hauteur, pas, barreau, vide, mainCourante] = (["hauteur", "pas", "barreau", "vide", "mainCourante"] as const).map((c) => lireNombreSaisi(saisieGardeCorps[c]));
+    if (hauteur == null || pas == null || barreau == null || vide == null || mainCourante == null) return null;
+    const valeurs = { hauteur, pas, barreau, vide, mainCourante };
+    if (erreurParametresGardeCorps(valeurs) !== null) return null;
+    return { valeurs, suivre: saisieGardeCorps.suivre, niveau: niveauTravailValide, ...(gardeCorpsRemplace ? { remplace: gardeCorpsRemplace } : {}) };
+  })();
+  const cleGardeCorps = parametresGardeCorps ? JSON.stringify(parametresGardeCorps) : "";
+  useEffect(() => {
+    gardeCorpsRef.current = parametresGardeCorps;
+    rafraichir();
+  }, [cleGardeCorps, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // « Modifier le chemin » ne vaut que pendant l'outil Garde-corps.
+  useEffect(() => {
+    if (outilId !== "garde-corps") setGardeCorpsRemplace(null);
+  }, [outilId]);
+  const ecrireMetres = (v: number) => texteMetres(v, LANGUE_INTERFACE === "en" ? "." : ",");
+  // Panneau d'un garde-corps rouvert (double-clic) : chaque valeur modifiée le régénère en un pas.
+  const [gardeCorpsOuvert, setGardeCorpsOuvert] = useState<string | null>(null);
+  ouvrirGardeCorpsRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setGardeCorpsOuvert(id);
+    setPanneau("garde-corps");
+    setMessage(t("planche.garde-corps.ouvert", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
+  const regenererGardeCorps = (id: string, nom: string, changement: Partial<Record<ChampGardeCorps, number>>) =>
+    operer(nom, (m) => {
+      const r = modifierGardeCorps(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.garde-corps.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.gardeCorps![id]!;
+      const lu = lireChemin(r.modele, g.chemin);
+      const k = lu ? calculGardeCorps(lu, g) : null;
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.garde-corps.modifie.ok", { repere: repereGardeCorps(r.modele, id), poteaux: String(k?.poteaux.length ?? 0), barreaux: String(k?.barreaux.length ?? 0) }) };
+    });
+  const modifierValeurGardeCorps = (id: string, champ: ChampGardeCorps, texte: string) => {
+    const v = lireNombreSaisi(texte);
+    if (v === null || !(v > 0)) return setMessage(t("planche.garde-corps.erreur.nombre"));
+    regenererGardeCorps(id, t("planche.garde-corps.modifier"), { [champ]: v });
+  };
+  const modifierCheminGardeCorps = (id: string) => {
+    const g = histRef.current.present.modele.annotations?.gardeCorps?.[id];
+    if (!g) return;
+    setSaisieGardeCorps({ suivre: g.chemin.genre, hauteur: ecrireMetres(g.hauteur), pas: ecrireMetres(g.pas), barreau: ecrireMetres(g.barreau), vide: ecrireMetres(g.vide), mainCourante: ecrireMetres(g.mainCourante), agence: null });
+    setGardeCorpsRemplace(id);
+    demandeOutilRef.current("garde-corps");
+    setMessage(t("planche.garde-corps.chemin.reprendre", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
     const p = lireNombreSaisi(saisieToiture.pente);
@@ -8694,7 +8845,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setErreurIfc(null);
     const nom = formatIfc === "ifczip" ? x.nomFichier.replace(/\.ifc$/, ".ifczip") : x.nomFichier;
     telechargerFichier(new Blob([typeof donnees === "string" ? donnees : new Uint8Array(donnees)], { type: formatIfc === "ifczip" ? "application/zip" : "application/x-step" }), nom);
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(x.objets), georef: x.georef ? t("planche.ifc.relu.georef") : "" })} ${t("planche.ifc.note.ecrit", { nom })}`);
+    // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
+    const ecrits = x.objets + x.baies;
+    const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
@@ -10869,6 +11023,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     operer(t("planche.reduire-maillage.operation"), (m, d) => ({ modele: appliquerReductionMaillage(m, occ, r, optionsReduction.angleVif, d), selection: [occ], message }));
     setPanneau(null);
   };
+  // --- Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25) ------------------------------------------------
+  // Lecture seule du modèle : une ligne par baie des murs. La baie montrée est un état de la vue, hors historique.
+  const [baieMontree, setBaieMontree] = useState<{ readonly mur: string; readonly repere: string } | null>(null);
+  const lignesMenuiseriesUi = panneau === "menuiseries" ? lignesMenuiseries(hist.present.modele) : [];
+  const executerMenuiseries = () => {
+    if (panneau === "menuiseries") return setPanneau(null);
+    setPanneau("menuiseries");
+    setBaieMontree(null);
+    setMessage(t("planche.menuiseries.statut", { nombre: String(lignesMenuiseries(hist.present.modele).length) }));
+  };
+  const montrerBaie = (l: LigneMenuiserie | null) => {
+    setBaieMontree(l ? { mur: l.mur, repere: l.repere } : null);
+    const n = String(lignesMenuiseries(hist.present.modele).length);
+    setMessage(l ? t("planche.menuiseries.statut.montree", { nombre: n, repere: l.repere }) : t("planche.menuiseries.statut", { nombre: n }));
+  };
+  const selectionnerMursHotes = (lignes: readonly LigneMenuiserie[]) => {
+    if (cheminRef.current.length > 0) return setMessage(t("planche.menuiseries.selection.ailleurs"));
+    const occurrences = [...new Set(lignes.map((l) => l.occurrence))];
+    setSelection(occurrences);
+    rafraichir();
+    setMessage(t("planche.menuiseries.selection", { nombre: String(occurrences.length) }));
+  };
+  const exporterMenuiseries = (lignes: readonly LigneMenuiserie[]) => {
+    const csv = csvMenuiseries(lignes, {
+      entetes: (["repere", "niveau", "genre", "largeur", "hauteur", "allege", "vantaux", "main", "poussee", "mur", "type", "epaisseur"] as const).map((c) => t(`planche.menuiseries.csv.${c}`)),
+      genre: { fenetre: t("planche.menuiseries.genre.fenetre"), porte: t("planche.menuiseries.genre.porte"), "porte-fenetre": t("planche.menuiseries.genre.porte-fenetre"), ouverture: t("planche.menuiseries.genre.ouverture") },
+      cote: { gauche: t("planche.menuiseries.cote.gauche"), droite: t("planche.menuiseries.cote.droite") },
+    });
+    telechargerFichier(new Blob([csv], { type: "text/csv;charset=utf-8" }), `${t("planche.menuiseries.fichier")}.csv`);
+    setMessage(t("planche.menuiseries.exporte", { nombre: String(lignes.length) }));
+  };
+  // Baie montrée dans la vue : contour de son trou, recalculé quand le modèle change ; effacée hors du panneau ou si la
+  // baie n'existe plus.
+  useEffect(() => {
+    const m = hist.present.modele;
+    const w = baieMontree && panneau === "menuiseries" ? m.annotations?.murs?.[baieMontree.mur] : undefined;
+    const b = w?.baies?.find((x) => x.id === baieMontree?.repere);
+    const tr = w && b ? traceBaie(m, w, b) : null;
+    vueRef.current?.poserBaieMontree(tr && b ? { trou: tr.trou, repere: b.id } : null);
+  }, [baieMontree, panneau, hist.present.modele]);
   const cleMur = (m: { epaisseur: string; hauteur: string }, reference: string) => `${m.epaisseur}|${m.hauteur}|${reference}`;
   const cleBaie = (b: SaisieBaieBarre) => `${b.genre}|${b.largeur}|${b.hauteur}|${b.allege}|${b.vantaux}`;
   const poserElement = (e: ElementLu) => {
@@ -11199,6 +11393,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "volume-batiment") executerVolumeBatiment();
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
+    else if (c.famille === "menuiserie") executerMenuiseries();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -11366,6 +11561,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteMursScan({ fond: fondChoisi !== null, lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.murs-scan.motif.fond"), executer: () => executerMursScan() };
         }),
+        ...COMMANDES_MENUISERIES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerMenuiseries() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -12699,6 +12895,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             )}
             {panneau === "telemetre" && <PanneauTelemetre etat={etatTelemetre} message={messageTelemetre} onEnregistrer={enregistrerTelemetre} onOublier={oublierTelemetre} onAjouterService={ajouterServiceTelemetreUi} onAnnuler={() => liaisonTelemetreRef.current?.deconnecter()} />}
             {panneau === "bibliotheque" && <PanneauBibliotheque etat={etatBibliotheque} lecture={readOnly} onPoser={poserElement} />}
+            {panneau === "garde-corps" &&
+              (() => {
+                const g = gardeCorpsOuvert ? hist.present.modele.annotations?.gardeCorps?.[gardeCorpsOuvert] : undefined;
+                if (!g || !hist.present.modele.racine.occurrences[g.occurrence]) return <p className="inspecteur-aide" data-planche-garde-corps-absent>{t("planche.garde-corps.erreur.absent")}</p>;
+                return (
+                  <PanneauGardeCorps
+                    modele={hist.present.modele}
+                    gardeCorps={g}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurGardeCorps(g.id, c, x)}
+                    onRegenerer={() => regenererGardeCorps(g.id, t("planche.garde-corps.regenerer.operation"), {})}
+                    onModifierChemin={() => modifierCheminGardeCorps(g.id)}
+                  />
+                );
+              })()}
             {panneau === "terrain-site" && (
               <PanneauTerrain
                 saisie={saisieTerrain}
@@ -12830,6 +13042,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onJoindre={validerJoindre}
                 onAnnuler={() => setPanneau(null)}
+              />
+            )}
+            {panneau === "menuiseries" && (
+              <PanneauMenuiseries
+                lignes={lignesMenuiseriesUi}
+                niveaux={niveauxTries(hist.present.modele).map((n) => ({ id: n.id, nom: n.nom }))}
+                separateur={LANGUE_INTERFACE === "en" ? "." : ","}
+                montree={baieMontree?.repere ?? null}
+                onMontrer={montrerBaie}
+                onSelectionner={selectionnerMursHotes}
+                onExporter={exporterMenuiseries}
               />
             )}
             {panneau === "types-murs" && (
@@ -13945,6 +14168,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
+      {outilId === "garde-corps" && (
+        <BarreGardeCorps saisie={saisieGardeCorps} onSaisie={setSaisieGardeCorps} agences={gardeCorpsAgence(hist.present.modele)} valide={parametresGardeCorps !== null} lecture={readOnly} ecrire={ecrireMetres} />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -13954,7 +14180,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
