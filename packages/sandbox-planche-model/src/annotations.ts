@@ -219,6 +219,10 @@ export interface Scene {
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
   readonly soleil?: import("./balises-l4.js").SoleilScene;
+  /** (F14, lot 1) Rang dans son conteneur de la liste « Mes scènes » ; absent = après les scènes rangées, ordre de création. */
+  readonly ordre?: number;
+  /** (F14, lot 1) Dossier de scènes (`reglages.dossiersScenes`) ; absent = premier niveau. */
+  readonly dossier?: Id;
 }
 
 /**
@@ -280,6 +284,8 @@ export interface ReglagesPlanche {
   readonly revision?: import("./versions-l7.js").Revision;
   /** (Cas 2, lot 7) Fiche d'identité du projet, saisie une fois, reprise dans les pièces émises ; champ absent = non renseigné. */
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
+  /** (F14, lot 1) Dossiers de la liste « Mes scènes » (un seul niveau), avec leur rang ; absent = aucun. */
+  readonly dossiersScenes?: readonly import("./scenes-liste.js").DossierScenes[];
   /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
   readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
   /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */

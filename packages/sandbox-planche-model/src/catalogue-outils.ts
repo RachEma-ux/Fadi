@@ -2642,6 +2642,16 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "collaboration", porte: "Maj+L" },
   { id: "modification", porte: "Maj+Q" },
 ]);
+/**
+ * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque
+ * commande prend la rubrique de sa famille de commande. Une famille sans rubriques affiche ses commandes d'un bloc.
+ */
+export const RUBRIQUES_DEUX_TEMPS: Readonly<Partial<Record<FamilleDeuxTemps, readonly { readonly famille: string; readonly libelle: string }[]>>> = Object.freeze({
+  rendu: [
+    { famille: "matiere", libelle: "matieres" },
+    { famille: "scene", libelle: "scenes" },
+  ],
+});
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {
   const parts = r.split(",");
