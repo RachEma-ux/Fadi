@@ -343,6 +343,9 @@ export class VuePlanche {
   private curseursParticipants: Etiquette[] = [];
   private readonly groupePlanDeVol = new THREE.Group();
   private stationsVol: Etiquette[] = [];
+  /** (F07, lot 2 : D4-F5-008) Baie montrée depuis le tableau des menuiseries : contour du trou et repère, en bleu. */
+  private readonly groupeBaieMontree = new THREE.Group();
+  private marqueBaie: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -451,7 +454,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeBaieMontree, this.groupeParticipants, this.groupePlanDeVol);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1692,6 +1695,33 @@ export class VuePlanche {
     return { curseurs: this.curseursParticipants.map((e) => e.el.textContent ?? ""), traces: this.groupeParticipants.children.filter((c) => c instanceof THREE.Line).length };
   }
 
+  /**
+   * (F07, lot 2 : D4-F5-008) Montre une baie choisie dans le tableau des menuiseries : contour de son trou (et ses
+   * diagonales) à la couleur de la sélection, repère posé au centre ; `null` efface. Rien n'entre dans le modèle.
+   */
+  poserBaieMontree(b: { readonly trou: readonly Vec3[]; readonly repere: string } | null): void {
+    for (const o of [...this.groupeBaieMontree.children]) {
+      this.groupeBaieMontree.remove(o);
+      if (o instanceof THREE.Line) o.geometry.dispose();
+    }
+    for (const e of this.marqueBaie) e.el.remove();
+    this.marqueBaie = [];
+    if (b && b.trou.length === 4) {
+      const materiau = new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false });
+      const [a, c, d, e] = b.trou as [Vec3, Vec3, Vec3, Vec3];
+      this.groupeBaieMontree.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(b.trou.map(v3)), materiau));
+      this.groupeBaieMontree.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([v3(a), v3(d), v3(c), v3(e)]), materiau));
+      const centre = { x: (a.x + c.x + d.x + e.x) / 4, y: (a.y + c.y + d.y + e.y) / 4, z: (a.z + c.z + d.z + e.z) / 4 };
+      const el = document.createElement("div");
+      el.className = "planche-marque-baie";
+      el.textContent = b.repere;
+      el.dataset["plancheBaieMontree"] = b.repere;
+      this.etiquettesDom.append(el);
+      this.marqueBaie.push({ el, point: centre });
+    }
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1708,7 +1738,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
