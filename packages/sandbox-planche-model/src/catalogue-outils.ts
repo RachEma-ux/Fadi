@@ -772,6 +772,29 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "modifier-courbe",
+    libelle: "Modifier la courbe",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Drag a point or a handle; click the curve to add a point; click a point then Delete to remove it; double-click a point to switch corner and smooth. Escape leaves the curve.",
+        "Glissez un point ou une poignée ; cliquez la courbe pour ajouter un point ; cliquez un point puis Suppr pour le retirer ; double-cliquez un point pour passer d'angle à lisse. Échap quitte la courbe.",
+        "Distance",
+        "Distance",
+        "longueur",
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Chaque geste modifie la courbe en un pas ; sa face, si elle est fermée, est recalculée. L'outil reste actif sur la courbe.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 6",
+    statutReleve: "fadi",
+  },
+  {
     id: "texte-3d",
     libelle: "Texte 3D",
     libelleSketchUp: "3D Text",
@@ -920,6 +943,25 @@ export const OUTILS: readonly Outil[] = [
     apresFin: "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-escaliers.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "garde-corps",
+    libelle: "Garde-corps",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the points of the path or type a length; Enter or double-click finishes.", "Cliquez les points du chemin ou tapez une longueur ; Entrée ou double-clic termine.", "Length", "Longueur", "longueur", { condition: "suivre un chemin tracé ; valeurs saisies dans la barre d'options" }),
+      e("Click a slab or opening edge, then the next one; Enter finishes.", "Cliquez une rive de dalle ou de trémie, puis la voisine ; Entrée termine.", null, null, null, { condition: "suivre une rive de dalle" }),
+      e("Click the free edge of a flight: the guardrail follows its slope.", "Cliquez le bord libre d'une volée : le garde-corps suit sa pente.", null, null, null, { condition: "suivre une rive d'escalier" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le garde-corps (poteaux, barreaux, main courante) est posé en un pas le long du chemin ; il est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-garde-corps.md § 1 bis",
     statutReleve: "fadi",
   },
   {
@@ -2600,6 +2642,16 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "collaboration", porte: "Maj+L" },
   { id: "modification", porte: "Maj+Q" },
 ]);
+/**
+ * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque
+ * commande prend la rubrique de sa famille de commande. Une famille sans rubriques affiche ses commandes d'un bloc.
+ */
+export const RUBRIQUES_DEUX_TEMPS: Readonly<Partial<Record<FamilleDeuxTemps, readonly { readonly famille: string; readonly libelle: string }[]>>> = Object.freeze({
+  rendu: [
+    { famille: "matiere", libelle: "matieres" },
+    { famille: "scene", libelle: "scenes" },
+  ],
+});
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {
   const parts = r.split(",");

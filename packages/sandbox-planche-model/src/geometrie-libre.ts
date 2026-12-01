@@ -746,7 +746,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, variantes: { ...(a.variantes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -865,6 +865,7 @@ class Travail {
       ...(Object.keys(a.dalles).length ? { dalles: Object.freeze({ ...a.dalles }) } : {}),
       ...(Object.keys(a.toitures).length ? { toitures: Object.freeze({ ...a.toitures }) } : {}),
       ...(Object.keys(a.escaliers).length ? { escaliers: Object.freeze({ ...a.escaliers }) } : {}),
+      ...(Object.keys(a.gardeCorps).length ? { gardeCorps: Object.freeze({ ...a.gardeCorps }) } : {}),
       ...(Object.keys(a.variantes).length ? { variantes: Object.freeze({ ...a.variantes }) } : {}),
       ...(Object.keys(a.typesMurs).length ? { typesMurs: Object.freeze({ ...a.typesMurs }) } : {}),
       ...(Object.keys(a.motifs).length ? { motifs: Object.freeze({ ...a.motifs }) } : {}),
@@ -941,7 +942,7 @@ function aplatir(m: Modele): Map<Id, string> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.variantes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
     }
     if (a.repere) r.set("repere", JSON.stringify(a.repere));
@@ -4205,18 +4206,50 @@ export const MSG_SEGMENTS_VOLUME = "Cette courbe a servi à un volume : ses segm
  * arêtes borde plus d'une face (la courbe a servi à un volume).
  */
 export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
-  const c = contexte(m, o.dans);
-  const k = c.courbes[courbe];
+  const k = contexte(m, o.dans).courbes[courbe];
   if (!k) throw new RangeError("Courbe introuvable.");
   if (!k.controle) throw new RangeError(MSG_SEGMENTS_FIGEE);
   const min = segmentsMinimum(k.controle);
   if (!Number.isInteger(segments) || segments < min || segments > SEGMENTS_LIBRE_MAX) throw new RangeError(msgSegmentsLibre(min));
+  return retracerCourbe(m, courbe, k.controle, segments, MSG_SEGMENTS_VOLUME, o);
+}
+
+export const MSG_MODIFIER_FIGEE = "Courbe figée : ses points ne se modifient plus. Retracez-la.";
+export const MSG_MODIFIER_VOLUME = "La courbe borde un volume : ses points ne se modifient plus.";
+export const MSG_MODIFIER_CROISEE = "La courbe se croise : modification refusée, rien n'est changé.";
+export const MSG_MODIFIER_NON_PLANE = "La courbe fermée ne serait plus plane : modification refusée, rien n'est changé.";
+
+/**
+ * (F03, lot 2, point 81) Remplace la définition d'une courbe libre (point ou poignée déplacé, point ajouté, retiré ou
+ * basculé) : la courbe est retracée en un pas, avec le même nombre de segments (porté au minimum de la nouvelle
+ * définition), sa face recréée si elle est fermée, ses attributs gardés. Refusé, sans rien changer, si la courbe est
+ * figée, si elle borde un volume (décision 3), si elle se croiserait ou si, fermée, elle ne serait plus plane.
+ */
+export function modifierCourbe(m: Modele, courbe: Id, controle: ControleCourbe, o: OptionsContexte = {}): Resultat & { readonly courbe: Id | null } {
+  const k = contexte(m, o.dans).courbes[courbe];
+  if (!k || k.genre !== "libre") throw new RangeError("Courbe introuvable.");
+  if (!k.controle) throw new RangeError(MSG_MODIFIER_FIGEE);
+  if (controle.type !== k.controle.type || controle.fermee !== k.controle.fermee) throw new RangeError("Définition de courbe incompatible.");
+  const segments = Math.min(SEGMENTS_LIBRE_MAX, Math.max(segmentsMinimum(controle), k.aretes.length));
+  try {
+    return retracerCourbe(m, courbe, controle, segments, MSG_MODIFIER_VOLUME, o);
+  } catch (e) {
+    if (e instanceof RangeError && e.message === MSG_COURBE_CROISEE) throw new RangeError(MSG_MODIFIER_CROISEE);
+    if (e instanceof RangeError && e.message === MSG_COURBE_NON_PLANE) throw new RangeError(MSG_MODIFIER_NON_PLANE);
+    throw e;
+  }
+}
+
+/** Retrace une courbe libre depuis `controle` en `segments` segments, en gardant ses attributs et ceux de sa face. */
+function retracerCourbe(m: Modele, courbe: Id, controle: ControleCourbe, segments: number, msgVolume: string, o: OptionsContexte): Resultat & { readonly courbe: Id | null } {
+  const c = contexte(m, o.dans);
+  const k = c.courbes[courbe]!;
   const faces = Object.values(c.faces);
   for (const a of k.aretes) {
     const ar = c.aretes[a];
     if (!ar) continue;
     const n = faces.filter((f) => [f.exterieur, ...f.trous].some((b) => b.some((s, i) => { const s2 = b[(i + 1) % b.length]; return (s === ar.a && s2 === ar.b) || (s === ar.b && s2 === ar.a); }))).length;
-    if (n > 1) throw new RangeError(MSG_SEGMENTS_VOLUME);
+    if (n > 1) throw new RangeError(msgVolume);
   }
   // Attributs gardés : ceux de la première arête (balise, masquée, adoucie) et ceux de la face bordée par la courbe fermée
   // (matières, balise, masquée) ; changer la résolution ne change ni l'aspect ni la visibilité par balise.
@@ -4228,7 +4261,7 @@ export function resegmenterCourbe(m: Modele, courbe: Id, segments: number, o: Op
     ? { ...(faceAvant.materiauRecto !== undefined ? { materiauRecto: faceAvant.materiauRecto } : {}), ...(faceAvant.materiauVerso !== undefined ? { materiauVerso: faceAvant.materiauVerso } : {}), ...(faceAvant.balise !== undefined ? { balise: faceAvant.balise } : {}), ...(faceAvant.masquee ? { masquee: true } : {}) }
     : {};
   const efface = effacerAretes(m, k.aretes, o);
-  const r = ajouterCourbeControlee(efface.modele, k.controle, segments, o);
+  const r = ajouterCourbeControlee(efface.modele, controle, segments, o);
   const apres = contexte(r.modele, o.dans);
   const neuve = Object.values(apres.courbes).find((x) => !c.courbes[x.id] && x.genre === "libre") ?? null;
   if (!neuve || (Object.keys(attrsArete).length === 0 && Object.keys(attrsFace).length === 0)) return { ...r, courbe: neuve ? neuve.id : null };
