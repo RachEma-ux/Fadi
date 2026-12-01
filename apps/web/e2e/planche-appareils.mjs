@@ -12,6 +12,7 @@
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-appareils node apps/web/e2e/planche-appareils.mjs
  */
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
@@ -147,6 +148,7 @@ try {
   // ——— 4. Plus récente sur le serveur et modifiée ici : le dialogue de conflit s'ouvre.
   await page.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
   await rectangle(0.25, 0.3);
+  const facesLocales = await page.evaluate(() => window.fadiPlanche.modele().racine.faces);
   await page.waitForTimeout(1500);
   await ouvrirListe();
   await page.locator("[data-planche-ouvrir='brouillon']").click();
@@ -161,7 +163,7 @@ try {
   await dialogue.waitFor();
   const tdial = ((await dialogue.textContent()) ?? "").replace(/\s+/g, " ");
   check("modifiée ici : le dialogue de conflit déjà validé s'ouvre (version 3 d'ailleurs)", tdial.includes("Cette Planche a changé sur le serveur") && tdial.includes("version 3,"), tdial);
-  check("rien n'est remplacé en silence : votre dessin reste affiché", (await faces()) === nb2 + 1, `${await faces()} faces`);
+  check("rien n'est remplacé en silence : votre dessin reste affiché", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
   await page.screenshot({ path: `${OUT}/5-conflit.png` });
   await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
   await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });

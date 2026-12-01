@@ -78,7 +78,7 @@ describe("paquet d'extension fadi-addon/1", () => {
     expect(refuse(paquet({}, { abonnements: ["selection.change"], permissions: ["evenements"] }))).toBe("accepté");
   });
 
-  it("bornes : code de 200 000 caractères au plus, paquet de 1 Mo au plus", () => {
+  it("bornes : code de 500 000 caractères au plus, paquet de 1 Mo au plus", () => {
     expect(refuse(paquet({ code: "x".repeat(BORNES_EXTENSION.code) }))).toBe("accepté");
     expect(refuse(paquet({ code: "x".repeat(BORNES_EXTENSION.code + 1) }))).toMatch(/^hors_bornes — code/);
     expect(refuse(paquet({ pages: { "saluer.svg": ICONE, "gros.html": "x".repeat(BORNES_EXTENSION.paquet) } }))).toMatch(/^hors_bornes — paquet/);
