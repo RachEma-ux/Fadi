@@ -228,7 +228,7 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
   Issue #410 ; socle sans interface) : une extension est un **paquet de texte** `fadi-addon/1` (fiche, code JavaScript,
   pages des panneaux — jamais de code compilé), validé strictement par `validerPaquetExtension`
   (`packages/sandbox-planche-model/src/protocole-extensions.ts` : fiche, neuf permissions, commandes avec icône et
-  raccourci obligatoires, bornes de 200 000 caractères de code et 1 Mo par paquet, version du protocole acceptée ou
+  raccourci obligatoires, bornes de 500 000 caractères de code (200 000 jusqu’au 30 novembre 2026) et 1 Mo par paquet, version du protocole acceptée ou
   refusée avec son motif). Le code tourne dans **un Web Worker par extension**, qui reste en vie pendant la séance
   (`planche/extension-planche.worker.ts`, isolé comme celui des scripts par `planche/isolement-worker.ts` et par la même
   politique de contenu) ; l'hôte (`planche/hote-extensions.ts`) le démarre au premier appel, lui adresse demandes et

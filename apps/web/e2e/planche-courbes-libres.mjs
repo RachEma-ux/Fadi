@@ -5,7 +5,9 @@
  * - Bézier : clics d'angle et un appui-glisser (point lisse), Entrée termine : une seule courbe libre de 48 segments, un pas ;
  * - Info entité : genre, points, segments modifiables (12, en un pas), longueur, plan, fermée, balise ;
  * - Par points : un clic sur le premier point ferme, la courbe plane reçoit sa face ; une courbe qui se croise est refusée ;
- * - au téléphone (écran étroit) : boutons « Point », « Fermer », « Terminer » ; aucun sur grand écran ; aucune erreur JavaScript.
+ * - Modifier la courbe (Maj+Q, K ; lot 2, point 81) : tirer un point en un pas, double-clic angle ↔ lisse ;
+ * - au téléphone (écran étroit) : boutons « Point », « Fermer », « Terminer » et ceux de Modifier la courbe ; aucun sur
+ *   grand écran ; aucune erreur JavaScript.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-courbes-libres node apps/web/e2e/planche-courbes-libres.mjs
  */
@@ -106,6 +108,36 @@ await seg.press("Enter");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().racine.courbes).some((k) => k.genre === "libre" && k.aretes.length === 12));
 check("segments changés à 12 en un pas, la courbe garde sa définition", (await pas()) === pas1 + 1 && (await libres()).length === 1 && (await libres())[0].controle?.type === "bezier");
 
+// --- Modifier la courbe (F03 lot 2, point 81) : Maj+Q, K ; tirer un point, double-clic angle ↔ lisse ----------------------
+await page.locator("[data-planche-panneau-icone='info-entite']").click();
+await page.locator("[data-planche-panneau='info-entite']").waitFor({ state: "detached" });
+await famille();
+const modK = (await page.locator("[data-planche-deux-temps-commande='outil:modifier-courbe']").textContent()) ?? "";
+check("famille Modification : Modifier la courbe (K)", modK.includes("Modifier la courbe") && modK.includes("K"), modK);
+await page.keyboard.press("k");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "modifier-courbe");
+/** Sélectionne la courbe de Bézier : l'outil la prend d'emblée (décision 5). */
+const choisirBez = async () => {
+  const kb0 = (await libres()).find((x) => x.controle?.type === "bezier");
+  await page.evaluate((ids) => window.fadiPlanche.choisir(ids), kb0.aretes);
+};
+await choisirBez();
+const pasK = await pas();
+await tirer({ x: 3, y: 2 }, { x: 3, y: 3 });
+await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasK);
+let kb = (await libres()).find((x) => x.controle?.type === "bezier");
+check("tirer un point : la courbe suit en un pas, elle garde ses 12 segments", kb.controle.ancres[1].point.y > 2.5 && kb.aretes.length === 12, JSON.stringify(kb.controle.ancres[1].point));
+check("grand écran : pas de boutons « Angle / lisse »", (await page.locator("[data-planche-option='edition']").count()) === 0);
+await page.screenshot({ path: `${OUT}/2b-modifier-courbe.png` });
+const e6 = await ecran({ x: 6, y: 0 });
+await page.mouse.move(e6.x, e6.y, { steps: 3 });
+await page.mouse.dblclick(e6.x, e6.y);
+await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 2, pasK);
+kb = (await libres()).find((x) => x.controle?.type === "bezier");
+check("double-clic sur un point d'angle : il devient lisse, en un pas", !!kb.controle.ancres[2].entree);
+await vue.focus();
+await page.keyboard.press("Escape");
+
 // --- Par points : fermée, elle reçoit sa face --------------------------------------------------------------------------------
 await famille();
 await page.keyboard.press("t");
@@ -129,8 +161,7 @@ await vue.focus();
 await page.keyboard.press("Escape");
 
 // --- Téléphone : boutons du tracé ---------------------------------------------------------------------------------------------
-await page.locator("[data-planche-panneau-icone='info-entite']").click();
-await page.locator("[data-planche-panneau='info-entite']").waitFor({ state: "detached" });
+// (Info entité a été fermée avant « Modifier la courbe ».)
 await page.setViewportSize({ width: 390, height: 844 });
 await page.waitForTimeout(600);
 await famille();
@@ -147,6 +178,15 @@ await page.locator("[data-planche-option-valeur='trace:terminer']").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas4);
 check("« Terminer » crée la courbe ouverte en un pas", (await libres()).length === 3);
 await page.screenshot({ path: `${OUT}/4-telephone.png` });
+await famille();
+await page.keyboard.press("k");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "modifier-courbe");
+await choisirBez();
+const edition = page.locator("[data-planche-option='edition']");
+await edition.waitFor();
+const nomsEdition = (await edition.locator("button").allTextContents()).map((s) => s.trim());
+check("au téléphone, Modifier la courbe : « Angle / lisse », « Retirer le point », « Terminer »", JSON.stringify(nomsEdition) === JSON.stringify(["Angle / lisse", "Retirer le point", "Terminer"]), JSON.stringify(nomsEdition));
+await page.screenshot({ path: `${OUT}/5-telephone-modifier.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
