@@ -81,10 +81,16 @@ check("Planche : l'extension installée apporte son panneau", (await page.locato
 
 // Désinstaller, puis rechargement : le choix est celui du compte.
 await page.goto(`${BASE}/extensions`);
-await racine.locator('[data-extension="bois"] [data-extension-desinstaller]').click();
+const [desinstallation] = await Promise.all([
+  page.waitForResponse((r) => r.url() === `${BASE}/sandbox/preferences` && r.request().method() === "PUT"),
+  racine.locator('[data-extension="bois"] [data-extension-desinstaller]').click(),
+]);
+check("Désinstaller : choix enregistré sur le compte", desinstallation.status() === 200 && (await desinstallation.json()).extensions.bois === false);
 await racine.locator('[data-extension="bois"]').waitFor({ state: "detached" });
 await page.reload();
 await racine.locator("[data-extensions-liste] [data-extension]").first().waitFor();
+await racine.locator('[data-extension="controle"]').waitFor();
+await racine.locator('[data-extension="bois"]').waitFor({ state: "detached" });
 const apres = await ids();
 check("Désinstaller : conservé au rechargement", !apres.includes("bois") && apres.includes("controle") && apres.includes("volumes"), apres.join(", "));
 await option("disponibles").click();
