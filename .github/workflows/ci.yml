@@ -1246,6 +1246,21 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents node apps/web/e2e/planche-agents.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Historique d'un objet » de la Planche (F19, lot 2) — Maj+L, H et clic droit ; section d'Info entité (séance, jalons, « non disponible » au-delà) ; rétablir cet objet seul en une opération, Annuler la défait (apps/web/e2e/planche-historique-objet.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-historique-objet node apps/web/e2e/planche-historique-objet.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Réserver un objet en session » (F19, lot 4) — deux navigateurs ; Maj+L, V et clic droit ; objet encadré chez l'autre, son opération refusée avec le nom de l'auteur, l'auteur change librement ; l'hôte retire une réservation ; départ du participant (apps/web/e2e/planche-reservations.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reservations node apps/web/e2e/planche-reservations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Planche du compte en référence ; extraire en Planche liée » (F19, lot 3) — Maj+L, X (nom dans Mesures, une opération, Annuler remet les objets) ; Maj+L, I (Planches du compte, boucle refusée) ; nouvelle version et Recharger, placement gardé ; source retirée « introuvable » (apps/web/e2e/planche-reference-planche.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reference-planche node apps/web/e2e/planche-reference-planche.mjs 2>&1 | tee -a e2e.log
       - name: Recette réduire le maillage (cas 4, lot C1, suite point 4) — Maj+I, R sur une statue OBJ importée, aperçu hors du fil principal (faces, écart réel, arêtes vives du socle gardées), refus quand l'écart dépasse l'écart admis, Réduire en un pas, Annuler (apps/web/e2e/planche-reduire-maillage.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1486,6 +1501,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-versions node apps/web/e2e/planche-versions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des points de sauvegarde et variantes parallèles (F19, lot R) — deux jalons nommés, variante dérivée, origine intacte, tout retrouvé après rechargement (apps/web/e2e/planche-points-de-sauvegarde.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-points-de-sauvegarde node apps/web/e2e/planche-points-de-sauvegarde.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'export glTF (F15, lot 4b) — menu Exporter, panneau glTF, Maj+I B, fichier .glb et rapport, aller-retour par Formats des fabricants (apps/web/e2e/planche-gltf-export.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1576,6 +1596,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-appareils node apps/web/e2e/planche-appareils.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « jalons sur le compte » (F19, suite du lot 1) — deux appareils du même compte, jalons, origine de variante et contenus figés suivent la Planche, consultation relue du serveur, registres réunis (apps/web/e2e/planche-jalons-compte.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-jalons-compte node apps/web/e2e/planche-jalons-compte.mjs 2>&1 | tee -a e2e.log
       - name: Recette Axes et repères du Sandbox — repère de travail hors historique, origine saisie, points alignés refusés, aligner sur une face, plan de travail et verrou, vue normale, Précédent ≠ Annuler, inspecteur, clavier et téléphone (apps/web/e2e/sandbox-axes.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

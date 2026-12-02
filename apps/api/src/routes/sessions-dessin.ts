@@ -14,6 +14,9 @@
  *                                    avec les entrées en cause, rien n'est écrit ; `annule` = numéro d'une de SES
  *                                    opérations (chacun n'annule que les siennes)
  *   POST   /:id/clore                → clore (hôte)
+ *   POST   /:id/reservations         { genre, cible } → (F19, lot 4) réserver un groupe, un composant ou une balise ;
+ *                                    déjà réservé par un autre → 409 avec sa réservation
+ *   DELETE /:id/reservations/:genre/:cible → libérer (son auteur) ou retirer (hôte)
  *
  * Droits : membre du projet (`comment`, jamais l'accès support) pour lire et suivre ; droit de dessiner = droit de la
  * session ET droit d'écrire au projet (un lecteur du projet ne reçoit jamais le droit de dessiner). L'hôte n'obtient
@@ -23,7 +26,7 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { appliquerDeltaPlanche, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess, projectOr404 } from "../lib/owned-project.js";
@@ -49,6 +52,7 @@ const droitSchema = z.enum(["dessine", "lecture"]);
 const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele: z.unknown(), requestId: identifiant }).strict();
 const invitation = z.object({ userId: identifiant, droit: droitSchema.optional() }).strict();
 const changementDroit = z.object({ droit: droitSchema }).strict();
+const reservation = z.object({ genre: z.enum(["objet", "balise"]), cible: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
 const operation = z.object({ baseSeq: z.number().int().min(0), delta: z.unknown(), libelle: z.string().trim().max(120), requestId: identifiant, annule: z.number().int().min(1).optional() }).strict();
 
 interface LigneSession {
@@ -122,6 +126,21 @@ async function enTransaction<T>(f: (c: PoolClient) => Promise<T>): Promise<T> {
 
 const reserveHote = () => new Refus(403, "reserve_hote", "Geste réservé à l’hôte de la session : il ne donne aucun droit sur le projet.");
 
+/** (F19, lot 4) Réservations d'une session, avec le nom de leur auteur. */
+async function reservationsDe(q: Pick<PoolClient, "query"> | typeof pool, sessionId: string): Promise<(ReservationSession & { auteur: string })[]> {
+  const r = await q.query<{ genre: "objet" | "balise"; cible: string; auteur_id: string; cree_le: Date }>(
+    "SELECT genre, cible, auteur_id, cree_le FROM sandbox_sessions_dessin_reservations WHERE session_id = $1 ORDER BY cree_le, genre, cible", [sessionId]);
+  const noms = await nomsDe([...new Set(r.rows.map((l) => l.auteur_id))]);
+  return r.rows.map((l) => ({ genre: l.genre, cible: l.cible, auteurId: l.auteur_id, auteur: noms.get(l.auteur_id) ?? "", depuis: l.cree_le.toISOString() }));
+}
+
+/** Dessin enregistré de la session (départ et toutes ses opérations). */
+async function dessinEnregistre(c: Pick<PoolClient, "query">, sessionId: string): Promise<Modele> {
+  let m = (await c.query<{ modele_base: Modele }>("SELECT modele_base FROM sandbox_sessions_dessin WHERE id = $1", [sessionId])).rows[0]!.modele_base;
+  for (const o of (await c.query<{ delta: DeltaPlanche }>("SELECT delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 ORDER BY seq", [sessionId])).rows) m = appliquerDeltaPlanche(m, o.delta);
+  return m;
+}
+
 sessionsDessinRouter.get("/", route(async (_req, res, projectId, userId) => {
   const r = await pool.query<LigneSession>(
     `SELECT ${COLONNES.split(", ").map((c) => `s.${c}`).join(", ")} FROM sandbox_sessions_dessin s JOIN sandbox_sessions_dessin_participants p ON p.session_id = s.id
@@ -163,6 +182,7 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
     participants: (await participantsDe(s.id)).map((p) => ({ ...p, connecte: connectes.has(p.userId) })),
     droit: await droitDansSession(s.id, userId) ?? "lecture",
     ...(base !== undefined ? { modeleBase: base } : {}),
+    reservations: await reservationsDe(pool, s.id),
     operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: noms.get(o.auteur_id) ?? "", libelle: o.libelle, delta: o.delta, annule: o.annule, creeLe: o.cree_le.toISOString() })),
   });
 }));
@@ -205,7 +225,10 @@ sessionsDessinRouter.delete("/:id/participants/:userId", route(async (req, res, 
   if (s.hote_id !== userId && cibleId !== userId) throw reserveHote();
   if (cibleId === s.hote_id) throw new Refus(422, "hote", "L’hôte arrête la session au lieu de la quitter.");
   await pool.query("DELETE FROM sandbox_sessions_dessin_participants WHERE session_id = $1 AND user_id = $2", [s.id, cibleId]);
+  // (F19, lot 4) Ses réservations tombent avec son départ ou son retrait.
+  const liberees = await pool.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1 AND auteur_id = $2", [s.id, cibleId]);
   await hubDessin()?.participantsChanges(s.id);
+  if (liberees.rowCount) hubDessin()?.reservations(s.id);
   res.status(204).end();
 }));
 
@@ -213,8 +236,46 @@ sessionsDessinRouter.post("/:id/clore", route(async (req, res, projectId, userId
   const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
   if (s.hote_id !== userId) throw reserveHote();
   const r = await pool.query<LigneSession>(`UPDATE sandbox_sessions_dessin SET statut = 'close', close_le = now() WHERE id = $1 RETURNING ${COLONNES}`, [s.id]);
+  await pool.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id]);
   hubDessin()?.close(s.id);
   res.json({ session: fiche(r.rows[0]!) });
+}));
+
+sessionsDessinRouter.post("/:id/reservations", route(async (req, res, projectId, userId) => {
+  const corps = reservation.safeParse(req.body);
+  if (!corps.success) throw new Refus(422, "invalid_body", "Réservation attendue : genre (objet ou balise) et cible.");
+  const sessionId = parametre(req, "id");
+  await sessionDuProjet(pool, projectId, sessionId);
+  await exigerParticipant(sessionId, userId);
+  if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
+  const r = await enTransaction(async (c) => {
+    const s = await sessionDuProjet(c, projectId, sessionId, true);
+    if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
+    const { genre, cible } = corps.data;
+    const deja = (await reservationsDe(c, s.id)).find((x) => x.genre === genre && x.cible === cible);
+    if (deja) {
+      if (deja.auteurId !== userId) throw new Refus(409, "deja_reservee", "Déjà réservé par un autre participant.", { reservation: deja });
+      return { cree: false };
+    }
+    if (!cibleReservable(await dessinEnregistre(c, s.id), genre, cible)) throw new Refus(404, "cible_introuvable", "Objet ou balise introuvable dans le dessin enregistré.");
+    const n = (await c.query<{ n: number }>("SELECT count(*)::int AS n FROM sandbox_sessions_dessin_reservations WHERE session_id = $1", [s.id])).rows[0]!.n;
+    if (n >= BORNES_DESSIN.reservations) throw new Refus(409, "limite", `${BORNES_DESSIN.reservations} réservations au plus par session.`);
+    await c.query("INSERT INTO sandbox_sessions_dessin_reservations (session_id, genre, cible, auteur_id) VALUES ($1, $2, $3, $4)", [s.id, genre, cible, userId]);
+    return { cree: true };
+  });
+  if (r.cree) hubDessin()?.reservations(sessionId);
+  res.status(r.cree ? 201 : 200).json({ reservations: await reservationsDe(pool, sessionId) });
+}));
+
+sessionsDessinRouter.delete("/:id/reservations/:genre/:cible", route(async (req, res, projectId, userId) => {
+  const s = await sessionDuProjet(pool, projectId, parametre(req, "id"));
+  await exigerParticipant(s.id, userId);
+  const l = (await pool.query<{ auteur_id: string }>("SELECT auteur_id FROM sandbox_sessions_dessin_reservations WHERE session_id = $1 AND genre = $2 AND cible = $3", [s.id, parametre(req, "genre"), parametre(req, "cible")])).rows[0];
+  if (!l) throw new Refus(404, "not_found", "Réservation introuvable.");
+  if (l.auteur_id !== userId && s.hote_id !== userId) throw new Refus(403, "pas_votre_reservation", "Seul son auteur libère une réservation ; l’hôte peut la retirer.");
+  await pool.query("DELETE FROM sandbox_sessions_dessin_reservations WHERE session_id = $1 AND genre = $2 AND cible = $3", [s.id, parametre(req, "genre"), parametre(req, "cible")]);
+  hubDessin()?.reservations(s.id);
+  res.json({ reservations: await reservationsDe(pool, s.id) });
 }));
 
 sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, userId) => {
@@ -250,6 +311,14 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
       throw new Refus(409, report.motif === "conflit" ? "conflit" : "illisible",
         report.motif === "conflit" ? "Quelqu’un a changé la même chose entre-temps : votre opération n’est pas enregistrée." : "Votre opération ne s’applique plus au dessin enregistré : elle n’est pas enregistrée.",
         { entrees: report.entrees, seq: s.seq });
+    }
+    // (F19, lot 4) Une entrée réservée par un autre participant n'est changée par personne d'autre.
+    const reservations = await reservationsDe(c, s.id);
+    if (reservations.length) {
+      let courant = modeleBase;
+      for (const o of ops) if (o.seq > corps.data.baseSeq) courant = appliquerDeltaPlanche(courant, o.delta);
+      const r = reservationTouchee(courant, report.delta, reservations, userId) as (ReservationSession & { auteur: string }) | null;
+      if (r) throw new Refus(409, "reservee", "Objet réservé par un autre participant : votre opération n’est pas enregistrée.", { reservation: r, seq: s.seq });
     }
     const seq = s.seq + 1;
     await c.query(

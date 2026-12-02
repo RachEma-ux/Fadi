@@ -706,7 +706,7 @@ import { creerHoteExtension, type HoteExtension, type IssueAppelExtension } from
 import { ChoixLangue } from "../../../components/ChoixLangue";
 import { annuler, enregistrer, historiqueInitial, operationAAnnuler, operationARetablir, retablir, type Historique, type Pas } from "./historique";
 import { chargerBrouillon, chargerSuiviServeur, enregistrerBrouillon, enregistrerSuiviServeur, lireBrouillon, serialiserBrouillon, type SuiviServeur } from "./brouillon";
-import { envoyerPlanche, listerPlanchesServeur, lirePlancheServeur, retirerPlancheServeur } from "./planches-client";
+import { envoyerPlanche, lirePlancheServeur, listerPlanchesServeur, retirerPlancheServeur, type PlancheServeur } from "./planches-client";
 import { choixOuverture, reunirPlanches, type ListePlanches } from "./planches-du-compte";
 import { empreinteDessin } from "./empreinte-dessin";
 import { dateHeureServeur } from "./informations-planche";
@@ -727,7 +727,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -781,7 +781,7 @@ import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
-import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
+import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
 import { LIBELLES as LIBELLES_INFERENCE, type TypeInference } from "@parcours/sandbox-planche-model";
 import { PanneauReduireMaillage } from "./panneau-reduire-maillage";
 import { PanneauVolumeBatiment, type SaisieVolumeBatiment } from "./panneau-volume-batiment";
@@ -847,7 +847,14 @@ import { COMMANDES_MODELISATION, disponibiliteModelisation, type IdCommandeModel
 import { PanneauComposantsAgence, PanneauExtrusion, PanneauSoustraire, PanneauVuesMesures, RACCOURCI_PANNEAU_L8, useSaisiesL8, type FichierAgence } from "./panneaux-l8";
 import { COMMANDES_BALISE, COMMANDES_ECHANGE, COMMANDES_GABARIT, COMMANDES_SCENE, COMMANDES_VERSION, disponibiliteBalise, disponibiliteEchange, disponibiliteGabarit, disponibiliteScene, disponibiliteVersion, type IdCommandeBalise, type IdCommandeEchange, type IdCommandeGabarit, type IdCommandeScene, type IdCommandeVersion } from "./commandes-objets";
 import {
+  changementObjet,
   comparerModeles,
+  nomObjet,
+  objetsReserves,
+  retablirObjet,
+  extraireObjets,
+  planchesReferencees,
+  type Reference,
   declarerDestinataire,
   empreinteModele,
   ficheDe,
@@ -869,6 +876,9 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { PanneauBrouillon, PanneauComparer, PanneauFicheProjet, PanneauVersions, RACCOURCI_PANNEAU_L7, type ChoixComparaison, type VarianteAffichee } from "./panneaux-l7";
 import { chargerJalon, chargerRegistre, enregistrerContenuJalon, enregistrerRegistre, supprimerVersions } from "./versions-stockage";
+import { historiqueObjet, type LigneHistorique } from "./historique-objet";
+import { SectionHistoriqueObjet, dateHistorique } from "./section-historique-objet";
+import { creerSuiviVersionsCompte, type SuiviVersionsCompte } from "./versions-compte";
 import { PanneauBalises, PanneauGabarit, SectionPlanCoupe, SectionScenesL4, type GabaritDisponible } from "./panneaux-l4";
 import { PanneauCollerTrace, PanneauExportEchange, PanneauImportEchange, PanneauNatifImage, type EcritExport, type PoserSur } from "./panneaux-l6";
 import { barresRendues, basculerBarre, reinitialiserDisposition } from "./barres-outils-disposition";
@@ -1112,6 +1122,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setAttenteNomJalonEtat(v);
   }, []);
   const poserUnJalonRef = useRef<(nom: string) => void>(() => undefined);
+  // (F19, lot 3) « Extraire en Planche liée » attend le nom de la nouvelle Planche dans Mesures (comme un jalon).
+  const [attenteNomExtrait, setAttenteNomExtraitEtat] = useState(false);
+  const attenteNomExtraitRef = useRef(false);
+  const setAttenteNomExtrait = useCallback((v: boolean) => {
+    attenteNomExtraitRef.current = v;
+    setAttenteNomExtraitEtat(v);
+  }, []);
+  const extraireRef = useRef<(nom: string) => Promise<void>>(async () => undefined);
+  const demanderNomExtraitRef = useRef<() => void>(() => undefined);
   const [message, setMessage] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
@@ -1439,6 +1458,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const originesPas = useRef(new WeakMap<Pas, readonly OperationDeclaree[]>());
   const pasAcceptes = useRef(new WeakMap<Pas, Set<string>>());
   const synchroRef = useRef<ReturnType<typeof creerSynchroServeur> | null>(null);
+  /** (F19, jalons sur le compte) Envoi et relecture des jalons, du registre et des informations de chaque Planche. */
+  const versionsCompteRef = useRef<SuiviVersionsCompte | null>(null);
   const [synchro] = useState(() => {
     const s = creerSynchroServeur({
       envoyer: envoyerPlanche,
@@ -1451,7 +1472,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setEtatsServeur((x) => ({ ...x, [id]: e }));
       },
       // F19, lot 1 : empreinte du nom et du dessin acceptés, pour reconnaître à l'ouverture une copie restée telle quelle ici.
-      envoye: (id, nom, modele) => void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } }))),
+      envoye: (id, nom, modele) => {
+        void empreinteDessin(modele, nom).then((e) => ecrireSuivi((x) => ({ ...x, empreintes: { ...(x.empreintes ?? {}), [id]: e } })));
+        // F19, jalons sur le compte : la Planche est sur le serveur, ses jalons et informations la suivent.
+        versionsCompteRef.current?.signaler(id);
+      },
     });
     synchroRef.current = s;
     return s;
@@ -2076,6 +2101,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const commandesExtTroisTempsRef = useRef<readonly CommandeListe[]>([]);
   /** Chantier Axes (AX-4) : ouverture de l'édition d'origine du composant (menu contextuel, barre, Maj + F4). */
   const ouvrirOrigineRef = useRef<() => void>(() => {});
+  /** (F19, lot 2) Ouvre Info entité sur « Historique de cet objet » (commande Maj+L, H et clic droit). */
+  const ouvrirHistoriqueRef = useRef<() => void>(() => {});
+  /** (F19, lot 4) « Réserver » / « Libérer » (commande Maj+L, V, clic droit, panneau Balises). */
+  const reserverRef = useRef<() => void>(() => {});
+  /** (F19, lot 4) Réservations de la session, lues par le menu contextuel (posé plus bas). */
+  const reservationsRef = useRef<{ readonly liste: readonly { readonly genre: string; readonly cible: string; readonly auteurId: string }[]; readonly moi: string | null; readonly enSession: boolean }>({ liste: [], moi: null, enSession: false });
   const etatVueRef = useRef<() => { entites: number; isole: boolean; dansObjet: boolean }>(() => ({ entites: 0, isole: false, dansObjet: false }));
   const selectionDe = useCallback((genre: "faces" | "aretes" | "occurrences", m = histRef.current.present.modele) => {
     const c = contexteDe(m, dansRef.current);
@@ -2589,6 +2620,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return;
       }
       entrees.push({ id: "info", libelle: t("planche.menu.info"), action: () => setPanneau("info-entite") });
+      // F19, lot 2 : historique d'un groupe ou d'un composant de la racine.
+      entrees.push({ id: "historique-objet", libelle: t("planche.historique.commande"), grise: dans !== undefined || sel.length !== 1 || occs.length !== 1, action: () => ouvrirHistoriqueRef.current() });
+      // F19, lot 3 : groupes ou composants de la racine vers une nouvelle Planche, remplacés ici par sa référence.
+      // F19, lot 4 : réserver (ou libérer) le groupe ou composant, en session de dessin.
+      {
+        const rs = reservationsRef.current;
+        const mienne = occs.length === 1 && rs.liste.some((x) => x.genre === "objet" && x.cible === occs[0] && x.auteurId === rs.moi);
+        entrees.push({ id: "reserver-objet", libelle: t(mienne ? "planche.reservation.liberer" : "planche.reservation.commande"), grise: !rs.enSession || dans !== undefined || sel.length !== 1 || occs.length !== 1, action: () => reserverRef.current() });
+      }
+      entrees.push({ id: "extraire-planche-liee", libelle: t("planche.references.extraire-planche-liee"), grise: readOnly || dans !== undefined || occs.length === 0 || occs.length !== sel.length, action: () => demanderNomExtraitRef.current() });
       entrees.push({ id: "effacer", libelle: t("planche.menu.effacer"), grise: readOnly || verrouille, action: effacerSelection });
       if (geometrie) {
         entrees.push({ id: "masquer", libelle: t("planche.menu.masquer"), grise: readOnly, action: masquerSelection });
@@ -3131,6 +3172,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       poserUnJalonRef.current(saisie);
       return;
     }
+    if (attenteNomExtraitRef.current) {
+      if (!saisie) return setMessage(t("planche.references.planche.extraire.taper-nom"));
+      setAttenteNomExtrait(false);
+      setTexte(null);
+      void extraireRef.current(saisie);
+      return;
+    }
     if (!saisie) {
       envoyerTouche("Entree", "enfoncee");
       envoyerTouche("Entree", "relachee");
@@ -3546,7 +3594,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           if (!s) return setMessage(t("planche.sb.ouvrir-compte.echec"));
           await ecrireCourante();
           const maintenant = new Date().toISOString();
-          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: null, creeA: maintenant, modifieA: maintenant });
+          // F19, jalons sur le compte : niveau de référence, origine de variante et jalons reviennent avec le dessin.
+          const v = await versionsCompteRef.current?.tirer(id).catch(() => null);
+          const infos = v?.infos ?? null;
+          const idx = avecNouvelle(indexRef.current, { id, nom: s.nom, altitudeRef: infos?.altitudeRef ?? null, creeA: maintenant, modifieA: maintenant, ...(infos?.origine ? { origine: infos.origine } : {}), ...(infos?.brouillonDe ? { brouillonDe: infos.brouillonDe } : {}) });
           await adopterServeur(id, s);
           await enregistrerJournal(id, ajouterEntree([], { a: maintenant, auteur: t("planche.sb.auteur"), description: t("planche.sb.journal.du-compte", { version: String(s.version) }) })).catch(() => undefined);
           await basculerVers(idx);
@@ -3608,6 +3659,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           noter(t("planche.sb.journal.renommee", { nom }));
           await enregistrerJournal(indexRef.current.courante, journalRef.current).catch(() => undefined);
           await poserIndex(avecInfo(indexRef.current, indexRef.current.courante, { nom, altitudeRef: altitude, modifieA: new Date().toISOString() }));
+          versionsCompteRef.current?.signaler(indexRef.current.courante);
           // Le nouveau nom part aussi sur le serveur.
           envoyerServeurRef.current(indexRef.current.courante, consultationRef.current?.retour?.present.modele ?? histRef.current.present.modele);
           setMessage(t("planche.sb.renommee", { nom }));
@@ -5225,6 +5277,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     indexRef.current = idx;
     setIndexPlanches(idx);
     void enregistrerIndex(idx).catch(() => undefined);
+    versionsCompteRef.current?.signaler(idx.courante);
     setNoteNiveau(t("planche.niveaux.note.reference"));
   };
   // Cas 2, lot 5 (n° 5) : le ±0,00 NGF unique se modifie en place dans l'Emplacement ; c'est la référence des Niveaux.
@@ -5883,11 +5936,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const recolement = recolementBrut && recolementBrut.modele === hist.present.modele ? recolementBrut : null;
   const importReferenceRef = useRef<HTMLInputElement | null>(null);
   const modeImportReference = useRef<"charger" | "recharger">("charger");
+  // (F19, lot 3) Planches du compte (fiches du serveur) : version la plus récente de chaque source, et source absente
+  // (supprimée, ou serveur injoignable) : la référence reste listée, « introuvable », et n'est pas affichée.
+  const [planchesCompte, setPlanchesCompte] = useState<readonly PlancheServeur[] | null | undefined>(undefined);
+  const sourceAbsente = (r: Reference): boolean => r.source !== undefined && (planchesCompte === null || (planchesCompte !== undefined && !planchesCompte.some((p) => p.id === r.source!.planche)));
   const etatsReferences = Object.fromEntries(referencesListe.map((r) => {
+    if (sourceAbsente(r)) return [r.id, "introuvable"] as const;
+    if (r.source && planchesCompte === undefined) return [r.id, "lecture"] as const;
     const f = estNuage(r) ? fichiersNuages[r.fichier.empreinte] : fichiersReferences[cleFichierReference(r)];
     return [r.id, f === undefined || f === "lecture" ? "lecture" : f === "introuvable" ? "introuvable" : "chargee"] as const;
   }));
-  const disponibiliteCommandeReference = (id: IdCommandeReference) => disponibiliteReference(id, { reference: referenceChoisie !== null, chargee: referenceChoisie !== null && etatsReferences[referenceChoisie.id] === "chargee", lecture: readOnly });
+  /** (F19, lot 3) Objets à extraire : groupes ou composants de la racine choisis (hors édition d'un groupe). */
+  const objetsAExtraire = (sel: readonly string[] = vue.selection ?? selectionRef.current): string[] => {
+    if (dansRef.current !== undefined) return [];
+    const m = hist.present.modele;
+    const occs = sel.filter((id) => m.racine.occurrences[id]);
+    return occs.length > 0 && occs.length === sel.length ? occs : [];
+  };
+  const disponibiliteCommandeReference = (id: IdCommandeReference) => disponibiliteReference(id, { reference: referenceChoisie !== null, chargee: referenceChoisie !== null && etatsReferences[referenceChoisie.id] === "chargee", lecture: readOnly, objets: objetsAExtraire().length > 0 });
   const operationReference = (r: ResultatReference, libelle: string, message: string | null): void => {
     if (!r.ok) return setErreurReference(t(`planche.references.erreur.${r.erreur}`));
     setErreurReference(null);
@@ -5906,7 +5972,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         let etat: { positions: Float32Array } | "introuvable";
         try {
           const octets = new Uint8Array(await lireFichierReference(r.fichier.id));
-          etat = { positions: positionsReference(maillagesReference(r.format as Exclude<typeof r.format, "las" | "xyz" | "pts">, await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
+          etat = { positions: positionsReference(maillagesReference(r.format === "planche" ? "stl" : (r.format as Exclude<typeof r.format, "las" | "xyz" | "pts" | "planche">), await deplierSiZip(octets), r.axe ?? "z").maillages).positions };
         } catch {
           etat = "introuvable";
         }
@@ -5920,13 +5986,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    const cle = JSON.stringify(referencesListe.map((r) => [r.id, cleFichierReference(r), r.echelle, r.placement, r.visible, r.opacite]));
+    const cle = JSON.stringify(referencesListe.map((r) => [r.id, cleFichierReference(r), r.echelle, r.placement, r.visible, r.opacite, etatsReferences[r.id]]));
     const d = dernierePoseReferences.current;
     if (d && d.vue === v && d.cle === cle && d.fichiers === fichiersReferences && d.recolement === recolement) return;
     dernierePoseReferences.current = { vue: v, refs: null, fichiers: fichiersReferences, recolement, cle };
     const liste = referencesListe.flatMap((r) => {
       const f = fichiersReferences[cleFichierReference(r)];
-      return f && typeof f === "object" ? [{ id: r.id, cle: cleFichierReference(r), positions: f.positions, echelle: r.echelle, placement: r.placement, visible: r.visible, opacite: r.opacite }] : [];
+      return f && typeof f === "object" && etatsReferences[r.id] === "chargee" ? [{ id: r.id, cle: cleFichierReference(r), positions: f.positions, echelle: r.echelle, placement: r.placement, visible: r.visible, opacite: r.opacite }] : [];
     });
     v.poserReferences(liste, recolement?.points ?? []);
   });
@@ -5977,6 +6043,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "references") return setPanneau("references");
     if (!disponibiliteCommandeReference(id).disponible) return;
     setPanneau("references");
+    if (id === "reference-planche") return ouvrirChoixPlanche();
+    if (id === "extraire-planche-liee") return demanderNomExtrait();
+    if (id === "recharger-reference" && referenceChoisie?.source) return void rechargerPlancheReference(referenceChoisie);
     if (id === "charger-reference" || id === "recharger-reference") {
       modeImportReference.current = id === "charger-reference" ? "charger" : "recharger";
       return importReferenceRef.current?.click();
@@ -6000,6 +6069,132 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setNoteReference(null);
       setRecolement({ reference: referenceChoisie.id, tolerance: referenceChoisie.tolerance, resultat, modele: m, points: (resultat.horsTolerance ?? []).map((x) => ({ x: points[x.point]![0], y: points[x.point]![1], z: points[x.point]![2] })) });
     }
+  };
+  // ——— F19, lot 3 (point 74) : une Planche du compte en référence liée ; « Extraire en Planche liée ».
+  // Le serveur ne garde que la dernière version d'une Planche : la version prise est archivée comme un fichier de
+  // référence (maillage STL), relu à l'ouverture comme les autres ; la fiche garde la Planche source et sa version.
+  const relirePlanchesCompte = useCallback(async (): Promise<readonly PlancheServeur[] | null> => {
+    const l = await listerPlanchesServeur();
+    setPlanchesCompte(l);
+    return l;
+  }, []);
+  const clePlanchesReferencees = planchesReferencees(hist.present.modele).join("|");
+  useEffect(() => {
+    if (clePlanchesReferencees || panneau === "references") void relirePlanchesCompte();
+  }, [clePlanchesReferencees, panneau, indexPlanches.courante, relirePlanchesCompte]);
+  /** Choix de la Planche : `null` fermé ; sinon en lecture, illisible, ou les Planches du compte (refusées comprises). */
+  const [choixPlanche, setChoixPlanche] = useState<null | "lecture" | "erreur" | readonly { readonly fiche: PlancheServeur; readonly refusee: boolean }[]>(null);
+  /** Une Planche qui prend, directement ou par ses références, la Planche ouverte : la prendre ferait une boucle. */
+  const mene = async (depart: string, cible: string): Promise<boolean> => {
+    const vues = new Set<string>();
+    let file = [depart];
+    for (let profondeur = 0; file.length && profondeur < 8; profondeur++) {
+      const suivante: string[] = [];
+      for (const id of file) {
+        if (id === cible) return true;
+        if (vues.has(id)) continue;
+        vues.add(id);
+        const p = await lirePlancheServeur(id);
+        if (p) suivante.push(...planchesReferencees(p.modele));
+      }
+      file = suivante;
+    }
+    return false;
+  };
+  const ouvrirChoixPlanche = () => {
+    if (choixPlanche !== null) return setChoixPlanche(null);
+    const courante = indexRef.current.courante;
+    setErreurReference(null);
+    setChoixPlanche("lecture");
+    void (async () => {
+      const l = await relirePlanchesCompte();
+      if (!l) return setChoixPlanche("erreur");
+      const autres = l.filter((p) => p.id !== courante);
+      const refus = await Promise.all(autres.map((p) => mene(p.id, courante)));
+      if (indexRef.current.courante !== courante) return;
+      setChoixPlanche(autres.map((fiche, i) => ({ fiche, refusee: refus[i]! })));
+    })();
+  };
+  /** Maillage d'une version de Planche archivé comme fichier de référence ; `null` (message posé) si vide ou refusé. */
+  const archiverPlanche = async (nom: string, modele: Modele): Promise<{ fichier: Awaited<ReturnType<typeof archiverFichierReference>>; triangles: number; positions: Float32Array } | null> => {
+    const stl = exporterStl(modele, nom);
+    if (stl.triangles === 0) {
+      setErreurReference(t("planche.references.planche.erreur-vide"));
+      return null;
+    }
+    const octets = new TextEncoder().encode(stl.contenu);
+    try {
+      const fichier = await archiverFichierReference(new File([octets], `${nom}.stl`, { type: "model/stl" }), "stl");
+      return { fichier, triangles: stl.triangles, positions: positionsReference(maillagesReference("stl", octets).maillages).positions };
+    } catch (e) {
+      setErreurReference(t(`planche.references.erreur.archive-${e instanceof ErreurFichierReference ? e.code : "serveur"}`));
+      return null;
+    }
+  };
+  const prendrePlanche = async (id: string) => {
+    setChoixPlanche(null);
+    setErreurReference(null);
+    const courante = indexRef.current.courante;
+    if (await mene(id, courante)) return setErreurReference(t("planche.references.planche.refusee-note"));
+    const p = await lirePlancheServeur(id);
+    if (!p) return setErreurReference(t("planche.references.planche.erreur-source"));
+    setNoteReference(t("planche.references.note.archivage"));
+    const a = await archiverPlanche(p.nom, p.modele);
+    setNoteReference(null);
+    if (!a || indexRef.current.courante !== courante) return;
+    setFichiersReferences((x) => ({ ...x, [cleFichierReference({ fichier: a.fichier })]: { positions: a.positions } }));
+    const r = ajouterReference(histRef.current.present.modele, { nom: p.nom, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: p.id, version: p.version, modifieLe: p.modifieLe } });
+    operationReference(r, t("planche.references.reference-planche"), t("planche.references.planche.note-prise", { nom: p.nom, version: String(p.version), triangles: a.triangles.toLocaleString(LOCALE) }));
+    if (r.ok) setReferenceChoisie(r.id);
+  };
+  const rechargerPlancheReference = async (ref: Reference) => {
+    if (!ref.source || readOnly) return;
+    setErreurReference(null);
+    const courante = indexRef.current.courante;
+    const p = await lirePlancheServeur(ref.source.planche);
+    void relirePlanchesCompte();
+    if (!p) return setErreurReference(t("planche.references.planche.erreur-source"));
+    if (p.version <= ref.source.version) return setNoteReference(t("planche.references.planche.a-jour"));
+    const a = await archiverPlanche(p.nom, p.modele);
+    if (!a || indexRef.current.courante !== courante) return;
+    setFichiersReferences((x) => ({ ...x, [cleFichierReference({ fichier: a.fichier })]: { positions: a.positions } }));
+    setRecolement(null);
+    const r = rechargerReference(histRef.current.present.modele, ref.id, { nom: p.nom, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: p.id, version: p.version, modifieLe: p.modifieLe } });
+    operationReference(r, t("planche.references.recharger-reference"), r.ok ? t("planche.references.planche.note-rechargee", { version: String(p.version) }) : null);
+  };
+  /** Objets à extraire, retenus quand le nom est demandé dans Mesures. */
+  const extractionRef = useRef<readonly string[]>([]);
+  const demanderNomExtrait = () => {
+    const ids = objetsAExtraire(selectionRef.current);
+    if (!ids.length || readOnly) return;
+    extractionRef.current = ids;
+    setAttenteNomExtrait(true);
+    setTexte({ texte: t("planche.references.planche.extraire.propose", { nom: nomCourant }), statut: "frappe" });
+    setMessage(t("planche.references.planche.extraire.taper-nom"));
+    requestAnimationFrame(() => champMesures.current?.select());
+  };
+  demanderNomExtraitRef.current = demanderNomExtrait;
+  extraireRef.current = async (nom: string) => {
+    const ids = extractionRef.current;
+    const m = histRef.current.present.modele;
+    const courante = indexRef.current.courante;
+    const ex = extraireObjets(m, ids);
+    if (!ex) return setMessage(t("planche.references.planche.motif-extraire"));
+    const nomPlanche = nom.slice(0, BORNES_PLANCHE_SERVEUR.nom);
+    setMessage(t("planche.references.planche.extraire.en-cours"));
+    const id = nouvelId(indexRef.current);
+    const issue = await envoyerPlanche(id, nomPlanche, ex.extrait, 0, []);
+    if (issue.genre !== "enregistre") return setMessage(t(issue.genre === "limite" ? "planche.references.planche.extraire.limite" : issue.genre === "refus" ? "planche.references.planche.extraire.refus" : "planche.references.planche.extraire.hors-ligne"));
+    void relirePlanchesCompte();
+    const a = await archiverPlanche(nomPlanche, ex.extrait);
+    if (!a) return setMessage(t("planche.references.planche.extraire.change", { nom: nomPlanche }));
+    if (histRef.current.present.modele !== m || indexRef.current.courante !== courante) return setMessage(t("planche.references.planche.extraire.change", { nom: nomPlanche }));
+    setFichiersReferences((x) => ({ ...x, [cleFichierReference({ fichier: a.fichier })]: { positions: a.positions } }));
+    const r = ajouterReference(ex.reste, { nom: nomPlanche, format: "planche", fichier: a.fichier, echelle: 1, triangles: a.triangles, date: dateDuJour(), source: { planche: id, version: issue.version, modifieLe: issue.modifieLe, extraite: true } });
+    if (!r.ok) return setMessage(t(`planche.references.erreur.${r.erreur}`));
+    const note = t(ids.length === 1 ? "planche.references.planche.extraire.note-un" : "planche.references.planche.extraire.note", { nombre: String(ids.length), nom: nomPlanche, version: String(issue.version) });
+    operer(t("planche.references.extraire-planche-liee"), () => ({ modele: r.modele, selection: [], message: note }));
+    setReferenceChoisie(r.id);
   };
   // PDF reçu (lot C4, étape 4) : PDF lu dans le navigateur, original archivé en base, échelle confirmée avant insertion.
   const [pdfRecu, setPdfRecu] = useState<EtatPdf | null>(null);
@@ -7398,6 +7593,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const infoCourante = plancheDe(indexPlanches);
   const [registre, setRegistre] = useState<RegistreVersions>(() => registreVide());
   const registreRef = useRef(registre);
+  if (!versionsCompteRef.current)
+    versionsCompteRef.current = creerSuiviVersionsCompte({
+      info: (id) => indexRef.current.planches.find((p) => p.id === id),
+      registreChange: (id, r) => {
+        if (id !== indexRef.current.courante) return;
+        registreRef.current = r;
+        setRegistre(r);
+      },
+    });
   registreRef.current = registre;
   const [jalonChoisi, setJalonChoisi] = useState<string | null>(null);
   useEffect(() => {
@@ -7408,7 +7612,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setRegistre(r);
       setJalonChoisi(null);
     };
-    chargerRegistre(plancheCourante).then(lu, () => lu(registreVide()));
+    // F19, jalons sur le compte : une fois le registre d'ici affiché, les jalons posés sur un autre appareil le rejoignent.
+    chargerRegistre(plancheCourante)
+      .then(lu, () => lu(registreVide()))
+      .then(() => (annule ? undefined : versionsCompteRef.current?.tirer(plancheCourante)))
+      .catch(() => undefined);
     return () => {
       annule = true;
     };
@@ -7417,7 +7625,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const poserRegistre = (r: RegistreVersions) => {
     registreRef.current = r;
     setRegistre(r);
-    enregistrerRegistre(indexRef.current.courante, r).catch((e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })));
+    const id = indexRef.current.courante;
+    enregistrerRegistre(id, r).then(
+      () => versionsCompteRef.current?.signaler(id),
+      (e: unknown) => setMessage(t("planche.sb.echec", { motif: e instanceof Error ? e.message : String(e) })),
+    );
   };
   const idVersion = (prefixe: string) => `${prefixe}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   // n° 62 : chaque fichier émis ou partagé est noté ; la pièce est le jalon dont l'empreinte est celle du modèle émis,
@@ -10649,6 +10861,58 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [sesOccupe, setSesOccupe] = useState(false);
   const [distants, setDistants] = useState<Readonly<Record<string, { readonly curseur?: CurseurDistant; readonly trace?: TraceDistant }>>>({});
   const couleursSession = useMemo(() => couleursParticipants(sessionUi?.participants ?? [], sessionUi?.moi ?? null), [sessionUi?.participants, sessionUi?.moi]);
+  /** (F19, lot 4) Réservations de la session en cours. */
+  const [reservationsSession, setReservationsSession] = useState<readonly ReservationVue[]>([]);
+
+  // ——— F19, lot 2 (point 73) : historique d'un objet, section d'Info entité ; rétablir cet objet seul.
+  /** Groupe ou composant de la racine seul choisi, sinon `null`. */
+  const objetHistorique = (() => {
+    const sel = vue.selection ?? selectionRef.current;
+    if (dans !== undefined || sel.length !== 1) return null;
+    return hist.present.modele.racine.occurrences[sel[0]!] ? sel[0]! : null;
+  })();
+  const historiqueOuvert = panneau === "info-entite" && objetHistorique !== null;
+  /** Contenus des jalons de la Planche courante, lus à l'ouverture de la section (un jalon illisible est laissé de côté). */
+  const [jalonsHistorique, setJalonsHistorique] = useState<{ readonly planche: string; readonly registre: RegistreVersions; readonly jalons: readonly { readonly id: string; readonly nom: string; readonly date: string; readonly modele: Modele }[] } | null>(null);
+  useEffect(() => {
+    if (!historiqueOuvert || (jalonsHistorique?.planche === plancheCourante && jalonsHistorique.registre === registre)) return;
+    let annule = false;
+    void Promise.all(registre.jalons.map(async (j) => ({ id: j.id, nom: j.nom, date: j.date, modele: await chargerJalon(plancheCourante, j).catch(() => null) }))).then((l) => {
+      if (!annule) setJalonsHistorique({ planche: plancheCourante, registre, jalons: l.filter((x): x is typeof x & { modele: Modele } => x.modele !== null) });
+    });
+    return () => {
+      annule = true;
+    };
+  }, [historiqueOuvert, plancheCourante, registre, jalonsHistorique]);
+  const chargementHistorique = historiqueOuvert && (jalonsHistorique?.planche !== plancheCourante || jalonsHistorique.registre !== registre);
+  const historique = useMemo(() => {
+    if (!historiqueOuvert || !objetHistorique) return null;
+    const suivi = sessionUi ? suiviSessionRef.current : null;
+    return historiqueObjet(objetHistorique, {
+      present: hist.present.modele,
+      seance: [...hist.passe, hist.present],
+      session: suivi ? { etats: suivi.etats, operations: suivi.operations, moi: sessionUi?.moi ?? null } : null,
+      jalons: chargementHistorique ? [] : (jalonsHistorique?.jalons ?? []),
+    });
+  }, [historiqueOuvert, objetHistorique, hist, sessionUi, chargementHistorique, jalonsHistorique]);
+  /** Rétablissement envoyé en session : son libellé, pour un refus qui dit qui a changé l'objet entre-temps. */
+  const retablissementRef = useRef<{ readonly libelle: string; readonly objet: string; readonly nom: string } | null>(null);
+  const retablirHistorique = (l: LigneHistorique) => {
+    const id = objetHistorique;
+    if (!id) return;
+    const nom = nomObjet(hist.present.modele, id) ?? id;
+    const libelle = t("planche.historique.operation", { nom });
+    const etat = l.source === "jalon" ? t("planche.historique.jalon", { nom: l.operation }) : [`${l.source === "seance" || l.moi ? t("planche.historique.vous") : l.auteur} · ${l.operation}`, l.quand ? dateHistorique(l.quand) : null].filter(Boolean).join(", ");
+    retablissementRef.current = sessionUi ? { libelle, objet: id, nom } : null;
+    operer(libelle, (m) => {
+      const r = retablirObjet(l.etat, m, id);
+      return r ? { modele: r, selection: [id], message: t("planche.historique.retabli", { nom, etat }) } : null;
+    });
+  };
+  ouvrirHistoriqueRef.current = () => {
+    setPanneau("info-entite");
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-historique-objet]")?.scrollIntoView({ block: "nearest" })));
+  };
   const majSession = (f: (s: SessionEnCours) => SessionEnCours) => setSessionUi((s) => (s ? f(s) : s));
   const motifRefus = (r: RefusSession) => (r.genre === "hors-ligne" ? t("planche.session.hors-ligne") : r.message || r.code);
 
@@ -10675,6 +10939,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     canalSessionRef.current = null;
     setSessionUi(null);
     setDistants({});
+    setReservationsSession([]);
     vueRef.current?.poserParticipants([]);
     if (message) {
       setMessage(message);
@@ -10706,6 +10971,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     if (m.type === "operation") return suiviSessionRef.current?.annonce(m.seq);
     if (m.type === "session-close") return sortirSession(t("planche.session.close"));
+    if (m.type === "reservations") return void relireReservations();
     if (m.type === "curseur") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: { point: m.point, ...(m.inference ? { inference: m.inference } : {}), ...(m.saisie ? { saisie: m.saisie } : {}), ...(m.outil ? { outil: m.outil } : {}) } } }));
     if (m.type === "trace") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], trace: { genre: m.genre, points: m.points } } }));
     if (m.type === "curseur-masque") return setDistants((d) => ({ ...d, [m.de]: { ...d[m.de], curseur: undefined } }));
@@ -10713,6 +10979,74 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const recevoirCanalRef = useRef(recevoirCanal);
   recevoirCanalRef.current = recevoirCanal;
+
+  // ——— F19, lot 4 (point 79) : réserver un groupe, un composant ou une balise en session ; cadre, refus, liste.
+  const heureReservation = (iso: string) => {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? iso : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  const nomReservation = (r: Pick<ReservationVue, "genre" | "cible">, m: Modele = histRef.current.present.modele): string =>
+    r.genre === "balise" ? t("planche.reservation.balise", { nom: m.annotations?.balises[r.cible]?.nom ?? r.cible }) : (nomObjet(m, r.cible) ?? r.cible);
+  const relireReservations = async () => {
+    const s = sessionUiRef.current;
+    const sv = suiviSessionRef.current;
+    if (!s || !sv) return;
+    const r = await apiSession.lire(s.projet.id, s.session.id, sv.seq);
+    if (r.genre === "ok" && sessionUiRef.current?.session.id === s.session.id) setReservationsSession(lireReservations(r.valeur.reservations));
+  };
+  /** Cible de « Réserver » : le groupe ou composant de la racine seul choisi, sinon la balise courante du panneau Balises. */
+  const cibleReservation = (): { genre: "objet" | "balise"; cible: string } | null => {
+    const sel = selectionRef.current;
+    const m = histRef.current.present.modele;
+    if (dansRef.current === undefined && sel.length === 1 && m.racine.occurrences[sel[0]!]) return { genre: "objet", cible: sel[0]! };
+    if (panneauRef.current === "balises" && baliseRef.current && m.annotations?.balises[baliseRef.current]) return { genre: "balise", cible: baliseRef.current };
+    return null;
+  };
+  const motifReservation = (): string | null => {
+    if (!sessionUi) return t("planche.reservation.motif.session");
+    if (sessionUi.droit !== "dessine") return t("planche.session.lecture");
+    return cibleReservation() ? null : t("planche.reservation.motif.objet");
+  };
+  const reserver = async (cible: { genre: "objet" | "balise"; cible: string } | null = cibleReservation()) => {
+    const s = sessionUiRef.current;
+    if (!s) return setMessage(t("planche.reservation.motif.session"));
+    if (!cible) return setMessage(t("planche.reservation.motif.objet"));
+    const nom = nomReservation(cible);
+    const mienne = reservationsSession.find((x) => x.genre === cible.genre && x.cible === cible.cible);
+    if (mienne && mienne.auteurId === s.moi) {
+      const r = await apiSession.liberer(s.projet.id, s.session.id, cible.genre, cible.cible);
+      if (r.genre !== "ok") return setMessage(motifRefus(r));
+      setReservationsSession(lireReservations(r.valeur.reservations));
+      return setMessage(t("planche.reservation.liberee", { nom }));
+    }
+    const r = await apiSession.reserver(s.projet.id, s.session.id, cible.genre, cible.cible);
+    if (r.genre === "refus" && r.code === "deja_reservee" && r.reservation) return setMessage(t("planche.reservation.deja", { nom, auteur: r.reservation.auteur || r.reservation.auteurId, heure: heureReservation(r.reservation.depuis) }));
+    if (r.genre !== "ok") return setMessage(motifRefus(r));
+    setReservationsSession(lireReservations(r.valeur.reservations));
+    setMessage(t("planche.reservation.reservee", { nom }));
+  };
+  const liberer = async (x: ReservationVue) => {
+    const s = sessionUiRef.current;
+    if (!s) return;
+    const r = await apiSession.liberer(s.projet.id, s.session.id, x.genre, x.cible);
+    if (r.genre !== "ok") return setSesErreur(motifRefus(r));
+    setSesErreur(null);
+    setReservationsSession(lireReservations(r.valeur.reservations));
+    setSesNote(t(x.auteurId === s.moi ? "planche.reservation.liberee" : "planche.reservation.retiree", { nom: nomReservation(x), auteur: x.auteur || x.auteurId }));
+  };
+  reserverRef.current = () => void reserver();
+  reservationsRef.current = { liste: reservationsSession, moi: sessionUi?.moi ?? null, enSession: sessionUi !== null && sessionUi.droit === "dessine" };
+  // Cadre de chaque objet réservé, à la couleur de son participant ; le sien en pointillé.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    const moi = sessionUi?.moi ?? null;
+    const objets = objetsReserves(hist.present.modele, reservationsSession);
+    v.poserReservations([...objets].map(([objet, r]) => {
+      const mien = r.auteurId === moi;
+      return { objet, mien, couleur: mien ? "#1b4d42" : (couleursSession.get(r.auteurId) ?? "#1d4ed8"), texte: mien ? t("planche.reservation.cadre.vous", { heure: heureReservation(r.depuis) }) : t("planche.reservation.cadre", { auteur: (r as ReservationVue).auteur || r.auteurId, heure: heureReservation(r.depuis) }) };
+    }));
+  }, [reservationsSession, hist.present.modele, sessionUi?.moi, couleursSession]);
 
   /** Entre dans une session : dessin enregistré relu, canal ouvert. `nouvellePlanche` : le dessin s'ouvre dans une Planche à part. */
   const entrerSession = async (projet: ProjetDessin, sessionId: string, nouvellePlanche: boolean) => {
@@ -10724,10 +11058,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       dessin: (modele, nouvelles) => { if (suiviSessionRef.current === suivi) poserDessinSession(modele, nouvelles); },
       refus: (x, libelle) => {
         if (suiviSessionRef.current !== suivi) return;
-        const message = x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
+        const message = x.genre === "refus" && x.code === "reservee" && x.reservation ? t("planche.reservation.refus", { nom: nomReservation(x.reservation, suivi.dessin), auteur: x.reservation.auteur || x.reservation.auteurId, heure: heureReservation(x.reservation.depuis), operation: libelle }) : x.genre === "refus" && (x.code === "conflit" || x.code === "illisible") ? t("planche.session.refus.conflit", { operation: libelle }) : x.genre === "refus" && x.code === "lecture_seule" ? t("planche.session.lecture") : t("planche.session.refus.autre", { operation: libelle, motif: motifRefus(x) });
         setMessage(message);
         poserDessinSession(suivi.dessin, []);
+        // F19, lot 2 : un rétablissement refusé dit qui a changé l'objet entre-temps (opérations relues).
+        const ret = retablissementRef.current;
+        if (ret && libelle === ret.libelle && x.genre === "refus" && (x.code === "conflit" || x.code === "illisible")) {
+          retablissementRef.current = null;
+          void suivi.relire().then(() => {
+            if (suiviSessionRef.current !== suivi) return;
+            for (let k = suivi.operations.length - 1; k >= 0; k--) {
+              const op = suivi.operations[k]!;
+              const a = suivi.etats[op.seq - 1];
+              const b = suivi.etats[op.seq];
+              const c = a && b ? changementObjet(a, b, ret.objet) : null;
+              if (c && (c === "ajoute" || c.length > 0)) {
+                setMessage(t("planche.historique.refus", { auteur: op.auteur, nom: ret.nom, operation: op.libelle, heure: op.creeLe ? dateHistorique(op.creeLe) : "—" }));
+                break;
+              }
+            }
+            poserDessinSession(suivi.dessin, []);
+          });
+        }
         if (x.genre === "refus" && x.code === "session_close") sortirSession(t("planche.session.close"));
+        if (x.genre === "refus" && x.code === "reservee") void relireReservations();
       },
       etat: () => {},
     });
@@ -10736,6 +11090,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     suiviSessionRef.current = suivi;
     const plancheLocale = indexRef.current.courante;
     setSessionUi({ projet, session: r.valeur.session, participants: r.valeur.participants.map((p) => ({ ...p, connecte: !!p.connecte })), moi: null, droit: r.valeur.droit, canal: "connexion", membres: null, plancheLocale });
+    setReservationsSession(lireReservations(r.valeur.reservations));
     canalSessionRef.current?.quitter();
     const canal = new CanalDessin((m) => recevoirCanalRef.current(m), (e) => {
       if (canalSessionRef.current !== canal) return;
@@ -11358,6 +11713,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "edition-mur") executerEditionMur(c.id as IdCommandeEditionMur);
     else if (c.famille === "session") executerSession();
     else if (c.famille === "agent") setPanneau(panneauRef.current === "agents" ? null : "agents");
+    else if (c.famille === "historique") ouvrirHistoriqueRef.current();
+    else if (c.famille === "reservation") reserverRef.current();
     else if (c.famille === "reduction-maillage") executerReductionMaillage();
     else if (c.famille === "volume-batiment") executerVolumeBatiment();
     else if (c.famille === "murs-scan") executerMursScan();
@@ -11514,6 +11871,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === "agents" ? null : "agents") })),
+        ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
+        ...COMMANDES_RESERVATION.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: motifReservation(), executer: () => reserverRef.current() })),
         ...COMMANDES_REDUCTION_MAILLAGE.map((c) => {
           const d = disponibiliteReductionMaillage({ objets: objetAReduire ? 1 : 0, autres: (vue.selection?.length ?? 0) - (objetAReduire ? 1 : 0), lecture: readOnly });
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.reduire-maillage.motif.selection"), executer: () => executerReductionMaillage() };
@@ -12502,6 +12861,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 setBalise(r.extra);
               }}
             />
+            {sessionUi && balise && hist.present.modele.annotations?.balises[balise] && (() => {
+              // F19, lot 4 : réserver la balise courante en session (Ctrl+Maj+Espace, Maj+L, V).
+              const c = COMMANDES_RESERVATION[0]!;
+              const r = reservationsSession.find((x) => x.genre === "balise" && x.cible === balise);
+              const mienne = r !== undefined && r.auteurId === sessionUi.moi;
+              const nom = hist.present.modele.annotations!.balises[balise]!.nom;
+              return (
+                <div className="planche-balise-reservation" data-planche-balise-reservation={balise}>
+                  {r && !mienne ? (
+                    <p className="inspecteur-aide">{t("planche.reservation.cadre", { auteur: r.auteur || r.auteurId, heure: heureReservation(r.depuis) })}</p>
+                  ) : (
+                    <button type="button" disabled={sessionUi.droit !== "dessine"} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`} onClick={() => void reserver({ genre: "balise", cible: balise })} data-planche-commande="reserver-objet">
+                      <Pictogramme picto={c.picto} /> {t(mienne ? "planche.reservation.liberer-balise" : "planche.reservation.reserver-balise", { nom })} <kbd>{afficherRaccourci(c.raccourci)}</kbd>
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </section>
       )}
@@ -13079,6 +13456,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onRetirer={(u) => void geste(() => apiSession.retirer(sessionUi!.projet.id, sessionUi!.session.id, u))}
                 onArreter={() => void arreterSession()}
                 onQuitter={() => void quitterSessionUi()}
+                reservations={sessionUi ? reservationsSession.map((x) => ({ ...x, nom: nomReservation(x), heure: heureReservation(x.depuis) })) : []}
+                onLiberer={(x) => void liberer(x)}
               />
             )}
             {panneau === "nuage" && (
@@ -13287,6 +13666,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 disponibilite={disponibiliteCommandeReference}
                 erreur={erreurReference}
                 note={noteReference}
+                planchesCompte={planchesCompte ?? null}
+                choixPlanche={choixPlanche}
+                onPrendrePlanche={(id) => void prendrePlanche(id)}
+                onRechargerPlanche={(id) => {
+                  const r = referencesListe.find((x) => x.id === id);
+                  if (r) void rechargerPlancheReference(r);
+                }}
               />
             )}
             {panneau === "fonds" && (
@@ -13702,6 +14088,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 ) : null;
               }}
               echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
+            {panneau === "info-entite" && historique && objetHistorique && (
+              <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
+            )}
             {panneau === "composants" && (
               <PanneauComposants
                 modele={hist.present.modele}
@@ -14252,11 +14641,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             valider();
           }}
         >
-          <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
+          <label htmlFor="planche-mesures">{attenteNomJalon ? t("planche.version.nom-jalon") : attenteNomExtrait ? t("planche.references.planche.extraire.nom") : (vue.mesures?.libelle ?? t("planche.mesures"))}</label>
           <input
             id="planche-mesures"
             ref={champMesures}
-            inputMode={attenteNomJalon ? "text" : "decimal"}
+            inputMode={attenteNomJalon || attenteNomExtrait ? "text" : "decimal"}
             autoComplete="off"
             spellCheck={false}
             value={valeurMesures}
@@ -14264,6 +14653,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             aria-describedby="planche-mesures-aide"
             data-planche-mesures
             data-planche-mesures-jalon={attenteNomJalon || undefined}
+            data-planche-mesures-extrait={attenteNomExtrait || undefined}
             onClick={() => {
               // Cas 4, lot C1, étape 3 : un toucher sur Mesures valide le tir du télémètre qui l'a rempli.
               if (tirTelemetreRef.current && texteRef.current?.statut === "frappe" && texteRef.current.texte === tirTelemetreRef.current.texte) valider();
@@ -14273,6 +14663,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 setAttenteNomJalon(false);
                 setTexte(null);
                 setMessage(t("planche.version.jalon-abandon"));
+              }
+              if (e.key === "Escape" && attenteNomExtraitRef.current) {
+                setAttenteNomExtrait(false);
+                setTexte(null);
+                setMessage(t("planche.references.planche.extraire.abandon"));
               }
             }}
             onChange={(e) => setTexte(e.target.value ? { texte: e.target.value, statut: "frappe" } : null)}

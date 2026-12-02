@@ -695,7 +695,7 @@ export function disponibiliteFond(id: IdCommandeFond, s: { readonly fond: boolea
  * Références verrouillées (cas 4, lot C4, étape 3) : ouvrir le panneau, charger, recharger, verrouiller, masquer,
  * contrôler le récolement, supprimer (règle d'or : icône, barre, raccourci en deux temps).
  */
-export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference";
+export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference" | "reference-planche" | "extraire-planche-liee";
 export interface CommandeReference {
   readonly id: IdCommandeReference;
   readonly picto: Pictogramme;
@@ -703,7 +703,7 @@ export interface CommandeReference {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
+export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference", "reference-planche", "extraire-planche-liee"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
 
 /**
  * PDF reçu (cas 4, lot C4, étape 4) : ouvrir le panneau, ouvrir un PDF, mesurer, pointer la barre d'échelle, confirmer
@@ -775,14 +775,16 @@ export function disponibiliteTravaux(id: IdCommandeTravaux, s: { readonly objets
 }
 
 /** Disponibilité : ouvrir toujours ; charger hors lecture ; le reste sur la référence choisie ; récolement : chargée et visible. */
-export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean; readonly objets?: boolean }): Disponibilite {
   if (id === "references") return { disponible: true, motif: null };
   if (id === "controler-recolement") {
     if (!s.reference) return { disponible: false, motif: "planche.references.motif.reference" };
     return s.chargee ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.chargee" };
   }
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if (id === "charger-reference") return { disponible: true, motif: null };
+  if (id === "charger-reference" || id === "reference-planche") return { disponible: true, motif: null };
+  // (F19, lot 3) Extraire : un ou plusieurs groupes ou composants de la racine choisis.
+  if (id === "extraire-planche-liee") return s.objets ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.planche.motif-extraire" };
   return s.reference ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.reference" };
 }
 
@@ -1237,6 +1239,30 @@ export interface CommandeAgents {
   readonly raccourci: string;
 }
 export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
+
+/**
+ * Historique d'un objet (famille F19, lot 2 ; point 73 du 30.11.2026) : ouvre Info entité sur la section « Historique de
+ * cet objet ». Disponible avec un seul groupe ou composant de la racine choisi.
+ */
+export interface CommandeHistorique {
+  readonly id: "historique-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_HISTORIQUE: readonly CommandeHistorique[] = [{ id: "historique-objet", ...depuisRegistre("historique-objet"), libelle: "planche.historique.commande" }];
+
+/**
+ * F19, lot 4 (point 79) : « Réserver » (à nouveau : « Libérer ») le groupe ou composant de la racine choisi, ou la balise
+ * courante du panneau Balises, en session de dessin.
+ */
+export interface CommandeReservation {
+  readonly id: "reserver-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESERVATION: readonly CommandeReservation[] = [{ id: "reserver-objet", ...depuisRegistre("reserver-objet"), libelle: "planche.reservation.commande" }];
 
 /** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
 export interface CommandeReductionMaillage {
