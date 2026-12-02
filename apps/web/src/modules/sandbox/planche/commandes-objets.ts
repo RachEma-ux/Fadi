@@ -988,7 +988,7 @@ export function disponibiliteGabarit(id: IdCommandeGabarit, s: { readonly balise
  * IFC structuré (cas 4, lot C4, étape 6) : panneau d'export (contrôler, exporter) et panneau d'import (choisir un fichier,
  * importer) ; règle d'or : icône, barre, raccourci en deux temps.
  */
-export type IdCommandeIfc = "ifc-structure" | "exporter-ifc" | "controler-ifc" | "import-ifc" | "importer-ifc";
+export type IdCommandeIfc = "ifc-structure" | "exporter-ifc" | "controler-ifc" | "import-ifc" | "importer-ifc" | "classer-objet-ifc";
 export interface CommandeIfc {
   readonly id: IdCommandeIfc;
   readonly picto: Pictogramme;
@@ -996,13 +996,17 @@ export interface CommandeIfc {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_IFC: readonly CommandeIfc[] = (["ifc-structure", "exporter-ifc", "controler-ifc", "import-ifc", "importer-ifc"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.ifc.${id}` as CleMessage, court: `planche.ifc.court.${id}` as CleMessage }));
+export const COMMANDES_IFC: readonly CommandeIfc[] = (["ifc-structure", "exporter-ifc", "controler-ifc", "import-ifc", "importer-ifc", "classer-objet-ifc"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.ifc.${id}` as CleMessage, court: `planche.ifc.court.${id}` as CleMessage }));
+/** (F16, lot 1) Raccourci de « Classer l'objet », montré dans la rubrique BIM d'Info entité. */
+export const COMMANDE_CLASSER_IFC: string = COMMANDES_IFC.find((c) => c.id === "classer-objet-ifc")!.raccourci;
 
 /**
  * Disponibilité : ouvrir et contrôler toujours ; exporter sauf constat bloquant (modèle vide ; l'export ne modifie rien,
  * permis en lecture) ; importer un fichier lu, hors lecture.
  */
-export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean; readonly objets?: number }): Disponibilite {
+  // (F16, lot 1) Classer : un seul objet de la racine sélectionné (Info entité s'ouvre aussi en lecture).
+  if (id === "classer-objet-ifc") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
   if (id === "ifc-structure" || id === "import-ifc" || id === "controler-ifc") return { disponible: true, motif: null };
   if (id === "exporter-ifc") return s.bloquant ? { disponible: false, motif: "planche.ifc.motif.vide" } : { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };

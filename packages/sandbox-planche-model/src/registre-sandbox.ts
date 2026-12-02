@@ -517,6 +517,8 @@ const commandes: EntreeSandbox[] = [
   c("controler-ifc", "ifc", "list-check", "Ctrl+Maj+Espace, Maj+K", "panneau-ifc-structure", true),
   c("import-ifc", "ifc", "cube-unfolded", "Ctrl+Maj+Espace, O", "outils", true),
   c("importer-ifc", "ifc", "cube-plus", "Ctrl+Maj+Espace, Maj+O", "panneau-import-ifc", true),
+  // F16 BIM, lot 1 (point 72) : classer l'objet, famille Échanges (Maj+I) ; ouvre Info entité sur la rubrique BIM.
+  c("classer-objet-ifc", "ifc", "category-2", "Ctrl+Maj+Espace, Maj+I, C", "panneau-info-entite", true),
   // Lot C4, étape 7a : formats des fabricants (glTF, GLB, 3MF, COLLADA, 3DS, PLY) et relevé au capteur en référence.
   c("import-fabricant", "fabricant", "package-import", "Ctrl+Maj+Espace, N", "outils", true),
   c("importer-fabricant", "fabricant", "box-multiple-3", "Ctrl+Maj+Espace, Maj+N", "panneau-import-fabricant", true),

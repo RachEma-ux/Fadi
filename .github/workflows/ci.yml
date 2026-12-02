@@ -1386,6 +1386,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-classes node apps/web/e2e/planche-ifc-classes.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la rubrique BIM d'Info entité (F16 BIM, lot 1) — Maj+I, C ouvre la rubrique, classe en liste fermée et type posés sur le composant, mur en classe fixe avec ses baies, IfcColumn écrit avec son type (apps/web/e2e/planche-ifc-bim.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
       - name: Recette des formats des fabricants (cas 4, lot C4, étape 7a) — glTF en objets (composant répété, matière posée, archivé), FBX refusé, relevé PLY en référence verrouillée (apps/web/e2e/planche-fabricants.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
