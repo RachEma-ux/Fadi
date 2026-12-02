@@ -18,6 +18,8 @@ import { accessAllows, loadProjectAccess } from "./owned-project.js";
 import { HubTempsReel, type DependancesHub, type SessionConnue } from "./temps-reel-hub.js";
 import { BORNES_TEMPS_REEL, CHEMIN_CANAL } from "./temps-reel-protocole.js";
 import { abonnerSignaux } from "./temps-reel-signaux.js";
+import { CHEMIN_CANAL_DESSIN } from "./dessin-protocole.js";
+import { brancherDessin, demarrerHubDessin } from "./dessin-canal.js";
 import { documentRevision, expirer, journaliserPresence, lireSessionParId, nomsDe, objetsDuDocument, sessionPublique, sessionsAExpirer, tempsReelActif, toucherActivite } from "./temps-reel-sessions.js";
 
 const journal: DependancesHub["journal"] = (niveau, message, details = {}) => {
@@ -70,6 +72,8 @@ export function attacherTempsReel(server: Server, options: { origines: readonly 
   const d = options.dependances ?? dependancesServeur;
   const hub = new HubTempsReel(d);
   hubCourant = hub;
+  // Dessiner à plusieurs (cas 4, lot C1, étape 6) : second répartiteur, même montée de protocole, autre chemin.
+  const dessin = demarrerHubDessin();
   const origines = new Set(options.origines.map((o) => o.trim()).filter(Boolean));
   const wss = new WebSocketServer({ noServer: true, maxPayload: BORNES_TEMPS_REEL.octetsParMessage, perMessageDeflate: false });
 
@@ -79,11 +83,15 @@ export function attacherTempsReel(server: Server, options: { origines: readonly 
     socket.on("error", () => socket.destroy());
     void (async () => {
       const chemin = new URL(req.url ?? "/", "http://fadi.invalid").pathname;
-      if (chemin !== CHEMIN_CANAL) return refuserCompte(socket, 404, "Not Found");
+      if (chemin !== CHEMIN_CANAL && chemin !== CHEMIN_CANAL_DESSIN) return refuserCompte(socket, 404, "Not Found");
       if (!req.headers.origin || !origines.has(req.headers.origin)) return refuserCompte(socket, 403, "Forbidden");
       const presente = sessionTokenFrom(req.headers.cookie ? parse(req.headers.cookie) : {});
       const compte = presente ? await d.verifierCompte(presente.token).catch(() => null) : null;
       if (!presente || !compte) return refuserCompte(socket, 401, "Unauthorized");
+      if (chemin === CHEMIN_CANAL_DESSIN) {
+        wss.handleUpgrade(req, socket, head, (ws: WebSocket) => brancherDessin(dessin.hub, ws, presente.token, compte.userId));
+        return;
+      }
       wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
         const c = hub.ouvrir({
           envoyer: (t) => ws.send(t),
@@ -107,6 +115,8 @@ export function attacherTempsReel(server: Server, options: { origines: readonly 
   const minuteries = [
     setInterval(() => hub.battement(), BORNES_TEMPS_REEL.battementMs),
     setInterval(() => void hub.revalider(), BORNES_TEMPS_REEL.revalidationMs),
+    setInterval(() => dessin.hub.battement(), BORNES_TEMPS_REEL.battementMs),
+    setInterval(() => void dessin.hub.revalider(), BORNES_TEMPS_REEL.revalidationMs),
     setInterval(() => void (async () => {
       // Supervision (RTC-5) : une ligne de mesures par minute, agrégée, sans contenu ni identifiant.
       journal("info", "temps-reel : mesures", { ...hub.mesures(), refusMontee: { ...refus } });
@@ -123,6 +133,7 @@ export function attacherTempsReel(server: Server, options: { origines: readonly 
     for (const m of minuteries) clearInterval(m);
     desabonner();
     hub.arreter();
+    dessin.arreter();
     wss.close();
     if (hubCourant === hub) hubCourant = null;
   };

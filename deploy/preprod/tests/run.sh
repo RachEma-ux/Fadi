@@ -16,7 +16,8 @@ T=$(mktemp -d)
 trap 'chmod -R u+rwX "$T" 2>/dev/null; rm -rf "$T"' EXIT
 ok=0; ko=0
 
-liste_e2e() { sed -n '/^E2E_DEFAUT="/,/"$/p' "$SCRIPT" | tr -d '"' | sed 's/^E2E_DEFAUT=//'; }
+# Liste e2e par défaut, calculée par fadi-preprod (e2e_defaut) sur le ci.yml de ce dépôt.
+liste_e2e() { ( die() { echo "$*" >&2; exit 1; }; SRC=$REPO; eval "$(sed -n '/^E2E_HORS=/p;/^e2e_defaut() {/,/^}/p' "$SCRIPT")"; e2e_defaut ); }
 
 # Disposition jetable : src = dépôt git (deploy/preprod + scénarios vides), commit approuvé, secrets factices 0600.
 dispo() {
@@ -25,6 +26,10 @@ dispo() {
   mkdir -p "$B/src/deploy" "$B/src/apps/web/e2e"
   cp -r "$PREPROD" "$B/src/deploy/"; rm -rf "$B/src/deploy/preprod/tests"
   for s in $(liste_e2e); do : > "$B/src/apps/web/e2e/$s.mjs"; done
+  mkdir -p "$B/src/.github/workflows"; cp "$REPO/.github/workflows/ci.yml" "$B/src/.github/workflows/"   # source de E2E_DEFAUT
+  for f in "$REPO"/apps/web/e2e/*.mjs; do   # recettes écartées pour lecture de courriel : marqueur seul
+    [ -e "$B/src/apps/web/e2e/${f##*/}" ] || ! grep -qE 'lib-invitations|MAILPIT|API_LOG' "$f" || echo lib-invitations > "$B/src/apps/web/e2e/${f##*/}"
+  done
   mkdir -p "$B/src/docs/geodata"; cp -r "$REPO/docs/geodata/terrain" "$B/src/docs/geodata/"   # liste fermée des fiches
   git -C "$B/src" init -q
   git -C "$B/src" add -A
@@ -340,6 +345,7 @@ PY
 attendu nz "up en échec → code non nul" -- fpe MOCK_FAIL=up up
 attendu 0  "e2e réussi (2 scénarios)" "2 réussi(s)" -- fp e2e accueils-design studio-domaines
 attendu nz "e2e avec un scénario en échec → code non nul" "échecs : studio-domaines" -- fpe MOCK_FAIL=e2e-studio-domaines e2e accueils-design studio-domaines
+attendu 0  "e2e sans argument : liste lue dans le ci.yml approuvé" "e2e : $(liste_e2e | wc -w) réussi(s)" -- fp e2e
 attendu nz "e2e : scénario inconnu refusé" "scénario inconnu" -- fp e2e inexistant
 attendu nz "e2e : nom de scénario invalide refusé" "scénario invalide" -- fp e2e '../x'
 
@@ -667,23 +673,26 @@ env FADI_SRC="$REPO" FADI_COMMIT=x PREPROD_POSTGRES_PASSWORD=x PREPROD_ARCHIVE_S
   | python3 -I -c "import json, sys; s = json.load(sys.stdin)['services']; sys.exit(0 if s['app']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' and s['terrain-import']['environment']['GEODATA_TERRAIN_QUOTA_GO'] == '30' else 1)" \
   && { ok=$((ok + 1)); echo "✓ quota terrain : 30 Go par défaut pour app et terrain-import (TER-D7 révisée, disque partagé avec la production)"; } \
   || { ko=$((ko + 1)); echo "✗ quota terrain : défaut différent de 30 Go"; }
+courriel "temps réel (Issue #283) : drapeau FADI_TEMPS_REEL posé par défaut sur app seule" \
+  "a['FADI_TEMPS_REEL'] == '1' and 'FADI_TEMPS_REEL' not in r and 'FADI_TEMPS_REEL' not in m"
+courriel "temps réel : PREPROD_FADI_TEMPS_REEL=0 le coupe" "a['FADI_TEMPS_REEL'] == '0'" PREPROD_FADI_TEMPS_REEL=0
 courriel "avec les variables PREPROD_* : SMTP transmis à app seul, SMTP_PASS jamais à la recette" \
   "a['MAIL_TRANSPORT'] == 'smtp' and a['SMTP_HOST'] == 'mail.infomaniak.com' and a['SMTP_PORT'] == '465' and a['SMTP_USER'] == 'noreply@fadimmo.com' and a['SMTP_PASS'] == 'secret-test' and a['MAIL_FROM'] == 'Fadi <noreply@fadimmo.com>' and a['MAIL_DAILY_LIMIT'] == '20'" \
   PREPROD_MAIL_TRANSPORT=smtp PREPROD_SMTP_USER=noreply@fadimmo.com PREPROD_SMTP_PASS=secret-test "PREPROD_MAIL_FROM=Fadi <noreply@fadimmo.com>" PREPROD_MAIL_DAILY_LIMIT=20
 
 echo "== Liste e2e identique à la CI"
-python3 -I - "$REPO/.github/workflows/ci.yml" "$SCRIPT" <<'PY' && { ok=$((ok + 1)); echo "✓ E2E_DEFAUT = scénarios de la CI, même ordre, sans comptes-* ni geodata (base jetable) ni lecture de courriel"; } || { ko=$((ko + 1)); echo "✗ E2E_DEFAUT ≠ CI"; }
+python3 -I - "$REPO/.github/workflows/ci.yml" "$(liste_e2e)" <<'PY' && { ok=$((ok + 1)); echo "✓ E2E_DEFAUT = scénarios de la CI, même ordre, sans comptes-* ni geodata (base jetable) ni lecture de courriel"; } || { ko=$((ko + 1)); echo "✗ E2E_DEFAUT ≠ CI"; }
 import re, sys
 ci = open(sys.argv[1]).read(); order = []
 for m in re.finditer(r'^\s+(?:[A-Z_]+=\S+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs', ci, re.M):
     if m.group(1) not in order: order.append(m.group(1))
-hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "studio-preuves-e", "extensions-administration"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API) : jamais en préproduction
+hors = {"comptes-api", "comptes-securite", "comptes-admin", "geodata", "studio-preuves-e", "extensions-administration", "extensions-ecarts", "planche-bibliotheque"}  # base jetable exigée (studio-preuves-e : écritures SQL directes et seconde API ; extensions-ecarts : dépôt de deux extensions en base ; planche-bibliotheque : promotion administrateur et lignes de recette en base) : jamais en préproduction
 assert hors <= set(order), "scénarios exclus absents de la CI"
 # Recettes qui lisent les courriels envoyés : impossibles en préproduction (aucun envoi aux domaines réservés, pas de Mailpit).
 racine = sys.argv[1].rsplit("/.github/", 1)[0]
 courriel = lambda s: re.search(r"lib-invitations|MAILPIT|API_LOG", open(f"{racine}/apps/web/e2e/{s}.mjs").read())
 order = [s for s in order if s not in hors and not courriel(s)]
-lst = re.search(r'E2E_DEFAUT="([^"]+)"', open(sys.argv[2]).read()).group(1).split()
+lst = sys.argv[2].split()   # liste calculée par fadi-preprod (e2e_defaut)
 print(f"   CI {len(order)}, préproduction {len(lst)}")
 sys.exit(0 if order == lst else 1)
 PY

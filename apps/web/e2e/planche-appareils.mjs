@@ -1,0 +1,229 @@
+/**
+ * Recette F19, lot 1 « Mes Planches sur tous mes appareils » (D11-F18-053 ; point 28 validé le 29.11.2026 ; maquettes
+ * `analyses/familles/F19-Collaboration/maquettes/f19-lot1a-liste.png` et `f19-lot1b-ouverte.png`). Un autre appareil est
+ * simulé par des écritures directes sur l'API du compte (même session, autre navigateur) :
+ * - « Ouvrir une Planche » : deux groupes, « Dans ce navigateur » (versions) puis « Sur votre compte, pas encore dans ce
+ *   navigateur » (version, date, « serveur ») ;
+ * - ouvrir une Planche du compte la copie ici, à la même version ; message ; elle passe dans le premier groupe ;
+ * - plus récente sur le serveur et rien de changé ici : badge, puis la version du serveur est prise, avec message ;
+ * - plus récente sur le serveur et modifiée ici : le dialogue de conflit déjà validé s'ouvre ;
+ * - serveur injoignable : premier groupe seul et une ligne qui le dit ; confirmation de suppression « … de ce navigateur
+ *   et de votre compte » ; aucune erreur JavaScript. Captures dans OUT.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-appareils node apps/web/e2e/planche-appareils.mjs
+ */
+import { isDeepStrictEqual } from "node:util";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-appareils";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const erreurs = [];
+try {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+  const page = await context.newPage();
+  page.setDefaultTimeout(30000);
+  page.on("pageerror", (e) => erreurs.push(e.message));
+  await inscrireDansLaPage(page, `appareils-${Date.now()}@example.com`, "planche-appareils-ci-123", BASE);
+  await page.waitForURL(/\/(accueil|projets)$/);
+  await page.goto(`${BASE}/sandbox`);
+  await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+  await page.waitForFunction(() => !!window.fadiPlanche);
+  await page.waitForTimeout(800);
+
+  const vue = page.locator("[data-planche-vue]");
+  const faces = () => page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.faces).length);
+  const serveur = async () => (await (await context.request.get(`${BASE}/sandbox/planches`)).json()).planches;
+  const attendreServeur = async (condition, nom) => {
+    const fin = Date.now() + 20000;
+    for (;;) {
+      const l = await serveur();
+      if (condition(l)) return l;
+      if (Date.now() > fin) throw new Error(`serveur : ${nom} — ${JSON.stringify(l)}`);
+      await page.waitForTimeout(250);
+    }
+  };
+  /** Écriture de « l'autre appareil » : même compte, hors de ce navigateur (indépendante du mode hors ligne de la page). */
+  const ecrireAilleurs = async (id, nom, modele, versionBase) => {
+    const r = await context.request.put(`${BASE}/sandbox/planches/${id}`, { data: { nom, modele, versionBase, operations: [] } });
+    return { status: r.status(), corps: await r.json() };
+  };
+  const rectangle = async (fx, fy) => {
+    const n = await faces();
+    await vue.focus();
+    await page.keyboard.press("r");
+    const cadre = await page.locator("[data-planche-vue] canvas").boundingBox();
+    const x = cadre.x + cadre.width * fx;
+    const y = cadre.y + cadre.height * fy;
+    await page.mouse.move(x, y, { steps: 4 });
+    await page.mouse.click(x, y);
+    await page.mouse.move(x + 40, y + 20, { steps: 4 });
+    await page.keyboard.type("2;1");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length > k, n);
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Escape");
+  };
+  const ouvrirListe = async () => {
+    await page.locator("[data-planche-menu-ouvrir]").click();
+    await page.locator("[data-planche-menu-item='ouvrir']").click();
+    await page.locator("[data-planche-ouvrir]").first().waitFor();
+  };
+  const fermerMenu = async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+  };
+  const texte = async (sel) => (((await page.locator(sel).first().textContent()) ?? "").replace(/\s+/g, " ").trim());
+  /** Message de la Planche qui contient `debut` (attendu jusqu'à 10 s), texte nettoyé. */
+  const message = async (debut) => {
+    await page.waitForFunction((d) => [...document.querySelectorAll("[data-planche-message]")].some((e) => (e.textContent ?? "").replace(/\s+/g, " ").includes(d)), debut, { timeout: 10000 }).catch(() => undefined);
+    const tous = (await page.locator("[data-planche-message]").allTextContents()).map((x) => x.replace(/\s+/g, " ").trim().replace(/^\| /, ""));
+    return tous.find((x) => x.includes(debut)) ?? tous.join(" | ");
+  };
+
+  // ——— 0. Ce navigateur : le brouillon, enregistré sur le serveur. Deux états du dessin servent à « l'autre appareil ».
+  await rectangle(0.35, 0.55);
+  await attendreServeur((l) => l.some((p) => p.id === "brouillon" && p.version >= 1), "brouillon envoyé");
+  const m1 = await page.evaluate(() => window.fadiPlanche.modele());
+  await rectangle(0.6, 0.35);
+  const m2 = await page.evaluate(() => window.fadiPlanche.modele());
+  const nb1 = Object.keys(m1.racine.faces).length;
+  const nb2 = Object.keys(m2.racine.faces).length;
+  const id = "pautreappareil01";
+  const e1 = await ecrireAilleurs(id, "Relevé atelier", m1, 0);
+  check("autre appareil : « Relevé atelier » enregistrée sur le compte (version 1)", e1.status === 200 && e1.corps.version === 1, JSON.stringify(e1));
+  const vBrouillon = (await attendreServeur((l) => l.some((p) => p.id === "brouillon"), "brouillon")).find((p) => p.id === "brouillon").version;
+
+  // ——— 1. Deux groupes dans « Ouvrir une Planche ».
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir-compte='${id}']`).waitFor();
+  const groupes = await page.locator(".planche-menu-groupe").allTextContents();
+  check("deux groupes : « Dans ce navigateur », puis « Sur votre compte, pas encore dans ce navigateur »", JSON.stringify(groupes) === JSON.stringify(["Dans ce navigateur", "Sur votre compte, pas encore dans ce navigateur"]), JSON.stringify(groupes));
+  const ligneLocale = await texte("[data-planche-ouvrir='brouillon']");
+  check("Planche de ce navigateur : sa version du serveur", ligneLocale.startsWith("Brouillon Sandbox") && new RegExp(`· version (${vBrouillon}|${vBrouillon + 1})$`).test(ligneLocale), ligneLocale);
+  const ligneCompte = await texte(`[data-planche-ouvrir-compte='${id}']`);
+  check("Planche du compte : version, date et « serveur »", /^Relevé atelier· version 1, \d\d\.\d\d à \d\d:\d\dserveur$/.test(ligneCompte), ligneCompte);
+  await page.screenshot({ path: `${OUT}/1-deux-groupes.png` });
+
+  // ——— 2. Ouvrir une Planche du compte : copiée ici, à la même version.
+  await page.locator(`[data-planche-ouvrir-compte='${id}']`).click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb1);
+  const msg2 = await message("ouverte depuis votre compte");
+  check("message : ouverte depuis votre compte, version et date", /^« Relevé atelier » ouverte depuis votre compte : version 1, enregistrée le \d\d\.\d\d\.\d{4} à \d\d:\d\d\. Elle est maintenant aussi dans ce navigateur\.$/.test(msg2), msg2);
+  const nomAffiche = await page.evaluate(() => (document.querySelector("[data-planche-bandeau]")?.closest("[data-planche-racine], body")?.textContent ?? "").includes("Relevé atelier"));
+  check("la Planche ouverte est nommée à l'écran", nomAffiche);
+  await page.screenshot({ path: `${OUT}/2-ouverte-du-compte.png` });
+  await ouvrirListe();
+  await page.waitForFunction(() => document.querySelectorAll(".planche-menu-groupe").length === 1 || document.querySelector("[data-planche-ouvrir-compte]") === null);
+  check("elle a rejoint « Dans ce navigateur »", (await page.locator(`[data-planche-ouvrir='${id}']`).count()) === 1 && (await page.locator("[data-planche-ouvrir-compte]").count()) === 0);
+  const lv = (await serveur()).find((p) => p.id === id);
+  check("le serveur n'a pas reçu de nouvelle version (même dessin)", lv?.version === 1, JSON.stringify(lv));
+
+  // ——— 3. Plus récente sur le serveur, rien de changé ici : badge, puis version du serveur prise.
+  await page.locator("[data-planche-ouvrir='brouillon']").click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  const e2 = await ecrireAilleurs(id, "Relevé atelier", m2, 1);
+  check("autre appareil : version 2 de « Relevé atelier »", e2.status === 200 && e2.corps.version === 2, JSON.stringify(e2));
+  await ouvrirListe();
+  const badge = page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`);
+  await badge.waitFor();
+  check("badge « plus récente sur le serveur : v2 »", (await badge.textContent()) === "plus récente sur le serveur : v2", (await badge.textContent()) ?? "");
+  await page.screenshot({ path: `${OUT}/3-plus-recente.png` });
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  const msg3 = await message("ouverte dans sa version du serveur");
+  check("version du serveur prise, avec message", /^« Relevé atelier » ouverte dans sa version du serveur : version 2, enregistrée le \d\d\.\d\d\.\d{4} à \d\d:\d\d depuis un autre appareil\.$/.test(msg3), msg3);
+  check("aucun dialogue de conflit", (await page.locator("[data-planche-serveur-conflit]").count()) === 0);
+  await page.screenshot({ path: `${OUT}/4-version-serveur-prise.png` });
+
+  // ——— 4. Plus récente sur le serveur et modifiée ici : le dialogue de conflit s'ouvre.
+  await page.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await rectangle(0.25, 0.3);
+  const facesLocales = await page.evaluate(() => window.fadiPlanche.modele().racine.faces);
+  await page.waitForTimeout(1500);
+  await ouvrirListe();
+  await page.locator("[data-planche-ouvrir='brouillon']").click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  const e3 = await ecrireAilleurs(id, "Relevé atelier", m1, 2);
+  check("autre appareil : version 3 pendant que ce navigateur a un changement non envoyé", e3.status === 200 && e3.corps.version === 3, JSON.stringify(e3));
+  await page.unroute("**/sandbox/planches/*");
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  const dialogue = page.locator("[data-planche-serveur-conflit] [role=alertdialog]");
+  await dialogue.waitFor();
+  const tdial = ((await dialogue.textContent()) ?? "").replace(/\s+/g, " ");
+  check("modifiée ici : le dialogue de conflit déjà validé s'ouvre (version 3 d'ailleurs)", tdial.includes("Cette Planche a changé sur le serveur") && tdial.includes("version 3,"), tdial);
+  check("rien n'est remplacé en silence : votre dessin reste affiché", isDeepStrictEqual(await page.evaluate(() => window.fadiPlanche.modele().racine.faces), facesLocales), `${await faces()} faces`);
+  await page.screenshot({ path: `${OUT}/5-conflit.png` });
+  await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb1);
+
+  // ——— 4 bis (revue Codex de #630). La Planche déjà ouverte prend aussi sa version plus récente du serveur.
+  const e4 = await ecrireAilleurs(id, "Relevé atelier", m2, 3);
+  check("autre appareil : version 4 de la Planche ouverte ici", e4.status === 200 && e4.corps.version === 4, JSON.stringify(e4));
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().racine.faces).length === k, nb2);
+  const msg4 = await message("ouverte dans sa version du serveur : version 4");
+  check("Planche déjà ouverte : version 4 du serveur prise", msg4.includes("version 4"), msg4);
+
+  // ——— 4 ter (revue Codex de #630). Renommée ici sans envoi : la version plus récente ne l'écrase pas, conflit.
+  await page.route("**/sandbox/planches/*", (route) => (route.request().method() === "PUT" ? route.abort() : route.continue()));
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='renommer']").click();
+  await page.locator("[data-planche-volet-nom]").fill("Relevé renommé ici");
+  await page.locator("[data-planche-volet-valider]").click();
+  await page.waitForFunction(() => document.querySelector("[data-planche-menu-ouvrir]")?.getAttribute("data-planche-nom") === "Relevé renommé ici", null, { timeout: 10000 });
+  await fermerMenu();
+  await page.waitForTimeout(1500);
+  const e5 = await ecrireAilleurs(id, "Relevé atelier", m1, 4);
+  check("autre appareil : version 5 pendant un renommage non envoyé", e5.status === 200 && e5.corps.version === 5, JSON.stringify(e5));
+  await page.unroute("**/sandbox/planches/*");
+  await ouvrirListe();
+  await page.locator(`[data-planche-ouvrir='${id}'] [data-planche-plus-recente]`).waitFor();
+  await page.locator(`[data-planche-ouvrir='${id}']`).click();
+  await dialogue.waitFor();
+  check("renommage non envoyé : le conflit s'ouvre, le nom n'est pas remplacé", (await faces()) === nb2 && (await page.locator("[data-planche-menu-ouvrir]").getAttribute("data-planche-nom")) === "Relevé renommé ici", `${await faces()} faces`);
+  await dialogue.locator("[data-planche-serveur-choix='serveur']").click();
+  await page.locator("[data-planche-serveur-conflit]").waitFor({ state: "detached" });
+
+  // ——— 5. Serveur injoignable : premier groupe seul, une ligne le dit.
+  await page.route("**/sandbox/planches", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
+  await ouvrirListe();
+  await page.locator("[data-planche-compte-injoignable]").waitFor();
+  check("serveur injoignable : « Planches du compte : serveur injoignable »", (await texte("[data-planche-compte-injoignable]")) === "Planches du compte : serveur injoignable");
+  check("serveur injoignable : les Planches de ce navigateur restent", (await page.locator("[data-planche-ouvrir]").count()) === 2);
+  await page.unroute("**/sandbox/planches");
+  await fermerMenu();
+
+  // ——— 6. Texte de suppression : « de ce navigateur et de votre compte » (rien n'est supprimé ici).
+  await page.locator("[data-planche-menu-ouvrir]").click();
+  await page.locator("[data-planche-menu-item='supprimer']").click();
+  const conf = await texte("[data-planche-menu-volet='supprimer'] p");
+  check("confirmation : « … de ce navigateur et de votre compte ? »", conf === "Supprimer la Planche « Relevé atelier » de ce navigateur et de votre compte ? Cette action ne peut pas être annulée.", conf);
+  await fermerMenu();
+
+  check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+} catch (e) {
+  echecs++;
+  console.error(e);
+} finally {
+  await browser.close();
+}
+if (echecs) {
+  console.error(`${echecs} contrôle(s) en échec`);
+  process.exit(1);
+}
+console.log("recette planche-appareils : tout est vert");

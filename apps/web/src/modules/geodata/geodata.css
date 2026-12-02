@@ -42,6 +42,9 @@
 .geodata-page .gd-volet h2{font-size:16px;margin:4px 0}
 .geodata-page .gd-volet h3,.geodata-page .gd-contenu h3{font-size:14px;margin:10px 0 4px}
 .geodata-page .gd-volet h4{font-size:13px;margin:10px 0 4px}
+.geodata-page .gd-onglet-fiche h2{font-size:16px;margin:4px 0}
+.geodata-page .gd-onglet-fiche h3{font-size:14px;margin:10px 0 4px}
+.geodata-page .gd-onglet-fiche h4{font-size:13px;margin:10px 0 4px}
 .geodata-page .gd-tiroir{max-height:40%;overflow:auto;background:#fff;border-top:1px solid var(--gd-ligne);padding:8px 10px}
 .geodata-page .gd-ligne-titre{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:space-between}
 .geodata-page .gd-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
@@ -158,6 +161,16 @@
 .geodata-page .gd-dimensions .gd-champ{flex:1 1 120px;min-width:0}
 .geodata-page .gd-theme{border-bottom:1px solid #eef3f3;padding:4px 0}
 .geodata-page .gd-theme>summary{cursor:pointer;font-weight:600;padding:4px 0}
+.geodata-page .gd-fiche-entete{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.geodata-page .gd-fiche-titre{min-width:0}
+.geodata-page .gd-fiche-imprimer{flex:none}
+.geodata-page .gd-rubrique{padding:2px 0}
+.geodata-page .gd-fiabilite{margin:8px 0 0}
+.geodata-page .gd-rubrique>summary{cursor:pointer;padding:2px 0}
+.geodata-page .gd-rubrique>summary h4{display:inline;margin:0}
+.geodata-page .gd-rubrique-ligne{font-size:12px;padding:0}
+.geodata-page .gd-rubrique-ligne>summary{font-weight:600}
+.geodata-page .gd-rubrique-ligne .gd-rubrique-corps{margin:0 0 4px 14px;overflow-wrap:anywhere}
 /* Navigation par niveaux (lot B) : fil posé sur la carte, à droite du bouton « Données ». */
 .geodata-page .gd-niveaux{position:absolute;left:132px;top:10px;z-index:5;display:flex;align-items:center;gap:6px;max-width:calc(100% - 196px);background:#fff;border-radius:999px;padding:4px 6px 4px 12px;box-shadow:0 2px 10px rgba(23,59,67,.18);font-size:.9rem}
 .geodata-page .gd-niveaux ol{display:flex;flex-wrap:wrap;align-items:center;gap:2px 4px;margin:0;padding:0;list-style:none;min-width:0}
@@ -314,6 +327,14 @@
 .geodata-page .gd-pastille-badge{min-width:1.4em;text-align:center;border-radius:999px;padding:0 6px;background:#e8f0f0;color:var(--gd-encre);font-size:.78rem;font-weight:600}
 .geodata-page .gd-theme-affiche .gd-pastille-badge{background:#fff}
 .geodata-page .gd-puce-zone{top:52px}
+/* Liste verticale des thèmes, déroulée sous « Thèmes » : en position fixe (comme le menu « Sites ») pour sortir du
+   défilement horizontal de la bande ; défile verticalement si les thèmes dépassent la hauteur de l'écran. */
+.geodata-page .gd-themes{position:relative;flex:none}
+.geodata-page .gd-pastilles .gd-themes-ouverts{background:var(--gd-encre);color:#fff;border-color:var(--gd-encre)}
+.geodata-page .gd-themes-liste{position:fixed;z-index:20;display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:6px;padding:6px;min-width:220px;max-width:calc(100vw - 90px);max-height:calc(100vh - 200px);overflow-y:auto;background:rgba(255,255,255,.92);border:1px solid var(--gd-ligne);border-radius:12px;box-shadow:0 6px 20px rgba(23,59,67,.18)}
+.geodata-page .gd-pastilles .gd-themes-liste button{justify-content:space-between;box-shadow:none;white-space:normal;text-align:left}
+/* Panneau ouvert (ordinateur) : la bande passe à droite du panneau, pour que la liste déroulée ne le recouvre pas. */
+@media not all and (max-width:700px){.geodata-page .gd-pastilles.gd-pastilles-decalee{left:380px;max-width:calc(100% - 380px - 120px)}}
 @media (max-width:700px){.geodata-page .gd-pastilles{left:10px;top:52px;max-width:calc(100% - 70px)}.geodata-page .gd-puce-zone{top:94px}}
 /* À proximité (D-GD-49) : objet le plus proche cliquable, ouvert dans la fiche. */
 .geodata-page .gd-proximite .gd-lien{border:0;background:none;padding:0;cursor:pointer;color:var(--gd-accent);text-decoration:underline;font:inherit}
@@ -477,3 +498,11 @@
 .geodata-page .gd-site-valeurs dt{font-weight:600}
 .geodata-page .gd-site-valeurs dd{margin:0 0 4px}
 .geodata-page .gd-site-provenance{list-style:none;padding:0 !important;margin:4px 0 0}
+/* Vue graphique des tableaux de la fiche (pyramide des âges, barres) et bascule « Tableau » / « Graphique ». */
+.geodata-page .gd-ventilation-outils{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;margin:2px 0 4px}
+.geodata-page .gd-ventilation-outils .gd-graphique-titre{flex:1 1 12rem;margin:0}
+.geodata-page .gd-ventilation-outils .gd-segments{display:flex;gap:4px}
+.geodata-page .gd-ventilation-outils button{min-height:32px;padding:2px 10px;font-size:.82rem}
+.geodata-page .gd-graphique-titre{font-weight:600;font-size:.86rem;margin:0 0 4px}
+.geodata-page .gd-legende-pyramide{justify-content:space-between;margin:0 0 4px}
+.geodata-page .gd-vue-masquee{display:none}

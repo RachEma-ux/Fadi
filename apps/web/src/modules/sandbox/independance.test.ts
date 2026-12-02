@@ -49,7 +49,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/projections-client.ts", "planche/references-client.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -60,12 +60,34 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(references).toContain('export const ADRESSE_REFERENCES = "/sandbox/references";');
     expect([...references.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_REFERENCES", "adresse"]);
     expect(references).not.toMatch(/https?:\/\//);
+    // Agents de la Planche (F23, lot 1) : jetons et journal de la personne sous /sandbox/agents seulement ; le jeton
+    // n'est gardé nulle part dans le navigateur.
+    const agents = code(join(RACINE, "planche/agents-client.ts"));
+    expect(agents).toContain('export const ADRESSE_AGENTS = "/sandbox/agents";');
+    expect([...agents.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_AGENTS}${chemin}`"]);
+    expect(agents).not.toMatch(/https?:\/\/|localStorage|sessionStorage|indexedDB/);
+    // Bibliothèque d'éléments (écart 8, 28.11.2026) : murs, portes, fenêtres lus sous /sandbox/bibliotheque seulement, aucun codé.
+    const bibliotheque = code(join(RACINE, "planche/bibliotheque-client.ts"));
+    expect(bibliotheque).toContain('export const ADRESSE_BIBLIOTHEQUE = "/sandbox/bibliotheque";');
+    expect([...bibliotheque.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_BIBLIOTHEQUE"]);
+    expect(bibliotheque).not.toMatch(/https?:\/\//);
+    // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé ; toute
+    // marque : profils appris ou saisis rangés et oubliés, services Bluetooth lus et complétés, toujours sous cette adresse.
+    const telemetres = code(join(RACINE, "planche/telemetre-client.ts"));
+    expect(telemetres).toContain('export const ADRESSE_TELEMETRES = "/sandbox/telemetres";');
+    expect([...telemetres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/services`", "`${ADRESSE_TELEMETRES}/profils`", "`${ADRESSE_TELEMETRES}/profils/${encodeURIComponent(id", "`${ADRESSE_TELEMETRES}/services`"]);
+    expect(telemetres).not.toMatch(/https?:\/\//);
     // Projection des fichiers KML / KMZ (cas 4, lot C4, étape 7b) : coordonnées envoyées à /sandbox/projections seulement.
     const projections = code(join(RACINE, "planche/projections-client.ts"));
     expect(projections).toContain('export const ADRESSE_PROJECTIONS = "/sandbox/projections";');
     // Cas 2, lot 5 (n° 92) : la liste fermée des systèmes connus se lit sous la même adresse.
     expect([...projections.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PROJECTIONS", "`${ADRESSE_PROJECTIONS}/systemes`"]);
     expect(projections).not.toMatch(/https?:\/\//);
+    // Planches enregistrées sur le serveur (écart 7, option A du 29.11.2026) : sous /sandbox/planches seulement.
+    const planches = code(join(RACINE, "planche/planches-client.ts"));
+    expect(planches).toContain('export const ADRESSE_PLANCHES = "/sandbox/planches";');
+    expect([...planches.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(planches).not.toMatch(/https?:\/\//);
     // Liens de consultation (cas 4, étape 7d) : copie figée créée, listée, révoquée sous /sandbox/consultations, lue sans
     // compte sous /consultation/api ; ces deux adresses seules, sans adresse absolue.
     const consultations = code(join(RACINE, "planche/consultations-client.ts"));
@@ -73,11 +95,42 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(consultations).toContain('export const ADRESSE_CONSULTATION_PUBLIQUE = "/consultation/api";');
     expect([...consultations.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     expect(consultations).not.toMatch(/https?:\/\//);
+    // Présentations 3D publiées (cas 4, lot C2, étape 5) : publiées, listées, révoquées sous /sandbox/presentations, lues
+    // sous /presentation/api (compte connecté, organisations du propriétaire) ; le lecteur hors ligne est lu à côté de
+    // l'application ; aucune adresse absolue.
+    const presentations = code(join(RACINE, "planche/presentations-client.ts"));
+    expect(presentations).toContain('export const ADRESSE_PRESENTATIONS = "/sandbox/presentations";');
+    expect(presentations).toContain('export const ADRESSE_LECTURE_PRESENTATION = "/presentation/api";');
+    expect(presentations).toContain('export const ADRESSE_LECTEUR_HORS_LIGNE = "/hors-ligne/lecteur-hors-ligne";');
+    expect([...presentations.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse", "`${ADRESSE_LECTEUR_HORS_LIGNE}${extension}`"]);
+    expect(presentations).not.toMatch(/https?:\/\//);
     // « Emplacements Projets » (27 novembre 2026) : lecture seule des emplacements enregistrés dans GeoData, à cette seule adresse.
     const geodata = code(join(RACINE, "planche/emplacements-geodata.ts"));
     expect(geodata).toContain('export const ADRESSE_EMPLACEMENTS_GEODATA = "/geodata/api/emplacements";');
     expect([...geodata.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
     expect(geodata).not.toMatch(/https?:\/\/|method:/);
+    // Terrain du site (cas 4, lot C3, étape 1) : lecture seule des services de terrain publiés par GeoData (profil, point).
+    const terrain = code(join(RACINE, "planche/terrain-geodata.ts"));
+    expect(terrain).toContain('export const ADRESSE_TERRAIN_GEODATA = "/geodata/api/terrain";');
+    expect([...terrain.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect([...terrain.matchAll(/appel\(`\$\{ADRESSE_TERRAIN_GEODATA\}\/(\w+)/g)].map((m) => m[1])).toEqual(["profil", "point"]);
+    expect(terrain).not.toMatch(/https?:\/\//);
+    // (C2, D2a) Police libre des PDF de feuilles : deux fichiers statiques sous /polices, lus seulement (GET), rien d'envoyé.
+    const polices = code(join(RACINE, "planche/polices-pdf.ts"));
+    expect(polices).toContain('normale: "/polices/LiberationSans-Regular.ttf", grasse: "/polices/LiberationSans-Bold.ttf"');
+    expect([...polices.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["adresse"]);
+    expect(polices).not.toMatch(/https?:\/\/|method:/);
+    // Dessiner à plusieurs (cas 4, lot C1, étape 6 ; option 11a : membres du projet seuls) : la liste des projets du compte
+    // et de leurs membres, les sessions de dessin d'un projet et leur canal ; ces adresses seules, sans adresse absolue.
+    const session = code(join(RACINE, "planche/session-dessin.ts"));
+    // F19, lot 4 : réserver et libérer un objet passent par l'adresse de la session (deux appels de plus).
+    expect([...session.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["a"]);
+    const adresses = [...session.matchAll(/this\.appel, (["`]?[^,()]+)/g)].map((m) => m[1]!.trim());
+    expect(adresses).toHaveLength(12);
+    for (const a of adresses) expect(["\"/projects\"", "`/projects/${encodeURIComponent", "adresseSessions", "`${adresseSession"], a).toContain(a);
+    expect(session).toContain("const adresseSessions = (projet: string) => `/projects/${encodeURIComponent(projet)}/sessions-dessin`;");
+    expect(session).toContain("`${loc.protocol === \"https:\" ? \"wss\" : \"ws\"}://${loc.host}/temps-reel-dessin`");
+    expect(session).not.toMatch(/https?:\/\//);
     for (const f of ["planche/scripts-planche.worker.ts", "planche/extension-planche.worker.ts"]) {
       expect(code(join(RACINE, f)), f).toMatch(/for \(const nom of RETIRES\) retirer\(nom\);/);
       expect(code(join(RACINE, f)), f).toMatch(/avantExecution: fermerLecteurs/);
@@ -94,7 +147,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(client).toContain('export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";');
     // Protocole des extensions 1.2 (27 novembre 2026) : archivage en base des fichiers de données ouverts par une extension.
     expect(client).toContain('export const ADRESSE_FICHIERS = "/sandbox/preferences/fichiers";');
-    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`"]);
+    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`"]);
     expect(client).not.toMatch(/https?:\/\//);
   });
 

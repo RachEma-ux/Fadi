@@ -2,8 +2,8 @@
  * Menu de la Planche de Sandbox (pictogramme ☰ Tabler « menu-2 », MIT) : Ouvrir, Nouvelle, Enregistrer, Enregistrer
  * sous, Renommer / niveau de référence, Supprimer, Partager, Exporter et Importer (IFC, OBJ, STL), Informations
  * (page dans le style d'Excel), PNG de la vue et Extensions (25 novembre 2026 : la fenêtre à interrupteurs s'ouvre à la
- * place de la liste, sous ☰). Les Planches de Sandbox sont nommées mais locales à ce navigateur :
- * aucun projet, aucun serveur. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
+ * place de la liste, sous ☰). Les Planches de Sandbox sont nommées, écrites dans ce navigateur puis sur le compte (lot 7) :
+ * aucun projet ; l'état du serveur lui est donné. Composant pur : il reçoit les Planches et des rappels ; la Planche exécute.
  */
 import { useEffect, useRef, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -13,6 +13,9 @@ import { DELAI_APPUI_MS, SEUIL_MOUVEMENT_PX, bornerPosition, coteOuverture, ecri
 import { InformationsPlancheVue, type InformationsPlanche } from "./informations-planche";
 import { altitudeSaisie, nomValide, type InfoPlanche } from "./registre-planches";
 import type { EtatSauvegarde } from "./sauvegarde-brouillon";
+import type { EtatServeur } from "./synchro-serveur";
+import type { ListePlanches } from "./planches-du-compte";
+import { dateHeureServeur } from "./informations-planche";
 
 export type FormatEchange = "ifc" | "obj" | "stl";
 export const FORMATS_ECHANGE: readonly FormatEchange[] = ["ifc", "obj", "stl"];
@@ -22,6 +25,10 @@ const ACCEPT: Readonly<Record<FormatEchange, string>> = { ifc: ".ifc", obj: ".ob
 
 export interface ActionsMenuPlanche {
   ouvrir(id: string): Promise<void>;
+  /** (F19, lot 1) Liste réunie : Planches de ce navigateur (versions) et Planches du compte absentes d'ici. */
+  listerCompte(): Promise<ListePlanches>;
+  /** (F19, lot 1) Ouvre une Planche du compte enregistrée depuis un autre appareil : elle est copiée dans ce navigateur. */
+  ouvrirDuCompte(id: string): Promise<void>;
   /** Cas 2, lot 4 : `modele` = Planche créée depuis un gabarit d'agence ; absent, Planche vide. */
   creer(nom: string, altitude: number | null, modele?: Modele): Promise<void>;
   enregistrer(): Promise<void>;
@@ -33,7 +40,8 @@ export interface ActionsMenuPlanche {
   liensConsultation(): Promise<void>;
   /** Fonds calés (cas 4, lot C4, étape 1) : ouvre le panneau « Fonds calés » et le choix d'une image. */
   importerFond(): Promise<void>;
-  exporter(format: FormatEchange): Promise<void>;
+  /** F15, lot 4b : « glb » (glTF binaire) s'exporte seulement (l'import glTF passe par Formats des fabricants). */
+  exporter(format: FormatEchange | "glb"): Promise<void>;
   importer(format: FormatEchange, fichier: File, unite: UniteFichier): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
@@ -58,6 +66,20 @@ export interface ExtensionsMenu {
   readonly enAttente: boolean;
 }
 
+/**
+ * Formats d'une extension rangés dans Exporter / Importer (écart 3, maquette validée le 28 novembre 2026) : quand
+ * « Échanges DXF » est active, ses commandes y figurent à côté d'IFC, OBJ et STL ; désactivée, elles disparaissent.
+ */
+export interface FormatsExtension {
+  readonly exporter: readonly EntreeFormatExtension[];
+  readonly importer: readonly EntreeFormatExtension[];
+}
+export interface EntreeFormatExtension {
+  readonly cle: string;
+  readonly libelle: string;
+  readonly executer: () => void;
+}
+
 /** Pastille de l'entrée « Extensions » : nombre d'extensions actives. */
 export function pastilleExtensions(liste: readonly Pick<ExtensionAffichee, "active">[]): string {
   const n = liste.filter((x) => x.active).length;
@@ -74,7 +96,7 @@ export const nomAffiche = (p: InfoPlanche): string => (p.nom !== "" ? p.nom : t(
  * `deplacable` : au téléphone, carte flottante qu'un appui de 2 s rend déplaçable (comme avant) ; à l'ordinateur, le
  * pictogramme occupe le carré gauche du bandeau d'en-tête de la Planche et ne se déplace pas (le menu s'ouvre dessous).
  */
-export function MenuPlanche({ planches, courante, etat, actions, extensions, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; deplacable?: boolean }) {
+export function MenuPlanche({ planches, courante, etat, serveur, actions, extensions, formatsDxf = null, deplacable = true }: { planches: readonly InfoPlanche[]; courante: InfoPlanche; etat: EtatSauvegarde; serveur?: EtatServeur; actions: ActionsMenuPlanche; extensions?: ExtensionsMenu; formatsDxf?: FormatsExtension | null; deplacable?: boolean }) {
   const [ouvert, setOuvert] = useState(false);
   const [section, setSection] = useState<Section>(null);
   const [volet, setVolet] = useState<Volet>(null);
@@ -85,6 +107,8 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
   const [occupe, setOccupe] = useState(false);
   const [infos, setInfos] = useState<InformationsPlanche | null>(null);
   const [fenetreExtensions, setFenetreExtensions] = useState(false);
+  /** (F19, lot 1) Liste réunie, relue à chaque ouverture de « Ouvrir une Planche » ; `null` pendant la lecture. */
+  const [listeCompte, setListeCompte] = useState<ListePlanches | null>(null);
   const ref = useRef<HTMLDivElement | null>(null);
   const fichierRef = useRef<HTMLInputElement | null>(null);
   const formatImportRef = useRef<FormatEchange>("ifc");
@@ -275,6 +299,10 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
   const basculer = (s: Exclude<Section, null>) => {
     setVolet(null);
     setSection(section === s ? null : s);
+    if (s === "ouvrir" && section !== s) {
+      setListeCompte(null);
+      void actions.listerCompte().then(setListeCompte, () => setListeCompte(null));
+    }
   };
   const item = (cle: string, icone: Parameters<typeof IconeSandbox>[0]["nom"], libelle: string, onClick: () => void, options: { desactive?: boolean; etendu?: boolean; pastille?: string } = {}) => (
     <li role="none">
@@ -369,16 +397,41 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
             {item("ouvrir", "menuOuvrir", t("planche.sb.ouvrir"), () => basculer("ouvrir"), { etendu: section === "ouvrir" })}
             {section === "ouvrir" && (
               <li role="none" className="planche-menu-sous-liste">
-                <p className="inspecteur-aide">{t("planche.sb.ouvrir.aide")}</p>
+                <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.aide")}</p>
                 <ul role="none">
-                  {planches.map((p) => (
-                    <li key={p.id} role="none">
-                      <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
-                        {nomAffiche(p)}
-                      </button>
-                    </li>
-                  ))}
+                  {planches.map((p) => {
+                    const l = listeCompte?.locales.find((x) => x.info.id === p.id);
+                    return (
+                      <li key={p.id} role="none">
+                        <button type="button" role="menuitemradio" aria-checked={p.id === courante.id} disabled={occupe} data-planche-ouvrir={p.id} onClick={() => void executer(() => actions.ouvrir(p.id))}>
+                          <span className="planche-menu-planche">{nomAffiche(p)}</span>
+                          {l && l.version > 0 && <span className="planche-menu-version">{t("planche.sb.ouvrir.version", { version: String(l.version) })}</span>}
+                          {l?.plusRecente && <span className="planche-menu-plus-recente" data-planche-plus-recente={l.plusRecente}>{t("planche.sb.ouvrir.plus-recente", { version: String(l.plusRecente) })}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
+                {listeCompte?.injoignable && <p className="inspecteur-aide" data-planche-compte-injoignable>{t("planche.sb.ouvrir.injoignable")}</p>}
+                {listeCompte && listeCompte.compte.length > 0 && (
+                  <>
+                    <p className="inspecteur-aide planche-menu-groupe">{t("planche.sb.ouvrir.compte")}</p>
+                    <ul role="none">
+                      {listeCompte.compte.map((p) => {
+                        const q = dateHeureServeur(p.modifieLe);
+                        return (
+                          <li key={p.id} role="none">
+                            <button type="button" role="menuitem" disabled={occupe} data-planche-ouvrir-compte={p.id} onClick={() => void executer(() => actions.ouvrirDuCompte(p.id))}>
+                              <span className="planche-menu-planche">{p.nom || t("planche.sb.defaut")}</span>
+                              <span className="planche-menu-version">{q ? t("planche.sb.ouvrir.version-date", { version: String(p.version), jour: q.date.slice(0, 5), heure: q.heure }) : t("planche.sb.ouvrir.version", { version: String(p.version) })}</span>
+                              <span className="planche-menu-serveur"><IconeSandbox nom="menuServeur" className="planche-menu-item-icone" />{t("planche.sb.ouvrir.serveur")}</span>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
               </li>
             )}
             {item("nouvelle", "menuNouvelle", t("planche.sb.nouvelle"), () => ouvrirVolet("nouvelle"))}
@@ -394,7 +447,7 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
             <li role="none" className="avec-separateur" aria-hidden="true" />
             {item("partager", "menuPartager", t("planche.sb.partager"), () => void executer(() => actions.partager()))}
             {item("partager-lien", "menuLienConsultation", t("planche.sb.partager-lien"), () => void executer(() => actions.liensConsultation()))}
-            {item("exporter", "menuExporter", t("planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
+            {item("exporter", "menuExporter", t(formatsDxf ? "planche.sb.exporter.dxf" : "planche.sb.exporter"), () => basculer("exporter"), { etendu: section === "exporter" })}
             {section === "exporter" && (
               <li role="none" className="planche-menu-sous-liste">
                 <ul role="none">
@@ -403,14 +456,22 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
                       <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={f} onClick={() => void executer(() => actions.exporter(f))}>{t("planche.sb.format-exporter", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  <li role="none">
+                    <button type="button" role="menuitem" disabled={occupe} data-planche-exporter="glb" onClick={() => void executer(() => actions.exporter("glb"))}>{t("planche.sb.exporter-gltf")}</button>
+                  </li>
+                  {formatsDxf?.exporter.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-exporter={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
+                    </li>
+                  ))}
                 </ul>
               </li>
             )}
-            {item("importer", "menuImporter", t("planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
+            {item("importer", "menuImporter", t(formatsDxf ? "planche.sb.importer.dxf" : "planche.sb.importer"), () => basculer("importer"), { etendu: section === "importer" })}
             {section === "importer" && (
               <li role="none" className="planche-menu-sous-liste">
                 <label className="planche-menu-unite">
-                  {t("planche.sb.unite")}
+                  {t(formatsDxf ? "planche.sb.unite.dxf" : "planche.sb.unite")}
                   <select value={unite} onChange={(e) => setUnite(e.target.value as UniteFichier)} data-planche-importer-unite>
                     {(["m", "cm", "mm"] as const).map((u) => <option key={u} value={u}>{t(`planche.sb.unite.${u}`)}</option>)}
                   </select>
@@ -419,6 +480,11 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
                   {FORMATS_ECHANGE.map((f) => (
                     <li key={f} role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer={f} onClick={() => choisirFichier(f)}>{t("planche.sb.format-importer", { format: f.toUpperCase() })}</button>
+                    </li>
+                  ))}
+                  {formatsDxf?.importer.map((x) => (
+                    <li key={x.cle} role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
                     </li>
                   ))}
                 </ul>
@@ -465,6 +531,7 @@ export function MenuPlanche({ planches, courante, etat, actions, extensions, dep
           total={planches.length}
           stats={infos}
           etat={etat}
+          {...(serveur ? { serveur } : {})}
           nomAffiche={titre}
           onFermer={() => setInfos(null)}
           onRenommer={() => { setInfos(null); ouvrirVolet("renommer"); }}

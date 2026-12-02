@@ -45,15 +45,40 @@ export const ICONES_INTERFACE = {
   menuExtensions: "puzzle",
   menuRetour: "arrow-left",
   menuHistorique: "history",
+  // F19, lot 1 : Planche du compte enregistrée depuis un autre appareil (« serveur »).
+  menuServeur: "cloud-download",
   // Barre d'état (pied de page façon SketchUp) : langue et périphérique en icônes, la liste s'ouvre au clic.
   langue: "world",
   peripherique: "mouse",
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
+  dossierNouveau: "folder-plus",
+  dupliquer: "copy",
+  ligneActions: "dots",
   // Constats du contrôle avant émission (IFC structuré, cas 4, lot C4, étape 6).
   constatOk: "circle-check",
   constatAttention: "alert-triangle",
+  /** (F16, lot 1) En-tête de la rubrique BIM d'Info entité. */
+  classerIfc: "box",
+  // Fenêtre de feuille liée à une autre (C2, D1d).
+  fenetreLiee: "link",
+  fenetreRemplacements: "layers-difference",
+  // Aperçu du plan de vol (cas 4, lot C2, étape P1 : maquette c2-p1b-apercu.jpg).
+  volArreter: "player-stop",
+  volPleinEcran: "maximize",
+  volPrecedent: "player-skip-back",
+  volLecture: "player-play",
+  volPause: "player-pause",
+  volSuivant: "player-skip-forward",
+  lecteurQuitter: "x",
+  lecteurPrecedent: "chevron-left",
+  lecteurSuivant: "chevron-right",
+  lecteurSon: "volume",
+  lecteurMuet: "volume-off",
+  // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
+  retirerPoint: "arrow-back-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

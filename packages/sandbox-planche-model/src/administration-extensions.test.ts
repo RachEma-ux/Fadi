@@ -25,8 +25,11 @@ describe("administration des extensions ajoutées", () => {
 
   it("fiches reçues par un compte : une fiche mal formée est écartée", () => {
     const bonne = { id: "garde-corps", nom: { fr: "Garde-corps", en: "Railings" }, description: { fr: "d", en: "d" }, version: "1.0.0", etat: "experimentale", commandes: 3, outils: 0, panneaux: 0, installee: false };
-    expect(lireFichesPaquetsCompte([bonne, { ...bonne, etat: "retiree" }, { ...bonne, id: "X" }, null])).toEqual([bonne]);
+    expect(lireFichesPaquetsCompte([bonne, { ...bonne, etat: "retiree" }, { ...bonne, id: "X" }, null])).toEqual([{ ...bonne, entrees: [] }]);
     expect(lireFichesPaquetsCompte("rien")).toEqual([]);
+    // Commandes et outils nommés (recherche d'outil) : une entrée mal formée est écartée, les autres restent.
+    const entree = { genre: "commande", id: "poser", libelle: { fr: "Poser", en: "Place" } };
+    expect(lireFichesPaquetsCompte([{ ...bonne, entrees: [entree, { genre: "panneau", id: "x", libelle: entree.libelle }, { ...entree, libelle: "Poser" }] }])[0]!.entrees).toEqual([entree]);
   });
 
   it("brouillon vide : la forme d'un paquet, des contrôles en rouge, un nom de fichier", () => {
@@ -73,6 +76,9 @@ describe("administration des extensions ajoutées", () => {
     expect(lu.fiche.commandes).toEqual([{ id: "tracer", libelle: { fr: "", en: "" }, icone: "", raccourci: "Ctrl+Z" }]);
     expect(lu.code).toBe("");
     expect(lu.pages).toEqual({ "a.svg": "<svg></svg>" });
+    // (1.11) Le second raccourci d'une commande est repris tel quel.
+    const second = lireBrouillonPaquet({ fiche: { id: "site", commandes: [{ id: "terrain", raccourci: "Ctrl+Maj+Espace, Maj+T, T", raccourciSecond: "Ctrl+Maj+F10" }] }, code: "" })!;
+    expect(second.fiche.commandes[0]).toMatchObject({ raccourci: "Ctrl+Maj+Espace, Maj+T, T", raccourciSecond: "Ctrl+Maj+F10" });
     for (const v of [null, "texte", [], { code: "x" }]) expect(lireBrouillonPaquet(v)).toBeNull();
     // Des entrées abîmées n'atteignent pas l'éditeur : les contrôles se lisent sans erreur.
     const troue = lireBrouillonPaquet({ fiche: { id: "troue", outils: [null, 3, { id: "trait", curseur: "croix" }], panneaux: [null, { id: "p" }], abonnements: [null, "selection"] }, code: "" })!;

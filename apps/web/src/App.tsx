@@ -17,6 +17,7 @@ import { AnnulerSuppressionPage, InvitationPage, MotDePasseOubliePage, Reinitial
 // Les pages lourdes (projet ouvert avec ses sept modules, bibliothèque des bâtiments) sont chargées à leur première ouverture ;
 // l'enveloppe (connexion, accueil, liste des projets) reste légère. Le moteur de l'Atelier est lui-même un morceau séparé.
 const PageConsultation = lazy(() => import("./modules/sandbox/consultation/PageConsultation").then((m) => ({ default: m.PageConsultation })));
+const PagePresentation = lazy(() => import("./modules/sandbox/presentation/PagePresentation").then((m) => ({ default: m.PagePresentation })));
 const PageSandbox = lazy(() => import("./modules/sandbox/PageSandbox").then((m) => ({ default: m.PageSandbox })));
 const PageGeoData = lazy(() => import("./modules/geodata/PageGeoData").then((m) => ({ default: m.PageGeoData })));
 const StudioShell = lazy(() => import("./modules/studio/StudioShell").then((m) => ({ default: m.StudioShell })));
@@ -79,6 +80,16 @@ export function App() {
           element={
             <Suspense fallback={<Loading />}>
               <PageConsultation />
+            </Suspense>
+          }
+        />
+        {/* Présentation 3D publiée (cas 4, lot C2, étape 5) : réservée aux organisations du propriétaire, jamais publique ; la
+            page demande la connexion elle-même, sans rien montrer du projet. */}
+        <Route
+          path="/presentation/:jeton"
+          element={
+            <Suspense fallback={<Loading />}>
+              <PagePresentation />
             </Suspense>
           }
         />

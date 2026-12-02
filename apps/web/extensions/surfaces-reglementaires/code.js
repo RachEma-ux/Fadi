@@ -1,24 +1,39 @@
 // Extension « Surfaces réglementaires » (catalogue des extensions de la Planche, cas 3 de la feuille de route, lot 3 ;
-// protocole 1.4). Quatre onglets de calcul et un onglet de règles :
+// protocole 1.9). Cinq onglets de calcul et un onglet de règles :
 //   Par niveau (n° 1, D9-F15e-001 ; n° 18, D9-F10-017) · Emprise au sol (n° 3, D9-F15e-005) ·
-//   Programme (n° 22, D9-F10-022) · PPRI (n° 21, D9-F15e-070) · Règles.
+//   Programme (n° 22, D9-F10-022) · PPRI (n° 21, D9-F15e-070) · Surface habitable (n° 4, D9-F15e-002) · Règles.
+//
+// Surface habitable : les locaux du panneau Locaux (locaux.lire, 1.9) sont rattachés à des logements nommés, avec une
+// case Annexe ; rattachements gardés dans la Planche (données du projet), un pas d'annulation par modification. Par
+// local : sol (surface du local), déductions (coupe des volumes des balises citées par la règle, dans le contour du
+// local), parties sous le seuil de hauteur (bande « sous la ligne » tracée par l'extension Toitures, cas 1), SHAB.
 //
 // Les surfaces sont mesurées sur la géométrie : coupe horizontale des solides au-dessus de chaque niveau d'étage,
 // projection au sol. Aucune règle n'est écrite ici. La hauteur de coupe, les balises déduites et l'abattement viennent
 // d'une table de règles chargée par l'utilisateur, sourcée et datée ; sans règle, la valeur réglementaire est
 // « non évaluée » et seule la mesure est donnée. La cote de référence du PPRI est saisie avec sa source.
 
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var PANNEAU = "surfaces";
-var ONGLETS = ["niveaux", "emprise", "programme", "ppri", "regles"];
+var ONGLETS = ["niveaux", "emprise", "programme", "ppri", "habitable", "regles"];
 var FORMAT_REGLES = "fadi-regles-surfaces/1";
-var REGLES = ["sdp", "emprise", "ppri"];
+var REGLES = ["sdp", "emprise", "ppri", "shab"];
+var MAX_LOGEMENTS = 60;
+var MAX_RATTACHEMENTS = 120;
+/** Longueur au plus d'une valeur rangée par une extension (protocole, `donnees.ecrire`) : vérifiée avant d'écrire. */
+var MAX_VALEUR = 4000;
+var tropLong = function (v) { return JSON.stringify(v).length > MAX_VALEUR; };
+// Groupe « bande sous la ligne » de l'extension Toitures (cas 1), dans l'une ou l'autre langue : la hauteur est lue dans
+// son nom, puis comparée au seuil de la règle (aucune hauteur n'est supposée).
+var BANDE_SOUS = /^(?:Comble sous|Attic under) (\d+(?:[.,]\d+)?) m\b/;
 var MAX_JEUX = 10;
 var MAX_EXCLUSIONS = 30;
 var MAX_PROGRAMME = 200;
 var LIGNES_PAR_PAGE = 80;
 
 var onglet = "niveaux";
+// Onglet Surface habitable : calcul (maquette 4a) ou rattachement des locaux aux logements (maquette 4b).
+var vueLogements = false;
 var page = 0;
 var langue = "fr";
 var valeurs = { jeu: "", hauteur: "", terrain: "", cote: "", source: "", plancher: "" };
@@ -36,10 +51,30 @@ var T = {
       emprise: ["Balise", "Projection", "Compté"],
       programme: ["Niveau", "Programme", "Projet", "Écart"],
       ppri: [],
+      habitable: function (seuil) { return ["Logement · local", "Sol", "Déductions", seuil ? "≤ " + seuil + " m" : "Sous le seuil", "SHAB"]; },
+      logements: ["Local", "Niveau", "Logement", "Annexe"],
       regles: ["Jeu de règles", "Version", "Date", "Relu"],
     },
     total: "Total",
     nonEvaluee: "non évaluée", nonEvalue: "non évalué", nonRenseignee: "non renseignée",
+    shab: {
+      aucun: "aucun",
+      nomLogement: function (n) { return "Logement " + n; },
+      nouveau: "Nouveau logement", champNom: "Nom du logement",
+      nomVide: "Le nom du logement est vide.", nomPris: "Un logement porte déjà ce nom.", tropLogements: "Trop de logements (" + MAX_LOGEMENTS + " au plus).",
+      tropRattachements: "Trop de locaux rattachés (" + MAX_RATTACHEMENTS + " au plus).",
+      tropLong: "Liste trop longue pour être enregistrée : raccourcissez les noms des logements ou rattachez moins de locaux.",
+      ecartes: "objets à déduire non fermés : déductions non évaluées",
+      localInconnu: "Ce local n'existe plus.",
+      annexes: "Annexes exclues", aucuneAnnexe: "aucune", volume: "Volume habitable", programme: function (v) { return "Écart au programme (" + v + ")"; }, programmeSans: "Écart au programme",
+      listee: "annexe listée", nonListee: "annexe non listée par le jeu de règles",
+      deLogement: function (nom, libelle) { return libelle + " · " + nom; },
+      exporte: "Tableau de la surface habitable enregistré.", fichier: "surface-habitable.csv",
+      enteteCsv: ["Logement", "Local", "Niveau", "Sol (m²)", "Déductions (m²)", "Sous le seuil (m²)", "SHAB (m²)", "Exclusion"],
+      exclusionDeductions: function (l) { return "déduit : " + l; }, exclusionSous: "sous le seuil de hauteur", exclusionAnnexe: function (m) { return "annexe exclue" + (m ? " : " + m : ""); },
+      sansHauteur: "hauteur inconnue",
+      ouvert: "local non fermé",
+    },
     conforme: "conforme", insuffisant: function (v) { return "insuffisant (−" + v + ")"; },
     oui: "oui", non: "non", sansBalise: "sans balise",
     aVerifier: "à vérifier",
@@ -50,12 +85,17 @@ var T = {
       emprise: "Projection au sol de tous les volumes fermés ; les balises écartées viennent de la table (par exemple les débords sans appui).",
       programme: "Programme chargé d'un fichier CSV « niveau ; surface » ; le projet est comparé niveau par niveau, par le nom du niveau.",
       ppri: "L'altitude NGF du premier plancher vient du ±0,00 de la planche (Info planche) et de l'altitude du niveau. La zone refuge est mesurée sur la sélection (projection au sol).",
+      habitable: "Déductions (murs, cloisons, marches et cages, gaines, embrasures), seuil de hauteur et annexes exclues viennent du jeu de règles cité, sourcé et daté ; aucune valeur n'est inventée. Sans règle, la colonne dit « non évaluée ».",
+      logements: "Un logement est un ensemble nommé de locaux, choisi ici ; le rattachement est enregistré dans la Planche, chaque modification en un pas d'annulation. Un local sans logement n'entre dans aucun total.",
       regles: "Table « " + FORMAT_REGLES + " » : un ou plusieurs jeux, chaque règle avec sa source ; une règle non relue est « à vérifier ».",
     },
+    encartHabitable: "Les parties sous le seuil sont lues sur la ligne de hauteur du cas 1 ; un local sans hauteur connue est « non évalué ». Les exclusions sont listées local par local dans l'export.",
     vides: {
       niveaux: "Aucun niveau d'étage : créez les niveaux (panneau Niveaux), puis revenez ici.",
       emprise: "Aucun volume fermé dans le dessin : rien à projeter.",
       programme: "Aucun programme chargé : « Charger le programme (.csv) ».",
+      habitable: "Aucun local rattaché à un logement : rattachez les locaux (toucher une ligne ouvre le rattachement).",
+      logements: "Aucun local : créez les locaux (panneau Locaux), puis revenez ici.",
       regles: "Aucune table de règles chargée.",
     },
     res: {
@@ -90,7 +130,7 @@ var T = {
       csvVide: "aucune ligne lisible",
       csvTrop: "plus de " + MAX_PROGRAMME + " lignes",
     },
-    op: { regles: "Table des règles de surface", programme: "Programme de surfaces", ppri: "Cote de référence PPRI", refuge: "Mesurer la zone refuge" },
+    op: { regles: "Table des règles de surface", programme: "Programme de surfaces", ppri: "Cote de référence PPRI", refuge: "Mesurer la zone refuge", logement: "Nouveau logement", rattacher: "Rattacher un local" },
   },
   en: {
     champs: { jeu: "Rule set", hauteur: "Cut above the storey (m)", terrain: "Plot area (m²)", cote: "Flood plan reference level (m NGF)", source: "Source of the level", plancher: "First floor" },
@@ -102,10 +142,30 @@ var T = {
       emprise: ["Tag", "Projection", "Counted"],
       programme: ["Storey", "Brief", "Project", "Difference"],
       ppri: [],
+      habitable: function (seuil) { return ["Dwelling · room", "Floor", "Deductions", seuil ? "≤ " + seuil + " m" : "Under the threshold", "Living area"]; },
+      logements: ["Room", "Storey", "Dwelling", "Annex"],
       regles: ["Rule set", "Version", "Date", "Reviewed"],
     },
     total: "Total",
     nonEvaluee: "not assessed", nonEvalue: "not assessed", nonRenseignee: "not entered",
+    shab: {
+      aucun: "none",
+      nomLogement: function (n) { return "Dwelling " + n; },
+      nouveau: "New dwelling", champNom: "Dwelling name",
+      nomVide: "The dwelling name is empty.", nomPris: "A dwelling already has this name.", tropLogements: "Too many dwellings (" + MAX_LOGEMENTS + " at most).",
+      tropRattachements: "Too many rooms assigned (" + MAX_RATTACHEMENTS + " at most).",
+      tropLong: "List too long to be stored: shorten the dwelling names or assign fewer rooms.",
+      ecartes: "objects to deduct are not closed: deductions not evaluated",
+      localInconnu: "This room no longer exists.",
+      annexes: "Excluded annexes", aucuneAnnexe: "none", volume: "Living volume", programme: function (v) { return "Difference from the brief (" + v + ")"; }, programmeSans: "Difference from the brief",
+      listee: "listed annex", nonListee: "annex not listed by the rule set",
+      deLogement: function (nom, libelle) { return libelle + " · " + nom; },
+      exporte: "Living area table saved.", fichier: "living-area.csv",
+      enteteCsv: ["Dwelling", "Room", "Storey", "Floor (m²)", "Deductions (m²)", "Under the threshold (m²)", "Living area (m²)", "Exclusion"],
+      exclusionDeductions: function (l) { return "deducted: " + l; }, exclusionSous: "under the height threshold", exclusionAnnexe: function (m) { return "excluded annex" + (m ? ": " + m : ""); },
+      sansHauteur: "height unknown",
+      ouvert: "room not closed",
+    },
     conforme: "compliant", insuffisant: function (v) { return "insufficient (−" + v + ")"; },
     oui: "yes", non: "no", sansBalise: "no tag",
     aVerifier: "to be checked",
@@ -116,12 +176,17 @@ var T = {
       emprise: "Projection onto the ground of all closed volumes; excluded tags come from the table (for example unsupported overhangs).",
       programme: "Brief loaded from a CSV file “storey ; area”; the project is compared storey by storey, by the storey name.",
       ppri: "The NGF level of the first floor comes from the plan's ±0.00 (Plan info) and the storey level. The refuge area is measured on the selection (ground projection).",
+      habitable: "Deductions (walls, partitions, stairs and stairwells, ducts, reveals), height threshold and excluded annexes come from the cited, sourced and dated rule set; no value is made up. Without a rule, the column says “not assessed”.",
+      logements: "A dwelling is a named set of rooms, chosen here; the assignment is saved in the Planche, each change in one undo step. A room without a dwelling is in no total.",
       regles: "Table “" + FORMAT_REGLES + "”: one or more rule sets, each rule with its source; a rule not reviewed is “to be checked”.",
     },
+    encartHabitable: "Parts under the threshold are read on the height line of case 1; a room with no known height is “not assessed”. Exclusions are listed room by room in the export.",
     vides: {
       niveaux: "No storeys: create the storeys (Storeys panel), then come back here.",
       emprise: "No closed volume in the drawing: nothing to project.",
       programme: "No brief loaded: “Load the brief (.csv)”.",
+      habitable: "No room assigned to a dwelling: assign the rooms (touching a row opens the assignment).",
+      logements: "No rooms: create the rooms (Rooms panel), then come back here.",
       regles: "No rules table loaded.",
     },
     res: {
@@ -156,7 +221,7 @@ var T = {
       csvVide: "no readable line",
       csvTrop: "more than " + MAX_PROGRAMME + " lines",
     },
-    op: { regles: "Floor area rules table", programme: "Area brief", ppri: "Flood plan reference level", refuge: "Measure the refuge area" },
+    op: { regles: "Floor area rules table", programme: "Area brief", ppri: "Flood plan reference level", refuge: "Measure the refuge area", logement: "New dwelling", rattacher: "Assign a room" },
   },
 };
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
@@ -216,7 +281,25 @@ function lireRegle(k, v) {
     return ex2 ? Object.assign(base, { exclusions: ex2 }) : null;
   }
   if (k === "ppri") return positif(v.zoneRefugeMin) ? Object.assign(base, { zoneRefugeMin: v.zoneRefugeMin }) : null;
+  if (k === "shab") {
+    var ded = lireExclusions(v.deductions);
+    var ann = lireAnnexes(v.annexes);
+    if (!positif(v.seuilHauteur) || !positif(v.hauteurCoupe) || !ded || !ann) return null;
+    return Object.assign(base, { seuilHauteur: v.seuilHauteur, hauteurCoupe: v.hauteurCoupe, deductions: ded, annexes: ann });
+  }
   return null;
+}
+/** Annexes exclues par la règle : genre (comparé au nom ou à l'usage du local, sans casse) et motif. */
+function lireAnnexes(v) {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.length > MAX_EXCLUSIONS) return null;
+  var l = [];
+  for (var i = 0; i < v.length; i++) {
+    var e = v[i];
+    if (!e || typeof e.genre !== "string" || !e.genre.trim()) return null;
+    l.push({ genre: e.genre.trim().slice(0, 80), motif: texte(e.motif).trim().slice(0, 120) });
+  }
+  return l;
 }
 
 function lireTable(brut) {
@@ -300,6 +383,7 @@ async function enregistrerModele() {
         sdp: { hauteurCoupe: null, exclusions: [{ balise: "", motif: "" }], abattement: null, source: "", relu: false },
         emprise: { exclusions: [{ balise: "", motif: "" }], source: "", relu: false },
         ppri: { zoneRefugeMin: null, source: "", relu: false },
+        shab: { seuilHauteur: null, hauteurCoupe: null, deductions: [{ balise: "", motif: "" }], annexes: [{ genre: "", motif: "" }], source: "", relu: false },
       },
     }],
   };
@@ -396,6 +480,244 @@ async function emprise(jeu) {
   return { projetee: p.aire, parBalise: parBalise(p, exclues, noms), empriseReg: empriseReg, regle: regle || null, ecartes: p.ecartes.length, libres: p.facesLibres, solides: p.solides.length };
 }
 
+// ——————————————————————————————————————————————— Surface habitable (n° 4, D9-F15e-002)
+
+/** Logements nommés et rattachements des locaux, gardés dans la Planche (données du projet). */
+async function logementsGardes() {
+  var d = await donneesProjet();
+  var lg = d.logements && Array.isArray(d.logements.liste) ? d.logements : { liste: [], suivant: 1 };
+  var r = d.rattachements && typeof d.rattachements === "object" && !Array.isArray(d.rattachements) ? d.rattachements : {};
+  return { liste: lg.liste, suivant: typeof lg.suivant === "number" ? lg.suivant : lg.liste.length + 1, rattachements: r };
+}
+/** 1 → A, 2 → B… 27 → AA : nom proposé au nouveau logement, modifiable. */
+function lettre(n) {
+  var s = "";
+  while (n > 0) {
+    var k = (n - 1) % 26;
+    s = String.fromCharCode(65 + k) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+async function nouveauLogement() {
+  var x = tx();
+  var g = await logementsGardes();
+  if (g.liste.length >= MAX_LOGEMENTS) return alerte(x.shab.tropLogements);
+  var n = g.suivant;
+  var r = await planche.saisie.demander(x.shab.nouveau, [{ id: "nom", libelle: x.shab.champNom, genre: "texte", valeur: x.shab.nomLogement(lettre(n)) }]);
+  if (!r) return;
+  var nom = texte(r.nom).trim().slice(0, 60);
+  if (!nom) return alerte(x.shab.nomVide);
+  if (g.liste.some(function (l) { return l.nom.toLowerCase() === nom.toLowerCase(); })) return alerte(x.shab.nomPris);
+  var liste = g.liste.concat([{ id: "lg" + n, nom: nom }]);
+  if (tropLong({ liste: liste, suivant: n + 1 })) return alerte(x.shab.tropLong);
+  await enUnPas(x.op.logement, function () { return planche.donnees.ecrire("projet", "logements", { liste: liste, suivant: n + 1 }); });
+}
+/** Rattache un local à un logement (ou à aucun) et coche ou décoche Annexe : un pas d'annulation. */
+async function rattacher(d) {
+  var x = tx();
+  var g = await logementsGardes();
+  var id = texte(d.id);
+  var locaux = (await planche.locaux.lire()).locaux;
+  var existe = {};
+  locaux.forEach(function (l) { existe[l.id] = true; });
+  if (!existe[id]) return alerte(x.shab.localInconnu);
+  var r = {};
+  // Les rattachements des locaux effacés depuis sont oubliés au passage.
+  Object.keys(g.rattachements).forEach(function (k) { if (existe[k]) r[k] = g.rattachements[k]; });
+  var avant = Array.isArray(r[id]) ? r[id] : [null, 0];
+  var lg = avant[0];
+  if (typeof d.logement === "string") lg = g.liste.some(function (l) { return l.id === d.logement; }) ? d.logement : null;
+  var an = typeof d.annexe === "boolean" ? (d.annexe ? 1 : 0) : avant[1] ? 1 : 0;
+  if (lg === null && !an) delete r[id];
+  else r[id] = [lg, an];
+  if (Object.keys(r).length > MAX_RATTACHEMENTS) return alerte(x.shab.tropRattachements);
+  if (tropLong(r)) return alerte(x.shab.tropLong);
+  await enUnPas(x.op.rattacher, function () { return planche.donnees.ecrire("projet", "rattachements", r); });
+}
+
+var plan2 = function (c) { return c.map(function (q) { return [q[0], q[1]]; }); };
+var polygoneDuLocal = function (l) { return { exterieur: plan2(l.contour.exterieur), trous: l.contour.trous.map(plan2) }; };
+async function aireUnion(polygones) {
+  if (!polygones.length) return 0;
+  return (await planche.geometrie.union(polygones)).aire;
+}
+/** Aire de la partie du local couverte par des polygones : aire(L) + aire(P) − aire(L ∪ P), sans double compte. */
+async function aireDans(local, aireLocal, polygones) {
+  if (!polygones.length) return 0;
+  var a = aireLocal + (await aireUnion(polygones)) - (await aireUnion([local].concat(polygones)));
+  return Math.max(0, Math.min(aireLocal, a));
+}
+/** Faces des bandes « sous la ligne » dont la hauteur vaut le seuil : polygone en plan et altitude. */
+async function bandesSousSeuil(seuil) {
+  var groupes = {};
+  (await planche.objets.lire()).objets.forEach(function (o) {
+    var r = BANDE_SOUS.exec(o.nom || "");
+    if (r && Math.abs(Number(r[1].replace(",", ".")) - seuil) < 1e-6) groupes[o.id] = true;
+  });
+  if (!Object.keys(groupes).length) return [];
+  var lu = await planche.modele.lire({ portee: "monde" });
+  return lu.faces.filter(function (f) { return f.chemin.some(function (c) { return groupes[c] === true; }); }).map(function (f) {
+    var z = f.points.reduce(function (s, q) { return s + q[2]; }, 0) / f.points.length;
+    return { z: z, polygone: { exterieur: plan2(f.points), trous: [] } };
+  });
+}
+
+/**
+ * Surface habitable, local par local. Sans règle « shab » : seul le sol (mesure) est donné. Avec la règle : déductions
+ * = coupe des volumes des balises citées à la hauteur de coupe au-dessus du sol du local ; parties sous le seuil = bande
+ * de la ligne de hauteur tracée à ce seuil ; sans bande dans le local, sa hauteur décide (inconnue : « non évalué »).
+ */
+async function surfaceHabitable(jeu) {
+  var regle = jeu && jeu.regles.shab;
+  var g = await logementsGardes();
+  var locaux = (await planche.locaux.lire()).locaux;
+  var noms = await nomsBalises();
+  var deduites = [];
+  var bandes = [];
+  var coupes = {};
+  if (regle) {
+    var cites = balisesCitees(regle.deductions, noms);
+    if (cites.length) deduites = (await planche.objets.lire()).objets.filter(function (o) { return o.balise && cites.indexOf(o.balise) >= 0; }).map(function (o) { return o.id; });
+    bandes = await bandesSousSeuil(regle.seuilHauteur);
+  }
+  var lignes = [];
+  for (var i = 0; i < locaux.length; i++) {
+    var l = locaux[i];
+    var rt = g.rattachements[l.id];
+    var lg = Array.isArray(rt) ? g.liste.filter(function (x) { return x.id === rt[0]; })[0] || null : null;
+    var annexe = Array.isArray(rt) && rt[1] === 1;
+    var ligne = { local: l, logement: lg, annexe: annexe, sol: l.contour ? l.surface : null, deduit: null, sous: null, shab: null };
+    if (regle && l.contour && lg) {
+      var P = polygoneDuLocal(l);
+      var z = l.contour.exterieur[0][2];
+      var cle = String(Math.round((z + regle.hauteurCoupe) * 1000));
+      if (!coupes[cle]) coupes[cle] = deduites.length ? await planche.geometrie.coupe(z + regle.hauteurCoupe, deduites) : { polygones: [], ecartes: [] };
+      // Un objet à déduire qui n'est pas un solide fermé ne se coupe pas : les déductions du local restent « non évaluées »
+      // plutôt que comptées à zéro.
+      if (coupes[cle].ecartes && coupes[cle].ecartes.length) {
+        ligne.ecartes = coupes[cle].ecartes.length;
+        lignes.push(ligne);
+        continue;
+      }
+      var D = coupes[cle].polygones;
+      var B = bandes.filter(function (b) { return Math.abs(b.z - z) < 0.05; }).map(function (b) { return b.polygone; });
+      ligne.deduit = await aireDans(P, l.surface, D);
+      var bande = await aireDans(P, l.surface, B);
+      if (bande > 1e-9) ligne.sous = (await aireDans(P, l.surface, D.concat(B))) - ligne.deduit;
+      else if (typeof l.hauteur === "number") ligne.sous = l.hauteur < regle.seuilHauteur - 1e-9 ? l.surface - ligne.deduit : 0;
+      if (ligne.sous !== null) ligne.shab = Math.max(0, l.surface - ligne.deduit - ligne.sous);
+    }
+    lignes.push(ligne);
+  }
+  return { regle: regle || null, logements: g.liste, lignes: lignes, noms: noms };
+}
+
+/** L'annexe est-elle listée par la règle (genre comparé au nom ou à l'usage du local) ? Rend l'entrée ou null. */
+function annexeListee(regle, l) {
+  if (!regle) return null;
+  var nom = texte(l.nom).toLowerCase();
+  var usage = texte(l.usage).toLowerCase();
+  return regle.annexes.filter(function (a) { var k = a.genre.toLowerCase(); return nom.indexOf(k) >= 0 || usage.indexOf(k) >= 0; })[0] || null;
+}
+
+/** Totaux d'un logement : lignes comptées (hors annexes), annexes, sommes ; une valeur inconnue rend le total inconnu. */
+function totauxLogement(s, lg) {
+  var dans = s.lignes.filter(function (l) { return l.logement && l.logement.id === lg.id; });
+  var comptees = dans.filter(function (l) { return !l.annexe; });
+  var somme = function (k) {
+    var t = 0;
+    for (var i = 0; i < comptees.length; i++) {
+      if (comptees[i][k] === null) return null;
+      t += comptees[i][k];
+    }
+    return t;
+  };
+  var volume = 0;
+  for (var j = 0; j < comptees.length; j++) {
+    var c = comptees[j];
+    if (volume === null || c.shab === null || c.sous !== 0 || typeof c.local.hauteur !== "number") volume = null;
+    else volume += c.shab * c.local.hauteur;
+  }
+  return { comptees: comptees, annexes: dans.filter(function (l) { return l.annexe; }), sol: somme("sol"), deduit: somme("deduit"), sous: somme("sous"), shab: somme("shab"), volume: comptees.length ? volume : null };
+}
+
+async function exporterShab() {
+  var x = tx();
+  var sep = (await planche.unites.lire()).separateur;
+  var c = await jeuChoisi();
+  var s = await surfaceHabitable(c.jeu);
+  var nombre = function (v) { return v === null ? x.nonEvaluee : fixe(v, 2, sep); };
+  var champ = function (v) { var t = texte(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  var lignes = [x.shab.enteteCsv.join(";")];
+  var citees = s.regle ? s.regle.deductions.map(function (d) { return d.balise + (d.motif ? " (" + d.motif + ")" : ""); }).join(", ") : "";
+  s.lignes.filter(function (l) { return l.logement; }).forEach(function (l) {
+    var motifs = [];
+    if (l.annexe) {
+      var a = annexeListee(s.regle, l.local);
+      motifs.push(x.shab.exclusionAnnexe(a ? a.motif || a.genre : x.shab.nonListee));
+    } else {
+      if (l.deduit > 1e-9) motifs.push(x.shab.exclusionDeductions(citees));
+      if (l.sous > 1e-9) motifs.push(x.shab.exclusionSous);
+      if (l.ecartes) motifs.push(x.shab.ecartes);
+      if (!l.local.contour) motifs.push(x.shab.ouvert);
+      else if (s.regle && l.sous === null && !l.ecartes) motifs.push(x.shab.sansHauteur);
+    }
+    lignes.push([l.logement.nom, l.local.nom, l.local.niveau ? l.local.niveau.nom : "", nombre(l.sol), nombre(l.deduit), nombre(l.sous), l.annexe ? "0" : nombre(l.shab), motifs.join(" ; ")].map(champ).join(";"));
+  });
+  if (await planche.fichiers.enregistrer(x.shab.fichier, "﻿" + lignes.join("\r\n") + "\r\n")) await info(x.shab.exporte);
+}
+
+async function etatHabitable(jeu, sep, e) {
+  var x = tx();
+  var s = await surfaceHabitable(jeu);
+  var nonEv = function (v) { return v === null ? x.nonEvaluee : m2(v, sep); };
+  // Sans logement, le rattachement s'ouvre d'emblée et reste ouvert pendant qu'on crée les logements.
+  // Aucun local rattaché encore : le calcul serait vide, le rattachement reste ouvert (revue de #560).
+  if (!s.logements.length || !s.lignes.some(function (l) { return l.logement; })) vueLogements = true;
+  if (vueLogements) {
+    var choix = [{ valeur: "", libelle: x.shab.aucun }].concat(s.logements.map(function (l) { return { valeur: l.id, libelle: l.nom }; }));
+    e.sousVue = "logements";
+    e.colonnes = x.col.logements;
+    e.note = x.note.logements;
+    e.lignes = s.lignes.map(function (l) {
+      return { genre: "ligne", cle: l.local.id, cellules: [l.local.nom || l.local.numero || l.local.id, l.local.niveau ? l.local.niveau.nom : "–", { genre: "choix", champ: "logement", valeur: l.logement ? l.logement.id : "", choix: choix }, { genre: "case", champ: "annexe", valeur: l.annexe }] };
+    });
+    e.vide = s.lignes.length ? null : x.vides.logements;
+    return;
+  }
+  var seuil = s.regle ? fixe(s.regle.seuilHauteur, 2, sep) : null;
+  e.colonnes = x.col.habitable(seuil);
+  e.note = x.note.habitable;
+  e.encart = x.encartHabitable;
+  var plusieurs = s.logements.length > 1;
+  var prog = (await donneesProjet()).programme;
+  s.logements.forEach(function (lg) {
+    var t = totauxLogement(s, lg);
+    if (!t.comptees.length && !t.annexes.length) return;
+    t.comptees.forEach(function (l) {
+      e.lignes.push({ genre: "ligne", id: "local:" + l.local.id, ton: l.shab === null ? "gris" : "", cellules: [l.local.nom || l.local.numero, nonEv(l.sol), nonEv(l.deduit), nonEv(l.sous), nonEv(l.shab)] });
+    });
+    e.lignes.push({ genre: "total", id: "logement:" + lg.id, cellules: [lg.nom, nonEv(t.sol), nonEv(t.deduit), nonEv(t.sous), nonEv(t.shab)] });
+    var nomme = function (libelle) { return plusieurs ? x.shab.deLogement(lg.nom, libelle) : libelle; };
+    var annexes = t.annexes.map(function (l) {
+      var a = annexeListee(s.regle, l.local);
+      return (l.local.nom || l.local.numero) + " " + nonEv(l.sol) + " (" + (a ? x.shab.listee : s.regle ? x.shab.nonListee : x.nonEvaluee) + ")";
+    });
+    e.resultats.push({ libelle: nomme(x.shab.annexes), valeur: annexes.length ? annexes.join(", ") : x.shab.aucuneAnnexe });
+    e.resultats.push({ libelle: nomme(x.shab.volume), valeur: t.volume === null ? x.nonEvalue : fixe(t.volume, 2, sep) + " m³" });
+    var ligneProg = prog && prog.lignes ? prog.lignes.filter(function (p) { return p.niveau.toLowerCase() === lg.nom.toLowerCase(); })[0] : null;
+    if (!ligneProg) e.resultats.push({ libelle: nomme(x.shab.programmeSans), valeur: x.nonEvalue });
+    else {
+      var ecart = t.shab === null ? null : t.shab - ligneProg.surface;
+      e.resultats.push({ libelle: nomme(x.shab.programme(m2(ligneProg.surface, sep))), valeur: ecart === null ? x.nonEvalue : (ecart >= 0 ? "+" : "−") + m2(Math.abs(ecart), sep), ton: ecart === null ? "" : ecart < -0.005 ? "alerte" : "ok" });
+    }
+  });
+  var nonFermes = s.lignes.filter(function (l) { return l.logement && l.ecartes; }).length;
+  if (nonFermes) e.resultats.push({ libelle: x.ecartes, valeur: x.shab.ecartes, ton: "alerte" });
+  e.vide = e.lignes.length ? null : x.vides.habitable;
+}
+
 // ——————————————————————————————————————————————— PPRI
 
 async function retenirCote() {
@@ -425,7 +747,7 @@ async function etat() {
   var sep = (await planche.unites.lire()).separateur;
   var c = await jeuChoisi();
   var formulaire = [{ id: "jeu", libelle: x.champs.jeu, valeur: valeurs.jeu, choix: c.jeux.length ? c.jeux.map(function (j) { return { valeur: j.id, libelle: x.jeuLibelle(j) }; }) : [{ valeur: "", libelle: x.aucunJeu }] }];
-  var e = { lignes: [], vide: null, resultats: [], pied: null };
+  var e = { lignes: [], vide: null, resultats: [], pied: null, note: x.note[onglet], encart: null, colonnes: x.col[onglet], sousVue: null };
   var regleSdp = c.jeu && c.jeu.regles.sdp;
   if (onglet === "niveaux") {
     formulaire.push({ id: "hauteur", libelle: x.champs.hauteur, valeur: valeurs.hauteur || (regleSdp ? fixe(regleSdp.hauteurCoupe, 2, sep) : "") });
@@ -500,6 +822,8 @@ async function etat() {
     e.resultats.push({ libelle: x.res.refugeMin, valeur: rr ? m2(rr.zoneRefugeMin, sep) + (rr.relu ? "" : " (" + x.aVerifier + ")") : x.nonEvaluee });
     var okR = rr && typeof g.refuge === "number" ? g.refuge >= rr.zoneRefugeMin - 1e-9 : null;
     e.resultats.push({ libelle: x.res.refugeVerdict, valeur: okR === null ? x.nonEvalue : okR ? x.conforme : x.insuffisant(m2(rr.zoneRefugeMin - g.refuge, sep)), ton: okR === null ? "" : okR ? "ok" : "alerte" });
+  } else if (onglet === "habitable") {
+    await etatHabitable(c.jeu, sep, e);
   } else {
     e.lignes = c.jeux.map(function (j) { return { genre: "ligne", cellules: [j.libelle, j.version, j.date, REGLES.every(function (k) { return !j.regles[k] || j.regles[k].relu; }) ? x.oui : x.aVerifier] }; });
     e.vide = c.jeux.length ? null : x.vides.regles;
@@ -509,11 +833,12 @@ async function etat() {
   if (page >= pages) page = pages - 1;
   return {
     onglet: onglet,
-    note: x.note[onglet],
-    formulaire: formulaire,
+    sousVue: e.sousVue,
+    note: e.note,
+    formulaire: e.sousVue ? [] : formulaire,
     resultats: e.resultats,
-    encart: c.jeux.length ? x.encart : x.sansTable,
-    colonnes: x.col[onglet],
+    encart: e.sousVue ? null : !c.jeux.length ? x.sansTable : e.encart || x.encart,
+    colonnes: e.colonnes,
     lignes: lignes.slice(page * LIGNES_PAR_PAGE, (page + 1) * LIGNES_PAR_PAGE),
     pied: e.pied,
     vide: e.vide,
@@ -539,6 +864,7 @@ var action = function (nom, fn) {
     if (d && ONGLETS.indexOf(d.onglet) >= 0 && d.onglet !== onglet) {
       onglet = d.onglet;
       page = 0;
+      vueLogements = false;
     }
     try {
       if (fn) await fn(d || {});
@@ -556,12 +882,19 @@ action("retenir-cote", retenirCote);
 action("mesurer-refuge", mesurerRefuge);
 action("charger-regles", chargerRegles);
 action("modele-regles", enregistrerModele);
+// Surface habitable : toucher une ligne ouvre le rattachement des locaux ; toucher l'onglet y revient au calcul.
+action("choisir", function (d) { if (onglet === "habitable" && /^(local|logement):/.test(texte(d.id))) { vueLogements = true; page = 0; } });
+action("retour", function () { vueLogements = false; page = 0; });
+action("rattacher", rattacher);
+action("nouveau-logement", nouveauLogement);
+action("exporter-shab", exporterShab);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
     retenirLangue(d);
     if (onglet !== ong) page = 0;
     onglet = ong;
+    vueLogements = false;
     await planche.panneau.ouvrir(PANNEAU);
     await rafraichir();
   });
@@ -571,5 +904,6 @@ commande("par-niveau", "niveaux");
 commande("emprise", "emprise");
 commande("programme", "programme");
 commande("ppri", "ppri");
+commande("surface-habitable", "habitable");
 planche.sur("modele.change", rafraichir);
 planche.sur("selection.change", rafraichir);

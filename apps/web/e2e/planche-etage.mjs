@@ -126,6 +126,9 @@ await sel.locator("[data-planche-etage-coupe]").press("Enter");
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
 m = await modele();
 check("hauteur de plan 1,50 m enregistrée sur R+1, en un pas", m.annotations.niveaux[r1.id].coupe === 1.5 && Math.abs((await coupe()) - 4.35) < 1e-9, String(await coupe()));
+// État observable : la cellule du tableau reprend la valeur du modèle au rendu qui suit l'enregistrement (useEffect),
+// pas dans le même instant ; sous charge, la lire aussitôt donnait encore 1,10 (main 7b101bd).
+await page.waitForFunction((id) => document.querySelector(`[data-planche-niveau-coupe='${id}']`)?.value === "1,50", r1.id, { timeout: 10000 }).catch(() => {});
 check("colonne Coupe du panneau Niveaux : 1,50", (await panneau.locator(`[data-planche-niveau-coupe='${r1.id}']`).inputValue()) === "1,50");
 await panneau.locator(`[data-planche-niveau-coupe='${rdc.id}']`).fill("3");
 await panneau.locator(`[data-planche-niveau-coupe='${rdc.id}']`).press("Enter");

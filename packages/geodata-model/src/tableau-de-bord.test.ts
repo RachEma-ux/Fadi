@@ -93,6 +93,8 @@ describe("tableau de bord (D-GD-37)", () => {
     expect(ongletDeChemin("/geodata/tableaux/")).toBe("tableaux");
     expect(ongletDeChemin("/geodata/inconnu")).toBe("cartes");
     expect(cheminOnglet("concepts")).toBe("/geodata/concepts");
+    expect(ongletDeChemin("/geodata/fiche")).toBe("fiche");
+    expect(cheminOnglet("fiche")).toBe("/geodata/fiche");
     expect(cheminOnglet("cartes")).toBe("/geodata");
   });
 });

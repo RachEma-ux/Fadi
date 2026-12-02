@@ -152,6 +152,15 @@ export interface EcritExport {
   readonly origine: string | null;
 }
 
+/** F15, lot 4b : ce que l'export glTF garde en plus (lignes de « Ce qui sera écrit »). */
+export interface EcritGltf {
+  readonly groupes: number;
+  readonly composants: number;
+  readonly matieres: number;
+  readonly fabricants: string;
+  readonly commande: string;
+}
+
 export function PanneauExportEchange({
   modele,
   format,
@@ -167,6 +176,7 @@ export function PanneauExportEchange({
   balisesIncluses,
   onBaliseIncluse,
   prevu,
+  gltf,
   onExporter,
   onAnnuler,
 }: {
@@ -184,6 +194,7 @@ export function PanneauExportEchange({
   balisesIncluses: ReadonlySet<string>;
   onBaliseIncluse: (id: string, v: boolean) => void;
   prevu: RapportEchange | null;
+  gltf?: EcritGltf | null;
   onExporter: () => void;
   onAnnuler: () => void;
 }) {
@@ -196,6 +207,7 @@ export function PanneauExportEchange({
           <option value="ifc">IFC 4</option>
           <option value="obj">OBJ</option>
           <option value="stl">STL</option>
+          <option value="glb">{t("planche.echange.format.glb")}</option>
         </select>
       </label>
       <label className="planche-accrochage-champ">
@@ -210,8 +222,15 @@ export function PanneauExportEchange({
       {ecrit ? (
         <dl className="planche-accrochage-genres" data-planche-echange-ecrit>
           <div className="planche-accrochage-ligne"><dt>{t("planche.echange.unite-ecrite")}</dt><dd data-planche-echange-unite>{ecrit.unite}</dd></div>
-          <div className="planche-accrochage-ligne"><dt>{t("planche.echange.repere-ecrit")}</dt><dd data-planche-echange-repere>{ecrit.repere}</dd></div>
+          <div className="planche-accrochage-ligne"><dt>{t("planche.echange.repere-ecrit")}</dt><dd data-planche-echange-repere>{gltf ? t("planche.echange.gltf.repere", { repere: ecrit.repere }) : ecrit.repere}</dd></div>
           {ecrit.origine && <div className="planche-accrochage-ligne"><dt>{t("planche.echange.origine")}</dt><dd>{ecrit.origine}</dd></div>}
+          {gltf && (
+            <>
+              <div className="planche-accrochage-ligne"><dt>{t("planche.echange.gltf.hierarchie")}</dt><dd data-planche-echange-gltf="hierarchie">{t(gltf.groupes <= 1 ? "planche.echange.gltf.hierarchie.un" : "planche.echange.gltf.hierarchie.plusieurs", { n: String(gltf.groupes) })}</dd></div>
+              <div className="planche-accrochage-ligne"><dt>{t("planche.echange.gltf.composants")}</dt><dd data-planche-echange-gltf="composants">{t("planche.echange.gltf.composants.valeur", { n: String(gltf.composants) })}</dd></div>
+              <div className="planche-accrochage-ligne"><dt>{t("planche.echange.gltf.matieres")}</dt><dd data-planche-echange-gltf="matieres">{t("planche.echange.gltf.matieres.valeur", { n: String(gltf.matieres) })}</dd></div>
+            </>
+          )}
         </dl>
       ) : (
         <p className="planche-echange-avertissement" role="alert">{motif}</p>
@@ -241,6 +260,7 @@ export function PanneauExportEchange({
         <button type="button" onClick={onAnnuler} data-planche-echange-annuler>{t("planche.echange.annuler")}</button>
       </div>
       <p className="inspecteur-aide">{t("planche.echange.export.note")}</p>
+      {gltf && <p className="inspecteur-aide" data-planche-echange-gltf="note">{t("planche.echange.gltf.note", { fabricants: gltf.fabricants, commande: gltf.commande })}</p>}
     </div>
   );
 }

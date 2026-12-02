@@ -798,21 +798,37 @@ await page.locator(".gd-succes").waitFor();
 const coucheImportee = await page.evaluate(async () => (await (await fetch("/geodata/api/catalogue")).json()).couches.find((c) => c.titre === "Mon secteur"));
 check("GEO 07 · import confirmé : couche privée versionnée", coucheImportee?.version?.privee === true);
 // --- Pastilles de thème (D-GD-48) : catégories du catalogue sur la carte, badge, afficher / masquer un thème, Alt+T ---
+// Liste déroulante sous « Thèmes » (29 novembre 2026) : fermée à l'ouverture de la page, repliée par un clic en dehors.
+const basculeThemes = page.locator("[data-gd-pastilles-bascule]");
+const ouvrirThemes = async () => { if ((await basculeThemes.getAttribute("aria-expanded")) !== "true") await basculeThemes.click(); };
+await basculeThemes.waitFor({ timeout: 15_000 }).catch(() => undefined);
+check("pastilles : liste des thèmes fermée à l'ouverture de la page", (await basculeThemes.getAttribute("aria-expanded")) === "false" && (await page.locator("[data-gd-pastille-theme]").count()) === 0);
+await ouvrirThemes();
 const pastilleImport = page.locator("[data-gd-pastille-theme]").filter({ hasText: "Mes données importées" });
 await pastilleImport.waitFor({ timeout: 15_000 }).catch(() => undefined);
 // L'import vient d'ajouter sa couche à la carte : le thème est affiché.
 check("pastilles (D-GD-48) : un thème par catégorie du catalogue, dont « Mes données importées », affiché (couche importée sur la carte)", (await pastilleImport.count()) === 1 && (await pastilleImport.getAttribute("aria-pressed")) === "true");
+check("pastilles : thèmes en liste verticale sous le bouton « Thèmes »", await page.evaluate(() => {
+  const b = [...document.querySelectorAll("[data-gd-pastille-theme]")].map((e) => e.getBoundingClientRect());
+  const t = document.querySelector("[data-gd-pastilles-bascule]")?.getBoundingClientRect();
+  return !!t && b.length > 0 && b[0].top >= t.bottom && b.every((r, i) => i === 0 || r.top >= b[i - 1].bottom);
+}));
 const visibleDansCouches = async () => { await onglet(page, "couches"); const carteCouche = page.locator(`[data-gd-couche-active='${coucheImportee?.id}']`); return (await carteCouche.count()) ? carteCouche.locator("input[type=checkbox]").first().isChecked() : null; };
 await pastilleImport.click();
 await page.waitForTimeout(400);
-check("pastilles : un clic masque le thème (couche gardée sur la carte, masquée)", (await pastilleImport.getAttribute("aria-pressed")) === "false" && (await visibleDansCouches()) === false);
+check("pastilles : un clic masque le thème (couche gardée sur la carte, masquée), la liste reste ouverte", (await pastilleImport.getAttribute("aria-pressed")) === "false" && (await visibleDansCouches()) === false);
+check("pastilles : un clic en dehors replie la liste", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await basculeThemes.getAttribute("aria-expanded")) === "false");
+await ouvrirThemes();
 await pastilleImport.click();
 await page.waitForTimeout(400);
 check("pastilles : un second clic le réaffiche", (await pastilleImport.getAttribute("aria-pressed")) === "true" && (await visibleDansCouches()) === true);
+await ouvrirThemes();
 await page.locator("body").press("Alt+t");
-check("pastilles : Alt+T replie la bande (bouton « Thèmes » seul)", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await page.locator("[data-gd-pastilles-bascule]").getAttribute("aria-expanded")) === "false");
+check("pastilles : Alt+T replie la liste (bouton « Thèmes » seul)", (await page.locator("[data-gd-pastille-theme]").count()) === 0 && (await basculeThemes.getAttribute("aria-expanded")) === "false");
 await page.locator("body").press("Alt+t");
 check("pastilles : Alt+T la rouvre", (await page.locator("[data-gd-pastille-theme]").count()) > 0);
+await page.keyboard.press("Escape");
+check("pastilles : Échap replie la liste", (await page.locator("[data-gd-pastille-theme]").count()) === 0);
 
 // --- Zone par coordonnées (clavier) et analyse (GEO 10 côté interface) ---
 await volet(page, "etudes");
@@ -1100,7 +1116,7 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   const bord = page.locator("[data-gd-tableau-bord]");
   const zoneBord = () => bord.getAttribute("data-gd-zone");
   const attendreZone = (z) => page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }).catch(() => undefined);
-  check("onglets : cinq onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions"
+  check("onglets : six onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
     && (await page.locator('[data-gd-onglet-page="cartes"]').getAttribute("aria-current")) === "page"
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");

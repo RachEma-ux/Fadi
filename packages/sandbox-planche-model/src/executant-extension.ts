@@ -52,6 +52,8 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.11 (famille F09) :
+ *   planche.balises.afficher(id, visible)       montre (vrai) ou masque (faux) une balise, dans l'opération
  * Protocole 1.3 (précision et trame) :
  *   planche.unites.lire()                       rend aussi la précision réelle du projet (`decimales`), les pas
  *                                               d'accrochage (`pasLongueur` en m, `pasAngle` en degrés, ou null) et
@@ -71,6 +73,10 @@
  *   planche.geometrie.projection(objets, sansBalises)  projection au sol des solides, même résultat ;
  *                                               `sansBalises` : balises dont les solides ne comptent pas
  *   planche.geometrie.union(polygones)          union de polygones { exterieur, trous } en [x, y] : { polygones, aire }
+ *   planche.locaux.lire()                       (1.9) { locaux : [{ id, numero, nom, usage, niveau : { id, nom } | null, etat, surface,
+ *                                               hauteur, origineHauteur, volume, contour : { exterieur, trous } | null }] }
+ *   planche.calage.lire()                       (1.10) { pointDeBase : { e, n, systeme, systemeVertical, rotation } | null } :
+ *                                               point de base déclaré (Info planche), tel quel ; rien n'est deviné
  *   planche.niveaux.lire()                      { niveaux : [{ id, nom, altitude, hauteur }] du plus haut au plus bas, referenceNGF :
  *                                               altitude NGF du ±0,00, ou null si elle n'est pas renseignée }
  * Protocole 1.5 (hachures, Échanges DXF 1.1) :
@@ -180,6 +186,7 @@ export function creerExecutantExtension(
       lire: () => demander("balises.lire"),
       appliquer: (ids: unknown, balise: unknown = null) => demander("balises.appliquer", { ids: typeof ids === "string" ? [ids] : ids, balise }),
       creer: (nom: unknown, couleur?: unknown) => demander("balises.creer", couleur === undefined ? { nom } : { nom, couleur }),
+      afficher: (id: unknown, visible: unknown = true) => demander("balises.afficher", { id, visible }),
     }),
     cotes: Object.freeze({
       creer: (a: unknown, b: unknown, position: unknown, direction?: unknown, balise?: unknown) =>
@@ -198,6 +205,12 @@ export function creerExecutantExtension(
     }),
     niveaux: Object.freeze({
       lire: () => demander("niveaux.lire"),
+    }),
+    locaux: Object.freeze({
+      lire: () => demander("locaux.lire"),
+    }),
+    calage: Object.freeze({
+      lire: () => demander("calage.lire"),
     }),
     site: Object.freeze({
       lire: () => demander("site.lire"),

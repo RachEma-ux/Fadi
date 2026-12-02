@@ -1,0 +1,210 @@
+/**
+ * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a ; maquettes `cas-4/maquettes/c1-etape-6a-a-plusieurs.png`
+ * et `c1-etape-6b-session.png`) : panneau « Session de dessin » et bandeau de présence.
+ *
+ * Hors session : ouvrir une session sur la Planche, rattachée à un projet dont on modifie le dessin, ou rejoindre une
+ * session où l'on est invité. En session : participants (droit : dessine ou lecture ; état), inviter un membre du projet,
+ * donner ou retirer le droit de dessiner, retirer, arrêter la session (hôte) ; quitter (invité).
+ */
+import { t } from "../messages";
+import type { EtatCanal, FicheSessionDessin, MembreProjet, ParticipantDessin, ProjetDessin, ReservationVue } from "./session-dessin";
+
+export interface SessionInvitee {
+  readonly projet: ProjetDessin;
+  readonly session: FicheSessionDessin;
+}
+
+export type EtatPanneauSession =
+  | { readonly genre: "chargement" }
+  | { readonly genre: "inactif" }
+  | { readonly genre: "hors-session"; readonly projets: readonly ProjetDessin[]; readonly invitations: readonly SessionInvitee[] }
+  | {
+      readonly genre: "en-session";
+      readonly projet: ProjetDessin;
+      readonly session: FicheSessionDessin;
+      readonly participants: readonly (ParticipantDessin & { readonly connecte: boolean })[];
+      readonly moi: string;
+      readonly membres: readonly MembreProjet[] | null;
+      readonly canal: EtatCanal;
+    };
+
+export interface PropsPanneauSession {
+  readonly etat: EtatPanneauSession;
+  readonly couleurs: ReadonlyMap<string, string>;
+  readonly projetChoisi: string;
+  readonly inviteChoisi: string;
+  readonly erreur: string | null;
+  readonly note: string | null;
+  readonly occupe: boolean;
+  readonly onProjet: (id: string) => void;
+  readonly onOuvrir: () => void;
+  readonly onRejoindre: (s: SessionInvitee) => void;
+  readonly onInvite: (userId: string) => void;
+  readonly onInviter: () => void;
+  readonly onDroit: (userId: string, droit: "dessine" | "lecture") => void;
+  readonly onRetirer: (userId: string) => void;
+  readonly onArreter: () => void;
+  readonly onQuitter: () => void;
+  /** (F19, lot 4) Réservations de la session : nom de l'objet ou de la balise, heure. */
+  readonly reservations?: readonly (ReservationVue & { readonly nom: string; readonly heure: string })[];
+  readonly onLiberer?: (r: ReservationVue) => void;
+}
+
+const texteEtatCanal = (e: EtatCanal) => t(`planche.session.canal.${e}`);
+
+export function PanneauSessionDessin(p: PropsPanneauSession) {
+  const e = p.etat;
+  if (e.genre === "chargement") return <div className="planche-controle planche-session" data-planche-session="chargement"><p className="planche-session-note">{t("planche.session.chargement")}</p></div>;
+  if (e.genre === "inactif") return <div className="planche-controle planche-session" data-planche-session="inactif"><p className="planche-session-note">{t("planche.session.inactif")}</p></div>;
+  if (e.genre === "hors-session") {
+    const ecrits = e.projets.filter((x) => x.ecrit);
+    return (
+      <div className="planche-controle planche-session" data-planche-session="hors-session">
+        <label className="planche-session-champ">
+          <span>{t("planche.session.projet")}</span>
+          <select value={p.projetChoisi} onChange={(ev) => p.onProjet(ev.target.value)} data-planche-session-projet="">
+            <option value="">{t("planche.session.projet.choisir")}</option>
+            {ecrits.map((x) => <option key={x.id} value={x.id}>{x.nom || x.id}</option>)}
+          </select>
+        </label>
+        <div className="planche-session-actions">
+          <button type="button" className="planche-bouton-texte" disabled={!p.projetChoisi || p.occupe} onClick={p.onOuvrir} data-planche-session-ouvrir="">{t("planche.session.ouvrir")}</button>
+        </div>
+        {ecrits.length === 0 && <p className="planche-session-note">{t("planche.session.aucun-projet")}</p>}
+        <h4 className="planche-session-sous-titre">{t("planche.session.invitations")}</h4>
+        {e.invitations.length === 0 ? (
+          <p className="planche-session-note" data-planche-session-invitations="0">{t("planche.session.invitations.aucune")}</p>
+        ) : (
+          <ul className="planche-session-invitations" data-planche-session-invitations={e.invitations.length}>
+            {e.invitations.map((s) => (
+              <li key={s.session.id}>
+                <span>{t("planche.session.invitation", { nom: s.session.nom, projet: s.projet.nom || s.projet.id })}</span>
+                <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onRejoindre(s)} data-planche-session-rejoindre={s.session.id}>{t("planche.session.rejoindre")}</button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {p.erreur && <p className="planche-session-erreur" role="alert">{p.erreur}</p>}
+        {p.note && <p className="planche-session-note" role="status">{p.note}</p>}
+        <p className="planche-session-note">{t("planche.session.explication")}</p>
+      </div>
+    );
+  }
+  const hote = e.session.hoteId === e.moi;
+  const dejaLa = new Set(e.participants.map((x) => x.userId));
+  const invitables = (e.membres ?? []).filter((m) => !dejaLa.has(m.userId));
+  return (
+    <div className="planche-controle planche-session" data-planche-session="en-session" data-planche-session-canal={e.canal}>
+      <p className="planche-session-note">{t("planche.session.de", { nom: e.session.nom, projet: e.projet.nom || e.projet.id })} · {texteEtatCanal(e.canal)}</p>
+      <table className="planche-session-participants">
+        <thead>
+          <tr>
+            <th>{t("planche.session.participant")}</th>
+            <th>{t("planche.session.droit")}</th>
+            <th>{t("planche.session.etat")}</th>
+            {hote && <th aria-label={t("planche.session.actions")} />}
+          </tr>
+        </thead>
+        <tbody>
+          {e.participants.map((x) => {
+            const moi = x.userId === e.moi;
+            return (
+              <tr key={x.userId} className={moi ? "sel" : undefined} data-planche-session-participant={x.userId} data-planche-session-droit={x.droit}>
+                <td>
+                  <span className={`planche-session-pastille${moi ? " planche-session-pastille-moi" : ""}`} style={moi ? undefined : { ["--planche-participant" as string]: p.couleurs.get(x.userId) ?? "" }}>{moi ? t("planche.session.vous") : x.nom}</span>
+                  {x.hote && <span className="planche-session-hote"> {t("planche.session.hote")}</span>}
+                </td>
+                <td>{t(`planche.session.droit.${x.droit}`)}</td>
+                <td>{x.connecte || moi ? t("planche.session.connecte") : t("planche.session.absent")}</td>
+                {hote && (
+                  <td className="planche-session-gestes">
+                    {!x.hote && (
+                      <>
+                        <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onDroit(x.userId, x.droit === "dessine" ? "lecture" : "dessine")} data-planche-session-changer-droit={x.userId}>
+                          {x.droit === "dessine" ? t("planche.session.donner.lecture") : t("planche.session.donner.dessine")}
+                        </button>
+                        <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onRetirer(x.userId)} data-planche-session-retirer={x.userId}>{t("planche.session.retirer")}</button>
+                      </>
+                    )}
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <h4 className="planche-session-sous-titre">{t("planche.reservation.titre", { nombre: String((p.reservations ?? []).length) })}</h4>
+      {(p.reservations ?? []).length === 0 ? (
+        <p className="planche-session-note" data-planche-session-reservations="0">{t("planche.reservation.aucune")}</p>
+      ) : (
+        <table className="planche-session-reservations" data-planche-session-reservations={(p.reservations ?? []).length}>
+          <thead>
+            <tr>
+              <th>{t("planche.reservation.objet")}</th>
+              <th>{t("planche.reservation.par")}</th>
+              <th>{t("planche.reservation.depuis")}</th>
+              <th aria-label={t("planche.session.actions")} />
+            </tr>
+          </thead>
+          <tbody>
+            {(p.reservations ?? []).map((r) => {
+              const mienne = r.auteurId === e.moi;
+              return (
+                <tr key={`${r.genre}:${r.cible}`} data-planche-session-reservation={`${r.genre}:${r.cible}`} data-planche-session-reservation-auteur={r.auteurId}>
+                  <td>{r.nom}</td>
+                  <td>
+                    <span className={`planche-session-pastille${mienne ? " planche-session-pastille-moi" : ""}`} style={mienne ? undefined : { ["--planche-participant" as string]: p.couleurs.get(r.auteurId) ?? "" }}>{mienne ? t("planche.session.vous") : r.auteur || r.auteurId}</span>
+                  </td>
+                  <td>{r.heure}</td>
+                  <td>
+                    {(mienne || hote) && (
+                      <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onLiberer?.(r)} data-planche-session-liberer={`${r.genre}:${r.cible}`}>
+                        {mienne ? t("planche.reservation.liberer-court") : t("planche.reservation.retirer")}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="planche-session-note">{t(hote ? "planche.reservation.aide-hote" : "planche.reservation.aide")}</p>
+      {hote ? (
+        <>
+          <div className="planche-session-actions">
+            <select value={p.inviteChoisi} onChange={(ev) => p.onInvite(ev.target.value)} aria-label={t("planche.session.membre")} data-planche-session-membre="">
+              <option value="">{e.membres === null ? t("planche.session.membres.chargement") : invitables.length ? t("planche.session.membre.choisir") : t("planche.session.membres.aucun")}</option>
+              {invitables.map((m) => <option key={m.userId} value={m.userId}>{m.email || m.userId}{m.ecrit ? "" : ` · ${t("planche.session.droit.lecture")}`}</option>)}
+            </select>
+            <button type="button" className="planche-bouton-texte" disabled={!p.inviteChoisi || p.occupe} onClick={p.onInviter} data-planche-session-inviter="">{t("planche.session.inviter")}</button>
+            <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={p.onArreter} data-planche-session-arreter="">{t("planche.session.arreter")}</button>
+          </div>
+        </>
+      ) : (
+        <div className="planche-session-actions">
+          <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={p.onQuitter} data-planche-session-quitter="">{t("planche.session.quitter")}</button>
+        </div>
+      )}
+      {p.erreur && <p className="planche-session-erreur" role="alert">{p.erreur}</p>}
+      {p.note && <p className="planche-session-note" role="status">{p.note}</p>}
+      <p className="planche-session-note">{t("planche.session.explication")}</p>
+    </div>
+  );
+}
+
+/** Bandeau de présence dans la vue (maquette 6a) : participants colorés, état de la connexion. */
+export function BandeauSessionDessin(p: { readonly participants: readonly (ParticipantDessin & { readonly connecte: boolean })[]; readonly moi: string; readonly couleurs: ReadonlyMap<string, string>; readonly canal: EtatCanal; readonly lecture: boolean; readonly onOuvrir: () => void }) {
+  const presents = p.participants.filter((x) => x.connecte || x.userId === p.moi);
+  return (
+    <div className="planche-session-bandeau" role="status" data-planche-session-bandeau={p.canal} data-planche-session-presents={presents.length}>
+      <button type="button" className="planche-session-bandeau-titre" onClick={p.onOuvrir}>{t("planche.session.titre")}</button>
+      {presents.map((x) => (
+        <span key={x.userId} className={`planche-session-pastille${x.userId === p.moi ? " planche-session-pastille-moi" : ""}`} style={x.userId === p.moi ? undefined : { ["--planche-participant" as string]: p.couleurs.get(x.userId) ?? "" }} data-planche-session-present={x.userId}>
+          {x.userId === p.moi ? t("planche.session.vous") : x.nom}
+        </span>
+      ))}
+      <span className="planche-session-bandeau-etat">· {t(`planche.session.canal.${p.canal}`)}{p.lecture ? ` · ${t("planche.session.lecture-seule")}` : ""}</span>
+    </div>
+  );
+}

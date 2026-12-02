@@ -4,6 +4,7 @@
  * Standard s'applique. Un changement est appliqué tout de suite puis enregistré, un enregistrement à la fois ; un
  * enregistrement manqué est renvoyé au retour du réseau, et seulement au compte à qui il appartient. Seules ces préférences passent par le serveur : le brouillon de dessin reste local.
  */
+import { annoncerChangementExtensions, ecouterChangementExtensions } from "./annonce-extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CATALOGUE_LIVRE, PREFERENCES_SANDBOX_DEFAUT, basculerExtension, lireCatalogue, lirePreferencesSandbox, type FicheCatalogue, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 import { enregistrerPreferencesServeur, lirePreferencesServeur } from "./client";
@@ -130,6 +131,8 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
           recevoirCatalogue(r.catalogue);
           copie(r.preferences);
           setEtat("serveur");
+          // Les autres onglets (page Extensions, autre Planche) relisent le choix du compte (écart 4).
+          annoncerChangementExtensions();
         } catch {
           if (courante.current !== p) continue;
           enAttente.current = true;
@@ -176,10 +179,15 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
       else void synchroniser(() => vivant);
     };
     window.addEventListener("online", auRetour);
+    // Choix changé dans un autre onglet : relu tout de suite, sauf si un changement fait ici attend encore le serveur.
+    const arreter = ecouterChangementExtensions(() => {
+      if (!enAttente.current) void synchroniser(() => vivant);
+    });
     return () => {
       vivant = false;
       monte.current = false;
       window.removeEventListener("online", auRetour);
+      arreter();
     };
   }, [envoyer, synchroniser]);
 

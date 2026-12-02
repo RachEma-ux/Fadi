@@ -73,6 +73,18 @@ export interface FichePaquetCompte {
   readonly outils: number;
   readonly panneaux: number;
   readonly installee: boolean;
+  /**
+   * Commandes et outils de l'extension, nommés (sans code) : la recherche d'outil (Maj+S) les trouve même quand
+   * l'extension n'est pas activée, pour proposer de l'activer d'un clic (écart 2 de l'audit du 28 novembre 2026).
+   */
+  readonly entrees: readonly EntreeFichePaquet[];
+}
+
+/** Commande ou outil d'une extension ajoutée, tel que la recherche d'outil le montre. */
+export interface EntreeFichePaquet {
+  readonly genre: "commande" | "outil";
+  readonly id: string;
+  readonly libelle: TexteBilingue;
 }
 
 const estBilingue = (v: unknown): v is TexteBilingue => !!v && typeof v === "object" && typeof (v as TexteBilingue).fr === "string" && typeof (v as TexteBilingue).en === "string";
@@ -87,7 +99,11 @@ export function lireFichesPaquetsCompte(v: unknown): readonly FichePaquetCompte[
     const f = brut as Record<string, unknown>;
     if (typeof f["id"] !== "string" || !MOTIF_ID_EXTENSION.test(f["id"]) || !estBilingue(f["nom"]) || !estBilingue(f["description"]) || typeof f["version"] !== "string") continue;
     if (!estEtatPaquet(f["etat"]) || !estCompte(f["commandes"]) || !estCompte(f["outils"]) || !estCompte(f["panneaux"]) || typeof f["installee"] !== "boolean") continue;
-    lues.push({ id: f["id"], nom: { fr: f["nom"].fr, en: f["nom"].en }, description: { fr: f["description"].fr, en: f["description"].en }, version: f["version"], etat: f["etat"], commandes: f["commandes"], outils: f["outils"], panneaux: f["panneaux"], installee: f["installee"] });
+    const entrees = (Array.isArray(f["entrees"]) ? f["entrees"] : []).flatMap((e: unknown): EntreeFichePaquet[] => {
+      const x = (e ?? {}) as Record<string, unknown>;
+      return (x["genre"] === "commande" || x["genre"] === "outil") && typeof x["id"] === "string" && estBilingue(x["libelle"]) ? [{ genre: x["genre"], id: x["id"], libelle: { fr: x["libelle"].fr, en: x["libelle"].en } }] : [];
+    });
+    lues.push({ id: f["id"], nom: { fr: f["nom"].fr, en: f["nom"].en }, description: { fr: f["description"].fr, en: f["description"].en }, version: f["version"], etat: f["etat"], commandes: f["commandes"], outils: f["outils"], panneaux: f["panneaux"], installee: f["installee"], entrees });
   }
   return lues;
 }
@@ -171,7 +187,8 @@ export function lireBrouillonPaquet(v: unknown): PaquetExtension | null {
   const tableau = <T,>(x: unknown): readonly T[] => (Array.isArray(x) ? (x as T[]) : []);
   const entree = (e: unknown): PaquetExtension["fiche"]["commandes"][number] => {
     const o = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
-    return { id: texteDe(o["id"]), libelle: bilingueDe(o["libelle"]), icone: texteDe(o["icone"]), raccourci: texteDe(o["raccourci"]) };
+    // (1.11) Le second raccourci est gardé tel quel : relire un paquet dans l'éditeur ne le perd pas.
+    return { id: texteDe(o["id"]), libelle: bilingueDe(o["libelle"]), icone: texteDe(o["icone"]), raccourci: texteDe(o["raccourci"]), ...(typeof o["raccourciSecond"] === "string" ? { raccourciSecond: o["raccourciSecond"] } : {}) };
   };
   const pages: Record<string, string> = {};
   if (p["pages"] && typeof p["pages"] === "object" && !Array.isArray(p["pages"])) for (const [nom, contenu] of Object.entries(p["pages"] as Record<string, unknown>)) if (typeof contenu === "string") pages[nom] = contenu;

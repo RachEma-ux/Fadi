@@ -25,6 +25,8 @@ const check = (nom, ok, detail = "") => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
 const page = await context.newPage();
+// Consigne de recette : un sélecteur de fichier éventuel est intercepté dès la création de la page.
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -140,14 +142,14 @@ const telecharger = async (action) => {
   return { nom: d.suggestedFilename(), texte: readFileSync(await d.path(), "latin1") };
 };
 let pdf = await telecharger(() => commande("exporter-feuille-pdf").click());
-check("PDF de la feuille : nommé selon le motif, A3 exact (1190,55 × 841,89 pt), vectoriel", pdf.nom === "A101-Plan_RDC-B.pdf" && pdf.texte.startsWith("%PDF-1.4") && pdf.texte.includes("/MediaBox [0 0 1190.5512 841.8898]") && pdf.texte.includes("/Count 1"), pdf.nom);
+check("PDF de la feuille : nommé selon le motif, A3 exact (1190,55 × 841,89 pt), vectoriel", pdf.nom === "A101-Plan_RDC-B.pdf" && pdf.texte.startsWith("%PDF-1.6") && pdf.texte.includes("/MediaBox [0 0 1190.5512 841.8898]") && pdf.texte.includes("/Count 1"), pdf.nom);
 check("PDF relu avant téléchargement : la note le dit", ((await panneau.locator("[data-planche-feuilles-note]").textContent()) ?? "").includes("420 × 297 mm"));
 
 // --- Jeu de deux feuilles -------------------------------------------------------------------------------------------------------
 pas0 = await pas();
 await commande("nouvelle-feuille").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
-await panneau.locator("[data-planche-feuille-champ='format']").selectOption("4");
+await panneau.locator("[data-planche-feuille-champ='format']").selectOption("A4");
 await panneau.locator("[data-planche-feuille-champ='sens']").selectOption("portrait");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles).some((f) => f.format === 4 && f.sens === "portrait"));
 pdf = await telecharger(async () => { await vue.focus(); await page.keyboard.press("Control+Alt+Shift+Digit7"); });

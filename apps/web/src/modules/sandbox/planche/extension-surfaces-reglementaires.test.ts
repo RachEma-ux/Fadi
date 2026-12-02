@@ -1,5 +1,5 @@
 /**
- * Extension « Surfaces réglementaires » (catalogue des extensions, cas 3, lot 3 ; protocole 1.4) : le paquet livré dans
+ * Extension « Surfaces réglementaires » (catalogue des extensions, cas 3, lot 3 ; protocole 1.9 depuis la surface habitable) : le paquet livré dans
  * `apps/web/extensions/surfaces-reglementaires/` passe l'import de l'administrateur, puis tourne dans le vrai exécutant,
  * servi par les vrais services de la Planche (moteur plan simulé : chaque solide vaut son rectangle englobant).
  * Bâtiment, règles, programme et cote PPRI sont des données d'essai, pas des valeurs réglementaires.
@@ -140,9 +140,9 @@ describe("extension « Surfaces réglementaires » — paquet", () => {
     expect(PAQUET).toEqual(assembler());
     expect(jugerImportPaquet(PAQUET).ok).toBe(true);
   });
-  it("cinq commandes, chacune avec son icône et son raccourci ; un panneau ; protocole 1.4", () => {
-    expect(PAQUET.fiche.protocole).toBe("1.4");
-    expect(PAQUET.fiche.commandes.map((c) => [c.id, c.raccourci])).toEqual([["ouvrir-panneau", "Ctrl+Alt+U"], ["par-niveau", "Ctrl+Alt+N"], ["emprise", "Ctrl+Alt+E"], ["programme", "Ctrl+Alt+O"], ["ppri", "Ctrl+Alt+I"]]);
+  it("six commandes, chacune avec son icône et son raccourci ; un panneau ; protocole 1.9 (surface habitable)", () => {
+    expect(PAQUET.fiche.protocole).toBe("1.9");
+    expect(PAQUET.fiche.commandes.map((c) => [c.id, c.raccourci])).toEqual([["ouvrir-panneau", "Ctrl+Alt+U"], ["par-niveau", "Ctrl+Alt+N"], ["emprise", "Ctrl+Alt+E"], ["programme", "Ctrl+Alt+O"], ["ppri", "Ctrl+Alt+I"], ["surface-habitable", "Ctrl+Maj+Espace, Maj+B, Maj+H"]]);
     for (const c of PAQUET.fiche.commandes) expect(PAQUET.pages[c.icone!]).toMatch(/^<svg/);
     expect(PAQUET.fiche.panneaux.map((p) => p.id)).toEqual(["surfaces"]);
   });

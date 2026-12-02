@@ -33,5 +33,27 @@ n'ont pas été consultées en direct (accès à l'API GitHub non disponible dan
 
 Source : rapport de conformité des extensions à la proposition du 25.11 (`analyses/conformite-extensions/rapport-conformite-proposition.md`, fichiers partagés du projet Planche).
 
-- [ ] **Vérification serveur des opérations d'extension** (écart 7). D'abord l'enregistrement des Planches du Sandbox sur le serveur (le dessin est local aujourd'hui), puis une relecture serveur des opérations d'extension, avec les mêmes règles que le navigateur, avant écriture.
-- [ ] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
+- [x] **Vérification serveur des opérations d'extension** (écart 7 ; option A retenue le 29.11 4 h 51, maquettes validées par Roch le 29.11 12 h 27) : Planches du compte enregistrées sur le serveur (privées, versionnées, copie locale gardée), relecture serveur du dessin et des opérations d'extension avec les règles du navigateur, dialogue de conflit à trois choix, bandeau de refus ; PR #568.
+- [x] **Catalogue d'éléments en base** (murs, portes, fenêtres ; écart 8 ; maquettes validées le 29.11 4 h 51, PR #566). Table de bibliothèque (élément, version, source), API de lecture, panneau de pose dans la Planche (maquette d'abord).
+
+## Suite du cas 3 (Roch, 28.11 23 h 07)
+
+Source : `analyses/catalogue-extensions/cas-3/regroupement.md`, section « En attente du noyau » (fichiers partagés du projet Planche). Deux extensions selon le protocole existant, maquettes d'abord, après l'étape télémètre du lot C1 du cas 4 ; fil du cas 4.
+
+- [ ] **N° 4 · D9-F15e-002 · Calculer la surface habitable (SHAB)** : s'appuie sur les locaux (C0) et la ligne de 1,80 m (cas 1).
+- [ ] **N° 16 · D4-F22-017 · Partager niveaux, trame et hypothèses de structure avec le BET** : s'appuie sur les niveaux d'étage (#541) et la trame (lot 2 du cas 3).
+
+## Cas 4, lot C1 (28.11)
+
+- [x] D4-F5-053 : la Planche reste indépendante de l'Atelier ; ses objets du bâtiment sont recopiés un à un, maquette d'abord (choix de Roch, 22 h 49).
+- [ ] Étape 2, baies dans les murs (D4-F5-006, D4-F5-038) : PR #553.
+- [ ] Étape 3, télémètre laser (D1-F19-028) : profils d'appareils en base, livrée vide ; l'essai sur un vrai télémètre revient à Roch une fois un profil sourcé rangé.
+
+## Famille F10 Cotation, annotation, coupes, plans 2D (29.11)
+
+- [ ] Lot 1 : mesure survolée du Mètre et calage des fonds par résolution (M1, M6) — préparé en local, PR après l'accord du coordinateur.
+- [ ] Lot 2 : poché 3D complété (hachure à l'échelle de la scène, toutes les familles, motif par balise).
+- [ ] Lot 3 : créer et actualiser les faces de coupe.
+- [ ] Lot 4 : grille de cotes de niveau associées aux faces.
+- [ ] Lot 5 : exporter les quatre façades à échelle commune, puis passes image.
+- [ ] M7 (fiche cotée, catalogue de fiches) et M8 (reste de la documentation 2D) : attendent le lot C2 du cas 4.
