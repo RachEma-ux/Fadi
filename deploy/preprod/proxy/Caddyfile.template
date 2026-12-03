@@ -9,13 +9,22 @@ www.fadimmo.com {
 }
 
 # Préproduction : accès protégé, non indexé, vers l'application fadi-preprod seulement (réseau fadi-preprod-edge).
+# Exception (F23 lot 1b, décision du maître d'ouvrage du 29.11.2026, « connecte-le directement ») : le serveur MCP de la
+# Planche /mcp/planche n'est pas derrière basic_auth, parce que le connecteur personnalisé de claude.ai y envoie déjà
+# `Authorization: Bearer fadi_pl_…` ; la route exige ce jeton d'agent (sans lui : 401) et ne sert rien d'autre.
 preprod.fadimmo.com {
-	basic_auth {
-		preprod HASH_BCRYPT
-	}
 	header {
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
-	reverse_proxy fadi-preprod-app:3001
+	@mcp_planche path /mcp/planche /mcp/planche/
+	handle @mcp_planche {
+		reverse_proxy fadi-preprod-app:3001
+	}
+	handle {
+		basic_auth {
+			preprod HASH_BCRYPT
+		}
+		reverse_proxy fadi-preprod-app:3001
+	}
 }

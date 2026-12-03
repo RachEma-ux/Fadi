@@ -14,7 +14,7 @@
  */
 import { normaliserRaccourci } from "./catalogue-outils.js";
 import { extensionSandbox } from "./extensions-sandbox.js";
-import { estRaccourciTroisTemps, validerPaquetExtension, type EntreeDeclaree, type MotifRefusPaquet, type PaquetExtension } from "./protocole-extensions.js";
+import { estRaccourciTroisTemps, raccourcisEntree, validerPaquetExtension, type EntreeDeclaree, type MotifRefusPaquet, type PaquetExtension } from "./protocole-extensions.js";
 import { RACCOURCI_RECHERCHE, RACCOURCIS_NAVIGATEUR, REGISTRE_SANDBOX } from "./registre-sandbox.js";
 
 /** Combinaisons que la Planche traite elle-même, hors de son registre : annuler, rétablir, tout sélectionner, presse-papiers, zoom. */
@@ -49,12 +49,15 @@ export function jugerImportPaquet(v: unknown, installees: readonly PaquetExtensi
   const p = lu.paquet;
   if (extensionSandbox(p.fiche.id)) return { ok: false, erreur: "identifiant_reserve", detail: `« ${p.fiche.id} » est une extension livrée par Fadi` };
   const autres = new Map<string, string>();
-  for (const x of installees) if (x.fiche.id !== p.fiche.id) for (const e of entreesDe(x)) autres.set(normaliserRaccourci(e.raccourci), `l'extension « ${x.fiche.id} »`);
+  for (const x of installees) if (x.fiche.id !== p.fiche.id) for (const e of entreesDe(x)) for (const r of raccourcisEntree(e)) autres.set(normaliserRaccourci(r), `l'extension « ${x.fiche.id} »`);
   for (const e of entreesDe(p)) {
-    const r = normaliserRaccourci(e.raccourci);
-    if (!estRaccourciTroisTemps(r) && (!(AVEC_MODIFICATEUR.test(r) || FONCTION_SEULE.test(r)) || MAJ_SEULE.test(r))) return { ok: false, erreur: "raccourci_refuse", detail: `« ${e.id} » : ${e.raccourci} — un modificateur (Ctrl, Alt) ou une touche de fonction est attendu` };
-    const preneur = PRIS_PAR_FADI.get(r) ?? autres.get(r);
-    if (preneur) return { ok: false, erreur: "raccourci_refuse", detail: `« ${e.id} » : ${e.raccourci} est déjà pris par ${preneur}` };
+    // (1.11) Le second raccourci passe les mêmes règles que le premier.
+    for (const brut of raccourcisEntree(e)) {
+      const r = normaliserRaccourci(brut);
+      if (!estRaccourciTroisTemps(r) && (!(AVEC_MODIFICATEUR.test(r) || FONCTION_SEULE.test(r)) || MAJ_SEULE.test(r))) return { ok: false, erreur: "raccourci_refuse", detail: `« ${e.id} » : ${brut} — un modificateur (Ctrl, Alt) ou une touche de fonction est attendu` };
+      const preneur = PRIS_PAR_FADI.get(r) ?? autres.get(r);
+      if (preneur) return { ok: false, erreur: "raccourci_refuse", detail: `« ${e.id} » : ${brut} est déjà pris par ${preneur}` };
+    }
     if (!e.icone.endsWith(".svg") || !estDessinSvg(p.pages[e.icone] ?? "")) return { ok: false, erreur: "icone_invalide", detail: `« ${e.id} » : l'icône doit être un dessin SVG du paquet (fichier .svg)` };
   }
   for (const x of p.fiche.panneaux) {

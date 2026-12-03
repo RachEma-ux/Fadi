@@ -1143,6 +1143,8 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     for (const k of Object.values(c.courbes)) {
       if (!(rendre && (isolement === "libre" || k.aretes.some((a) => retenues.has(a))))) continue;
       if (pile.length === 0 && k.aretes.length > 0 && k.aretes.every((a) => horsVariante.has(a))) continue;
+      // (F03) Une courbe libre n'a pas de centre à accrocher.
+      if (k.genre === "libre") continue;
       // (Cas 2, lot 2) Rayon et normale monde, pour les quadrants.
       const nm = normalize(transformerNormale(M, k.normale));
       const base = baseDuPlan(k.normale).u;

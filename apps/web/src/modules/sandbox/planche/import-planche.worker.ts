@@ -8,7 +8,7 @@
  * Borne de l'appareil : avant le premier import, un étalonnage construit et pose une gaufre de `TRIANGLES_ETALON`
  * triangles ; le débit mesuré (triangles par seconde) fixe la borne à `BUDGET_IMPORT_S` secondes de travail.
  */
-import { construireImport, construireScene, deplierSiZip, lireMaillages, lireScene, modeleVide, poserImport, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type SceneConstruite } from "@parcours/sandbox-planche-model";
+import { allegerScene, construireImport, construireScene, type BilanAllegement, type OptionsAllegement, deplierSiZip, lireMaillages, lireScene, modeleVide, poserImport, type AxeHaut, type ContenuImporte, type FormatFabricant, type FormatImport, type MaillageLu, type SceneConstruite } from "@parcours/sandbox-planche-model";
 
 export const TRIANGLES_ETALON = 2000;
 
@@ -16,7 +16,7 @@ export type DemandeImport =
   | { readonly genre: "etalonner" }
   | { readonly genre: "importer"; readonly format: FormatImport; readonly donnees: string | Uint8Array; readonly echelle: number | null; readonly nom: string; readonly borne: number }
   /** (Étape 7) Scène d'un format de fabricant : unité et axe vertical confirmés par l'utilisateur. */
-  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number };
+  | { readonly genre: "scene"; readonly format: FormatFabricant; readonly donnees: Uint8Array; readonly echelle: number; readonly axe: AxeHaut; readonly borne: number; readonly alleger?: OptionsAllegement };
 
 export type MessageImport =
   | { readonly genre: "etalon"; readonly trianglesParSeconde: number }
@@ -24,7 +24,7 @@ export type MessageImport =
   | { readonly genre: "progression"; readonly fait: number; readonly total: number }
   | { readonly genre: "trop-gros"; readonly triangles: number; readonly borne: number }
   | { readonly genre: "fini"; readonly contenus: readonly ContenuImporte[]; readonly ignores: number; readonly echelle: number; readonly ms: number }
-  | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number }
+  | { readonly genre: "fini-scene"; readonly scene: SceneConstruite; readonly echelle: number; readonly ms: number; readonly bilan?: BilanAllegement }
   | { readonly genre: "erreur"; readonly code: string; readonly message: string };
 
 /** Gaufre de n × n cases, deux triangles par case (aucune fusion : cas le plus lent). */
@@ -75,6 +75,12 @@ porte.onmessage = async (e) => {
           envoyer({ genre: "progression", fait, total: tot });
         }
       });
+      // F15, lot 2 : alléger à l'import (réduction de chaque objet sous l'écart admis), dans le même travailleur.
+      if (d.alleger) {
+        const a = allegerScene(scene, d.alleger);
+        envoyer({ genre: "fini-scene", scene: a.scene, echelle: d.echelle, ms: performance.now() - t0, bilan: a.bilan });
+        return;
+      }
       envoyer({ genre: "fini-scene", scene, echelle: d.echelle, ms: performance.now() - t0 });
       return;
     }
