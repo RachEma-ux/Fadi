@@ -39,12 +39,16 @@ export interface PocheProjetee {
   readonly boucles: readonly (readonly P2[])[];
   readonly materiau: Id | null;
   readonly statut?: StatutTravaux;
+  /** (C2, D2) Balise dominante de la matière coupée : ses réglages de sortie (calque, demi-teinte, plume) s'y appliquent. */
+  readonly balise?: Id;
 }
 export interface PlanProjete {
   readonly traits: readonly TraitProjete[];
   readonly poches: readonly PocheProjetee[];
   /** Emprise du dessin (m, repère de la vue) ; `null` = rien à dessiner. */
   readonly cadre: { readonly min: P2; readonly max: P2 } | null;
+  /** (C2, D3a, D7-F11-003) Contours coupés non fermés (repère de la vue) : signalés, jamais pochés. */
+  readonly ouvertes?: readonly (readonly P2[])[];
 }
 export interface VueProjection {
   /** Direction de visée (de l'œil vers la scène). */
@@ -54,6 +58,50 @@ export interface VueProjection {
 }
 
 const EPS = 1e-7;
+
+/**
+ * (C2, D3c) Transformation de l'espace avant la projection parallèle (axonométrie oblique, perspective) : `vers` envoie
+ * un point du monde dans un espace où la vue est une projection parallèle le long de +y (x à droite, z en haut, y
+ * profondeur) ; `depuis` est son inverse. Elle doit conserver droites et plans (affine ou projective). `limites` :
+ * demi-espaces du monde (valeur ≥ 0 gardée, linéaires), où les arêtes sont découpées (perspective : devant l'œil, dans
+ * le champ).
+ */
+export interface Transformation {
+  readonly vers: (p: Vec3) => Vec3;
+  readonly depuis: (p: Vec3) => Vec3;
+  readonly limites?: readonly ((p: Vec3) => number)[];
+}
+/** Vue qui accompagne une transformation : projection le long de +y, z en haut. */
+export const VUE_TRANSFORMEE: VueProjection = { direction: { x: 0, y: 1, z: 0 }, haut: { x: 0, y: 0, z: 1 } };
+
+/** Normale d'un contour (Newell), non normée ; nulle pour un contour dégénéré. */
+function normaleNewell(b: readonly Vec3[]): Vec3 {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (let i = 0; i < b.length; i++) {
+    const p = b[i]!;
+    const q = b[(i + 1) % b.length]!;
+    x += (p.y - q.y) * (p.z + q.z);
+    y += (p.z - q.z) * (p.x + q.x);
+    z += (p.x - q.x) * (p.y + q.y);
+  }
+  return { x, y, z };
+}
+
+/** Polygone découpé par un demi-espace linéaire (Sutherland-Hodgman, monde). */
+export function decouperPolygone(b: readonly Vec3[], f: (p: Vec3) => number): Vec3[] {
+  const out: Vec3[] = [];
+  for (let i = 0; i < b.length; i++) {
+    const p = b[i]!;
+    const q = b[(i + 1) % b.length]!;
+    const fp = f(p);
+    const fq = f(q);
+    if (fp >= 0) out.push(p);
+    if ((fp >= 0) !== (fq >= 0)) out.push(add(p, scale(sub(q, p), fp / (fp - fq))));
+  }
+  return out;
+}
 
 /** Plan de coupe rendu : le dernier plan actif (comme la vue 3D), ou `null`. */
 export function planDeCoupeActif(m: Modele): PlanDeCoupe | null {
@@ -80,10 +128,11 @@ interface Bord {
   readonly b: Vec3;
   readonly materiau?: Id | null;
   readonly statut?: StatutTravaux;
+  readonly balise?: Id;
 }
 
 /** Segments d'intersection d'une face plane (contour et trous) avec un plan : pairs de points de franchissement. */
-function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bord[] {
+export function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bord[] {
   const pts: Vec3[] = [];
   const signe = (v: number): -1 | 0 | 1 => (v > 1e-9 ? 1 : v < -1e-9 ? -1 : 0);
   for (const b of boucles) {
@@ -116,7 +165,7 @@ function coupeFace(boucles: readonly (readonly Vec3[])[], plan: PlanDeCoupe): Bo
 const memeP = (a: Vec3, b: Vec3) => len(sub(a, b)) <= 1e-6;
 
 /** Enchaîne des segments en boucles fermées (les chaînes ouvertes sont abandonnées : rien de faux n'est poché). */
-function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] {
+function enBoucles(bords: readonly Bord[], ouvertes?: { points: Vec3[]; bords: Bord[] }[]): { points: Vec3[]; bords: Bord[] }[] {
   const restants = [...bords];
   const boucles: { points: Vec3[]; bords: Bord[] }[] = [];
   while (restants.length) {
@@ -135,7 +184,25 @@ function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] 
         progres = true;
       }
     }
-    if (chaine.length >= 4 && memeP(chaine[0]!, chaine[chaine.length - 1]!)) boucles.push({ points: chaine.slice(0, -1), bords: utilises });
+    if (chaine.length >= 4 && memeP(chaine[0]!, chaine[chaine.length - 1]!)) {
+      boucles.push({ points: chaine.slice(0, -1), bords: utilises });
+      continue;
+    }
+    // (C2, D3a, D7-F11-003) Contour non fermé : prolongé aussi par son début, puis signalé, jamais comblé.
+    if (!ouvertes) continue;
+    progres = true;
+    while (progres) {
+      progres = false;
+      const bout = chaine[0]!;
+      const i = restants.findIndex((s) => memeP(s.a, bout) || memeP(s.b, bout));
+      if (i >= 0) {
+        const s = restants.splice(i, 1)[0]!;
+        chaine.unshift(memeP(s.a, bout) ? s.b : s.a);
+        utilises.push(s);
+        progres = true;
+      }
+    }
+    ouvertes.push({ points: chaine, bords: utilises });
   }
   return boucles;
 }
@@ -145,26 +212,35 @@ function enBoucles(bords: readonly Bord[]): { points: Vec3[]; bords: Bord[] }[] 
  * matière est la matière déclarée qui en borde la plus grande longueur (une paroi peinte sur une seule face reste pochée
  * entière de sa matière) ; sans matière déclarée, aplat.
  */
-export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux }[] {
+export function sectionsDeCoupe(m: Modele, plan: PlanDeCoupe, etat?: "existant" | "projete", etage?: Id | null, ouvertes?: Vec3[][], terrain?: { readonly balises: readonly Id[]; readonly chaines: { points: Vec3[]; balise: Id }[] }): { readonly boucles: Vec3[][]; readonly materiau: Id | null; readonly statut?: StatutTravaux; readonly balise?: Id }[] {
   const bords: Bord[] = [];
   // (Cas 4, lot C1, étape 1a) Étage isolé : seuls ses objets (et ceux sans niveau) sont pochés.
   for (const f of geometrieVisible(m, { ...(etat ? { etat } : {}), ...(etage ? { etage } : {}) }).faces) {
     // Face couchée dans le plan : déjà au bord de la coupe, elle ne s'y coupe pas.
     if (Math.abs(Math.abs(dot(f.normale, plan.normale)) - 1) < 1e-9 && Math.abs(cote(plan, f.exterieur[0]!)) < 1e-9) continue;
-    for (const b of coupeFace([f.exterieur, ...f.trous], plan)) bords.push({ ...b, materiau: f.materiau ?? null, ...(f.statut ? { statut: f.statut } : {}) });
+    for (const b of coupeFace([f.exterieur, ...f.trous], plan)) bords.push({ ...b, materiau: f.materiau ?? null, ...(f.statut ? { statut: f.statut } : {}), ...(f.balise ? { balise: f.balise } : {}) });
   }
-  // Clé « matière|statut » : la matière et le statut retenus sont ceux qui bordent la plus grande longueur de la boucle.
-  const parCle = new Map<string, { materiau: Id | null; statut?: StatutTravaux; boucles: Vec3[][] }>();
+  // Clé « matière|statut|balise » : matière, statut et balise retenus sont ceux qui bordent la plus grande longueur de la boucle.
+  const parCle = new Map<string, { materiau: Id | null; statut?: StatutTravaux; balise?: Id; boucles: Vec3[][] }>();
   const dominant = <T>(boucle: { bords: Bord[] }, f: (b: Bord) => T, prefere: (t: T) => boolean): T => {
     const longueurs = new Map<T, number>();
     for (const b of boucle.bords) longueurs.set(f(b), (longueurs.get(f(b)) ?? 0) + len(sub(b.b, b.a)));
     return [...longueurs.entries()].sort((x, y) => (prefere(x[0]) ? 0 : 1) - (prefere(y[0]) ? 0 : 1) || y[1] - x[1])[0]![0];
   };
-  for (const boucle of enBoucles(bords)) {
+  const brutes: { points: Vec3[]; bords: Bord[] }[] = [];
+  const boucles = enBoucles(bords, ouvertes ? brutes : undefined);
+  // (C2, D3b, D7-F11-073) Une chaîne ouverte d'une balise de terrain désignée est le terrain coupé, pas une section ouverte.
+  for (const o of brutes) {
+    const balise = dominant(o, (b) => b.balise, (k) => k !== undefined);
+    if (balise && terrain?.balises.includes(balise)) terrain.chaines.push({ points: o.points, balise });
+    else ouvertes?.push(o.points);
+  }
+  for (const boucle of boucles) {
     const materiau = dominant(boucle, (b) => b.materiau ?? null, (k) => k !== null);
     const statut = dominant(boucle, (b) => b.statut, (k) => k !== undefined);
-    const cle = `${materiau ?? ""}|${statut ?? ""}`;
-    const g = parCle.get(cle) ?? { materiau, ...(statut ? { statut } : {}), boucles: [] };
+    const balise = dominant(boucle, (b) => b.balise, (k) => k !== undefined);
+    const cle = `${materiau ?? ""}|${statut ?? ""}|${balise ?? ""}`;
+    const g = parCle.get(cle) ?? { materiau, ...(statut ? { statut } : {}), ...(balise ? { balise } : {}), boucles: [] };
     g.boucles.push(boucle.points);
     parCle.set(cle, g);
   }
@@ -197,32 +273,47 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
  * Projette le modèle selon la vue : traits vus et cachés (les arêtes adoucies ne sont pas tracées), contour et poché de
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
-export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete" } = {}): PlanProjete {
+export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[]; readonly transformation?: Transformation } = {}): PlanProjete {
   const plan = o.plan === undefined ? planDeCoupeActif(m) : o.plan;
-  const R = repereVue(vue);
-  const pr = (p: Vec3): P2 => ({ x: dot(p, R.x), y: dot(p, R.y) });
-  const prof = (p: Vec3) => dot(p, R.z);
+  const T = o.transformation;
+  const R = repereVue(T ? VUE_TRANSFORMEE : vue);
+  // (C2, D3c) Avec une transformation, tout ce qui est projeté passe d'abord par elle ; la coupe reste jugée au monde.
+  const X = T ? T.vers : (p: Vec3) => p;
+  const pr = (p: Vec3): P2 => {
+    const q = X(p);
+    return { x: dot(q, R.x), y: dot(q, R.y) };
+  };
+  const prof = (p: Vec3) => dot(X(p), R.z);
+  const limites = T?.limites ?? [];
+  const dansLimites = (p: Vec3) => limites.every((f) => f(p) >= -1e-9);
   // (Cas 2, lot 4, n° 59) Profondeur vue limitée : au-delà, rien n'est dessiné.
   const garde = (p: Vec3) => !plan || (cote(plan, p) <= 1e-9 && (plan.profondeur === undefined || -cote(plan, p) <= plan.profondeur + 1e-9));
   const geo = geometrieVisible(m, o.etat ? { etat: o.etat } : {});
   const occulteurs: Occulteur[] = [];
   for (const f of geo.faces) {
-    const nz = dot(f.normale, R.z);
+    // Perspective : une face qui passe derrière l'œil n'occulte rien (écart déclaré).
+    if (limites.length && ![f.exterieur, ...f.trous].every((b) => b.every(dansLimites))) continue;
+    const ext = T ? f.exterieur.map(X) : f.exterieur;
+    const nb = T ? normaleNewell(ext) : f.normale;
+    if (len(nb) < 1e-12) continue;
+    const n = T ? normalize(nb) : nb;
+    const nz = dot(n, R.z);
     if (Math.abs(nz) < 1e-9) continue;
     const boucles = [f.exterieur, ...f.trous].map((b) => b.map(pr));
     const xs = boucles.flat().map((p) => p.x);
     const ys = boucles.flat().map((p) => p.y);
-    occulteurs.push({ boucles, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) }, n: f.normale, c: dot(f.normale, f.exterieur[0]!), nz });
+    occulteurs.push({ boucles, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) }, n, c: dot(n, ext[0]!), nz });
   }
-  const pointMonde = (p: P2, t: number): Vec3 => add(add(scale(R.x, p.x), scale(R.y, p.y)), scale(R.z, t));
+  const pointVue = (p: P2, t: number): Vec3 => add(add(scale(R.x, p.x), scale(R.y, p.y)), scale(R.z, t));
+  const pointMonde = (p: P2, t: number): Vec3 => (T ? T.depuis(pointVue(p, t)) : pointVue(p, t));
   /** Le point P (monde) est-il caché par une face conservée, plus proche de l'œil ? */
   const cache = (P: Vec3): boolean => {
     const p = pr(P);
     const dp = prof(P);
     for (const f of occulteurs) {
       if (p.x < f.min.x - EPS || p.x > f.max.x + EPS || p.y < f.min.y - EPS || p.y > f.max.y + EPS) continue;
-      // Profondeur de la face au droit du point : intersection du rayon de vue avec son plan.
-      const base = pointMonde(p, 0);
+      // Profondeur de la face au droit du point : intersection du rayon de vue avec son plan (espace de la vue).
+      const base = pointVue(p, 0);
       const t = (f.c - dot(f.n, base)) / f.nz;
       if (t >= dp - 1e-6) continue;
       if (!garde(pointMonde(p, t))) continue;
@@ -238,6 +329,19 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     if (ar.adoucie) continue;
     let a = ar.a;
     let b = ar.b;
+    // (C2, D3c) Limites de la transformation (devant l'œil, champ) : la partie dehors n'est pas tracée.
+    let dehors = false;
+    for (const f of limites) {
+      const fa = f(a);
+      const fb = f(b);
+      if (fa < 0 && fb < 0) {
+        dehors = true;
+        break;
+      }
+      if (fa < 0) a = add(a, scale(sub(b, a), fa / (fa - fb)));
+      else if (fb < 0) b = add(a, scale(sub(b, a), fa / (fa - fb)));
+    }
+    if (dehors) continue;
     // Découpe par le plan : seule la partie conservée est tracée.
     if (plan) {
       const sa = cote(plan, a);
@@ -276,7 +380,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   }
   // (Cas 4, lot C1, étape 2 : D4-F5-038) Vue de dessus : battants (vus) et arcs d'ouverture (en tirets, classe « caché »)
   // des baies, au niveau fini, du côté conservé par la coupe ; dérivés des baies, hors de la géométrie des murs.
-  if (Math.abs(normalize(vue.direction).z) > 0.99) {
+  if (!T && Math.abs(normalize(vue.direction).z) > 0.99) {
     const visibles = mursVisibles(m, geo);
     for (const w of mursDuModele(m)) {
       if (!w.baies?.length || !visibles.has(w.id)) continue;
@@ -289,17 +393,26 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     }
   }
   const poches: PocheProjetee[] = [];
+  const brutes: Vec3[][] = [];
   if (plan) {
-    for (const s of sectionsDeCoupe(m, plan, o.etat)) {
-      const boucles = s.boucles.map((bo) => bo.map(pr));
-      const st = s.statut ? { statut: s.statut } : {};
+    const terrain = { balises: o.terrains ?? [], chaines: [] as { points: Vec3[]; balise: Id }[] };
+    for (const s of sectionsDeCoupe(m, plan, o.etat, null, brutes, terrain)) {
+      const boucles = s.boucles.map((bo) => limites.reduce((acc, f) => decouperPolygone(acc, f), bo as Vec3[])).filter((bo) => bo.length >= 3).map((bo) => bo.map(pr));
+      if (!boucles.length) continue;
+      const st = { ...(s.statut ? { statut: s.statut } : {}), ...(s.balise ? { balise: s.balise } : {}) };
       poches.push({ boucles, materiau: s.materiau, ...st });
       for (const bo of boucles) for (let i = 0; i < bo.length; i++) traits.push({ a: bo[i]!, b: bo[(i + 1) % bo.length]!, classe: "coupe", ...st });
+    }
+    for (const c of terrain.chaines) {
+      if (!c.points.every(dansLimites)) continue;
+      const pts = c.points.map(pr);
+      for (let i = 0; i + 1 < pts.length; i++) traits.push({ a: pts[i]!, b: pts[i + 1]!, classe: "coupe", balise: c.balise });
     }
   }
   const pts = traits.flatMap((t) => [t.a, t.b]);
   const cadre = pts.length ? { min: { x: Math.min(...pts.map((p) => p.x)), y: Math.min(...pts.map((p) => p.y)) }, max: { x: Math.max(...pts.map((p) => p.x)), y: Math.max(...pts.map((p) => p.y)) } } : null;
-  return { traits, poches, cadre };
+  const ouv = brutes.filter((c) => c.every(dansLimites));
+  return { traits, poches, cadre, ...(ouv.length ? { ouvertes: ouv.map((c) => c.map(pr)) } : {}) };
 }
 
 // ————————————————————————————————————————————————————————————— Motifs de hachure

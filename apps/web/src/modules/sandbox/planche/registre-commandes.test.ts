@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OUTILS, normaliserRaccourci } from "@parcours/sandbox-planche-model";
-import { COMMANDES_DEUX_TEMPS, COMMANDES_TROIS_TEMPS, FAMILLES_AFFICHEES, REGISTRE_COMMANDES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
+import { COMMANDES_DEUX_TEMPS, COMMANDES_TROIS_TEMPS, FAMILLES_AFFICHEES, OUTILS_TROIS_TEMPS, REGISTRE_COMMANDES, commandeDuClavier, commandeDuSecondTemps, commandeDuTroisiemeTemps, commandesDeLaFamille, estEntreeDeuxTemps, familleDeLaPorte, famillesAvec, rechercherCommandes, routeeParLeRegistre, touchesApresEntree, type EntreeRegistre } from "./registre-commandes";
 import { FAMILLES_DEUX_TEMPS, secondTemps, troisTemps } from "@parcours/sandbox-planche-model";
 import { pictoOutil, raccourciOutil, type Cle } from "./outils-planche";
 import { clePictogramme, type Pictogramme as DescriptionPictogramme } from "@parcours/sandbox-planche-model";
@@ -111,7 +111,8 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
     expect(familleDeLaPorte(cle("I", true), FAMILLES_DEUX_TEMPS)).toBe("echanges");
     expect(familleDeLaPorte(cle("b", true), FAMILLES_DEUX_TEMPS)).toBe("batiment");
     expect(familleDeLaPorte(cle("i"), FAMILLES_DEUX_TEMPS)).toBeNull();
-    expect(familleDeLaPorte(cle("Q", true), FAMILLES_DEUX_TEMPS)).toBeNull();
+    expect(familleDeLaPorte(cle("Q", true), FAMILLES_DEUX_TEMPS)).toBe("modification");
+    expect(familleDeLaPorte(cle("Y", true), FAMILLES_DEUX_TEMPS)).toBeNull();
   });
   it("le troisième temps résout la commande de la famille ouverte seulement", () => {
     expect(commandeDuTroisiemeTemps("echanges", cle("n"), essai)?.id).toBe("nuage");
@@ -138,8 +139,16 @@ describe("Menu par familles (raccourcis en trois temps, 28 novembre 2026)", () =
     expect(commandeDuTroisiemeTemps("echanges", cle("v"), ext)).toBeNull();
     expect(rechercherCommandes("collis", (e) => e.nom, null, ext).map((e) => e.id)).toEqual(["ext:coordination-structure/collisions"]);
   });
-  it("aucune famille affichée sans commande ; les commandes en deux temps restent inchangées", () => {
-    expect(FAMILLES_AFFICHEES.every((f) => commandesDeLaFamille(f.id).length > 0)).toBe(true);
+  it("aucune famille affichée sans commande ni outil ; les commandes en deux temps restent inchangées", () => {
+    expect(FAMILLES_AFFICHEES.every((f) => commandesDeLaFamille(f.id).length + commandesDeLaFamille(f.id, OUTILS_TROIS_TEMPS).length > 0)).toBe(true);
+    // F02 (29 novembre 2026) : la famille Modification n'a encore que des outils (Lire la pente, Rendre coplanaire, Étirer au lot 2, Copier le long d'un chemin au lot 3, Projeter sur une face et Déformer au lot 5).
+    expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("modification");
+    expect(commandeDuTroisiemeTemps("modification", cle("p"), OUTILS_TROIS_TEMPS)?.id).toBe("lire-pente");
+    expect(commandeDuTroisiemeTemps("modification", cle("r"), OUTILS_TROIS_TEMPS)?.id).toBe("rendre-coplanaire");
+    expect(commandeDuTroisiemeTemps("modification", cle("e"), OUTILS_TROIS_TEMPS)?.id).toBe("etirer");
+    expect(commandeDuTroisiemeTemps("modification", cle("c"), OUTILS_TROIS_TEMPS)?.id).toBe("copier-chemin");
+    expect(commandeDuTroisiemeTemps("modification", cle("s"), OUTILS_TROIS_TEMPS)?.id).toBe("projeter-face");
+    expect(commandeDuTroisiemeTemps("modification", cle("d"), OUTILS_TROIS_TEMPS)?.id).toBe("deformer");
     // Cas 2, lot 5 : première commande livrée d'une famille, « Course solaire depuis un point » dans Site (Maj+T, S).
     expect(FAMILLES_AFFICHEES.map((f) => f.id)).toContain("site");
     expect(commandeDuTroisiemeTemps("site", cle("s"))?.id).toBe("course-solaire");

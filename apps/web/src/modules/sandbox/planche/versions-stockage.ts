@@ -2,9 +2,12 @@
  * Cas 2 du catalogue, lot 7 : registre des versions d'une Planche (jalons, émissions et partages) et contenus figés des
  * jalons, rangés dans ce navigateur comme les Planches elles-mêmes (`localStore`, clés propres à Sandbox). Un contenu
  * de jalon est relu contre son empreinte : modifié, il est refusé (`lireContenuJalon`).
+ * F19, jalons sur le compte : un contenu absent de ce navigateur (Planche ouverte depuis un autre appareil) est relu du
+ * serveur, contrôlé par la même empreinte, puis rangé ici.
  */
 import { lireContenuJalon, lireRegistreVersions, registreVide, serialiserRegistreVersions, type Jalon, type Modele, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { localStore } from "../../../lib/local-store";
+import { lireJalonServeur } from "./planches-client";
 
 export const CLE_VERSIONS = "sandbox-planche-versions";
 export const CLE_JALON = "sandbox-planche-jalon";
@@ -26,7 +29,17 @@ export async function enregistrerContenuJalon(planche: string, jalon: string, co
 
 /** Modèle figé d'un jalon, ou `null` s'il manque ou si son contenu ne correspond plus à l'empreinte. */
 export async function chargerJalon(planche: string, j: Jalon): Promise<Modele | null> {
-  return lireContenuJalon(j, await localStore.getValueChecked(cleJalon(planche, j.id)));
+  const ici = lireContenuJalon(j, await localStore.getValueChecked(cleJalon(planche, j.id)));
+  if (ici) return ici;
+  const contenu = await lireJalonServeur(planche, j.id);
+  const m = lireContenuJalon(j, contenu);
+  if (m && contenu) await localStore.setValueChecked(cleJalon(planche, j.id), contenu).catch(() => undefined);
+  return m;
+}
+
+/** Contenu figé d'un jalon tel que rangé ici (texte), pour l'envoyer au serveur ; `null` s'il manque. */
+export async function contenuJalonIci(planche: string, jalon: string): Promise<string | null> {
+  return localStore.getValueChecked(cleJalon(planche, jalon));
 }
 
 /** Retire le registre et les jalons d'une Planche supprimée. */

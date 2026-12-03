@@ -10,6 +10,7 @@ import { accepterEnBase, exportAccordeEnBase, partager, partagerEnBase } from ".
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import request from "supertest";
+import { BORNES_EXTENSION } from "@parcours/sandbox-planche-model";
 import { createApp } from "./app.js";
 import { resetTestDatabase } from "./testing/guarded-test-pool.js";
 import { pool } from "./db/client.js";
@@ -3154,7 +3155,7 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         };
         await refus({ format: "fadi-addon/1" }, "forme_invalide");
         await refus({ ...paquet(), format: "fadi-addon/9" }, "version_non_prise_en_charge");
-        await refus({ ...paquet(), code: "x".repeat(200_001) }, "hors_bornes");
+        await refus({ ...paquet(), code: "x".repeat(BORNES_EXTENSION.code + 1) }, "hors_bornes");
         const reserve = paquet();
         reserve.fiche.id = "bois";
         await refus(reserve, "identifiant_reserve");

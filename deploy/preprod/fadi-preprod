@@ -67,17 +67,22 @@ OWNER_UID=$(id -u)
 # jamais aux domaines réservés des comptes de recette et n'a pas de Mailpit (tests/run.sh les repère dans les sources).
 # Sauf aussi studio-preuves-e : elle écrit directement en SQL et démarre une seconde API sur la même base (base jetable).
 # Sauf enfin extensions-administration : elle promeut son compte en administrateur de la plateforme par SQL (base jetable).
-E2E_DEFAUT="accueils-design design-releve studio-exemple-p118 studio-domaines studio-corpus-s6 studio-corpus-s7 studio-corpus-references studio-chargement studio-memoire studio-faces studio-rendu
-studio-exact studio-g4 studio-mesures-chargement studio-accessibilite studio-echanges atelier-nouveau atelier-documents atelier-echanges atelier-complements geodata-terrain appels-doublons
-studio-visualisation studio-exigences studio-preuves-b studio-preuves-c studio-preuves-a studio-contrats-api studio-lot-f studio-cmd studio-rend studio-g1 studio-w3a studio-w3b studio-w3c
-collaboration-support-telephone atelier-canevas planche planche-modification planche-outils planche-pousser-aretes planche-pousser-modes planche-objets planche-clavier planche-pousser-l10a
-planche-liens planche-suivez-moi planche-revolution planche-profiles planche-assemblages planche-debit planche-texte-3d planche-pieces-edition planche-modification-l18 planche-diagnostics-l19
-planche-etirement-plis planche-epaissir planche-effilement-loft planche-niveaux planche-etage planche-brut-fini planche-etages-repetes planche-altitude-variable planche-point-de-base planche-locaux planche-metres
-planche-murs planche-baies planche-dalle planche-toiture planche-escalier planche-variantes planche-raccords planche-elevations planche-plan-vectoriel planche-feuilles planche-import planche-reserves planche-enveloppe planche-consultation planche-fonds planche-fiche-calage planche-references
-planche-pdf-recu planche-dxf planche-ifc planche-fabricants planche-kml planche-redressement planche-visionneuse planche-lot-echange planche-nuage planche-telemetre planche-accrochage-saisie planche-controle-modele
-planche-balises-scenes planche-echanges planche-versions planche-modelisation planche-emplacement-soleil planche-lots-4-6 planche-lot-5 sandbox-module extensions-page extensions-commandes
-extensions-evenements extensions-fichiers extensions-panneau extensions-outil planche-serveur sandbox-axes sandbox-reperes sandbox-origine sandbox-reperes-lies planche-lot-7 porte-p1-reduite p2-noyau-exact
-porte-p1-p2 p2-structure p2-bois-tolerie p2-reseaux p2-coordination p2-documentation p2-automatisation interface-anglais planche-boutons planche-detachee-documents atelier-barre planche-barre-outils"
+# La liste n'est plus écrite ici : e2e_defaut la lit dans le ci.yml du commit approuvé ($SRC), dans l'ordre de la CI,
+# sans les scénarios de E2E_HORS ni ceux qui lisent les courriels (lib-invitations, MAILPIT, API_LOG). Une recette
+# ajoutée à la CI entre donc d'elle-même dans la recette complète, sans changer ce script (tests/run.sh vérifie l'égalité
+# avec la référence calculée en Python).
+E2E_HORS="comptes-api comptes-securite comptes-admin geodata studio-preuves-e extensions-administration extensions-ecarts planche-bibliotheque"
+e2e_defaut() {
+  local ci=$SRC/.github/workflows/ci.yml s
+  [ -f "$ci" ] || die "liste e2e : $ci absent"
+  grep -E '^[[:space:]]+([A-Z_]+=[^[:space:]]+ )*node apps/web/e2e/[a-z0-9-]+\.mjs' "$ci" \
+    | sed -E 's#^[[:space:]]+([A-Z_]+=[^[:space:]]+ )*node apps/web/e2e/([a-z0-9-]+)\.mjs.*#\2#' | awk '!vu[$0]++' \
+    | while read -r s; do
+        case " $E2E_HORS " in *" $s "*) continue ;; esac
+        grep -qE 'lib-invitations|MAILPIT|API_LOG' "$SRC/apps/web/e2e/$s.mjs" 2>/dev/null && continue
+        printf '%s ' "$s"
+      done
+}
 
 die() { echo "fadi-preprod : $*" >&2; exit 1; }
 log() { echo "── $*"; }
@@ -635,7 +640,7 @@ npm run test:scripts'
     journal check.log recette ;;
   e2e)
     verifier_disposition; nouveau_run e2e; garde; app_demarree
-    liste=${*:-$E2E_DEFAUT}; ok=0; ko=""
+    if [ $# -gt 0 ]; then liste=$*; else liste=$(e2e_defaut) || exit 1; [ -n "$liste" ] || die "liste e2e vide"; fi; ok=0; ko=""
     for s in $liste; do
       [[ $s =~ ^[a-z0-9-]+$ ]] || die "scénario invalide : $s"
       [ -f "$SRC/apps/web/e2e/$s.mjs" ] || die "scénario inconnu : $s"

@@ -47,7 +47,7 @@ export function PanneauIfcStructure({
   onGeoref: (g: boolean) => void;
   /** Valeurs du géoréférencement, ou motif s'il est impossible. */
   georefTexte: { readonly possible: boolean; readonly texte: string };
-  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number };
+  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>> };
   constats: readonly ConstatIfc[] | null;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -56,7 +56,21 @@ export function PanneauIfcStructure({
 }) {
   const lignes: [string, string][] = [
     ["IfcBuildingStorey", t("planche.ifc.classe.etages", { nombre: String(classes.etages) })],
-    ...Object.entries(classes.classes).sort((a, b) => a[0].localeCompare(b[0])).map(([c, n]) => [c, t("planche.ifc.classe.objets", { nombre: String(n) })] as [string, string]),
+    // (F16, lot 0) Portes et portes-fenêtres nommées ; les génériques comptés sur le total écrit.
+    // (F16, lot 1) Objets classés à la main et types de murs (IfcWallType), rangés avec les classes.
+    ...[
+      ...Object.entries(classes.classes).map(([c, n]) => [
+        c,
+        c === "IfcBuildingElementProxy"
+          ? t("planche.ifc.classe.generiques", { nombre: String(n), total: String(classes.total), pourcent: String(Math.round((100 * n) / Math.max(1, classes.total))) })
+          : c === "IfcDoor"
+            ? t("planche.ifc.classe.portes", { nombre: String(n) })
+            : classes.choisies[c] === n
+              ? t("planche.ifc.classe.choisies", { nombre: String(n) })
+              : t("planche.ifc.classe.objets", { nombre: String(n) }),
+      ] as [string, string]),
+      ...(classes.typesMurs > 0 ? [["IfcWallType", t("planche.ifc.classe.types", { nombre: String(classes.typesMurs) })] as [string, string]] : []),
+    ].sort((a, b) => a[0].localeCompare(b[0])),
     ["IfcSpace", t("planche.ifc.classe.locaux", { nombre: String(classes.locaux) })],
     ...(classes.importes > 0 ? [[t("planche.ifc.classe.importes"), t("planche.ifc.classe.importes-valeur", { nombre: String(classes.importes) })] as [string, string]] : []),
   ];
@@ -79,6 +93,7 @@ export function PanneauIfcStructure({
           </div>
         ))}
       </dl>
+      {classes.typesMurs > 0 && <p className="inspecteur-aide" data-planche-ifc-types-note="">{t("planche.ifc.types.note")}</p>}
       <label className="planche-ifc-georef">
         <input type="checkbox" checked={georef && georefTexte.possible} disabled={!georefTexte.possible} onKeyDown={arreter} onChange={(e) => onGeoref(e.target.checked)} data-planche-ifc-georef /> {t("planche.ifc.georef")}
       </label>
