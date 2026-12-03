@@ -6,7 +6,7 @@
  * (SET / ALTER, déclenchée par l'outil Interagir — phase 1, lot 1). Chaque changement est une opération de la Planche
  * (Annuler). Aucun code : des formules.
  */
-import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, contexteFormule, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
+import { ATTRIBUTS_DYNAMIQUES, type AttributDynamique, type ComposantDynamique, type ErreurDynamique, type Id, type Modele, type ParametreDynamique, type UniteSaisie, type ValeurDynamique, choixOptionGroupe, contexteFormule, estComposantDynamique, estParametreLongueur, evaluerParametres, formaterLongueurUnite, nomParametreValide, nombreInstances, objetsPilotables, parametresProjetLus, saisieDuProjet } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { type CleMessage, t } from "../messages";
@@ -134,8 +134,8 @@ function ListeErreurs({ erreurs }: { erreurs: readonly ErreurDynamique[] }) {
 }
 
 /**
- * (F18, lot 1, maquette 1b) Édition groupée : seules les options communes (même nom) aux composants sélectionnés sont
- * montrées ; une valeur changée s'applique à tous en un seul pas. Paramètres et règles : un seul composant sélectionné.
+ * (F18, lot 1, maquette 1b) Édition groupée : seules les options présentes sur tous les composants et leurs choix
+ * communs sont proposés. Une option sans choix commun n’est pas éditable en groupe. Une modification = un seul pas.
  */
 function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, disponibilite, affichage, onOptionGroupe }: {
   modele: Modele;
@@ -159,14 +159,19 @@ function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, di
         const q = d!.dynamique!.parametres.find((x) => x.option && x.nom.toLowerCase() === p.nom.toLowerCase());
         return q ? { p: q, texte: q.option!.choix?.find((c) => c.valeur === q.valeur)?.libelle ?? afficherValeur(q, evaluees[k]![q.nom], affichage) } : null;
       });
-      return parDef.every((x) => x !== null) ? { p, parDef: parDef as { p: ParametreDynamique; texte: string }[] } : null;
+      if (parDef.some((x) => x === null)) return null;
+      const options = parDef.filter((x) => x !== null);
+      const choix = choixOptionGroupe(options.map((x) => x.p));
+      return choix?.length === 0 ? null : { p, parDef: options, choix };
     })
     .filter((x) => x !== null);
   const changer = (c: (typeof communes)[number], valeur: string) => {
     const textes = [...new Set(c.parDef.map((x) => x.texte))];
     const avant = textes.length === 1 ? textes[0]! : t("planche.dynamique.groupe.differentes", { valeurs: textes.join(", ") });
-    const v = c.p.option!.choix?.length ? valeur : saisieOption(c.p, valeur, affichage);
-    const apres = c.p.option!.choix?.find((x) => x.valeur === v)?.libelle ?? v;
+    const choix = c.choix?.find((x) => x.valeur === valeur);
+    if (c.choix && !choix) return;
+    const v = choix?.valeur ?? saisieOption(c.p, valeur, affichage);
+    const apres = choix?.libelle ?? v;
     onOptionGroupe(groupe.definitions, c.p.nom, v);
     setAvis(t("planche.dynamique.groupe.avis", { nom: c.p.option!.libelle || c.p.nom, avant, apres, n: String(groupe.composants) }));
   };
@@ -190,11 +195,11 @@ function PanneauDynamiqueGroupe({ modele, groupe, erreurs, lecture, executer, di
             return (
               <label key={p.nom} className="planche-debit-champ">
                 <span>{p.option!.libelle || p.nom}</span>
-                {p.option!.choix?.length ? (
+                {c.choix ? (
                   <select value={differentes ? "" : p.valeur} disabled={lecture} onKeyDown={arreter} onChange={(e) => changer(c, e.target.value)} data-planche-dynamique-option={p.nom}>
                     {differentes && <option value="" disabled>{libelleDiff}</option>}
-                    {!differentes && !p.option!.choix.some((x) => x.valeur === p.valeur) && <option value={p.valeur}>{p.valeur}</option>}
-                    {p.option!.choix.map((x) => <option key={x.valeur} value={x.valeur}>{x.libelle}</option>)}
+                    {!differentes && !c.choix.some((x) => x.valeur === p.valeur) && <option value={p.valeur} disabled>{p.valeur}</option>}
+                    {c.choix.map((x) => <option key={x.valeur} value={x.valeur}>{x.libelle}</option>)}
                   </select>
                 ) : (
                   <Champ valeur={differentes ? "" : c.parDef[0]!.texte} placeholder={differentes ? libelleDiff : undefined} onValider={(v) => { if (v.trim()) changer(c, v); }} disabled={lecture} maxLength={500} data-planche-dynamique-option={p.nom} />

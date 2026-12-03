@@ -47,6 +47,7 @@ export const MESSAGES_ERREUR_DYNAMIQUE = {
   logarithme: "Logarithme d'un nombre négatif ou nul.",
   choose: "CHOOSE : rang hors de la liste.",
   option: "{fonction} : « {nom} » n'est pas un paramètre à liste.",
+  "option-groupe": "« {valeur} » n’est pas un choix commun pour « {nom} ».",
   incomplete: "Formule incomplète.",
   parenthese: "Parenthèse non fermée.",
   "parenthese-apres": "Parenthèse non fermée après {nom}.",
@@ -668,16 +669,32 @@ export function definirParametre(m: Modele, definition: Id, nom: string, valeur:
 }
 
 /**
- * (F18, lot 1) Édition groupée : la même option (même nom, sans tenir compte de la casse) prend la même valeur dans
- * chaque composant dynamique donné, puis chacun est redessiné ; un composant qui ne la porte pas n'est pas touché.
+ * Les listes contraignent la valeur, jamais leurs libellés. Un champ libre n’impose pas de restriction.
+ * Renvoie undefined sans aucune liste, ou une liste vide si aucun choix n’est commun. L’ordre et les libellés
+ * sont ceux de la première liste.
+ */
+export function choixOptionGroupe(parametres: readonly ParametreDynamique[]) {
+  const listes = parametres.flatMap((p) => p.option?.choix?.length ? [p.option.choix] : []);
+  return listes[0]?.filter((choix) => listes.every((l) => l.some((c) => c.valeur === choix.valeur)));
+}
+
+/**
+ * (F18, lot 1) Les composants sans ce paramètre restent intacts. Si l’une des listes présentes refuse la valeur,
+ * aucun composant n’est modifié ; sinon tous les paramètres de même nom sont mis à jour, sans tenir compte de la casse.
  */
 export function definirParametreGroupe(m: Modele, definitions: readonly Id[], nom: string, valeur: string): ResultatDynamique & { readonly modifies: readonly Id[] } {
+  const presents = [...new Set(definitions)].flatMap((d) => {
+    const p = m.definitions[d]?.dynamique?.parametres.find((x) => x.nom.toLowerCase() === nom.toLowerCase());
+    return p ? [{ d, p }] : [];
+  });
+  const choix = choixOptionGroupe(presents.map(({ p }) => p));
+  if (choix && !choix.some((c) => c.valeur === valeur)) {
+    return { modele: m, erreurs: [erreur(nom, "option-groupe", { nom, valeur })], modifies: [] };
+  }
   let modele = m;
   const erreurs: ErreurDynamique[] = [];
   const modifies: Id[] = [];
-  for (const d of new Set(definitions)) {
-    const p = modele.definitions[d]?.dynamique?.parametres.find((x) => x.nom.toLowerCase() === nom.toLowerCase());
-    if (!p) continue;
+  for (const { d, p } of presents) {
     const r = definirParametre(modele, d, p.nom, valeur);
     modele = r.modele;
     modifies.push(d);
