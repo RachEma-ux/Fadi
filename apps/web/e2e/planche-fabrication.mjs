@@ -106,6 +106,13 @@ const m0 = await modele();
 const plaque = Object.values(m0.racine.faces).find((f) => f.trous.length === 1);
 check("plaque percée dessinée (une face avec un trou)", !!plaque);
 
+// Les mesures du projet sont des mm : les valeurs saisies sans suffixe doivent les respecter.
+await page.locator("[data-planche-panneau-icone='info-modele']").click();
+const panneauUnites = page.locator("[data-planche-panneau='info-modele']");
+await panneauUnites.locator("[data-planche-unite]").selectOption("mm");
+await panneauUnites.locator(".canevas-fermer").evaluate((b) => b.click());
+check("unité du projet : millimètres", (await modele()).annotations?.reglages?.uniteSaisie === "mm");
+
 // --- Mettre à plat (G) ---------------------------------------------------------------------------------------------------
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), plaque.id);
 const pas0 = await pas();
@@ -123,9 +130,23 @@ await page.screenshot({ path: `${OUT}/2-gabarit-pose.png` });
 
 // --- Écart corrigé au champ Mesures : même pas --------------------------------------------------------------------------
 await vue.focus();
-await saisir("50mm");
+await saisir("50");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().definitions).some((d) => d.donnees?.fabrication?.ecart === 0.05));
-check("écart 50 mm tapé au champ Mesures : le gabarit est reposé, sans nouveau pas", (await pas()) === pas0 + 1);
+check("écart 50 sans suffixe : 50 mm et aucun nouveau pas", (await pas()) === pas0 + 1);
+
+// Changer réellement d’outil doit rendre Mesures au rectangle, sans recréer le gabarit.
+const rectangle = page.locator('[data-planche-outil="rectangle"]').first();
+await rectangle.click();
+await page.waitForFunction(() => window.fadiPlanche.outil() === "rectangle");
+const racineAvant = Object.keys((await modele()).racine.faces).length;
+await cliquer({ x: -1, y: -1, z: 0 });
+const r2 = await pointVisiblePlanche(page, { x: -0.5, y: -0.6, z: 0 });
+await page.mouse.move(r2.x, r2.y, { steps: 5 });
+await saisir("500;400");
+await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n + 1, racineAvant);
+check("Rectangle reprend ses mesures après l’écart Fabrication, sans modifier le gabarit", gabarit(await modele()).def.donnees.fabrication.ecart === 0.05);
+await page.keyboard.press("Escape");
+await page.keyboard.press("Space");
 
 // --- Clic droit sur le trou du gabarit → Poche, profondeur tapée ---------------------------------------------------------
 const m2 = await modele();
@@ -150,11 +171,11 @@ await page.screenshot({ path: `${OUT}/3-classe-de-decoupe.png` });
 await itemPoche.click();
 const pas1 = await pas();
 await page.waitForTimeout(150);
-await saisir("6mm");
+await saisir("6");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().definitions).some((d) => Object.values(d.donnees?.fabrication?.classes ?? {}).some((c) => c.classe === "poche")));
 const g3 = gabarit(await modele());
 const poche = Object.values(g3.def.donnees.fabrication.classes).find((c) => c.classe === "poche");
-check("Poche, profondeur 6 mm tapée au champ Mesures, en un pas", poche?.profondeur === 0.006 && (await pas()) === pas1 + 1, JSON.stringify(poche));
+check("Poche, 6 saisi sans suffixe : profondeur 6 mm, en un pas", poche?.profondeur === 0.006 && (await pas()) === pas1 + 1, JSON.stringify(poche));
 
 // --- Exporter le gabarit (Maj+G) : SVG puis DXF -------------------------------------------------------------------------
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), g3.occ.id);
@@ -179,6 +200,23 @@ check("DXF : calques par classe (DECOUPE_EXTERIEURE, POCHE_6MM), polylignes", dD
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction(() => !Object.values(window.fadiPlanche.modele().definitions).some((d) => Object.values(d.donnees?.fabrication?.classes ?? {}).some((c) => c.classe === "poche")));
 check("Annuler : un pas (la poche redevient intérieure)", true);
+
+// La deuxième sélection de Poche est distincte de la recette d’export : on vérifie son abandon sans toucher au modèle.
+await vue.focus();
+await page.keyboard.press("Space");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "selection");
+const ciblePoche = await pointVisiblePlanche(page, milieu);
+await page.mouse.move(ciblePoche.x, ciblePoche.y, { steps: 4 });
+await page.mouse.click(ciblePoche.x, ciblePoche.y, { button: "right" });
+await itemClasse.waitFor();
+await itemClasse.hover();
+await itemClasse.click().catch(() => undefined);
+await itemPoche.click();
+await page.waitForFunction(() => /Profondeur|Poche/.test(document.querySelector("label[for=planche-mesures]")?.textContent ?? ""));
+const pasPoche = await pas();
+await rectangle.click();
+await page.waitForFunction(() => window.fadiPlanche.outil() === "rectangle");
+check("changer d’outil abandonne aussi la profondeur de poche", !/Profondeur|Poche/.test(await page.locator("label[for=planche-mesures]").innerText()) && (await pas()) === pasPoche);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

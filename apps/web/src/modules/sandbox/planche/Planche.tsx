@@ -17,6 +17,7 @@ import {
   afficherTout,
   appliquerDeltaPlanche,
   analyserSaisie,
+  saisieDuProjet,
   appliquer as appliquerMatrice,
   baliserOccurrences,
   boiteOccurrence,
@@ -1024,7 +1025,8 @@ function contourFabrication(m: Modele, el: { readonly genre: "face" | "arete"; r
 /** F22, lot 1 : saisie attendue au champ Mesures après « Mettre à plat » (écart) ou le choix « Poche » (profondeur). */
 type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
-  | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string };
+  | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
+type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
 type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
@@ -1183,7 +1185,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Saisie de Mesures pour la Fabrication : `true` si elle l'a prise (écart, profondeur de poche). */
   const validerFabRef = useRef<(saisie: string) => boolean>(() => false);
   const choisirClasseRef = useRef<(definition: string, cle: string, classe: ClasseDecoupe) => void>(() => undefined);
-  const [exportGabarit, setExportGabarit] = useState<{ readonly definition: string; readonly nom: string; readonly occurrence: string } | null>(null);
+  const [exportGabarit, setExportGabarit] = useState<CibleGabarit | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   // Cas 4, étape 7a : import hors du fil principal (progression, Annuler / Échap).
   const [importCours, setImportCours] = useState<(EtatImport & { readonly fichier: string; readonly octets: number }) | null>(null);
@@ -1968,6 +1970,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const avant = outilRef.current;
         if (id !== avant && !options.garderPrecedent) precedentRef.current = avant;
         const reprise = outilEnPauseRef.current?.cle === id ? outilEnPauseRef.current.etat : null;
+        if (attenteFabRef.current) setAttenteFab(null);
         outilRef.current = id;
         etatMachineRef.current = reprise ?? machineParId(id)?.initial() ?? null;
         setOutilId(id);
@@ -1983,6 +1986,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setGrille(false);
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
+        if (attenteFabRef.current) setAttenteFab(null);
         outilRef.current = id;
         etatMachineRef.current = machineParId(id)?.initial() ?? null;
         setOutilId(id);
@@ -2034,6 +2038,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
       const etatQuitte = etatMachineRef.current;
       const quitte = outilRef.current;
+      if (attenteFabRef.current) setAttenteFab(null);
       outilRef.current = id;
       etatMachineRef.current = machineParId(id)?.initial() ?? null;
       passerOutilExtensionRef.current(quitte, id, etatQuitte);
@@ -2057,7 +2062,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (!idsBarreRef.current.includes(id)) setRecent(id);
       rafraichir();
     },
-    [readOnly, rafraichir, setTexte],
+    [readOnly, rafraichir, setAttenteFab, setTexte],
   );
 
   demandeOutilRef.current = choisirOutil;
@@ -9131,7 +9136,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const refusVolume = etatBarre?.includes(MOTIF_RETOUCHE_VOLUME) ?? false;
   // Cas 2, lot 2 (n° 21) : les longueurs proposées par l'outil (« 2.40 m ») s'affichent dans l'unité du projet ; une
   // saisie tapée reste telle quelle. Les valeurs stockées ne changent jamais (mètres).
-  const attenteFabActive = attenteFab && (attenteFab.genre === "profondeur" || attenteFab.apres === hist.present.modele) ? attenteFab : null;
+  const attenteFabActive = attenteFab?.apres === hist.present.modele ? attenteFab : null;
   const valeurMesures = texte?.texte ?? (attenteFabActive?.genre === "ecart" ? `${String(Math.round(attenteFabActive.ecart * 1e4) / 10).replace(".", SEPARATEUR_DECIMAL)} mm` : vue.mesures?.valeur !== undefined ? convertirLongueursAffichees(vue.mesures.valeur, uniteProjet, SEPARATEUR_DECIMAL) : "");
 
   const boutonOutil = (o: Outil, dansGrille = false) => {
@@ -10571,17 +10576,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // ——— F22 Fabrication, lots 0 et 1 : mettre à plat en gabarit de découpe, classes des contours, export SVG / DXF.
   /** Gabarit choisi : l'objet choisi seul, ou le gabarit ouvert. */
-  const gabaritDecoupeChoisi = (): { readonly definition: string; readonly nom: string; readonly occurrence: string } | null => {
+  const gabaritDecoupeChoisi = (): CibleGabarit | null => {
     const m = hist.present.modele;
     if (dans !== undefined) {
       // Le gabarit ouvert : son occurrence vit dans le contexte parent du chemin.
       const occ = contexteDe(m, cheminRef.current.length > 1 ? cheminRef.current[cheminRef.current.length - 2] : undefined).occurrences[dans];
-      if (occ && estGabarit(m, occ.definition)) return { definition: occ.definition, nom: m.definitions[occ.definition]!.nom, occurrence: dans };
+      if (occ && estGabarit(m, occ.definition)) return { definition: occ.definition, nom: m.definitions[occ.definition]!.nom, occurrence: dans, chemin: [...cheminRef.current] };
     }
     const c = contexteDe(m, dans);
     const occs = selectionRef.current.filter((id) => c.occurrences[id]);
     const o = occs.length === 1 ? c.occurrences[occs[0]!]! : null;
-    return o && estGabarit(m, o.definition) ? { definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: o.id } : null;
+    return o && estGabarit(m, o.definition) ? { definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: o.id, chemin: [...cheminRef.current, o.id] } : null;
   };
   const etatFabrication = () => {
     const c = contexteDe(hist.present.modele, dans);
@@ -10607,7 +10612,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   const choisirClasse = (definition: string, cle: string, classe: ClasseDecoupe, profondeur?: number) => {
     if (classe === "poche" && profondeur === undefined) {
-      setAttenteFab({ genre: "profondeur", definition, cle });
+      setAttenteFab({ genre: "profondeur", definition, cle, apres: histRef.current.present.modele });
       setTexte(null);
       setMessage(t("planche.fabrication.profondeur-taper"));
       champMesures.current?.focus();
@@ -10619,7 +10624,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   validerFabRef.current = (saisie: string) => {
     const af = attenteFabRef.current;
     if (!af) return false;
-    if (af.genre === "ecart" && histRef.current.present.modele !== af.apres) {
+    if (histRef.current.present.modele !== af.apres) {
       setAttenteFab(null);
       return false;
     }
@@ -10627,7 +10632,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (af.genre === "profondeur") setMessage(t("planche.fabrication.profondeur-taper"));
       return af.genre === "profondeur";
     }
-    const r = analyserSaisie(saisie, { attendu: "longueur", separateurDecimal: SEPARATEUR_DECIMAL });
+    const r = analyserSaisie(saisie, { ...saisieDuProjet(histRef.current.present.modele), attendu: "longueur", separateurDecimal: SEPARATEUR_DECIMAL });
     if (af.genre === "profondeur") {
       if (r.genre !== "longueur" || !(r.valeur > 0)) {
         setMessage(t("planche.fabrication.motif.profondeur"));
@@ -10659,7 +10664,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!g) return;
     const m = hist.present.modele;
     try {
-      const texteFichier = format === "svg" ? svgGabarit(m, g.definition, options) : dxfGabarit(m, g.definition);
+      const texteFichier = format === "svg" ? svgGabarit(m, g.definition, options, g.chemin) : dxfGabarit(m, g.definition, g.chemin);
       const fichier = nomFichierGabarit(g.nom, format);
       telechargerFichier(new Blob([texteFichier], { type: format === "svg" ? "image/svg+xml" : "application/dxf" }), fichier);
       setExportGabarit(null);
@@ -10669,7 +10674,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (e instanceof ErreurFabrication && e.motif === "ouvert") {
         // Les arêtes du contour ouvert sont choisies dans le gabarit ouvert.
         const aretes = aretesOuvertesGabarit(m, g.definition);
-        poserDans(g.occurrence, [g.occurrence]);
+        poserDans(g.occurrence, g.chemin);
         setSelection(aretes);
         setMessage(t("planche.fabrication.motif.ouvert", { nombre: String(aretes.length) }));
         rafraichir();
@@ -14661,7 +14666,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
-                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ })} /> : null;
+                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })} /> : null;
               }}
               coupe={(planId) => {
                 const plan = hist.present.modele.annotations?.plansDeCoupe[planId];
@@ -14846,7 +14851,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           }}
         />
       )}
-      {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
+      {exportGabarit && hist.present.modele.definitions[exportGabarit.definition] && <DialogueExporterGabarit modele={hist.present.modele} definition={exportGabarit.definition} chemin={exportGabarit.chemin} nom={exportGabarit.nom} separateur={SEPARATEUR_DECIMAL} onExporter={exporterGabarit} onAnnuler={() => setExportGabarit(null)} />}
       {dialogueDeplacer && (
         <DialogueDeplacer
           cibles={ciblesDeplacement(hist.present.modele, dialogueDeplacer.ids, dialogueDeplacer.dans, (id) => nomOccurrence(hist.present.modele, id), t("planche.contexte.racine"))}

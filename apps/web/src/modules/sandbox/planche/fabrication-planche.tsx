@@ -53,14 +53,14 @@ export function SectionDecoupe({ modele, definition, separateur, onExporter }: {
 }
 
 /** Fenêtre « Exporter le gabarit » : format, échelle 1:1 en mm, couleur par classe, épaisseur, option défonceuse. */
-export function DialogueExporterGabarit({ modele, definition, nom, separateur, onExporter, onAnnuler }: { modele: Modele; definition: Id; nom: string; separateur: "." | ","; onExporter: (format: FormatGabarit, options: OptionsExportGabarit) => void; onAnnuler: () => void }) {
+export function DialogueExporterGabarit({ modele, definition, chemin, nom, separateur, onExporter, onAnnuler }: { modele: Modele; definition: Id; chemin: readonly Id[]; nom: string; separateur: "." | ","; onExporter: (format: FormatGabarit, options: OptionsExportGabarit) => void; onAnnuler: () => void }) {
   const [format, setFormat] = useState<FormatGabarit>("svg");
   const [couleurs, setCouleurs] = useState<Record<ClasseDecoupe, string>>({ ...COULEURS_DECOUPE_DEFAUT });
   const [epaisseur, setEpaisseur] = useState(`${nombreFr(EPAISSEUR_TRAIT_DEFAUT, separateur)} mm`);
   const [defonceuse, setDefonceuse] = useState(false);
   const premier = useRef<HTMLButtonElement | null>(null);
   useEffect(() => premier.current?.focus(), []);
-  const taille = tailleGabarit(modele, definition);
+  const taille = tailleGabarit(modele, definition, chemin);
   const fichier = nomFichierGabarit(nom, format);
   const ep = Number(epaisseur.replace(",", ".").replace(/\s*mm$/i, ""));
   return (

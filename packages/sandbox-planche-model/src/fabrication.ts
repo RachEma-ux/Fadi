@@ -33,7 +33,7 @@ const ACI: Readonly<Record<ClasseDecoupe, number>> = { exterieure: 1, interieure
 const TOL_PLAT = 1e-6;
 
 /** Motifs de refus, traduits par l'interface. */
-export type MotifFabrication = "rien" | "sans-face" | "lecture" | "pas-gabarit" | "hors-plan" | "ouvert" | "profondeur" | "contour";
+export type MotifFabrication = "rien" | "sans-face" | "lecture" | "pas-gabarit" | "hors-plan" | "ouvert" | "profondeur" | "contour" | "imbrique" | "transformation";
 export class ErreurFabrication extends Error {
   constructor(readonly motif: MotifFabrication) {
     super(`fabrication:${motif}`);
@@ -300,10 +300,33 @@ interface Contour2D {
   readonly points: readonly { readonly x: number; readonly y: number }[];
 }
 
+/**
+ * Autorise le placement rigide direct de l'occurrence réelle (translation/rotation). Les changements de taille,
+ * cisaillements et miroirs ne sont pas transposés dans ce format : un fichier à l'échelle ou au sens erroné est refusé.
+ * Sans chemin, les fonctions pures opèrent explicitement sur la définition locale.
+ */
+function verifierPlacementGabarit(m: Modele, definition: Id, chemin: readonly Id[]): void {
+  let contexteCourant = m.racine;
+  let d: Id | undefined;
+  for (const id of chemin) {
+    d = contexteCourant.occurrences[id]?.definition;
+    if (!d || !m.definitions[d]) throw new ErreurFabrication("pas-gabarit");
+    contexteCourant = m.definitions[d]!.contenu;
+  }
+  const M = matriceChemin(m, chemin);
+  if (d !== definition || !M) throw new ErreurFabrication("pas-gabarit");
+  const [x, y, z] = [v3(M[0]!, M[4]!, M[8]!), v3(M[1]!, M[5]!, M[9]!), v3(M[2]!, M[6]!, M[10]!)] as const;
+  const ecart = Math.max(Math.abs(len(x) - 1), Math.abs(len(y) - 1), Math.abs(len(z) - 1),
+    Math.abs(dot(x, y)), Math.abs(dot(x, z)), Math.abs(dot(y, z)), Math.abs(dot(cross(x, y), z) - 1));
+  if (!M.every(Number.isFinite) || !(ecart <= 1e-8)) throw new ErreurFabrication("transformation");
+}
+
 /** Contours du gabarit en millimètres, à 1:1, dans son plan ; refus motivé s'il n'est plus à plat ou s'il est ouvert. */
-export function contoursEnMillimetres(m: Modele, definition: Id): { readonly contours: readonly Contour2D[]; readonly largeur: number; readonly hauteur: number } {
+export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly contours: readonly Contour2D[]; readonly largeur: number; readonly hauteur: number } {
   if (!estGabarit(m, definition)) throw new ErreurFabrication("pas-gabarit");
+  if (chemin !== undefined) verifierPlacementGabarit(m, definition, chemin);
   const c = m.definitions[definition]!.contenu;
+  if (Object.keys(c.occurrences).length > 0) throw new ErreurFabrication("imbrique");
   const contours = contoursGabarit(m, definition);
   if (contours.length === 0) throw new ErreurFabrication("sans-face");
   if (aretesOuvertesGabarit(m, definition).length > 0) throw new ErreurFabrication("ouvert");
@@ -321,9 +344,9 @@ export function contoursEnMillimetres(m: Modele, definition: Id): { readonly con
 }
 
 /** Taille du gabarit (mm), ou `null` s'il ne peut pas être exporté. */
-export function tailleGabarit(m: Modele, definition: Id): { readonly largeur: number; readonly hauteur: number } | null {
+export function tailleGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly largeur: number; readonly hauteur: number } | null {
   try {
-    const r = contoursEnMillimetres(m, definition);
+    const r = contoursEnMillimetres(m, definition, chemin);
     return { largeur: r.largeur, hauteur: r.hauteur };
   } catch {
     return null;
@@ -340,11 +363,11 @@ const couleurSure = (c: string | undefined, defaut: string): string => (c && /^#
  * SVG du gabarit : millimètres, 1:1 (largeur et hauteur écrites en mm), y vers le haut retourné pour l'écran, un groupe
  * par classe. Avec l'option défonceuse : remplissages normalisés et profondeur de poche (`shaper:cutDepth`).
  */
-export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = {}): string {
-  const { contours, largeur, hauteur } = contoursEnMillimetres(m, definition);
+export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = {}, chemin?: readonly Id[]): string {
+  const { contours, largeur, hauteur } = contoursEnMillimetres(m, definition, chemin);
   const couleurs = CLASSES_DECOUPE.reduce((r, k) => ({ ...r, [k]: couleurSure(o.couleurs?.[k], COULEURS_DECOUPE_DEFAUT[k]) }), {} as Record<ClasseDecoupe, string>);
   const ep = o.epaisseur !== undefined && Number.isFinite(o.epaisseur) && o.epaisseur > 0 ? o.epaisseur : EPAISSEUR_TRAIT_DEFAUT;
-  const chemin = (x: Contour2D): string => `M${x.points.map((p) => `${nombre(p.x)} ${nombre(hauteur - p.y)}`).join(" L")} Z`;
+  const traceSvg = (x: Contour2D): string => `M${x.points.map((p) => `${nombre(p.x)} ${nombre(hauteur - p.y)}`).join(" L")} Z`;
   const L: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg xmlns="http://www.w3.org/2000/svg"${o.defonceuse ? ` xmlns:shaper="http://www.shapertools.com/namespaces/shaper"` : ""} width="${nombre(largeur)}mm" height="${nombre(hauteur)}mm" viewBox="0 0 ${nombre(largeur)} ${nombre(hauteur)}">`,
@@ -358,12 +381,12 @@ export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = 
     for (const x of liste) {
       const prof = x.profondeur !== null ? ` data-profondeur-mm="${nombre(x.profondeur)}"` : "";
       if (!o.defonceuse) {
-        L.push(`<path d="${chemin(x)}" fill="none" stroke="${couleurs[classe]}" stroke-width="${nombre(ep)}"${prof}/>`);
+        L.push(`<path d="${traceSvg(x)}" fill="none" stroke="${couleurs[classe]}" stroke-width="${nombre(ep)}"${prof}/>`);
         continue;
       }
       const remplissage = classe === "exterieure" ? `fill="#000000" stroke="#000000"` : classe === "interieure" ? `fill="#ffffff" stroke="#000000"` : classe === "poche" ? `fill="#7f7f7f" stroke="none"` : `fill="none" stroke="#7f7f7f"`;
       const shaper = x.profondeur !== null ? ` shaper:cutDepth="${nombre(x.profondeur)}mm"` : "";
-      L.push(`<path d="${chemin(x)}" ${remplissage} stroke-width="${nombre(ep)}"${shaper}${prof}/>`);
+      L.push(`<path d="${traceSvg(x)}" ${remplissage} stroke-width="${nombre(ep)}"${shaper}${prof}/>`);
     }
     L.push(`</g>`);
   }
@@ -378,8 +401,8 @@ export function calqueGabarit(classe: ClasseDecoupe, profondeur: number | null):
 }
 
 /** DXF R2000 du gabarit : millimètres, 1:1, une polyligne fermée par contour, un calque par classe. */
-export function dxfGabarit(m: Modele, definition: Id): string {
-  const { contours } = contoursEnMillimetres(m, definition);
+export function dxfGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): string {
+  const { contours } = contoursEnMillimetres(m, definition, chemin);
   const dxf: Dxf = ecrivainDxf(4);
   for (const x of contours) {
     const calque = dxf.calqueLibre(calqueGabarit(x.classe, x.profondeur), ACI[x.classe], 13);

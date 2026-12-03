@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { relireDxf } from "./dxf-feuilles.js";
 import { ErreurFabrication, aretesOuvertesGabarit, classerContour, comptesGabarit, contourDe, contoursEnMillimetres, contoursGabarit, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, tailleGabarit } from "./fabrication.js";
-import { type Modele, aire, ajouterSegment, contexte, creerGroupeDepuisFaces, modeleVide } from "./geometrie-libre.js";
+import { type Modele, aire, ajouterSegment, contexte, creerGroupeDepuisFaces, echelle, grouper, modeleVide, rotation, transformer, translation } from "./geometrie-libre.js";
 import { type Vec3, v3 } from "./vecteur.js";
 
 const carre = (x0: number, y0: number, z: number, cx: number, cy: number): Vec3[] => [v3(x0, y0, z), v3(x0 + cx, y0, z), v3(x0 + cx, y0 + cy, z), v3(x0, y0 + cy, z)];
@@ -169,6 +169,40 @@ describe("F22 Fabrication — exporter le gabarit (lot 1)", () => {
     expect(aretesOuvertesGabarit(m2, def)).toHaveLength(1);
     expect(() => svgGabarit(m2, def)).toThrow("fabrication:ouvert");
     expect(tailleGabarit(m2, def)).toBeNull();
+  });
+
+  it("refuse les deux exports si une pièce a été groupée dans un gabarit multi-pièces, sans omettre silencieusement cette pièce", () => {
+    const { m, occ } = boite();
+    const ids = Object.keys(contexte(m, occ).faces).slice(0, 2);
+    const r = mettreAPlat(m, ids, { dans: occ });
+    const pid = Object.keys(contexte(r.modele, r.occurrence).faces)[0]!;
+    expect(contoursGabarit(r.modele, r.definition).length).toBeGreaterThan(1);
+    const groupe = grouper(r.modele, [pid], { dans: r.occurrence });
+    expect(Object.keys(contexte(groupe.modele, r.occurrence).faces)).toHaveLength(1);
+    expect(() => svgGabarit(groupe.modele, r.definition, {}, [r.occurrence])).toThrow("fabrication:imbrique");
+    expect(() => dxfGabarit(groupe.modele, r.definition, [r.occurrence])).toThrow("fabrication:imbrique");
+    expect(tailleGabarit(groupe.modele, r.definition, [r.occurrence])).toBeNull();
+  });
+
+  it("exporte les placements rigides directs, refuse une échelle ou un miroir sur l’occurrence ou un parent", () => {
+    const { m, def } = gabarit();
+    const occ = Object.values(m.racine.occurrences).find((o) => o.definition === def)!.id;
+    const origine = v3(0, 0, 0);
+    const rigide = transformer(transformer(m, [occ], rotation(origine, v3(1, 0, 0), Math.PI / 4)).modele, [occ], translation(v3(2, 3, 4))).modele;
+    expect(svgGabarit(rigide, def, {}, [occ])).toContain('width="400mm" height="300mm"');
+    expect(relireDxf(dxfGabarit(rigide, def, [occ]))!.entites).toEqual({ LWPOLYLINE: 2 });
+    for (const f of [v3(2, 2, 2), v3(-1, 1, 1), v3(2, 1, 1)]) {
+      const deforme = transformer(m, [occ], echelle(origine, f)).modele;
+      expect(() => svgGabarit(deforme, def, {}, [occ])).toThrow("fabrication:transformation");
+      expect(() => dxfGabarit(deforme, def, [occ])).toThrow("fabrication:transformation");
+      expect(tailleGabarit(deforme, def, [occ])).toBeNull();
+    }
+    const parent = grouper(m, [occ]);
+    const enfant = Object.values(contexte(parent.modele, parent.occurrence).occurrences)[0]!.id;
+    expect(tailleGabarit(parent.modele, def, [parent.occurrence, enfant])).toEqual({ largeur: 400, hauteur: 300 });
+    const scaled = transformer(parent.modele, [parent.occurrence], echelle(origine, v3(2, 2, 2))).modele;
+    expect(() => dxfGabarit(scaled, def, [parent.occurrence, enfant])).toThrow("fabrication:transformation");
+    expect(() => svgGabarit(m, def, {}, ["occurrence-perimee"])).toThrow("fabrication:pas-gabarit");
   });
 
   it("nom de fichier sûr", () => {
