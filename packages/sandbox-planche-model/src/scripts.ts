@@ -161,6 +161,7 @@ export const MESSAGES_ERREUR_SCRIPT = {
   identifiants: "{fonction} : identifiant ou liste d'identifiants attendus (reçu {recu}).",
   vide: "{fonction} : aucun élément donné.",
   introuvable: "{fonction} : « {id} » n'existe pas dans le contenu ouvert.",
+  parametre: "parametre : paramètre du projet « {nom} » inconnu ; déclarez-le dans Info modèle, Paramètres du projet.",
   face: "{fonction} : « {id} » n'est pas une face.",
   arete: "{fonction} : « {id} » n'est pas une arête.",
   limite: "Script arrêté : plus de {max} opérations de dessin.",
@@ -215,7 +216,7 @@ export const MAX_COPIES_SCRIPT = 500;
 /** Fonctions de l'objet `planche`, dans l'ordre de l'aide du panneau (contrôlé par test contre l'objet réel). */
 export const FONCTIONS_SCRIPT = [
   "ligne", "rectangle", "boite", "pousser", "deplacer", "copier", "tourner", "grouper", "composant", "effacer",
-  "selection", "faces", "aretes", "objets", "genre", "aire", "longueur", "points", "nom", "afficher",
+  "selection", "faces", "aretes", "objets", "genre", "aire", "longueur", "points", "nom", "parametre", "afficher",
 ] as const;
 export type FonctionScript = (typeof FONCTIONS_SCRIPT)[number];
 
@@ -426,6 +427,13 @@ export function creerFonctionsPlanche(modele: Modele, options: OptionsFonctionsP
       const occ = typeof objet === "string" ? ctx().occurrences[objet] : undefined;
       if (!occ) throw new ErreurScript("introuvable", { fonction: "nom", id: montrer(objet) });
       return occ.nom ?? m.definitions[occ.definition]?.nom ?? "";
+    },
+    /** (F18, lot 1) Paramètre du projet, en mètres, en lecture seule (nom sans égard à la casse). */
+    parametre: (nom) => {
+      const ps = Object.values(m.annotations?.reglages?.parametres ?? {});
+      const p = typeof nom === "string" ? ps.find((x) => x.nom.toLowerCase() === nom.trim().toLowerCase()) : undefined;
+      if (!p) throw new ErreurScript("parametre", { nom: typeof nom === "string" ? nom : montrer(nom) });
+      return p.valeur;
     },
     afficher: (...valeurs) => {
       options.afficher?.(valeurs.map(ecrire).join(" ").slice(0, MAX_LONGUEUR_LIGNE_JOURNAL));
