@@ -51,6 +51,8 @@ describe("registre du Sandbox — contenu", () => {
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "local").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["locaux", true, "panneau-locaux"], ["creer-local", true, "panneau-locaux"], ["supprimer-local", true, "panneau-locaux"]]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "echange").map((e) => [e.id, e.raccourci, e.emplacement, e.horsCatalogue])).toEqual([
       ["exporter-gltf", "Ctrl+Maj+Espace, Maj+I, B", "outils", true],
+      // F15, lot 1 : ouvrir un fichier SVG avec ses groupes, famille Échanges du menu par familles.
+      ["importer-svg", "Ctrl+Maj+Espace, Maj+I, S", "outils", true],
       ["natif-image", "Alt+F1", "panneau-natif-image", true],
     ]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "plan").map((e) => [e.id, e.raccourci])).toEqual([["plan-vectoriel", "Ctrl+F7"], ["exporter-plan-svg", "Ctrl+F8"], ["rafraichir-plan", "Ctrl+F1"], ["motifs-hachure", "Ctrl+F9"], ["nouveau-motif", "Ctrl+F10"], ["importer-motif", "Ctrl+F11"], ["supprimer-motif", "Ctrl+F12"]]);

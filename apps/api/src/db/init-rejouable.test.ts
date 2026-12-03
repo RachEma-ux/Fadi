@@ -23,3 +23,22 @@ describe("init.sql rejouable", () => {
     for (const f of ["ifczip", "gltf", "kml", "kmz", "prj", "las", "xyz", "pts"]) expect(listes[0]![1]).toContain(`'${f}'`);
   });
 });
+
+describe("migrations SVG des fichiers de référence", () => {
+  it("ajoute uniquement SVG aux formats historiques sans validation immédiate", () => {
+    const historique = sql.match(/ADD CONSTRAINT sandbox_references_fichiers_format_check CHECK \(format IN \(([^)]*)\)\)/)?.[1];
+    const ajout = readFileSync(new URL("./migrations/0013_sandbox_references_svg.sql", import.meta.url), "utf8");
+    const nouveaux = ajout.match(/ADD CONSTRAINT sandbox_references_fichiers_format_check\s+CHECK \(format IN \(([^)]*)\)\) NOT VALID;/)?.[1];
+    const formats = (liste: string | undefined) => [...(liste ?? "").matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect(historique).toBeDefined();
+    expect(nouveaux).toBeDefined();
+    expect(formats(historique)).not.toContain("svg");
+    expect(formats(nouveaux)).toEqual([...formats(historique), "svg"]);
+    expect(ajout).toMatch(/ALTER TABLE public\.sandbox_references_fichiers\s+DROP CONSTRAINT IF EXISTS sandbox_references_fichiers_format_check,/);
+  });
+
+  it("valide ensuite la contrainte dans sa propre migration", () => {
+    const validation = readFileSync(new URL("./migrations/0014_sandbox_references_svg_validate.sql", import.meta.url), "utf8");
+    expect(validation).toMatch(/ALTER TABLE public\.sandbox_references_fichiers\s+VALIDATE CONSTRAINT sandbox_references_fichiers_format_check;/);
+  });
+});

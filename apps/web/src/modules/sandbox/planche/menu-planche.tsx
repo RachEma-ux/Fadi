@@ -43,6 +43,8 @@ export interface ActionsMenuPlanche {
   /** F15, lot 4b : « glb » (glTF binaire) s'exporte seulement (l'import glTF passe par Formats des fabricants). */
   exporter(format: FormatEchange | "glb"): Promise<void>;
   importer(format: FormatEchange, fichier: File, unite: UniteFichier): Promise<void>;
+  /** F15, lot 1 : choisir un fichier SVG ; le panneau « Ouvrir un fichier SVG » suit (unité demandée s'il n'en porte pas). */
+  importerSvg?(): Promise<void>;
   telechargerPng(): Promise<void>;
   informations(): InformationsPlanche;
 }
@@ -482,6 +484,11 @@ export function MenuPlanche({ planches, courante, etat, serveur, actions, extens
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer={f} onClick={() => choisirFichier(f)}>{t("planche.sb.format-importer", { format: f.toUpperCase() })}</button>
                     </li>
                   ))}
+                  {actions.importerSvg && (
+                    <li role="none">
+                      <button type="button" role="menuitem" disabled={occupe} data-planche-importer="svg" onClick={() => void executer(async () => actions.importerSvg?.())}>{t("planche.sb.format-importer", { format: "SVG" })}</button>
+                    </li>
+                  )}
                   {formatsDxf?.importer.map((x) => (
                     <li key={x.cle} role="none">
                       <button type="button" role="menuitem" disabled={occupe} data-planche-importer={x.cle} onClick={() => void executer(async () => x.executer())}>{x.libelle}</button>
