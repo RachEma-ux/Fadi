@@ -2542,7 +2542,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     (quoi: "selection" | "balise" | "materiau") => {
       // Famille F11 (point 41) : même calcul que le panneau Métrés — coordonnées du monde, groupes et composants
       // imbriqués compris, échelle comprise ; matière et balise cherchées dans tout le modèle.
-      const r = aireMetree(histRef.current.present.modele, quoi, selectionRef.current, dansRef.current);
+      const r = aireMetree(histRef.current.present.modele, quoi, selectionRef.current, cheminRef.current);
       if (!r || r.nombre === 0) {
         setMessage(t("planche.aire.aucune"));
         return;
@@ -5339,7 +5339,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     metresLigneRef.current = null;
     metresMesuresRef.current = selectionRef.current;
   }
-  const metreCourant = panneau === "metres" ? metreDe(hist.present.modele, porteeMetres === "tout" ? { portee: "tout" } : { portee: "selection", ids: metresMesuresRef.current, ...(dans !== undefined ? { dans } : {}) }) : null;
+  const metreCourant = panneau === "metres" ? metreDe(hist.present.modele, porteeMetres === "tout" ? { portee: "tout" } : { portee: "selection", ids: metresMesuresRef.current, chemin: cheminRef.current }) : null;
   const executerMetres = () => {
     if (panneau === "metres") return setPanneau(null);
     setNoteMetres(null);
@@ -5354,7 +5354,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   });
   const copierMetres = () => {
     if (!metreCourant) return;
-    const texte = texteCopieMetre(metreCourant, { nombre: t("planche.metres.copie.objets"), aretes: t("planche.metres.colonne.aretes"), faces: t("planche.metres.colonne.faces"), volume: t("planche.metres.colonne.volume"), encombrement: t("planche.metres.encombrement"), nonEvalue: t("planche.metres.non-evalue") });
+    const texte = texteCopieMetre(metreCourant, { nombre: t("planche.metres.copie.objets"), aretes: t("planche.metres.colonne.aretes"), faces: t("planche.metres.colonne.faces"), volume: t("planche.metres.colonne.volume"), encombrement: t("planche.metres.encombrement"), nonEvalue: t("planche.metres.non-evalue"),
+      volumePartiel: (evalues, nombre, exclus) => t("planche.metres.motif.partiel", {
+        evalues: String(evalues), nombre: String(nombre), noms: exclus.map((nom) => nom || t("planche.metres.geometrie")).join(", "),
+      }),
+    });
     if (!navigator.clipboard) return setNoteMetres(t("planche.metres.copie-impossible"));
     void navigator.clipboard.writeText(texte).then(
       () => setNoteMetres(t("planche.metres.copie")),

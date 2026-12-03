@@ -102,7 +102,7 @@ check("CSV : table × 2, terrasse non évaluée, total", csv.includes("Table;com
 await panneau.locator("[data-planche-metres-copier]").click();
 await panneau.locator("[data-planche-metres-note]").waitFor();
 const copie = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
-check("Copier les valeurs : totaux tabulés", copie.includes("Faces\t182,32 m²") && copie.includes("Volume\t121,92 m³"), copie);
+check("Copier les valeurs : totaux tabulés, volume partiel explicite", copie.includes("Faces\t182,32 m²") && copie.includes("Volume\t121,92 m³") && copie.includes("Volume de 3 objets sur 4 ; non compté : Terrasse."), copie);
 
 // --- Tout le modèle --------------------------------------------------------------------------------------------------
 await panneau.locator("[data-planche-metres-portee]").selectOption("tout");

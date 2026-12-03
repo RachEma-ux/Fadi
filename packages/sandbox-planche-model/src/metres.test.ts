@@ -3,7 +3,7 @@
  * volume non évalué motivé ; total partiel annoncé ; CSV français ; menu Aire sur le même calcul.
  */
 import { describe, expect, it } from "vitest";
-import { type Id, type Modele, ajouterRectangle, copier, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, transformer } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterRectangle, baliserOccurrences, copier, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreOccurrences, pousserTirer, transformer } from "./geometrie-libre.js";
 import { aireMetree, csvMetre, metre, texteCopieMetre } from "./metres.js";
 import { v3 } from "./vecteur.js";
 
@@ -44,7 +44,44 @@ function modeleEssai() {
   return { m, vol: vol.occurrence, ter: ter.occurrence, tab: tab.occurrence, tab2 };
 }
 
+/** Une même sous-occurrence sous deux parents ; seul le deuxième est mis à l'échelle. */
+function deuxChemins() {
+  let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 3, 0)).modele;
+  const face = Object.keys(m.racine.faces)[0]!;
+  const enfant = grouper(m, [face], { nom: "Face imbriquée" });
+  const parent = grouper(enfant.modele, [enfant.occurrence], { nom: "Ensemble", genre: "composant" });
+  m = copier(parent.modele, [parent.occurrence], v3(8, 0, 0)).modele;
+  const copie = Object.keys(m.racine.occurrences).find((id) => id !== parent.occurrence)!;
+  m = transformer(m, [copie], echelle(v3(8, 0, 0), v3(2, 2, 2))).modele;
+  return { m, face, enfant: enfant.occurrence, premier: parent.occurrence, second: copie };
+}
+
+const libellesCopie = {
+  nombre: "Objets", aretes: "Arêtes", faces: "Faces", volume: "Volume", encombrement: "Encombrement", nonEvalue: "non évalué",
+  volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => `Volume de ${evalues} objets sur ${nombre} ; non compté : ${exclus.join(", ")}.`,
+};
+
 describe("métrés", () => {
+  it("sélection et Aire suivent l'instance imbriquée ouverte : 6 m² et 24 m²", () => {
+    const { m, face, enfant, premier, second } = deuxChemins();
+    expect(metre(m, { portee: "selection", ids: [face], chemin: [premier, enfant] }).total.faces).toBeCloseTo(6);
+    expect(metre(m, { portee: "selection", ids: [face], chemin: [second, enfant] }).total.faces).toBeCloseTo(24);
+    expect(aireMetree(m, "selection", [face], [premier, enfant])).toEqual({ aire: 6, nombre: 1 });
+    expect(aireMetree(m, "selection", [face], [second, enfant])).toEqual({ aire: 24, nombre: 1 });
+    expect(aireMetree(m, "selection", [face], [enfant])).toBeNull();
+  });
+
+  it("Aire par matériau ou balise : face et objet héritent de l'instance active, pas de l'autre copie", () => {
+    const { m: initial, face, enfant, premier, second } = deuxChemins();
+    let m = peindreOccurrences(initial, [second], "chene").modele;
+    m = baliserOccurrences(m, [second], "terrasse").modele;
+    for (const quoi of ["materiau", "balise"] as const) {
+      expect(aireMetree(m, quoi, [face], [second, enfant])).toEqual({ aire: 24, nombre: 1 });
+      expect(aireMetree(m, quoi, [enfant], [second])).toEqual({ aire: 24, nombre: 1 });
+      expect(aireMetree(m, quoi, [face], [premier, enfant])).toEqual({ aire: 6, nombre: 1 });
+    }
+  });
+
   it("sélection des maquettes : une ligne par définition, table comptée deux fois, totaux et encombrement", () => {
     const { m, vol, ter, tab, tab2 } = modeleEssai();
     const r = metre(m, { portee: "selection", ids: [vol, ter, tab, tab2] });
@@ -138,8 +175,14 @@ describe("métrés", () => {
 
   it("texte copié : totaux tabulés et encombrement", () => {
     const { m, vol } = modeleEssai();
-    const t = texteCopieMetre(metre(m, { portee: "selection", ids: [vol] }), { nombre: "Objets", aretes: "Arêtes", faces: "Faces", volume: "Volume", encombrement: "Encombrement", nonEvalue: "non évalué" });
+    const t = texteCopieMetre(metre(m, { portee: "selection", ids: [vol] }), libellesCopie);
     expect(t).toBe("Objets\t1\nArêtes\t64,00 m\nFaces\t158,00 m²\nVolume\t120,00 m³\nEncombrement\t8,00 × 5,00 × 3,00 m");
+  });
+
+  it("texte copié : le volume partiel indique le nombre évalué et nomme les objets exclus", () => {
+    const { m, vol, ter, tab, tab2 } = modeleEssai();
+    const r = metre(m, { portee: "selection", ids: [vol, ter, tab, tab2] });
+    expect(texteCopieMetre(r, libellesCopie).split("\n")).toContain("Volume\t121,92 m³\tVolume de 3 objets sur 4 ; non compté : Terrasse.");
   });
 
   it("menu Aire, même calcul : sélection d'objets, matière dans les groupes imbriqués, échelle comprise", () => {
@@ -148,11 +191,11 @@ describe("métrés", () => {
     // Matière : une face de la table (dans le composant) — toutes les faces en chêne du modèle, les deux tables.
     const defTable = m.definitions[m.racine.occurrences[tab]!.definition]!;
     const faceChene = Object.keys(defTable.contenu.faces)[0]!;
-    const r = aireMetree(m, "materiau", [faceChene], tab)!;
+    const r = aireMetree(m, "materiau", [faceChene], [tab])!;
     expect(r.nombre).toBe(12);
     expect(r.aire).toBeCloseTo(12.32, 9);
     m = transformer(m, [tab2], echelle(v3(9, 2, 0), v3(2, 2, 2))).modele;
-    expect(aireMetree(m, "materiau", [faceChene], tab)!.aire).toBeCloseTo(6.16 * 5, 9);
-    expect(aireMetree(m, "materiau", [], tab)).toBeNull();
+    expect(aireMetree(m, "materiau", [faceChene], [tab])!.aire).toBeCloseTo(6.16 * 5, 9);
+    expect(aireMetree(m, "materiau", [], [tab])).toBeNull();
   });
 });

@@ -17,7 +17,7 @@
  *
  * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
  */
-import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceMonde, newell, positionsFace } from "./geometrie-libre.js";
+import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace } from "./geometrie-libre.js";
 import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
 
 /** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
@@ -69,7 +69,7 @@ export interface Metre {
   readonly encombrement: { readonly min: Vec3; readonly max: Vec3 } | null;
 }
 
-export type PorteeMetre = { readonly portee: "tout" } | { readonly portee: "selection"; readonly ids: readonly Id[]; readonly dans?: Id };
+export type PorteeMetre = { readonly portee: "tout" } | { readonly portee: "selection"; readonly ids: readonly Id[]; readonly chemin?: readonly Id[] };
 
 // ———————————————————————————————————————————————————————————— Parcours du monde
 
@@ -179,10 +179,11 @@ function fusionner(a: Accumulateur, b: Accumulateur): void {
 
 /** Métré de la portée : une ligne par définition (nombre d'occurrences), la géométrie nue choisie à part, le total. */
 export function metre(m: Modele, portee: PorteeMetre): Metre {
-  const dans = portee.portee === "selection" ? portee.dans : undefined;
-  const W0 = dans === undefined ? IDENTITE : matriceMonde(m, dans);
-  const c: Contexte | undefined = dans === undefined ? m.racine : contexteDe(m, dans);
-  if (!c || !W0) return { lignes: [], total: totalVide(), encombrement: null };
+  const chemin = portee.portee === "selection" ? portee.chemin ?? [] : [];
+  const contexte = contexteEtHeritage(m, chemin);
+  const W0 = matriceChemin(m, chemin);
+  if (!contexte || !W0) return { lignes: [], total: totalVide(), encombrement: null };
+  const c = contexte.contenu;
   const ids = portee.portee === "tout" ? null : new Set(portee.ids);
   const parDefinition = new Map<string, { genre: GenreLigneMetre; nom: string; occurrences: Id[]; acc: Accumulateur }>();
   const ordre: string[] = [];
@@ -233,9 +234,20 @@ export function metre(m: Modele, portee: PorteeMetre): Metre {
   return { lignes, total: totaliser(lignes), encombrement: env.min && env.max ? { min: env.min, max: env.max } : null };
 }
 
-function contexteDe(m: Modele, dans: Id): Contexte | undefined {
-  const occ = m.racine.occurrences[dans] ?? Object.values(m.definitions).map((d) => d.contenu.occurrences[dans]).find((o) => o !== undefined);
-  return occ ? m.definitions[occ.definition]?.contenu : undefined;
+/** Contexte de l'instance ouverte et valeurs héritées de l'ancêtre le plus proche. */
+function contexteEtHeritage(m: Modele, chemin: readonly Id[]): { contenu: Contexte; materiau: Id | undefined; balise: Id | undefined } | null {
+  let contenu = m.racine;
+  let materiau: Id | undefined;
+  let balise: Id | undefined;
+  for (const id of chemin) {
+    const occ = contenu.occurrences[id];
+    const d = occ && m.definitions[occ.definition];
+    if (!occ || !d) return null;
+    contenu = d.contenu;
+    materiau = occ.materiau ?? materiau;
+    balise = occ.balise ?? balise;
+  }
+  return { contenu, materiau, balise };
 }
 
 function ligne(cle: string, genre: GenreLigneMetre, nom: string, occurrences: readonly Id[], nombre: number, a: Accumulateur): LigneMetre {
@@ -291,15 +303,18 @@ export function csvMetre(
   return `﻿${lignes.join("\r\n")}\r\n`;
 }
 
-/** Texte copié par « Copier les valeurs » : une valeur par ligne, tabulée (se colle dans un tableur). */
-export function texteCopieMetre(r: Metre, libelles: { readonly nombre: string; readonly aretes: string; readonly faces: string; readonly volume: string; readonly encombrement: string; readonly nonEvalue: string }): string {
+/** Texte tabulé pour tableur, avec l'avertissement dans la cellule à droite du volume partiel. */
+export function texteCopieMetre(r: Metre, libelles: { readonly nombre: string; readonly aretes: string; readonly faces: string; readonly volume: string; readonly encombrement: string; readonly nonEvalue: string; readonly volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => string }): string {
   const t = r.total;
   const e = r.encombrement;
+  const avertissement = t.volume !== null && t.volumesEvalues < t.nombre
+    ? `\t${libelles.volumePartiel(t.volumesEvalues, t.nombre, t.nonEvalues).replace(/[\t\r\n]+/g, " ")}`
+    : "";
   return [
     `${libelles.nombre}\t${t.nombre}`,
     `${libelles.aretes}\t${nombreFr(t.aretes)} m`,
     `${libelles.faces}\t${nombreFr(t.faces)} m²`,
-    `${libelles.volume}\t${t.volume === null ? libelles.nonEvalue : `${nombreFr(t.volume)} m³`}`,
+    `${libelles.volume}\t${t.volume === null ? libelles.nonEvalue : `${nombreFr(t.volume)} m³`}${avertissement}`,
     ...(e ? [`${libelles.encombrement}\t${nombreFr(e.max.x - e.min.x)} × ${nombreFr(e.max.y - e.min.y)} × ${nombreFr(e.max.z - e.min.z)} m`] : []),
   ].join("\n");
 }
@@ -317,10 +332,11 @@ export type QuoiAire = "selection" | "balise" | "materiau";
  *   premier élément choisi.
  * `null` si rien ne désigne de référence ; `{ aire: 0, nombre: 0 }` si aucune face ne correspond.
  */
-export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], dans?: Id): { readonly aire: number; readonly nombre: number } | null {
-  const W0 = dans === undefined ? IDENTITE : matriceMonde(m, dans);
-  const c = dans === undefined ? m.racine : contexteDe(m, dans);
-  if (!c || !W0) return null;
+export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], chemin: readonly Id[] = []): { readonly aire: number; readonly nombre: number } | null {
+  const contexte = contexteEtHeritage(m, chemin);
+  const W0 = matriceChemin(m, chemin);
+  if (!contexte || !W0) return null;
+  const c = contexte.contenu;
   const choix = new Set(selection);
   let aire = 0;
   let nombre = 0;
@@ -348,8 +364,10 @@ export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], 
   // Référence : le premier élément choisi (face, sinon objet) du contexte ouvert.
   const face = Object.values(c.faces).find((f) => choix.has(f.id));
   const occ = Object.values(c.occurrences).find((o) => choix.has(o.id));
-  const ref = quoi === "materiau" ? (face ? face.materiauRecto : occ?.materiau) : face ? face.balise : occ?.balise;
   if (!face && !occ) return null;
+  const ref = quoi === "materiau"
+    ? (face ? face.materiauRecto : occ?.materiau) ?? contexte.materiau
+    : (face ? face.balise : occ?.balise) ?? contexte.balise;
   toutesLesFaces(m.racine, IDENTITE, undefined, undefined, (cx, f, W, mat, bal) => {
     if ((quoi === "materiau" ? mat : bal) === ref) compter(cx, f, W);
   }, 0);
