@@ -93,6 +93,22 @@ export function modifierBaie(m: Modele, murId: Id, baieId: Id, changement: Parti
   return r ? { ok: true, modele: r, id } : { ok: false, erreur: "percement" };
 }
 
+/** (C2, D4b, D7-F11-195) Repère de menuiserie saisi d'une baie (texte court) ; vide = retiré, l'étiquette affiche « ? ». */
+export function repererBaie(m: Modele, murId: Id, baieId: Id, repere: string): ResultatBaie | { readonly ok: false; readonly erreur: "repere" } {
+  const r = repere.trim();
+  if (r.length > 16) return { ok: false, erreur: "repere" };
+  const w = murPourBaie(m, murId);
+  if (typeof w === "string") return { ok: false, erreur: w };
+  if (!(w.baies ?? []).some((b) => b.id === baieId)) return { ok: false, erreur: "baie-absente" };
+  const baies = (w.baies ?? []).map((b) => {
+    if (b.id !== baieId) return b;
+    const { repere: _r, ...reste } = b;
+    return r ? { ...reste, repere: r } : reste;
+  });
+  const nouveau = avecBaies(m, w, baies);
+  return nouveau ? { ok: true, modele: nouveau, id: baieId } : { ok: false, erreur: "percement" };
+}
+
 /** Retire une baie : le mur est reconstruit, rebouché. */
 export function retirerBaie(m: Modele, murId: Id, baieId: Id): ResultatBaie {
   const w = murPourBaie(m, murId);

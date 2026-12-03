@@ -13,7 +13,7 @@
  *
  * Indépendant de React et de la vue ; la prise WebSocket, `fetch` et les minuteries sont injectables (tests).
  */
-import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type Modele } from "@parcours/sandbox-planche-model";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche, entreesTouchees, operationsAnnulees, renumeroterModele, reporterOperation, type DeltaPlanche, type GenreReservation, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 
 export type DroitDessin = "dessine" | "lecture";
 
@@ -41,6 +41,8 @@ export interface OperationSession {
   readonly libelle: string;
   readonly delta: DeltaPlanche;
   readonly annule: number | null;
+  /** Date d'enregistrement (ISO), donnée par le serveur ; lue par l'historique d'un objet (F19, lot 2). */
+  readonly creeLe?: string;
 }
 
 /** Session où l'on est (état d'interface de la Planche). */
@@ -129,8 +131,23 @@ export function operationARetablirSession(ops: readonly OperationSession[], moi:
 export type Appel = (adresse: string, init?: RequestInit) => Promise<Response>;
 const appelParDefaut: Appel = (a, i) => fetch(a, { credentials: "include", ...i });
 
-export type Refus = { readonly genre: "refus"; readonly status: number; readonly code: string; readonly message: string; readonly entrees?: readonly string[] } | { readonly genre: "hors-ligne" };
+/** (F19, lot 4) Réservation d'une session, avec le nom de son auteur. */
+export interface ReservationVue extends ReservationSession {
+  readonly auteur: string;
+}
+
+export type Refus = { readonly genre: "refus"; readonly status: number; readonly code: string; readonly message: string; readonly entrees?: readonly string[]; readonly reservation?: ReservationVue } | { readonly genre: "hors-ligne" };
 export type Issue<T> = { readonly genre: "ok"; readonly valeur: T } | Refus;
+
+/** (F19, lot 4) Réservation lue d'une réponse ; `null` si mal formée. */
+export function lireReservation(v: unknown): ReservationVue | null {
+  if (typeof v !== "object" || v === null) return null;
+  const o = v as Record<string, unknown>;
+  return (o["genre"] === "objet" || o["genre"] === "balise") && typeof o["cible"] === "string" && typeof o["auteurId"] === "string" && typeof o["depuis"] === "string"
+    ? { genre: o["genre"], cible: o["cible"], auteurId: o["auteurId"], auteur: typeof o["auteur"] === "string" ? o["auteur"] : "", depuis: o["depuis"] }
+    : null;
+}
+export const lireReservations = (v: unknown): ReservationVue[] => (Array.isArray(v) ? v.map(lireReservation).filter((x): x is ReservationVue => x !== null) : []);
 
 async function json<T>(appel: Appel, adresse: string, init?: RequestInit): Promise<Issue<T>> {
   let r: Response;
@@ -140,7 +157,7 @@ async function json<T>(appel: Appel, adresse: string, init?: RequestInit): Promi
     return { genre: "hors-ligne" };
   }
   const corps = (r.status === 204 ? {} : await r.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!r.ok) return { genre: "refus", status: r.status, code: typeof corps["error"] === "string" ? corps["error"] : "refus", message: typeof corps["message"] === "string" ? corps["message"] : "", ...(Array.isArray(corps["entrees"]) ? { entrees: corps["entrees"] as string[] } : {}) };
+  if (!r.ok) return { genre: "refus", status: r.status, code: typeof corps["error"] === "string" ? corps["error"] : "refus", message: typeof corps["message"] === "string" ? corps["message"] : "", ...(Array.isArray(corps["entrees"]) ? { entrees: corps["entrees"] as string[] } : {}), ...(lireReservation(corps["reservation"]) ? { reservation: lireReservation(corps["reservation"])! } : {}) };
   return { genre: "ok", valeur: corps as T };
 }
 
@@ -183,7 +200,7 @@ export class ApiSessionsDessin {
   }
 
   lire(projet: string, id: string, depuis?: number) {
-    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; modeleBase?: unknown; operations: OperationSession[] }>(
+    return json<{ session: FicheSessionDessin; participants: ParticipantDessin[]; droit: DroitDessin; modeleBase?: unknown; operations: OperationSession[]; reservations?: unknown }>(
       this.appel, `${adresseSession(projet, id)}${depuis !== undefined ? `?depuis=${depuis}` : ""}`);
   }
 
@@ -201,6 +218,16 @@ export class ApiSessionsDessin {
 
   clore(projet: string, id: string) {
     return json<{ session: FicheSessionDessin }>(this.appel, `${adresseSession(projet, id)}/clore`, { method: "POST", body: "{}" });
+  }
+
+  /** (F19, lot 4) Réserver un groupe, un composant ou une balise. */
+  reserver(projet: string, id: string, genre: GenreReservation, cible: string) {
+    return json<{ reservations: unknown }>(this.appel, `${adresseSession(projet, id)}/reservations`, { method: "POST", body: JSON.stringify({ genre, cible }) });
+  }
+
+  /** (F19, lot 4) Libérer la sienne, ou retirer celle d'un autre (hôte). */
+  liberer(projet: string, id: string, genre: GenreReservation, cible: string) {
+    return json<{ reservations: unknown }>(this.appel, `${adresseSession(projet, id)}/reservations/${genre}/${encodeURIComponent(cible)}`, { method: "DELETE" });
   }
 
   operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number }) {
@@ -258,6 +285,8 @@ export class SuiviSession {
 
   get seq(): number { return this.modeles.length - 1; }
   get operations(): readonly OperationSession[] { return this.ops; }
+  /** (F19, lot 2) Dessin enregistré après chaque opération : `etats[n]` = après l'opération n (0 = départ). */
+  get etats(): readonly Modele[] { return this.modeles; }
   get dessin(): Modele { return this.modeles[this.modeles.length - 1]!; }
   get enAttente(): number { return this.file.length; }
 
@@ -397,6 +426,7 @@ export type MessageCanalDessin =
   | { v: 1; type: "participants"; participants: (ParticipantDessin & { connecte: boolean })[] }
   | { v: 1; type: "operation"; seq: number; de: string }
   | { v: 1; type: "session-close" }
+  | { v: 1; type: "reservations" }
   | ({ v: 1; type: "curseur"; de: string } & CurseurDistant)
   | { v: 1; type: "curseur-masque"; de: string }
   | ({ v: 1; type: "trace"; de: string } & TraceDistant)

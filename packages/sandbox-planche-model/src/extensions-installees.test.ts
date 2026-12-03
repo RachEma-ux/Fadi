@@ -60,6 +60,28 @@ describe("import d'un paquet d'extension", () => {
     expect(jugerImportPaquet(trois("Ctrl+Maj+Espace, Maj+B, Maj+9"), [autre])).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
   });
 
+  it("(1.11) second raccourci : mêmes règles que le premier, et compté parmi ceux des autres extensions", () => {
+    const second = (r: string, id = "essai-commandes") => avec((p) => {
+      p.fiche.id = id;
+      (p.fiche as unknown as { protocole: string }).protocole = "1.11";
+      p.fiche.commandes[0]!.raccourci = "Ctrl+Maj+Espace, Maj+B, Maj+9";
+      (p.fiche.commandes[0] as unknown as { raccourciSecond: string }).raccourciSecond = r;
+    });
+    expect(jugerImportPaquet(second("Ctrl+Alt+Maj+Q")).ok).toBe(true);
+    // Touche seule, ou combinaison déjà prise par la Planche (Ctrl+G : Grouper) : refusées.
+    expect(jugerImportPaquet(second("G"))).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
+    const pris = jugerImportPaquet(second("Ctrl+G"));
+    expect(pris).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
+    if (!pris.ok) expect(pris.detail).toContain("Ctrl+G");
+    // Le second raccourci d'une extension installée est pris pour les autres, dans les deux sens.
+    const autre = second("Ctrl+Alt+Maj+Q", "autre") as PaquetExtension;
+    const essaiSeul = avec((p) => {
+      (p.fiche as unknown as { protocole: string }).protocole = "1.11";
+      p.fiche.commandes[0]!.raccourci = "Ctrl+Alt+Maj+Q";
+    });
+    expect(jugerImportPaquet(essaiSeul, [autre])).toMatchObject({ ok: false, erreur: "raccourci_refuse" });
+  });
+
   it("icône : un dessin SVG du paquet, dans un fichier .svg", () => {
     expect(jugerImportPaquet(avec((p) => void (p.pages["poser-boite.svg"] = "<html><script>1</script></html>")))).toMatchObject({ ok: false, erreur: "icone_invalide" });
     expect(jugerImportPaquet(avec((p) => {

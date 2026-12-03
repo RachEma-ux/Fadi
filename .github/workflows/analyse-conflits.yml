@@ -1,0 +1,34 @@
+name: Matrice des fusions
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, closed, ready_for_review, converted_to_draft]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Each run reads the current open PRs. Serialize writers, including manual reruns.
+concurrency:
+  group: fadi-matrice-fusions-main
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  checks: write
+
+jobs:
+  matrice:
+    name: Calcul de la matrice
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # Trusted base only. PR revisions are fetched as Git objects and never checked out.
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+      - name: Simuler les fusions et publier sur les SHA des PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/analyse_conflits.py

@@ -3,7 +3,7 @@ import type { Request, Response } from "express";
 import { serialize } from "cookie";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../db/client.js";
-import { sessions, studioAgentTokens, users, type AccountStatus, type PlatformRole } from "../db/schema.js";
+import { sandboxAgentsJetons, sessions, studioAgentTokens, users, type AccountStatus, type PlatformRole } from "../db/schema.js";
 import { newId } from "./ids.js";
 import { MFA_PENDING_MS, newSessionTimes, SESSION_TOUCH_MS, sessionMfaVerified, sessionValid, slideExpiry } from "./security/auth-policy.js";
 export { sessionMfaVerified };
@@ -126,14 +126,17 @@ export async function revokeUserSessions(userId: string, exceptSessionId: string
 }
 
 /**
- * Révoque tous les jetons d'agent de Studio encore actifs d'un compte (changement ou réinitialisation du mot de passe,
+ * Révoque tous les jetons d'agent (Studio et Planche) encore actifs d'un compte (changement ou réinitialisation du mot de passe,
  * suspension, suppression programmée, anonymisation) : un jeton (jusqu'à 90 jours) ne survit jamais à la perte de
  * confiance dans le compte. Renvoie le nombre de jetons révoqués.
  */
 export async function revokeUserAgentTokens(userId: string, executor: Pick<typeof db, "update"> = db): Promise<number> {
   const rows = await executor.update(studioAgentTokens).set({ revokedAt: new Date() })
     .where(and(eq(studioAgentTokens.userId, userId), isNull(studioAgentTokens.revokedAt))).returning({ id: studioAgentTokens.id });
-  return rows.length;
+  // Jetons d'agent de la Planche (F23, lot 1) : même règle, même transaction.
+  const planche = await executor.update(sandboxAgentsJetons).set({ revoqueLe: new Date() })
+    .where(and(eq(sandboxAgentsJetons.proprietaireId, userId), isNull(sandboxAgentsJetons.revoqueLe))).returning({ id: sandboxAgentsJetons.id });
+  return rows.length + planche.length;
 }
 
 /** Le jeton de session présenté par le client (cookie courant, sinon l'ancien `fadi_session`). */
@@ -157,7 +160,31 @@ async function loadSession(token: string): Promise<{ session: SessionRow; user: 
   return rows[0] ?? null;
 }
 
-export function toSessionUser(user: UserRow, sessionId: string, session: { mfaVerifiedAt: Date | null } | null = null): SessionUser {
+/** Colonnes du compte utiles à la session (BD-4.3) : pas les jsonb de préférences ni les secrets. */
+type UserSession = Pick<UserRow, "id" | "email" | "displayName" | "platformRole" | "status" | "totpEnabledAt" | "emailVerifiedAt" | "deletionRequestedAt">;
+
+/**
+ * BD-4.3 (chantier base-donnees, constat Q5) : lecture de session à chaque requête, limitée aux colonnes utiles. La
+ * ligne `users` entière portait les ensembles de l'Atelier et les préférences de notification (jsonb), le hachage du
+ * mot de passe et le secret TOTP chiffré, relus pour rien à chaque appel.
+ */
+async function loadSessionCourte(token: string): Promise<{ session: SessionRow; user: UserSession } | null> {
+  const rows = await db
+    .select({
+      session: sessions,
+      user: {
+        id: users.id, email: users.email, displayName: users.displayName, platformRole: users.platformRole, status: users.status,
+        totpEnabledAt: users.totpEnabledAt, emailVerifiedAt: users.emailVerifiedAt, deletionRequestedAt: users.deletionRequestedAt,
+      },
+    })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.tokenHash, sha256Hex(token)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export function toSessionUser(user: Omit<UserSession, "deletionRequestedAt">, sessionId: string, session: { mfaVerifiedAt: Date | null } | null = null): SessionUser {
   return {
     id: user.id,
     email: user.email,
@@ -177,7 +204,7 @@ export function toSessionUser(user: UserRow, sessionId: string, session: { mfaVe
  */
 export async function resolveSession(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null;
-  const row = await loadSession(token);
+  const row = await loadSessionCourte(token);
   if (!row || row.session.mfaPending) return null;
   const { session, user } = row;
   const now = new Date();

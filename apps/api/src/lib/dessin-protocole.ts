@@ -22,6 +22,8 @@ export const BORNES_DESSIN = Object.freeze({
   operations: 5000,
   /** Taille d'une opération (le delta sérialisé), comme un enregistrement de Planche. */
   octetsOperation: 8 * 1024 * 1024,
+  /** (F19, lot 4) Réservations d'une session (borne technique). */
+  reservations: 200,
 });
 
 const identifiant = z.string().min(1).max(200).regex(/^[A-Za-z0-9_.:-]+$/);
@@ -56,6 +58,8 @@ export type MessageServeurDessin =
   | { v: 1; type: "participants"; participants: ParticipantDessin[] }
   | { v: 1; type: "operation"; seq: number; de: string }
   | { v: 1; type: "session-close" }
+  /** (F19, lot 4) Réservations changées : chacun les relit par `GET …/:id`. */
+  | { v: 1; type: "reservations" }
   | { v: 1; type: "curseur"; de: string; point: { x: number; y: number; z: number }; inference?: string; saisie?: string; outil?: string }
   | { v: 1; type: "curseur-masque"; de: string }
   | { v: 1; type: "trace"; de: string; genre: "trait" | "volume"; points: { x: number; y: number; z: number }[] }

@@ -74,9 +74,10 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
     if (e?.genre !== "remplacer") p.onApercu(null);
   };
   useEffect(() => {
-    if (p.demande) ouvrir(p.demande);
+    if (lecture) ouvrir(null);
+    else if (p.demande) ouvrir(p.demande);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.demande]);
+  }, [p.demande, lecture]);
   useEffect(() => () => p.onApercu(null), []); // eslint-disable-line react-hooks/exhaustive-deps
   // Une édition dont la matière a disparu (annulation, autre personne) se ferme.
   const editee = edition ? modele.annotations?.materiaux[edition.id] : undefined;
@@ -89,7 +90,8 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
   const surClavier = (e: React.KeyboardEvent<HTMLUListElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter" && e.key !== " ") return;
     const items = [...(liste.current?.querySelectorAll<HTMLLIElement>("li[role=option]") ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLLIElement);
+    if (e.target !== e.currentTarget && !items.includes(e.target as HTMLLIElement)) return;
+    const i = items.indexOf(liste.current?.ownerDocument.activeElement as HTMLLIElement);
     e.preventDefault();
     if (e.key === "Enter" || e.key === " ") {
       items[i]?.click();
@@ -114,11 +116,11 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
           </select>
         </label>
       </div>
-      {edition && editee && edition.genre === "modifier" && <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }} />}
-      {edition && editee && edition.genre === "supprimer" && (
+      {!lecture && edition && editee && edition.genre === "modifier" && <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }} />}
+      {!lecture && edition && editee && edition.genre === "supprimer" && (
         <Suppression key={edition.id} nom={editee.nom} emploi={emploi[edition.id] ?? { faces: 0, objets: 0 }} autres={tous.filter((x) => x.id !== edition.id)} erreur={erreur} onAnnuler={() => ouvrir(null)} onSupprimer={(report) => { const e = p.onSupprimer(edition.id, report); if (e) setErreur(message(e)); else ouvrir(null); }} />
       )}
-      {edition && editee && edition.genre === "remplacer" && (
+      {!lecture && edition && editee && edition.genre === "remplacer" && (
         <Remplacement key={edition.id} onApercu={p.onApercu} modele={modele} id={edition.id} nom={editee.nom} autres={tous.filter((x) => x.id !== edition.id)} selection={p.selection} dans={p.dans} erreur={erreur} onAnnuler={() => ouvrir(null)} onRemplacer={(vers, portee) => { const e = p.onRemplacer(edition.id, vers, portee); if (e) setErreur(message(e)); else ouvrir(null); }} />
       )}
       <div className="planche-matieres-entete" aria-hidden="true">
