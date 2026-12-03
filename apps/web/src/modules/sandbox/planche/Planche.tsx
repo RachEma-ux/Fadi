@@ -17,7 +17,6 @@ import {
   adoucirLisser,
   afficherTout,
   appliquerDeltaPlanche,
-  aire,
   analyserSaisie,
   appliquer as appliquerMatrice,
   baliserOccurrences,
@@ -229,7 +228,9 @@ import {
   type ComposantDynamique,
   definirDynamique,
   definirParametre,
+  definirParametreGroupe,
   redessinerDynamique,
+  redessinerLecteursDuProjet,
   type ChoixNettoyage,
   controlerModele,
   releverDefauts,
@@ -367,6 +368,10 @@ import {
   niveauSuivant,
   niveauxTries,
   tableauLocaux,
+  metre as metreDe,
+  csvMetre,
+  texteCopieMetre,
+  aireMetree,
   ajouterMotifs,
   associerMotif,
   familleSimple,
@@ -750,6 +755,7 @@ import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
+import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
@@ -991,7 +997,7 @@ function telechargerFichier(blob: Blob, nom: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-type Panneau = "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1006,7 +1012,7 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
 const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
@@ -2542,24 +2548,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [faceMonde, changerContexte]);
   const aireDe = useCallback(
     (quoi: "selection" | "balise" | "materiau") => {
-      const m = histRef.current.present.modele;
-      const c = contexteDe(m, dansRef.current);
-      let faces = selectionDe("faces", m);
-      if (quoi !== "selection") {
-        const occ = dansRef.current ? Object.values(m.definitions).flatMap((d) => Object.values(d.contenu.occurrences)).find((x) => x.id === dansRef.current) ?? m.racine.occurrences[dansRef.current] : undefined;
-        const ref = faces[0] ? (quoi === "materiau" ? c.faces[faces[0]]?.materiauRecto ?? occ?.materiau : occ?.balise) : undefined;
-        faces = Object.values(c.faces)
-          .filter((f) => (quoi === "materiau" ? (f.materiauRecto ?? occ?.materiau) === ref : (occ?.balise ?? undefined) === ref))
-          .map((f) => f.id);
-      }
-      if (faces.length === 0) {
+      // Famille F11 (point 41) : même calcul que le panneau Métrés — coordonnées du monde, groupes et composants
+      // imbriqués compris, échelle comprise ; matière et balise cherchées dans tout le modèle.
+      const r = aireMetree(histRef.current.present.modele, quoi, selectionRef.current, cheminRef.current);
+      if (!r || r.nombre === 0) {
         setMessage(t("planche.aire.aucune"));
         return;
       }
-      const total = faces.reduce((acc, id) => acc + aire(m, id, o()), 0);
-      setMessage(t("planche.aire.resultat", { valeur: `${total.toFixed(precision).replace(".", SEPARATEUR_DECIMAL)} m²`, nombre: String(faces.length) }));
+      setMessage(t("planche.aire.resultat", { valeur: `${r.aire.toFixed(precision).replace(".", SEPARATEUR_DECIMAL)} m²`, nombre: String(r.nombre) }));
     },
-    [o, precision, selectionDe],
+    [precision],
   );
   const copierSelection = useCallback(
     (couper: boolean) => {
@@ -5549,6 +5547,50 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const localChoisi = tableLocaux.lignes.some((l) => l.local.id === localChoisiEtat) ? localChoisiEtat : (tableLocaux.lignes[0]?.local.id ?? null);
   const [erreurLocal, setErreurLocal] = useState<ErreurLocal | null>(null);
   const [noteLocal, setNoteLocal] = useState<string | null>(null);
+  /**
+   * Métrés (famille F11, lots 0 et 1, point 41) : métré de la sélection (contexte ouvert) ou de tout le modèle, recalculé
+   * à chaque rendu par le modèle (coordonnées du monde, imbrications et échelle comprises).
+   */
+  const [porteeMetres, setPorteeMetres] = useState<PorteePanneauMetres>("selection");
+  const [noteMetres, setNoteMetres] = useState<string | null>(null);
+  // Cliquer une ligne choisit ses objets : la portée « Sélection » garde alors l'ensemble mesuré, sans se réduire à la ligne.
+  const metresMesuresRef = useRef<readonly string[]>([]);
+  const metresLigneRef = useRef<readonly string[] | null>(null);
+  const memes = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+  if (!(metresLigneRef.current && memes(metresLigneRef.current, selectionRef.current))) {
+    metresLigneRef.current = null;
+    metresMesuresRef.current = selectionRef.current;
+  }
+  const metreCourant = panneau === "metres" ? metreDe(hist.present.modele, porteeMetres === "tout" ? { portee: "tout" } : { portee: "selection", ids: metresMesuresRef.current, chemin: cheminRef.current }) : null;
+  const executerMetres = () => {
+    if (panneau === "metres") return setPanneau(null);
+    setNoteMetres(null);
+    setPanneau("metres");
+  };
+  const libellesCsvMetres = () => ({
+    entetes: [t("planche.metres.csv.objet"), t("planche.metres.csv.genre"), t("planche.metres.csv.nombre"), t("planche.metres.csv.aretes"), t("planche.metres.csv.faces"), t("planche.metres.csv.volume")] as const,
+    genre: { groupe: t("planche.metres.genre.groupe"), composant: t("planche.metres.genre.composant"), geometrie: t("planche.metres.genre.geometrie") },
+    geometrie: t("planche.metres.geometrie"),
+    total: t("planche.metres.total"),
+    nonEvalue: t("planche.metres.non-evalue"),
+  });
+  const copierMetres = () => {
+    if (!metreCourant) return;
+    const texte = texteCopieMetre(metreCourant, { nombre: t("planche.metres.copie.objets"), aretes: t("planche.metres.colonne.aretes"), faces: t("planche.metres.colonne.faces"), volume: t("planche.metres.colonne.volume"), encombrement: t("planche.metres.encombrement"), nonEvalue: t("planche.metres.non-evalue"),
+      volumePartiel: (evalues, nombre, exclus) => t("planche.metres.motif.partiel", {
+        evalues: String(evalues), nombre: String(nombre), noms: exclus.map((nom) => nom || t("planche.metres.geometrie")).join(", "),
+      }),
+    });
+    if (!navigator.clipboard) return setNoteMetres(t("planche.metres.copie-impossible"));
+    void navigator.clipboard.writeText(texte).then(
+      () => setNoteMetres(t("planche.metres.copie")),
+      () => setNoteMetres(t("planche.metres.copie-impossible")),
+    );
+  };
+  const csvMetres = () => {
+    if (!metreCourant) return;
+    telechargerFichier(new Blob([csvMetre(metreCourant, libellesCsvMetres())], { type: "text/csv;charset=utf-8" }), t("planche.metres.csv.fichier"));
+  };
   const faceDeLocal = (): { face: string | null; etat: "aucune" | "horizontale" | "inclinee" | "prise" } => {
     const faces = selectionRef.current.filter((x) => hist.present.modele.racine.faces[x]);
     if (faces.length !== 1) return { face: null, etat: "aucune" };
@@ -7450,8 +7492,40 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const r = changerUnite(m, u);
       return { modele: r.modele, message: t("planche.unites.note", { unite: t(`planche.unites.${u}`), valeurs: r.controle.valeurs.toLocaleString("fr-CH") }) };
     });
-  const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) => operer(t("planche.parametres.titre"), (m) => ({ modele: poserParametre(m, p).modele }));
-  const supprimerParametreProjet = (id: string) => operer(t("planche.parametres.supprimer"), (m) => ({ modele: supprimerParametre(m, id).modele }));
+  /**
+   * (F18, lot 1, maquette 1c) Un paramètre du projet change, est renommé ou supprimé : les composants dynamiques qui le
+   * lisent (« Projet!nom ») sont redessinés dans le même pas ; l'avis les nomme, et nomme ceux restés en erreur.
+   */
+  const [avisParametre, setAvisParametre] = useState<string | null>(null);
+  const avisLecteurs = (nom: string, changement: string, r: ReturnType<typeof redessinerLecteursDuProjet>, m: Modele): string | null => {
+    // `redessines` : tous les lecteurs du paramètre ; `enErreur` : ceux d'entre eux restés en erreur.
+    const n = r.redessines.length;
+    if (n === 0) return null;
+    const nomDe = (d: string) => m.definitions[d]?.nom ?? d;
+    const noms = r.redessines.map(nomDe).join(", ");
+    const erreurs = r.enErreur.length ? t("planche.parametres.avis.erreurs", { noms: r.enErreur.map(nomDe).join(", ") }) : t("planche.parametres.avis.sans-erreur");
+    return t(n === 1 ? "planche.parametres.avis-un" : "planche.parametres.avis", { nom, changement, n: String(n), noms, erreurs });
+  };
+  const poserParametreProjet = (p: { id?: string; nom: string; valeur: number }) =>
+    operer(t("planche.parametres.titre"), (m) => {
+      const avant = p.id ? m.annotations?.reglages?.parametres?.[p.id] : undefined;
+      const pose = poserParametre(m, p).modele;
+      const noms = avant && avant.nom !== p.nom ? [avant.nom, p.nom] : [p.nom];
+      const r = redessinerLecteursDuProjet(pose, noms);
+      const f = (v: number) => formaterLongueurUnite(v, uniteProjet, SEPARATEUR_DECIMAL);
+      const changement = avant && avant.nom !== p.nom ? t("planche.parametres.avis.renomme", { nouveau: p.nom }) : avant ? t("planche.parametres.avis.change", { avant: f(avant.valeur), apres: f(p.valeur) }) : f(p.valeur);
+      setAvisParametre(avisLecteurs(avant?.nom ?? p.nom, changement, r, r.modele));
+      return { modele: r.modele };
+    });
+  const supprimerParametreProjet = (id: string) =>
+    operer(t("planche.parametres.supprimer"), (m) => {
+      const avant = m.annotations?.reglages?.parametres?.[id];
+      const sans = supprimerParametre(m, id).modele;
+      if (!avant) return { modele: sans };
+      const r = redessinerLecteursDuProjet(sans, [avant.nom]);
+      setAvisParametre(avisLecteurs(avant.nom, t("planche.parametres.avis.supprime"), r, r.modele));
+      return { modele: r.modele };
+    });
   const executerAccrochage = (id: IdCommandeAccrochage) => {
     if (!disponibiliteCommandeAccrochage(id).disponible) return;
     const genre = GENRE_FORCE[id];
@@ -9047,11 +9121,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const d = occ ? m.definitions[occ.definition] : undefined;
     return d?.genre === "composant" ? d.id : null;
   };
+  /** (F18, lot 1) Plusieurs composants dynamiques sélectionnés dans le contexte ouvert : leurs définitions distinctes. */
+  const groupeSelectionne = (): { definitions: string[]; composants: number } | null => {
+    const sel = vue.selection ?? selectionRef.current;
+    if (sel.length < 2) return null;
+    const m = hist.present.modele;
+    const c = contexteDe(m, dans);
+    const defs = sel.map((id) => c.occurrences[id]?.definition).filter((d): d is string => d !== undefined && m.definitions[d]?.genre === "composant" && m.definitions[d]?.dynamique !== undefined);
+    return defs.length >= 2 ? { definitions: [...new Set(defs)], composants: defs.length } : null;
+  };
   const definitionDynamique = panneau === "dynamique" ? composantSelectionne() : null;
-  const erreursDynamique = useMemo(() => (definitionDynamique ? redessinerDynamique(hist.present.modele, definitionDynamique).erreurs : []), [definitionDynamique, hist.present.modele]);
+  const groupeDynamique = panneau === "dynamique" ? groupeSelectionne() : null;
+  const cleGroupeDynamique = groupeDynamique?.definitions.join(" ") ?? "";
+  const erreursDynamique = useMemo(() => {
+    const m = hist.present.modele;
+    if (cleGroupeDynamique) return cleGroupeDynamique.split(" ").flatMap((d) => redessinerDynamique(m, d).erreurs.map((e) => ({ ...e, ou: `${m.definitions[d]?.nom ?? d} · ${e.ou}` })));
+    return definitionDynamique ? redessinerDynamique(m, definitionDynamique).erreurs : [];
+  }, [definitionDynamique, cleGroupeDynamique, hist.present.modele]);
   const disponibiliteCommandeDynamique = (id: IdCommandeDynamique) => {
     const d = id === "redessiner-composant" ? composantSelectionne() : null;
-    return disponibiliteDynamique(id, { dynamique: d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined, lecture: readOnly });
+    const groupe = id === "redessiner-composant" && d === null && groupeSelectionne() !== null;
+    return disponibiliteDynamique(id, { dynamique: groupe || (d !== null && hist.present.modele.definitions[d]?.dynamique !== undefined), lecture: readOnly });
   };
   const executerDynamique = (id: IdCommandeDynamique) => {
     if (!disponibiliteCommandeDynamique(id).disponible) return;
@@ -9061,7 +9151,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const d = composantSelectionne();
     if (d) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: redessinerDynamique(m, d).modele, message: t("planche.dynamique.note.redessine") }));
+    const g = d === null ? groupeSelectionne() : null;
+    if (g) operer(t("planche.dynamique.redessiner"), (m) => ({ modele: g.definitions.reduce((x, def) => redessinerDynamique(x, def).modele, m), message: t("planche.dynamique.note.redessine") }));
   };
+  /** (F18, lot 1, maquette 1b) Une option commune changée pour tous les composants sélectionnés, en un seul pas. */
+  const choisirOptionGroupe = (definitions: readonly string[], nom: string, valeur: string) =>
+    operer(t("planche.dynamique.groupe.options"), (m) => ({ modele: definirParametreGroupe(m, definitions, nom, valeur).modele }));
   const definirComposantDynamique = (dyn: ComposantDynamique | null) => {
     const d = composantSelectionne();
     if (d) operer(t("planche.dynamique.ouvrir"), (m) => ({ modele: definirDynamique(m, d, dyn).modele }));
@@ -12031,6 +12126,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "murs-scan") executerMursScan();
     else if (c.famille === "conge") executerConge();
     else if (c.famille === "menuiserie") executerMenuiseries();
+    else if (c.famille === "metre") executerMetres();
     else if (c.famille === "mur") executerMur(c.id as IdCommandeMur);
     else if (c.famille === "accrochage") executerAccrochage(c.id as IdCommandeAccrochage);
     else if (c.famille === "balise") executerBalise(c.id as IdCommandeBalise);
@@ -14249,6 +14345,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 />
               </>
             )}
+            {panneau === "metres" && metreCourant && (
+              <PanneauMetres
+                metre={metreCourant}
+                portee={porteeMetres}
+                nombreChoisis={metresMesuresRef.current.length}
+                onPortee={(p) => { setPorteeMetres(p); setNoteMetres(null); }}
+                onChoisirLigne={(ids) => { if (ids.length > 0) { metresLigneRef.current = ids; setSelection(ids); rafraichir(); } }}
+                onCopier={copierMetres}
+                onCsv={csvMetres}
+                note={noteMetres}
+              />
+            )}
             {panneau === "locaux" && (
               <PanneauLocaux
                 lignes={tableLocaux.lignes}
@@ -14280,7 +14388,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               />
             )}
             {panneau === "dynamique" && (
-              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} />
+              <PanneauDynamique modele={hist.present.modele} definition={definitionDynamique} erreurs={erreursDynamique} lecture={readOnly} onDefinir={definirComposantDynamique} onOption={choisirOptionDynamique} executer={executerDynamique} disponibilite={disponibiliteCommandeDynamique} affichage={{ unite: uniteProjet, separateur: SEPARATEUR_DECIMAL }} groupe={groupeDynamique} onOptionGroupe={choisirOptionGroupe} />
             )}
             {panneau === "echange-import" && <PanneauImportEchange rapport={rapportImport?.rapport ?? null} arbre={rapportImport?.arbre ?? []} objet={objetIfcChoisi} separateur={SEPARATEUR_DECIMAL} archive={archiveImport} />}
             {panneau === "echange-export" && exportPrepare && (
@@ -14637,7 +14745,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onReglages={poserReglages}
                 onAppliquerStyle={appliquerStyleCotes}
                 unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
-                parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} />}
+                parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
                 rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} />}
               />
             )}

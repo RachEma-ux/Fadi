@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { aire, ajouterRectangle, contexte, estSolide, modeleVide, verrouillerOccurrences } from "./geometrie-libre.js";
 import { lireModelePlanche } from "./delta.js";
 import { EXEMPLES_SCRIPTS, FONCTIONS_SCRIPT, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_LIGNES_JOURNAL, MAX_OPERATIONS_SCRIPT, MAX_SCRIPTS, MESSAGES_ERREUR_SCRIPT, executerScript, idScript, normaliserCodeScript, validerScripts } from "./scripts.js";
+import { poserParametre } from "./saisie-projet.js";
 import { v3 } from "./vecteur.js";
 
 const exemple = (id: string) => EXEMPLES_SCRIPTS.find((e) => e.id === id)!.code;
@@ -124,6 +125,18 @@ describe("Scripts — exécution", () => {
     const r = executerScript("planche.afficher(Object.keys(planche).join(','), Object.isFrozen(planche));\nplanche.ligne = null;", modeleVide());
     expect(r.journal).toEqual([`${FONCTIONS_SCRIPT.join(",")} true`]);
     expect(r.erreur).toMatchObject({ cle: "execution", ligne: 2 });
+  });
+});
+
+describe("Scripts — paramètres du projet (F18, lot 1)", () => {
+  it("planche.parametre lit un paramètre du projet en mètres, sans le modifier ; inconnu, il est refusé nommément", () => {
+    const m = poserParametre(modeleVide(), { nom: "module", valeur: 0.6 }).modele;
+    const r = executerScript('planche.afficher(planche.parametre("Module") * 2);', m);
+    expect(r.erreur).toBeNull();
+    expect(r.journal).toEqual(["1.2"]);
+    expect(r.modele).toBe(m);
+    const refus = executerScript('planche.parametre("hsp");', m);
+    expect(refus.erreur).toMatchObject({ cle: "parametre", args: { nom: "hsp" } });
   });
 });
 

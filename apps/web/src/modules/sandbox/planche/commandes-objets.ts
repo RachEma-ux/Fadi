@@ -1239,6 +1239,18 @@ export interface CommandeSessionDessin {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
+/**
+ * Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026 ; maquettes `analyses/familles/F11-Metres/maquettes/`) : une
+ * commande, toujours disponible ; elle ouvre le panneau « Métrés ».
+ */
+export interface CommandeMetres {
+  readonly id: "metres";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" }];
+
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 
 /**
