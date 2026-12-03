@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, ajouterSegment, contexte, copier, etirerAretes, grouper, grouperVide, modeleVide, v3 } from "@parcours/sandbox-planche-model";
-import { COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage, COMMANDES_IFC, COMMANDE_CLASSER_IFC } from "./commandes-objets";
+import { COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage, COMMANDES_IFC, COMMANDE_CLASSER_IFC, disponibilitePiece, occurrenceSeuleSelectionnee } from "./commandes-objets";
 import { REGISTRE_SANDBOX } from "@parcours/sandbox-planche-model";
 
 const base = { lecture: false, entites: 0, objets: 0, verrouilles: false };
@@ -38,6 +38,18 @@ describe("Commandes d'objet (Objets O-1, D-203)", () => {
     const g = grouper(tiree, [...Object.keys(c.faces), ...Object.keys(c.aretes)]);
     expect(liensRompus(tiree, g.modele)).toBe(1);
     expect(liensRompus(ligne, tiree)).toBe(0);
+  });
+});
+
+describe("Déclarer en panneau", () => {
+  it("autorise l'objet sélectionné dans le contexte de l’occurrence ouverte", () => {
+    const parent = grouperVide(modeleVide());
+    const enfant = grouperVide(parent.modele, { dans: parent.occurrence });
+    expect(occurrenceSeuleSelectionnee(enfant.modele, [enfant.occurrence])).toBeNull();
+    expect(occurrenceSeuleSelectionnee(enfant.modele, [parent.occurrence], parent.occurrence)).toBeNull();
+    const id = occurrenceSeuleSelectionnee(enfant.modele, [enfant.occurrence], parent.occurrence);
+    expect(id).toBe(enfant.occurrence);
+    expect(disponibilitePiece("declarer-panneau", { objet: id !== null, piece: false, section: false, lecture: false }).disponible).toBe(true);
   });
 });
 
