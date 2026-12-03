@@ -3684,6 +3684,35 @@ function trouverOccurrenceDeDefinition(m: Modele, ctx: Ctx, t: Travail): Id | un
   return undefined;
 }
 
+/**
+ * Isole les groupes du chemin d'édition en conservant les identifiants de la branche éditée (sélection,
+ * sous-contextes). Une définition de composant reste partagée : tout groupe qui la précède est hors de portée.
+ * Le chemin explicite distingue les copies imbriquées qui partagent encore les mêmes identifiants.
+ */
+export function isolerGroupesEdition(m: Modele, dans: Id, chemin?: readonly Id[]): Modele {
+  const ch = chemin?.[chemin.length - 1] === dans ? chemin : cheminVers(m, dans);
+  let c = m.racine;
+  let debut = 0;
+  let aIsoler = false;
+  for (let i = 0; i < ch.length; i++) {
+    const o = c.occurrences[ch[i]!];
+    const d = o && m.definitions[o.definition];
+    if (!d) return m;
+    if (d.genre === "composant") {
+      debut = i + 1;
+      aIsoler = false;
+    } else if (nombreOccurrences(m, d.id) > 1) aIsoler = true;
+    c = d.contenu;
+  }
+  if (!aIsoler) return m;
+  const t = new Travail(m);
+  for (const id of ch.slice(debut)) {
+    const { occ } = t.occurrence(id);
+    if (t.nombreOccurrences(occ.definition) > 1) t.rendreUnique(id, true);
+  }
+  return t.fermer();
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
