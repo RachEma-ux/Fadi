@@ -106,6 +106,13 @@ check("Ctrl+Z revient geste par geste (16 puis 40) sans toucher au dessin", (awa
 await page.keyboard.press("Escape");
 await page.waitForSelector(F, { state: "detached" });
 check("Échap ferme l'encadré", (await page.locator(F).count()) === 0);
+// F20 : la même commande rejoint les récentes et se relance par le vrai bouton.
+await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:filtrer-selection");
+await page.locator('[data-planche-commande="repeter-commande"]').click();
+await attendreTotal(page, "40");
+check("Répéter rouvre le filtre, sans toucher au dessin", (await dessin(page)) === dessinAvant);
+await page.keyboard.press("Escape");
+await page.waitForSelector(F, { state: "detached" });
 const vue = await page.locator("[data-planche-vue]").boundingBox();
 await page.mouse.click(vue.x + vue.width * 0.6, vue.y + vue.height * 0.5, { button: "right" });
 await page.waitForFunction(() => window.fadiPlanche.menu() !== null);

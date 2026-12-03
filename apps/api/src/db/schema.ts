@@ -1501,6 +1501,8 @@ export const sandboxToolPreferences = pgTable("sandbox_tool_preferences", {
   extensions: jsonb("extensions").$type<Record<string, boolean>>().notNull().default({}),
   /** « Mes scripts » (extension Scripts, 25 novembre 2026) : `[{ id, nom, code }]` ; texte rangé, jamais exécuté ici. */
   scripts: jsonb("scripts").$type<{ id: string; nom: string; code: string }[]>().notNull().default([]),
+  /** Récentes (F20, lot 0, 29 novembre 2026) : `["outil:…", "commande:…"]`, la plus récente d'abord, au plus 8. */
+  recent: jsonb("recent").$type<string[]>().notNull().default([]),
   /** Choix du compte parmi les extensions ajoutées à la plateforme : `{ <id>: booléen }` ; vide = réglages d'origine. */
   packages: jsonb("packages").$type<Record<string, boolean>>().notNull().default({}),
   format: text("format").notNull().default("sandbox-preferences/1"),

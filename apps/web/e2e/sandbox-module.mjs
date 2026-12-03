@@ -189,9 +189,9 @@ async function bandeau(page, racine, contexte) {
     const grises = [...r.querySelectorAll("[data-planche-bandeau-actions] button:disabled")].map((b) => ({ id: b.getAttribute("data-action"), titre: b.getAttribute("title") ?? "" }));
     return { bd: box({ getBoundingClientRect: () => bd }), actions: actions && box(actions), cadrer: cadrer && box(cadrer), detacher: detacher && box(detacher), detacherTexte: detacher?.textContent?.trim(), ids, grises, flottantes: r.querySelectorAll(".barre-actions").length };
   });
-  // 26 novembre 2026 : le centre du bandeau ne porte plus que Annuler · Rétablir | Cadrer · Zoom ; les commandes de groupe
+  // 26 novembre 2026 : le centre du bandeau porte Annuler · Rétablir · Répéter | Cadrer · Zoom ; les commandes de groupe
   // restent dans la barre « Groupe » de la liste Outils, au clic droit et au clavier.
-  check(`${contexte} : centre du bandeau — Annuler, Rétablir, Cadrer, Zoom ; plus de commandes de groupe ni de barre flottante`, ba.actions && ba.cadrer && ba.cadrer.t >= ba.bd.t - 1 && ba.cadrer.b <= ba.bd.b + 1 && JSON.stringify(ba.ids) === JSON.stringify(["annuler", "retablir", "cadrer", "zoom"]) && ba.flottantes === 0, JSON.stringify(ba));
+  check(`${contexte} : centre du bandeau — Annuler, Rétablir, Répéter, Cadrer, Zoom ; plus de commandes de groupe ni de barre flottante`, ba.actions && ba.cadrer && ba.cadrer.t >= ba.bd.t - 1 && ba.cadrer.b <= ba.bd.b + 1 && JSON.stringify(ba.ids) === JSON.stringify(["annuler", "retablir", "repeter-commande", "cadrer", "zoom"]) && ba.flottantes === 0, JSON.stringify(ba));
   check(`${contexte} : seuls Annuler / Rétablir peuvent être grisés, avec leur motif en infobulle ; Cadrer et Zoom toujours actifs`, ba.grises.every((g) => (g.id === "annuler" || g.id === "retablir") && g.titre.includes("—")), JSON.stringify(ba.grises));
   const outilCourant = () => page.evaluate(() => window.fadiPlanche?.outil());
   await racine.locator('[data-planche-bandeau-actions] [data-action="zoom"]').click();
@@ -321,7 +321,7 @@ async function fenetreDetachee(page, context) {
   }));
   const filPage = await page.locator("[data-sandbox-page] [data-sandbox-fil-planche]").count();
   check("fenêtre détachée : le nom de la Planche revient dans son bandeau, le fil de la page s'arrête à Sandbox", /^Planche\s+Brouillon Sandbox$/.test(m.nom) && filPage === 0, JSON.stringify({ nom: m.nom, filPage }));
-  check("fenêtre détachée : barre d'actions au centre du bandeau, plus de barre flottante", m.actions.join(",") === "annuler,retablir,cadrer,zoom" && m.flottantes === 0, JSON.stringify(m));
+  check("fenêtre détachée : barre d'actions au centre du bandeau, plus de barre flottante", m.actions.join(",") === "annuler,retablir,repeter-commande,cadrer,zoom" && m.flottantes === 0, JSON.stringify(m));
   check("fenêtre détachée : plus de « Rattacher » ; ✕ « Fermer et rattacher » à droite", m.fermer === "Fermer et rattacher" && !m.rattacher, JSON.stringify(m));
   await w.screenshot({ path: join(OUT, "sandbox-fenetre-detachee.png") });
   // Fenêtre détachée rétrécie au format téléphone : la barre flottante y revient (commandes jamais perdues).
