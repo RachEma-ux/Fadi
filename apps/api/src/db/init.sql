@@ -1,10 +1,16 @@
 -- Schéma initial. Tenu à la main et volontairement en miroir exact de
 -- schema.ts (voir ce fichier pour la justification de chaque choix,
 -- notamment pourquoi seule `projects.parcel_footprint` est une géométrie
--- PostGIS). `npm run db:migrate` l'exécute avec IF NOT EXISTS, donc il est
--- sûr de le relancer (idempotent) ; ce n'est pas un outil de migrations
--- versionnées — à l'échelle de l'équipe, Drizzle Kit (ou équivalent) devra
--- prendre le relais dès que le schéma évolue après le premier déploiement.
+-- PostGIS). Idempotent (IF NOT EXISTS).
+--
+-- BD-2 (chantier base-donnees, 2026-11-02) : ce fichier est la BASE DE DÉPART GELÉE (version 0000). Il n'est plus
+-- modifié : toute évolution du schéma est un fichier numéroté de `db/migrations/` (voir db/migrations/README.md),
+-- appliqué une seule fois par `db/schema-migrations.ts`. `schema.ts` ne décrit pas tout le SQL (CHECK, une partie des
+-- clés étrangères et index, tables GeoData) : ne jamais l'utiliser avec `drizzle-kit push` ou `generate`.
+
+-- BD-1.1 / #379 (BD-5) : le fichier s'exécute en une seule transaction et reprend des verrous exclusifs sur des tables
+-- chaudes. `db/appliquer-schema.ts` le joue sous `lock_timeout` court (MIGRATION_LOCK_TIMEOUT, 5 s) : un verrou non obtenu
+-- fait échouer l'application (55P03, tout est annulé) au lieu de bloquer le trafic, puis un nouvel essai suit.
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -979,12 +985,6 @@ ALTER TABLE sandbox_tool_preferences ADD COLUMN IF NOT EXISTS scripts jsonb NOT 
 ALTER TABLE sandbox_tool_preferences DROP CONSTRAINT IF EXISTS sandbox_tool_preferences_scripts_check,
   ADD CONSTRAINT sandbox_tool_preferences_scripts_check
   CHECK (jsonb_typeof(scripts) = 'array' AND jsonb_array_length(scripts) <= 20) NOT VALID;
--- Récentes de la Planche (famille F20, lot 0, 29 novembre 2026) : derniers outils et commandes lancés, ["outil:…",
--- "commande:…"], la plus récente d'abord, au plus 8 (forme et registre vérifiés par le serveur). Historique, pas un choix.
-ALTER TABLE sandbox_tool_preferences ADD COLUMN IF NOT EXISTS recent jsonb NOT NULL DEFAULT '[]'::jsonb;
-ALTER TABLE sandbox_tool_preferences DROP CONSTRAINT IF EXISTS sandbox_tool_preferences_recent_check,
-  ADD CONSTRAINT sandbox_tool_preferences_recent_check
-  CHECK (jsonb_typeof(recent) = 'array' AND jsonb_array_length(recent) <= 8) NOT VALID;
 -- Catalogue des extensions, réglages de la plateforme (25 novembre 2026) : une ligne par extension que l'administrateur
 -- a réglée — état (disponible, expérimentale, retirée) et réglage d'origine des comptes qui n'ont rien choisi. Sans
 -- ligne, l'extension est disponible avec le réglage livré par Fadi. Le contenu d'une extension (outils, commandes,
@@ -4229,6 +4229,17 @@ CREATE TABLE IF NOT EXISTS geodata_terrain_traitements (
   CONSTRAINT geodata_terrain_traitements_echec CHECK (etat <> 'echec' OR motif_echec IS NOT NULL)
 );
 
+-- BD-2 (chantier base-donnees) : suivi des migrations versionnées. `0000` = ce fichier (empreinte SHA-256 de son
+-- contenu) ; les versions suivantes sont les fichiers `db/migrations/NNNN_nom.sql`, appliqués une seule fois par
+-- `db/schema-migrations.ts`. Lecture seule pour l'application.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version text PRIMARY KEY CHECK (version ~ '^[0-9]{4}$'),
+  name text NOT NULL,
+  checksum text NOT NULL CHECK (checksum ~ '^[0-9a-f]{64}$'),
+  applied_at timestamptz NOT NULL DEFAULT now(),
+  duration_ms integer NOT NULL DEFAULT 0 CHECK (duration_ms >= 0)
+);
+
 -- Terrain haute résolution, lot TER-03 (traitement et porte qualité, Issue #381) : dérivés (COG d'altitude, pente,
 -- ombrage) dans le volume, couverture exacte en WGS 84, courbes de niveau, rapports qualité ; tout en ajout seul.
 ALTER TABLE geodata_terrain_traitements DROP CONSTRAINT IF EXISTS geodata_terrain_traitements_type_check;
@@ -4446,6 +4457,22 @@ CREATE TABLE IF NOT EXISTS sandbox_consultations (
   revoque_le timestamptz
 );
 CREATE INDEX IF NOT EXISTS sandbox_consultations_proprietaire_idx ON sandbox_consultations (proprietaire_id, cree_le DESC);
+-- Présentations 3D publiées de la Planche (cas 4, lot C2, étape 5, point 61) : copie figée de la présentation (deux scènes
+-- .glb, ambiance, sons, soleil), lue par son jeton seulement par le propriétaire ou un membre actif d'une organisation
+-- active du propriétaire (jamais publique). 40 Mo au plus ; révoquée ou échue = « indisponible ». Additive.
+CREATE TABLE IF NOT EXISTS sandbox_presentations (
+  jeton text PRIMARY KEY CHECK (jeton ~ '^[A-Za-z0-9_-]{32}$'),
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 120),
+  scene_complete bytea NOT NULL,
+  scene_allegee bytea NOT NULL,
+  reglages jsonb NOT NULL,
+  taille integer NOT NULL CHECK (taille >= 0),
+  echeance date,
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  revoque_le timestamptz
+);
+CREATE INDEX IF NOT EXISTS sandbox_presentations_proprietaire_idx ON sandbox_presentations (proprietaire_id, cree_le DESC);
 -- Planches du Sandbox enregistrées sur le serveur (écart 7 de l'audit des extensions ; option A du maître d'ouvrage,
 -- 29 novembre 2026) : les Planches d'un compte, privées, chacune avec sa version (+1 à chaque enregistrement accepté).
 -- Le dessin est relu par les règles du navigateur avant d'être écrit ; `operations` garde les opérations d'extension
@@ -4564,6 +4591,34 @@ CREATE TABLE IF NOT EXISTS sandbox_sessions_dessin_operations (
   PRIMARY KEY (session_id, seq),
   UNIQUE (session_id, auteur_id, request_id)
 );
+-- Agents de la Planche (famille F23, lot 1 ; point 44 accordé par le maître d'ouvrage le 29 novembre 2026) : jetons
+-- d'agent créés par la personne (mot de passe redemandé), montrés une seule fois, gardés en empreinte SHA-256 seulement,
+-- expirants (1 à 90 jours) et révocables ; portée : une Planche (`planche_id`) ou toutes celles du compte (NULL). Le
+-- journal garde ce que l'agent a fait (lire, lister) et les gestes de la personne sur ses jetons. Additive.
+CREATE TABLE IF NOT EXISTS sandbox_agents_jetons (
+  id text PRIMARY KEY,
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 80),
+  empreinte text NOT NULL CHECK (empreinte ~ '^[0-9a-f]{64}$'),
+  planche_id text CHECK (planche_id IS NULL OR planche_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  expire_le timestamptz NOT NULL,
+  revoque_le timestamptz,
+  dernier_usage_le timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS sandbox_agents_jetons_empreinte_unique ON sandbox_agents_jetons (empreinte);
+CREATE INDEX IF NOT EXISTS sandbox_agents_jetons_proprietaire_idx ON sandbox_agents_jetons (proprietaire_id, cree_le);
+CREATE TABLE IF NOT EXISTS sandbox_agents_journal (
+  id text PRIMARY KEY,
+  proprietaire_id text NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  jeton_id text REFERENCES sandbox_agents_jetons (id) ON DELETE SET NULL,
+  acteur text NOT NULL CHECK (acteur IN ('agent', 'humain')),
+  action text NOT NULL CHECK (action IN ('jeton.creer', 'jeton.revoquer', 'outil.appeler')),
+  outil text CHECK (outil IS NULL OR length(outil) <= 64),
+  planche_id text CHECK (planche_id IS NULL OR planche_id ~ '^[A-Za-z0-9_-]{1,64}$'),
+  le timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sandbox_agents_journal_proprietaire_idx ON sandbox_agents_journal (proprietaire_id, le);
 DO $$
 DECLARE
   r record;
@@ -4596,6 +4651,9 @@ BEGIN
     GRANT USAGE, CREATE ON SCHEMA public TO fadi_owner;
     ALTER ROLE fadi_app SET search_path = public, auth, admin;
     ALTER ROLE fadi_migrator SET search_path = public, auth, admin;
+    -- BD-1.2 : filet de sécurité côté serveur, quel que soit le client (API, import GeoData, script) : une transaction
+    -- laissée ouverte sans activité est fermée au bout de 10 minutes au lieu de garder ses verrous indéfiniment.
+    ALTER ROLE fadi_app SET idle_in_transaction_session_timeout = '10min';
   ELSIF NOT pg_has_role(current_user, 'fadi_owner', 'MEMBER') THEN
     RAISE NOTICE 'D-7 : % n''est ni super-utilisateur ni membre de fadi_owner, droits inchangés', current_user;
     RETURN;
@@ -4609,6 +4667,27 @@ BEGIN
   REVOKE ALL ON admin.schema_applications FROM fadi_app;
   -- Lot OP-PONT : `project_members` est une vue de compatibilité en LECTURE ; le partage s'écrit dans les participations.
   REVOKE INSERT, UPDATE, DELETE ON public.project_members FROM fadi_app;
+  -- BD-1.4 (constat S2) : journaux en ajout seul pour l'application. Leurs déclencheurs `*_no_update` refusent déjà la
+  -- modification (et gardent leur message d'erreur) ; la suppression directe est retirée ici. Les suppressions en cascade
+  -- depuis le parent restent possibles : elles s'exécutent avec les droits du propriétaire de la table.
+  -- `studio_access_events` garde DELETE : sa purge de rétention (12 mois, `runStudioAccessRetentionJob`) passe par
+  -- l'application et est elle-même journalisée (`studio_access_purges`).
+  REVOKE DELETE ON public.studio_agent_events, public.studio_revision_events, public.studio_observation_events,
+    public.studio_observation_task_events, public.studio_external_model_events, public.studio_approval_delegation_events,
+    public.com_events, public.com_message_versions, public.collab_demande_events, public.rt_session_events FROM fadi_app;
+  -- Sans déclencheur : ni modification ni suppression directe.
+  REVOKE UPDATE, DELETE ON public.geodata_journal, public.atelier_lock_events FROM fadi_app;
+  -- Table des systèmes de coordonnées de PostGIS : jamais écrite par l'application (une ligne altérée fausserait toutes
+  -- les reprojections). Clé de signature des archives : créée une fois (INSERT … ON CONFLICT DO NOTHING), puis lue.
+  REVOKE INSERT, UPDATE, DELETE ON public.spatial_ref_sys FROM fadi_app;
+  REVOKE UPDATE, DELETE ON public.archive_signing_keys FROM fadi_app;
+  REVOKE INSERT, UPDATE, DELETE ON public.schema_migrations FROM fadi_app;
+  -- BD-9.6 (migration 0011) : catalogues de données en lecture seule pour l'application. Repris ici parce qu'un nouveau
+  -- passage de ce fichier (base de départ modifiée, contrôle de restauration) rend l'écriture par le GRANT général ci-dessus.
+  IF to_regclass('public.catalogues') IS NOT NULL THEN
+    REVOKE INSERT, UPDATE, DELETE ON public.catalogues, public.catalogue_versions FROM fadi_app;
+    REVOKE ALL ON SEQUENCE public.catalogue_versions_id_seq FROM fadi_app;
+  END IF;
   REVOKE ALL ON ALL TABLES IN SCHEMA public, auth, admin FROM fadi_retention;
   GRANT SELECT ON admin.audit_log TO fadi_retention;
   GRANT UPDATE (actor_id, ip, metadata) ON admin.audit_log TO fadi_retention;

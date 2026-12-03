@@ -116,6 +116,8 @@ export interface CommandeListe {
   readonly image?: string;
   readonly nom: string;
   readonly raccourci: string;
+  /** (Protocole 1.11) Second raccourci d'une commande d'extension, lui aussi actif ; montré « aussi … » dans le menu par familles. */
+  readonly raccourciSecond?: string;
   /** Motif d'indisponibilité (`null` = disponible). */
   readonly motif: string | null;
   readonly executer: () => void;

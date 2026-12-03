@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { assemblerLectureSite, couchesDeCategorie, libelleNonEvalue, type VersionLue } from "./site.js";
-import { RANGEMENT_PAR_DEFAUT } from "./catalogue.js";
 
 const version: VersionLue = {
   id: "v1", libelle: "RGPH 2024", empreinte: "a".repeat(64), periode: "2024", publieeLe: null, licence: "CC-BY", attribution: "HCP", urlSource: null, precision: null,
@@ -67,6 +66,7 @@ describe("couches de catégorie (P12, TA-D8)", () => {
   it("ne rend que les couches de points ou mixtes de la catégorie du rangement reçu", () => {
     const c = (id: string, typeGeometrie: string, theme: string) => ({ id, titre: id, typeGeometrie, version: { source: { theme } } });
     const couches = [c("a", "point", "test"), c("b", "polygone", "test"), c("c", "mixte", "test"), c("d", "point", "geologie")];
-    expect(couchesDeCategorie(couches, RANGEMENT_PAR_DEFAUT, "test").map((x) => x.id)).toEqual(["a", "c"]);
+    const rangement = { categories: [{ cle: "test", libelle: "Test", themes: ["test"] }], affectations: new Map<string, string>() };
+    expect(couchesDeCategorie(couches, rangement, "test").map((x) => x.id)).toEqual(["a", "c"]);
   });
 });

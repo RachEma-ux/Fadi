@@ -1188,8 +1188,18 @@ try {
   // commandes non envoyées seules en attente ; un nouvel « Enregistrer » envoie ce reste.
   let lotsVus = 0;
   await page.route("**/commands", (route) => (++lotsVus === 2 ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "invalid_commands" }) }) : route.continue()));
+  // État observable avant Ctrl+S : l'import est au brouillon et l'enregistrement est possible (sinon Ctrl+S ne fait rien).
+  await page.waitForFunction((b) => !b.disabled && Number(document.querySelector("[data-studio-annuler-portee]")?.getAttribute("data-studio-en-attente-nombre") ?? 0) > 0,
+    await element(outils, "Enregistrer").elementHandle(), { timeout: 15000 });
   await page.keyboard.press("Control+s");
-  await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor();
+  try { await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Enregistrement partiel : 1 lot(s) sur 2" }).waitFor(); }
+  catch (e) {
+    // Intermittent non reproduit en local (30.11) : l'état de la page est relevé pour en trouver la cause.
+    console.log("· diagnostic enregistrement partiel :", JSON.stringify({ lotsVus, attente: await portee(),
+      bandeau: await page.locator("[data-studio-erreur-planche]").allTextContents(), statuts: await page.getByRole("status").allTextContents(),
+      enregistrerDesactive: await element(outils, "Enregistrer").isDisabled() }));
+    throw e;
+  }
   await page.unroute("**/commands");
   const apresPremier = await a.api("get", cheminInitial);
   // EX-014 : la source déclarée accompagne le lot (600 lignes + 1 source = 601 commandes : 500 puis 101).

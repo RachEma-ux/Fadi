@@ -53,6 +53,7 @@ const fermerLoupe = async () => {
 const recentesServeur = () => page.evaluate(async () => (await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes);
 
 // --- Compte neuf : aucune récente ----------------------------------------------------------------------------------------
+check("API du compte neuf : récentes vides", JSON.stringify(await recentesServeur()) === "[]");
 await ouvrirLoupe();
 check("compte neuf : pas de groupe « Récentes »", (await page.locator("[data-outils-groupe='recentes']").count()) === 0);
 await fermerLoupe();
@@ -74,6 +75,18 @@ await page.waitForFunction(async () => ((await (await fetch("/sandbox/preference
 const attendues = ["commande:versions", "outil:pousser-tirer", "outil:rectangle", "outil:ligne"];
 check("récentes enregistrées sur le compte, la plus récente d'abord, sans doublon ni Sélection", JSON.stringify(await recentesServeur()) === JSON.stringify(attendues), JSON.stringify(await recentesServeur()));
 await page.keyboard.press("Escape");
+
+// Un navigateur antérieur à F20 envoie le même PUT sans « recentes » : la valeur persistée doit survivre.
+const ancienneEcriture = await page.evaluate(async () => {
+  const donnees = await (await fetch("/sandbox/preferences", { credentials: "include" })).json();
+  const { profil, barrePersonnelle, favoris, regroupements, extensions, scripts } = donnees;
+  const r = await fetch("/sandbox/preferences", {
+    credentials: "include", method: "PUT", headers: { Accept: "application/json", "Content-Type": "application/json" },
+    body: JSON.stringify({ profil, barrePersonnelle, favoris, regroupements, extensions, scripts }),
+  });
+  return { statut: r.status, recentes: (await r.json()).recentes };
+});
+check("un PUT historique sans le champ préserve les récentes", ancienneEcriture.statut === 200 && JSON.stringify(ancienneEcriture.recentes) === JSON.stringify(attendues) && JSON.stringify(await recentesServeur()) === JSON.stringify(attendues), String(ancienneEcriture.statut));
 
 // --- Liste Outils (loupe), champ vide ----------------------------------------------------------------------------------
 await ouvrirLoupe();
