@@ -1501,7 +1501,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie }: {
   /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
   exclues?: ReadonlySet<Id>;
   onCocher?: (id: Id, coche: boolean) => void;

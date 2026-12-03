@@ -701,7 +701,7 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
-import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, positionSoleil, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { CaseJourneeChoisie, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
@@ -5183,19 +5183,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
   const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif });
   /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
-  const piedImage = (s: Scene): [string, string] => {
-    const o = vueRef.current?.lireOptions() ?? options;
-    const annee = s.soleil?.annee ?? o.annee;
-    const jour = s.soleil?.jour ?? o.jour;
-    const heure = s.soleil?.heure ?? o.heure;
+  const piedImage = (o: OptionsAffichage): [string, string] => {
+    const { annee, jour, heure } = o;
     const { mois, jour: j } = dateDuRang(annee, jour);
-    const fuseau = emplacementActif?.fuseau ?? null;
-    const decalage = fuseau ? decalageLegal(fuseau, annee, mois, j, heure) : null;
+    const fuseau = fuseauActif;
+    const decalage = o.decalage ?? null;
     const date = nomDateCompleteF17(annee, mois, j);
     const h = texteHeureEtude(heure);
     const signe = (m: number) => `${m < 0 ? "−" : "+"}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? `:${String(Math.abs(m) % 60).padStart(2, "0")}` : ""}`;
     const l1 = fuseau && decalage !== null ? t("planche.f17.pied.legale", { date, heure: h, fuseau, decalage: signe(decalage) }) : t("planche.f17.pied.solaire", { date, heure: h });
-    const sol = positionSoleil({ annee, mois, jour: j, heure, decalageMinutes: decalage, latitude: o.latitude, longitude: emplacementActif ? emplacementActif.longitude : null });
+    const sol = positionSoleil({ annee, mois, jour: j, heure, decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null });
     const lieu = emplacementActif?.lieu?.trim() || t("planche.f17.pied.lieu-inconnu");
     const position = emplacementActif
       ? `${nombreF17(Math.abs(emplacementActif.latitude), 2)}° ${emplacementActif.latitude >= 0 ? "N" : "S"}, ${nombreF17(Math.abs(emplacementActif.longitude), 2)}° ${emplacementActif.longitude >= 0 ? "E" : (LANGUE_INTERFACE === "en" ? "W" : "O")}`
@@ -5235,12 +5232,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     let echec: string | null = null;
     try {
       for (const s of scenesCochees) {
+        const annee = s.soleil?.annee ?? o0.annee;
+        const heure = s.soleil?.heure ?? o0.heure;
+        const rang = s.soleil?.jour ?? o0.jour;
+        const { mois, jour } = dateDuRang(annee, rang);
+        const decalage = fuseauActif ? decalageLegal(fuseauActif, annee, mois, jour, heure) : null;
         v.appliquerScene(s);
-        majOptions({ ...(s.ombres !== undefined ? { ombres: s.ombres } : {}), ...(s.soleil ? { jour: s.soleil.jour, heure: s.soleil.heure, ...(s.soleil.annee !== undefined ? { annee: s.soleil.annee } : {}) } : {}) });
-        // Rendu hors écran à la taille de la vue (la lecture de la toile affichée peut être vide après le rendu).
+        // Ne pas attendre l’effet React du panneau Ombres : le rendu hors écran est synchrone.
+        v.majOptions({ annee, jour: rang, heure, decalage, longitude: emplacementActif?.longitude ?? null, ombres: s.ombres ?? o0.ombres });
+        const pied = piedImage(v.lireOptions());
+        // La lecture de la toile affichée peut être vide après le rendu.
         const { largeur, hauteur } = v.tailleVue();
         const brute = await v.captureDefinition(largeur, hauteur, false);
-        const image = brute ? await avecPied(brute, piedImage(s)) : null;
+        const image = brute ? await avecPied(brute, pied) : null;
         if (!image) {
           echec = s.nom;
           break;
@@ -5254,7 +5258,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     } finally {
       // La vue revient à la caméra et au soleil d'avant : le modèle n'est pas modifié.
       v.appliquerScene(cam);
-      majOptions({ jour: o0.jour, heure: o0.heure, annee: o0.annee, ombres: o0.ombres });
+      v.majOptions(o0);
     }
     if (echec !== null) {
       setMessage(t("planche.f17.serie.echec", { nom: echec }));

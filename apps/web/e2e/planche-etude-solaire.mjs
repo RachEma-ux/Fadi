@@ -171,16 +171,43 @@ check("Étude solaire : réglage rétabli (20 scènes)", (await compte()) === "4
 
 // 2. Série d'images (lot 1) : scènes cochées, une image PNG par scène dans un seul .zip, pied d'image.
 await icone("scenes");
-const panScenes = racine.locator("[data-planche-scenes]");
+const panScenes = racine.locator("[data-planche-liste-scenes]");
 check("Série : chaque scène a sa case, cochée par défaut", (await panScenes.locator("[data-planche-scene-cochee]:checked").count()) === 20);
 check("Série : « soleil gardé » sur les scènes de l'étude", (await panScenes.innerText()).includes("soleil gardé"));
-// On garde deux scènes : 21 juin 9:00 et 21 juin 13:00.
-const ids = (await scenes()).filter((x) => x.nom !== "21 juin, 09:00" && x.nom !== "21 juin, 13:00").map((x) => x.id);
+// On garde deux scènes à la même heure : été (UTC+2) et hiver (UTC+1).
+const ids = (await scenes()).filter((x) => x.nom !== "21 décembre, 13:00" && x.nom !== "21 juin, 13:00").map((x) => x.id);
 for (const id of ids) await panScenes.locator(`[data-planche-scene-cochee="${id}"]`).uncheck();
 const serie = racine.locator("[data-planche-serie-images]");
 check("Série : 2 scènes cochées", (await serie.locator("[data-planche-serie-cochees] b").innerText()).trim() === "2");
 await serie.screenshot({ path: `${OUT}/2-serie-images-panneau.png` });
-const optionsAvant = await page.evaluate(() => window.fadiPlanche.options());
+// S’écarter de la caméra mémorisée dans les scènes avant l’export.
+await vue.hover();
+await page.mouse.wheel(0, -220);
+await page.waitForTimeout(150);
+const etatVue = () => page.evaluate(() => ({ options: window.fadiPlanche.options(), camera: window.fadiPlanche.camera() }));
+const avant = await etatVue();
+// putImageData reçoit les pixels du rendu WebGL immédiatement après la lecture hors écran.
+await page.evaluate(() => {
+  const prototype = CanvasRenderingContext2D.prototype;
+  const pixels = prototype.putImageData;
+  const texte = prototype.fillText;
+  const captures = [], pieds = [];
+  prototype.putImageData = function (...args) {
+    const { jour, heure, decalage } = window.fadiPlanche.options();
+    captures.push({ jour, heure, decalage });
+    return pixels.apply(this, args);
+  };
+  prototype.fillText = function (...args) {
+    if (String(args[0]).includes("heure légale (Europe/Zurich, UTC")) pieds.push(args[0]);
+    return texte.apply(this, args);
+  };
+  window.verifierExportSolaire = () => {
+    prototype.putImageData = pixels;
+    prototype.fillText = texte;
+    delete window.verifierExportSolaire;
+    return { captures, pieds };
+  };
+});
 const [telechargement] = await Promise.all([page.waitForEvent("download", { timeout: 30000 }), commande("Shift+E")]);
 const chemin = `${OUT}/serie.zip`;
 await telechargement.saveAs(chemin);
@@ -196,7 +223,7 @@ for (let i = 0; i + 46 < zip.length; i++) {
   entrees.push({ nom: zip.subarray(i + 46, i + 46 + n).toString("utf8"), taille, local });
 }
 check("Série : un seul .zip nommé d'après la Planche", /etude-solaire\.zip$/.test(telechargement.suggestedFilename()), telechargement.suggestedFilename());
-check("Série : deux images nommées comme leurs scènes", entrees.map((e) => e.nom).sort().join("|") === "21-juin_09h00.png|21-juin_13h00.png", entrees.map((e) => e.nom).join("|"));
+check("Série : deux images nommées comme leurs scènes", entrees.map((e) => e.nom).sort().join("|") === "21-décembre_13h00.png|21-juin_13h00.png", entrees.map((e) => e.nom).join("|"));
 // Image du 21 juin 13:00 extraite (stockée sans compression) ; hauteur = vue + pied d'image.
 const e13 = entrees.find((e) => e.nom === "21-juin_13h00.png");
 if (e13) {
@@ -208,8 +235,11 @@ if (e13) {
   const toileVue = await toile();
   check("Série : image à la taille de la vue (non vide), avec un pied d'image en plus", png.readUInt32BE(0) === 0x89504e47 && png.length > 15000 && largeur === Math.round(toileVue.width) && hauteur > Math.round(toileVue.height), `${largeur} × ${hauteur} pour une vue ${toileVue.width} × ${toileVue.height}`);
 }
-const optionsApres = await page.evaluate(() => window.fadiPlanche.options());
-check("Série : la vue retrouve la date et l'heure des Ombres", optionsApres.jour === optionsAvant.jour && optionsApres.heure === optionsAvant.heure, `${optionsApres.jour} ${optionsApres.heure}`);
+const { captures, pieds } = await page.evaluate(() => window.verifierExportSolaire());
+check("Série : le rendu utilise le décalage de la scène avant la capture", captures.some((c) => c.jour === 172 && c.heure === 13 && c.decalage === 120) && captures.some((c) => c.jour === 355 && c.heure === 13 && c.decalage === 60), JSON.stringify(captures));
+check("Série : le pied confirme le décalage du rendu", pieds.some((p) => p.includes("21 juin 2026") && p.includes("UTC+2)")) && pieds.some((p) => p.includes("21 décembre 2026") && p.includes("UTC+1)")), pieds.join(" | "));
+const apresExport = await etatVue();
+check("Série : la vue retrouve caméra et paramètres des Ombres", JSON.stringify(apresExport) === JSON.stringify(avant));
 check("Série : le modèle n'est pas modifié (20 scènes)", (await scenes()).length === 20);
 
 // 3. Diagramme solaire 3D (lot 2) : affichage autour du point de base, rayon par la poignée ou Mesures.
@@ -290,6 +320,17 @@ await racine.locator("[data-planche-ombres]").screenshot({ path: `${OUT}/6-ombre
 await racine.locator("[data-planche-course-journee] input").uncheck();
 await page.waitForTimeout(250);
 check("Course solaire : case décochée, retour aux trois dates", (await course.locator("polyline").count()) === 3);
+
+// Année bissextile : les deux dates contiguës ont leurs propres libellés et scènes.
+await ombres.locator('[data-planche-option="date"]').fill("2028-02-29");
+for (const [date, libelle] of [["2028-02-29", "29 février"], ["2028-03-01", "1 mars"]]) {
+  await etude.locator("[data-planche-etude-ajouter-date]").click();
+  await etude.locator("[data-planche-etude-calendrier]").fill(date);
+  check(`Étude bissextile : date ${libelle} distincte`, (await etude.locator(`[data-planche-etude-date="${Number(date.slice(5, 7))}-${Number(date.slice(8))}"]`).innerText()).trim() === libelle);
+}
+await commande("e");
+const bissextiles = (await scenes()).filter((s) => s.soleil?.annee === 2028 && s.soleil?.heure === 13);
+check("Étude bissextile : le 29 février et le 1 mars créent deux scènes", bissextiles.some((s) => s.nom === "29 février, 13:00" && s.soleil.jour === 60) && bissextiles.some((s) => s.nom === "1 mars, 13:00" && s.soleil.jour === 61));
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

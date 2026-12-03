@@ -15,9 +15,9 @@ import { LANGUE_INTERFACE, t } from "../messages";
 /** Nombre écrit à la française (virgule) ou à l'anglaise selon la langue de l'interface. */
 export const nombreF17 = (n: number, d = 0): string => (LANGUE_INTERFACE === "en" ? n.toFixed(d) : n.toFixed(d).replace(".", ","));
 
-/** « 21 juin » (« 21 June ») : jour et mois, sans année. */
+/** « 21 juin » (« 21 June ») : jour et mois, sans année. L’année de référence bissextile préserve le 29 février. */
 export function nomDateF17(mois: number, jour: number): string {
-  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.UTC(2001, mois - 1, jour));
+  return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.UTC(2000, mois - 1, jour));
 }
 
 /** « 21 juin 2026 ». */
