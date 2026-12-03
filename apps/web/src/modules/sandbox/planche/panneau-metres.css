@@ -14,7 +14,7 @@
   justify-content: space-between;
   gap: 0.75rem;
   padding: 0.3rem 0;
-  border-bottom: 1px solid #e6ebe7;
+  border-bottom: 1px solid var(--atelier-ligne);
 }
 .sandbox-planche .planche-metres-totaux dt {
   font-weight: 400;
@@ -29,7 +29,7 @@
   width: 100%;
   padding: 0.4rem 0.25rem;
   border: 0;
-  border-bottom: 1px solid #e6ebe7;
+  border-bottom: 1px solid var(--atelier-ligne);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -62,5 +62,12 @@
 @media (min-width: 64rem) {
   .sandbox-planche .planche-panneau[data-planche-panneau="metres"] {
     width: min(32rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
+
+/* En mode détaché couché, le dix-neuvième bouton tient sans défiler ni réduire les cibles tactiles de 44 px. */
+@media (min-width: 761px) and (orientation: landscape) and (hover: none) and (pointer: coarse) {
+  .sandbox-planche .planche[data-planche-detache="plein-ecran"] .planche-colonne {
+    gap: 0;
   }
 }
