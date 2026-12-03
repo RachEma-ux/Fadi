@@ -52,7 +52,8 @@ const installeesDepart = await ids();
 const totalInstallees = await total();
 check("Installées, compte neuf : les extensions actives d'origine", JSON.stringify(installeesDepart) === JSON.stringify(["bois", "volumes"]), installeesDepart.join(", "));
 check("Installées : un seul geste, « Désinstaller »", (await racine.locator("[data-extension-desinstaller]").count()) === totalInstallees && (await racine.locator("[data-extension-installer], input[type=checkbox], [role=switch]").count()) === 0);
-check("carte : nom, description, version et contenu", /Bois et menuiserie/.test(await racine.locator('[data-extension="bois"]').innerText()) && /Version 1\.0\.0/.test(await racine.locator('[data-extension="bois"]').innerText()) && /6 outils · 5 commandes · 1 panneau/.test(await racine.locator('[data-extension="bois"]').innerText()));
+const carteBois = await racine.locator('[data-extension="bois"]').innerText();
+check("carte : nom, description, version et contenu", /Bois et menuiserie/.test(carteBois) && /panneaux/.test(carteBois) && /Version 1\.0\.0/.test(carteBois) && /7 outils · 6 commandes · 1 panneau/.test(carteBois), carteBois);
 await page.screenshot({ path: join(OUT, "extensions-1-installees.png") });
 
 await option("disponibles").click();

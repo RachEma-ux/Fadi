@@ -13,7 +13,7 @@
  * (y = largeur, « arrière ») sont les deux grands côtés ; l1 (x = 0, « gauche ») et l2 (x = longueur, « droite ») les deux
  * petits. Les chants L1 et L2 réduisent la largeur de débit ; l1 et l2, la longueur de débit.
  */
-import { type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ResultatGroupe, IDENTITE, appliquer, definirPanneau, matriceMonde, modifierAnnotations, poserBoitePanneau } from "./geometrie-libre.js";
+import { type Contexte, type Id, type Matrice4, type Modele, type Occurrence, type ResultatGroupe, IDENTITE, appliquer, definirPanneau, matriceMonde, modifierAnnotations, poserBoitePanneau, redimensionnerBoitePanneau } from "./geometrie-libre.js";
 import { type Vec3, add, cross, dot, len, normalize, scale, sub, v3 } from "./vecteur.js";
 
 export type CotePanneau = "L1" | "L2" | "l1" | "l2";
@@ -42,7 +42,7 @@ export interface MetadonneesPanneau {
   readonly repere?: Matrice4;
 }
 
-export type ErreurPanneau = "cotes" | "selection" | "deja" | "profile" | "pas-boite" | "echelle" | "absent" | "chant";
+export type ErreurPanneau = "cotes" | "selection" | "deja" | "profile" | "pas-boite" | "echelle" | "absent" | "chant" | "geometrie-modifiee";
 
 /** Messages des refus, par motif (l'interface traduit par la clé `planche.panneau.erreur.<motif>`). */
 export const MOTIFS_ERREUR_PANNEAU: Readonly<Record<ErreurPanneau, string>> = {
@@ -53,6 +53,7 @@ export const MOTIFS_ERREUR_PANNEAU: Readonly<Record<ErreurPanneau, string>> = {
   "pas-boite": "Cet objet n'est pas une boîte (six faces rectangulaires, angles droits) : il ne peut pas devenir un panneau.",
   echelle: "Cet objet est mis à l'échelle : ses cotes ne sont plus celles de sa géométrie. Rendez-le unique et appliquez l'échelle d'abord.",
   absent: "Ce n'est pas un panneau.",
+  "geometrie-modifiee": "La géométrie de ce panneau a été modifiée. Ses dimensions ne sont plus pilotables.",
   chant: "L'épaisseur d'un chant doit être positive et plus petite que la cote qu'elle réduit.",
 };
 
@@ -207,7 +208,8 @@ export function modifierPanneau(m: Modele, definition: Id, ch: ChangementPanneau
       const q = { ...p, longueur: ch.longueur ?? p.longueur, largeur: ch.largeur ?? p.largeur, epaisseur: ch.epaisseur ?? p.epaisseur };
       if (!positive(q.longueur) || !positive(q.largeur) || !positive(q.epaisseur)) return { ok: false, erreur: "cotes" };
       if (!debitPositif(q)) return { ok: false, erreur: "chant" };
-      return { ok: true, modele: definirPanneau(m, definition, q, true).modele };
+      const r = redimensionnerBoitePanneau(m, definition, q);
+      return r ? { ok: true, modele: r.modele } : { ok: false, erreur: "geometrie-modifiee" };
     }
     case "tourner-fil":
       return { ok: true, modele: definirPanneau(m, definition, { ...p, fil: p.fil === "longueur" ? "largeur" : "longueur" }).modele };

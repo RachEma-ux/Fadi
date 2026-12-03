@@ -1,6 +1,8 @@
 /** Outil Panneau (F08, lot 0) : trois clics, cotes tapées, épaisseur de la matière active, Tab, retrait. */
 import { describe, expect, it } from "vitest";
-import { boiteOccurrence, modeleVide, modifierAnnotations } from "../geometrie-libre.js";
+import { boiteOccurrence, contexte, echelle, grouperVide, modeleVide, modifierAnnotations, transformer } from "../geometrie-libre.js";
+import { v3 } from "../vecteur.js";
+import { ERREUR_CONTEXTE_DEFORME } from "./commun-modif.js";
 import { panneauDeOccurrence } from "../panneaux-bois.js";
 import { CONSIGNE_PANNEAU_1, CONSIGNE_PANNEAU_3, ERREUR_PANNEAU_EPAISSEUR, ERREUR_PANNEAU_ORIGINE, MACHINE_PANNEAU, type EtatPanneau } from "./panneau.js";
 import { clic, partie, saisie, survol, touche } from "./essais-formes.js";
@@ -58,6 +60,35 @@ describe("outil Panneau", () => {
     const b = boiteOccurrence(p.modele, o.id)!;
     expect(b.max.z).toBeCloseTo(0, 9);
     expect(b.min.z).toBeCloseTo(-0.016, 9);
+  });
+
+  it("conserve longueur, largeur, épaisseur et retrait monde dans un groupe agrandi deux fois", () => {
+    const g = grouperVide(modeleVide());
+    const monde = transformer(g.modele, [g.occurrence], echelle(v3(0, 0, 0), v3(2, 2, 2))).modele;
+    const p = partie(MACHINE_PANNEAU, monde);
+    const base = p.ctx;
+    p.ctx = () => ({ ...base(), dans: g.occurrence, chemin: [g.occurrence] });
+    p.jouer(saisie("retrait 0.01"), touche("Tab"), clic(0, 0), survol(1, 0), saisie("1,0.5,0.02"));
+    expect(p.operations).toEqual(["Panneau"]);
+    const occ = Object.values(contexte(p.modele, g.occurrence).occurrences)[0]!.id;
+    const b = boiteOccurrence(p.modele, occ, [g.occurrence, occ])!;
+    expect(b.min.x).toBeCloseTo(0.01, 8);
+    expect(b.max.x - b.min.x).toBeCloseTo(0.98, 8);
+    expect(b.max.y - b.min.y).toBeCloseTo(0.48, 8);
+    expect(b.min.z).toBeCloseTo(-0.02, 8);
+    expect(b.max.z).toBeCloseTo(0, 8);
+  });
+
+  it("refuse une échelle non uniforme sans créer ni sélectionner de panneau", () => {
+    const g = grouperVide(modeleVide());
+    const monde = transformer(g.modele, [g.occurrence], echelle(v3(0, 0, 0), v3(2, 1, 2))).modele;
+    const p = partie(MACHINE_PANNEAU, monde);
+    const base = p.ctx;
+    p.ctx = () => ({ ...base(), dans: g.occurrence });
+    p.jouer(clic(0, 0), survol(1, 0), saisie("1,0.5,0.02"));
+    expect(p.operations).toEqual([]);
+    expect(p.modele).toBe(monde);
+    expect(p.etat.erreur).toBe(ERREUR_CONTEXTE_DEFORME);
   });
 
   it("Échap revient à l'origine sans rien poser", () => {

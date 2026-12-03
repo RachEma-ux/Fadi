@@ -5714,27 +5714,61 @@ export function poserBoitePanneau(m: Modele, repere: Matrice4, panneau: Metadonn
   return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
 }
 
-/**
- * (F08, lot 0) Métadonnées de panneau d'une définition (`undefined` : n'est plus un panneau). `regenerer` : la géométrie est
- * refaite en boîte aux cotes données, dans le repère du panneau (son coin d'origine et ses axes ne bougent pas).
- */
-export function definirPanneau(m: Modele, definition: Id, panneau: MetadonneesPanneau | undefined, regenerer = false): Resultat {
+/** Métadonnées du panneau, sans modifier son contenu. `undefined` retire la déclaration. */
+export function definirPanneau(m: Modele, definition: Id, panneau: MetadonneesPanneau | undefined): Resultat {
   const t = new Travail(m);
   const d = t.definitions.get(definition);
   if (!d) throw new Error(`Définition inconnue : ${definition}`);
   const { panneau: _ancien, ...reste } = d;
-  let contenu = d.contenu;
-  if (regenerer && panneau) {
-    const R = panneau.repere ?? IDENTITE;
-    const boite = contenuBoite(t, panneau.longueur, panneau.largeur, panneau.epaisseur);
-    for (const s of boite.sommets.values()) boite.sommets.set(s.id, { ...s, position: appliquer(R, s.position) });
-    for (const f of boite.faces.values()) {
-      const p = appliquer(R, v3(0, 0, 0));
-      boite.faces.set(f.id, { ...f, normale: normalize(sub(appliquer(R, f.normale), p)) });
-    }
-    contenu = boite;
+  t.definitions.set(definition, { ...reste, ...(panneau ? { panneau } : {}) });
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
+}
+
+/** Repère inverse si le contenu ne s'écarte pas de la boîte déclarée ; sinon les cotes ne sont plus pilotables. */
+function inverseBoitePanneau(d: Definition | undefined): Matrice4 | null {
+  const p = d?.panneau;
+  if (!d || !p) return null;
+  const c = d.contenu;
+  const sommets = Object.values(c.sommets);
+  const faces = Object.values(c.faces);
+  if (sommets.length !== 8 || Object.keys(c.aretes).length !== 12 || faces.length !== 6 ||
+      faces.some((f) => f.exterieur.length !== 4 || f.trous.length > 0) ||
+      Object.keys(c.courbes).length > 0 || Object.keys(c.occurrences).length > 0) return null;
+  const I = inverserMatrice(p.repere ?? IDENTITE);
+  if (!I) return null;
+  const coins = new Set<number>();
+  const bout = (x: number, d: number): number =>
+    Math.abs(x) <= TOL ? 0 : Math.abs(x - d) <= TOL ? 1 : -1;
+  for (const s of sommets) {
+    const q = appliquer(I, s.position);
+    const x = bout(q.x, p.longueur), y = bout(q.y, p.largeur), z = bout(q.z, p.epaisseur);
+    if (x < 0 || y < 0 || z < 0) return null;
+    coins.add(x + 2 * y + 4 * z);
   }
-  t.definitions.set(definition, { ...reste, contenu, ...(panneau ? { panneau } : {}) });
+  return coins.size === 8 ? I : null;
+}
+
+export function panneauRedimensionnable(m: Modele, definition: Id): boolean {
+  return inverseBoitePanneau(m.definitions[definition]) !== null;
+}
+
+/** Change uniquement les sommets : faces, matériaux, arêtes et références gardent leurs identifiants. */
+export function redimensionnerBoitePanneau(m: Modele, definition: Id, p: MetadonneesPanneau): Resultat | null {
+  const d = m.definitions[definition];
+  const I = inverseBoitePanneau(d);
+  if (!d?.panneau || !I) return null;
+  const avant = d.panneau;
+  const R = avant.repere ?? IDENTITE;
+  const t = new Travail(m);
+  const def = t.definitions.get(definition)!;
+  const c = t.salir(def.contenu);
+  for (const s of c.sommets.values()) {
+    const q = appliquer(I, s.position);
+    const position = appliquer(R, v3(q.x * (p.longueur / avant.longueur), q.y * (p.largeur / avant.largeur), q.z * (p.epaisseur / avant.epaisseur)));
+    c.sommets.set(s.id, { ...s, position });
+  }
+  t.definitions.set(definition, { ...def, panneau: p });
   actualiserPieces(t);
   const modele = t.fermer();
   return { modele, rapport: differences(m, modele) };

@@ -1,6 +1,6 @@
 /** Famille F08, lot 0 : panneau (pose, déclaration d'une boîte, Info entité, cote de débit, repères dessinés). */
 import { describe, expect, it } from "vitest";
-import { boiteOccurrence, definirPanneau, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { boiteOccurrence, definirPanneau, modeleVide, modifierAnnotations, type Modele, ajouterSegment, panneauRedimensionnable, peindreFaces, pousserTirer } from "./geometrie-libre.js";
 import {
   analyserBoite,
   coteDebit,
@@ -96,6 +96,34 @@ describe("panneau : Info entité", () => {
     expect(panneauDeOccurrence(m, r.occurrence)!.panneau.longueur).toBe(1.2);
     expect(modifierPanneau(m, r.definition, { genre: "cotes", epaisseur: 0 })).toEqual({ ok: false, erreur: "cotes" });
     expect(modifierPanneau(m, "inconnu", { genre: "tourner-fil" })).toEqual({ ok: false, erreur: "absent" });
+  });
+
+  it("refuse d’écraser une face poussée ou de la géométrie ajoutée", () => {
+    const r = poser();
+    const haut = Object.values(r.modele.definitions[r.definition]!.contenu.faces).find((f) => f.normale.z > 0)!.id;
+    const pousse = pousserTirer(r.modele, haut, 0.1, { dans: r.occurrence }).modele;
+    expect(boiteOccurrence(pousse, r.occurrence)!.max.z).toBeCloseTo(0.119);
+    expect(pousse.definitions[r.definition]!.panneau!.epaisseur).toBe(0.019);
+    const ajout = ajouterSegment(r.modele, v3(2, 0, 0), v3(3, 0, 0), { dans: r.occurrence }).modele;
+    for (const m of [pousse, ajout]) {
+      expect(panneauRedimensionnable(m, r.definition)).toBe(false);
+      expect(modifierPanneau(m, r.definition, { genre: "cotes", longueur: 1.2 })).toEqual({ ok: false, erreur: "geometrie-modifiee" });
+    }
+  });
+
+  it("redimensionne une boîte intacte sans remplacer ses entités ni ses matériaux", () => {
+    const r = poser();
+    const d = r.modele.definitions[r.definition]!;
+    const f = Object.keys(d.contenu.faces)[0]!;
+    const peint = peindreFaces(r.modele, [f], "bois", { dans: r.occurrence }).modele;
+    const avant = peint.definitions[r.definition]!.contenu;
+    expect(panneauRedimensionnable(peint, r.definition)).toBe(true);
+    const m = ok(modifierPanneau(peint, r.definition, { genre: "cotes", longueur: 1.2 })).modele;
+    const apres = m.definitions[r.definition]!.contenu;
+    expect(apres.faces).toEqual(avant.faces);
+    expect(apres.faces[f]!.materiauRecto).toBe("bois");
+    expect(apres.aretes).toEqual(avant.aretes);
+    expect(Object.keys(apres.sommets)).toEqual(Object.keys(avant.sommets));
   });
 
   it("fil : tourner de 90° et verrouiller", () => {

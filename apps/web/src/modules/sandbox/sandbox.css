@@ -9666,6 +9666,8 @@
   font-weight: 800;
   font-size: 12px;
   pointer-events: none;
+}
+
 /* F08, lot 0 : panneau dans l'Info entité (chants, cotes de débit, formule ; maquette f08-lot0b). */
 .sandbox-planche .planche-info-table {
   width: 100%;

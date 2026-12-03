@@ -9,13 +9,14 @@
  * dont l'épaisseur déclarée sert d'épaisseur tant qu'aucune n'est tapée. Fadi ne fournit aucune épaisseur.
  */
 import type { Inference } from "../inference.js";
+import { inverserMatrice, matriceChemin } from "../geometrie-libre.js";
 import { poserPanneau } from "../panneaux-bois.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type Vec3, AXE_Z, TOL, add, cross, dot, len, normalize, scale, sub } from "../vecteur.js";
 import { APERCU_VIDE, axesDuPlan, contexteSaisie, mesures, sepListe, viserLibre, viserSurPlan, vue } from "./commun-formes.js";
-import { enLocal } from "./commun-modif.js";
+import { enLocal, ERREUR_CONTEXTE_DEFORME } from "./commun-modif.js";
 import type { ContexteOutil, EvenementOutil, MachineOutil, Transition, VueOutil } from "./machine.js";
-import { optionsDans } from "./selection.js";
+import { cheminContexte, optionsDans } from "./selection.js";
 
 export const ID_PANNEAU = "panneau";
 
@@ -68,12 +69,27 @@ function creer(e: EtatPanneau, ctx: ContexteOutil, cote1: Vec3, w: number): Tran
   const x = normalize(cote1);
   const y = scale(perp(e, cote1), w < 0 ? -1 : 1);
   const z = scale(normalize(e.normale), e.inverse ? -1 : 1);
-  // Repère exprimé dans le contexte d'édition (groupe ouvert) : origine et axes.
+  // Transforme le repère et toutes les dimensions monde, retrait compris. Une similitude (miroir compris)
+  // préserve la boîte ; une déformation anisotrope ne doit pas produire des dimensions mensongères.
+  if (ctx.dans !== undefined) {
+    const M = matriceChemin(ctx.modele, cheminContexte(ctx));
+    if (!M || !inverserMatrice(M)) return { etat: { ...e, erreur: ERREUR_CONTEXTE_DEFORME } };
+  }
   const L = enLocal(ctx);
+  const lx = L.vecteur(p1, x);
+  const ly = L.vecteur(p1, y);
+  const lz = L.vecteur(p1, z);
+  const k = len(lx);
+  const [u, v, n] = [normalize(lx), normalize(ly), normalize(lz)] as [Vec3, Vec3, Vec3];
+  if (!Number.isFinite(k) || k <= Number.EPSILON ||
+      Math.abs(len(ly) / k - 1) > 1e-8 || Math.abs(len(lz) / k - 1) > 1e-8 ||
+      Math.max(Math.abs(dot(u, v)), Math.abs(dot(u, n)), Math.abs(dot(v, n))) > 1e-8) {
+    return { etat: { ...e, erreur: ERREUR_CONTEXTE_DEFORME } };
+  }
   const r = poserPanneau(
     ctx.modele,
-    { origine: L.point(p1), x: normalize(L.vecteur(p1, x)), y: normalize(L.vecteur(p1, y)), z: normalize(L.vecteur(p1, z)) },
-    { longueur: len(cote1), largeur: Math.abs(w), epaisseur, retrait: e.retrait },
+    { origine: L.point(p1), x: u, y: v, z: n },
+    { longueur: len(cote1) * k, largeur: Math.abs(w) * k, epaisseur: epaisseur * k, retrait: e.retrait * k },
     { ...optionsDans(ctx), ...(ctx.materiauCourant ? { materiau: ctx.materiauCourant } : {}) },
   );
   if (!r.ok) return { etat: { ...e, erreur: ERREUR_PANNEAU_COTES } };
@@ -169,7 +185,7 @@ function boite(a: Vec3, u: Vec3, v: Vec3, t: Vec3): Vec3[][] {
 function vuePanneau(etat: EtatPanneau, ctx: ContexteOutil): VueOutil {
   const sep = ctx.separateurDecimal;
   const ep = epaisseurPanneau(etat, ctx);
-  const mm = (x: number) => String(Math.round(x * 10000) / 10);
+  const mm = (x: number) => String(Math.round(x * 10000) / 10).replace(".", sep);
   const m = (x: number) => (Math.round(x * 1000) / 1000).toString().replace(".", sep);
   const L = etat.cote1 ? len(etat.cote1) : etat.etape === 2 && etat.p1 && etat.inference ? len(sub(etat.inference.point, etat.p1)) : null;
   const l = etat.largeur !== null ? Math.abs(etat.largeur) : null;

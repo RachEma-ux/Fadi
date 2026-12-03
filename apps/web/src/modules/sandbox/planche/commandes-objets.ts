@@ -13,6 +13,13 @@ function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly rac
   return { picto: e.pictogramme, raccourci: e.raccourci };
 }
 
+/** Objet unique du contexte ouvert (déclaration en panneau), jamais un objet hors du contexte. */
+export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly string[], dans?: string): string | null {
+  if (selection.length !== 1) return null;
+  const id = selection[0]!;
+  return contexte(m, dans).occurrences[id] ? id : null;
+}
+
 export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe";
 
 export interface CommandeObjet {

@@ -6,7 +6,7 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
@@ -692,6 +692,7 @@ function InfoPanneau({ modele, definition, materiau, separateur, lecture, action
   const p = modele.definitions[definition]?.panneau;
   if (!p) return null;
   const fige = lecture || !actions.panneau;
+  const cotesPilotables = panneauRedimensionnable(modele, definition);
   const mm = (x: number) => (x * 1000).toFixed(1).replace(".", separateur);
   const mat = materiau ? modele.annotations?.materiaux[materiau] : undefined;
   const debit = coteDebit(p);
@@ -701,7 +702,7 @@ function InfoPanneau({ modele, definition, materiau, separateur, lecture, action
     <>
       <dt>{libelle}</dt>
       <dd>
-        <ChampValide valeur={mm(p[cle])} fige={fige} libelle={libelle} onValider={(v) => changer({ genre: "cotes", cote: cle, valeur: v })} data-planche-info-panneau-cote={cle} /> mm
+        <ChampValide valeur={mm(p[cle])} fige={fige || !cotesPilotables} libelle={libelle} onValider={(v) => changer({ genre: "cotes", cote: cle, valeur: v })} data-planche-info-panneau-cote={cle} /> mm
       </dd>
     </>
   );
@@ -710,6 +711,7 @@ function InfoPanneau({ modele, definition, materiau, separateur, lecture, action
       <dt>{t("planche.info.panneau")}</dt>
       <dd data-planche-info-panneau={definition}>{t("planche.info.panneau.note")}</dd>
       <dt className="planche-info-titre planche-info-large">{t("planche.panneau.dimensions")}</dt>
+      {!cotesPilotables && <dd className="planche-info-large">{t("planche.panneau.erreur.geometrie-modifiee")}</dd>}
       {cote("longueur", p.fil === "longueur" ? t("planche.panneau.longueur.fil") : t("planche.panneau.longueur"))}
       {cote("largeur", p.fil === "largeur" ? t("planche.panneau.largeur.fil") : t("planche.panneau.largeur"))}
       {cote("epaisseur", t("planche.panneau.epaisseur"))}
