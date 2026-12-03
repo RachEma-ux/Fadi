@@ -237,4 +237,3 @@ export function copierLeLongDuChemin(m: Modele, selection: readonly Id[], chemin
     extra: { copies: pl.matrices.length, entraxe: pl.entraxe, reste: pl.reste, longueur: pl.longueur, ferme: chemin.ferme, aretes: chemin.aretes, crees, selection: apres },
   };
 }
-

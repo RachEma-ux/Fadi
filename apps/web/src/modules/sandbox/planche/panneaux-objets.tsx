@@ -6,14 +6,16 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
-import { ALIGNEMENTS_TEXTE, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, styleCommun } from "@parcours/sandbox-planche-model";
+import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun } from "@parcours/sandbox-planche-model";
+import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
@@ -229,6 +231,8 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
+  /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
+  classerIfc?(occurrence: Id, classe: string, type: string): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
   escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
   /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
@@ -515,6 +519,97 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
           <p className="planche-info-note">{t("planche.baie.note")}</p>
         </dd>
       )}
+    </>
+  );
+}
+
+/**
+ * (F16, lot 1) Rubrique BIM d'Info entité (maquette f16-lot-1-rubrique-bim) : classe IFC (fixe pour un objet d'architecture
+ * ou importé, choisie dans une liste fermée sinon, posée sur la définition), type, GlobalId, puis propriétés, données
+ * attachées et baies du mur repliables, en lecture.
+ */
+function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const r = rubriqueBim(modele, occurrence);
+  const [type, setType] = useState(r?.type ?? "");
+  useEffect(() => setType(r?.type ?? ""), [occurrence, r?.type]);
+  if (!r) return null;
+  const m = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || !actions.classerIfc;
+  const validerType = () => {
+    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? r.classe : "IfcBuildingElementProxy", type);
+  };
+  const resume = (n: number, liste: string) => (n === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(n), liste }));
+  const commande = COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : "";
+  return (
+    <>
+      <dt className="planche-info-large planche-info-bim" data-planche-info-bim={r.origine}>
+        <IconeSandbox nom="classerIfc" /> {t("planche.bim.titre")} {r.modifiable && commande && <small>{commande}</small>}
+      </dt>
+      <dt>{t("planche.bim.classe")}</dt>
+      <dd data-planche-info-bim-classe={r.classe}>
+        {r.modifiable ? (
+          <select value={r.classe} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => actions.classerIfc?.(occurrence, e.target.value, type)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
+            {CLASSES_IFC_CHOISIES.map((c) => (
+              <option key={c} value={c}>{t(`planche.bim.classe.${c}` as CleMessage)}</option>
+            ))}
+            <option disabled value="">{t("planche.bim.classe.outils")}</option>
+          </select>
+        ) : (
+          <>
+            <span translate="no">{r.classe}</span> <span className="planche-info-note">{t(`planche.bim.fixe.${r.origine as "mur" | "dalle" | "toiture" | "escalier" | "importee"}`)}</span>
+          </>
+        )}
+      </dd>
+      {r.modifiable ? (
+        <>
+          <dt>{t("planche.bim.type")}</dt>
+          <dd>
+            <input value={type} disabled={fige} placeholder={t("planche.bim.type.aide")} aria-label={t("planche.bim.type")} maxLength={64} onChange={(e) => setType(e.target.value)} onBlur={validerType} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") validerType(); }} data-planche-info-bim-type />
+          </dd>
+        </>
+      ) : (
+        r.typeMur && (
+          <>
+            <dt>{t("planche.bim.type-ifc")}</dt>
+            <dd data-planche-info-bim-type-mur>{t("planche.bim.type-mur", { nom: r.typeMur })}</dd>
+          </>
+        )
+      )}
+      <dt>{t("planche.bim.global-id")}</dt>
+      <dd>
+        <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
+      </dd>
+      {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
+      <dd className="planche-info-large">
+        <details data-planche-info-bim-proprietes={r.proprietes.length}>
+          <summary>{t("planche.bim.proprietes")} <small>{resume(r.proprietes.length, r.proprietes.map((p) => `${p.jeu} (${p.nombre})`).join(", "))}</small></summary>
+          {r.proprietes.map((p) => (
+            <table key={p.jeu} className="planche-info-tableau">
+              <thead><tr><th colSpan={2} translate="no">{p.jeu}</th></tr></thead>
+              <tbody>
+                {p.valeurs.map(([k, v]) => (
+                  <tr key={k}><td translate="no">{k}</td><td translate="no">{v}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+        </details>
+        <details data-planche-info-bim-donnees={r.donnees.length}>
+          <summary>{t("planche.bim.donnees")} <small>{resume(r.donnees.length, r.donnees.map((d) => `${d.extension} (${d.nombre})`).join(", "))}</small></summary>
+        </details>
+        {r.baies.length > 0 && (
+          <details open data-planche-info-bim-baies={r.baies.length}>
+            <summary>{t("planche.bim.baies")}</summary>
+            <table className="planche-info-tableau">
+              <tbody>
+                {r.baies.map((b) => (
+                  <tr key={b.repere}><td translate="no">{b.repere}</td><td>{t("planche.bim.baie", { classe: b.classe, largeur: m(b.largeur), hauteur: m(b.hauteur) })}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
+      </dd>
     </>
   );
 }
@@ -966,6 +1061,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>{choixBalise(occ.balise, (v) => actions.balise(id, v))}</dd>
         {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} onNiveau={(v) => actions.niveau(id, v)} />}
         {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
+        {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
         <dt>
@@ -1277,7 +1373,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions }: {
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -1287,14 +1383,15 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   champDeVision: number;
   onAjouter: () => void;
   onMettreAJour: (id: Id) => void;
-  onAppliquer: (s: Scene) => void;
-  onSupprimer: (id: Id) => void;
+  /** (F14, lot 1) Scène active, renommage en cours et opérations de la liste « Mes scènes ». */
+  active: Id | null;
+  edition: EditionListe;
+  onEdition: (e: EditionListe) => void;
+  actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
   onChampDeVision: (deg: number) => void;
 }) {
-  const scenes = Object.values(modele.annotations?.scenes ?? {});
-  const [active, setActive] = useState<Id | null>(null);
   return (
     <div className="planche-options" data-planche-scenes>
       <div className="barre-groupe">
@@ -1326,26 +1423,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
-      {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau">
-        {scenes.map((s) => (
-          <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
-            <button
-              type="button"
-              className="planche-ligne-choix"
-              onClick={() => {
-                setActive(s.id);
-                onAppliquer(s);
-              }}
-            >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
-            </button>
-            {!lecture && (
-              <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} />
     </div>
   );
 }

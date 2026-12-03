@@ -939,7 +939,7 @@ function vuePT(etat: EtatPousserTirer, ctx: ContexteOutil): VueOutil {
     const suiteF02 = etat.etape === 2 && !etat.sansFond && !etat.etirement ? consignesEtendu(etat, eff, 1 + etat.autres.length, sep) : [];
     return vueModif({
       consigne: [
-        
+
         etat.etape === 1 && etat.survolArete
           ? CONSIGNE_ARETE_SURVOL
           : etat.etape === 2 && etat.jusquAFace

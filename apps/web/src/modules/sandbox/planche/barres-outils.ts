@@ -38,7 +38,7 @@ export type ObjetBarre = "aretes" | "surfaces" | "volumes" | "selection" | "soli
 /** Contenu des barres, par objet (identifiants du catalogue). */
 export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, readonly string[]>>>> = {
   aretes: {
-    creer: ["ligne", "main-levee", "arc-2-points", "arc", "arc-3-points", "courbe-bezier", "courbe-points", "profiles-aretes"],
+    creer: ["ligne", "main-levee", "arc-2-points", "arc", "arc-3-points", "courbe-bezier", "courbe-points", "modifier-courbe", "profiles-aretes"],
     modifier: ["deplacer", "pousser-tirer", "decalage", "diviser", "faire-pivoter", "echelle", "retourner", "suivez-moi", "gomme"],
     mesurer: ["metre", "cotation", "rapporteur", "texte"],
   },
@@ -98,6 +98,7 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   arc: "aretes",
   "courbe-bezier": "aretes",
   "courbe-points": "aretes",
+  "modifier-courbe": "aretes",
   "arc-2-points": "aretes",
   "arc-3-points": "aretes",
   diviser: "aretes",

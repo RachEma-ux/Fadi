@@ -134,7 +134,7 @@ describe("Export IFC structuré", () => {
     expect(c.find((x) => x.cle === "objets-sans-niveau")).toMatchObject({ niveau: "attention", nombre: 1 });
     expect(controlerAvantEmissionIfc(m, { schema: "IFC2X3", georef: true, reference: 432.15 }).map((x) => x.cle)).toContain("georef-2x3");
     expect(controlerAvantEmissionIfc(modeleVide(), { schema: "IFC4", georef: false, reference: null })).toEqual([{ cle: "vide", niveau: "bloquant" }]);
-    expect(classesAExporter(m)).toEqual({ classes: { IfcWall: 1, IfcBuildingElementProxy: 3 }, importes: 0, etages: 2, locaux: 1, total: 4, generiques: 3 });
+    expect(classesAExporter(m)).toEqual({ classes: { IfcWall: 1, IfcBuildingElementProxy: 3 }, importes: 0, etages: 2, locaux: 1, total: 4, generiques: 3, typesMurs: 0, choisies: {} });
   });
 });
 
