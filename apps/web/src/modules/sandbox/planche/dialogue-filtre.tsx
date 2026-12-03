@@ -16,6 +16,8 @@ export interface ProprietesDialogueFiltre {
   /** Pose la nouvelle sélection (vue, Info entité, barre d'actions suivent). */
   readonly onSelection: (ids: readonly Id[]) => void;
   readonly onFermer: () => void;
+  /** Rebranche les écouteurs quand le portail de la Planche change de document. */
+  readonly fenetreCle: string;
 }
 
 /** « 12 faces », « 4 objets » quand un seul genre, sinon « n éléments ». */
@@ -54,31 +56,49 @@ function ChoixValeur({ genre, lignes, libelle, onFiltrer }: { genre: "materiau" 
   );
 }
 
-export function DialogueFiltre({ modele, selection, dans, onSelection, onFermer }: ProprietesDialogueFiltre) {
+export function DialogueFiltre({ modele, selection, dans, onSelection, onFermer, fenetreCle }: ProprietesDialogueFiltre) {
   const comptes: ComptesSelection = useMemo(() => compterPourFiltre(modele, selection, dans), [modele, selection, dans]);
   // Gestes précédents de l'encadré : Ctrl+Z y revient, un à un.
   const pile = useRef<(readonly Id[])[]>([]);
   const etat = useRef({ selection, onSelection, onFermer });
   etat.current = { selection, onSelection, onFermer };
+  const dialogue = useRef<HTMLDivElement | null>(null);
   const fermer = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    const encadre = dialogue.current;
+    const hote = encadre?.ownerDocument.defaultView;
+    if (!encadre || !hote) return;
     fermer.current?.focus();
-    // Ctrl+Z et Échap sont pris avant les raccourcis de la Planche tant que l'encadré est ouvert.
+    // Intercepter avant le clavier du dessin, même si un bouton filtré disparaît et rend le focus au document.
+    // Ne pas annuler les actions natives des contrôles (Entrée, Espace, flèches du select).
     const surTouche = (e: KeyboardEvent) => {
+      e.stopPropagation();
       if (e.key === "Escape") {
         e.preventDefault();
-        e.stopPropagation();
         etat.current.onFermer();
       } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z") {
         e.preventDefault();
-        e.stopPropagation();
         const avant = pile.current.pop();
         if (avant) etat.current.onSelection(avant);
+      } else if (e.key === "Tab") {
+        const controles = Array.from(encadre.querySelectorAll<HTMLElement>("button:not(:disabled), select:not(:disabled)"));
+        const premier = controles[0];
+        const dernier = controles[controles.length - 1];
+        const actif = encadre.ownerDocument.activeElement;
+        if (!encadre.contains(actif) || (e.shiftKey ? actif === premier : actif === dernier)) {
+          e.preventDefault();
+          (e.shiftKey ? dernier : premier)?.focus();
+        }
       }
     };
-    window.addEventListener("keydown", surTouche, true);
-    return () => window.removeEventListener("keydown", surTouche, true);
-  }, []);
+    const garderCollage = (e: ClipboardEvent) => e.stopPropagation();
+    hote.addEventListener("keydown", surTouche, true);
+    hote.addEventListener("paste", garderCollage, true);
+    return () => {
+      hote.removeEventListener("keydown", surTouche, true);
+      hote.removeEventListener("paste", garderCollage, true);
+    };
+  }, [fenetreCle]);
   const filtrer = (k: CritereFiltre, garder: boolean) => {
     pile.current.push(selection);
     onSelection(filtrerSelection(modele, selection, k, garder, dans));
@@ -89,7 +109,7 @@ export function DialogueFiltre({ modele, selection, dans, onSelection, onFermer 
   const etats = ETATS_FILTRE.filter((k) => comptes.etats[k] > 0);
   return (
     <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && onFermer()}>
-      <div className="planche-recherche planche-dialogue planche-filtre" role="dialog" aria-modal="true" aria-label={t("planche.filtre.titre")} data-planche-filtre>
+      <div ref={dialogue} className="planche-recherche planche-dialogue planche-filtre" role="dialog" aria-modal="true" aria-label={t("planche.filtre.titre")} data-planche-filtre>
         <h3>{t("planche.filtre.titre")}</h3>
         <p className="inspecteur-aide" data-planche-filtre-total={comptes.total}>
           {comptes.total === 0 ? t("planche.filtre.vide") : comptes.total === 1 ? t("planche.filtre.aide.un") : t("planche.filtre.aide", { nombre: String(comptes.total) })}

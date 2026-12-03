@@ -81,6 +81,11 @@ await page.screenshot({ path: `${OUT}/1-porte.png` });
 await page.keyboard.press("n");
 await page.waitForSelector(F);
 check("N ouvre l'encadré sur 40 éléments", (await total(page)) === "40", await total(page));
+const dessin = (p) => p.evaluate(() => JSON.stringify(window.fadiPlanche.modele()));
+const dessinAvant = await dessin(page);
+await page.locator(`${F} [data-planche-filtre-fermer]`).focus();
+await page.keyboard.press("Delete");
+check("Suppr depuis l’encadré ne supprime pas le dessin", (await dessin(page)) === dessinAvant && (await total(page)) === "40");
 const types = [await nombre(page, "faces"), await nombre(page, "aretes"), await nombre(page, "groupes"), await nombre(page, "composants")].join(",");
 check("comptes : 12 faces, 24 arêtes, 1 groupe, 3 composants", types === "12,24,1,3", types);
 check("les lignes à zéro ne s'affichent pas (cotes)", (await page.locator(`${F} [data-planche-filtre-ligne="cotes"]`).count()) === 0);
@@ -112,6 +117,53 @@ check("le clic droit propose « Filtrer la sélection… »", (await entree.coun
 await page.screenshot({ path: `${OUT}/3-clic-droit.png` });
 await page.keyboard.press("Escape");
 check("aucune erreur JavaScript (ordinateur)", erreurs.length === 0, erreurs.join(" | "));
+
+// Le portail s'ouvre dans un autre document ; Ctrl+Z et Échap doivent y rester locaux.
+const ouverture = context.waitForEvent("page", { timeout: 10000 });
+await page.locator("[data-planche-bandeau-droite] [data-planche-detacher]").click();
+const fenetre = await ouverture;
+await fenetre.locator("[data-planche-vue]").focus();
+await fenetre.keyboard.press("Control+a");
+await fenetre.keyboard.press("Control+Shift+Space");
+await fenetre.keyboard.press("Shift+Q");
+await fenetre.keyboard.press("n");
+await fenetre.waitForSelector(F);
+await attendreTotal(fenetre, "40");
+const dessinDetache = await dessin(page);
+await fenetre.locator(`${F} [data-planche-filtre-fermer]`).focus();
+await fenetre.keyboard.press("Delete");
+check("fenêtre détachée : Suppr dans le filtre ne touche pas au dessin", (await dessin(page)) === dessinDetache);
+await page.evaluate(() => window.addEventListener("keydown", (e) => { document.body.dataset.f05ToucheOrigine = e.key; }, { once: true }));
+await page.keyboard.press("Delete");
+check("fenêtre d’origine : Suppr pendant le filtre détaché ne touche pas au dessin",
+  (await page.locator("body").getAttribute("data-f05-touche-origine")) === "Delete" && (await dessin(page)) === dessinDetache);
+await fenetre.locator(`${F} [data-planche-filtre-garder="composants"]`).click();
+await attendreTotal(fenetre, "3");
+await fenetre.keyboard.press("Control+z");
+await attendreTotal(fenetre, "40");
+check("fenêtre détachée : Ctrl+Z ne défait que le filtre", (await total(fenetre)) === "40" && (await dessin(page)) === dessinDetache);
+await fenetre.locator(`${F} [data-planche-filtre-garder="composants"]`).click();
+await attendreTotal(fenetre, "3");
+await fenetre.keyboard.press("Meta+z");
+await attendreTotal(fenetre, "40");
+check("fenêtre détachée : Cmd+Z ne défait que le filtre", (await total(fenetre)) === "40" && (await dessin(page)) === dessinDetache);
+await fenetre.keyboard.press("Escape");
+await fenetre.waitForSelector(F, { state: "detached" });
+check("fenêtre détachée : Échap ferme le filtre", (await fenetre.locator(F).count()) === 0);
+await fenetre.locator("[data-planche-vue]").focus();
+await fenetre.keyboard.press("Control+Shift+Space");
+await fenetre.keyboard.press("Shift+Q");
+await fenetre.keyboard.press("n");
+await fenetre.waitForSelector(F);
+await fenetre.locator(`${F} [data-planche-filtre-garder="composants"]`).click();
+await attendreTotal(fenetre, "3");
+await fenetre.evaluate(() => window.close());
+await page.waitForSelector(F);
+await page.keyboard.press("Control+z");
+await attendreTotal(page, "40");
+check("rattachement avec filtre ouvert : Ctrl+Z suit le portail", (await total(page)) === "40" && (await dessin(page)) === dessinDetache);
+await page.keyboard.press("Escape");
+await page.waitForSelector(F, { state: "detached" });
 await context.close();
 
 // ── Téléphone ──

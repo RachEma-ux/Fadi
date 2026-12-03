@@ -1226,6 +1226,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [selecteurEtage, setSelecteurEtage] = useState(false);
   // F05, lot 1 (point 37) : encadré « Filtrer la sélection ».
   const [filtreOuvert, setFiltreOuvert] = useState(false);
+  const filtreOuvertRef = useRef(filtreOuvert);
+  filtreOuvertRef.current = filtreOuvert;
   /** Ferme le sélecteur d'étage s'il est ouvert (Échap dans le dessin) ; `true` s'il l'était. Réassigné à chaque rendu. */
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
@@ -3893,6 +3895,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // --- Clavier (fenêtre) : touches d'état, annuler / rétablir, Échap, Entrée, frappe au champ Mesures, raccourcis.
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
+      // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
+      if (filtreOuvertRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -4104,7 +4108,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // (`closest` plutôt qu'`instanceof Element` : la fenêtre du plan détaché a ses propres constructeurs.)
       const el = e.target as { closest?: (s: string) => unknown } | null;
       const dansBarre = typeof el?.closest === "function" && el.closest('[role="toolbar"]') !== null;
-      if (r.seule && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
+      if (r.seule && !filtreOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
     };
     // §5.5 (choix Fadi) : à la perte du focus, les touches tenues sont relâchées (un Ctrl « collé » bloquerait tout).
     const surPerte = () => {
@@ -4120,7 +4124,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -14597,6 +14601,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
       {filtreOuvert && (
         <DialogueFiltre
+          fenetreCle={detache}
           modele={hist.present.modele}
           selection={vue.selection ?? selectionRef.current}
           dans={dans}
