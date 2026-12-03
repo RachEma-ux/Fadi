@@ -26,6 +26,7 @@ Chaque **chantier** dispose d'un dossier de contexte et d'un point de reprise ; 
 
 | Design WebApp | **En cours** : conception validée (équipe A), lots L0 à L4 autorisés le 26-11-2026, PR empilées ; aucune acceptation | [design/](design/CONTEXT.md) · [lots](design/PLAN-LOTS.md) | [Issue #412](https://github.com/RachEma-ux/Fadi/issues/412) |
 | Design | À définir | [design/](design/CONTEXT.md) | [Issue #412](https://github.com/RachEma-ux/Fadi/issues/412) |
+| Noyau 3D partagé (moteur-3d) | **Accepté** : principe du noyau commun ; étape 1 sur 6 en PR, aucun code déplacé | [moteur-3d/](moteur-3d/CONTEXT.md) | [Issue #558](https://github.com/RachEma-ux/Fadi/issues/558) |
 
 ## Ouvrir un chantier
 

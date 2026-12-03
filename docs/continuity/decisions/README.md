@@ -9,6 +9,7 @@ Ce répertoire hébergera les **ADR transversales futures** quand une décision 
 - [ADR-GEODATA-01](ADR-GEODATA-01.md) — GeoData autonome des projets ; décision de périmètre, sans implémentation.
 - [ADR-GEODATA-02](ADR-GEODATA-02.md) — Délégation totale et décisions de réalisation de GeoData V1 (D-GD-01 à D-GD-10).
 - [ADR-BD-01](ADR-BD-01.md) — Isolation entre projets par contrôle applicatif, sans RLS pour l'instant (D-BD-5, acceptée).
+- [ADR-MOTEUR3D-01](ADR-MOTEUR3D-01.md) — noyau 3D commun à l’Atelier, Studio et Planche (acceptée).
 - Architecture actuelle documentée : [`docs/architecture.md`](../../architecture.md).
 
 Une ADR comporte un numéro local non réutilisé, un état `Proposé` / `Accepté` / `Remplacé`, la date, les options et preuves, la justification, les conséquences et l'accord décisionnaire. Une nouvelle décision qui contredit une ancienne doit expliciter ce qu'elle remplace.
