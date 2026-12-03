@@ -228,4 +228,3 @@ export function filtrerSelection(m: Modele, selection: readonly Id[], k: Critere
   const retournees = k.genre === "etat" && k.etat === "retournees" ? facesRetournees(c) : new Set<Id>();
   return ids.filter((id) => repond(m, c, id, k, retournees) === garder);
 }
-

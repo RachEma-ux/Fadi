@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
+import { estCatalogueNonCharge } from "./lib/catalogues.js";
 import { politiqueContenuStatique } from "./lib/sandbox-scripts-csp.js";
 import rateLimit from "express-rate-limit";
 import { attachUser } from "./middleware/require-auth.js";
@@ -19,6 +20,7 @@ import { sandboxPreferencesRouter } from "./routes/sandbox-preferences.js";
 import { geodataRouter } from "./routes/geodata/index.js";
 import { sitesRouter } from "./routes/sites.js";
 import { consultationPubliqueRouter, sandboxConsultationsRouter } from "./routes/sandbox-consultations.js";
+import { presentationLectureRouter, sandboxPresentationsRouter } from "./routes/sandbox-presentations.js";
 import { sandboxPlanchesRouter } from "./routes/sandbox-planches.js";
 import { sandboxFondsRouter } from "./routes/sandbox-fonds.js";
 import { sandboxReferencesRouter } from "./routes/sandbox-references.js";
@@ -31,10 +33,12 @@ import { organizationsRouter } from "./routes/organizations.js";
 import { csrfGuard } from "./middleware/csrf.js";
 import { activerJournalAccesStudio } from "./lib/studio-journal-acces.js";
 import { studioMcpRouter } from "./routes/mcp-studio.js";
+import { plancheMcpRouter } from "./routes/mcp-planche.js";
+import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/bibliotheque|sandbox\/planches|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -59,15 +63,32 @@ export function createApp() {
   // Limite générale de 256 ko ; les lots de commandes de l'Atelier (1 Mo, routes/atelier-commands.ts), les pièces
   // jointes des étapes, les exports de l'Atelier, l'import IFC, l'import d'archive et la réception d'un modèle externe Studio
   // (6 Mo, routes/studio.ts), l'import d'un paquet d'extension (1,3 Mo, routes/admin/addons.ts), l'archivage d'un fichier d'extension (1,2 Mo,
-  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts) et l'original d'un fond calé (25 Mo, brut,
+  // routes/sandbox-preferences.ts) le lien de consultation de la Planche (8 Mo, routes/sandbox-consultations.ts), la présentation publiée (60 Mo, routes/sandbox-presentations.ts) et l'original d'un fond calé (25 Mo, brut,
   // routes/sandbox-fonds.ts), le fichier d'une référence (60 Mo, brut, routes/sandbox-references.ts), les sessions de dessin
   // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());
+  // BD-4.9 (constat Q14) : les fichiers du build (scripts, styles, images, service worker) sont servis avant la garde
+  // CSRF et la lecture de session — chaque fichier coûtait sinon une requête à la base. Lecture seule (GET/HEAD), aucun
+  // fichier ne porte le nom d'une route de l'API ; le repli SPA (index.html) reste après les routes, plus bas.
+  const webDistStatique = process.env["WEB_DIST"] ? resolve(process.env["WEB_DIST"]) : null;
+  if (webDistStatique && existsSync(join(webDistStatique, "index.html"))) {
+    app.use(
+      express.static(webDistStatique, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          else res.setHeader("Cache-Control", "no-cache");
+          const csp = politiqueContenuStatique(filePath);
+          if (csp) res.setHeader("Content-Security-Policy", csp);
+        },
+      }),
+    );
+  }
   // CSRF (gestion des comptes, phase 2) : toute requête qui modifie avec un cookie doit venir de l'application.
   app.use(csrfGuard(webOrigin.split(",")));
   app.use(attachUser);
@@ -93,6 +114,8 @@ export function createApp() {
   app.use("/projects", apiLimiter, projectsRouter);
   // Serveur MCP de Studio (lot F, décision P-12) : jeton d'agent seulement, jamais la session ; transport HTTP.
   app.use("/mcp/studio", apiLimiter, studioMcpRouter(webOrigin.split(",")));
+  // Serveur MCP de la Planche (F23, lot 1) : jeton d'agent de la Planche seulement, lecture de la version enregistrée.
+  app.use("/mcp/planche", apiLimiter, plancheMcpRouter(webOrigin.split(",")));
   // Espace d'organisation (phase 5 des organisations, Issue #262) : la page du client est `/organisations` (repli SPA).
   app.use("/organizations", apiLimiter, organizationsRouter);
   app.use("/examples", apiLimiter, examplesRouter);
@@ -110,8 +133,14 @@ export function createApp() {
   // la page `/consultation/:jeton` reste celle du client.
   app.use("/sandbox/consultations", apiLimiter, sandboxConsultationsRouter);
   app.use("/consultation/api", apiLimiter, consultationPubliqueRouter);
+  // Présentations 3D publiées (cas 4, lot C2, étape 5) : jamais publiques ; lues par le propriétaire ou les membres de ses
+  // organisations (`/presentation/api`) ; la page `/presentation/:jeton` reste celle du client.
+  app.use("/sandbox/presentations", apiLimiter, sandboxPresentationsRouter);
+  app.use("/presentation/api", apiLimiter, presentationLectureRouter);
   // Planches du Sandbox enregistrées sur le serveur (écart 7) : privées au compte, versionnées, relues avant d'écrire.
   app.use("/sandbox/planches", apiLimiter, sandboxPlanchesRouter);
+  // Agents de la Planche (F23, lot 1) : jetons d'agent de la personne et journal de ce que ses agents ont lu.
+  app.use("/sandbox/agents", apiLimiter, sandboxAgentsRouter);
   // Originaux des fonds calés de la Planche (cas 4, lot C4) : l'image reçue archivée telle quelle.
   app.use("/sandbox/fonds", apiLimiter, sandboxFondsRouter);
   app.use("/sandbox/references", apiLimiter, sandboxReferencesRouter);
@@ -140,18 +169,7 @@ export function createApp() {
   // immuables ; `index.html` et le service worker ne sont jamais mis en cache ; toute route du client renvoie `index.html`.
   const webDist = process.env["WEB_DIST"] ? resolve(process.env["WEB_DIST"]) : null;
   if (webDist && existsSync(join(webDist, "index.html"))) {
-    app.use(
-      express.static(webDist, {
-        index: false,
-        setHeaders: (res, filePath) => {
-          if (/[\\/]assets[\\/]/.test(filePath)) res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-          else res.setHeader("Cache-Control", "no-cache");
-          // Worker des scripts personnels du Sandbox : ni connexion, ni code d'une autre origine (lib/sandbox-scripts-csp.ts).
-          const csp = politiqueContenuStatique(filePath);
-          if (csp) res.setHeader("Content-Security-Policy", csp);
-        },
-      }),
-    );
+    // Fichiers du build : servis plus haut, avant la lecture de session (BD-4.9). Ici, seulement le repli SPA.
     app.use((req, res, next) => {
       // Repli SPA : une route du client (sans extension de fichier), jamais un fichier manquant ni un chemin de l'API.
       if (req.method !== "GET" || API_PREFIX.test(req.path) || /\.[a-z0-9]+$/i.test(req.path) || !req.accepts("html")) {
@@ -170,6 +188,13 @@ export function createApp() {
     // (EX-087 : taille d'entrée contrôlée ; rien n'a été lu ni écrit).
     if ((err as { type?: string } | null)?.type === "entity.too.large") {
       res.status(413).json({ error: "payload_too_large", message: "Le corps de la requête dépasse la taille admise." });
+      return;
+    }
+    // BD-9.6 (D-GD-29) : catalogue de données absent de la base — état explicite, jamais de repli sur une copie embarquée.
+    if (estCatalogueNonCharge(err)) {
+      // eslint-disable-next-line no-console
+      console.error(JSON.stringify({ level: "error", message: err.message, catalogue: err.cle }));
+      res.status(503).json({ error: "catalogue_non_charge", catalogue: err.cle, message: err.message });
       return;
     }
     // eslint-disable-next-line no-console

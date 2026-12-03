@@ -1,0 +1,144 @@
+/* Panneaux de la famille F02 « Modification » (lots 0 et 1, maquettes du 29 novembre 2026). */
+.sandbox-planche .planche-f02 .canevas-panneau-corps {
+  padding: 0 0.9rem 0.8rem;
+}
+.sandbox-planche .planche-f02-tete h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-f02-raccourci {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: var(--atelier-doux, #5b7468);
+}
+.sandbox-planche .planche-f02-raccourci kbd {
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 3px;
+  padding: 0 0.25rem;
+  background: #f3f6f4;
+  font-size: 0.95em;
+}
+.sandbox-planche .planche-f02-aide,
+.sandbox-planche .planche-f02-note {
+  font-size: 0.78rem;
+  color: var(--atelier-doux, #5b7468);
+  margin: 0.2rem 0 0.5rem;
+}
+.sandbox-planche .planche-f02-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-f02-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.76rem;
+  color: var(--atelier-doux, #5b7468);
+  padding: 0.3rem 0.3rem 0.15rem;
+}
+.sandbox-planche .planche-f02-table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 0.3rem;
+  border-top: 1px solid var(--atelier-ligne, #dce5df);
+}
+.sandbox-planche .planche-f02-courante td {
+  background: #e9f0f8;
+}
+.sandbox-planche .planche-f02-vide {
+  color: var(--atelier-doux, #5b7468);
+}
+.sandbox-planche .planche-f02 .planche-f02-choix {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.35rem;
+  text-align: left;
+  margin: 0;
+}
+.sandbox-planche .planche-f02 .planche-f02-choix input {
+  width: auto;
+  flex: none;
+  margin: 0;
+}
+.sandbox-planche .planche-f02 .planche-f02-altitude {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0;
+}
+.sandbox-planche .planche-f02 .planche-f02-altitude input {
+  width: 4.2rem;
+  flex: none;
+  margin: 0;
+  padding: 0.1rem 0.3rem;
+}
+.sandbox-planche .planche-f02-tete h3 {
+  margin: 0;
+}
+.sandbox-planche .planche-f02-valeur-forte {
+  color: #b54708;
+  font-weight: 600;
+}
+.sandbox-planche .planche-f02-actions {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.2rem 0 0.5rem;
+}
+.sandbox-planche .planche-f02-actions button {
+  border: 1px solid #1f4d3b;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f4d3b;
+  padding: 0.2rem 0.6rem;
+  font-weight: 600;
+}
+.sandbox-planche .planche-f02-actions .planche-f02-appliquer {
+  background: #1f4d3b;
+  color: #fff;
+}
+.sandbox-planche .planche-f02-actions button:disabled {
+  opacity: 0.5;
+}
+.sandbox-planche .planche-f02-encart {
+  border: 1px solid #8aa6d6;
+  border-radius: 6px;
+  background: #f7f9fc;
+  padding: 0.45rem 0.6rem;
+  font-size: 0.82rem;
+  margin: 0 0 0.5rem;
+}
+.sandbox-planche .planche-f02-encart-orange {
+  border-color: #d5a16c;
+  background: #fffaf0;
+}
+.sandbox-planche .planche-f02-encart-orange b {
+  color: #b54708;
+}
+.sandbox-planche .planche-mesures-aide-tab {
+  font-size: 0.78rem;
+  color: var(--atelier-doux, #5b7468);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-f02-axe-x {
+  color: #b42318;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-axe-y {
+  color: #2f7d3a;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-axe-z {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-vers {
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.1em;
+}

@@ -45,6 +45,21 @@ function Bouton({ id, executer, disponibilite, principal = false }: { id: IdComm
   );
 }
 
+/** F15, lot 2 : réglages et bilan de « Alléger à l'import » (textes déjà formatés). */
+export interface AllegerFabricant {
+  readonly coche: boolean;
+  /** Part des faces gardée, en % (5 à 100). */
+  readonly part: number;
+  /** Écart admis saisi, en mm (texte). */
+  readonly ecart: string;
+  readonly ecartValide: boolean;
+  /** Bilan calculé pour ces réglages, ou `null` pendant le calcul. */
+  readonly bilan: { readonly triangles: string; readonly ecart: string; readonly vives: string } | null;
+  readonly calcul: boolean;
+  /** Commande de réduction d'un objet posé (pour la note). */
+  readonly reduire: string;
+}
+
 export function PanneauFabricant({
   lu,
   unite,
@@ -57,6 +72,8 @@ export function PanneauFabricant({
   erreur,
   note,
   progression,
+  alleger,
+  onAlleger,
 }: {
   lu: ResumeFabricant | null;
   unite: number;
@@ -69,6 +86,8 @@ export function PanneauFabricant({
   erreur: string | null;
   note: string | null;
   progression: string | null;
+  alleger?: AllegerFabricant;
+  onAlleger?: (x: { coche?: boolean; part?: number; ecart?: string }) => void;
 }) {
   return (
     <div className="planche-controle planche-fonds planche-ifc" data-planche-fabricant={lu ? lu.objets : ""}>
@@ -116,6 +135,48 @@ export function PanneauFabricant({
               <dd data-planche-fabricant-repetes>{lu.repetes}</dd>
             </div>
           </dl>
+          {alleger && onAlleger && (
+            <div className="planche-alleger" data-planche-alleger={alleger.coche ? "1" : "0"}>
+              <label className="planche-echange-case planche-alleger-case">
+                <input type="checkbox" checked={alleger.coche} onKeyDown={arreter} onChange={(e) => onAlleger({ coche: e.target.checked })} data-planche-alleger-case />
+                {t("planche.fabricant.alleger")}
+              </label>
+              {alleger.coche ? (
+                <>
+                  <label className="planche-alleger-ligne">
+                    {t("planche.fabricant.alleger.garder")}
+                    <input type="range" min={5} max={100} step={5} value={alleger.part} onKeyDown={arreter} onChange={(e) => onAlleger({ part: Number(e.target.value) })} data-planche-alleger-part />
+                    <b>{alleger.part} %</b> {t("planche.fabricant.alleger.des-faces")}
+                  </label>
+                  <label className="planche-alleger-ligne">
+                    {t("planche.fabricant.alleger.ecart")}
+                    <input type="text" inputMode="decimal" size={5} value={alleger.ecart} aria-invalid={!alleger.ecartValide} onKeyDown={arreter} onChange={(e) => onAlleger({ ecart: e.target.value })} data-planche-alleger-ecart />
+                    mm
+                  </label>
+                  {alleger.calcul && <p className="inspecteur-aide" data-planche-alleger-calcul>{t("planche.fabricant.alleger.calcul")}</p>}
+                  {alleger.bilan && (
+                    <dl className="planche-dxf-calques" data-planche-alleger-bilan>
+                      <div>
+                        <dt>{t("planche.fabricant.alleger.triangles")}</dt>
+                        <dd data-planche-alleger-triangles>{alleger.bilan.triangles}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("planche.fabricant.alleger.ecart-mesure")}</dt>
+                        <dd data-planche-alleger-ecart-mesure>{alleger.bilan.ecart}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("planche.fabricant.alleger.vives")}</dt>
+                        <dd data-planche-alleger-vives>{alleger.bilan.vives}</dd>
+                      </div>
+                    </dl>
+                  )}
+                  <p className="inspecteur-aide">{t("planche.fabricant.alleger.note", { commande: alleger.reduire })}</p>
+                </>
+              ) : (
+                <p className="inspecteur-aide" data-planche-alleger-aide>{t("planche.fabricant.alleger.aide", { triangles: lu.triangles.toLocaleString("fr-CH") })}</p>
+              )}
+            </div>
+          )}
           {lu.omis.length > 0 && <p className="inspecteur-aide" data-planche-fabricant-omis>{t("planche.fabricant.omis", { liste: lu.omis.join(", ") })}</p>}
           <p className="inspecteur-aide">{t("planche.fabricant.aide")}</p>
         </>

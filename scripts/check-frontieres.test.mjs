@@ -262,6 +262,22 @@ test('web : la Planche (modules/atelier/nouveau/planche) et Studio ne se croisen
   assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'modules/atelier → modules/studio'), JSON.stringify(erreurs));
 });
 
+test('web : le noyau 3D partagé (lib/moteur-3d) n\'importe ni module, ni route, ni client d\'API ; les modules l\'importent', (t) => {
+  const erreurs = controler(t, {
+    'apps/web/src/lib/moteur-3d/lecteur.ts': 'import { e } from "../../modules/atelier/etat";\nimport { r } from "../../routes/Shell";\nimport { api } from "../api";\nexport const l = [e, r, api];\n',
+    'apps/web/src/modules/atelier/etat.ts': 'export const e = 1;\n',
+    'apps/web/src/routes/Shell.ts': 'export const r = 1;\n',
+    'apps/web/src/lib/api.ts': 'export const api = 1;\n',
+    'apps/web/src/modules/studio/vue.ts': 'import { n } from "../../lib/moteur-3d/navigation";\nexport const v = n;\n',
+    'apps/web/src/modules/sandbox/vue.ts': 'import { n } from "../../lib/moteur-3d/navigation";\nexport const v = n;\n',
+    'apps/web/src/lib/moteur-3d/navigation.ts': 'export const n = 1;\n',
+  });
+  assert.equal(erreurs.length, 3, JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/moteur-3d → modules'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/moteur-3d → routes'), JSON.stringify(erreurs));
+  assert.ok(avec(erreurs, 'STUDIO_BOUNDARY', 'lib/moteur-3d → lib/api'), JSON.stringify(erreurs));
+});
+
 test('web : un point d\'entrée public déclaré dans la table ouvre la frontière, lui seul', (t) => {
   const table = sansExceptions();
   table.web = { ...TABLE.web, interfacesPubliques: { liste: ['modules/atelier/nouveau/planche/public'] } };

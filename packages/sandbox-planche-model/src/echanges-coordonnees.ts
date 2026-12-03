@@ -8,18 +8,20 @@
  * projet et niveau de référence déclarés, sinon refus). Le document n'est jamais modifié : on exporte une copie transformée.
  */
 import type { Repere } from "./annotations.js";
+import { transformerControle } from "./courbes-libres.js";
 import { type Matrice4, type Modele, appliquer, composer, redimensionner, transformerNormale } from "./geometrie-libre.js";
 import { normalize } from "./vecteur.js";
 import { REPERE_DU_MODELE, validerRepere } from "./reperes.js";
 import { repereProjete } from "./point-de-base.js";
 
 export type CoordonneesExport = "modele" | "travail" | "source" | "projete";
-export type FormatExport = "obj" | "stl" | "ifc";
+export type FormatExport = "obj" | "stl" | "ifc" | "glb";
 
 export const MOTIFS_COORDONNEES = Object.freeze({
   source: "Aucune correspondance d'import consignée dans cette Planche : les coordonnées d'origine ne sont pas connues.",
   sourceMultiple: "Plusieurs imports d'unités différentes : aucune coordonnée d'origine unique.",
   sourceIfc: "L'export IFC déclare ses unités (mètres) : un export en unité source y serait faux. Choisissez OBJ ou STL.",
+  sourceGltf: "Le glTF est en mètres par définition : un export en unité source y serait faux. Choisissez OBJ ou STL.",
   repere: "Repère de travail invalide.",
   projete: "Aucun point de base du projet déclaré (panneau Emplacement) : les coordonnées projetées ne sont pas connues.",
   projeteReference: "Aucun niveau de référence déclaré (panneau Niveaux) : l'altitude H n'est pas connue.",
@@ -37,7 +39,7 @@ export function modeleDansRepere(m: Modele, r: Repere): Modele {
   const c = m.racine;
   const sommets = Object.fromEntries(Object.entries(c.sommets).map(([k, s]) => [k, { ...s, position: appliquer(T, s.position) }]));
   const faces = Object.fromEntries(Object.entries(c.faces).map(([k, f]) => [k, { ...f, normale: normalize(transformerNormale(T, f.normale)) }]));
-  const courbes = Object.fromEntries(Object.entries(c.courbes).map(([k, kc]) => [k, { ...kc, centre: appliquer(T, kc.centre), normale: normalize(transformerNormale(T, kc.normale)) }]));
+  const courbes = Object.fromEntries(Object.entries(c.courbes).map(([k, kc]) => [k, { ...kc, centre: appliquer(T, kc.centre), normale: normalize(transformerNormale(T, kc.normale)), ...(kc.controle ? { controle: transformerControle(kc.controle, (p) => appliquer(T, p)) } : {}) }]));
   const occurrences = Object.fromEntries(Object.entries(c.occurrences).map(([k, o]) => [k, { ...o, transformation: composer(T, o.transformation) }]));
   return { ...m, racine: { ...c, sommets, faces, courbes, occurrences } };
 }
@@ -54,6 +56,7 @@ export function disponibiliteCoordonnees(m: Modele, choix: CoordonneesExport, fo
   }
   if (choix !== "source") return null;
   if (format === "ifc") return MOTIFS_COORDONNEES.sourceIfc;
+  if (format === "glb") return MOTIFS_COORDONNEES.sourceGltf;
   const unites = new Set(Object.values(m.annotations?.correspondances ?? {}).map((c) => c.metresParUnite));
   if (unites.size === 0) return MOTIFS_COORDONNEES.source;
   if (unites.size > 1) return MOTIFS_COORDONNEES.sourceMultiple;
