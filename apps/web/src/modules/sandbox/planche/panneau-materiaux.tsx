@@ -1,0 +1,330 @@
+/**
+ * Panneau « Matériaux » (famille F12, lot 1 ; maquettes `analyses/familles/F12-Matieres/maquettes/f12-lot1a-*.png` à
+ * `f12-lot1c-*.png`, validées par Roch le 29.11.2026, point 31) : recherche, tri par nom ou par emploi, compteur
+ * d'emploi, menu ⋮ par ligne (Modifier, Sélectionner ses faces, Remplacer par…, Supprimer…), choix au clavier, création.
+ * Les calculs viennent du modèle (`matieres.ts`) ; le panneau ne fait que les montrer et rendre les choix.
+ */
+import { useEffect, useRef, useState } from "react";
+import {
+  COULEUR_MATERIAU_DEFAUT,
+  NOM_MATIERE_MAX,
+  bilanRemplacement,
+  elementsDeMatiere,
+  emploiMatieres,
+  listerMatieres,
+  type ChampsMatiere,
+  type ErreurMatiere,
+  type Modele,
+  type PorteeRemplacement,
+  type TriMatieres,
+} from "@parcours/sandbox-planche-model";
+import { t } from "../messages";
+import "./panneau-materiaux.css";
+
+export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer"; readonly id: string };
+
+export interface PropsPanneauMateriaux {
+  readonly modele: Modele;
+  readonly courant: string | null;
+  readonly lecture: boolean;
+  /** Éléments sélectionnés dans le contexte courant (portée « la sélection » du remplacement). */
+  readonly selection: readonly string[];
+  readonly dans: string | undefined;
+  readonly chemin: readonly string[];
+  /** Édition ouverte de l'extérieur (commande « Remplacer une matière ») ; change à chaque demande. */
+  readonly demande: EditionMatiere | null;
+  readonly onChoisir: (id: string | null) => void;
+  readonly onCreer: (nom: string, couleur: string) => void;
+  readonly onModifier: (id: string, champs: ChampsMatiere) => ErreurMatiere | null;
+  readonly onSupprimer: (id: string, report: string | null) => ErreurMatiere | null;
+  readonly onRemplacer: (de: string, vers: string | null, portee: PorteeRemplacement) => ErreurMatiere | null;
+  readonly onSelectionner: (id: string) => void;
+  /**
+   * Aperçu d'un remplacement : les éléments concernés du contexte courant sont montrés sélectionnés (bleu) ; null le
+   * retire et rend la sélection de départ. `selection` reste la sélection de départ pendant l'aperçu.
+   */
+  readonly onApercu: (ids: readonly string[] | null) => void;
+}
+
+const DEFAUT = "";
+
+/** Texte d'emploi : « 48 faces · 2 objets », « 1 face », « 0 face ». */
+export function texteEmploi(faces: number, objets: number): string {
+  const f = t(faces > 1 ? "planche.matieres.emploi.faces" : "planche.matieres.emploi.face", { n: String(faces) });
+  return objets > 0 ? `${f} · ${t(objets > 1 ? "planche.matieres.emploi.objets" : "planche.matieres.emploi.objet", { n: String(objets) })}` : f;
+}
+
+export function PanneauMateriaux(p: PropsPanneauMateriaux) {
+  const { modele, courant, lecture } = p;
+  const [recherche, setRecherche] = useState("");
+  const [tri, setTri] = useState<TriMatieres>("emploi");
+  const [menu, setMenu] = useState<string | null>(null);
+  const [edition, setEdition] = useState<EditionMatiere | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [nom, setNom] = useState("");
+  const [couleur, setCouleur] = useState("#c8a060");
+  const liste = useRef<HTMLUListElement | null>(null);
+  const materiaux = listerMatieres(modele, recherche, tri);
+  const tous = Object.values(modele.annotations?.materiaux ?? {});
+  const emploi = emploiMatieres(modele);
+  const nomDe = (id: string | null) => (id === null || id === DEFAUT ? t("planche.materiau.defaut") : modele.annotations?.materiaux[id]?.nom ?? id);
+  const ouvrir = (e: EditionMatiere | null) => {
+    setEdition(e);
+    setMenu(null);
+    setErreur(null);
+    if (e?.genre !== "remplacer") p.onApercu(null);
+  };
+  useEffect(() => {
+    if (lecture) ouvrir(null);
+    else if (p.demande) ouvrir(p.demande);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.demande, lecture]);
+  useEffect(() => () => p.onApercu(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Une édition dont la matière a disparu (annulation, autre personne) se ferme.
+  const editee = edition ? modele.annotations?.materiaux[edition.id] : undefined;
+  useEffect(() => {
+    if (edition && !editee) ouvrir(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edition, editee]);
+  const message = (e: ErreurMatiere | null) => (e ? t(`planche.matieres.erreur.${e}`) : null);
+
+  const surClavier = (e: React.KeyboardEvent<HTMLUListElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter" && e.key !== " ") return;
+    const items = [...(liste.current?.querySelectorAll<HTMLLIElement>("li[role=option]") ?? [])];
+    if (e.target !== e.currentTarget && !items.includes(e.target as HTMLLIElement)) return;
+    const i = items.indexOf(liste.current?.ownerDocument.activeElement as HTMLLIElement);
+    e.preventDefault();
+    if (e.key === "Enter" || e.key === " ") {
+      items[i]?.click();
+      return;
+    }
+    const j = i < 0 ? 0 : (i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+    items[j]?.focus();
+  };
+
+  return (
+    <div className="planche-liste-panneau planche-matieres" data-planche-materiaux>
+      <p className="inspecteur-aide" data-planche-matieres-aide>
+        {t("planche.matieres.aide", { nom: nomDe(courant) })}
+      </p>
+      <div className="planche-matieres-outils">
+        <input type="search" value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder={t("planche.matieres.rechercher")} aria-label={t("planche.matieres.rechercher")} data-planche-matieres-recherche />
+        <label>
+          {t("planche.matieres.trier")}{" "}
+          <select value={tri} onChange={(e) => setTri(e.target.value as TriMatieres)} data-planche-matieres-tri>
+            <option value="emploi">{t("planche.matieres.tri.emploi")}</option>
+            <option value="nom">{t("planche.matieres.tri.nom")}</option>
+          </select>
+        </label>
+      </div>
+      {!lecture && edition && editee && edition.genre === "modifier" && <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }} />}
+      {!lecture && edition && editee && edition.genre === "supprimer" && (
+        <Suppression key={edition.id} nom={editee.nom} emploi={emploi[edition.id] ?? { faces: 0, objets: 0 }} autres={tous.filter((x) => x.id !== edition.id)} erreur={erreur} onAnnuler={() => ouvrir(null)} onSupprimer={(report) => { const e = p.onSupprimer(edition.id, report); if (e) setErreur(message(e)); else ouvrir(null); }} />
+      )}
+      {!lecture && edition && editee && edition.genre === "remplacer" && (
+        <Remplacement key={edition.id} onApercu={p.onApercu} modele={modele} id={edition.id} nom={editee.nom} autres={tous.filter((x) => x.id !== edition.id)} selection={p.selection} dans={p.dans} chemin={p.chemin} erreur={erreur} onAnnuler={() => ouvrir(null)} onRemplacer={(vers, portee) => { const e = p.onRemplacer(edition.id, vers, portee); if (e) setErreur(message(e)); else ouvrir(null); }} />
+      )}
+      <div className="planche-matieres-entete" aria-hidden="true">
+        <span>{t("planche.matieres.colonne.matiere")}</span>
+        <span>{t("planche.matieres.colonne.emploi")}</span>
+      </div>
+      <ul role="listbox" aria-label={t("panneau.materiaux")} ref={liste} onKeyDown={surClavier}>
+        {materiaux.map((m) => {
+          const e = emploi[m.id] ?? { faces: 0, objets: 0 };
+          return (
+            <li key={m.id} role="option" tabIndex={0} aria-selected={courant === m.id} className={courant === m.id ? "est-actif" : undefined} onClick={() => p.onChoisir(m.id)} data-planche-materiau={m.id}>
+              <span className="planche-pastille" style={{ background: m.couleur, opacity: m.opacite ?? 1 }} aria-hidden="true" />
+              <span className="planche-matieres-nom">{m.nom}</span>
+              <small className="planche-matieres-emploi" data-planche-materiau-emploi={m.id}>{texteEmploi(e.faces, e.objets)}</small>
+              <button
+                type="button"
+                className="planche-matieres-plus"
+                aria-label={t("planche.matieres.actions", { nom: m.nom })}
+                aria-expanded={menu === m.id}
+                data-planche-materiau-menu={m.id}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setMenu(menu === m.id ? null : m.id);
+                }}
+              >
+                ⋮
+              </button>
+              {menu === m.id && (
+                <div className="planche-matieres-menu" role="menu" onClick={(ev) => ev.stopPropagation()}>
+                  {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="modifier" onClick={() => ouvrir({ genre: "modifier", id: m.id })}>{t("planche.matieres.modifier")}</button>}
+                  <button type="button" role="menuitem" data-planche-materiau-action="selectionner" onClick={() => { setMenu(null); p.onSelectionner(m.id); }}>{t("planche.matieres.selectionner-ses")}</button>
+                  {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="remplacer" onClick={() => ouvrir({ genre: "remplacer", id: m.id })}>{t("planche.matieres.remplacer-par")}</button>}
+                  {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="supprimer" onClick={() => ouvrir({ genre: "supprimer", id: m.id })}>{t("planche.matieres.supprimer")}</button>}
+                </div>
+              )}
+            </li>
+          );
+        })}
+        {recherche.trim() === "" && (
+          <li role="option" tabIndex={0} aria-selected={courant === null} className={courant === null ? "est-actif" : undefined} onClick={() => p.onChoisir(null)} data-planche-materiau="">
+            <span className="planche-pastille" style={{ background: COULEUR_MATERIAU_DEFAUT }} aria-hidden="true" />
+            <span className="planche-matieres-nom">{t("planche.materiau.defaut")}</span>
+            <small className="planche-matieres-emploi">{texteEmploi(emploi[DEFAUT]?.faces ?? 0, 0)}</small>
+          </li>
+        )}
+      </ul>
+      {tous.length === 0 && <p className="inspecteur-aide">{t("planche.materiau.aucun")}</p>}
+      {tous.length > 0 && materiaux.length === 0 && <p className="inspecteur-aide" data-planche-matieres-aucune>{t("planche.matieres.aucune")}</p>}
+      {!lecture && (
+        <form
+          className="planche-matieres-creation"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const n = nom.trim() || `${t("planche.materiau.nouveau")} ${tous.length + 1}`;
+            p.onCreer(n, couleur);
+            setNom("");
+          }}
+          data-planche-materiau-creation
+        >
+          <strong>{t("planche.materiau.nouveau")}</strong>
+          <span aria-hidden="true">·</span>
+          <label>
+            {t("planche.materiau.nom")}
+            <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" maxLength={NOM_MATIERE_MAX} placeholder="…" data-planche-materiau-nom />
+          </label>
+          <label>
+            {t("planche.materiau.couleur")}
+            <input type="color" value={couleur} onChange={(e) => setCouleur(e.target.value)} data-planche-materiau-couleur />
+          </label>
+          <button type="submit" data-planche-materiau-creer>{t("planche.materiau.creer")}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer }: { modele: Modele; id: string; erreur: string | null; onAnnuler: () => void; onEnregistrer: (c: ChampsMatiere) => void }) {
+  const m = modele.annotations!.materiaux[id]!;
+  const motifs = Object.values(modele.annotations?.motifs ?? {});
+  const [nom, setNom] = useState(m.nom);
+  const [couleur, setCouleur] = useState(m.couleur);
+  const [motif, setMotif] = useState<string>(m.motif ?? "");
+  const [opacite, setOpacite] = useState(String(Math.round((m.opacite ?? 1) * 100)));
+  const e = emploiMatieres(modele)[id] ?? { faces: 0, objets: 0 };
+  return (
+    <form
+      className="planche-matieres-encart"
+      data-planche-matieres-modifier={id}
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const o = Number(opacite.replace(",", "."));
+        onEnregistrer({ nom, couleur, motif: motif === "" ? null : motif, opacite: Number.isFinite(o) ? o / 100 : Number.NaN });
+      }}
+    >
+      <h4>{t("planche.matieres.modifier.titre", { nom: m.nom })}</h4>
+      <label>
+        {t("planche.materiau.nom")} <input value={nom} onChange={(ev) => setNom(ev.target.value)} maxLength={NOM_MATIERE_MAX} autoComplete="off" data-planche-matieres-modifier-nom />
+      </label>
+      <label>
+        {t("planche.materiau.couleur")} <input type="color" value={couleur} onChange={(ev) => setCouleur(ev.target.value)} data-planche-matieres-modifier-couleur /> <code className="planche-matieres-hex">{couleur}</code>
+      </label>
+      <div className="planche-matieres-rangee">
+      <label>
+        {t("planche.matieres.hachure")}{" "}
+        <select value={motif} onChange={(ev) => setMotif(ev.target.value)} data-planche-matieres-modifier-motif>
+          <option value="">{t("planche.matieres.aplat")}</option>
+          {motifs.map((x) => (
+            <option key={x.id} value={x.id}>{x.nom}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("planche.matieres.opacite")} <input value={opacite} onChange={(ev) => setOpacite(ev.target.value)} inputMode="numeric" size={4} data-planche-matieres-modifier-opacite /> %
+      </label>
+      </div>
+      {erreur && <p className="planche-erreur" role="alert">{erreur}</p>}
+      <p>
+        <button type="submit" className="est-principal" data-planche-matieres-enregistrer>{t("planche.matieres.enregistrer")}</button>{" "}
+        <button type="button" onClick={onAnnuler}>{t("planche.matieres.annuler")}</button>
+      </p>
+      <p className="inspecteur-aide">{t("planche.matieres.modifier.note", { emploi: texteEmploi(e.faces, e.objets) })}</p>
+    </form>
+  );
+}
+
+function ChoixMatiere({ valeur, autres, onChange, attribut }: { valeur: string; autres: readonly { id: string; nom: string }[]; onChange: (v: string) => void; attribut: string }) {
+  return (
+    <select value={valeur} onChange={(ev) => onChange(ev.target.value)} {...{ [attribut]: "" }}>
+      <option value="">{t("planche.materiau.defaut")}</option>
+      {autres.map((x) => (
+        <option key={x.id} value={x.id}>{x.nom}</option>
+      ))}
+    </select>
+  );
+}
+
+function Suppression({ nom, emploi, autres, erreur, onAnnuler, onSupprimer }: { nom: string; emploi: { faces: number; objets: number }; autres: readonly { id: string; nom: string }[]; erreur: string | null; onAnnuler: () => void; onSupprimer: (report: string | null) => void }) {
+  const [report, setReport] = useState("");
+  const vide = emploi.faces === 0 && emploi.objets === 0;
+  return (
+    <div className="planche-matieres-encart est-danger" data-planche-matieres-supprimer>
+      <h4>{t("planche.matieres.supprimer.titre", { nom })}</h4>
+      {vide ? (
+        <p>{t("planche.matieres.supprimer.rien")}</p>
+      ) : (
+        <label>
+          {t("planche.matieres.supprimer.reporter", { emploi: texteEmploi(emploi.faces, emploi.objets) })} <ChoixMatiere valeur={report} autres={autres} onChange={setReport} attribut="data-planche-matieres-report" />
+        </label>
+      )}
+      {erreur && <p className="planche-erreur" role="alert">{erreur}</p>}
+      <p>
+        <button type="button" className="est-danger" onClick={() => onSupprimer(report === "" ? null : report)} data-planche-matieres-confirmer-suppression>{t("planche.matieres.supprimer.bouton")}</button>{" "}
+        <button type="button" onClick={onAnnuler}>{t("planche.matieres.annuler")}</button>
+      </p>
+      <p className="inspecteur-aide">{t("planche.matieres.supprimer.note")}</p>
+    </div>
+  );
+}
+
+function Remplacement(p: { onApercu: (ids: readonly string[] | null) => void; modele: Modele; id: string; nom: string; autres: readonly { id: string; nom: string }[]; selection: readonly string[]; dans: string | undefined; chemin: readonly string[]; erreur: string | null; onAnnuler: () => void; onRemplacer: (vers: string | null, portee: PorteeRemplacement) => void }) {
+  const [vers, setVers] = useState(p.autres[0]?.id ?? "");
+  const [ou, setOu] = useState<"planche" | "selection">("planche");
+  const portee: PorteeRemplacement = ou === "planche" ? { genre: "planche" } : { genre: "selection", dans: p.dans, chemin: p.chemin, ids: p.selection };
+  const b = bilanRemplacement(p.modele, p.id, portee);
+  const cle = `${ou}|${p.selection.join(",")}`;
+  useEffect(() => {
+    const ids = elementsDeMatiere(p.modele, p.id, p.dans);
+    const dedans = new Set(p.selection);
+    p.onApercu(ou === "planche" ? ids : ids.filter((x) => dedans.has(x)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cle, p.id]);
+  const total = b.rectos + b.versos + b.objets;
+  return (
+    <div className="planche-matieres-encart" data-planche-matieres-remplacer={p.id}>
+      <h4>{t("planche.matieres.remplacer.titre", { nom: p.nom })}</h4>
+      <label>
+        {t("planche.matieres.remplacer.par")} <span className="planche-pastille" style={{ background: vers === "" ? COULEUR_MATERIAU_DEFAUT : (p.modele.annotations?.materiaux[vers]?.couleur ?? COULEUR_MATERIAU_DEFAUT) }} aria-hidden="true" /> <ChoixMatiere valeur={vers} autres={p.autres} onChange={setVers} attribut="data-planche-matieres-vers" />
+      </label>
+      <label>
+        {t("planche.matieres.remplacer.dans")}{" "}
+        <select value={ou} onChange={(ev) => setOu(ev.target.value as "planche" | "selection")} data-planche-matieres-portee>
+          <option value="planche">{t("planche.matieres.remplacer.planche")}</option>
+          <option value="selection" disabled={p.selection.length === 0}>{t("planche.matieres.remplacer.selection")}</option>
+        </select>
+      </label>
+      <table className="planche-matieres-bilan" data-planche-matieres-bilan>
+        <caption>{t("planche.matieres.remplacer.sera")}</caption>
+        <tbody>
+          <tr><th>{t("planche.matieres.remplacer.rectos")}</th><td>{b.rectos}</td></tr>
+          <tr><th>{t("planche.matieres.remplacer.versos")}</th><td>{b.versos}</td></tr>
+          <tr><th>{t("planche.matieres.remplacer.objets")}</th><td>{b.objets}</td></tr>
+          {b.definitionsPartagees > 0 && (
+            <tr className="est-avertissement"><th>{t("planche.matieres.remplacer.partages")}</th><td>{t("planche.matieres.remplacer.partages.valeur", { definitions: String(b.definitionsPartagees), occurrences: String(b.occurrencesPartagees) })}</td></tr>
+          )}
+        </tbody>
+      </table>
+      <p className="inspecteur-aide">{t("planche.matieres.remplacer.apercu")}</p>
+      {p.erreur && <p className="planche-erreur" role="alert">{p.erreur}</p>}
+      <p>
+        <button type="button" className="est-principal" disabled={total === 0} onClick={() => p.onRemplacer(vers === "" ? null : vers, portee)} data-planche-matieres-confirmer-remplacement>{t("planche.matieres.remplacer.bouton")}</button>{" "}
+        <button type="button" onClick={p.onAnnuler}>{t("planche.matieres.annuler")}</button>
+      </p>
+      <p className="inspecteur-aide">{t("planche.matieres.remplacer.note", { nom: p.nom })}</p>
+    </div>
+  );
+}

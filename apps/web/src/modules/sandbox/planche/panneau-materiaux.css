@@ -1,0 +1,240 @@
+/* Panneau Matériaux (famille F12, lot 1) : recherche, tri, emploi, menu ⋮ et encarts d'édition. */
+.sandbox-planche .planche-matieres-outils {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-matieres-outils input[type="search"] {
+  flex: 1 1 10rem;
+  min-height: 32px;
+}
+.sandbox-planche .planche-matieres li {
+  position: relative;
+}
+.sandbox-planche .planche-matieres li:focus-visible {
+  outline: 2px solid #1a5fd6;
+  outline-offset: -2px;
+}
+.sandbox-planche .planche-matieres-nom {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-matieres-emploi {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-matieres-plus {
+  min-width: 32px;
+  min-height: 32px;
+  background: none;
+  border: 0;
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+  color: inherit;
+}
+.sandbox-planche .planche-matieres-menu {
+  position: absolute;
+  right: 0.3rem;
+  top: 100%;
+  z-index: 5;
+  display: grid;
+  min-width: 12rem;
+  padding: 0.25rem 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.13);
+}
+.sandbox-planche .planche-matieres-menu button {
+  min-height: 34px;
+  padding: 0 0.9rem;
+  text-align: left;
+  background: none;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-matieres-menu button:hover,
+.sandbox-planche .planche-matieres-menu button:focus-visible {
+  background: color-mix(in srgb, #1a5fd6 12%, transparent);
+}
+.sandbox-planche .planche-matieres-encart {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid color-mix(in srgb, #1a5fd6 60%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, #1a5fd6 5%, transparent);
+}
+.sandbox-planche .planche-matieres-encart.est-danger {
+  border-color: color-mix(in srgb, var(--danger, #a12626) 60%, transparent);
+  background: color-mix(in srgb, var(--danger, #a12626) 4%, transparent);
+}
+.sandbox-planche .planche-matieres-encart h4,
+.sandbox-planche .planche-matieres-encart p {
+  margin: 0;
+}
+.sandbox-planche .planche-matieres-encart label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+.sandbox-planche .planche-matieres-encart button.est-danger {
+  color: var(--danger, #a12626);
+  border-color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-matieres-bilan {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.88rem;
+}
+.sandbox-planche .planche-matieres-bilan th,
+.sandbox-planche .planche-matieres-bilan td {
+  padding: 0.2rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  font-weight: normal;
+}
+.sandbox-planche .planche-matieres-bilan tr.est-avertissement td {
+  color: var(--gold);
+  font-weight: 700;
+}
+/* Maquette f12-lot1a : raccourci dans le titre, en-tête de colonnes, pastilles carrées, création sur une ligne. */
+.sandbox-planche .planche-matieres-raccourci {
+  font-size: 0.72rem;
+  font-weight: normal;
+  color: var(--muted);
+}
+.sandbox-planche .planche-matieres-raccourci kbd {
+  font-size: inherit;
+}
+.sandbox-planche .planche-matieres-entete {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.15rem 2.4rem 0.15rem 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.sandbox-planche .planche-matieres .planche-pastille {
+  border-radius: 3px;
+}
+.sandbox-planche .planche-matieres-outils label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-matieres-creation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+.sandbox-planche .planche-matieres-creation label {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  text-transform: lowercase;
+}
+.sandbox-planche .planche-matieres-creation input:not([type="color"]) {
+  width: 6rem;
+  min-height: 30px;
+  text-transform: none;
+}
+.sandbox-planche .planche-matieres-creation input[type="color"] {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.sandbox-planche .planche-matieres-creation button {
+  min-height: 30px;
+}
+.sandbox-planche .planche-matieres-outils label,
+.sandbox-planche .planche-matieres-encart label,
+.sandbox-planche .planche-matieres-creation label {
+  flex-direction: row;
+  margin-bottom: 0;
+}
+.sandbox-planche .planche-matieres-outils {
+  flex-wrap: nowrap;
+}
+.sandbox-planche .planche-matieres-outils input[type="search"] {
+  min-width: 0;
+}
+/* Maquettes f12-lot1b et f12-lot1c : encarts compacts. */
+.sandbox-planche .planche-matieres-encart label,
+.sandbox-planche .planche-matieres-creation label {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+}
+.sandbox-planche .planche-matieres-encart input:not([type="color"]),
+.sandbox-planche .planche-matieres-encart select,
+.sandbox-planche .planche-matieres-creation input:not([type="color"]) {
+  width: auto;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0.1rem 0.4rem;
+}
+.sandbox-planche .planche-matieres-encart input[data-planche-matieres-modifier-nom] {
+  flex: 1;
+}
+.sandbox-planche .planche-matieres-encart input[type="color"] {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+.sandbox-planche .planche-matieres-hex {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-matieres-rangee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.sandbox-planche .planche-matieres-encart p button,
+.sandbox-planche .planche-matieres-creation button {
+  min-height: 28px;
+  padding: 0.1rem 0.6rem;
+}
+.sandbox-planche .planche-matieres button.est-principal {
+  background: var(--forest-900);
+  border-color: var(--forest-900);
+  color: #fff;
+  font-weight: 600;
+}
+.sandbox-planche .planche-matieres button.est-principal:disabled {
+  opacity: 0.5;
+}
+.sandbox-planche .planche-matieres-bilan caption {
+  text-align: left;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0.1rem 0.3rem;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-matieres-raccourci {
+    display: none;
+  }
+}
