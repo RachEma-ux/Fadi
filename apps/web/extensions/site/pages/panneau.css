@@ -42,3 +42,6 @@ tr.t-alerte td{background:#fdf1ea;color:#9b3b17}
 tr.t-alerte td:last-child{font-weight:700}
 tr.t-gris td{color:#6a746f;font-style:italic}
 tr.t-ok td:last-child{color:#1e7b3c;font-weight:700}
+
+/* Légende de l'analyse du terrain : pastille de couleur devant le numéro de la classe. */
+.pastille { display: inline-block; width: 0.9em; height: 0.9em; margin-right: 0.4em; vertical-align: -0.1em; border-radius: 2px; border: 1px solid rgba(0, 0, 0, 0.25); }

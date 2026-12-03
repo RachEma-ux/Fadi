@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, appliquerDeltaPlanche, differencePlanche, modeleVide, pousserTirer, v3, type Modele } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, appliquerDeltaPlanche, deplacer, differencePlanche, grouper, modeleVide, pousserTirer, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -133,5 +133,39 @@ describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
     expect(c.body.session.statut).toBe("close");
     expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 4, delta: a, libelle: "x", requestId: "op-5" })).status).toBe(403);
     expect((await d.editeur.client.get(`/projects/${d.projet}/sessions-dessin`)).body.sessions).toEqual([]);
+  });
+  it("F19, lot 4 : réserver un objet ; l'opération d'un autre qui le touche est refusée ; l'auteur change librement ; libérer, retirer (hôte), départ", async () => {
+    const d = await decor();
+    const url = `/projects/${d.projet}/sessions-dessin/${d.session}`;
+    await d.hote.client.post(`${url}/participants`).send({ userId: d.editeur.id });
+    await d.hote.client.post(`${url}/participants`).send({ userId: d.lecteur.id });
+    // Un groupe enregistré, puis réservé par l'éditeur.
+    const groupe = grouper(d.base, [...Object.keys(d.base.racine.faces), ...Object.keys(d.base.racine.aretes)], { nom: "Abri", genre: "groupe" }).modele;
+    expect((await d.hote.client.post(`${url}/operations`).send({ baseSeq: 0, delta: differencePlanche(d.base, groupe), libelle: "Grouper", requestId: "g-1" })).status).toBe(201);
+    const occ = Object.keys(groupe.racine.occurrences)[0]!;
+    expect((await d.editeur.client.post(`${url}/reservations`).send({ genre: "objet", cible: "o999" })).status).toBe(404);
+    expect((await d.lecteur.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ })).status).toBe(403);
+    const r = await d.editeur.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ });
+    expect(r.status).toBe(201);
+    expect(r.body.reservations).toMatchObject([{ genre: "objet", cible: occ, auteurId: d.editeur.id }]);
+    expect((await d.editeur.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ })).status).toBe(200);
+    const deja = await d.hote.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ });
+    expect(deja.status).toBe(409);
+    expect(deja.body).toMatchObject({ error: "deja_reservee", reservation: { auteurId: d.editeur.id } });
+    expect((await d.lecteur.client.get(url)).body.reservations).toHaveLength(1);
+    // L'hôte ne le déplace pas ; l'éditeur, si.
+    const bouge = differencePlanche(groupe, deplacer(groupe, [occ], v3(0, 1, 0)).modele)!;
+    const k = await d.hote.client.post(`${url}/operations`).send({ baseSeq: 1, delta: bouge, libelle: "Déplacer", requestId: "d-1" });
+    expect(k.status).toBe(409);
+    expect(k.body).toMatchObject({ error: "reservee", reservation: { cible: occ, auteurId: d.editeur.id } });
+    expect((await d.editeur.client.post(`${url}/operations`).send({ baseSeq: 1, delta: bouge, libelle: "Déplacer", requestId: "d-1" })).status).toBe(201);
+    // Libérer : son auteur, ou l'hôte (retirer) ; pas un autre participant.
+    expect((await d.lecteur.client.delete(`${url}/reservations/objet/${occ}`)).status).toBe(403);
+    expect((await d.hote.client.delete(`${url}/reservations/objet/${occ}`)).status).toBe(200);
+    expect((await d.hote.client.get(url)).body.reservations).toEqual([]);
+    // Le départ de son auteur la fait tomber.
+    expect((await d.editeur.client.post(`${url}/reservations`).send({ genre: "objet", cible: occ })).status).toBe(201);
+    expect((await d.editeur.client.delete(`${url}/participants/${d.editeur.id}`)).status).toBe(204);
+    expect((await d.hote.client.get(url)).body.reservations).toEqual([]);
   });
 });
