@@ -731,7 +731,7 @@ import { BandeauRefusServeur, DialogueConflitServeur, nomCopieNavigateur } from 
 import { creerSauvegardeBrouillon, type EtatSauvegarde } from "./sauvegarde-brouillon";
 import { OUTILS_BOOLEENS, OUTILS_CAMERA_TEMPORAIRES, afficherRaccourci, commenceSaisie, disponibilite, estOutilCamera, estRecherche, libelleOutil, lotPrevu, nomOutil, outilDuClavier, outilsDeBarre, pictoOutil, raccourciClavier, raccourciOutil, sectionsGrille, titreOutil, toucheEtat, type OutilCamera } from "./outils-planche";
 import { HAUTEUR_OEIL_DEFAUT, OPTIONS_AFFICHAGE_DEFAUT, VuePlanche, type OptionsAffichage, type VueStandard } from "./vue-planche";
-import { DialogueComposant, DialogueDeplacer, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
+import { DialogueComposant, DialogueDeplacer, MenuContextuel, NavigateurPlanche, PanneauAdoucir, PanneauAffichage, PanneauComposants, PanneauInfoEntite, type ChangementPanneauSaisi, PanneauInfoModele, PanneauOmbres, PanneauScenes, PanneauStyles, type EntreeMenu, type ParametresComposant } from "./panneaux-objets";
 import { type ActionBarre, BarreActions } from "../panneaux/BarreActions";
 import { ActionsBandeau, BoutonBandeau } from "../panneaux/ActionsBandeau";
 import { MenusBandeau, type EntreeMenuBandeau, type MenuBandeau } from "../panneaux/MenusBandeau";
@@ -743,7 +743,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, disponibiliteSoleil, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, disponibilitePiece, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_REPETER, disponibiliteSoleil, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -808,6 +808,7 @@ import { PanneauMursScan, type EtatPropositionScan } from "./panneau-murs-scan";
 import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-hors-fil";
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
+import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
@@ -955,6 +956,7 @@ interface CrochetRecette {
       modeleAffiche: () => Modele | null;
       /** Cas 4, lot C1, étape 6 : curseurs nommés et tracés des autres participants dessinés, dernière opération. */
       participants: () => { readonly curseurs: readonly string[]; readonly traces: number };
+      reperesPanneau: () => { readonly fil: boolean; readonly chants: readonly string[] };
       derniereOperation: () => string | null;
 }
 /** Lot C1, étape 1a : commande « Étage » (sélecteur d'étage posé dans la vue). */
@@ -1352,7 +1354,6 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [edition, setEdition] = useState<{ id: string; texte: string } | null>(null);
   const editionRef = useRef<HTMLTextAreaElement | null>(null);
   const validerEditionRef = useRef<() => void>(() => undefined);
-  const [recent, setRecent] = useState<string | null>(null);
   const [tactile, setTactile] = useState(false);
   // Téléphone (≤ 760 px) : annuler / rétablir vivent dans le volet bas, l'aide dans la barre du haut.
   const [etroit, setEtroit] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
@@ -1388,6 +1389,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const colonneRef = useRef<HTMLElement | null>(null);
   // Lot 5 : préférences d'outils du compte (profil, barre gauche, favoris, regroupements), copie locale hors connexion.
   const prefsSandbox = usePreferencesSandbox();
+  // F20, lot 0 : chaque outil choisi (sauf Sélection, position de repos) et chaque commande lancée vient en tête des
+  // récentes du compte ; une référence, pour les rappels mémorisés (choisirOutil).
+  const noterRecenteRef = useRef(prefsSandbox.noterRecente);
+  noterRecenteRef.current = prefsSandbox.noterRecente;
   // Barre gauche affichée (profil) : un outil choisi hors d'elle devient l'« outil récent » sous la barre.
   // Catalogue de la plateforme (25 novembre 2026) : ce qui est actif pour le compte = son choix dans ce que la
   // plateforme propose (extension retirée : jamais active ; rien de choisi : réglage d'origine de la plateforme). Le
@@ -1646,6 +1651,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     setVue(v);
     vueRef.current?.majSurcouche(m ? v : null, selectionRef.current);
+    // F08, lot 0 (maquette f08-lot0b) : panneau sélectionné seul, sens du fil en tirets et chants posés marqués.
+    try {
+      const sel = selectionRef.current;
+      vueRef.current?.poserReperesPanneau(sel.length === 1 ? reperesPanneau(histRef.current.present.modele, sel[0]!) : null);
+    } catch {
+      vueRef.current?.poserReperesPanneau(null);
+    }
     vueOutilSessionRef.current(v);
   }, [contexte]);
 
@@ -1973,7 +1985,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const boite = v?.emprise();
         if (v && boite) v.cadrer(boite, margesVue(racineRef.current));
         setMessage(boite ? null : t("planche.zoom-etendu.vide"));
-        if (!idsBarreRef.current.includes(id)) setRecent(id);
+        noterRecenteRef.current(`outil:${id}`);
         rafraichir();
         return;
       }
@@ -2015,7 +2027,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setMessage(null);
       // Chantier Axes (AX-2) : Placer les axes montre la barre « Axes et repères » (repère courant et aperçu distincts).
       if (id === "axes" && !etatUi.get().barreReperes.visible) etatUi.set((u) => ({ barreReperes: { ...u.barreReperes, visible: true } }));
-      if (!idsBarreRef.current.includes(id)) setRecent(id);
+      if (id !== "selection") noterRecenteRef.current(`outil:${id}`);
       rafraichir();
     },
     [readOnly, rafraichir, setTexte],
@@ -2069,7 +2081,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Ctrl + G : la sélection devient un groupe (un pas) ; l'ouverture d'un groupe reste le double-clic de Sélection. */
   const grouperSelection = useCallback(() => {
-    if (readOnly) return;
+    if (readOnly) return false;
     const sel = selectionRef.current.filter((id) => genreAnnotation(id) === null);
     // Objets O-1 (D-203) : Control, appuyé avant G, est aussi parvenu à l'outil (Pousser/Tirer : « Nouvelle face ») ;
     // la machine est remise à zéro que le groupement réussisse ou non (le registre du lot 9 lira les modificateurs au relâchement).
@@ -2077,7 +2089,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (sel.length === 0) {
       setMessage(t("planche.groupe.vide"));
       rafraichir();
-      return;
+      return false;
     }
     try {
       const m = histRef.current.present.modele;
@@ -2089,8 +2101,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const rompus = liensRompus(m, r.modele);
       setMessage(rompus > 0 ? `${t("planche.groupe.cree")} ${t("planche.objets.liens-rompus", { nombre: String(rompus) })}` : t("planche.groupe.cree"));
       rafraichir();
+      return true;
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
+      return false;
     }
   }, [poserHistorique, rafraichir, readOnly, setSelection]);
 
@@ -2103,17 +2117,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
     (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null } | null) => {
-      if (readOnly) return;
+      if (readOnly) return false;
       try {
         const r = fn(histRef.current.present.modele, dansRef.current);
-        if (!r) return;
-        if (r.modele !== histRef.current.present.modele) poserHistorique(enregistrer(histRef.current, r.modele, nom, false));
+        if (!r) return false;
+        const change = r.modele !== histRef.current.present.modele;
+        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false));
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
         setMessage(r.message ?? null);
         rafraichir();
+        return change;
       } catch (err) {
         setMessage(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [poserHistorique, rafraichir, readOnly, setSelection],
@@ -2125,6 +2142,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerNavigateurRef = useRef<(id: IdCommandeNavigateur) => void>(() => {});
   const executerVueRef = useRef<(id: IdCommandeVue) => void>(() => {});
   const executerCommandeRef = useRef<(c: EntreeRegistre) => void>(() => {});
+  // F20, lot 0 : Répéter la dernière commande (assignée au rendu, après la liste des commandes).
+  const repeterRef = useRef<() => void>(() => {});
   const commandeExtensionDuClavierRef = useRef<(e: KeyboardEvent) => CommandeListe | null>(() => null);
   /** Protocole 1.8 : commandes d'extensions installées rangées dans le menu par familles (raccourci en trois temps). */
   const commandesExtTroisTempsRef = useRef<readonly CommandeListe[]>([]);
@@ -2398,12 +2417,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setRenommage([...cheminRef.current, ids[0]!]);
   }, [readOnly]);
   const ouvrirDialogueComposant = useCallback(() => {
-    if (readOnly) return;
+    if (readOnly) return false;
     if (selectionRef.current.filter((id) => genreAnnotation(id) === null).length === 0) {
       setMessage(t("planche.composant.vide"));
-      return;
+      return false;
     }
     setDialogueComposant(true);
+    return true;
   }, [readOnly]);
   const intersecterSelection = useCallback(
     () =>
@@ -2679,8 +2699,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             { id: "aire-materiau", libelle: t("planche.menu.aire.materiau"), action: () => aireDe("materiau") },
           ],
         });
-        entrees.push({ id: "composant", libelle: t("planche.menu.composant"), separateurAvant: true, grise: readOnly, action: ouvrirDialogueComposant });
-        entrees.push({ id: "groupe", libelle: t("planche.menu.groupe"), grise: readOnly, action: grouperSelection });
+        entrees.push({ id: "composant", libelle: t("planche.menu.composant"), separateurAvant: true, grise: readOnly, action: () => executerObjetRef.current("composant") });
+        entrees.push({ id: "groupe", libelle: t("planche.menu.groupe"), grise: readOnly, action: () => executerObjetRef.current("groupe") });
         entrees.push({ id: "intersection", libelle: t("planche.menu.intersection"), grise: readOnly || (faces.length === 0 && occs.length === 0), sous: [{ id: "intersection-modele", libelle: t("planche.menu.intersection.modele"), action: intersecterSelection }] });
         // Objets O-2 (EX-UI-06) : surface liée à ses arêtes sources (racine seulement) → « Détacher le lien ».
         if (dans === undefined && faces.length > 0 && liensDesFaces(m, faces).length > 0) entrees.push({ id: "detacher-lien", libelle: t("planche.lien.detacher"), separateurAvant: true, grise: readOnly, action: detacherLienSelection });
@@ -2695,15 +2715,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           entrees.push({ id: adoucies ? "durcir" : "adoucir", libelle: t(adoucies ? "planche.menu.durcir" : "planche.menu.adoucir"), separateurAvant: true, grise: readOnly, action: () => adoucirSelection(!adoucies) });
           // Lot 6 : « Diviser » lance l'outil Diviser sur l'arête choisie (nombre de segments), comme SketchUp.
           entrees.push({ id: "diviser", libelle: t("planche.menu.diviser"), grise: readOnly, action: () => choisirOutil("diviser") });
-          if (aretes.some((id) => c.aretes[id]?.courbe)) entrees.push({ id: "diviser-courbe", libelle: t("planche.menu.diviser-courbe"), grise: readOnly, action: diviserCourbeSelection });
+          if (aretes.some((id) => c.aretes[id]?.courbe)) entrees.push({ id: "diviser-courbe", libelle: t("planche.menu.diviser-courbe"), grise: readOnly, action: () => executerObjetRef.current("diviser-courbe") });
         }
         if (occs.length > 0) {
           const composant = def?.genre === "composant";
           entrees.push({ id: "modifier", libelle: t(composant ? "planche.menu.modifier-composant" : "planche.menu.modifier-groupe"), separateurAvant: true, grise: !unObjet || verrouille, action: () => unObjet && ouvrirOccurrence(unObjet.id) });
-          entrees.push({ id: "eclater", libelle: t("planche.menu.eclater"), grise: readOnly || verrouille, action: eclaterSelection });
+          entrees.push({ id: "eclater", libelle: t("planche.menu.eclater"), grise: readOnly || verrouille, action: () => executerObjetRef.current("eclater") });
           entrees.push({ id: "renommer", libelle: t("planche.menu.renommer"), grise: readOnly || !unObjet, action: ouvrirRenommage });
           entrees.push({ id: "deplacer-vers", libelle: t("planche.menu.deplacer-vers"), grise: readOnly || verrouille || faces.length + aretes.length > 0, action: ouvrirDeplacer });
-          entrees.push({ id: "rendre-unique", libelle: t("planche.menu.rendre-unique"), grise: readOnly || !def || nombreOccurrences(m, def.id) <= 1, action: rendreUniqueSelection });
+          entrees.push({ id: "rendre-unique", libelle: t("planche.menu.rendre-unique"), grise: readOnly || !def || nombreOccurrences(m, def.id) <= 1, action: () => executerObjetRef.current("rendre-unique") });
           entrees.push({ id: "coque", libelle: t("planche.menu.coque"), grise: readOnly || occs.length !== 2 || booleensEtatRef.current !== "ok", action: coqueSelection });
           entrees.push({ id: "adoucir-lisser", libelle: t("planche.menu.adoucir-lisser"), grise: readOnly, action: () => setPanneau("adoucir") });
           entrees.push({ id: "reinitialiser-echelle", libelle: t("planche.menu.reinitialiser-echelle"), grise: true });
@@ -2959,6 +2979,57 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           }
           const occ = r.modele.annotations?.murs?.[mur]?.occurrence;
           return { modele: r.modele, ...(occ ? { selection: [occ] } : {}) };
+        }),
+      // F08, lot 0 (maquette f08-lot0b) : cotes (mm), sens du fil, chants d'un panneau ; un pas d'historique par changement.
+      panneau: (definition: string, changement: ChangementPanneauSaisi) =>
+        operer(t("planche.panneau.modifier"), (m) => {
+          const mm = (texte: string): number | null => {
+            const v = lireNombreSaisi(texte);
+            return v === null ? null : v / 1000;
+          };
+          let ch: ChangementPanneau;
+          if (changement.genre === "cotes") {
+            const v = mm(changement.valeur);
+            if (v === null || v <= 0) {
+              setMessage(t("planche.panneau.erreur.cotes"));
+              return null;
+            }
+            ch = { genre: "cotes", [changement.cote]: v };
+          } else if (changement.genre === "chant") {
+            const texte = changement.epaisseur.trim();
+            const v = texte === "" ? null : mm(texte);
+            if (texte !== "" && (v === null || v <= 0)) {
+              setMessage(t("planche.panneau.erreur.chant"));
+              return null;
+            }
+            ch = { genre: "chant", cote: changement.cote, chant: v === null ? null : { epaisseur: v, ...(changement.matiere?.trim() ? { matiere: changement.matiere.trim() } : {}) } };
+          } else ch = changement;
+          const r = modifierPanneau(m, definition, ch);
+          if (!r.ok) {
+            setMessage(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
+            return null;
+          }
+          return { modele: r.modele };
+        }),
+      // F08, lot 0 : épaisseur (mm) et source déclarées sur la matière d'un panneau ; vides, elles sont effacées.
+      matierePanneau: (materiau: string, valeurs: { readonly epaisseur?: string; readonly source?: string }) =>
+        operer(t("planche.panneau.matiere.modifier"), (m) => {
+          let epaisseur: number | null | undefined;
+          if (valeurs.epaisseur !== undefined) {
+            const texte = valeurs.epaisseur.trim();
+            const v = texte === "" ? null : lireNombreSaisi(texte);
+            if (texte !== "" && (v === null || v <= 0)) {
+              setMessage(t("planche.panneau.erreur.cotes"));
+              return null;
+            }
+            epaisseur = v === null ? null : v / 1000;
+          }
+          const r = definirMatierePanneau(m, materiau, { ...(epaisseur !== undefined ? { epaisseur } : {}), ...(valeurs.source !== undefined ? { source: valeurs.source } : {}) });
+          if (!r.ok) {
+            setMessage(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
+            return null;
+          }
+          return { modele: r.modele };
         }),
       // Cas 4, lot C1, étape 4a : épaisseur, usage ou trémie retirée d'une dalle, reconstruite en un pas.
       dalle: (dalle: string, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }) =>
@@ -3365,6 +3436,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       projectionRendue: () => vueRef.current?.cameraRendueType() ?? null,
       modeleAffiche: () => vueRef.current?.modeleAffiche() ?? null,
       participants: () => vueRef.current?.participantsAffiches() ?? { curseurs: [], traces: 0 },
+      reperesPanneau: () => vueRef.current?.reperesPanneauAffiches() ?? { fil: false, chants: [] },
       derniereOperation: () => histRef.current.present.operation,
     };
     return () => {
@@ -3840,6 +3912,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const familleDTRef = useRef<FamilleDeuxTemps | null>(null);
   const [rechercheDT, setRechercheDT] = useState<string | null>(null);
   const [choixDT, setChoixDT] = useState(0);
+  // F20, lot 0 : récentes de l'encadré à l'ouverture (au plus 4), choisies aux flèches puis lancées par Entrée.
+  const [choixRecenteDT, setChoixRecenteDT] = useState<number | null>(null);
+  const choixRecenteDTRef = useRef<number | null>(null);
+  choixRecenteDTRef.current = choixRecenteDT;
+  const recentesDTRef = useRef<readonly { readonly lancer: () => void }[]>([]);
   const focusAvantDT = useRef<HTMLElement | null>(null);
   const minuteurDeuxTemps = useRef<ReturnType<typeof setTimeout> | null>(null);
   const finirDeuxTempsRef = useRef(() => {});
@@ -3858,6 +3935,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (rechercheDT !== null && focusAvantDT.current?.isConnected) focusAvantDT.current.focus();
     setRechercheDT(null);
     setChoixDT(0);
+    setChoixRecenteDT(null);
   };
   ouvrirDeuxTempsRef.current = () => {
     deuxTempsRef.current = true;
@@ -3871,6 +3949,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setFamilleDT(null);
     setRechercheDT(null);
     setChoixDT(0);
+    setChoixRecenteDT(null);
   };
   const ouvrirFamilleDT = (f: FamilleDeuxTemps | null) => {
     familleDTRef.current = f;
@@ -3937,6 +4016,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return;
         }
         const famille = familleDTRef.current;
+        // F20, lot 0 : à l'ouverture, les flèches parcourent les récentes (sans lettre à elles) et Entrée lance la choisie.
+        const recentesDT = recentesDTRef.current;
+        if (!famille && (e.key === "ArrowDown" || e.key === "ArrowUp") && recentesDT.length > 0) {
+          arreterMinuteurDT();
+          const i = choixRecenteDTRef.current;
+          setChoixRecenteDT(i === null ? (e.key === "ArrowDown" ? 0 : recentesDT.length - 1) : (i + (e.key === "ArrowDown" ? 1 : recentesDT.length - 1)) % recentesDT.length);
+          return;
+        }
+        if (!famille && e.key === "Enter" && choixRecenteDTRef.current !== null) {
+          const r = recentesDT[choixRecenteDTRef.current];
+          finirDeuxTempsRef.current();
+          r?.lancer();
+          return;
+        }
         if (famille) {
           if (e.key === "Backspace") {
             ouvrirFamilleDTRef.current(null);
@@ -9175,8 +9268,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (sel.length !== 1) return null;
     return axesDesPieces(hist.present.modele, dans !== undefined ? { dans } : {}).some((p) => p.occurrence === sel[0]) ? sel[0]! : null;
   };
-  const disponibiliteCommandePiece = (id: IdCommandePiece) => disponibilitePiece(id, { piece: pieceSelectionnee() !== null, section: sectionCourante !== null, lecture: readOnly });
+  /** F08, lot 0 : un seul objet (groupe ou composant) sélectionné dans le contexte ouvert, candidat à « Déclarer en panneau ». */
+  const objetSeulSelectionne = () => occurrenceSeuleSelectionnee(hist.present.modele, selectionRef.current, dans);
+  const disponibiliteCommandePiece = (id: IdCommandePiece) => disponibilitePiece(id, { piece: pieceSelectionnee() !== null, section: sectionCourante !== null, lecture: readOnly, objet: objetSeulSelectionne() !== null });
   const executerPiece = (id: IdCommandePiece) => {
+    if (id === "declarer-panneau") {
+      const objet = objetSeulSelectionne();
+      if (!objet || !disponibiliteCommandePiece(id).disponible) {
+        setMessage(t("planche.panneau.motif.selection"));
+        return;
+      }
+      operer(t("planche.panneau.declarer"), (m) => {
+        const r = declarerEnPanneau(m, [objet]);
+        if (!r.ok) {
+          setMessage(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
+          return null;
+        }
+        const p = r.modele.definitions[r.definition]?.panneau;
+        const mm = (x: number) => (x * 1000).toFixed(1).replace(".", SEPARATEUR_DECIMAL);
+        return { modele: r.modele, selection: [objet], message: p ? t("planche.panneau.declare", { cotes: `${mm(p.longueur)} × ${mm(p.largeur)} × ${mm(p.epaisseur)}` }) : null };
+      });
+      return;
+    }
     const piece = pieceSelectionnee();
     if (!piece || !disponibiliteCommandePiece(id).disponible) return;
     if (id === "piece-section") {
@@ -9206,7 +9319,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const volumeOuvertIci = dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert === true;
   /** F04, lot 1 (maquette f04-lot1c) : Finaliser — le volume devient un groupe ordinaire (son résultat), un pas. */
   const finaliserVolumeChoisi = (id: string): void =>
-    operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
+    void operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
   /** Finaliser au clavier ou par « Outils ▾ » : le volume composé fermé (et non verrouillé) de la sélection. */
   const volumeAFinaliser = (): string | null => {
     const m = histRef.current.present.modele;
@@ -9247,8 +9360,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     );
   };
 
-  // Un outil récent que le profil a mis dans la barre gauche n'est pas répété sous le séparateur.
-  const recentOutil = recent && !idsBarre.includes(recent) && !masquees.has(`outil:${recent}`) ? outilParId(recent) : null;
+  // Un outil récent que le profil a mis dans la barre gauche n'est pas répété sous le séparateur. F20, lot 0 : c'est le
+  // plus récent des outils des récentes du compte qui n'est pas dans la barre (même liste que le groupe « Récentes »).
+  const recentOutil = (() => {
+    const cle = prefsSandbox.preferences.recentes.find((k) => k.startsWith("outil:") && k !== "outil:selection" && !idsBarre.includes(k.slice(6)) && !masquees.has(k));
+    return cle ? outilParId(cle.slice(6)) ?? null : null;
+  })();
 
   /** Touches d'état à l'écran (tactile) : un appui = enfoncée puis relâchée. */
   const boutonsTouches = (touches: [Touche, string, string][]) =>
@@ -9333,11 +9450,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     };
   };
   const executerObjet = (id: IdCommandeObjet) => {
-    if (id === "groupe") grouperSelection();
-    else if (id === "composant") ouvrirDialogueComposant();
-    else if (id === "eclater") eclaterSelection();
-    else if (id === "rendre-unique") rendreUniqueSelection();
-    else diviserCourbeSelection();
+    if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    const execute = id === "groupe" ? grouperSelection()
+      : id === "composant" ? ouvrirDialogueComposant()
+      : id === "eclater" ? eclaterSelection()
+      : id === "rendre-unique" ? rendreUniqueSelection()
+      : diviserCourbeSelection();
+    if (execute) noterRecenteRef.current(`commande:${id}`);
   };
   const executerNavigateur = (id: IdCommandeNavigateur) => (id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage());
   /** Commandes du Navigateur avec leur disponibilité : barre du Navigateur et « Outils ▾ ». */
@@ -12094,6 +12213,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Lot 9 : exécution d'une entrée du registre au clavier, après la disponibilité de sa famille (mêmes motifs qu'ailleurs). */
   executerCommandeRef.current = (c: EntreeRegistre) => {
     if (masqueesRef.current.has(`commande:${c.id}`)) return;
+    // Le clavier et les menus emploient la même disponibilité et la même exécution que la liste Outils.
+    // Les commandes historiques sans entrée dans cette liste gardent leur comportement, sans polluer les récentes.
+    const commande = commandesListe.find(({ id }) => id === c.id);
+    if (commande) {
+      // Un raccourci refusé explique le motif sans exécuter ni enregistrer la commande.
+      if (commande.motif) setMessage(commande.motif);
+      else commande.executer();
+      return;
+    }
     const s = etatSelectionObjets();
     if (c.famille === "repere") {
       executerRepere(c.id as IdCommandeRepere);
@@ -12330,6 +12458,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.murs-scan.motif.fond"), executer: () => executerMursScan() };
         }),
         ...COMMANDES_MENUISERIES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerMenuiseries() })),
+        // F20, lot 0 : Répéter la dernière commande, toujours disponible (sans récente, la barre d'état le dit).
+        ...COMMANDES_REPETER.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => repeterRef.current() })),
         ...COMMANDES_VISIONNEUSE.map((c) => {
           const d = disponibiliteCommandeVis(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.visionneuse.motif.vide"), executer: () => executerVis(c.id) };
@@ -12397,8 +12527,45 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     .filter((c) => !masquees.has(`commande:${c.id}`))
     .map((c) => {
       const extension = extensionDeLaCommande(c.id);
-      return { ...c, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) };
+      // F20, lot 0 : une commande lancée par la liste, une barre ou la grille vient en tête des récentes.
+      const executer = () => {
+        if (c.motif) return;
+        c.executer();
+        // Les commandes d'objet notent leur résultat réel dans le chemin partagé avec les actions contextuelles.
+        if (c.id !== "repeter-commande" && !COMMANDES_OBJETS.some(({ id }) => id === c.id)) {
+          noterRecenteRef.current(`commande:${c.id}`);
+        }
+      };
+      return { ...c, executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) };
     });
+
+  /**
+   * F20, lot 0 (point 38) : Répéter la dernière commande — la plus récente des récentes du compte. Une commande
+   * indisponible n'est pas lancée (son motif s'affiche) ; un outil est repris comme d'un clic. La barre d'état dit ce
+   * qui a été répété (posé avant la commande, qui peut écrire son propre message ensuite).
+   */
+  repeterRef.current = () => {
+    const cle = prefsSandbox.preferences.recentes.find((k) => k !== "commande:repeter-commande");
+    if (!cle) {
+      setMessage(t("planche.repeter.rien"));
+      return;
+    }
+    if (cle.startsWith("outil:")) {
+      const o = outilParId(cle.slice(6));
+      if (!o) return;
+      choisirOutil(o.id);
+      if (outilRef.current === o.id) setMessage(t("planche.repeter.fait", { nom: nomOutil(o) }));
+      return;
+    }
+    const c = commandesListe.find((x) => `commande:${x.id}` === cle);
+    if (!c) return;
+    if (c.motif) {
+      setMessage(c.motif);
+      return;
+    }
+    setMessage(t("planche.repeter.fait", { nom: c.nom }));
+    c.executer();
+  };
 
   // ——— Barres d'outils nommées (25 novembre 2026, `barres-nommees.ts`) : livrées et personnelles, chacune une fois.
   const regroupements = prefsSandbox.preferences.regroupements;
@@ -12513,6 +12680,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       variante={variante}
       catalogue={outilsOfferts}
       commandes={commandesListe}
+      recentes={prefsSandbox.preferences.recentes}
       famillesExtensions={famillesInstallees}
       outilId={outilId}
       raison={raisonDe}
@@ -12543,9 +12711,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // l'infobulle nomme l'opération ; l'outil Zoom (Z) à côté de Cadrer, enfoncé quand il est l'outil courant.
   const opAnnuler = operationAAnnuler(histRef.current);
   const opRetablir = operationARetablir(histRef.current);
+  const actionRepeter = commandesListe.filter((c) => c.id === "repeter-commande").map((c): ActionBarre => ({
+    id: c.id,
+    picto: c.picto,
+    libelle: c.nom,
+    texte: t("planche.repeter.court"),
+    titre: `${c.nom} (${afficherRaccourci(c.raccourci)})`,
+    onClick: c.executer,
+    attributs: { "data-planche-commande": c.id },
+  }));
   const groupeHistorique: ActionBarre[] = [
     { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: opAnnuler }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: readOnly || opAnnuler === null, attributs: { "data-planche-annuler": "" } },
     { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: opRetablir }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: readOnly || opRetablir === null, attributs: { "data-planche-retablir": "" } },
+    ...actionRepeter,
   ];
   const actionZoom: ActionBarre[] = ((o) =>
     o ? [{ id: "zoom", picto: pictoOutil(o.id), libelle: nomOutil(o), texte: nomOutil(o), titre: `${nomOutil(o)} (${afficherRaccourci(raccourciOutil(o)!)})`, onClick: () => choisirOutil(o.id), pressed: outilId === o.id, attributs: { "data-planche-action-outil": o.id } }] : [])(outilParId("zoom"));
@@ -12553,7 +12731,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     ...(tactile || etroit || pointeurGrossier
       ? (["zoom-moins", "zoom-plus"] as const)
           .map((id) => COMMANDES_VUE.find((c) => c.id === id)!)
-          .map((c) => ({ id: c.id, picto: c.picto, libelle: t(c.libelle), titre: `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`, onClick: () => executerVue(c.id), attributs: { "data-planche-zoom": c.id === "zoom-plus" ? "plus" : "moins" } }))
+          .map((c) => ({ id: c.id, picto: c.picto, libelle: t(c.libelle), titre: `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`, onClick: () => commandesListe.find(({ id }) => id === c.id)?.executer(), attributs: { "data-planche-zoom": c.id === "zoom-plus" ? "plus" : "moins" } }))
       : []),
   ];
   // Maquette validée : Cadrer · Zoom seulement ; zoom − / + restent dans la barre flottante du téléphone.
@@ -12587,7 +12765,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   ];
   const actionIsoler: ActionBarre[] = [
     // Objets O-5 : Isoler, présent avec une sélection ou pendant l'isolement (enfoncé), qui le lève.
-    ...commandesVue()
+    ...commandesListe
       .filter((c) => c.id === "isoler" && c.motif === null)
       .map((c) => ({
         id: c.id,
@@ -12708,7 +12886,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const barreActions = etroit ? (
     <BarreActions
       // Téléphone : même barre flottante, même ordre qu'avant.
-      autres={[actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
+      autres={[...actionRepeter, actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
       reference={racineRef}
       reserve={{ bas: ".planche-volet, [data-planche-pied], [data-barre-outils-docquee], [data-planche-bouton-agents]", droite: ".planche-colonne", gauche: ".planche-outils, .planche-recherche-carte, [data-planche-menu-principal]" }}
       fenetreCle={`${detache}|${hautDocquee ?? ""}`}
@@ -12906,6 +13084,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             c.lancer();
           };
           const famillesMenu = famillesAvec(commandesExtTroisTemps);
+          // F20, lot 0 (maquette f20-lot0-c) : les 4 plus récentes en tête, sans touche propre ; raccourci rappelé en gris.
+          const recentesDT = prefsSandbox.preferences.recentes.flatMap((cle): { cle: string; nom: string; raccourci: string | null; lancer: () => void }[] => {
+            if (cle === "commande:repeter-commande") return [];
+            if (cle.startsWith("outil:")) {
+              const o = outilsOfferts.find((x) => x.id === cle.slice(6));
+              return o ? [{ cle, nom: nomOutil(o), raccourci: raccourciOutil(o), lancer: () => choisirOutil(o.id) }] : [];
+            }
+            const c = commandesListe.find((x) => `commande:${x.id}` === cle);
+            return c ? [{ cle, nom: c.nom, raccourci: c.raccourci, lancer: () => (c.motif ? setMessage(c.motif) : c.executer()) }] : [];
+          }).slice(0, 4);
+          recentesDTRef.current = !familleDT && rechercheDT === null ? recentesDT : [];
+          // Porte Collaboration : « Répéter la dernière commande (Pousser/Tirer) », nom de ce qui serait répété.
+          const nomARepeter = (() => {
+            const cle = prefsSandbox.preferences.recentes.find((k) => k !== "commande:repeter-commande");
+            if (!cle) return null;
+            if (cle.startsWith("outil:")) {
+              const o = outilParId(cle.slice(6));
+              return o ? nomOutil(o) : null;
+            }
+            return commandesListe.find((x) => `commande:${x.id}` === cle)?.nom ?? null;
+          })();
           return (
             <div className="planche-deux-temps" role="status" aria-live="polite" data-planche-deux-temps data-planche-deux-temps-famille={familleDT ?? undefined}>
               <p>
@@ -12960,6 +13159,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 const ligne = (c: EntreeMenu) => (
                   <li key={c.id} data-planche-deux-temps-commande={c.id}>
                     <kbd>{afficherRaccourci(troisTemps(c.raccourci)!.touche)}</kbd> {c.nom}
+                    {c.id === "repeter-commande" && nomARepeter && <small className="planche-deux-temps-rappel"> ({nomARepeter})</small>}
                     {c.aussi && <small className="planche-deux-temps-aussi" data-planche-deux-temps-aussi> · {t("planche.deux-temps.aussi", { raccourci: afficherRaccourci(c.aussi) })}</small>}
                   </li>
                 );
@@ -12985,6 +13185,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 );
               })() : (
                 <>
+                  {recentesDT.length > 0 && (
+                    <>
+                      <div className="planche-deux-temps-titre">{t("planche.deux-temps.recentes")}</div>
+                      <ul className="planche-deux-temps-une" data-planche-deux-temps-recentes>
+                        {recentesDT.map((r, i) => (
+                          <li key={r.cle} className={i === choixRecenteDT ? "est-choisi" : undefined} aria-selected={i === choixRecenteDT} data-planche-deux-temps-recente={r.cle} onPointerDown={(e) => { e.preventDefault(); finirDeuxTempsRef.current(); r.lancer(); }}>
+                            {r.nom}
+                            {r.raccourci && <small className="planche-deux-temps-rappel"> · {afficherRaccourci(r.raccourci)}</small>}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  )}
                   {famillesMenu.length > 0 && (
                     <>
                       <div className="planche-deux-temps-titre">{t("planche.deux-temps.familles")}</div>
@@ -15071,7 +15284,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         <div className="planche-piece-edition" role="group" aria-label={t("planche.piece.titre")} data-planche-piece-edition>
           <div className="planche-piece-commandes" role="toolbar" aria-label={t("planche.piece.titre")}>
             <span className="planche-piece-titre">{t("planche.piece.titre")}</span>
-            {COMMANDES_PIECE.map((c) => {
+            {COMMANDES_BARRE_PIECE.map((c) => {
               const d = disponibiliteCommandePiece(c.id);
               const nom = t(c.libelle);
               return (

@@ -2,6 +2,23 @@ import { describe, expect, it } from "vitest";
 import { Traducteur } from "./traduire";
 import dico from "./en.json";
 
+import { machineParId, modeleVide } from "@parcours/sandbox-planche-model";
+
+it("traduit toutes les variantes réelles de la note de l’outil Panneau", () => {
+  const t = new Traducteur(dico);
+  const ctx = { modele: modeleVide(), selection: [], separateurDecimal: "," as const };
+  const panneau = machineParId("panneau")!;
+  for (const epaisseur of [null, 0.0205]) {
+    for (const inverse of [false, true]) {
+      for (const retrait of [0, 0.005]) {
+        const note = panneau.vue({ ...panneau.initial(), epaisseur, inverse, retrait }, ctx).note;
+        const expected = `Thickness: ${epaisseur === null ? "type a value" : "20.5 mm"}${inverse ? " (flipped side)" : ""}${retrait ? " · inset 5 mm" : ""}.`;
+        expect(t.traduire(note!)).toBe(expected);
+      }
+    }
+  }
+});
+
 describe("traduction de l'interface (D-163)", () => {
   const t = new Traducteur({
     Annuler: "Undo",

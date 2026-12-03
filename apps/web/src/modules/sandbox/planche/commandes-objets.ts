@@ -13,6 +13,13 @@ function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly rac
   return { picto: e.pictogramme, raccourci: e.raccourci };
 }
 
+/** Objet unique du contexte ouvert (déclaration en panneau), jamais un objet hors du contexte. */
+export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly string[], dans?: string): string | null {
+  if (selection.length !== 1) return null;
+  const id = selection[0]!;
+  return contexte(m, dans).occurrences[id] ? id : null;
+}
+
 export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe";
 
 export interface CommandeObjet {
@@ -789,7 +796,7 @@ export function disponibiliteReference(id: IdCommandeReference, s: { readonly re
 }
 
 /** Lot L17 : commandes d'édition d'une pièce (bloc de l'Info entité ; règle d'or : icône, barre, raccourci). */
-export type IdCommandePiece = "piece-section" | "piece-rotation";
+export type IdCommandePiece = "piece-section" | "piece-rotation" | "declarer-panneau";
 export interface CommandePiece {
   readonly id: IdCommandePiece;
   readonly picto: Pictogramme;
@@ -800,11 +807,16 @@ export interface CommandePiece {
 export const COMMANDES_PIECE: readonly CommandePiece[] = [
   { id: "piece-section", ...depuisRegistre("piece-section"), libelle: "planche.piece.section", court: "planche.piece.court.section" },
   { id: "piece-rotation", ...depuisRegistre("piece-rotation"), libelle: "planche.piece.rotation", court: "planche.piece.court.rotation" },
+  // F08, lot 0 (maquette f08-lot0c) : une boîte déjà dessinée devient une pièce panneau (porte Bâtiment, Maj+B, 2).
+  { id: "declarer-panneau", ...depuisRegistre("declarer-panneau"), libelle: "planche.panneau.declarer", court: "planche.panneau.court.declarer" },
 ];
+/** Commandes de la barre « Édition de la pièce » (profilé) : la déclaration en panneau vit dans la porte Bâtiment. */
+export const COMMANDES_BARRE_PIECE: readonly CommandePiece[] = COMMANDES_PIECE.filter((c) => c.id !== "declarer-panneau");
 
 /** Disponibilité des commandes de pièce : une seule pièce sélectionnée, hors lecture, une section choisie (section). */
-export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean; readonly objet?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "declarer-panneau") return s.objet ? { disponible: true, motif: null } : { disponible: false, motif: "planche.panneau.motif.selection" };
   if (!s.piece) return { disponible: false, motif: "planche.piece.motif.piece" };
   if (id === "piece-section" && !s.section) return { disponible: false, motif: "planche.piece.motif.section" };
   return { disponible: true, motif: null };
@@ -1252,6 +1264,19 @@ export interface CommandeMetres {
 export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" }];
 
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
+
+/**
+ * Répéter la dernière commande (famille F20, lot 0, point 38 ; maquette `f20-lot0-d-porte-collaboration.png`) : relance
+ * la plus récente des récentes du compte (commande, ou outil repris), toujours disponible ; sans récente, la barre
+ * d'état le dit.
+ */
+export interface CommandeRepeter {
+  readonly id: "repeter-commande";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-commande", ...depuisRegistre("repeter-commande"), libelle: "planche.repeter.titre" }];
 
 /**
  * Agents de la Planche (famille F23, lot 1 ; points 44 et 47 du 29.11.2026) : une commande, toujours disponible, qui

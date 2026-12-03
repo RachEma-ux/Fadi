@@ -40,6 +40,12 @@ export interface PreferencesSandbox {
    * « Réinitialiser » les garde.
    */
   readonly scripts: readonly ScriptPersonnel[];
+  /**
+   * Récentes (famille F20, lot 0, 29 novembre 2026) : derniers outils et commandes lancés (`<nature>:<id>` du registre),
+   * le plus récent d'abord, sans doublon, au plus `MAX_RECENTES`. Champ ajouté au format 1 : un corps ou une ligne qui ne
+   * le porte pas vaut « aucune ». C'est un historique, pas un choix : « Réinitialiser » les garde.
+   */
+  readonly recentes: readonly string[];
 }
 
 /** Version du format des préférences, enregistrée avec chaque ligne. */
@@ -48,6 +54,8 @@ export const MAX_REGROUPEMENTS = 20;
 export const MAX_NOM_REGROUPEMENT = 60;
 export const MAX_ENTREES = 120;
 export const MOTIF_ID_REGROUPEMENT = /^[a-z0-9-]{1,40}$/;
+/** Récentes gardées par compte (point 38 de Roch : 8 dans la liste Outils, 4 dans le menu par familles). */
+export const MAX_RECENTES = 8;
 
 /** Préférences par défaut : profil Standard, aucun favori, aucun regroupement (« Réinitialiser » y ramène). */
 export const PREFERENCES_SANDBOX_DEFAUT: PreferencesSandbox = Object.freeze({
@@ -57,6 +65,7 @@ export const PREFERENCES_SANDBOX_DEFAUT: PreferencesSandbox = Object.freeze({
   regroupements: [],
   extensions: {},
   scripts: [],
+  recentes: [],
 });
 
 export interface ProfilMetier {
@@ -113,6 +122,19 @@ export function entreeDeCle(cle: string): ReturnType<typeof entreeSandbox> {
 export const CLES_PERSONNALISABLES: readonly string[] = Object.freeze(REGISTRE_SANDBOX.filter((e) => e.nature !== "panneau" && !e.horsCatalogue).map((e) => `${e.nature}:${e.id}`));
 const PERSONNALISABLES: ReadonlySet<string> = new Set(CLES_PERSONNALISABLES);
 const OUTILS: ReadonlySet<string> = new Set(REGISTRE_SANDBOX.filter((e) => e.nature === "outil").map((e) => e.id));
+/** Entrées qui peuvent figurer dans les récentes : tout outil et toute commande du registre (catalogue ou non). */
+const LANCABLES: ReadonlySet<string> = new Set(REGISTRE_SANDBOX.filter((e) => e.nature !== "panneau").map((e) => `${e.nature}:${e.id}`));
+/** L'entrée `<nature>:<id>` peut figurer dans les récentes. */
+export const estRecenteValide = (cle: string): boolean => LANCABLES.has(cle);
+
+/**
+ * Récentes après le lancement de `cle` : en tête, sans doublon, au plus `MAX_RECENTES`. Rend la même liste (même
+ * référence) si `cle` y est déjà en tête ou n'est pas une entrée du registre : rien à enregistrer.
+ */
+export function ajouterRecente(recentes: readonly string[], cle: string): readonly string[] {
+  if (!LANCABLES.has(cle) || recentes[0] === cle) return recentes;
+  return [cle, ...recentes.filter((k) => k !== cle)].slice(0, MAX_RECENTES);
+}
 
 export type ResultatValidation =
   | { readonly ok: true; readonly preferences: PreferencesSandbox }
@@ -128,7 +150,7 @@ const sansDoublon = (l: readonly string[]) => new Set(l).size === l.length;
 export function validerPreferencesSandbox(corps: unknown): ResultatValidation {
   if (!corps || typeof corps !== "object" || Array.isArray(corps)) return { ok: false, erreur: "forme_invalide", detail: "objet attendu" };
   const c = corps as Record<string, unknown>;
-  const cles = Object.keys(c).filter((k) => !["profil", "barrePersonnelle", "favoris", "regroupements", "extensions", "scripts"].includes(k));
+  const cles = Object.keys(c).filter((k) => !["profil", "barrePersonnelle", "favoris", "regroupements", "extensions", "scripts", "recentes"].includes(k));
   if (cles.length > 0) return { ok: false, erreur: "forme_invalide", detail: `champ inconnu : ${cles.join(", ")}` };
   const profil = c["profil"];
   if (typeof profil !== "string" || !(profil === "standard" || profil === "personnel" || /^metier:[a-z0-9-]{1,40}$/.test(profil))) {
@@ -165,12 +187,23 @@ export function validerPreferencesSandbox(corps: unknown): ResultatValidation {
   // Scripts personnels : champ facultatif, vérifié comme le reste quand il est présent.
   const scripts = c["scripts"] === undefined ? ({ ok: true, scripts: [] } as const) : validerScripts(c["scripts"]);
   if (!scripts.ok) return scripts;
-  return { ok: true, preferences: { profil: profil as ProfilSandbox, barrePersonnelle: [...barre], favoris: [...favoris], regroupements: groupes, extensions: extensions.choix, scripts: scripts.scripts } };
+  // Récentes : champ facultatif ; présent, liste sans doublon d'entrées du registre, au plus MAX_RECENTES.
+  const recentes = c["recentes"] === undefined ? [] : c["recentes"];
+  if (!estListe(recentes) || recentes.length > MAX_RECENTES || !sansDoublon(recentes)) return { ok: false, erreur: "forme_invalide", detail: `recentes : liste d'au plus ${MAX_RECENTES} entrées sans doublon` };
+  const recentesInconnues = recentes.filter((k) => !LANCABLES.has(k));
+  if (recentesInconnues.length > 0) return { ok: false, erreur: "entree_inconnue", detail: "entrée absente du registre du Sandbox", inconnues: recentesInconnues };
+  return { ok: true, preferences: { profil: profil as ProfilSandbox, barrePersonnelle: [...barre], favoris: [...favoris], regroupements: groupes, extensions: extensions.choix, scripts: scripts.scripts, recentes: [...recentes] } };
 }
 
-/** Relecture tolérante (copie locale, ligne ancienne) : une valeur invalide donne les préférences par défaut. */
+/**
+ * Relecture tolérante (copie locale, ligne ancienne) : une valeur invalide donne les préférences par défaut. Les
+ * récentes sont un historique : une entrée retirée du registre depuis y est simplement oubliée, sans perdre le reste.
+ */
 export function lirePreferencesSandbox(v: unknown): PreferencesSandbox {
-  const r = validerPreferencesSandbox(v);
+  const brut = v && typeof v === "object" && !Array.isArray(v) && Array.isArray((v as Record<string, unknown>)["recentes"])
+    ? { ...(v as Record<string, unknown>), recentes: [...new Set(((v as Record<string, unknown>)["recentes"] as unknown[]).filter((k): k is string => typeof k === "string" && LANCABLES.has(k)))].slice(0, MAX_RECENTES) }
+    : v;
+  const r = validerPreferencesSandbox(brut);
   return r.ok ? r.preferences : PREFERENCES_SANDBOX_DEFAUT;
 }
 
