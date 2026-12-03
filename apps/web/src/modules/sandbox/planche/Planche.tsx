@@ -706,6 +706,8 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
+import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
+import { DialogueFiltre } from "./dialogue-filtre";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
@@ -1230,6 +1232,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const etageRef = useRef<string | null>(null);
   const [etageChoisi, setEtageChoisiEtat] = useState<string | null>(null);
   const [selecteurEtage, setSelecteurEtage] = useState(false);
+  // F05, lot 1 (point 37) : encadré « Filtrer la sélection ».
+  const [filtreOuvert, setFiltreOuvert] = useState(false);
+  const filtreOuvertRef = useRef(filtreOuvert);
+  filtreOuvertRef.current = filtreOuvert;
   /** Ferme le sélecteur d'étage s'il est ouvert (Échap dans le dessin) ; `true` s'il l'était. Réassigné à chaque rendu. */
   const fermerSelecteurEtageRef = useRef<(() => boolean) | null>(null);
   const [isolement, setIsolementEtat] = useState<{ chemin: readonly string[]; ids: readonly string[] } | null>(null);
@@ -2687,6 +2693,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             { id: "sel-materiau", libelle: t("planche.menu.sel.materiau"), action: () => etendre("meme-materiau") },
             { id: "sel-deselectionner", libelle: t("planche.menu.sel.deselectionner"), grise: faces.length === 0, action: () => etendre("deselectionner-faces") },
             { id: "sel-inverser", libelle: t("planche.menu.sel.inverser"), action: () => etendre("inverser") },
+            // F05, lot 1 (point 37) : Filtrer la sélection…, offert dès que la sélection mêle deux types.
+            { id: "sel-filtrer", libelle: t("planche.menu.sel.filtrer"), grise: typesDeLaSelection(m, sel, dans) < 2, action: () => executerObjetRef.current("filtrer-selection") },
           ],
         });
         entrees.push({
@@ -3972,6 +3980,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // --- Clavier (fenêtre) : touches d'état, annuler / rétablir, Échap, Entrée, frappe au champ Mesures, raccourcis.
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
+      // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
+      if (filtreOuvertRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
       const modif = toucheEtat(e.key);
       frappeRef.current = appuiFrappe(frappeRef.current, modif === "Maj" || modif === "Ctrl" || modif === "Alt" ? modif : e.key || "?", e.repeat);
@@ -4197,7 +4207,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // (`closest` plutôt qu'`instanceof Element` : la fenêtre du plan détaché a ses propres constructeurs.)
       const el = e.target as { closest?: (s: string) => unknown } | null;
       const dansBarre = typeof el?.closest === "function" && el.closest('[role="toolbar"]') !== null;
-      if (r.seule && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
+      if (r.seule && !filtreOuvertRef.current && !dansBarre && !champSaisie(e.target) && !rechercheRef.current && texteRef.current?.statut !== "frappe") envoyerSeuleRef.current(r.seule);
     };
     // §5.5 (choix Fadi) : à la perte du focus, les touches tenues sont relâchées (un Ctrl « collé » bloquerait tout).
     const surPerte = () => {
@@ -4213,7 +4223,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     clavierRef.current = { touche: surTouche, relache: surRelache, perte: surPerte, pointeur: surPointeur };
     /** Cas 2, lot 6 (n° 112) : un tracé collé depuis une autre application ouvre « Coller un tracé ». */
     const surColler = (e: ClipboardEvent) => {
-      if (champSaisie(e.target) || rechercheRef.current) return;
+      if (filtreOuvertRef.current || champSaisie(e.target) || rechercheRef.current) return;
       const donnees = e.clipboardData;
       const texte = donnees ? donnees.getData("text/plain") || donnees.getData("image/svg+xml") : "";
       const l = texte ? lireTraceColle(texte) : null;
@@ -9233,10 +9243,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       partages: objets.filter((id) => nombreOccurrences(m, c.occurrences[id]!.definition) > 1).length,
       aretes: aretes.length,
       courbes: new Set(aretes.map((id) => c.aretes[id]!.courbe).filter(Boolean)).size,
+      types: typesDeLaSelection(m, selectionRef.current, dans),
     };
   };
   const executerObjet = (id: IdCommandeObjet) => {
     if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    if (id === "filtrer-selection") {
+      setFiltreOuvert(true);
+      noterRecenteRef.current("commande:filtrer-selection");
+      return;
+    }
     const execute = id === "groupe" ? grouperSelection()
       : id === "composant" ? ouvrirDialogueComposant()
       : id === "eclater" ? eclaterSelection()
@@ -12712,7 +12728,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const barreActions = etroit ? (
     <BarreActions
       // Téléphone : même barre flottante, même ordre qu'avant.
-      autres={[...actionRepeter, actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
+      // F05, lot 1 (maquette validée) : Filtrer vient après Isoler.
+      autres={[...actionRepeter, actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.filter((c) => c.id !== "filtrer-selection").flatMap(commandeObjet), ...actionIsoler, ...COMMANDES_OBJETS.filter((c) => c.id === "filtrer-selection").flatMap(commandeObjet), actionDetacher]}
       reference={racineRef}
       reserve={{ bas: ".planche-volet, [data-planche-pied], [data-barre-outils-docquee], [data-planche-bouton-agents]", droite: ".planche-colonne", gauche: ".planche-outils, .planche-recherche-carte, [data-planche-menu-principal]" }}
       fenetreCle={`${detache}|${hautDocquee ?? ""}`}
@@ -14863,6 +14880,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
+      {filtreOuvert && (
+        <DialogueFiltre
+          fenetreCle={detache}
+          modele={hist.present.modele}
+          selection={vue.selection ?? selectionRef.current}
+          dans={dans}
+          onSelection={(ids) => {
+            setSelection([...ids]);
+            rafraichir();
+          }}
+          onFermer={() => setFiltreOuvert(false)}
+        />
+      )}
       {suppressionScene && hist.present.modele.annotations?.scenes?.[suppressionScene] && (
         <DialogueSupprimerScene
           nom={hist.present.modele.annotations.scenes[suppressionScene]!.nom}
