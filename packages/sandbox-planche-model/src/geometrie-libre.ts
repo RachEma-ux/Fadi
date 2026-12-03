@@ -73,6 +73,7 @@ import {
   validerSection,
   versLocal,
 } from "./profiles.js";
+import type { MetadonneesPanneau } from "./panneaux-bois.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -221,6 +222,8 @@ export interface MetadonneesDefinition {
    * escalier, ni objet importé) ; posée sur la définition : toutes les occurrences d'un composant changent ensemble.
    */
   readonly classeIfc?: ClasseIfcDefinition;
+  /** (F08, lot 0) Pièce panneau : cotes finies, sens du fil, chants ; la géométrie reste celle de la définition. */
+  readonly panneau?: MetadonneesPanneau;
 }
 
 /** (F16, lot 1) Classe IFC d'une définition et nom de type facultatif (écrit en ObjectType, PredefinedType USERDEFINED). */
@@ -717,7 +720,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "panneau"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -3684,6 +3687,35 @@ function trouverOccurrenceDeDefinition(m: Modele, ctx: Ctx, t: Travail): Id | un
   return undefined;
 }
 
+/**
+ * Isole les groupes du chemin d'édition en conservant les identifiants de la branche éditée (sélection,
+ * sous-contextes). Une définition de composant reste partagée : tout groupe qui la précède est hors de portée.
+ * Le chemin explicite distingue les copies imbriquées qui partagent encore les mêmes identifiants.
+ */
+export function isolerGroupesEdition(m: Modele, dans: Id, chemin?: readonly Id[]): Modele {
+  const ch = chemin?.[chemin.length - 1] === dans ? chemin : cheminVers(m, dans);
+  let c = m.racine;
+  let debut = 0;
+  let aIsoler = false;
+  for (let i = 0; i < ch.length; i++) {
+    const o = c.occurrences[ch[i]!];
+    const d = o && m.definitions[o.definition];
+    if (!d) return m;
+    if (d.genre === "composant") {
+      debut = i + 1;
+      aIsoler = false;
+    } else if (nombreOccurrences(m, d.id) > 1) aIsoler = true;
+    c = d.contenu;
+  }
+  if (!aIsoler) return m;
+  const t = new Travail(m);
+  for (const id of ch.slice(debut)) {
+    const { occ } = t.occurrence(id);
+    if (t.nombreOccurrences(occ.definition) > 1) t.rendreUnique(id, true);
+  }
+  return t.fermer();
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
@@ -5659,6 +5691,116 @@ export function poserPiece(m: Modele, segment: SegmentPiece, section: SectionPro
     return res;
   });
   return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
+}
+
+/**
+ * (F08, lot 0) Contenu d'une boîte L × l × e en repère local : coin à l'origine, arêtes le long de x, y, z ; six faces
+ * dont la normale sort de la boîte.
+ */
+function contenuBoite(t: Travail, L: number, l: number, e: number): Ctx {
+  const c: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
+  const S = [v3(0, 0, 0), v3(L, 0, 0), v3(L, l, 0), v3(0, l, 0), v3(0, 0, e), v3(L, 0, e), v3(L, l, e), v3(0, l, e)].map((p) => {
+    const id = t.id("s");
+    c.sommets.set(id, { id, position: p });
+    return id;
+  });
+  const vu = new Set<string>();
+  const face = (k: readonly number[], n: Vec3): void => {
+    const ids = k.map((i) => S[i] as Id);
+    for (let j = 0; j < 4; j++) {
+      const a = ids[j] as Id;
+      const b = ids[(j + 1) % 4] as Id;
+      if (vu.has(cle(a, b))) continue;
+      vu.add(cle(a, b));
+      const id = t.id("a");
+      c.aretes.set(id, { id, a, b });
+    }
+    const id = t.id("f");
+    c.faces.set(id, { id, exterieur: ids, trous: [], normale: n });
+  };
+  face([0, 3, 2, 1], v3(0, 0, -1));
+  face([4, 5, 6, 7], v3(0, 0, 1));
+  face([0, 1, 5, 4], v3(0, -1, 0));
+  face([2, 3, 7, 6], v3(0, 1, 0));
+  face([1, 2, 6, 5], v3(1, 0, 0));
+  face([3, 0, 4, 7], v3(-1, 0, 0));
+  return t.salir(c);
+}
+
+/**
+ * (F08, lot 0) Pose un panneau : une boîte longueur × largeur × épaisseur dans son propre groupe, posée par `repere`
+ * (colonnes x = longueur, y = largeur, z = épaisseur ; orthonormé direct), avec ses métadonnées de panneau.
+ */
+export function poserBoitePanneau(m: Modele, repere: Matrice4, panneau: MetadonneesPanneau, o: OptionsContexte & { readonly nom: string; readonly materiau?: Id }): ResultatGroupe {
+  const r = operer(m, o.dans, (t, c) => {
+    const contenu = contenuBoite(t, panneau.longueur, panneau.largeur, panneau.epaisseur);
+    const def = t.id("d");
+    t.definitions.set(def, { id: def, nom: o.nom, genre: "groupe", contenu, panneau });
+    const occ = t.id("o");
+    c.occurrences.set(occ, { id: occ, definition: def, transformation: repere, ...(o.materiau ? { materiau: o.materiau } : {}) });
+    return { occ, def };
+  });
+  return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
+}
+
+/** Métadonnées du panneau, sans modifier son contenu. `undefined` retire la déclaration. */
+export function definirPanneau(m: Modele, definition: Id, panneau: MetadonneesPanneau | undefined): Resultat {
+  const t = new Travail(m);
+  const d = t.definitions.get(definition);
+  if (!d) throw new Error(`Définition inconnue : ${definition}`);
+  const { panneau: _ancien, ...reste } = d;
+  t.definitions.set(definition, { ...reste, ...(panneau ? { panneau } : {}) });
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
+}
+
+/** Repère inverse si le contenu ne s'écarte pas de la boîte déclarée ; sinon les cotes ne sont plus pilotables. */
+function inverseBoitePanneau(d: Definition | undefined): Matrice4 | null {
+  const p = d?.panneau;
+  if (!d || !p) return null;
+  const c = d.contenu;
+  const sommets = Object.values(c.sommets);
+  const faces = Object.values(c.faces);
+  if (sommets.length !== 8 || Object.keys(c.aretes).length !== 12 || faces.length !== 6 ||
+      faces.some((f) => f.exterieur.length !== 4 || f.trous.length > 0) ||
+      Object.keys(c.courbes).length > 0 || Object.keys(c.occurrences).length > 0) return null;
+  const I = inverserMatrice(p.repere ?? IDENTITE);
+  if (!I) return null;
+  const coins = new Set<number>();
+  const bout = (x: number, d: number): number =>
+    Math.abs(x) <= TOL ? 0 : Math.abs(x - d) <= TOL ? 1 : -1;
+  for (const s of sommets) {
+    const q = appliquer(I, s.position);
+    const x = bout(q.x, p.longueur), y = bout(q.y, p.largeur), z = bout(q.z, p.epaisseur);
+    if (x < 0 || y < 0 || z < 0) return null;
+    coins.add(x + 2 * y + 4 * z);
+  }
+  return coins.size === 8 ? I : null;
+}
+
+export function panneauRedimensionnable(m: Modele, definition: Id): boolean {
+  return inverseBoitePanneau(m.definitions[definition]) !== null;
+}
+
+/** Change uniquement les sommets : faces, matériaux, arêtes et références gardent leurs identifiants. */
+export function redimensionnerBoitePanneau(m: Modele, definition: Id, p: MetadonneesPanneau): Resultat | null {
+  const d = m.definitions[definition];
+  const I = inverseBoitePanneau(d);
+  if (!d?.panneau || !I) return null;
+  const avant = d.panneau;
+  const R = avant.repere ?? IDENTITE;
+  const t = new Travail(m);
+  const def = t.definitions.get(definition)!;
+  const c = t.salir(def.contenu);
+  for (const s of c.sommets.values()) {
+    const q = appliquer(I, s.position);
+    const position = appliquer(R, v3(q.x * (p.longueur / avant.longueur), q.y * (p.largeur / avant.largeur), q.z * (p.epaisseur / avant.epaisseur)));
+    c.sommets.set(s.id, { ...s, position });
+  }
+  t.definitions.set(definition, { ...def, panneau: p });
+  actualiserPieces(t);
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
 }
 
 /**

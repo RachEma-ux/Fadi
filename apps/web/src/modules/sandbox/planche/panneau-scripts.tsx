@@ -37,6 +37,7 @@ export const SIGNATURES_SCRIPT: Readonly<Record<FonctionScript, string>> = {
   longueur: "planche.longueur(arete)",
   points: "planche.points(element)",
   nom: "planche.nom(objet)",
+  parametre: "planche.parametre(nom)",
   afficher: "planche.afficher(valeur, ...)",
 };
 

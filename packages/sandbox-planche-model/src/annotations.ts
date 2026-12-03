@@ -168,6 +168,9 @@ export interface Materiau {
   readonly motif?: Id;
   /** (Protocole 1.6) Opacité de rendu, de 0,05 à 1 exclu (gabarits, servitudes en volumes) ; absente = opaque. */
   readonly opacite?: number;
+  /** (F08, lot 0) Matière-panneau : épaisseur (m) et source, saisies par l'utilisateur ; absentes = non déclarées. */
+  readonly epaisseur?: number;
+  readonly source?: string;
 }
 
 export interface Balise {

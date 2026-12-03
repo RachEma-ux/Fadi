@@ -49,10 +49,10 @@ describe("Sandbox — pictogrammes (lot 3)", () => {
     expect(licence).toBe(readFileSync(join(tabler, "LICENSE"), "utf8"));
   });
 
-  it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères » et la famille Modification, F02), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
+  it("dessins sur mesure (douze validés le 20 octobre 2026, plus la barre « Axes et repères » et la famille Modification F02 et les Métrés F11), sur la grille de 24 px de Tabler au trait de 2 px, tous utilisés", () => {
     expect(Object.keys(surMesure).sort()).toEqual([
-      "aligner", "allonger", "axes-affichage", "copier-chemin", "coupe-profil", "debit", "decalage", "deformer", "eclater", "epaissir", "etirer", "lire-pente", "onglet", "origine-composant", "plan-travail", "plan-verrou", "pousser", "profile", "projeter-face", "rapporteur",
-      "rendre-coplanaire", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "suivez", "vue-normale",
+      "aligner", "allonger", "axes-affichage", "copier-chemin", "coupe-profil", "debit", "decalage", "declarer-panneau", "deformer", "eclater", "epaissir", "etirer", "lire-pente", "metres", "onglet", "origine-composant", "panneau", "plan-travail", "plan-verrou",
+      "pousser", "profile", "projeter-face", "rapporteur", "rendre-coplanaire", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "suivez", "vue-normale",
     ]);
     for (const [nom, svg] of Object.entries(surMesure)) {
       expect(svg, nom).toContain('viewBox="0 0 24 24"');

@@ -52,7 +52,15 @@ const installeesDepart = await ids();
 const totalInstallees = await total();
 check("Installées, compte neuf : les extensions actives d'origine", JSON.stringify(installeesDepart) === JSON.stringify(["bois", "volumes"]), installeesDepart.join(", "));
 check("Installées : un seul geste, « Désinstaller »", (await racine.locator("[data-extension-desinstaller]").count()) === totalInstallees && (await racine.locator("[data-extension-installer], input[type=checkbox], [role=switch]").count()) === 0);
-check("carte : nom, description, version et contenu", /Bois et menuiserie/.test(await racine.locator('[data-extension="bois"]').innerText()) && /Version 1\.0\.0/.test(await racine.locator('[data-extension="bois"]').innerText()) && /6 outils · 5 commandes · 1 panneau/.test(await racine.locator('[data-extension="bois"]').innerText()));
+const carteBois = racine.locator('[data-extension="bois"]');
+const nomBois = await carteBois.getByRole("heading", { level: 2 }).innerText();
+const descriptionBois = await carteBois.locator(".extensions-texte > p[translate=no]").innerText();
+const versionBois = await carteBois.locator(".extensions-meta > span").filter({ hasText: /^Version / }).innerText();
+const contenuBois = await carteBois.locator('.extensions-meta > [translate="no"]').innerText();
+check("carte Bois : intitulé", nomBois === "Bois et menuiserie", nomBois);
+check("carte Bois : description des panneaux et du débit", descriptionBois === "Panneaux, profilés, onglets, coupes par profil et liste de débit.", descriptionBois);
+check("carte Bois : version", versionBois === "Version 1.0.0", versionBois);
+check("carte Bois : 7 outils, 6 commandes et 1 panneau", contenuBois === "7 outils · 6 commandes · 1 panneau", contenuBois);
 await page.screenshot({ path: join(OUT, "extensions-1-installees.png") });
 
 await option("disponibles").click();
@@ -60,6 +68,9 @@ const disponiblesDepart = await ids();
 const totalDisponibles = await total();
 check("Disponibles : le reste du catalogue, avec « Installer »", disponiblesDepart.includes("controle") && !disponiblesDepart.includes("bois") && (await racine.locator("[data-extension-installer]").count()) === totalDisponibles, disponiblesDepart.join(", "));
 check("les compteurs des options suivent les listes", (await compte("installees")) === totalInstallees && (await compte("disponibles")) === totalDisponibles);
+const carteFabrication = racine.locator('[data-extension="fabrication"]');
+check("Fabrication : disponible mais inactive au départ", !installeesDepart.includes("fabrication") && disponiblesDepart.includes("fabrication") && (await carteFabrication.locator("[data-extension-installer]").count()) === 1);
+check("Fabrication : contenu disponible, deux commandes", (await carteFabrication.locator('.extensions-meta > [translate="no"]').innerText()) === "2 commandes");
 await page.screenshot({ path: join(OUT, "extensions-2-disponibles.png") });
 
 // Installer : l'extension quitte « Disponibles », rejoint « Installées », et le compte l'enregistre.

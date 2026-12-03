@@ -1,6 +1,7 @@
 /** Extension « Composants dynamiques » : formules, paramètres, options, règles appliquées aux objets enfants, copies. */
 import { describe, expect, it } from "vitest";
-import { COPIES_MAX, anglesRotation, axesRotation, boiteDefinition, cliquerDynamique, definitionInteractive, lireSurClic, definirDynamique, definirParametre, estComposantDynamique, evaluerFormule, evaluerParametres, evaluerSaisie, nomParametreValide, objetsPilotables, redessinerDynamique } from "./composants-dynamiques.js";
+import { COPIES_MAX, anglesRotation, axesRotation, boiteDefinition, choixOptionGroupe, cliquerDynamique, contexteFormule, definitionInteractive, lecteursDuProjet, lireSurClic, definirDynamique, definirParametre, definirParametreGroupe, estComposantDynamique, estParametreLongueur, evaluerFormule, evaluerParametres, evaluerSaisie, nomParametreValide, objetsPilotables, parametresProjetLus, redessinerDynamique, redessinerLecteursDuProjet } from "./composants-dynamiques.js";
+import { poserParametre, supprimerParametre } from "./saisie-projet.js";
 import { differencePlanche, appliquerDeltaPlanche, lireModelePlanche } from "./delta.js";
 import { type ComposantDynamique, type Id, type Modele, ajouterRectangle, appliquer, contexte, copier, grouper, modeleVide, modifierAnnotations, pousserTirer, renommerOccurrence, rendreUnique } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
@@ -370,5 +371,138 @@ describe("Composants dynamiques — phase 1, lot 1 : action au clic (outil Inter
     expect(unique.definitions[unique.racine.occurrences[copie]!.definition]!.dynamique!.surClic).toBe('ALTER("Ouverture", 0, 90)');
     expect(lireModelePlanche(JSON.parse(JSON.stringify(m)))).not.toBeNull();
     expect(estComposantDynamique({ parametres: [], regles: [], surClic: "x".repeat(501) })).toBe(false);
+  });
+});
+
+describe("F18, lot 1 : unités, paramètres du projet, nom et balise, édition groupée", () => {
+  const avecProjet = (m: Modele, nom: string, valeur: number) => poserParametre(m, { nom, valeur }).modele;
+  const dyn = (planche: Id, largeur: string): ComposantDynamique => ({
+    parametres: [{ nom: "Largeur", valeur: largeur, option: { libelle: "Largeur" } }, { nom: "Essence", valeur: "Chêne", option: { libelle: "Essence" } }],
+    regles: [{ objet: planche, attribut: "LenX", formule: "=Largeur" }],
+  });
+
+  it("une longueur se saisit avec son unité, convertie en mètres", () => {
+    expect(evaluerSaisie("60 cm", VIDE)).toBe(0.6);
+    expect(evaluerSaisie("1,20 m", VIDE)).toBe(1.2);
+    expect(evaluerSaisie("450mm", VIDE)).toBe(0.45);
+    expect(evaluerSaisie("60 cl", VIDE)).toBe("60 cl");
+    expect(estParametreLongueur({ valeur: "60 cm" })).toBe(true);
+    expect(estParametreLongueur({ valeur: "=Projet!module * 2" })).toBe(true);
+    expect(estParametreLongueur({ valeur: "3" })).toBe(false);
+    expect(parametresProjetLus("=Projet!module * 2 + projet!épaisseur_mur - Projet!module")).toEqual(["module", "épaisseur_mur"]);
+  });
+
+  it("« Projet!module » lit le paramètre du projet ; inconnu, il est refusé nommément", () => {
+    expect(evaluerFormule("Projet!module * 2", { valeur: () => undefined, projet: (n) => (n === "module" ? 0.6 : undefined) })).toBeCloseTo(1.2, 9);
+    expect(() => evaluerFormule("Projet!hsp", { valeur: () => undefined, projet: () => undefined })).toThrow(/Paramètre du projet « hsp » inconnu/);
+    expect(() => evaluerFormule("Projet!hsp", VIDE)).toThrow(/Paramètre du projet « hsp » inconnu/);
+    const e = etagere();
+    const m = avecProjet(e.m, "module", 0.6);
+    const r = definirDynamique(m, e.definition, dyn(e.planche, "=Projet!module * 2"));
+    expect(r.erreurs).toEqual([]);
+    expect(taille(r.modele, e.parent, e.planche)).toEqual([1.2, 0.3, 0.02]);
+    expect(evaluerParametres(r.modele.definitions[e.definition]!.dynamique!, contexteFormule(r.modele, e.definition)).valeurs["Largeur"]).toBeCloseTo(1.2, 9);
+  });
+
+  it("Nom et Balise lisent le composant ; un paramètre du même nom l'emporte", () => {
+    const e = etagere();
+    let m = modifierAnnotations(e.m, (a) => {
+      a.balises["b9"] = { id: "b9", nom: "Cuisine", couleur: "#000000", visible: true };
+    }).modele;
+    m = { ...m, racine: { ...m.racine, occurrences: { ...m.racine.occurrences, [e.parent]: { ...m.racine.occurrences[e.parent]!, balise: "b9" } } } };
+    const c = contexteFormule(m, e.definition);
+    expect(c.nom).toBe("Étagère");
+    expect(c.balise).toBe("Cuisine");
+    const d: ComposantDynamique = { parametres: [{ nom: "Texte", valeur: '=Nom & " / " & Balise' }], regles: [] };
+    expect(evaluerParametres(d, c).valeurs["Texte"]).toBe("Étagère / Cuisine");
+    expect(evaluerParametres({ parametres: [{ nom: "Nom", valeur: "Autre" }, { nom: "Texte", valeur: "=Nom" }], regles: [] }, c).valeurs["Texte"]).toBe("Autre");
+  });
+
+  it("un paramètre du projet changé redessine ceux qui le lisent, dans le même pas ; les autres restent", () => {
+    const e = etagere();
+    let m = avecProjet(e.m, "module", 0.6);
+    m = definirDynamique(m, e.definition, dyn(e.planche, "=Projet!module * 2")).modele;
+    expect(lecteursDuProjet(m, ["MODULE"])).toEqual([e.definition]);
+    expect(lecteursDuProjet(m, ["hsp"])).toEqual([]);
+    const id = Object.values(m.annotations!.reglages!.parametres!)[0]!.id;
+    const change = poserParametre(m, { id, nom: "module", valeur: 0.7 }).modele;
+    const r = redessinerLecteursDuProjet(change, ["module"]);
+    expect(r.redessines).toEqual([e.definition]);
+    expect(r.enErreur).toEqual([]);
+    expect(taille(r.modele, e.parent, e.planche)).toEqual([1.4, 0.3, 0.02]);
+    // Paramètre retiré : le lecteur est nommé en erreur et garde sa géométrie.
+    const sans = redessinerLecteursDuProjet(supprimerParametre(r.modele, id).modele, ["module"]);
+    expect(sans.enErreur).toEqual([e.definition]);
+    expect(sans.erreurs[0]!.cle).toBe("projet");
+    expect(taille(sans.modele, e.parent, e.planche)).toEqual([1.4, 0.3, 0.02]);
+  });
+
+  it("édition groupée : l'option de même nom change dans chaque composant ; un composant sans elle n'est pas touché", () => {
+    const a = etagere();
+    let m = definirDynamique(a.m, a.definition, dyn(a.planche, "1")).modele;
+    m = copier(m, [a.parent], v3(3, 0, 0)).modele;
+    expect(m.definitions[a.definition]).toBeDefined();
+    const autre = rendreUnique(m, a.parent);
+    m = autre.modele;
+    const d2 = m.racine.occurrences[a.parent]!.definition;
+    expect(d2).not.toBe(a.definition);
+    const r = definirParametreGroupe(m, [a.definition, d2, a.definition], "largeur", "60 cm");
+    expect(r.erreurs).toEqual([]);
+    expect(r.modifies).toHaveLength(2);
+    for (const d of r.modifies) expect(r.modele.definitions[d]!.dynamique!.parametres[0]!.valeur).toBe("60 cm");
+    const rien = definirParametreGroupe(m, [a.definition], "Inconnu", "2");
+    expect(rien.modifies).toEqual([]);
+    expect(rien.modele).toBe(m);
+    const seulementA = definirDynamique(m, d2, { parametres: [], regles: [] }).modele;
+    const partiel = definirParametreGroupe(seulementA, [a.definition, d2], "largeur", "70 cm");
+    expect(partiel.modifies).toEqual([a.definition]);
+    expect(partiel.modele.definitions[d2]).toBe(seulementA.definitions[d2]);
+  });
+
+  const essence = (valeur: string, choix?: string[]): ComposantDynamique => ({
+    parametres: [
+      { nom: "Essence", valeur, option: choix ? { libelle: "Essence", choix: choix.map((x) => ({ valeur: x, libelle: x })) } : { libelle: "Essence" } },
+      ...(choix ? [{ nom: "Rang", valeur: '=OPTIONINDEX("Essence")' }] : []),
+    ],
+    regles: [],
+  });
+
+  function deuxEssences(a: ComposantDynamique, b: ComposantDynamique) {
+    const e = etagere();
+    let m = definirDynamique(e.m, e.definition, a).modele;
+    m = copier(m, [e.parent], v3(3, 0, 0)).modele;
+    m = rendreUnique(m, e.parent).modele;
+    const d2 = m.racine.occurrences[e.parent]!.definition;
+    m = definirDynamique(m, d2, b).modele;
+    return { m, ids: [e.definition, d2] };
+  }
+
+  it("édition groupée : le choix commun garde OPTIONINDEX valide et un choix unilatéral est refusé sans écriture partielle", () => {
+    const a = essence("hetre", ["chene", "hetre"]);
+    const b = essence("pin", ["pin", "chene"]);
+    const { m, ids } = deuxEssences(a, b);
+    expect(choixOptionGroupe([a.parametres[0]!, b.parametres[0]!])?.map((c) => c.valeur)).toEqual(["chene"]);
+    const refuse = definirParametreGroupe(m, ids, "essence", "hetre");
+    expect(refuse.modele).toBe(m);
+    expect(refuse.modifies).toEqual([]);
+    expect(refuse.erreurs.map((e) => e.cle)).toEqual(["option-groupe"]);
+    const accepte = definirParametreGroupe(m, ids, "essence", "chene");
+    expect(accepte.modifies).toEqual(ids);
+    expect(accepte.erreurs).toEqual([]);
+    expect(ids.map((id) => evaluerParametres(accepte.modele.definitions[id]!.dynamique!).valeurs["Rang"])).toEqual([1, 2]);
+  });
+
+  it("édition groupée : listes disjointes sans choix, champs libres sans restriction", () => {
+    const a = essence("chene", ["chene"]);
+    const b = essence("pin", ["pin"]);
+    const libre = essence("autre");
+    expect(choixOptionGroupe([a.parametres[0]!, b.parametres[0]!])).toEqual([]);
+    expect(choixOptionGroupe([libre.parametres[0]!, a.parametres[0]!])?.map((c) => c.valeur)).toEqual(["chene"]);
+    expect(choixOptionGroupe([libre.parametres[0]!])).toBeUndefined();
+    const { m, ids } = deuxEssences(a, b);
+    const r = definirParametreGroupe(m, ids, "Essence", "pin");
+    expect(r.modele).toBe(m);
+    expect(r.modifies).toEqual([]);
+    expect(r.erreurs.map((e) => e.cle)).toEqual(["option-groupe"]);
   });
 });

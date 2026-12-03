@@ -13,6 +13,13 @@ function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly rac
   return { picto: e.pictogramme, raccourci: e.raccourci };
 }
 
+/** Objet unique du contexte ouvert (déclaration en panneau), jamais un objet hors du contexte. */
+export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly string[], dans?: string): string | null {
+  if (selection.length !== 1) return null;
+  const id = selection[0]!;
+  return contexte(m, dans).occurrences[id] ? id : null;
+}
+
 export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe";
 
 export interface CommandeObjet {
@@ -789,7 +796,7 @@ export function disponibiliteReference(id: IdCommandeReference, s: { readonly re
 }
 
 /** Lot L17 : commandes d'édition d'une pièce (bloc de l'Info entité ; règle d'or : icône, barre, raccourci). */
-export type IdCommandePiece = "piece-section" | "piece-rotation";
+export type IdCommandePiece = "piece-section" | "piece-rotation" | "declarer-panneau";
 export interface CommandePiece {
   readonly id: IdCommandePiece;
   readonly picto: Pictogramme;
@@ -800,11 +807,16 @@ export interface CommandePiece {
 export const COMMANDES_PIECE: readonly CommandePiece[] = [
   { id: "piece-section", ...depuisRegistre("piece-section"), libelle: "planche.piece.section", court: "planche.piece.court.section" },
   { id: "piece-rotation", ...depuisRegistre("piece-rotation"), libelle: "planche.piece.rotation", court: "planche.piece.court.rotation" },
+  // F08, lot 0 (maquette f08-lot0c) : une boîte déjà dessinée devient une pièce panneau (porte Bâtiment, Maj+B, 2).
+  { id: "declarer-panneau", ...depuisRegistre("declarer-panneau"), libelle: "planche.panneau.declarer", court: "planche.panneau.court.declarer" },
 ];
+/** Commandes de la barre « Édition de la pièce » (profilé) : la déclaration en panneau vit dans la porte Bâtiment. */
+export const COMMANDES_BARRE_PIECE: readonly CommandePiece[] = COMMANDES_PIECE.filter((c) => c.id !== "declarer-panneau");
 
 /** Disponibilité des commandes de pièce : une seule pièce sélectionnée, hors lecture, une section choisie (section). */
-export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean; readonly objet?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "declarer-panneau") return s.objet ? { disponible: true, motif: null } : { disponible: false, motif: "planche.panneau.motif.selection" };
   if (!s.piece) return { disponible: false, motif: "planche.piece.motif.piece" };
   if (id === "piece-section" && !s.section) return { disponible: false, motif: "planche.piece.motif.section" };
   return { disponible: true, motif: null };
@@ -1247,6 +1259,18 @@ export interface CommandeSessionDessin {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
+/**
+ * Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026 ; maquettes `analyses/familles/F11-Metres/maquettes/`) : une
+ * commande, toujours disponible ; elle ouvre le panneau « Métrés ».
+ */
+export interface CommandeMetres {
+  readonly id: "metres";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" }];
+
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 
 /**
@@ -1354,6 +1378,24 @@ export interface CommandeMenuiseries {
   readonly raccourci: string;
 }
 export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "menuiseries", ...depuisRegistre("menuiseries"), libelle: "planche.menuiseries.titre" }];
+
+/**
+ * Matières du modèle (famille F12, lot 1 ; maquettes `analyses/familles/F12-Matieres/maquettes/f12-lot1*.png`) : porte
+ * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
+ * pour la Peinture, sinon le panneau s'ouvre et le dit.
+ */
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export interface CommandeMatiere {
+  readonly id: IdCommandeMatiere;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
+  { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
+  { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
+  { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };

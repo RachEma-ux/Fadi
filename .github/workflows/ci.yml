@@ -1001,6 +1001,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Métrés de la Planche — famille F11 lots 0 et 1, Maj+B Z, totaux, CSV, téléphone (apps/web/e2e/planche-metres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils de modification de la Planche, lot Planche 3 (apps/web/e2e/planche-modification.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1181,6 +1186,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau (F08, lot 0) — Maj+B, 1 et 2 ; panneau posé en trois clics, Info entité (chant, cote de débit, fil), repères dans la vue, refus de Déclarer en panneau (apps/web/e2e/planche-panneau.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-panneau node apps/web/e2e/planche-panneau.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la toiture (cas 4, lot C1, étape 4b) — Maj+B, O ; deux pans (côté d'égout le plus long), Info entité (faîtage et surface rampante calculés, pente modifiée, type plate), toiture plate, recherche de l'encadré (apps/web/e2e/planche-toiture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1216,6 +1226,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Matériaux (famille F12, lot 1) — Maj+M, M / E / S ; emploi, tri, recherche sans accents, Modifier en un pas, Sélectionner ses faces, Remplacer avec bilan et aperçu, Supprimer avec report puis Annuler, clavier (apps/web/e2e/planche-matieres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres node apps/web/e2e/planche-matieres.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1766,6 +1781,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-barre-outils.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 1, composants dynamiques — unités, Projet!module, édition groupée, paramètre du projet qui redessine ses lecteurs (apps/web/e2e/planche-f18-dynamiques.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
       - name: Sauvegarde puis restauration vérifiées (scripts/verify-restore.sh) sur la base du scénario
         if: ${{ matrix.shard == 'parcours' }}
         env:
