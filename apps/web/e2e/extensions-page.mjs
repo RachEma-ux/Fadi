@@ -52,8 +52,15 @@ const installeesDepart = await ids();
 const totalInstallees = await total();
 check("Installées, compte neuf : les extensions actives d'origine", JSON.stringify(installeesDepart) === JSON.stringify(["bois", "volumes"]), installeesDepart.join(", "));
 check("Installées : un seul geste, « Désinstaller »", (await racine.locator("[data-extension-desinstaller]").count()) === totalInstallees && (await racine.locator("[data-extension-installer], input[type=checkbox], [role=switch]").count()) === 0);
-const carteBois = await racine.locator('[data-extension="bois"]').innerText();
-check("carte : nom, description, version et contenu", /Bois et menuiserie/.test(carteBois) && /panneaux/.test(carteBois) && /Version 1\.0\.0/.test(carteBois) && /7 outils · 6 commandes · 1 panneau/.test(carteBois), carteBois);
+const carteBois = racine.locator('[data-extension="bois"]');
+const nomBois = await carteBois.getByRole("heading", { level: 2 }).innerText();
+const descriptionBois = await carteBois.locator(".extensions-texte > p[translate=no]").innerText();
+const versionBois = await carteBois.locator(".extensions-meta > span").filter({ hasText: /^Version / }).innerText();
+const contenuBois = await carteBois.locator('.extensions-meta > [translate="no"]').innerText();
+check("carte Bois : intitulé", nomBois === "Bois et menuiserie", nomBois);
+check("carte Bois : description des panneaux et du débit", descriptionBois === "Panneaux, profilés, onglets, coupes par profil et liste de débit.", descriptionBois);
+check("carte Bois : version", versionBois === "Version 1.0.0", versionBois);
+check("carte Bois : 7 outils, 6 commandes et 1 panneau", contenuBois === "7 outils · 6 commandes · 1 panneau", contenuBois);
 await page.screenshot({ path: join(OUT, "extensions-1-installees.png") });
 
 await option("disponibles").click();
