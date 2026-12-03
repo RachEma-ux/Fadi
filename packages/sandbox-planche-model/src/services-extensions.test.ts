@@ -293,6 +293,20 @@ describe("services d'une extension — protocole 1.1 (plans reçus)", () => {
     expect(sans.servir("balises.creer", { nom: "x" })).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.modifier" });
   });
 
+  it("(1.11) balises.afficher : masque ou montre une balise dans l'opération ; refus motivés", () => {
+    const { etat, acces } = planche();
+    const id = ok(servir(acces, "balises.creer", { nom: "Terrain naturel" })) as Id;
+    expect(ok(servir(acces, "balises.afficher", { id, visible: false }))).toBeNull();
+    expect(etat.modele.annotations?.balises[id]?.visible).toBe(false);
+    expect(ok(servir(acces, "balises.afficher", { id, visible: true }))).toBeNull();
+    expect(etat.modele.annotations?.balises[id]).toEqual({ id, nom: "Terrain naturel", couleur: "#2f7bd6", visible: true });
+    expect(servir(acces, "balises.afficher", { id: "inconnue", visible: false })).toMatchObject({ ok: false, erreur: "objet_introuvable" });
+    expect(servir(acces, "balises.afficher", { id, visible: "non" })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    expect(servir(acces, "balises.afficher", { visible: false })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    const sans = creerServicesExtension({ id: "essai", permissions: ["modele.lire"] }, acces);
+    expect(sans.servir("balises.afficher", { id, visible: false })).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.modifier" });
+  });
+
   it("modele.lire en portée « monde » : tout le modèle en coordonnées du modèle, chemin et balise hérités", () => {
     const { etat, acces } = planche();
     const s = creerServicesExtension({ id: "essai", permissions: MODIF }, acces);

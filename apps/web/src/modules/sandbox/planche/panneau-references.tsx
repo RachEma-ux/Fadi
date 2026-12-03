@@ -11,6 +11,8 @@ import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_REFERENCES, type Disponibilite, type IdCommandeReference } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
+import type { PlancheServeur } from "./planches-client";
+import { dateHistorique } from "./section-historique-objet";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const nombre = (v: number, d = 2, max = d): string => v.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: max, useGrouping: false });
@@ -41,6 +43,10 @@ export function PanneauReferences({
   disponibilite,
   erreur,
   note,
+  planchesCompte = null,
+  choixPlanche = null,
+  onPrendrePlanche = () => undefined,
+  onRechargerPlanche = () => undefined,
 }: {
   references: readonly Reference[];
   choisie: Reference | null;
@@ -58,6 +64,12 @@ export function PanneauReferences({
   disponibilite: (id: IdCommandeReference) => Disponibilite;
   erreur: string | null;
   note: string | null;
+  /** (F19, lot 3) Planches du compte sur le serveur (dernière version de chaque source) ; `null` = non lues. */
+  planchesCompte?: readonly PlancheServeur[] | null;
+  /** (F19, lot 3) Choix de la Planche à prendre : fermé, en lecture, illisible, ou la liste (refusées comprises). */
+  choixPlanche?: null | "lecture" | "erreur" | readonly { readonly fiche: PlancheServeur; readonly refusee: boolean }[];
+  onPrendrePlanche?: (id: string) => void;
+  onRechargerPlanche?: (id: string) => void;
 }) {
   const [champs, setChamps] = useState({ x: "", y: "", z: "", rotation: "" });
   const [tolerance, setTolerance] = useState("");
@@ -112,11 +124,24 @@ export function PanneauReferences({
               <button type="button" onClick={() => onChoisir(x.id)} aria-pressed={x.id === choisie?.id}>
                 <b>{x.nom}</b>
                 <span className={`planche-fonds-etat ${x.verrouille && x.visible ? "est-cale" : "est-non-cale"}`}>{t(!x.visible ? "planche.references.etat.masquee" : x.verrouille ? "planche.references.etat.verrouillee" : "planche.references.etat.libre", { version: String(x.version) })}</span>
-                <small>
-                  {t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(LOCALE), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
-                  {etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t("planche.references.introuvable")}` : ""}
+                <small data-planche-reference-source={x.source?.planche}>
+                  {x.source
+                    ? t(x.source.extraite ? "planche.references.planche.detail-extraite" : "planche.references.planche.detail", { version: String(x.source.version), date: dateHistorique(x.source.modifieLe), triangles: x.triangles.toLocaleString(LOCALE) })
+                    : t("planche.references.detail", { format: x.format.toUpperCase(), triangles: x.triangles.toLocaleString(LOCALE), date: x.chargeLe.split("-").reverse().join("."), empreinte: x.fichier.empreinte.slice(0, 12) })}
+                  {etats[x.id] === "lecture" ? ` · ${t("planche.references.lecture")}` : etats[x.id] === "introuvable" ? ` · ${t(x.source ? "planche.references.planche.introuvable" : "planche.references.introuvable")}` : ""}
                 </small>
               </button>
+              {(() => {
+                // (F19, lot 3) Version plus récente de la Planche source : rien ne change tout seul.
+                const d = x.source ? planchesCompte?.find((p) => p.id === x.source!.planche) : undefined;
+                if (!x.source || !d || d.version <= x.source.version) return null;
+                return (
+                  <div className="planche-references-nouvelle" data-planche-reference-nouvelle={d.version}>
+                    <span className="planche-references-badge">{t("planche.references.planche.nouvelle", { version: String(d.version) })}</span>
+                    <button type="button" disabled={lecture} onClick={() => { onChoisir(x.id); onRechargerPlanche(x.id); }} data-planche-reference-recharger-planche={x.id}>{t("planche.references.planche.recharger", { version: String(d.version) })}</button>
+                  </div>
+                );
+              })()}
             </li>
           ))}
         </ul>
@@ -150,11 +175,31 @@ export function PanneauReferences({
       <p className="inspecteur-aide">{t("planche.references.unite-ifc")}</p>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.references.barre")}>
         {bouton("charger-reference")}
+        {bouton("reference-planche")}
         {bouton("recharger-reference")}
         {bouton("verrouiller-reference")}
         {bouton("afficher-reference")}
         {bouton("supprimer-reference")}
       </div>
+      {choixPlanche !== null && (
+        <div className="planche-references-choix" role="listbox" aria-label={t("planche.references.reference-planche")} data-planche-choix-planche={typeof choixPlanche === "string" ? choixPlanche : choixPlanche.length}>
+          <p className="planche-references-choix-titre">{t("planche.references.planche.choix")} ({afficherRaccourci(COMMANDES_REFERENCES.find((c) => c.id === "reference-planche")!.raccourci)})</p>
+          {choixPlanche === "lecture" ? (
+            <p className="inspecteur-aide">{t("planche.references.planche.lecture-liste")}</p>
+          ) : choixPlanche === "erreur" ? (
+            <p className="inspecteur-aide">{t("planche.references.planche.erreur-liste")}</p>
+          ) : choixPlanche.length === 0 ? (
+            <p className="inspecteur-aide">{t("planche.references.planche.aucune")}</p>
+          ) : (
+            choixPlanche.map(({ fiche, refusee }) => (
+              <button key={fiche.id} type="button" role="option" aria-selected={false} disabled={refusee || lecture} className={refusee ? "est-refusee" : ""} onClick={() => onPrendrePlanche(fiche.id)} data-planche-choix-planche-entree={fiche.id} data-refusee={refusee || undefined}>
+                {fiche.nom}
+                <small>{refusee ? t("planche.references.planche.refusee") : t("planche.references.planche.version", { version: String(fiche.version), date: dateHistorique(fiche.modifieLe) })}</small>
+              </button>
+            ))
+          )}
+        </div>
+      )}
       <h4 className="planche-fonds-titre">{t("planche.references.recolement")}</h4>
       <div className="planche-fonds-auteur">
         <label>

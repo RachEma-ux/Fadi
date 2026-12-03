@@ -48,3 +48,12 @@ Source : `analyses/catalogue-extensions/cas-3/regroupement.md`, section « En at
 - [x] D4-F5-053 : la Planche reste indépendante de l'Atelier ; ses objets du bâtiment sont recopiés un à un, maquette d'abord (choix de Roch, 22 h 49).
 - [ ] Étape 2, baies dans les murs (D4-F5-006, D4-F5-038) : PR #553.
 - [ ] Étape 3, télémètre laser (D1-F19-028) : profils d'appareils en base, livrée vide ; l'essai sur un vrai télémètre revient à Roch une fois un profil sourcé rangé.
+
+## Famille F10 Cotation, annotation, coupes, plans 2D (29.11)
+
+- [ ] Lot 1 : mesure survolée du Mètre et calage des fonds par résolution (M1, M6) — préparé en local, PR après l'accord du coordinateur.
+- [ ] Lot 2 : poché 3D complété (hachure à l'échelle de la scène, toutes les familles, motif par balise).
+- [ ] Lot 3 : créer et actualiser les faces de coupe.
+- [ ] Lot 4 : grille de cotes de niveau associées aux faces.
+- [ ] Lot 5 : exporter les quatre façades à échelle commune, puis passes image.
+- [ ] M7 (fiche cotée, catalogue de fiches) et M8 (reste de la documentation 2D) : attendent le lot C2 du cas 4.

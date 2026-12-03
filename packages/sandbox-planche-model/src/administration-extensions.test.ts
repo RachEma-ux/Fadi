@@ -76,6 +76,9 @@ describe("administration des extensions ajoutées", () => {
     expect(lu.fiche.commandes).toEqual([{ id: "tracer", libelle: { fr: "", en: "" }, icone: "", raccourci: "Ctrl+Z" }]);
     expect(lu.code).toBe("");
     expect(lu.pages).toEqual({ "a.svg": "<svg></svg>" });
+    // (1.11) Le second raccourci d'une commande est repris tel quel.
+    const second = lireBrouillonPaquet({ fiche: { id: "site", commandes: [{ id: "terrain", raccourci: "Ctrl+Maj+Espace, Maj+T, T", raccourciSecond: "Ctrl+Maj+F10" }] }, code: "" })!;
+    expect(second.fiche.commandes[0]).toMatchObject({ raccourci: "Ctrl+Maj+Espace, Maj+T, T", raccourciSecond: "Ctrl+Maj+F10" });
     for (const v of [null, "texte", [], { code: "x" }]) expect(lireBrouillonPaquet(v)).toBeNull();
     // Des entrées abîmées n'atteignent pas l'éditeur : les contrôles se lisent sans erreur.
     const troue = lireBrouillonPaquet({ fiche: { id: "troue", outils: [null, 3, { id: "trait", curseur: "croix" }], panneaux: [null, { id: "p" }], abonnements: [null, "selection"] }, code: "" })!;

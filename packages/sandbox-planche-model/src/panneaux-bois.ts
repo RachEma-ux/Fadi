@@ -285,4 +285,3 @@ export function reperesPanneau(m: Modele, occurrence: Id): { readonly fil: reado
   };
   return { fil, chants: COTES_PANNEAU.filter((c) => p.chants[c]).map((c) => ({ cote: c, face: faces[c] })) };
 }
-

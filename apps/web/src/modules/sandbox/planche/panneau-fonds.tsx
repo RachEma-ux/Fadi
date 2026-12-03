@@ -4,7 +4,7 @@
  * points (pixel, position saisie, résidu), longueur saisie, opacité, barre : importer, caler, verrouiller, supprimer le
  * point ou le fond. L'outil Calage pose les points sur le fond.
  */
-import { type ComparaisonFiche, type FicheCalage, type Fond, type MethodeCalage, type PositionPlan, residusCalage } from "@parcours/sandbox-planche-model";
+import { type ComparaisonFiche, type FicheCalage, type Fond, type MethodeCalage, type PositionPlan, METHODES_CALAGE, PPP_PAR_DEFAUT_DOUTEUX, echelleParResolution, residusCalage } from "@parcours/sandbox-planche-model";
 import { useEffect, useRef, useState } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
@@ -56,6 +56,7 @@ export function PanneauFonds({
   onChoisirPoint,
   onMethode,
   onLongueur,
+  onResolution,
   onCible,
   onOpacite,
   executer,
@@ -80,6 +81,8 @@ export function PanneauFonds({
   onChoisirPoint: (id: string) => void;
   onMethode: (m: MethodeCalage) => void;
   onLongueur: (v: number | null) => void;
+  /** (F10, lot 1) Résolution (ppp) et/ou échelle du dessin (1:N) saisies ; null efface. */
+  onResolution: (v: { readonly ppp?: number | null; readonly echelle?: number | null }) => void;
   onCible: (point: string, v: PositionPlan | null) => void;
   onOpacite: (v: number) => void;
   executer: (id: IdCommandeFond) => void;
@@ -100,11 +103,15 @@ export function PanneauFonds({
   onSystemeOrthophoto: (v: string) => void;
 }) {
   const [longueur, setLongueur] = useState("");
+  const [ppp, setPpp] = useState("");
+  const [echelleDessin, setEchelleDessin] = useState("");
   const [cibles, setCibles] = useState<Record<string, string>>({});
   const [local, setLocal] = useState<string | null>(null);
-  const cle = choisi ? JSON.stringify([choisi.id, choisi.longueur, choisi.points]) : "";
+  const cle = choisi ? JSON.stringify([choisi.id, choisi.longueur, choisi.points, choisi.resolution]) : "";
   useEffect(() => {
     setLongueur(choisi?.longueur != null ? nombre(choisi.longueur, 3, 6) : "");
+    setPpp(choisi?.resolution?.ppp != null ? nombre(choisi.resolution.ppp, 0, 2) : "");
+    setEchelleDessin(choisi?.resolution?.echelle != null ? nombre(choisi.resolution.echelle, 0, 2) : "");
     setCibles(Object.fromEntries((choisi?.points ?? []).map((p) => [p.id, textePosition(p.cible)])));
     setLocal(null);
   }, [cle]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -116,6 +123,14 @@ export function PanneauFonds({
     if (v === undefined || (v !== null && v <= 0)) return setLocal(t("planche.fonds.erreur.longueur"));
     setLocal(null);
     if (v !== (choisi?.longueur ?? null)) onLongueur(v);
+  };
+  /** (F10, lot 1) Résolution (ppp) ou échelle du dessin (1:N) : nombre positif ; vide = effacée. */
+  const enregistrerResolution = (champ: "ppp" | "echelle") => {
+    const v = lireNombre(champ === "ppp" ? ppp : echelleDessin);
+    if (v === undefined || (v !== null && v <= 0)) return setLocal(t(champ === "ppp" ? "planche.fonds.erreur.resolution" : "planche.fonds.erreur.echelle-dessin"));
+    setLocal(null);
+    const avant = champ === "ppp" ? (choisi?.resolution?.ppp ?? null) : (choisi?.resolution?.echelle ?? null);
+    if (v !== avant) onResolution(champ === "ppp" ? { ppp: v } : { echelle: v });
   };
   const enregistrerCible = (id: string) => {
     // Champ inchangé (texte relu du modèle) : rien n'est réécrit, même au-delà des décimales affichées.
@@ -158,13 +173,13 @@ export function PanneauFonds({
         <div className="planche-fonds-fiche" data-planche-fond-fiche={choisi.id}>
           <fieldset className="planche-fonds-methode" disabled={verrou}>
             <legend>{t("planche.fonds.methode")}</legend>
-            {(["longueur", "paires"] as const).map((m) => (
+            {METHODES_CALAGE.map((m) => (
               <label key={m}>
                 <input type="radio" name="planche-fonds-methode" checked={choisi.methode === m} onChange={() => onMethode(m)} data-planche-fonds-methode={m} /> {t(`planche.fonds.methode.${m}`)}
               </label>
             ))}
           </fieldset>
-          {choisi.points.length === 0 ? (
+          {choisi.methode === "resolution" ? null : choisi.points.length === 0 ? (
             <p className="inspecteur-aide" data-planche-fonds-sans-point>{t("planche.fonds.sans-point")}</p>
           ) : (
             <table className="planche-fonds-points">
@@ -189,13 +204,37 @@ export function PanneauFonds({
               </tbody>
             </table>
           )}
-          {residus && <p className="planche-fonds-moyen" data-planche-fonds-moyen>{t("planche.fonds.moyen", { valeur: nombre(residus.moyen * 100, 1) })}</p>}
+          {residus && choisi.methode !== "resolution" && <p className="planche-fonds-moyen" data-planche-fonds-moyen>{t("planche.fonds.moyen", { valeur: nombre(residus.moyen * 100, 1) })}</p>}
           {choisi.methode === "longueur" && (
             <label className="planche-fonds-longueur">
               <span>{t("planche.fonds.longueur")}</span>
               <input value={longueur} disabled={verrou} inputMode="decimal" onKeyDown={(e) => { arreter(e); if (e.key === "Enter") enregistrerLongueur(); }} onBlur={enregistrerLongueur} onChange={(e) => setLongueur(e.target.value)} data-planche-fonds-longueur /> m
             </label>
           )}
+          {choisi.methode === "resolution" && (() => {
+            // (F10, lot 1, maquette f10-lot-1c) Résolution lue ou saisie, échelle saisie, valeur d'un pixel et taille réelle.
+            const e = echelleParResolution(choisi);
+            const lue = choisi.resolution?.lue ?? null;
+            const pixelOriginal = choisi.resolution?.ppp && choisi.resolution.echelle ? (0.0254 / choisi.resolution.ppp) * choisi.resolution.echelle : null;
+            return (
+              <div className="planche-fonds-resolution" data-planche-fonds-resolution>
+                <label className="planche-fonds-longueur">
+                  <span>{t("planche.fonds.resolution")}</span>
+                  <input value={ppp} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("ppp"); }} onBlur={() => enregistrerResolution("ppp")} onChange={(ev) => setPpp(ev.target.value)} data-planche-fonds-ppp /> {t("planche.fonds.ppp")}
+                  <small className="inspecteur-aide">{t(lue !== null ? "planche.fonds.resolution.lue" : "planche.fonds.resolution.non-lue")}</small>
+                </label>
+                <label className="planche-fonds-longueur">
+                  <span>{t("planche.fonds.echelle-dessin")}</span>
+                  1 : <input value={echelleDessin} disabled={verrou} inputMode="decimal" onKeyDown={(ev) => { arreter(ev); if (ev.key === "Enter") enregistrerResolution("echelle"); }} onBlur={() => enregistrerResolution("echelle")} onChange={(ev) => setEchelleDessin(ev.target.value)} data-planche-fonds-echelle-dessin />
+                  <small className="inspecteur-aide">{t("planche.fonds.echelle-dessin.saisie")}</small>
+                </label>
+                <p data-planche-fonds-pixel-vaut>{t("planche.fonds.pixel-vaut")} <b>{pixelOriginal !== null ? `${nombre(pixelOriginal * 1000, 2)} mm` : t("planche.fonds.non-evalue")}</b></p>
+                <p data-planche-fonds-taille-reelle>{t("planche.fonds.taille-reelle")} <b>{e !== null ? `${nombre(choisi.largeurPx * e, 2)} × ${nombre(choisi.hauteurPx * e, 2)} m` : t("planche.fonds.non-evalue")}</b></p>
+                <p className="inspecteur-aide">{t("planche.fonds.resolution.echelle-seule")}</p>
+                {lue !== null && Math.round(lue) === PPP_PAR_DEFAUT_DOUTEUX && <p className="planche-message" role="status" data-planche-fonds-ppp-douteux>{t("planche.fonds.resolution.douteuse", { ppp: String(PPP_PAR_DEFAUT_DOUTEUX) })}</p>}
+              </div>
+            );
+          })()}
           <p className="planche-fonds-original" data-planche-fond-original={choisi.original?.id ?? ""}>
             {choisi.original ? (
               <>
