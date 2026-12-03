@@ -1221,6 +1221,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Matériaux (famille F12, lot 1) — Maj+M, M / E / S ; emploi, tri, recherche sans accents, Modifier en un pas, Sélectionner ses faces, Remplacer avec bilan et aperçu, Supprimer avec report puis Annuler, clavier (apps/web/e2e/planche-matieres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres node apps/web/e2e/planche-matieres.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Réseaux électriques » (famille F21, lot 0) — Ctrl+Maj+Espace, Maj+B, Maj+O ; panneau Circuits, Nouveau circuit C1 puis C2 en un pas chacun, câble non saisi et longueur non évaluée, renommer (nom pris refusé), supprimer puis Annuler (apps/web/e2e/planche-reseaux.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
