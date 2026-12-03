@@ -9,29 +9,40 @@
  */
 import { useState } from "react";
 import {
+  type PointBatiment,
+  type RubriqueBatiment,
+  RUBRIQUES_BATIMENT,
+  graviteBatiment,
   type BilanFondDao,
   type BilanPiece,
   type Defaut,
   type EtatCritere,
   type LigneSite,
   type OptionsFondDao,
+  type PointFondDao,
+  TOLERANCE_FOND_DAO,
   type ReglagesControle,
   type ReglesPieces,
   type RubriqueControle,
   POINTS_NETTOYAGE,
   RUBRIQUES_CONTROLE,
   type ChoixNettoyage,
+  type ClassementLourds,
+  type DiagnosticSolide,
+  type OrdreLourds,
+  type MotifReparation,
   type RapportControle,
   rienANettoyer,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_CONTROLE, type Disponibilite, type IdCommandeControle } from "./commandes-objets";
+import { COMMANDES_CONTROLE, COMMANDES_REDUCTION_MAILLAGE, type Disponibilite, type IdCommandeControle } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { lireNombre } from "./panneau-accrochage";
+import { motifResteSolide } from "./motif-solide";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
-export type VueControle = "releve" | "fond-dao" | "pieces";
+export type VueControle = "releve" | "fond-dao" | "pieces" | "solide";
 
 /** Tolérance de chaque rubrique : clé des réglages, unité d'affichage et facteur vers l'unité stockée. */
 const SEUILS: Partial<Record<RubriqueControle, { cle: keyof ReglagesControle; unite: "mm" | "°" | "m"; facteur: number }>> = {
@@ -43,10 +54,10 @@ const SEUILS: Partial<Record<RubriqueControle, { cle: keyof ReglagesControle; un
 };
 const nombre = (v: number, sep: "." | ",") => String(Number(v.toFixed(6))).replace(".", sep);
 
-function Bouton({ c, d, executer, principal }: { c: (typeof COMMANDES_CONTROLE)[number]; d: Disponibilite; executer: (id: IdCommandeControle) => void; principal?: boolean }) {
+function Bouton({ c, d, executer, principal, court }: { c: (typeof COMMANDES_CONTROLE)[number]; d: Disponibilite; executer: (id: IdCommandeControle) => void; principal?: boolean; court?: string }) {
   return (
     <button type="button" className={principal ? "planche-controle-principal" : undefined} disabled={!d.disponible} title={`${t(c.libelle)} (${afficherRaccourci(c.raccourci)})${d.motif ? ` — ${t(d.motif)}` : ""}`} aria-label={t(c.libelle)} onClick={() => executer(c.id)} data-planche-commande={c.id}>
-      <Pictogramme picto={c.picto} /> {t(c.court)}
+      <Pictogramme picto={c.picto} /> {court ?? t(c.court)}
     </button>
   );
 }
@@ -111,6 +122,11 @@ export interface ProprietesPanneauControle {
   optionsFondDao?: OptionsFondDao;
   onOptionsFondDao?: (o: OptionsFondDao) => void;
   apercuFondDao?: BilanFondDao | null;
+  /** (F06, lot 1) Arêtes de l'import : choisies (0 = tout l'import) et total ; absent hors d'un import. */
+  aretesFondDao?: { readonly choisies: number; readonly total: number } | null;
+  /** (F06, lot 2) Ce qui empêche une face dans l'import préparé, et le point parcouru (-1 : aucun). */
+  pointsFondDao?: readonly PointFondDao[];
+  indiceFondDao?: number;
   volumes?: { readonly selectionnes: number; readonly interieures: number; readonly cloisons: number } | null;
   regles?: ReglesPieces | null;
   pieces?: readonly BilanPiece[] | null;
@@ -119,6 +135,48 @@ export interface ProprietesPanneauControle {
   onRetirerRegles?: () => void;
   onOuvrirEmplacement?: () => void;
   onLocaliserManque?: () => void;
+  /** (F06, lot 3) Réparer un solide ouvert : objet visé, diagnostic, cases et résultat annoncé (null : solide fermé). */
+  solide?: ProprietesSolide | null;
+  /** (F06, lot 4) Objets les plus lourds, classés sans seuil ; absent : section masquée. */
+  lourds?: ProprietesLourds | null;
+  // Cas 4, suite C1, point 1 (D4-F5-039) : maquette bâtiment ; absente = section masquée.
+  batiment?: ProprietesBatiment | null;
+}
+
+export interface ProprietesSolide {
+  /** Libellé de l'objet visé ; absent : aucun groupe ou composant seul sélectionné à la racine. */
+  readonly objet?: string;
+  readonly diagnostic?: DiagnosticSolide;
+  readonly motifs: ReadonlySet<MotifReparation>;
+  readonly onMotifs: (m: ReadonlySet<MotifReparation>) => void;
+  /** Diagnostic après réparation : `null` si l'objet devient un solide fermé. */
+  readonly reste?: DiagnosticSolide | null;
+  readonly tolerance: number;
+  readonly surligner: boolean;
+  readonly onSurligner: (v: boolean) => void;
+}
+
+export interface ProprietesLourds {
+  readonly classement: ClassementLourds;
+  readonly ordre: OrdreLourds;
+  readonly onOrdre: (o: OrdreLourds) => void;
+  /** Définition choisie (ligne surlignée), ou null. */
+  readonly choisi: string | null;
+  readonly onChoisir: (definition: string) => void;
+  /** Ouvre « Réduire le maillage » (cas 4) sur la ligne choisie ; null : aucune ligne réductible choisie. */
+  readonly onReduire: (() => void) | null;
+}
+
+export interface ProprietesBatiment {
+  readonly points: readonly PointBatiment[];
+  readonly compte: Readonly<Record<RubriqueBatiment, number>>;
+  /** Point courant du parcours (−1 : aucun). */
+  readonly indice: number;
+  readonly onParcourir: (i: number) => void;
+  readonly onSelectionnerRubrique: (r: RubriqueBatiment) => void;
+  readonly onSelectionnerPoint: () => void;
+  /** Description du point (motif traduit, objet). */
+  readonly decrire: (p: PointBatiment) => string;
 }
 
 export function PanneauControle(p: ProprietesPanneauControle) {
@@ -127,6 +185,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const sep = p.separateur ?? ",";
   if (vue === "fond-dao") return <VueFondDao {...p} sep={sep} />;
   if (vue === "pieces") return <VuePieces {...p} />;
+  if (vue === "solide" && p.solide) return <VueSolide {...p} s={p.solide} sep={sep} />;
   const propre = rienANettoyer(rapport, { objetsVides: true, materiauxInutilises: true, balisesInutilisees: true, aretesIsolees: true });
   const defauts = p.defauts ?? [];
   const indice = p.indice ?? -1;
@@ -134,6 +193,7 @@ export function PanneauControle(p: ProprietesPanneauControle) {
   const inutilises = rapport.objetsVides + rapport.materiauxInutilises + rapport.balisesInutilisees;
   return (
     <div className="planche-controle" data-planche-controle>
+      {p.batiment && p.reglages && p.onReglages && <SectionBatiment b={p.batiment} reglages={p.reglages} onReglages={p.onReglages} sep={sep} lecture={lecture} executer={executer} />}
       {p.compte && p.reglages && p.onReglages && (
         <>
           <h4>{t("planche.controle.releve")}</h4>
@@ -223,10 +283,259 @@ export function PanneauControle(p: ProprietesPanneauControle) {
       {rapport.objetsNonSolides > 0 && onSelectionnerOuverts && (
         <div className="planche-debit-barre">
           <button type="button" onClick={onSelectionnerOuverts} data-planche-controle-selectionner>{t("planche.controle.solides.selectionner")}</button>
+          <Bouton c={commande("reparer-solide")} d={disponibilite("reparer-solide")} executer={executer} court={t("planche.controle.solides.reparer")} />
+        </div>
+      )}
+      {p.lourds && <SectionLourds l={p.lourds} />}
+      {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
+    </div>
+  );
+}
+
+const nombreFr = (n: number) => n.toLocaleString("fr-CH").replace(/[\u2019']/g, "\u202f");
+
+/** (F06, lot 4, point 68) Section « Objets les plus lourds » : classement par faces, sans seuil ; un toucher choisit. */
+function SectionLourds({ l }: { l: ProprietesLourds }) {
+  const c = commande("objets-lourds");
+  const reduire = COMMANDES_REDUCTION_MAILLAGE[0]!;
+  const { objets, nombre, facesDessin } = l.classement;
+  return (
+    <section className="planche-controle-lourds" data-planche-lourds={objets.length}>
+      <h4>{t("planche.lourds.titre")}</h4>
+      <div className="planche-accrochage-ligne">
+        <span>{t("planche.lourds.classer")}</span>
+        <span className="planche-controle-bascule" role="group" aria-label={t("planche.lourds.classer")}>
+          {(["total", "definition"] as const).map((o) => (
+            <button key={o} type="button" aria-pressed={l.ordre === o} onClick={() => l.onOrdre(o)} data-planche-lourds-ordre={o}>
+              {t(`planche.lourds.${o}`)}
+            </button>
+          ))}
+        </span>
+      </div>
+      {objets.length === 0 ? (
+        <p className="inspecteur-aide">{t("planche.lourds.aucun")}</p>
+      ) : (
+        <>
+          <table className="planche-controle-lourds-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>{t("planche.lourds.col.objet")}</th>
+                <th className="n">{t("planche.lourds.col.faces")}</th>
+                <th className="n">{t("planche.lourds.col.total")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {objets.map((o, i) => (
+                <tr key={o.definition} className={o.definition === l.choisi ? "choisi" : undefined} onClick={() => l.onChoisir(o.definition)} data-planche-lourds-ligne={o.definition} aria-selected={o.definition === l.choisi}>
+                  <td>{i + 1}</td>
+                  <td>
+                    <button type="button" className="planche-controle-lourds-nom" onClick={(e) => { e.stopPropagation(); l.onChoisir(o.definition); }}>
+                      {o.nom} <span>({t(`planche.lourds.genre.${o.genre}`)})</span>
+                    </button>
+                  </td>
+                  <td className="n">{nombreFr(o.faces)} × {o.occurrences}</td>
+                  <td className="n" data-planche-lourds-total>{nombreFr(o.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="inspecteur-aide" data-planche-lourds-resume>{t("planche.lourds.resume", { n: String(objets.length), nombre: String(nombre), faces: nombreFr(facesDessin) })}</p>
+          <div className="planche-debit-barre">
+            <button type="button" disabled={!l.onReduire} title={`${t(reduire.libelle)} (${afficherRaccourci(reduire.raccourci)})${l.onReduire ? "" : ` — ${t("planche.lourds.reduire.motif")}`}`} onClick={() => l.onReduire?.()} data-planche-lourds-reduire data-planche-commande={reduire.id}>
+              <Pictogramme picto={reduire.picto} /> {t(reduire.libelle)}
+            </button>
+          </div>
+        </>
+      )}
+      <p className="inspecteur-aide">{t("planche.lourds.aide", { raccourci: afficherRaccourci(c.raccourci) })}</p>
+    </section>
+  );
+}
+
+/** (F06, lot 3, point 67) Vue « Réparer le solide » : diagnostic par motif, une case par réparation, résultat annoncé. */
+function VueSolide(p: ProprietesPanneauControle & { s: ProprietesSolide; sep: "." | "," }) {
+  const { s, rapport, executer, disponibilite, lecture, note, onSelectionnerOuverts } = p;
+  const d = s.diagnostic;
+  const c = commande("reparer-solide");
+  const tol = `${String(Number((s.tolerance * 1000).toFixed(3))).replace(".", p.sep)} mm`;
+  const cocher = (m: MotifReparation, v: boolean) => {
+    const n = new Set(s.motifs);
+    if (v) n.add(m);
+    else n.delete(m);
+    s.onMotifs(n);
+  };
+  const ligne = (cle: string, libelle: string, valeur: string | number, motif: MotifReparation, caseLibelle: string) => (
+    <div className="planche-controle-solide-motif" data-planche-solide-motif={cle}>
+      <div className="planche-accrochage-ligne">
+        <dt>{libelle}</dt>
+        <dd className={valeur === 0 ? "planche-accrochage-actif" : undefined} data-planche-solide-compte={cle}>{valeur}</dd>
+      </div>
+      <label className="planche-controle-solide-case">
+        <input type="checkbox" checked={s.motifs.has(motif)} disabled={lecture} onKeyDown={arreter} onChange={(e) => cocher(motif, e.target.checked)} data-planche-solide-case={motif} />
+        <span>{caseLibelle}</span>
+      </label>
+    </div>
+  );
+  const trousAretes = d ? d.trous.reduce((a, x) => a + x.aretes.length, 0) : 0;
+  const refus = s.reste !== null && s.reste !== undefined;
+  const dispo = disponibilite("reparer-solide");
+  return (
+    <div className="planche-controle" data-planche-controle data-planche-solide>
+      <h4>{t("planche.solide.titre")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.solide.objet")}</dt>
+          <dd data-planche-solide-objet>{s.objet ?? t("planche.solide.aucun")}</dd>
+        </div>
+      </dl>
+      {d && (
+        <section className="planche-controle-solide" data-planche-solide-diagnostic={d.solide ? "solide" : "ouvert"}>
+          <h4>{t("planche.solide.pourquoi")}</h4>
+          <dl>
+            {ligne("trous", t("planche.solide.trous"), d.trous.length ? t("planche.solide.trous.valeur", { trous: String(d.trous.length), aretes: String(trousAretes) }) : 0, "trous", t("planche.solide.case.trous", { plans: String(d.trous.filter((x) => x.plan).length), total: String(d.trous.length) }))}
+            {ligne("souder", t("planche.solide.souder", { tol }), d.bordsProches.length ? t("planche.solide.paires", { n: String(d.bordsProches.length) }) : 0, "souder", t("planche.solide.case.souder"))}
+            {ligne("multiples", t("planche.solide.multiples"), d.multiples.length, "interieures", t("planche.solide.case.interieures", { n: String(d.interieures.length) }))}
+            {ligne("isolees", t("planche.solide.isolees"), d.isolees.length, "isolees", t("planche.solide.case.isolees"))}
+            {ligne("retournees", t("planche.solide.retournees"), d.retournees.length, "orienter", t("planche.solide.case.orienter"))}
+            <div className="planche-accrochage-ligne">
+              <dt>{t("planche.solide.apres")}</dt>
+              <dd className={refus ? "planche-info-cote-alerte" : "planche-accrochage-actif"} data-planche-solide-apres={refus ? "ouvert" : "ferme"}>
+                {refus ? t("planche.solide.reste", { motif: motifResteSolide(s.reste!) }) : t("planche.solide.ferme")}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.barre")}>
+        <button type="button" aria-pressed={s.surligner} onClick={() => s.onSurligner(!s.surligner)} data-planche-solide-apercu>
+          {t("planche.solide.apercu")}
+        </button>
+        <Bouton c={c} d={refus && dispo.disponible ? { disponible: false, motif: "planche.solide.motif.refus" } : dispo} executer={executer} principal court={t("planche.solide.reparer")} />
+      </div>
+      <p className="inspecteur-aide" data-planche-solide-aide>
+        {refus ? `${t("planche.solide.refus", { motif: motifResteSolide(s.reste!) })}${s.reste!.trous.some((x) => !x.plan) ? ` ${t("planche.solide.aide.refus")}` : ""}` : `${afficherRaccourci(c.raccourci)}. ${t("planche.solide.aide")}`}
+      </p>
+      <h4>{t("planche.controle.releve")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.solide.non-solides")}</dt>
+          <dd data-planche-controle-solides={rapport.objetsNonSolides}>{rapport.objetsNonSolides}</dd>
+        </div>
+      </dl>
+      {rapport.objetsNonSolides > 0 && onSelectionnerOuverts && (
+        <div className="planche-debit-barre">
+          <button type="button" onClick={onSelectionnerOuverts} data-planche-controle-selectionner>{t("planche.controle.solides.selectionner")}</button>
+          <Bouton c={c} d={dispo} executer={executer} court={t("planche.controle.solides.reparer")} />
         </div>
       )}
       {note && <p className="inspecteur-aide" role="status" data-planche-controle-note>{note}</p>}
     </div>
+  );
+}
+
+/** Tolérance d'une rubrique du bâtiment, en mètres, saisie dans le texte de la rubrique. */
+function ChampTolerance({ cle, reglages, sep, lecture, onReglages }: { cle: "raccord" | "escalier"; reglages: ReglagesControle; sep: "." | ","; lecture: boolean; onReglages: (r: Partial<ReglagesControle>) => void }) {
+  const [brouillon, setBrouillon] = useState<string | null>(null);
+  const valeur = reglages[cle].toFixed(2).replace(".", sep);
+  const valider = () => {
+    if (brouillon === null) return;
+    const n = lireNombre(brouillon);
+    setBrouillon(null);
+    if (n !== null && n > 0) onReglages({ [cle]: n });
+  };
+  return (
+    <span className="planche-controle-seuil">
+      <input
+        value={brouillon ?? valeur}
+        disabled={lecture}
+        inputMode="decimal"
+        aria-label={t(`planche.controle.batiment.seuil.${cle}`)}
+        onKeyDown={(e) => {
+          arreter(e);
+          if (e.key === "Enter") valider();
+        }}
+        onChange={(e) => setBrouillon(e.target.value)}
+        onBlur={valider}
+        data-planche-controle-batiment-seuil={cle}
+      />
+    </span>
+  );
+}
+
+/** (D4-F5-039) Section « Maquette bâtiment » : cinq rubriques comptées, sélection par rubrique, parcours un à un. */
+function SectionBatiment({ b, reglages, onReglages, sep, lecture, executer }: { b: ProprietesBatiment; reglages: ReglagesControle; onReglages: (r: Partial<ReglagesControle>) => void; sep: "." | ","; lecture: boolean; executer: (id: IdCommandeControle) => void }) {
+  const total = b.points.length;
+  const courant = b.indice >= 0 ? b.points[b.indice] : undefined;
+  const precedent = commande("defaut-precedent");
+  const suivant = commande("defaut-suivant");
+  const aller = (sens: 1 | -1) => b.onParcourir(total === 0 ? -1 : b.indice < 0 ? (sens === 1 ? 0 : total - 1) : (b.indice + sens + total) % total);
+  const aide = (r: RubriqueBatiment) => {
+    if (r === "mursNonRaccordes" || r === "escaliersHorsNiveau") {
+      const cle = r === "mursNonRaccordes" ? "raccord" : "escalier";
+      return (
+        <>
+          {t(`planche.controle.batiment.aide.${r}.avant`)} <ChampTolerance cle={cle} reglages={reglages} sep={sep} lecture={lecture} onReglages={onReglages} /> {t(`planche.controle.batiment.aide.${r}.apres`)}
+        </>
+      );
+    }
+    return t(`planche.controle.batiment.aide.${r}`);
+  };
+  return (
+    <section className="planche-controle-batiment" data-planche-controle-batiment={total}>
+      <h4>{t("planche.controle.batiment")}</h4>
+      <ul className="planche-controle-batiment-rubriques">
+        {RUBRIQUES_BATIMENT.map((r) => (
+          <li key={r} data-planche-controle-batiment-rubrique={r}>
+            <span>
+              {t(`planche.controle.batiment.rubrique.${r}`)}
+              <small>{aide(r)}</small>
+            </span>
+            <span className={b.compte[r] === 0 ? "planche-accrochage-actif" : graviteBatiment(r) === "maquette" ? "planche-info-cote-alerte" : "planche-controle-lim"} data-planche-controle-batiment-compte={r}>
+              {b.compte[r]}
+            </span>
+            <button type="button" disabled={b.compte[r] === 0} onClick={() => b.onSelectionnerRubrique(r)} data-planche-controle-batiment-selectionner={r}>
+              {t("planche.controle.batiment.selectionner")}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {courant ? (
+        <div className="planche-controle-batiment-point" data-planche-controle-batiment-point={courant.rubrique} data-motif={courant.motif}>
+          <p>
+            <b data-planche-controle-batiment-position>{t("planche.controle.batiment.position", { n: String(b.indice + 1), total: String(total), rubrique: t(`planche.controle.batiment.point.${courant.rubrique}`) })}</b>
+            <br />
+            {b.decrire(courant)}
+          </p>
+          <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.batiment.parcourir")}>
+            <button type="button" onClick={() => aller(-1)} data-planche-controle-batiment-precedent>
+              <Pictogramme picto={precedent.picto} /> {t("planche.controle.batiment.precedent")}
+            </button>
+            <button type="button" onClick={() => aller(1)} data-planche-controle-batiment-suivant>
+              {t("planche.controle.batiment.suivant")} <Pictogramme picto={suivant.picto} />
+            </button>
+            <button type="button" onClick={b.onSelectionnerPoint} data-planche-controle-batiment-selectionner-point>
+              {t("planche.controle.batiment.selectionner")}
+            </button>
+            <Bouton c={commande("corriger-defaut")} d={{ disponible: false, motif: "planche.controle.batiment.corriger.motif" }} executer={executer} />
+          </div>
+          <p className="inspecteur-aide">{t("planche.controle.batiment.corriger.aide")}</p>
+        </div>
+      ) : (
+        <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.controle.batiment.parcourir")}>
+          <span className="planche-controle-position" data-planche-controle-batiment-position>
+            {total === 0 ? t("planche.controle.batiment.aucun") : t("planche.controle.batiment.points", { n: String(total) })}
+          </span>
+          <button type="button" disabled={total === 0} onClick={() => aller(-1)} data-planche-controle-batiment-precedent>
+            <Pictogramme picto={precedent.picto} /> {t("planche.controle.batiment.precedent")}
+          </button>
+          <button type="button" disabled={total === 0} onClick={() => aller(1)} data-planche-controle-batiment-suivant>
+            {t("planche.controle.batiment.suivant")} <Pictogramme picto={suivant.picto} />
+          </button>
+        </div>
+      )}
+      <p className="inspecteur-aide">{t("planche.controle.batiment.note")}</p>
+    </section>
   );
 }
 
@@ -238,9 +547,60 @@ export function valeurDefaut(d: Defaut, sep: "." | ","): string {
   return String(d.valeur);
 }
 
+/** Longueur courte affichée en mm (moins de 5 cm), cm (moins de 1 m) ou m. */
+const longueur = (v: number, sep: "." | ",") => (v < 0.05 ? `${nombre(Math.round(v * 1e4) / 10, sep)} mm` : v < 1 ? `${nombre(Math.round(v * 1e3) / 10, sep)} cm` : `${nombre(Math.round(v * 1e3) / 1e3, sep)} m`);
+
+/** Texte d'un point du fond DAO (F06, lot 2) : « Écart 2 / 13 · 12 mm entre deux extrémités » ou « Bout ouvert 1 / 13 ». */
+export function decrirePointFondDao(q: PointFondDao, i: number, total: number, sep: "." | ","): string {
+  return q.genre === "ecart" ? t("planche.fond-dao.point.ecart", { n: String(i + 1), total: String(total), valeur: longueur(q.valeur, sep) }) : t("planche.fond-dao.point.bout-ouvert", { n: String(i + 1), total: String(total) });
+}
+
+/** F06, lot 2 (point 65) : bouts ouverts et écarts de l'import préparé, parcourus avec les commandes de défaut existantes. */
+function ObstaclesFondDao(p: ProprietesPanneauControle & { sep: "." | ","; points: readonly PointFondDao[] }) {
+  const o = p.optionsFondDao ?? { aplatir: true, souder: TOLERANCE_FOND_DAO, faces: true };
+  const total = p.points.length;
+  const i = p.indiceFondDao ?? -1;
+  const courant = i >= 0 ? p.points[i] : undefined;
+  const bouts = p.points.filter((q) => q.genre === "bout-ouvert").length;
+  const min = o.souder ?? 0;
+  const max = 10 * (o.souder ?? TOLERANCE_FOND_DAO);
+  return (
+    <div data-planche-fond-dao-obstacles>
+      <h4>{t("planche.fond-dao.obstacles")}</h4>
+      <dl>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.fond-dao.bouts")}</dt>
+          <dd data-planche-fond-dao-bouts>{bouts}</dd>
+        </div>
+        <div className="planche-accrochage-ligne">
+          <dt>{t("planche.fond-dao.ecarts", { min: longueur(min, p.sep), max: longueur(max, p.sep) })}</dt>
+          <dd data-planche-fond-dao-ecarts>{total - bouts}</dd>
+        </div>
+      </dl>
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.fond-dao.obstacles")}>
+        <Bouton c={commande("defaut-precedent")} d={p.disponibilite("defaut-precedent")} executer={p.executer} />
+        <span className="planche-controle-position" data-planche-fond-dao-position>
+          {total === 0 ? t("planche.fond-dao.aucun-point") : courant ? decrirePointFondDao(courant, i, total, p.sep) : t("planche.fond-dao.parcourir", { n: String(total) })}
+        </span>
+        <Bouton c={commande("defaut-suivant")} d={p.disponibilite("defaut-suivant")} executer={p.executer} />
+      </div>
+      {courant?.genre === "ecart" && (
+        <div className="planche-debit-barre">
+          <Bouton c={commande("corriger-defaut")} d={p.disponibilite("corriger-defaut")} executer={p.executer} court={t("planche.fond-dao.souder-ecart")} />
+        </div>
+      )}
+      <p className="inspecteur-aide" data-planche-fond-dao-aide-obstacles>
+        {t("planche.fond-dao.aide.obstacles")}
+      </p>
+    </div>
+  );
+}
+
 function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
   const o = p.optionsFondDao ?? { aplatir: true, souder: 0.005, faces: true };
   const [tolerance, setTolerance] = useState<string | null>(null);
+  const [cote, setCote] = useState<string | null>(null);
+  const choisies = p.aretesFondDao?.choisies ?? 0;
   const changer = (x: Partial<OptionsFondDao>) => p.onOptionsFondDao?.({ ...o, ...x });
   const a = p.apercuFondDao;
   const v = p.volumes;
@@ -253,6 +613,15 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
   return (
     <div className="planche-controle" data-planche-controle-vue="fond-dao">
       <h4>{t("planche.fond-dao.titre")}</h4>
+      {p.aretesFondDao && (
+        <dl>
+          {ligne(
+            "planche.fond-dao.agit",
+            choisies > 0 ? t("planche.fond-dao.agit.choisies", { n: String(choisies), total: String(p.aretesFondDao.total) }) : t("planche.fond-dao.agit.tout", { total: String(p.aretesFondDao.total) }),
+            "data-planche-fond-dao-agit",
+          )}
+        </dl>
+      )}
       {a ? (
         <dl>
           {ligne("planche.fond-dao.aplatir.nombre", a.aplatis, "data-planche-fond-dao-aplatis")}
@@ -261,6 +630,25 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
       ) : (
         <p className="inspecteur-aide" data-planche-fond-dao-sans-import>{t("planche.controle.motif.import")}</p>
       )}
+      <label className="planche-controle-champ">
+        {t("planche.fond-dao.cote")}
+        <input
+          value={cote ?? `${nombre(o.cote ?? 0, p.sep)} m`}
+          disabled={p.lecture}
+          onKeyDown={arreter}
+          onChange={(e) => setCote(e.target.value)}
+          onBlur={() => {
+            if (cote === null) return;
+            const n = lireNombre(cote.replace(/\s*m$/, ""));
+            setCote(null);
+            if (n !== null) changer({ cote: n });
+          }}
+          data-planche-fond-dao-cote
+        />
+      </label>
+      <div className="planche-debit-barre">
+        <Bouton c={commande("designer-cote-fond-dao")} d={p.disponibilite("designer-cote-fond-dao")} executer={p.executer} />
+      </div>
       <label className="planche-controle-champ">
         {t("planche.fond-dao.tolerance")}
         <input
@@ -278,6 +666,7 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
         />
       </label>
       {a && <dl>{ligne("planche.fond-dao.faces.nombre", a.faces, "data-planche-fond-dao-faces")}</dl>}
+      {a && p.pointsFondDao && <ObstaclesFondDao {...p} points={p.pointsFondDao} />}
       <div className="planche-debit-barre">
         {(["aplatir", "souder", "faces"] as const).map((k) => (
           <label key={k} className="planche-controle-case">
@@ -296,7 +685,9 @@ function VueFondDao(p: ProprietesPanneauControle & { sep: "." | "," }) {
       <div className="planche-debit-barre">
         <Bouton c={commande("preparer-fond-dao")} d={p.disponibilite("preparer-fond-dao")} executer={p.executer} principal />
       </div>
-      <p className="inspecteur-aide">{t("planche.fond-dao.aide")}</p>
+      <p className="inspecteur-aide" data-planche-fond-dao-aide>
+        {t(choisies > 0 ? "planche.fond-dao.aide.choisies" : "planche.fond-dao.aide.cote")} {t("planche.fond-dao.aide")}
+      </p>
       <h4>{t("planche.volumes.titre")}</h4>
       <dl>
         <div className="planche-accrochage-ligne">

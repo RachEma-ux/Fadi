@@ -39,7 +39,26 @@ export interface PointCalage {
   /** Position saisie (paires de points) ; null = non saisie. */
   readonly cible: PositionPlan | null;
 }
-export type MethodeCalage = "longueur" | "paires";
+export type MethodeCalage = "longueur" | "paires" | "resolution";
+export const METHODES_CALAGE: readonly MethodeCalage[] = ["longueur", "paires", "resolution"];
+
+/**
+ * (F10, lot 1, mission M6 ; maquette `analyses/familles/F10-Cotation-plans-2D/maquettes/f10-lot-1c-calage-resolution.png`,
+ * point 30 validé le 29.11.2026) Calage par résolution et échelle : la résolution (points par pouce) est lue dans le
+ * fichier quand il la déclare (`lue`), sinon saisie ; l'échelle du dessin (1:N) est toujours saisie. Rien n'est deviné.
+ */
+export interface ResolutionFond {
+  /** Résolution retenue (ppp) : lue ou saisie ; null = ni lue ni saisie. */
+  readonly ppp: number | null;
+  /** Résolution déclarée par le fichier d'origine (ppp) ; null = le fichier n'en déclare pas. */
+  readonly lue: number | null;
+  /** Dénominateur de l'échelle du dessin (100 pour 1:100) ; null = non saisi. */
+  readonly echelle: number | null;
+}
+/** Résolution par défaut de nombreux scanners et appareils : affichée telle quelle, avec un avertissement. */
+export const PPP_PAR_DEFAUT_DOUTEUX = 72;
+export const PPP_MAX = 100_000;
+export const ECHELLE_DESSIN_MAX = 100_000;
 
 /**
  * Fichier d'origine archivé tel quel en base (décision du maître d'ouvrage du 27 novembre 2026) : l'image du fond n'en
@@ -128,6 +147,8 @@ export interface Fond {
   readonly geo?: GeoFond;
   /** Redressé et posé dans un plan vertical (étape 7c) ; absent = fond à plat. */
   readonly vertical?: VerticalFond;
+  /** (F10, lot 1) Résolution et échelle (méthode « resolution ») ; absent = rien de lu ni de saisi. */
+  readonly resolution?: ResolutionFond;
 }
 
 /** Image encodée : 12 Mo de caractères au plus (un scan A3 réduit à 4 096 px en JPEG reste en deçà). */
@@ -138,7 +159,7 @@ export const NOM_FOND_MAX = 120;
 /** Pose provisoire à l'import : 1 px = 1 cm. */
 export const ECHELLE_PROVISOIRE = 0.01;
 
-export type ErreurFond = "image" | "nom" | "taille" | "absent" | "verrouille" | "points" | "longueur" | "cibles" | "degenere" | "pixel" | "position" | "opacite" | "vertical";
+export type ErreurFond = "image" | "nom" | "taille" | "absent" | "verrouille" | "points" | "longueur" | "cibles" | "degenere" | "pixel" | "position" | "opacite" | "vertical" | "resolution" | "echelle-dessin";
 
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const estPixel = (v: unknown, l: number, h: number): v is PixelFond => typeof v === "object" && v !== null && fini((v as PixelFond).u) && fini((v as PixelFond).v) && (v as PixelFond).u >= 0 && (v as PixelFond).v >= 0 && (v as PixelFond).u <= l && (v as PixelFond).v <= h;
@@ -147,6 +168,13 @@ const estImage = (v: unknown): v is string => typeof v === "string" && v.length 
 const estTaille = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= COTE_FOND_MAX_PX;
 const estPose = (v: unknown): v is PoseFond => typeof v === "object" && v !== null && fini((v as PoseFond).echelle) && (v as PoseFond).echelle > 0 && fini((v as PoseFond).rotation) && fini((v as PoseFond).x) && fini((v as PoseFond).y);
 const LETTRES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const estPpp = (v: unknown): v is number => fini(v) && v > 0 && v <= PPP_MAX;
+const estEchelleDessin = (v: unknown): v is number => fini(v) && v > 0 && v <= ECHELLE_DESSIN_MAX;
+const estResolution = (v: unknown): v is ResolutionFond =>
+  typeof v === "object" && v !== null && !Array.isArray(v) &&
+  ((v as ResolutionFond).ppp === null || estPpp((v as ResolutionFond).ppp)) &&
+  ((v as ResolutionFond).lue === null || estPpp((v as ResolutionFond).lue)) &&
+  ((v as ResolutionFond).echelle === null || estEchelleDessin((v as ResolutionFond).echelle));
 export const estOriginalFond = (v: unknown): v is OriginalFond =>
   typeof v === "object" && v !== null && !Array.isArray(v) &&
   typeof (v as OriginalFond).id === "string" && /^sbxfond_[0-9a-f-]{36}$/.test((v as OriginalFond).id) &&
@@ -183,14 +211,15 @@ export function estFond(id: Id, v: unknown): v is Fond {
     fini(f["opacite"]) &&
     (f["opacite"] as number) >= 0.1 &&
     (f["opacite"] as number) <= 1 &&
-    (f["methode"] === "longueur" || f["methode"] === "paires") &&
+    (METHODES_CALAGE as readonly unknown[]).includes(f["methode"]) &&
     (f["longueur"] === null || (fini(f["longueur"]) && (f["longueur"] as number) > 0)) &&
     Array.isArray(f["points"]) &&
     (f["points"] as unknown[]).length <= POINTS_CALAGE_MAX &&
     (f["points"] as unknown[]).every((p, i) => typeof p === "object" && p !== null && (p as PointCalage).id === LETTRES[i] && estPixel((p as PointCalage).pixel, l, h) && ((p as PointCalage).cible === null || estPosition((p as PointCalage).cible))) &&
     (f["original"] === undefined || estOriginalFond(f["original"])) &&
     (f["geo"] === undefined || estGeoFond(f["geo"])) &&
-    (f["vertical"] === undefined || estVertical(f["vertical"]))
+    (f["vertical"] === undefined || estVertical(f["vertical"])) &&
+    (f["resolution"] === undefined || estResolution(f["resolution"]))
   );
 }
 
@@ -236,7 +265,7 @@ const modifierFond = (m: Modele, id: Id, fn: (f: Fond) => Fond | ErreurFond, ver
 };
 
 /** Importe un fond (un pas) : pose provisoire 1 px = 1 cm, coin haut gauche à l'origine, à l'altitude donnée. */
-export function importerFond(m: Modele, v: { readonly nom: string; readonly image: string; readonly largeurPx: number; readonly hauteurPx: number; readonly altitude: number; readonly original?: OriginalFond; readonly pose?: PoseFond; readonly geo?: GeoFond; readonly vertical?: VerticalFond }): ResultatFond {
+export function importerFond(m: Modele, v: { readonly nom: string; readonly image: string; readonly largeurPx: number; readonly hauteurPx: number; readonly altitude: number; readonly original?: OriginalFond; readonly pose?: PoseFond; readonly geo?: GeoFond; readonly vertical?: VerticalFond; readonly pppLu?: number | null }): ResultatFond {
   const nom = v.nom.trim().slice(0, NOM_FOND_MAX);
   if (!estImage(v.image)) return { ok: false, erreur: "image" };
   if (!estTaille(v.largeurPx) || !estTaille(v.hauteurPx)) return { ok: false, erreur: "taille" };
@@ -247,7 +276,7 @@ export function importerFond(m: Modele, v: { readonly nom: string; readonly imag
   let id = "" as Id;
   const modele = modifierAnnotations(m, (a, nouvel) => {
     id = nouvel("j");
-    a.fonds[id] = { id, nom, image: v.image, largeurPx: v.largeurPx, hauteurPx: v.hauteurPx, altitude: v.altitude, pose: v.pose ?? { echelle: ECHELLE_PROVISOIRE, rotation: 0, x: 0, y: v.hauteurPx * ECHELLE_PROVISOIRE }, cale: v.pose !== undefined, verrouille: v.geo !== undefined, opacite: 0.7, methode: "longueur", longueur: null, points: [], ...(v.original ? { original: v.original } : {}), ...(v.geo ? { geo: v.geo } : {}), ...(v.vertical ? { vertical: v.vertical } : {}) };
+    a.fonds[id] = { id, nom, image: v.image, largeurPx: v.largeurPx, hauteurPx: v.hauteurPx, altitude: v.altitude, pose: v.pose ?? { echelle: ECHELLE_PROVISOIRE, rotation: 0, x: 0, y: v.hauteurPx * ECHELLE_PROVISOIRE }, cale: v.pose !== undefined, verrouille: v.geo !== undefined, opacite: 0.7, methode: "longueur", longueur: null, points: [], ...(v.original ? { original: v.original } : {}), ...(v.geo ? { geo: v.geo } : {}), ...(v.vertical ? { vertical: v.vertical } : {}), ...(estPpp(v.pppLu) ? { resolution: { ppp: v.pppLu, lue: v.pppLu, echelle: null } } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -264,6 +293,26 @@ export const reglerOpacite = (m: Modele, id: Id, opacite: number): ResultatFond 
 export const choisirMethode = (m: Modele, id: Id, methode: MethodeCalage): ResultatFond => modifierFond(m, id, (f) => ({ ...f, methode }));
 
 export const saisirLongueur = (m: Modele, id: Id, longueur: number | null): ResultatFond => modifierFond(m, id, (f) => (longueur === null || (fini(longueur) && longueur > 0) ? { ...f, longueur } : "longueur"));
+
+/** (F10, lot 1) Saisit la résolution (ppp) et/ou l'échelle du dessin (1:N) ; null efface la valeur saisie. */
+export const saisirResolution = (m: Modele, id: Id, v: { readonly ppp?: number | null; readonly echelle?: number | null }): ResultatFond =>
+  modifierFond(m, id, (f) => {
+    if (v.ppp !== undefined && v.ppp !== null && !estPpp(v.ppp)) return "resolution";
+    if (v.echelle !== undefined && v.echelle !== null && !estEchelleDessin(v.echelle)) return "echelle-dessin";
+    const r = f.resolution ?? { ppp: null, lue: null, echelle: null };
+    return { ...f, resolution: { ...r, ...(v.ppp !== undefined ? { ppp: v.ppp } : {}), ...(v.echelle !== undefined ? { echelle: v.echelle } : {}) } };
+  });
+
+/**
+ * (F10, lot 1) Mètres par pixel de l'image affichée pour une résolution et une échelle : 25,4 mm ÷ ppp × N, ramené à
+ * l'image réduite pour l'affichage quand l'original (sur lequel porte la résolution) était plus grand ; null si incomplet.
+ */
+export function echelleParResolution(f: Pick<Fond, "largeurPx" | "original" | "resolution">): number | null {
+  const r = f.resolution;
+  if (!r || r.ppp === null || r.echelle === null) return null;
+  const reduction = f.original?.largeurPx ? f.original.largeurPx / f.largeurPx : 1;
+  return (0.0254 / r.ppp) * r.echelle * reduction;
+}
 
 /** Ajoute un point de calage au pixel donné ; sa cible est d'abord sa position actuelle (à saisir pour les paires). */
 export function ajouterPointCalage(m: Modele, id: Id, pixel: PixelFond): ResultatFond & { readonly point?: string } {
@@ -358,6 +407,18 @@ export const calerFond = (m: Modele, id: Id): ResultatFond =>
       const { geo: _geo, ...sansGeo } = f;
       return { ...sansGeo, pose, cale: true, points: f.points.map((p) => ({ ...p, cible: versPlan(pose, p.pixel) })) };
     }
+    if (f.methode === "resolution") {
+      if (!f.resolution || f.resolution.ppp === null) return "resolution";
+      const echelle = echelleParResolution(f);
+      if (echelle === null) return "echelle-dessin";
+      // Échelle seule (décision du 29.11) : le coin haut gauche et la rotation restent en place.
+      const avant = versPlan(f.pose, { u: 0, v: 0 });
+      const p0 = { ...f.pose, echelle };
+      const apres = versPlan(p0, { u: 0, v: 0 });
+      const pose = { ...p0, x: p0.x + avant.x - apres.x, y: p0.y + avant.y - apres.y };
+      const { geo: _geo, ...sansGeo } = f;
+      return { ...sansGeo, pose, cale: true, points: f.points.map((p) => ({ ...p, cible: versPlan(pose, p.pixel) })) };
+    }
     const paires = f.points.filter((p): p is PointCalage & { cible: PositionPlan } => p.cible !== null);
     if (paires.length < 2) return "cibles";
     const pose = similitude(paires);
@@ -366,3 +427,50 @@ export const calerFond = (m: Modele, id: Id): ResultatFond =>
     const { geo: _geo, ...sansGeo } = f;
     return { ...sansGeo, pose, cale: true };
   });
+
+/**
+ * (F10, lot 1) Résolution déclarée par un fichier PNG (bloc pHYs, unité le mètre) ou JPEG (en-tête JFIF, unité le pouce
+ * ou le centimètre), en points par pouce arrondis au centième ; null si le fichier n'en déclare pas. Rien n'est deviné :
+ * un pHYs sans unité ou un JFIF sans unité (rapport d'aspect seul) ne donne rien.
+ */
+export function resolutionDeclaree(octets: Uint8Array): number | null {
+  const u32 = (i: number) => ((octets[i]! << 24) | (octets[i + 1]! << 16) | (octets[i + 2]! << 8) | octets[i + 3]!) >>> 0;
+  const u16 = (i: number) => (octets[i]! << 8) | octets[i + 1]!;
+  const arrondir = (v: number) => Math.round(v * 100) / 100;
+  const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (octets.length >= 8 && PNG.every((b, i) => octets[i] === b)) {
+    let i = 8;
+    while (i + 12 <= octets.length) {
+      const n = u32(i);
+      const type = String.fromCharCode(octets[i + 4]!, octets[i + 5]!, octets[i + 6]!, octets[i + 7]!);
+      if (type === "pHYs" && n === 9 && i + 17 <= octets.length) {
+        const x = u32(i + 8);
+        const y = u32(i + 12);
+        if (octets[i + 16] !== 1 || x === 0 || x !== y) return null;
+        const ppp = arrondir(x * 0.0254);
+        return ppp > 0 && ppp <= PPP_MAX ? ppp : null;
+      }
+      if (type === "IDAT" || type === "IEND") return null;
+      i += 12 + n;
+    }
+    return null;
+  }
+  if (octets.length >= 4 && octets[0] === 0xff && octets[1] === 0xd8) {
+    let i = 2;
+    while (i + 4 <= octets.length && octets[i] === 0xff) {
+      const marqueur = octets[i + 1]!;
+      if (marqueur === 0xda || marqueur === 0xd9) return null;
+      const n = u16(i + 2);
+      if (marqueur === 0xe0 && n >= 16 && i + 4 + 14 <= octets.length && String.fromCharCode(...octets.subarray(i + 4, i + 9)) === "JFIF\0") {
+        const unite = octets[i + 11]!;
+        const x = u16(i + 12);
+        const y = u16(i + 14);
+        if ((unite !== 1 && unite !== 2) || x === 0 || x !== y) return null;
+        const ppp = arrondir(unite === 1 ? x : x * 2.54);
+        return ppp > 0 && ppp <= PPP_MAX ? ppp : null;
+      }
+      i += 2 + n;
+    }
+  }
+  return null;
+}

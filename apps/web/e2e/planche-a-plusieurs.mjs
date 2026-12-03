@@ -151,11 +151,12 @@ await hote.page.waitForTimeout(500);
 check("Annuler chez l'hôte ne retire pas la dalle de Léa", (await dalles(hote)) === 2 && (await dalles(lea)) === 2);
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+z");
-await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1, null, { timeout: 15000 }).catch(() => {});
+for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 1, null, { timeout: 15000 }).catch(() => {});
 check("Annuler chez Léa retire sa dalle partout", (await dalles(hote)) === 1 && (await dalles(lea)) === 1, `${await dalles(hote)} / ${await dalles(lea)}`);
 await lea.vue.focus();
 await lea.page.keyboard.press("Control+y");
-await hote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
+// Attendre l'état observable des deux côtés : chez l'hôte (diffusion) et chez Léa (son historique local).
+for (const cote of [hote, lea]) await cote.page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.dalles ?? {}).length === 2, null, { timeout: 15000 }).catch(() => {});
 check("Rétablir chez Léa la remet partout", (await dalles(hote)) === 2 && (await dalles(lea)) === 2, `${await dalles(hote)} / ${await dalles(lea)}`);
 
 // --- Droit de dessiner retiré, puis session arrêtée -----------------------------------------------------------------------
@@ -165,8 +166,10 @@ await lea.page.waitForFunction(() => document.querySelector("[data-planche-sessi
 check("Léa mise en lecture : sa Planche passe en lecture seule", (await lea.page.locator("[data-planche-session-bandeau]").textContent())?.includes("lecture seule") ?? false);
 await hote.page.screenshot({ path: `${OUT}/a-plusieurs-6b-panneau.png` });
 await hote.page.locator("[data-planche-session-arreter]").click();
-await lea.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"), null, { timeout: 15000 }).catch(() => {});
-check("session arrêtée : le bandeau disparaît chez chacun", (await hote.page.locator("[data-planche-session-bandeau]").count()) === 0 && (await lea.page.locator("[data-planche-session-bandeau]").count()) === 0);
+// Attendre l'état observable des deux côtés : l'hôte retire son bandeau à la réponse de l'arrêt, Léa à la diffusion.
+for (const cote of [hote, lea]) await cote.page.waitForFunction(() => !document.querySelector("[data-planche-session-bandeau]"), null, { timeout: 15000 }).catch(() => {});
+const bandeaux = [await hote.page.locator("[data-planche-session-bandeau]").count(), await lea.page.locator("[data-planche-session-bandeau]").count()];
+check("session arrêtée : le bandeau disparaît chez chacun", bandeaux[0] === 0 && bandeaux[1] === 0, `hôte ${bandeaux[0]} / Léa ${bandeaux[1]}`);
 check("la Planche de Léa reste à elle, avec le dessin de la session", (await dalles(lea)) === 2);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

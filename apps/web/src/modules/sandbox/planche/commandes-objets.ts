@@ -113,6 +113,20 @@ export interface CommandeLien {
 }
 export const COMMANDE_DETACHER_LIEN: CommandeLien = { id: "detacher-lien", ...depuisRegistre("detacher-lien"), libelle: "planche.lien.detacher", court: "planche.lien.detacher.court" };
 
+/**
+ * Famille F04, lot 1 (maquette f04-lot1c) : Finaliser le volume composé — il devient un groupe ordinaire (son résultat),
+ * ses sources sont retirées. Sa barre est la barre d'état, où le recours d'une retouche refusée l'offre ; elle figure aussi
+ * dans « Outils ▾ » et se lance au clavier (porte Modification, lettre F) sur un volume composé fermé sélectionné.
+ */
+export interface CommandeVolume {
+  readonly id: "finaliser-volume";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDE_FINALISER_VOLUME: CommandeVolume = { id: "finaliser-volume", ...depuisRegistre("finaliser-volume"), libelle: "planche.volume.finaliser.operation", court: "planche.volume.finaliser" };
+
 
 /**
  * Commandes du Navigateur (Objets O-4) : Nouveau groupe vide, Déplacer vers un groupe…, Renommer. Leur barre est celle du
@@ -252,7 +266,7 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -268,6 +282,12 @@ export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
   { id: "defaut-suivant", ...depuisRegistre("defaut-suivant"), libelle: "planche.controle.defaut-suivant", court: "planche.controle.court.defaut-suivant" },
   { id: "corriger-defaut", ...depuisRegistre("corriger-defaut"), libelle: "planche.controle.corriger-defaut", court: "planche.controle.court.corriger-defaut" },
   { id: "preparer-fond-dao", ...depuisRegistre("preparer-fond-dao"), libelle: "planche.controle.preparer-fond-dao", court: "planche.controle.court.preparer-fond-dao" },
+  // F06, lot 1 : cote d'aplatissement relevée sur un point désigné dans la vue.
+  { id: "designer-cote-fond-dao", ...depuisRegistre("designer-cote-fond-dao"), libelle: "planche.controle.designer-cote-fond-dao", court: "planche.controle.court.designer-cote-fond-dao" },
+  // F06, lot 3 : réparer un solide ouvert (diagnostic par motif, réparation en un pas).
+  { id: "reparer-solide", ...depuisRegistre("reparer-solide"), libelle: "planche.controle.reparer-solide", court: "planche.controle.court.reparer-solide" },
+  // F06, lot 4 : objets les plus lourds (classement sans seuil, rien n'est modifié).
+  { id: "objets-lourds", ...depuisRegistre("objets-lourds"), libelle: "planche.controle.objets-lourds", court: "planche.controle.court.objets-lourds" },
   { id: "fusionner-volumes", ...depuisRegistre("fusionner-volumes"), libelle: "planche.controle.fusionner-volumes", court: "planche.controle.court.fusionner-volumes" },
   { id: "pieces-permis", ...depuisRegistre("pieces-permis"), libelle: "planche.controle.pieces-permis", court: "planche.controle.court.pieces-permis" },
 ];
@@ -277,13 +297,15 @@ export function disponibiliteControle(
   id: IdCommandeControle,
   s: { readonly aNettoyer: boolean; readonly dansObjet: boolean; readonly lecture: boolean; readonly defauts?: number; readonly corrigeable?: boolean; readonly objetsSelectionnes?: number },
 ): Disponibilite {
-  if (id === "controler" || id === "pieces-permis") return { disponible: true, motif: null };
+  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds") return { disponible: true, motif: null };
   if (id === "defaut-precedent" || id === "defaut-suivant") return (s.defauts ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.aucun-defaut" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
   // Le fond DAO se prépare dans l'objet ouvert (l'import) ou dans l'import sélectionné à la racine.
-  if (id === "preparer-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
+  if (id === "preparer-fond-dao" || id === "designer-cote-fond-dao") return s.dansObjet || (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.import" };
   if (s.dansObjet) return { disponible: false, motif: "planche.controle.motif.objet" };
+  // Réparer le solide : un seul groupe ou composant sélectionné à la racine.
+  if (id === "reparer-solide") return (s.objetsSelectionnes ?? 0) === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.objet-seul" };
   if (id === "fusionner-volumes") return (s.objetsSelectionnes ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.volumes" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (s.dansObjet) return { disponible: false, motif: "planche.controle.motif.objet" };
@@ -529,7 +551,7 @@ export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: bool
  * Feuilles (cas 4 du catalogue, étape 6) : ouvrir le panneau, créer et supprimer une feuille, ajouter et supprimer une
  * fenêtre de vue, exporter la feuille ou le jeu coché en PDF vectoriel (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf";
+export type IdCommandeFeuille = "feuilles" | "nouvelle-feuille" | "supprimer-feuille" | "ajouter-fenetre" | "supprimer-fenetre" | "exporter-feuille-pdf" | "exporter-jeu-pdf" | "exporter-feuille-svg" | "exporter-feuille-html" | "controler-lisibilite" | "imprimer-feuille" | "echelle-vraie" | "proposer-echelle-format" | "lier-fenetres" | "extraire-detail" | "profil-en-long" | "coter-fenetre" | "coter-niveaux" | "cote-controle" | "points-coordonnes" | "noter-objet" | "surface-hachuree" | "poser-symbole";
 export interface CommandeFeuille {
   readonly id: IdCommandeFeuille;
   readonly picto: Pictogramme;
@@ -537,16 +559,26 @@ export interface CommandeFeuille {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
+export const COMMANDES_FEUILLES: readonly CommandeFeuille[] = (["feuilles", "nouvelle-feuille", "supprimer-feuille", "ajouter-fenetre", "supprimer-fenetre", "exporter-feuille-pdf", "exporter-jeu-pdf", "exporter-feuille-svg", "exporter-feuille-html", "controler-lisibilite", "imprimer-feuille", "echelle-vraie", "proposer-echelle-format", "lier-fenetres", "extraire-detail", "profil-en-long", "coter-fenetre", "coter-niveaux", "cote-controle", "points-coordonnes", "noter-objet", "surface-hachuree", "poser-symbole"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.feuilles.${id}` as CleMessage, court: `planche.feuilles.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir toujours ; exporter avec une feuille (ou des feuilles cochées) ; modifier hors lecture. */
-export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteFeuille(id: IdCommandeFeuille, s: { readonly feuille: boolean; readonly fenetre: boolean; readonly cochees: number; readonly lecture: boolean; readonly liable?: boolean; readonly derivable?: boolean; readonly coupe?: boolean; readonly arete?: boolean }): Disponibilite {
   if (id === "feuilles") return { disponible: true, motif: null };
-  if (id === "exporter-feuille-pdf") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "exporter-feuille-pdf" || id === "exporter-feuille-svg" || id === "exporter-feuille-html" || id === "controler-lisibilite" || id === "imprimer-feuille" || id === "echelle-vraie") return s.feuille ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.feuille" };
   if (id === "exporter-jeu-pdf") return s.cochees > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.feuilles.motif.cochees" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if ((id === "supprimer-feuille" || id === "ajouter-fenetre") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
-  if (id === "supprimer-fenetre" && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if ((id === "supprimer-feuille" || id === "ajouter-fenetre" || id === "profil-en-long") && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if ((id === "supprimer-fenetre" || id === "proposer-echelle-format" || id === "lier-fenetres") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "lier-fenetres" && !s.liable) return { disponible: false, motif: "planche.feuilles.motif.lier" };
+  if (id === "extraire-detail" && !s.derivable) return { disponible: false, motif: "planche.feuilles.motif.detail" };
+  // (C2, D4a) Coter dans une fenêtre ; chaîne des niveaux sur une coupe ; cote de contrôle sur l'arête sélectionnée.
+  if ((id === "coter-fenetre" || id === "coter-niveaux") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "coter-niveaux" && !s.coupe) return { disponible: false, motif: "planche.feuilles.motif.coupe" };
+  if (id === "cote-controle" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
+  if (id === "cote-controle" && !s.arete) return { disponible: false, motif: "planche.feuilles.motif.arete" };
+  // (C2, D4c) Repérage : points, notes et surfaces dans une fenêtre ; symboles et flèches sur la feuille.
+  if ((id === "points-coordonnes" || id === "noter-objet" || id === "surface-hachuree") && !s.fenetre) return { disponible: false, motif: "planche.feuilles.motif.fenetre" };
+  if (id === "poser-symbole" && !s.feuille) return { disponible: false, motif: "planche.feuilles.motif.feuille" };
   return { disponible: true, motif: null };
 }
 
@@ -663,7 +695,7 @@ export function disponibiliteFond(id: IdCommandeFond, s: { readonly fond: boolea
  * Références verrouillées (cas 4, lot C4, étape 3) : ouvrir le panneau, charger, recharger, verrouiller, masquer,
  * contrôler le récolement, supprimer (règle d'or : icône, barre, raccourci en deux temps).
  */
-export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference";
+export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference" | "reference-planche" | "extraire-planche-liee";
 export interface CommandeReference {
   readonly id: IdCommandeReference;
   readonly picto: Pictogramme;
@@ -671,7 +703,7 @@ export interface CommandeReference {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
+export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference", "reference-planche", "extraire-planche-liee"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
 
 /**
  * PDF reçu (cas 4, lot C4, étape 4) : ouvrir le panneau, ouvrir un PDF, mesurer, pointer la barre d'échelle, confirmer
@@ -743,14 +775,16 @@ export function disponibiliteTravaux(id: IdCommandeTravaux, s: { readonly objets
 }
 
 /** Disponibilité : ouvrir toujours ; charger hors lecture ; le reste sur la référence choisie ; récolement : chargée et visible. */
-export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean; readonly objets?: boolean }): Disponibilite {
   if (id === "references") return { disponible: true, motif: null };
   if (id === "controler-recolement") {
     if (!s.reference) return { disponible: false, motif: "planche.references.motif.reference" };
     return s.chargee ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.chargee" };
   }
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if (id === "charger-reference") return { disponible: true, motif: null };
+  if (id === "charger-reference" || id === "reference-planche") return { disponible: true, motif: null };
+  // (F19, lot 3) Extraire : un ou plusieurs groupes ou composants de la racine choisis.
+  if (id === "extraire-planche-liee") return s.objets ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.planche.motif-extraire" };
   return s.reference ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.reference" };
 }
 
@@ -832,7 +866,8 @@ export function disponibiliteAccrochage(id: IdCommandeAccrochage, s: { readonly 
  * d'agence (panneau « Nouvelle Planche »).
  */
 export type IdCommandeBalise = "verrouiller-balise" | "balises-phase" | "classer-selection" | "vue-etat";
-export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe";
+/** F14, lot 1 : renommer et dupliquer la scène active, nouveau dossier de scènes (famille « Matières et rendu », Maj+M). */
+export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
 export type IdCommandeGabarit = "gabarit" | "importer-gabarit" | "enregistrer-gabarit" | "creer-planche-gabarit";
 export interface CommandeLot4<I extends string> {
   readonly id: I;
@@ -843,11 +878,12 @@ export interface CommandeLot4<I extends string> {
 }
 const lot4 = <I extends string>(famille: "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation") => (id: I): CommandeLot4<I> => ({ id, ...depuisRegistre(id), libelle: `planche.${famille}.${id}` as CleMessage, court: `planche.${famille}.court.${id}` as CleMessage });
 export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["verrouiller-balise", "balises-phase", "classer-selection", "vue-etat"] as const).map(lot4<IdCommandeBalise>("balise"));
-export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe"] as const).map(lot4<IdCommandeScene>("scene"));
+export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
-export type IdCommandeEchange = "natif-image";
-export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["natif-image"] as const).map(lot4<IdCommandeEchange>("echange"));
+/** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
+export type IdCommandeEchange = "exporter-gltf" | "natif-image" | "importer-svg";
+export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image", "importer-svg"] as const).map(lot4<IdCommandeEchange>("echange"));
 /** Le fichier natif et l'image se lisent et s'écrivent toujours, même en consultation. */
 export const disponibiliteEchange = (_id: IdCommandeEchange): Disponibilite => ({ disponible: true, motif: null });
 /** Cas 2, lot 7 : versions, jalons et brouillon (raccourcis en deux temps : Ctrl+Maj+Espace, puis une touche). */
@@ -935,8 +971,10 @@ export function disponibiliteBalise(id: IdCommandeBalise, s: { readonly lecture:
 }
 
 /** Scènes : scènes types avec un gabarit qui en déclare ; décalage et scène face à la coupe avec un plan de coupe choisi. */
-export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean }): Disponibilite {
+export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "dossier-scenes") return { disponible: true, motif: null };
+  if (id === "renommer-scene" || id === "dupliquer-scene") return s.active ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.active" };
   if (id === "scenes-types") return s.typesGabarit > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.gabarit" };
   return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.plan" };
 }
@@ -953,7 +991,7 @@ export function disponibiliteGabarit(id: IdCommandeGabarit, s: { readonly balise
  * IFC structuré (cas 4, lot C4, étape 6) : panneau d'export (contrôler, exporter) et panneau d'import (choisir un fichier,
  * importer) ; règle d'or : icône, barre, raccourci en deux temps.
  */
-export type IdCommandeIfc = "ifc-structure" | "exporter-ifc" | "controler-ifc" | "import-ifc" | "importer-ifc";
+export type IdCommandeIfc = "ifc-structure" | "exporter-ifc" | "controler-ifc" | "import-ifc" | "importer-ifc" | "classer-objet-ifc";
 export interface CommandeIfc {
   readonly id: IdCommandeIfc;
   readonly picto: Pictogramme;
@@ -961,13 +999,17 @@ export interface CommandeIfc {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_IFC: readonly CommandeIfc[] = (["ifc-structure", "exporter-ifc", "controler-ifc", "import-ifc", "importer-ifc"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.ifc.${id}` as CleMessage, court: `planche.ifc.court.${id}` as CleMessage }));
+export const COMMANDES_IFC: readonly CommandeIfc[] = (["ifc-structure", "exporter-ifc", "controler-ifc", "import-ifc", "importer-ifc", "classer-objet-ifc"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.ifc.${id}` as CleMessage, court: `planche.ifc.court.${id}` as CleMessage }));
+/** (F16, lot 1) Raccourci de « Classer l'objet », montré dans la rubrique BIM d'Info entité. */
+export const COMMANDE_CLASSER_IFC: string = COMMANDES_IFC.find((c) => c.id === "classer-objet-ifc")!.raccourci;
 
 /**
  * Disponibilité : ouvrir et contrôler toujours ; exporter sauf constat bloquant (modèle vide ; l'export ne modifie rien,
  * permis en lecture) ; importer un fichier lu, hors lecture.
  */
-export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteIfc(id: IdCommandeIfc, s: { readonly bloquant: boolean; readonly lu: boolean; readonly lecture: boolean; readonly objets?: number }): Disponibilite {
+  // (F16, lot 1) Classer : un seul objet de la racine sélectionné (Info entité s'ouvre aussi en lecture).
+  if (id === "classer-objet-ifc") return s.objets === 1 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.ifc.motif.un-objet" };
   if (id === "ifc-structure" || id === "import-ifc" || id === "controler-ifc") return { disponible: true, motif: null };
   if (id === "exporter-ifc") return s.bloquant ? { disponible: false, motif: "planche.ifc.motif.vide" } : { disponible: true, motif: null };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
@@ -1145,6 +1187,35 @@ export interface CommandeElevations {
 }
 export const COMMANDES_ELEVATIONS: readonly CommandeElevations[] = [{ id: "elevations", ...depuisRegistre("elevations"), libelle: "planche.elevations.titre" }];
 
+/** Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004) : une commande, toujours disponible ; elle ouvre le panneau. */
+export interface CommandeTypesMurs {
+  readonly id: "types-murs";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TYPES_MURS: readonly CommandeTypesMurs[] = [{ id: "types-murs", ...depuisRegistre("types-murs"), libelle: "planche.types-murs.titre" }];
+
+/** Scinder et joindre des murs (cas 4, lot C1, suite point 3 : D4-F5-073) : chaque commande ouvre son panneau. */
+export type IdCommandeEditionMur = "scinder-mur" | "joindre-murs";
+export interface CommandeEditionMur {
+  readonly id: IdCommandeEditionMur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_EDITION_MUR: readonly CommandeEditionMur[] = [
+  { id: "scinder-mur", ...depuisRegistre("scinder-mur"), libelle: "planche.scinder-mur.titre" },
+  { id: "joindre-murs", ...depuisRegistre("joindre-murs"), libelle: "planche.joindre-murs.titre" },
+];
+
+/** Disponibilité : hors lecture ; Scinder sur un mur sélectionné, Joindre sur deux murs sélectionnés. */
+export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly murs: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "scinder-mur") return s.murs === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scinder-mur.motif.selection" };
+  return s.murs === 2 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.joindre-murs.motif.selection" };
+}
+
 /**
  * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
  * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
@@ -1178,8 +1249,220 @@ export interface CommandeSessionDessin {
 }
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 
+/**
+ * Agents de la Planche (famille F23, lot 1 ; points 44 et 47 du 29.11.2026) : une commande, toujours disponible, qui
+ * ouvre la boîte « Agents » (jetons de l'assistant de la personne, adresse du serveur, journal). Le bouton du coin bas
+ * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
+ */
+export interface CommandeAgents {
+  readonly id: "agents";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
+
+/**
+ * Historique d'un objet (famille F19, lot 2 ; point 73 du 30.11.2026) : ouvre Info entité sur la section « Historique de
+ * cet objet ». Disponible avec un seul groupe ou composant de la racine choisi.
+ */
+export interface CommandeHistorique {
+  readonly id: "historique-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_HISTORIQUE: readonly CommandeHistorique[] = [{ id: "historique-objet", ...depuisRegistre("historique-objet"), libelle: "planche.historique.commande" }];
+
+/**
+ * F19, lot 4 (point 79) : « Réserver » (à nouveau : « Libérer ») le groupe ou composant de la racine choisi, ou la balise
+ * courante du panneau Balises, en session de dessin.
+ */
+export interface CommandeReservation {
+  readonly id: "reserver-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESERVATION: readonly CommandeReservation[] = [{ id: "reserver-objet", ...depuisRegistre("reserver-objet"), libelle: "planche.reservation.commande" }];
+
+/** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
+export interface CommandeReductionMaillage {
+  readonly id: "reduire-maillage";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_REDUCTION_MAILLAGE: readonly CommandeReductionMaillage[] = [{ id: "reduire-maillage", ...depuisRegistre("reduire-maillage"), libelle: "planche.reduire-maillage.titre" }];
+
+/** Disponibilité : hors lecture, un seul groupe ou composant sélectionné. */
+export function disponibiliteReductionMaillage(s: { readonly objets: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.reduire-maillage.motif.selection" };
+}
+
+/** Volume vers bâtiment (cas 4, lot C1, suite point 5a : D4-F5-023) : la commande ouvre son panneau. */
+export interface CommandeVolumeBatiment {
+  readonly id: "volume-batiment";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_VOLUME_BATIMENT: readonly CommandeVolumeBatiment[] = [{ id: "volume-batiment", ...depuisRegistre("volume-batiment"), libelle: "planche.volume-batiment.titre" }];
+
+/** Disponibilité : hors lecture, un seul objet de la racine sélectionné. */
+/** Murs depuis un plan scanné (cas 4, lot C1, suite point 5b : D4-F23-036) : la commande ouvre son panneau. */
+export interface CommandeMursScan {
+  readonly id: "murs-scan";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MURS_SCAN: readonly CommandeMursScan[] = [{ id: "murs-scan", ...depuisRegistre("murs-scan"), libelle: "planche.murs-scan.titre" }];
+
+/** Congé et chanfrein (cas 4, lot C1, suite point 6 : D2-F1-001, D1-F2-035) : la commande ouvre son panneau. */
+export interface CommandeConge {
+  readonly id: "conge";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_CONGE: readonly CommandeConge[] = [{ id: "conge", ...depuisRegistre("conge"), libelle: "planche.conge.titre" }];
+
+/** Disponibilité : hors lecture, des arêtes ou une face choisies (la nature du choix est dite dans le panneau). */
+export function disponibiliteConge(s: { readonly entites: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.conge.motif.selection" };
+}
+
+/** Disponibilité : hors lecture, un fond présent (calé : dit dans le panneau). */
+export function disponibiliteMursScan(s: { readonly fond: boolean; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.fond ? { disponible: true, motif: null } : { disponible: false, motif: "planche.murs-scan.motif.fond" };
+}
+
+export function disponibiliteVolumeBatiment(s: { readonly objets: number; readonly autres: number; readonly lecture: boolean }): Disponibilite {
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.volume-batiment.motif.selection" };
+}
+
+/** Tableau des menuiseries (famille F07, lot 2 : D4-F5-008) : une commande, toujours disponible ; elle ouvre le panneau. */
+export interface CommandeMenuiseries {
+  readonly id: "menuiseries";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "menuiseries", ...depuisRegistre("menuiseries"), libelle: "planche.menuiseries.titre" }];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
   return s.choisis >= 3 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.nuage.motif.choisis" };
+}
+
+/**
+ * Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50) : chargement du
+ * terrain, altitude au point, grille de cotes NGF ; les trois ouvrent le panneau « Terrain du site ».
+ */
+export type IdCommandeTerrain = "terrain-site" | "altitude-terrain" | "grille-cotes-terrain";
+export interface CommandeTerrain {
+  readonly id: IdCommandeTerrain;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_TERRAIN: readonly CommandeTerrain[] = (["terrain-site", "altitude-terrain", "grille-cotes-terrain"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.terrain.commande.${id}` as CleMessage }));
+
+/** Charger : hors lecture. Altitude et grille : un terrain GeoData chargé (la grille, hors lecture). */
+export function disponibiliteTerrain(id: IdCommandeTerrain, s: { readonly terrain: boolean; readonly lecture: boolean }): Disponibilite {
+  if (id === "terrain-site") return s.lecture ? { disponible: false, motif: "planche.debit.motif.lecture" } : { disponible: true, motif: null };
+  if (id === "grille-cotes-terrain" && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  return s.terrain ? { disponible: true, motif: null } : { disponible: false, motif: "planche.terrain.motif.terrain" };
+}
+
+/**
+ * Plan de vol de la présentation 3D (cas 4, lot C2, volet P, étape 1 ; maquettes `c2-p1a-plan-de-vol.png` et
+ * `c2-p1b-apercu.jpg`, accord du 29.11.2026, 22 h 31) : le panneau s'ouvre toujours ; lire, recalculer et accepter
+ * exigent un plan (un dessin non vide) ; accepter écrit dans la Planche, donc pas en lecture seule.
+ */
+export type IdCommandePlanDeVol = "plan-de-vol" | "lire-plan-de-vol" | "recalculer-plan-de-vol" | "accepter-plan-de-vol";
+export interface CommandePlanDeVol {
+  readonly id: IdCommandePlanDeVol;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_PLAN_DE_VOL: readonly CommandePlanDeVol[] = (["plan-de-vol", "lire-plan-de-vol", "recalculer-plan-de-vol", "accepter-plan-de-vol"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.vol.${id}` as CleMessage }));
+
+export function disponibilitePlanDeVol(id: IdCommandePlanDeVol, s: { readonly plans: number; readonly lecture: boolean }): Disponibilite {
+  if (id === "plan-de-vol") return { disponible: true, motif: null };
+  if (s.plans === 0) return { disponible: false, motif: "planche.vol.motif.vide" };
+  if (id === "accepter-plan-de-vol" && s.lecture) return { disponible: false, motif: "planche.vol.motif.lecture" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Scène de présentation (cas 4, lot C2, volet P, étape 2 ; maquette `c2-p2-scene-presentation.png`, point 58 validé le
+ * 29.11.2026) : préparer exige un dessin non vide ; télécharger exige une scène préparée. Rien n'est écrit dans la
+ * Planche : la lecture seule ne bloque ni l'un ni l'autre.
+ */
+export type IdCommandeScenePresentation = "scene-presentation" | "telecharger-scene";
+export interface CommandeScenePresentation {
+  readonly id: IdCommandeScenePresentation;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_SCENE_PRESENTATION: readonly CommandeScenePresentation[] = (["scene-presentation", "telecharger-scene"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.presentation.${id}` as CleMessage }));
+
+export function disponibiliteScenePresentation(id: IdCommandeScenePresentation, s: { readonly vide: boolean; readonly preparee: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.presentation.motif.vide" };
+  if (id === "telecharger-scene" && !s.preparee) return { disponible: false, motif: "planche.presentation.motif.preparer" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Lecteur de présentation (cas 4, lot C2, volet P, étape 3 ; maquettes `C2-Presentation/maquettes/p3/`, point 59 validé
+ * le 29.11.2026) : exige un dessin non vide et un plan de vol accepté ; ne modifie pas la Planche.
+ */
+export type IdCommandeLecteur = "lire-presentation";
+export interface CommandeLecteur {
+  readonly id: IdCommandeLecteur;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_LECTEUR: readonly CommandeLecteur[] = [{ id: "lire-presentation", ...depuisRegistre("lire-presentation"), libelle: "planche.lecteur.lire-presentation" }];
+
+export function disponibiliteLecteur(s: { readonly vide: boolean; readonly planAccepte: boolean }): Disponibilite {
+  if (s.vide) return { disponible: false, motif: "planche.lecteur.motif.vide" };
+  if (!s.planAccepte) return { disponible: false, motif: "planche.lecteur.motif.plan" };
+  return { disponible: true, motif: null };
+}
+
+/**
+ * Publication de la présentation (cas 4, lot C2, volet P, étape 5 ; maquettes `C2-Presentation/maquettes/p5/`, point 61
+ * validé le 30.11.2026) : publier exige un dessin non vide et un plan de vol accepté ; copier et révoquer exigent une
+ * publication active choisie. Rien n'est écrit dans la Planche.
+ */
+export type IdCommandePublication = "publier-presentation" | "envoyer-publication" | "copier-lien-presentation" | "revoquer-presentation";
+export interface CommandePublication {
+  readonly id: IdCommandePublication;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_PUBLICATION: readonly CommandePublication[] = (["publier-presentation", "envoyer-publication", "copier-lien-presentation", "revoquer-presentation"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.publication.${id}` as CleMessage }));
+
+export function disponibilitePublication(id: IdCommandePublication, s: { readonly vide: boolean; readonly planAccepte: boolean; readonly occupe: boolean; readonly choisie: boolean }): Disponibilite {
+  if (id === "publier-presentation") return { disponible: true, motif: null };
+  if (s.occupe) return { disponible: false, motif: "planche.publication.motif.occupe" };
+  if (id === "envoyer-publication") {
+    if (s.vide) return { disponible: false, motif: "planche.publication.motif.vide" };
+    if (!s.planAccepte) return { disponible: false, motif: "planche.publication.motif.plan" };
+    return { disponible: true, motif: null };
+  }
+  if (!s.choisie) return { disponible: false, motif: "planche.publication.motif.aucune" };
+  return { disponible: true, motif: null };
 }

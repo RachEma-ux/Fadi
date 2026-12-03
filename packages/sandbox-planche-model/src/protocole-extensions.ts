@@ -21,11 +21,11 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.10";
+export const VERSION_PROTOCOLE = "1.11";
 
-/** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
+/** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
-  code: 200_000,
+  code: 500_000,
   paquet: 1_000_000,
   delaiCommandeMs: 5000,
   delaiEvenementMs: 1000,
@@ -60,6 +60,11 @@ export interface EntreeDeclaree {
   readonly icone: string;
   /** Raccourci obligatoire (règle d'or de la Planche), forme « Alt+Maj+U ». */
   readonly raccourci: string;
+  /**
+   * (1.11) Second raccourci facultatif, de la même forme et différent du premier : garde l'ancien raccourci d'une
+   * commande rangée depuis sous une porte du menu par familles (décision de Roch, 29 novembre 2026, point 35).
+   */
+  readonly raccourciSecond?: string;
   /** Outil seulement : curseur montré sur le dessin (défaut « croix ») ; l'outil peut le changer par sa description. */
   readonly curseur?: CurseurOutil;
 }
@@ -111,6 +116,20 @@ const MOTIF_PROTOCOLE = /^(\d{1,3})\.(\d{1,3})$/;
 export const estRaccourciTroisTemps = (r: string): boolean => troisTemps(r) !== null && normaliserRaccourci(r) === r && /^(?:Maj\+)?[A-Z0-9]$/.test(troisTemps(r)!.touche);
 /** Première version du protocole qui accepte un raccourci en trois temps. */
 export const PROTOCOLE_TROIS_TEMPS = "1.8";
+/** Première version du protocole qui accepte un second raccourci (`raccourciSecond`). */
+export const PROTOCOLE_SECOND_RACCOURCI = "1.11";
+/**
+ * Raccourcis montrés par la Planche : celui en trois temps d'abord (il range la commande dans sa famille du menu), l'autre
+ * ensuite (« aussi … »). Sans second raccourci, le premier seul.
+ */
+export const raccourcisAffiches = (e: Pick<EntreeDeclaree, "raccourci" | "raccourciSecond">): { readonly raccourci: string; readonly raccourciSecond?: string } =>
+  e.raccourciSecond === undefined
+    ? { raccourci: e.raccourci }
+    : troisTemps(e.raccourci) === null && troisTemps(e.raccourciSecond) !== null
+      ? { raccourci: e.raccourciSecond, raccourciSecond: e.raccourci }
+      : { raccourci: e.raccourci, raccourciSecond: e.raccourciSecond };
+/** Raccourcis d'une commande ou d'un outil déclaré : le premier, puis le second s'il existe. */
+export const raccourcisEntree = (e: Pick<EntreeDeclaree, "raccourci" | "raccourciSecond">): readonly string[] => (e.raccourciSecond !== undefined ? [e.raccourci, e.raccourciSecond] : [e.raccourci]);
 const auMoins = (v: string, min: string): boolean => {
   const a = MOTIF_PROTOCOLE.exec(v);
   const b = MOTIF_PROTOCOLE.exec(min);
@@ -161,7 +180,7 @@ function sansDoublon(ids: readonly string[], quoi: string): void {
 
 function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>>, protocole: string): EntreeDeclaree {
   if (!estObjet(v)) return refuser(`${quoi} : objet attendu`);
-  const hors = clesHors(v, quoi === "outil" ? ["id", "libelle", "icone", "raccourci", "curseur"] : ["id", "libelle", "icone", "raccourci"]);
+  const hors = clesHors(v, quoi === "outil" ? ["id", "libelle", "icone", "raccourci", "raccourciSecond", "curseur"] : ["id", "libelle", "icone", "raccourci", "raccourciSecond"]);
   if (hors) return refuser(`${quoi} : champ inconnu « ${hors} »`);
   const id = v["id"];
   if (typeof id !== "string" || !MOTIF_ID_ENTREE.test(id) || id.length > 40) return refuser(`${quoi} : identifiant mal formé`);
@@ -172,9 +191,19 @@ function entree(v: unknown, quoi: string, pages: Readonly<Record<string, string>
     return refuser(`${quoi} « ${id} » : un raccourci en trois temps demande le protocole ${PROTOCOLE_TROIS_TEMPS} au moins`);
   if (typeof raccourci !== "string" || !(MOTIF_RACCOURCI.test(raccourci) || estRaccourciTroisTemps(raccourci)))
     return refuser(`${quoi} « ${id} » : raccourci obligatoire, de la forme « Alt+Maj+U » ou, en trois temps, « Ctrl+Maj+Espace, Maj+B, C »`);
+  const second = v["raccourciSecond"];
+  if (second !== undefined) {
+    if (!auMoins(protocole, PROTOCOLE_SECOND_RACCOURCI)) return refuser(`${quoi} « ${id} » : un second raccourci demande le protocole ${PROTOCOLE_SECOND_RACCOURCI} au moins`);
+    if (typeof second !== "string" || !(MOTIF_RACCOURCI.test(second) || estRaccourciTroisTemps(second)))
+      return refuser(`${quoi} « ${id} » : second raccourci de la forme « Alt+Maj+U » ou, en trois temps, « Ctrl+Maj+Espace, Maj+B, C »`);
+    if (normaliserRaccourci(second) === normaliserRaccourci(raccourci)) return refuser(`${quoi} « ${id} » : le second raccourci répète le premier`);
+    // Le menu par familles ne range qu'une séquence par entrée : un seul des deux raccourcis peut être en trois temps.
+    if (estRaccourciTroisTemps(raccourci) && estRaccourciTroisTemps(second))
+      return refuser(`${quoi} « ${id} » : un seul des deux raccourcis peut être en trois temps`);
+  }
   const curseur = v["curseur"];
   if (curseur !== undefined && !estCurseurOutil(curseur)) return refuser(`${quoi} « ${id} » : curseur inconnu (${CURSEURS_OUTIL.join(", ")})`);
-  return { id, libelle: bilingue(v["libelle"], `${quoi} « ${id} » : libellé`, BORNES_EXTENSION.libelle), icone, raccourci, ...(curseur !== undefined ? { curseur } : {}) };
+  return { id, libelle: bilingue(v["libelle"], `${quoi} « ${id} » : libellé`, BORNES_EXTENSION.libelle), icone, raccourci, ...(second !== undefined ? { raccourciSecond: second as string } : {}), ...(curseur !== undefined ? { curseur } : {}) };
 }
 
 /** Jugement d'une version de protocole attendue par une extension, face à celle de cette Planche. */
@@ -247,7 +276,7 @@ export function validerPaquetExtension(v: unknown): ValidationPaquet {
     const commandes = liste(f["commandes"], "commandes", BORNES_EXTENSION.commandes).map((c) => entree(c, "commande", pages, protocole));
     const outils = liste(f["outils"], "outils", BORNES_EXTENSION.outils).map((o) => entree(o, "outil", pages, protocole));
     sansDoublon([...commandes, ...outils].map((x) => x.id), "commandes et outils");
-    sansDoublon([...commandes, ...outils].map((x) => x.raccourci), "raccourcis");
+    sansDoublon([...commandes, ...outils].flatMap((x) => raccourcisEntree(x).map(normaliserRaccourci)), "raccourcis");
     // Règle d'or de la Planche : chaque commande et chaque outil a sa propre icône, jamais partagée.
     sansDoublon([...commandes, ...outils].map((x) => x.icone), "icônes");
     const panneaux = liste(f["panneaux"], "panneaux", BORNES_EXTENSION.panneaux).map((p): PanneauDeclare => {
@@ -389,6 +418,8 @@ export function lireMessageProtocole(v: unknown): MessageProtocole | null {
  * numéro, nom, usage, niveau d'étage, surface, hauteur et son origine, volume, contour), en lecture seule.
  * Protocole 1.10 (suite du cas 3 : partage avec le BET) : `calage.lire` (point de base déclaré du projet : E, N, systèmes,
  * rotation ; `null` s'il ne l'est pas), en lecture seule.
+ * Protocole 1.11 (famille F09, lot 0, point 35 validé le 29 novembre 2026) : second raccourci facultatif d'une commande ou
+ * d'un outil (`raccourciSecond` dans la fiche) ; `balises.afficher` (montre ou masque une balise, dans l'opération).
  */
 export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | null>> = {
   "journal.afficher": null,
@@ -412,6 +443,7 @@ export const DEMANDES_EXTENSION: Readonly<Record<string, PermissionExtension | n
   "balises.lire": "modele.lire",
   "balises.appliquer": "modele.modifier",
   "balises.creer": "modele.modifier",
+  "balises.afficher": "modele.modifier",
   "cotes.creer": "modele.modifier",
   "textes.creer": "modele.modifier",
   "objets.verrouiller": "modele.modifier",

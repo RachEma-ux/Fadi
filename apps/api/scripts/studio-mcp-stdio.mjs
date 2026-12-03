@@ -7,14 +7,22 @@
  *
  *   FADI_MCP_URL=https://fadi.exemple/mcp/studio FADI_MCP_JETON=fadi_mcp_… node apps/api/scripts/studio-mcp-stdio.mjs
  *
- * Le jeton se crée dans Studio (panneau « Agents (MCP) ») ; il n'est jamais écrit sur la sortie ni dans un fichier.
+ * Le même relais sert la Planche (famille F23, lot 1) :
+ *
+ *   FADI_MCP_URL=https://fadi.exemple/mcp/planche FADI_MCP_JETON=fadi_pl_… node apps/api/scripts/studio-mcp-stdio.mjs
+ *
+ * Le jeton se crée dans Studio (panneau « Agents (MCP) ») ou dans la Planche (bouton « Agents ») ; il n'est jamais écrit
+ * sur la sortie ni dans un fichier.
  * Les diagnostics vont sur la sortie d'erreur (la sortie standard ne porte que des messages MCP).
  */
 import { createInterface } from "node:readline";
 
+/** Jetons acceptés : ceux de Studio (`fadi_mcp_`) et ceux de la Planche (`fadi_pl_`, famille F23, lot 1). */
+export const PREFIXES_JETON = ["fadi_mcp_", "fadi_pl_"];
+
 export function creerRelais({ url, jeton, fetchImpl = globalThis.fetch, ecrire = (l) => process.stdout.write(`${l}\n`), journal = (l) => process.stderr.write(`${l}\n`) }) {
-  if (!url || !/^https?:\/\//.test(url)) throw new Error("FADI_MCP_URL attendue (adresse de /mcp/studio)");
-  if (!jeton || !jeton.startsWith("fadi_mcp_")) throw new Error("FADI_MCP_JETON attendu (jeton d’agent créé dans Studio)");
+  if (!url || !/^https?:\/\//.test(url)) throw new Error("FADI_MCP_URL attendue (adresse de /mcp/studio ou de /mcp/planche)");
+  if (!jeton || !PREFIXES_JETON.some((p) => jeton.startsWith(p))) throw new Error("FADI_MCP_JETON attendu (jeton d’agent créé dans Studio ou dans la Planche)");
   return async function relayer(ligne) {
     const texte = ligne.trim();
     if (!texte) return;

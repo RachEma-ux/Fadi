@@ -6,13 +6,16 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
-import { t } from "../messages";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
+import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun } from "@parcours/sandbox-planche-model";
+import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
 const virgule = (n: number, d = 2) => n.toFixed(d).replace(".", ",");
@@ -212,16 +215,28 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (Cas 4, niveaux d'étage) Rattache l'objet de la racine à un niveau, ou l'en détache (`null`). */
   niveau(id: Id, niveau: Id | null): void;
   renommerPlan(id: Id, nom: string): void;
+  /** (C2, D4b) Nom de file de trame d'un guide (droite ou segment) ; vide : retiré. */
+  nommerGuide?(id: Id, nom: string): void;
+  /** (C2, D4b) Police, hauteur ou alignement des textes et cotes choisis, en un pas. */
+  styliserTextes?(ids: readonly Id[], c: ChangementStyle): void;
   /** (Cas 4, lot C1, étape 7) Change les couches d'un mur (texte saisi ; vide : retirées) : reconstruit en un pas. */
   murCouches?(mur: Id, texte: string): void;
+  /** (Cas 4, suite C1, point 2 : D4-F5-123) Remplace le type d'un ou plusieurs murs, en un pas ; `false` si refusé. */
+  murType?(murs: readonly Id[], type: Id): boolean;
+  /** (Suite C1, point 3 : D4-F5-073) Ouvre « Scinder le mur » sur ce mur. */
+  murScinder?(mur: Id): void;
   /** (Cas 4, lot C1, étape 2) Modifie une baie d'un mur, ou la retire (`null`) : le mur est reconstruit en un pas. */
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
   dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
+  /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
+  classerIfc?(occurrence: Id, classe: string, type: string): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
   escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
+  /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
+  segmentsCourbe?(courbe: Id, texte: string): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -256,6 +271,17 @@ function InfoNiveau({ modele, occ, lecture, separateur, reference, onNiveau }: {
   );
 }
 
+/** (C2, D4b) Repère de menuiserie d'une baie : texte saisi, envoyé à la sortie du champ ou sur Entrée ; vide = retiré. */
+function ChampRepereBaie({ valeur, lecture, libelle, onValeur }: { valeur: string; lecture: boolean; libelle: string; onValeur: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(valeur);
+  useEffect(() => setSaisie(valeur), [valeur]);
+  const valider = () => {
+    if (saisie.trim() === valeur) setSaisie(valeur);
+    else onValeur(saisie.trim());
+  };
+  return <input value={saisie} maxLength={16} disabled={lecture} aria-label={libelle} placeholder="?" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-baie-cellule="repere" />;
+}
+
 /** Champ numérique d'une baie : la valeur est envoyée à la sortie du champ ou sur Entrée, si elle a changé. */
 function ChampBaie({ valeur, separateur, lecture, libelle, onValeur, cle }: { valeur: number; separateur: "." | ","; lecture: boolean; libelle: string; onValeur: (v: number) => void; cle: string }) {
   const texte = valeur.toFixed(2).replace(".", separateur);
@@ -288,6 +314,7 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
       <thead>
         <tr>
           <th>{t("planche.baie.colonne.baie")}</th>
+          <th>{t("planche.baie.colonne.repere")}</th>
           <th>{t("planche.baie.genre")}</th>
           <th>{t("planche.baie.colonne.distance")}</th>
           <th>{t("planche.baie.largeur")}</th>
@@ -302,6 +329,9 @@ function TableauBaies({ w, separateur, lecture, actions }: { w: NonNullable<Retu
         {baies.map((b) => (
           <tr key={b.id} data-planche-baie={b.id}>
             <td translate="no">{b.id}</td>
+            <td>
+              <ChampRepereBaie valeur={b.repere ?? ""} lecture={lecture} libelle={`${b.id} · ${t("planche.baie.colonne.repere")}`} onValeur={(v) => changer(b, { repere: v })} />
+            </td>
             <td>
               <select value={b.genre} disabled={lecture} aria-label={t("planche.baie.genre")} onChange={(e) => changer(b, { genre: e.target.value as BaieMur["genre"] })} data-planche-baie-cellule="genre">
                 {GENRES_BAIE.map((g) => (
@@ -354,6 +384,67 @@ const texteCouches = (couches: readonly { readonly nom: string | null; readonly 
   (couches ?? []).map((c) => `${c.nom ? `${c.nom} ` : ""}${String(Math.round(c.epaisseur * 1e5) / 1e5).replace(".", separateur)}`).join(" ; ");
 
 /**
+ * (Cas 4, suite C1, point 2 : D4-F5-123, maquette `c1-suite-2b-remplacer-type.png`) Type d'un ou plusieurs murs et
+ * « Remplacer le type… » : nouveau type choisi, ce qui est gardé, épaisseur avant → après, puis Remplacer en un pas.
+ */
+export function TypeDesMurs({ modele, murs, separateur, lecture, actions }: { modele: Modele; murs: readonly Mur[]; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const types = typesMursTries(modele);
+  const [ouvert, setOuvert] = useState(false);
+  const [choix, setChoix] = useState("");
+  if (murs.length === 0) return null;
+  const m = (v: number) => v.toFixed(2).replace(".", separateur);
+  const nomType = (id: Id | undefined) => (id ? modele.annotations?.typesMurs?.[id]?.nom : undefined);
+  const actuels = new Set(murs.map((w) => nomType(w.type) ?? ""));
+  const actuel = actuels.size > 1 ? t("planche.info.multiple") : [...actuels][0] || t("planche.types-murs.sans-type");
+  const cible = types.find((x) => x.id === choix) ?? types.find((x) => murs.some((w) => w.type !== x.id)) ?? null;
+  const baies = murs.flatMap((w) => (w.baies ?? []).map((b) => b.id));
+  const references = new Set(murs.map((w) => w.reference));
+  const fige = lecture || !actions.murType || types.length === 0;
+  const remplacer = () => {
+    if (!cible || !actions.murType) return;
+    if (actions.murType(murs.map((w) => w.id), cible.id)) setOuvert(false);
+  };
+  const epaisseursAvant = [...new Set(murs.map((w) => m(w.epaisseur)))].join(" / ");
+  return (
+    <>
+      <dt>{t("planche.types-murs.type")}</dt>
+      <dd className="planche-info-large">
+        <span className="planche-type-mur-actuel" data-planche-info-mur-type={murs.length === 1 ? (murs[0]!.type ?? "") : ""}>{actuel}</span>{" "}
+        <button type="button" disabled={fige} title={types.length === 0 ? t("planche.types-murs.motif.aucun") : undefined} aria-expanded={ouvert} onClick={() => setOuvert(!ouvert)} data-planche-info-mur-remplacer>
+          {t("planche.types-murs.remplacer")}
+        </button>
+        {ouvert && cible && (
+          <div className="planche-remplacer-type" data-planche-remplacer-type={murs.length}>
+            <b>{murs.length === 1 ? t("planche.types-murs.remplacer.titre.un") : t("planche.types-murs.remplacer.titre", { nombre: String(murs.length) })}</b>
+            <label className="planche-elevations-ligne">
+              <span>{t("planche.types-murs.nouveau-type")}</span>
+              <select value={cible.id} disabled={lecture} onChange={(e) => setChoix(e.target.value)} data-planche-remplacer-type-choix>
+                {types.map((x) => (
+                  <option key={x.id} value={x.id}>{t("planche.types-murs.option", { nom: x.nom, epaisseur: m(epaisseurType(x)), couches: String(x.couches.length) })}</option>
+                ))}
+              </select>
+            </label>
+            <table className="planche-info-tableau">
+              <thead><tr><th>{t("planche.types-murs.garde")}</th><th /></tr></thead>
+              <tbody>
+                <tr><td>{t("planche.types-murs.garde.axe", { reference: references.size === 1 ? t(`planche.option.mur.reference.${[...references][0]!}`) : t("planche.info.multiple") })}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{baies.length ? t("planche.types-murs.garde.baies", { baies: baies.join(", ") }) : t("planche.types-murs.garde.baies.aucune")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.raccords")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.recalcules")}</td></tr>
+                <tr><td>{t("planche.types-murs.garde.niveau")}</td><td className="planche-remplacer-oui">{t("planche.types-murs.oui")}</td></tr>
+              </tbody>
+            </table>
+            <p data-planche-remplacer-type-epaisseur={epaisseurType(cible)}>{t("planche.types-murs.apercu", { avant: epaisseursAvant, apres: m(epaisseurType(cible)) })}</p>
+            <button type="button" className="est-principal" disabled={lecture} onClick={remplacer} data-planche-remplacer-type-valider>{t("planche.types-murs.remplacer.valider")}</button>{" "}
+            <button type="button" onClick={() => setOuvert(false)} data-planche-remplacer-type-annuler>{t("planche.types-murs.annuler")}</button>
+            <p className="planche-info-note">{t("planche.types-murs.remplacer.note")}</p>
+          </div>
+        )}
+      </dd>
+    </>
+  );
+}
+
+/**
  * (Cas 4, étape 4 ; lot C1, étape 7 : D4-F5-027, maquette `c1-etape-7b-couches.png`) Mur à épaisseur : paramètres, couches
  * (modifiables), longueur d'axe, jonctions recalculées et jonctions non résolues avec leur lieu.
  */
@@ -374,6 +465,7 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
     <>
       <dt>{t("planche.info.mur")}</dt>
       <dd data-planche-info-mur={murIntact(modele, w) ? "intact" : "modifie"}>{murIntact(modele, w) ? "" : t("planche.info.mur.modifie")}</dd>
+      <TypeDesMurs modele={modele} murs={[w]} separateur={separateur} lecture={lecture} actions={actions} />
       <dt>{t("planche.mur.epaisseur")}</dt>
       <dd data-planche-info-mur-epaisseur={w.epaisseur}>{w.couches?.length ? t("planche.info.mur.epaisseur.lue", { epaisseur: m(w.epaisseur) }) : m(w.epaisseur)}</dd>
       <dt>{t("planche.mur.couches")}</dt>
@@ -396,7 +488,15 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
       <dt>{t("planche.mur.reference")}</dt>
       <dd>{t(`planche.option.mur.reference.${w.reference}`)}</dd>
       <dt>{t("planche.info.mur.longueur")}</dt>
-      <dd data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</dd>
+      <dd>
+        {/* La valeur seule porte la marque : le bouton Scinder ne se lit pas avec la longueur. */}
+        <span data-planche-info-mur-longueur={longueurAxe(w)}>{m(longueurAxe(w))}</span>{" "}
+        {actions.murScinder && !w.ferme && (
+          <button type="button" disabled={lecture} onClick={() => actions.murScinder?.(w.id)} data-planche-info-mur-scinder>
+            {t("planche.scinder-mur.info")}
+          </button>
+        )}
+      </dd>
       <dt>{t("planche.info.mur.jonctions")}</dt>
       <dd data-planche-info-mur-jonctions={`${j.angle}/${j.te}/${j.croix}`}>{t("planche.info.mur.jonctions.valeur", { angle: String(j.angle), te: String(j.te), croix: String(j.croix) })}</dd>
       {j.nonResolues.length > 0 && (
@@ -419,6 +519,97 @@ function InfoMur({ modele, occurrence, separateur, lecture, actions }: { modele:
           <p className="planche-info-note">{t("planche.baie.note")}</p>
         </dd>
       )}
+    </>
+  );
+}
+
+/**
+ * (F16, lot 1) Rubrique BIM d'Info entité (maquette f16-lot-1-rubrique-bim) : classe IFC (fixe pour un objet d'architecture
+ * ou importé, choisie dans une liste fermée sinon, posée sur la définition), type, GlobalId, puis propriétés, données
+ * attachées et baies du mur repliables, en lecture.
+ */
+function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const r = rubriqueBim(modele, occurrence);
+  const [type, setType] = useState(r?.type ?? "");
+  useEffect(() => setType(r?.type ?? ""), [occurrence, r?.type]);
+  if (!r) return null;
+  const m = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || !actions.classerIfc;
+  const validerType = () => {
+    if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? r.classe : "IfcBuildingElementProxy", type);
+  };
+  const resume = (n: number, liste: string) => (n === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(n), liste }));
+  const commande = COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : "";
+  return (
+    <>
+      <dt className="planche-info-large planche-info-bim" data-planche-info-bim={r.origine}>
+        <IconeSandbox nom="classerIfc" /> {t("planche.bim.titre")} {r.modifiable && commande && <small>{commande}</small>}
+      </dt>
+      <dt>{t("planche.bim.classe")}</dt>
+      <dd data-planche-info-bim-classe={r.classe}>
+        {r.modifiable ? (
+          <select value={r.classe} disabled={fige} aria-label={t("planche.bim.classe")} onChange={(e) => actions.classerIfc?.(occurrence, e.target.value, type)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-choix>
+            {CLASSES_IFC_CHOISIES.map((c) => (
+              <option key={c} value={c}>{t(`planche.bim.classe.${c}` as CleMessage)}</option>
+            ))}
+            <option disabled value="">{t("planche.bim.classe.outils")}</option>
+          </select>
+        ) : (
+          <>
+            <span translate="no">{r.classe}</span> <span className="planche-info-note">{t(`planche.bim.fixe.${r.origine as "mur" | "dalle" | "toiture" | "escalier" | "importee"}`)}</span>
+          </>
+        )}
+      </dd>
+      {r.modifiable ? (
+        <>
+          <dt>{t("planche.bim.type")}</dt>
+          <dd>
+            <input value={type} disabled={fige} placeholder={t("planche.bim.type.aide")} aria-label={t("planche.bim.type")} maxLength={64} onChange={(e) => setType(e.target.value)} onBlur={validerType} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") validerType(); }} data-planche-info-bim-type />
+          </dd>
+        </>
+      ) : (
+        r.typeMur && (
+          <>
+            <dt>{t("planche.bim.type-ifc")}</dt>
+            <dd data-planche-info-bim-type-mur>{t("planche.bim.type-mur", { nom: r.typeMur })}</dd>
+          </>
+        )
+      )}
+      <dt>{t("planche.bim.global-id")}</dt>
+      <dd>
+        <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
+      </dd>
+      {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
+      <dd className="planche-info-large">
+        <details data-planche-info-bim-proprietes={r.proprietes.length}>
+          <summary>{t("planche.bim.proprietes")} <small>{resume(r.proprietes.length, r.proprietes.map((p) => `${p.jeu} (${p.nombre})`).join(", "))}</small></summary>
+          {r.proprietes.map((p) => (
+            <table key={p.jeu} className="planche-info-tableau">
+              <thead><tr><th colSpan={2} translate="no">{p.jeu}</th></tr></thead>
+              <tbody>
+                {p.valeurs.map(([k, v]) => (
+                  <tr key={k}><td translate="no">{k}</td><td translate="no">{v}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+        </details>
+        <details data-planche-info-bim-donnees={r.donnees.length}>
+          <summary>{t("planche.bim.donnees")} <small>{resume(r.donnees.length, r.donnees.map((d) => `${d.extension} (${d.nombre})`).join(", "))}</small></summary>
+        </details>
+        {r.baies.length > 0 && (
+          <details open data-planche-info-bim-baies={r.baies.length}>
+            <summary>{t("planche.bim.baies")}</summary>
+            <table className="planche-info-tableau">
+              <tbody>
+                {r.baies.map((b) => (
+                  <tr key={b.repere}><td translate="no">{b.repere}</td><td>{t("planche.bim.baie", { classe: b.classe, largeur: m(b.largeur), hauteur: m(b.hauteur) })}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        )}
+      </dd>
     </>
   );
 }
@@ -605,6 +796,110 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
   );
 }
 
+/** (C2, D4b) Nom de file de trame d'un guide : validé à la sortie du champ ou par Entrée. */
+function ChampNomFile({ nom, lecture, onValider }: { nom: string; lecture: boolean; onValider: (v: string) => void }) {
+  const [saisie, setSaisie] = useState(nom);
+  useEffect(() => setSaisie(nom), [nom]);
+  const valider = () => saisie.trim() !== nom && onValider(saisie.trim());
+  return <input value={saisie} maxLength={8} disabled={lecture} aria-label={t("planche.info.file")} placeholder="A, 1" onChange={(e) => setSaisie(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} data-planche-info-file />;
+}
+
+/**
+ * (C2, D4b) Police, hauteur et alignement des textes et cotes choisis (réglages, sans raccourci) : une valeur mixte
+ * s'affiche « — » ; un changement vaut pour toute la sélection, en un pas. Polices de l'application seulement.
+ */
+function SectionStyleTexte({ modele, ids, lecture, separateur, actions }: { modele: Modele; ids: readonly Id[]; lecture: boolean; separateur: "." | ","; actions: ActionsInfoEntite }) {
+  const s = styleCommun(modele, ids);
+  if (s.nombre === 0 || !actions.styliserTextes) return null;
+  const mixte = "\u2014";
+  const valeur = <T extends string | number>(v: T | undefined | "mixte") => (v === "mixte" ? "mixte" : v === undefined ? "" : String(v));
+  const changer = (c: ChangementStyle) => actions.styliserTextes!(ids, c);
+  const nombre = (h: number) => (separateur === "," ? String(h).replace(".", ",") : String(h));
+  return (
+    <>
+      <dt>{t("planche.info.style-texte", { nombre: String(s.nombre) })}</dt>
+      <dd className="planche-info-style" data-planche-info-style={s.nombre}>
+        <label>
+          {t("planche.info.police")}
+          <select value={valeur(s.police)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ police: e.target.value ? (e.target.value as (typeof POLICES_TEXTE)[number]) : null })} data-planche-info-police>
+            {s.police === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {POLICES_TEXTE.map((p) => <option key={p} value={p}>{t(`planche.info.police.${p}`)}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.hauteur-texte")}
+          <select value={valeur(s.hauteurTexte)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ hauteurTexte: e.target.value ? Number(e.target.value) : null })} data-planche-info-hauteur-texte>
+            {s.hauteurTexte === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {HAUTEURS_TEXTE.map((h) => <option key={h} value={String(h)}>{`${nombre(h)} mm`}</option>)}
+          </select>
+        </label>
+        <label>
+          {t("planche.info.alignement")}
+          <select value={valeur(s.alignement)} disabled={lecture} onChange={(e) => e.target.value !== "mixte" && changer({ alignement: e.target.value ? (e.target.value as (typeof ALIGNEMENTS_TEXTE)[number]) : null })} data-planche-info-alignement>
+            {s.alignement === "mixte" && <option value="mixte">{mixte}</option>}
+            <option value="">{t("planche.info.defaut")}</option>
+            {ALIGNEMENTS_TEXTE.map((a) => <option key={a} value={a}>{t(`planche.info.alignement.${a}`)}</option>)}
+          </select>
+        </label>
+      </dd>
+    </>
+  );
+}
+
+/** Info entité d'une courbe libre (F03, lot 0 ; maquette `f03-lot0-info-entite.png`). */
+function InfoCourbeLibre({ modele, courbe, dans, separateur, lecture, actions }: { modele: Modele; courbe: Id; dans: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const info = infoCourbeLibre(modele, courbe, dans !== undefined ? { dans } : {});
+  const [segments, setSegments] = useState(info ? String(info.segments) : "");
+  useEffect(() => setSegments(info ? String(info.segments) : ""), [info?.segments, courbe]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!info) return null;
+  const ecrire = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || info.segmentsMin === null || !actions.segmentsCourbe;
+  const valider = () => {
+    if (segments.trim() !== String(info.segments)) actions.segmentsCourbe?.(courbe, segments.trim());
+  };
+  const balise = info.balise === "multiple" ? t("planche.info.multiple") : info.balise === null ? t("planche.info.sans-balise") : (modele.annotations?.balises?.[info.balise]?.nom ?? info.balise);
+  return (
+    <dl className="planche-info" data-planche-info="courbe-libre" data-planche-info-courbe-genre={info.genre}>
+      <dt>{t("planche.info.courbe-libre.genre")}</dt>
+      <dd>{t(`planche.info.courbe-libre.genre.${info.genre}`)}</dd>
+      {info.points && (
+        <>
+          <dt>{t("planche.info.courbe-libre.points")}</dt>
+          <dd data-planche-info-courbe-points={info.points.total}>{t("planche.info.courbe-libre.points.valeur", { total: String(info.points.total), angles: String(info.points.angles), lisses: String(info.points.lisses) })}</dd>
+        </>
+      )}
+      <dt>{t("planche.info.segments")}</dt>
+      <dd>
+        <input
+          value={segments}
+          inputMode="numeric"
+          size={4}
+          disabled={fige}
+          aria-label={t("planche.info.segments")}
+          onChange={(e) => setSegments(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-info-courbe-segments={info.segments}
+        />
+        {info.segmentsMin !== null && <span className="planche-info-note">{` ${t("planche.info.courbe-libre.bornes", { min: String(info.segmentsMin) })}`}</span>}
+      </dd>
+      <dt>{t("planche.info.longueur")}</dt>
+      <dd data-planche-info-courbe-longueur={info.longueur}>{`${ecrire(info.longueur)} m`}</dd>
+      <dt>{t("planche.info.courbe-libre.plan")}</dt>
+      <dd>{info.plan.altitude === null ? t(`planche.info.courbe-libre.plan.${info.plan.orientation}`) : t("planche.info.courbe-libre.plan.horizontal-altitude", { altitude: ecrire(info.plan.altitude) })}</dd>
+      <dt>{t("planche.info.courbe-libre.fermee")}</dt>
+      <dd data-planche-info-courbe-fermee={info.fermee}>{info.fermee ? t("planche.info.courbe-libre.oui") : t("planche.info.courbe-libre.non")}</dd>
+      <dt>{t("planche.info.balise")}</dt>
+      <dd>{balise}</dd>
+    </dl>
+  );
+}
+
 export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
@@ -631,6 +926,9 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
     </select>
   );
   if (ids.length === 0) return <p className="inspecteur-aide" data-planche-info="aucune">{t("planche.info.aucune")}</p>;
+  // F03, lot 0 : une courbe libre sélectionnée (toutes ses arêtes) a sa propre Info entité.
+  const courbeLibre = courbeLibreDeLaSelection(modele, ids, dans !== undefined ? { dans } : {});
+  if (courbeLibre) return <InfoCourbeLibre key={courbeLibre} modele={modele} courbe={courbeLibre} dans={dans} separateur={separateur} lecture={lecture} actions={actions} />;
   if (ids.length > 1) {
     const faces = ids.filter((id) => c.faces[id]);
     const recto = new Set(faces.map((id) => c.faces[id]!.materiauRecto ?? ""));
@@ -646,6 +944,8 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
           </>
         )}
         {dans === undefined && <SectionAltitudes modele={modele} ids={ids} reference={referenceNiveaux} />}
+        {dans === undefined && ids.every((id) => murDeOccurrence(modele, id)) && <TypeDesMurs modele={modele} murs={ids.map((id) => murDeOccurrence(modele, id)!)} separateur={separateur} lecture={lecture} actions={actions} />}
+        <SectionStyleTexte modele={modele} ids={ids} lecture={lecture} separateur={separateur} actions={actions} />
       </dl>
     );
   }
@@ -762,6 +1062,7 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
         <dd>{choixBalise(occ.balise, (v) => actions.balise(id, v))}</dd>
         {dans === undefined && <InfoNiveau modele={modele} occ={occ} lecture={lecture} separateur={separateur} reference={referenceNiveaux} onNiveau={(v) => actions.niveau(id, v)} />}
         {dans === undefined && <SectionAltitudes modele={modele} ids={[id]} reference={referenceNiveaux} />}
+        {dans === undefined && <InfoBim modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         <dt>{t("planche.info.ombres")}</dt>
         <dd />
         <dt>
@@ -802,14 +1103,36 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
       </dl>
     );
   }
-  if (g === "cote" && an?.cotes[id]) return <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />;
+  if (g === "cote" && an?.cotes[id])
+    return (
+      <>
+        <PanneauInfoCote modele={modele} id={id} lecture={lecture} separateur={separateur} precision={precision} actions={actions} />
+        <dl className="planche-info">
+          <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} />
+        </dl>
+      </>
+    );
   if (g === "cote" || g === "texte" || g === "guide") {
+    const guide = g === "guide" ? an?.guides[id] : undefined;
     return (
       <dl className="planche-info" data-planche-info={g}>
         <dt>{t(g === "cote" ? "planche.info.cote" : g === "texte" ? "planche.info.texte" : "planche.info.guide")}</dt>
         <dd>{g === "texte" ? an?.textes[id]?.texte : ""}</dd>
-        <dt>{t("planche.infomodele.police")}</dt>
-        <dd />
+        {guide && guide.genre !== "point" && actions.nommerGuide && (
+          <>
+            <dt>{t("planche.info.file")}</dt>
+            <dd>
+              <ChampNomFile key={id} nom={guide.nom ?? ""} lecture={lecture} onValider={(v) => actions.nommerGuide!(id, v)} />
+              <p className="inspecteur-aide">{t("planche.info.file.aide")}</p>
+            </dd>
+          </>
+        )}
+        {g === "texte" ? <SectionStyleTexte modele={modele} ids={[id]} lecture={lecture} separateur={separateur} actions={actions} /> : g === "cote" ? (
+          <>
+            <dt>{t("planche.infomodele.police")}</dt>
+            <dd />
+          </>
+        ) : null}
       </dl>
     );
   }
@@ -1051,7 +1374,7 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions }: {
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -1061,14 +1384,15 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   champDeVision: number;
   onAjouter: () => void;
   onMettreAJour: (id: Id) => void;
-  onAppliquer: (s: Scene) => void;
-  onSupprimer: (id: Id) => void;
+  /** (F14, lot 1) Scène active, renommage en cours et opérations de la liste « Mes scènes ». */
+  active: Id | null;
+  edition: EditionListe;
+  onEdition: (e: EditionListe) => void;
+  actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
   onChampDeVision: (deg: number) => void;
 }) {
-  const scenes = Object.values(modele.annotations?.scenes ?? {});
-  const [active, setActive] = useState<Id | null>(null);
   return (
     <div className="planche-options" data-planche-scenes>
       <div className="barre-groupe">
@@ -1100,26 +1424,7 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
-      {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau">
-        {scenes.map((s) => (
-          <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
-            <button
-              type="button"
-              className="planche-ligne-choix"
-              onClick={() => {
-                setActive(s.id);
-                onAppliquer(s);
-              }}
-            >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
-            </button>
-            {!lecture && (
-              <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} />
     </div>
   );
 }

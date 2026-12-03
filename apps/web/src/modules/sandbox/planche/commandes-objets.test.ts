@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, ajouterSegment, contexte, copier, etirerAretes, grouper, grouperVide, modeleVide, v3 } from "@parcours/sandbox-planche-model";
-import { COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage } from "./commandes-objets";
+import { COMMANDES_DEBIT, COMMANDES_OBJETS, ciblesDeplacement, disponibiliteDebit, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, filAriane, liensRompus, COMMANDES_NUMEROTATION, disponibiliteNumerotation, disponibilitePdf, disponibiliteDxf, disponibiliteTravaux, disponibiliteIfc, disponibiliteFabricant, disponibiliteKml, disponibiliteRedressement, disponibiliteVisionneuse, disponibiliteLot, disponibiliteNuage, COMMANDES_IFC, COMMANDE_CLASSER_IFC } from "./commandes-objets";
+import { REGISTRE_SANDBOX } from "@parcours/sandbox-planche-model";
 
 const base = { lecture: false, entites: 0, objets: 0, verrouilles: false };
 
@@ -265,6 +266,18 @@ describe("IFC structuré (lot C4, étape 6) : disponibilité des commandes", () 
     expect(disponibiliteIfc("importer-ifc", s).motif).toBe("planche.ifc.motif.fichier");
     expect(disponibiliteIfc("importer-ifc", { ...s, lu: true, lecture: true }).motif).toBe("planche.debit.motif.lecture");
     expect(disponibiliteIfc("importer-ifc", { ...s, lu: true }).disponible).toBe(true);
+  });
+
+  it("(F16, lot 1) classer l'objet : un seul objet sélectionné, même en lecture ; Maj+I, C, icône propre, Info entité", () => {
+    const s = { bloquant: false, lu: false, lecture: false };
+    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 0 }).motif).toBe("planche.ifc.motif.un-objet");
+    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 2 }).motif).toBe("planche.ifc.motif.un-objet");
+    expect(disponibiliteIfc("classer-objet-ifc", { ...s, objets: 1, lecture: true }).disponible).toBe(true);
+    const c = COMMANDES_IFC.find((x) => x.id === "classer-objet-ifc")!;
+    expect([c.raccourci, c.picto.nom, c.libelle]).toEqual(["Ctrl+Maj+Espace, Maj+I, C", "category-2", "planche.ifc.classer-objet-ifc"]);
+    expect(COMMANDE_CLASSER_IFC).toBe("Ctrl+Maj+Espace, Maj+I, C");
+    expect(REGISTRE_SANDBOX.filter((e) => e.pictogramme.nom === "category-2").map((e) => e.id)).toEqual(["classer-objet-ifc"]);
+    expect(REGISTRE_SANDBOX.filter((e) => e.raccourci === "Ctrl+Maj+Espace, Maj+I, C").map((e) => e.id)).toEqual(["classer-objet-ifc"]);
   });
 });
 

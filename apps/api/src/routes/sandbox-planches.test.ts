@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
-import { ajouterRectangle, modeleVide, v3 } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, contenuJalon, modeleVide, poserJalon, registreCompte, registreVide, v3, type Modele } from "@parcours/sandbox-planche-model";
 import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
@@ -82,5 +82,42 @@ describe("Planches enregistrées sur le serveur — /sandbox/planches", () => {
     expect(x.body.serveur.version).toBe(1);
     expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
     expect((await a.get("/sandbox/planches/p1")).status).toBe(404);
+  });
+
+  it("F19, jalons sur le compte : informations et registre réunis, contenus contrôlés par l'empreinte, retirés avec la Planche", async () => {
+    const a = await compte("planches-jalons@example.com");
+    const b = await compte("planches-jalons-b@example.com");
+    expect((await a.get("/sandbox/planches/p1/versions")).status).toBe(404);
+    expect((await a.put("/sandbox/planches/p1/versions").send({ infos: { altitudeRef: null }, registre: registreCompte(registreVide()) })).status).toBe(404);
+    await a.put("/sandbox/planches/p1").send({ nom: "A", modele: dessin(), versionBase: 0, operations: [] });
+    const vide = await a.get("/sandbox/planches/p1/versions");
+    expect(vide.status).toBe(200);
+    expect(vide.body).toEqual({ infos: null, registre: registreCompte(registreVide()), jalons: [] });
+    // Deux appareils posent chacun un jalon : le second envoi n'efface pas le premier.
+    const m = dessin(4) as Modele;
+    const j1 = poserJalon(registreVide(), m, { nom: "Esquisse", date: "2026-11-30T10:00:00.000Z", id: "j-1" });
+    const j2 = poserJalon(registreVide(), dessin(6) as Modele, { nom: "Permis", date: "2026-11-30T11:00:00.000Z", id: "j-2" });
+    const infos = { altitudeRef: 412.5, origine: { planche: "p0", nomPlanche: "Origine", jalon: "j-0", nomJalon: "Départ" } };
+    const e1 = await a.put("/sandbox/planches/p1/versions").send({ infos, registre: registreCompte(j1.registre) });
+    expect(e1.status).toBe(200);
+    const e2 = await a.put("/sandbox/planches/p1/versions").send({ infos: { altitudeRef: 412.5 }, registre: registreCompte(j2.registre) });
+    expect(e2.body.registre.jalons.map((j: { id: string }) => j.id)).toEqual(["j-2", "j-1"]);
+    expect(e2.body.infos).toEqual({ altitudeRef: 412.5 });
+    expect((await a.put("/sandbox/planches/p1/versions").send({ infos: { altitudeRef: "x" }, registre: registreCompte(registreVide()) })).status).toBe(400);
+    expect((await a.put("/sandbox/planches/p1/versions").send({ infos, registre: { jalons: [] } })).status).toBe(400);
+    // Contenu : l'empreinte du jalon fait foi ; rangé une fois, jamais réécrit.
+    expect((await a.put("/sandbox/planches/p1/jalons/j-1").send({ contenu: contenuJalon(dessin(9) as Modele) })).status).toBe(400);
+    expect((await a.put("/sandbox/planches/p1/jalons/j-9").send({ contenu: j1.contenu })).status).toBe(404);
+    expect((await a.put("/sandbox/planches/p1/jalons/j-1").send({ contenu: j1.contenu })).status).toBe(201);
+    expect((await a.put("/sandbox/planches/p1/jalons/j-1").send({ contenu: j1.contenu })).status).toBe(200);
+    expect((await a.get("/sandbox/planches/p1/jalons/j-1")).body).toEqual({ contenu: j1.contenu });
+    expect((await a.get("/sandbox/planches/p1/jalons/j-2")).status).toBe(404);
+    expect((await a.get("/sandbox/planches/p1/versions")).body.jalons).toEqual(["j-1"]);
+    // Un autre compte ne voit rien.
+    expect((await b.get("/sandbox/planches/p1/versions")).status).toBe(404);
+    expect((await b.get("/sandbox/planches/p1/jalons/j-1")).status).toBe(404);
+    // Retirés avec la Planche.
+    expect((await a.delete("/sandbox/planches/p1?version=1")).status).toBe(204);
+    expect((await pool.query("SELECT 1 FROM sandbox_planches_jalons UNION ALL SELECT 1 FROM sandbox_planches_versions")).rowCount).toBe(0);
   });
 });

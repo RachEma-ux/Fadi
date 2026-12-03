@@ -63,7 +63,14 @@ export type EvenementOutil =
     }
   /** Début / fin d'un glisser (sélection fenêtre, gomme glissée, main levée). */
   | { readonly genre: "appui"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
-  | { readonly genre: "glisser"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
+  | {
+      readonly genre: "glisser";
+      readonly rayon: Rayon;
+      readonly tolerance: number;
+      readonly ecran: { x: number; y: number };
+      /** (F03, lot 1, optionnel) Au doigt : millisecondes écoulées depuis l'appui (« toucher, garder, glisser »). */
+      readonly toucherDepuis?: number;
+    }
   | { readonly genre: "relache"; readonly rayon: Rayon; readonly tolerance: number; readonly ecran: { x: number; y: number } }
   | { readonly genre: "touche"; readonly touche: Touche; readonly etat: "enfoncee" | "relachee" }
   /** Texte validé (Entrée) dans le champ Mesures. */
@@ -80,13 +87,18 @@ export interface OptionOutil {
   readonly id: string;
   readonly valeur: string;
   readonly valeurs: readonly { readonly id: string; readonly disponible: boolean; readonly raccourci?: string }[];
+  /**
+   * (F02, lot 4) Réglage saisi plutôt que choisi (Dépouille) : un champ dans la barre d'options, `valeur` est son texte,
+   * la saisie validée passe par `configurer(id, texte)` ; `valeurs` est alors vide.
+   */
+  readonly champ?: { readonly unite: string; readonly disponible: boolean };
 }
 
 export interface VueOutil {
   /** Consigne de la barre d'état (français, fidèle au relevé). */
   readonly consigne: string;
   /** Libellé et valeur courante du champ Mesures (`null` = champ inactif pour cette étape). */
-  readonly mesures: { readonly libelle: string; readonly valeur: string; readonly saisie: ContexteSaisie } | null;
+  readonly mesures: { readonly libelle: string; readonly valeur: string; readonly saisie: ContexteSaisie; /** (F02, lot 1b) Aide affichée après le champ (« Tab : hauteur »). */ readonly aide?: string } | null;
   /** Inférence courante (point, couleur, infobulle). */
   readonly inference: Inference | null;
   /** (Ajout, optionnel) Symbole d'angle droit : sommet et deux directions unitaires (Ligne perpendiculaire à une arête). */
@@ -129,6 +141,98 @@ export interface VueOutil {
   readonly metre?: { readonly derniere: { readonly a: Vec3; readonly b: Vec3 } | null; readonly guide: { readonly id: string; readonly pas: Vec3 } | null };
   /** (Lot Planche 8) Options de l'outil actif, affichées en boutons (barre d'options, toucher). */
   readonly options?: readonly OptionOutil[];
+  /** (F02, lot 1a) Lecture de l'outil « Lire la pente » (panneau de droite) : survolée ou épinglée. */
+  readonly pente?: {
+    readonly genre: import("../modification-f02.js").GenreLecture;
+    /** Pente en % (null : verticale) ; plage pour une face gauche. */
+    readonly pente: number | null;
+    readonly angle: number;
+    readonly gauche: { readonly min: number; readonly max: number } | null;
+    readonly epinglee: boolean;
+  } | null;
+  /** (F02, lot 2) État de « Étirer » (panneau de droite) : mode, plans ou fenêtre ou cible, aperçu. */
+  readonly etirer?: {
+    readonly mode: import("./etirer.js").ModeEtirer;
+    readonly axe: import("../etirer-f02.js").AxeCible;
+    /** Zone entre les plans (m) ; null tant que les deux plans ne sont pas posés. */
+    readonly zone: number | null;
+    /** Allongement affiché dans le champ du panneau (texte). */
+    readonly allongement: string;
+    readonly etires: number;
+    readonly deplaces: number;
+    readonly fixes: number;
+    readonly longueurAvant: number | null;
+    readonly longueurApres: number | null;
+    readonly pliees: number;
+    readonly objetsDeplaces: number;
+    readonly objetsEtires: number;
+    readonly murs: readonly { readonly id: string; readonly avant: number; readonly apres: number }[];
+    readonly baiesDeplacees: number;
+    readonly baiesGardees: number;
+    readonly facteurs: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly avant: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly apres: Readonly<Record<import("../etirer-f02.js").AxeCible, number>> | null;
+    readonly verrous: readonly import("../etirer-f02.js").AxeCible[];
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
+  /** (F02, lot 3) État de « Copier le long d'un chemin » (panneau de droite) : répartition, valeur, orientation, aperçu. */
+  readonly copierChemin?: {
+    readonly repartition: import("../copier-chemin-f02.js").RepartitionChemin;
+    readonly valeur: string;
+    readonly orientation: import("../copier-chemin-f02.js").OrientationChemin;
+    readonly cheminChoisi: boolean;
+    readonly longueur: number | null;
+    readonly aretes: number;
+    readonly ferme: boolean;
+    readonly copies: number | null;
+    readonly entraxe: number | null;
+    readonly reste: number | null;
+    readonly baseCliquee: boolean;
+    readonly pret: boolean;
+  };
+  /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
+  /** (F02, lot 5) Panneau « Projeter sur une face ». */
+  readonly projeterFace?: {
+    readonly direction: import("../projeter-face-f02.js").DirectionProjection;
+    readonly resultat: import("../projeter-face-f02.js").ResultatProjection;
+    readonly faceChoisie: boolean;
+    readonly aire: number | null;
+    readonly pente: number | null;
+    readonly projetees: number | null;
+    readonly coupees: number | null;
+    readonly distance: number | null;
+    readonly pret: boolean;
+  };
+  /** (F02, lot 5) Panneau « Déformer ». */
+  readonly deformer?: {
+    readonly mode: import("../deformer-f02.js").ModeDeformer;
+    readonly profil: import("../deformer-f02.js").ProfilEffiler;
+    readonly axe: import("../deformer-f02.js").AxeDeformer | null;
+    readonly axeParDefaut: boolean;
+    readonly glissement: import("../deformer-f02.js").AxeDeformer | null;
+    readonly valeur: string;
+    readonly valeurLue: number | null;
+    readonly tranches: string;
+    readonly tranchesEffectives: number;
+    readonly pointFixeClique: boolean;
+    readonly sommets: number | null;
+    readonly pliees: number;
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
+  readonly coplanaire?: {
+    readonly mode: import("../modification-f02.js").ModePlan;
+    readonly altitude: string;
+    readonly faceDesignee: boolean;
+    readonly sommets: number;
+    readonly deplaces: number;
+    /** Plus grand déplacement (m). */
+    readonly maximum: number;
+    readonly pliees: number;
+    readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
 }
 
 /** Contexte partagé fourni par le rendu à chaque événement. */
@@ -149,6 +253,8 @@ export interface ContexteOutil {
   readonly separateurDecimal: "." | ",";
   /** Sélection de cadre : l'interface fournit les ids dont la projection écran est dans / touche le cadre. */
   readonly entitesDansCadre?: (de: { x: number; y: number }, a: { x: number; y: number }, genre: "fenetre" | "croisee") => readonly string[];
+  /** (F02, lot 2) Projection écran (pixels) d'un point monde, `null` hors champ : fenêtre de l'outil Étirer. */
+  readonly projeterEcran?: (p: Vec3) => { x: number; y: number } | null;
   /** (Ajout lot 2, optionnel) Même chose pour un contour polygonal quelconque (Lasso). */
   readonly entitesDansContour?: (contour: readonly { x: number; y: number }[], genre: "fenetre" | "croisee") => readonly string[];
   /** (Ajout lot 2, optionnel) Occurrence (groupe / composant) en cours d'édition ; absent = racine (§5.6). */
@@ -182,6 +288,11 @@ export interface ContexteOutil {
   readonly planDeTravail?: PlanDeTravail;
   /** (Lot 6) Moteur booléen injecté par l'interface (manifold-3d) ; absent = outils de solides indisponibles. */
   readonly booleens?: AdaptateurBooleens;
+  /**
+   * (F04, lot 1) Case « Garder les volumes modifiables » cochée dans la vue (Union, Soustraction, Intersection) : le
+   * résultat est un volume composé qui garde ses volumes sources. Absent ou faux = booléen ordinaire.
+   */
+  readonly volumesModifiables?: boolean;
   /** (Lot 4) Hauteur d'œil courante (m) pour les outils caméra, lue par la vue. */
   readonly hauteurOeil?: number;
   /** Lecteur (droit `read`, C25) : mesure sans rien créer (CA-MET-4). */
@@ -189,13 +300,15 @@ export interface ContexteOutil {
   /** (Lot L12) Section choisie pour les outils Profilé (catalogue sourcé, dimensions saisies ou face) ; absent = aucune. */
   readonly sectionCourante?: SectionCourante;
   /** (Cas 4, étape 4) Épaisseur et hauteur du mur, saisies dans la barre d'options de l'outil Mur ; absent = saisie invalide. */
-  readonly parametresMur?: { readonly epaisseur: number; readonly hauteur: number; readonly couches?: readonly CoucheMur[] };
+  readonly parametresMur?: { readonly epaisseur: number; readonly hauteur: number; readonly couches?: readonly CoucheMur[]; readonly type?: string };
   /** (Cas 4, lot C1, étape 2) Genre, largeur, hauteur, allège et vantaux de la baie, saisis dans la barre de l'outil Baie ; absent = saisie invalide. */
   /** (Cas 4, lot C1, étape 4a) Épaisseur, usage et décalage du dessus de la dalle, saisis dans la barre de l'outil Dalle ; absent = saisie invalide. */
   readonly parametresDalle?: { readonly epaisseur: number; readonly usage: import("../dalles.js").UsageDalle | null; readonly decalage: number };
   /** (Cas 4, lot C1, étape 4b) Type, pente, épaisseur et décalage de base de l'outil Toiture (barre d'options). */
   /** (Cas 4, lot C1, étape 4c) Niveaux, largeur, contremarches et paillasse de l'outil Escalier (barre d'options). */
   readonly parametresEscalier?: import("../escaliers.js").ParametresEscalier;
+  /** (Famille F07, lot 1) Façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options) ; absent = saisie invalide. */
+  readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   readonly parametresBaie?: { readonly genre: import("../annotations.js").GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 };
   /** (Cas 4, étape 7b) Date du jour « AAAA-MM-JJ » (outil Réserve) ; absent = aucune réserve posée. */
@@ -267,6 +380,8 @@ export interface Transition<E> {
   readonly editerTexte?: { readonly id: string; readonly texte: string };
   /** (Cas 2, lot 5, n° 110) Point d'observation cliqué (monde) : l'interface trace la course solaire et les masques. */
   readonly pointObserve?: Vec3;
+  /** (F06, lot 1) Point désigné (monde) pour une valeur d'un panneau : la cote d'aplatissement du fond DAO. */
+  readonly pointDesigne?: Vec3;
 }
 
 /** (Lot Planche 9, EX-CMD-04) Touche de modification enfoncée puis relâchée seule (sans autre touche ni geste). */
