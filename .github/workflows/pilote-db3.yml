@@ -1,0 +1,100 @@
+name: Pilote temporaire DB-3 (aucun deploiement)
+on:
+  push:
+    branches: [pilot/fadi-db3-deux-bases-20261203]
+permissions:
+  contents: read
+jobs:
+  api:
+    if: ${{ github.repository == 'RachEma-ux/Fadi' && github.ref == 'refs/heads/pilot/fadi-db3-deux-bases-20261203' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        essai: [temoin, a, b]
+    name: DB-3 pilote (${{ matrix.essai }})
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: fadi
+          POSTGRES_PASSWORD: fadi_ci_password
+          POSTGRES_DB: fadi_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://fadi:fadi_ci_password@localhost:5432/fadi_test
+      WEB_ORIGIN: http://localhost:5173
+      AUTH_RATE_LIMIT: "1000"
+      AUTH_IDENTIFIER_RATE_LIMIT: "500"
+      API_RATE_LIMIT: "5000"
+      ESSAI: ${{ matrix.essai }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Vérifier le périmètre du pilote
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD^)" = 64a80736fd9d45b586097c3508b71ebfdbe347df
+          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' .github/workflows/pilote-db3.yml scripts/db3/pilote-deux-bases.mjs)"
+          test -z "$(git status --porcelain --untracked-files=no)"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm run db:migrate
+      - name: GDAL (comme dans validate)
+        shell: bash
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -exec mv -t /tmp {} +
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gdal-bin
+          gdalinfo --version
+      - name: Préparer la base jetable et signer l'attestation DB-3
+        env:
+          FADI_TEST_DB_SIGNING_KEY: ${{ secrets.FADI_TEST_DB_SIGNING_KEY }}
+        shell: bash
+        run: |
+          test -n "$FADI_TEST_DB_SIGNING_KEY"
+          DB3_ADMIN_URL=postgresql://fadi:fadi_ci_password@127.0.0.1:5432/fadi_test \
+            DB3_KEY_ID=fadi-ci-db3 DB3_RUN_ID="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$ESSAI" \
+            DB3_COMMIT_SHA="$GITHUB_SHA" DB3_SORTIE="$RUNNER_TEMP/db3" \
+            node scripts/db3/preparer-base-test.mjs
+          echo "::add-mask::$(sed -n 's|^TEST_DATABASE_URL=postgresql://[^:]*:\([^@]*\)@.*|\1|p' "$RUNNER_TEMP/db3/env")"
+      - name: Exécuter les tests API
+        shell: bash
+        run: |
+          set -a
+          . "$RUNNER_TEMP/db3/env"
+          set +a
+          node scripts/db3/pilote-deux-bases.mjs "$ESSAI"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.essai }}
+          path: ${{ runner.temp }}/${{ matrix.essai }}.json
+          retention-days: 3
+          if-no-files-found: error
+  comparer:
+    needs: [api]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: mesures
+      - run: node scripts/db3/pilote-deux-bases.mjs compare
