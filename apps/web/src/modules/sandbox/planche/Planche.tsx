@@ -2062,7 +2062,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Ctrl + G : la sélection devient un groupe (un pas) ; l'ouverture d'un groupe reste le double-clic de Sélection. */
   const grouperSelection = useCallback(() => {
-    if (readOnly) return;
+    if (readOnly) return false;
     const sel = selectionRef.current.filter((id) => genreAnnotation(id) === null);
     // Objets O-1 (D-203) : Control, appuyé avant G, est aussi parvenu à l'outil (Pousser/Tirer : « Nouvelle face ») ;
     // la machine est remise à zéro que le groupement réussisse ou non (le registre du lot 9 lira les modificateurs au relâchement).
@@ -2070,7 +2070,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (sel.length === 0) {
       setMessage(t("planche.groupe.vide"));
       rafraichir();
-      return;
+      return false;
     }
     try {
       const m = histRef.current.present.modele;
@@ -2082,8 +2082,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const rompus = liensRompus(m, r.modele);
       setMessage(rompus > 0 ? `${t("planche.groupe.cree")} ${t("planche.objets.liens-rompus", { nombre: String(rompus) })}` : t("planche.groupe.cree"));
       rafraichir();
+      return true;
     } catch (err) {
       setMessage(err instanceof Error ? err.message : String(err));
+      return false;
     }
   }, [poserHistorique, rafraichir, readOnly, setSelection]);
 
@@ -2096,17 +2098,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Opération sur les objets hors machine (menu contextuel, panneaux) : un pas d'historique, machine réinitialisée. */
   const operer = useCallback(
     (nom: string, fn: (m: Modele, dans: string | undefined) => { modele: Modele; selection?: readonly string[]; message?: string | null } | null) => {
-      if (readOnly) return;
+      if (readOnly) return false;
       try {
         const r = fn(histRef.current.present.modele, dansRef.current);
-        if (!r) return;
-        if (r.modele !== histRef.current.present.modele) poserHistorique(enregistrer(histRef.current, r.modele, nom, false));
+        if (!r) return false;
+        const change = r.modele !== histRef.current.present.modele;
+        if (change) poserHistorique(enregistrer(histRef.current, r.modele, nom, false));
         if (r.selection) setSelection(r.selection);
         etatMachineRef.current = machineParId(outilRef.current)?.initial() ?? null;
         setMessage(r.message ?? null);
         rafraichir();
+        return change;
       } catch (err) {
         setMessage(err instanceof Error ? err.message : String(err));
+        return false;
       }
     },
     [poserHistorique, rafraichir, readOnly, setSelection],
@@ -2393,12 +2398,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setRenommage([...cheminRef.current, ids[0]!]);
   }, [readOnly]);
   const ouvrirDialogueComposant = useCallback(() => {
-    if (readOnly) return;
+    if (readOnly) return false;
     if (selectionRef.current.filter((id) => genreAnnotation(id) === null).length === 0) {
       setMessage(t("planche.composant.vide"));
-      return;
+      return false;
     }
     setDialogueComposant(true);
+    return true;
   }, [readOnly]);
   const intersecterSelection = useCallback(
     () =>
@@ -2674,8 +2680,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             { id: "aire-materiau", libelle: t("planche.menu.aire.materiau"), action: () => aireDe("materiau") },
           ],
         });
-        entrees.push({ id: "composant", libelle: t("planche.menu.composant"), separateurAvant: true, grise: readOnly, action: ouvrirDialogueComposant });
-        entrees.push({ id: "groupe", libelle: t("planche.menu.groupe"), grise: readOnly, action: grouperSelection });
+        entrees.push({ id: "composant", libelle: t("planche.menu.composant"), separateurAvant: true, grise: readOnly, action: () => executerObjetRef.current("composant") });
+        entrees.push({ id: "groupe", libelle: t("planche.menu.groupe"), grise: readOnly, action: () => executerObjetRef.current("groupe") });
         entrees.push({ id: "intersection", libelle: t("planche.menu.intersection"), grise: readOnly || (faces.length === 0 && occs.length === 0), sous: [{ id: "intersection-modele", libelle: t("planche.menu.intersection.modele"), action: intersecterSelection }] });
         // Objets O-2 (EX-UI-06) : surface liée à ses arêtes sources (racine seulement) → « Détacher le lien ».
         if (dans === undefined && faces.length > 0 && liensDesFaces(m, faces).length > 0) entrees.push({ id: "detacher-lien", libelle: t("planche.lien.detacher"), separateurAvant: true, grise: readOnly, action: detacherLienSelection });
@@ -2690,15 +2696,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           entrees.push({ id: adoucies ? "durcir" : "adoucir", libelle: t(adoucies ? "planche.menu.durcir" : "planche.menu.adoucir"), separateurAvant: true, grise: readOnly, action: () => adoucirSelection(!adoucies) });
           // Lot 6 : « Diviser » lance l'outil Diviser sur l'arête choisie (nombre de segments), comme SketchUp.
           entrees.push({ id: "diviser", libelle: t("planche.menu.diviser"), grise: readOnly, action: () => choisirOutil("diviser") });
-          if (aretes.some((id) => c.aretes[id]?.courbe)) entrees.push({ id: "diviser-courbe", libelle: t("planche.menu.diviser-courbe"), grise: readOnly, action: diviserCourbeSelection });
+          if (aretes.some((id) => c.aretes[id]?.courbe)) entrees.push({ id: "diviser-courbe", libelle: t("planche.menu.diviser-courbe"), grise: readOnly, action: () => executerObjetRef.current("diviser-courbe") });
         }
         if (occs.length > 0) {
           const composant = def?.genre === "composant";
           entrees.push({ id: "modifier", libelle: t(composant ? "planche.menu.modifier-composant" : "planche.menu.modifier-groupe"), separateurAvant: true, grise: !unObjet || verrouille, action: () => unObjet && ouvrirOccurrence(unObjet.id) });
-          entrees.push({ id: "eclater", libelle: t("planche.menu.eclater"), grise: readOnly || verrouille, action: eclaterSelection });
+          entrees.push({ id: "eclater", libelle: t("planche.menu.eclater"), grise: readOnly || verrouille, action: () => executerObjetRef.current("eclater") });
           entrees.push({ id: "renommer", libelle: t("planche.menu.renommer"), grise: readOnly || !unObjet, action: ouvrirRenommage });
           entrees.push({ id: "deplacer-vers", libelle: t("planche.menu.deplacer-vers"), grise: readOnly || verrouille || faces.length + aretes.length > 0, action: ouvrirDeplacer });
-          entrees.push({ id: "rendre-unique", libelle: t("planche.menu.rendre-unique"), grise: readOnly || !def || nombreOccurrences(m, def.id) <= 1, action: rendreUniqueSelection });
+          entrees.push({ id: "rendre-unique", libelle: t("planche.menu.rendre-unique"), grise: readOnly || !def || nombreOccurrences(m, def.id) <= 1, action: () => executerObjetRef.current("rendre-unique") });
           entrees.push({ id: "coque", libelle: t("planche.menu.coque"), grise: readOnly || occs.length !== 2 || booleensEtatRef.current !== "ok", action: coqueSelection });
           entrees.push({ id: "adoucir-lisser", libelle: t("planche.menu.adoucir-lisser"), grise: readOnly, action: () => setPanneau("adoucir") });
           entrees.push({ id: "reinitialiser-echelle", libelle: t("planche.menu.reinitialiser-echelle"), grise: true });
@@ -9008,7 +9014,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const volumeOuvertIci = dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert === true;
   /** F04, lot 1 (maquette f04-lot1c) : Finaliser — le volume devient un groupe ordinaire (son résultat), un pas. */
   const finaliserVolumeChoisi = (id: string): void =>
-    operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
+    void operer(t("planche.volume.finaliser.operation"), (m) => ({ modele: finaliserVolume(m, id), selection: [id], message: t("planche.volume.finalise") }));
   /** Finaliser au clavier ou par « Outils ▾ » : le volume composé fermé (et non verrouillé) de la sélection. */
   const volumeAFinaliser = (): string | null => {
     const m = histRef.current.present.modele;
@@ -9139,11 +9145,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     };
   };
   const executerObjet = (id: IdCommandeObjet) => {
-    if (id === "groupe") grouperSelection();
-    else if (id === "composant") ouvrirDialogueComposant();
-    else if (id === "eclater") eclaterSelection();
-    else if (id === "rendre-unique") rendreUniqueSelection();
-    else diviserCourbeSelection();
+    if (masqueesRef.current.has(`commande:${id}`) || !disponibiliteObjet(id, etatSelectionObjets()).disponible) return;
+    const execute = id === "groupe" ? grouperSelection()
+      : id === "composant" ? ouvrirDialogueComposant()
+      : id === "eclater" ? eclaterSelection()
+      : id === "rendre-unique" ? rendreUniqueSelection()
+      : diviserCourbeSelection();
+    if (execute) noterRecenteRef.current(`commande:${id}`);
   };
   const executerNavigateur = (id: IdCommandeNavigateur) => (id === "groupe-vide" ? creerGroupeVide() : id === "deplacer-vers" ? ouvrirDeplacer() : ouvrirRenommage());
   /** Commandes du Navigateur avec leur disponibilité : barre du Navigateur et « Outils ▾ ». */
@@ -11876,12 +11884,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Lot 9 : exécution d'une entrée du registre au clavier, après la disponibilité de sa famille (mêmes motifs qu'ailleurs). */
   executerCommandeRef.current = (c: EntreeRegistre) => {
     if (masqueesRef.current.has(`commande:${c.id}`)) return;
-    // F20, lot 0 : Répéter relance la plus récente ; toute autre commande vient en tête des récentes.
-    if (c.id === "repeter-commande") {
-      repeterRef.current();
+    // Le clavier et les menus emploient la même disponibilité et la même exécution que la liste Outils.
+    // Les commandes historiques sans entrée dans cette liste gardent leur comportement, sans polluer les récentes.
+    const commande = commandesListe.find(({ id }) => id === c.id);
+    if (commande) {
+      if (!commande.motif) commande.executer();
       return;
     }
-    noterRecenteRef.current(`commande:${c.id}`);
     const s = etatSelectionObjets();
     if (c.famille === "repere") {
       executerRepere(c.id as IdCommandeRepere);
@@ -12183,9 +12192,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     .map((c) => {
       const extension = extensionDeLaCommande(c.id);
       // F20, lot 0 : une commande lancée par la liste, une barre ou la grille vient en tête des récentes.
-      const executer = c.id === "repeter-commande" ? c.executer : () => {
-        noterRecenteRef.current(`commande:${c.id}`);
+      const executer = () => {
+        if (c.motif) return;
         c.executer();
+        // Les commandes d'objet notent leur résultat réel dans le chemin partagé avec les actions contextuelles.
+        if (c.id !== "repeter-commande" && !COMMANDES_OBJETS.some(({ id }) => id === c.id)) {
+          noterRecenteRef.current(`commande:${c.id}`);
+        }
       };
       return { ...c, executer, groupe: groupeDeCommande(c.id), ...(extension ? { extension } : {}) };
     });
@@ -12362,9 +12375,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // l'infobulle nomme l'opération ; l'outil Zoom (Z) à côté de Cadrer, enfoncé quand il est l'outil courant.
   const opAnnuler = operationAAnnuler(histRef.current);
   const opRetablir = operationARetablir(histRef.current);
+  const actionRepeter = commandesListe.filter((c) => c.id === "repeter-commande").map((c): ActionBarre => ({
+    id: c.id,
+    picto: c.picto,
+    libelle: c.nom,
+    texte: t("planche.repeter.court"),
+    titre: `${c.nom} (${afficherRaccourci(c.raccourci)})`,
+    onClick: c.executer,
+    attributs: { "data-planche-commande": c.id },
+  }));
   const groupeHistorique: ActionBarre[] = [
     { id: "annuler", picto: "annuler" as const, libelle: t("planche.annuler"), texte: t("planche.annuler"), titre: opAnnuler ? t("planche.annuler.titre", { operation: opAnnuler }) : `${t("planche.annuler")} — ${t("planche.rien.annuler")}`, onClick: annulerPas, disabled: readOnly || opAnnuler === null, attributs: { "data-planche-annuler": "" } },
     { id: "retablir", picto: "retablir" as const, libelle: t("planche.retablir"), texte: t("planche.retablir"), titre: opRetablir ? t("planche.retablir.titre", { operation: opRetablir }) : `${t("planche.retablir")} — ${t("planche.rien.retablir")}`, onClick: retablirPas, disabled: readOnly || opRetablir === null, attributs: { "data-planche-retablir": "" } },
+    ...actionRepeter,
   ];
   const actionZoom: ActionBarre[] = ((o) =>
     o ? [{ id: "zoom", picto: pictoOutil(o.id), libelle: nomOutil(o), texte: nomOutil(o), titre: `${nomOutil(o)} (${afficherRaccourci(raccourciOutil(o)!)})`, onClick: () => choisirOutil(o.id), pressed: outilId === o.id, attributs: { "data-planche-action-outil": o.id } }] : [])(outilParId("zoom"));
@@ -12372,7 +12395,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     ...(tactile || etroit || pointeurGrossier
       ? (["zoom-moins", "zoom-plus"] as const)
           .map((id) => COMMANDES_VUE.find((c) => c.id === id)!)
-          .map((c) => ({ id: c.id, picto: c.picto, libelle: t(c.libelle), titre: `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`, onClick: () => executerVue(c.id), attributs: { "data-planche-zoom": c.id === "zoom-plus" ? "plus" : "moins" } }))
+          .map((c) => ({ id: c.id, picto: c.picto, libelle: t(c.libelle), titre: `${t(c.libelle)} (${afficherRaccourci(c.raccourci)})`, onClick: () => commandesListe.find(({ id }) => id === c.id)?.executer(), attributs: { "data-planche-zoom": c.id === "zoom-plus" ? "plus" : "moins" } }))
       : []),
   ];
   // Maquette validée : Cadrer · Zoom seulement ; zoom − / + restent dans la barre flottante du téléphone.
@@ -12406,7 +12429,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   ];
   const actionIsoler: ActionBarre[] = [
     // Objets O-5 : Isoler, présent avec une sélection ou pendant l'isolement (enfoncé), qui le lève.
-    ...commandesVue()
+    ...commandesListe
       .filter((c) => c.id === "isoler" && c.motif === null)
       .map((c) => ({
         id: c.id,
@@ -12527,7 +12550,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const barreActions = etroit ? (
     <BarreActions
       // Téléphone : même barre flottante, même ordre qu'avant.
-      autres={[actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
+      autres={[...actionRepeter, actionCadrer, ...zoomPas, ...actionDiviser, ...COMMANDES_OBJETS.flatMap(commandeObjet), ...actionIsoler, actionDetacher]}
       reference={racineRef}
       reserve={{ bas: ".planche-volet, [data-planche-pied], [data-barre-outils-docquee], [data-planche-bouton-agents]", droite: ".planche-colonne", gauche: ".planche-outils, .planche-recherche-carte, [data-planche-menu-principal]" }}
       fenetreCle={`${detache}|${hautDocquee ?? ""}`}

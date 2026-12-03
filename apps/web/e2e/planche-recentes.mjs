@@ -148,12 +148,52 @@ check("Répéter reprend Déplacer", (await outil()) === "deplacer", await outil
 const message = (await page.locator("[data-planche-message]").textContent().catch(() => "")) ?? "";
 check("la barre d'état dit ce qui a été répété", message.includes("Répété : Déplacer"), message);
 
+// --- Barre d'opérations et raccourci refusé -------------------------------------------------------------------------------
+const boutonRepeter = page.locator('[data-planche-commande="repeter-commande"]');
+check("ordinateur : bouton Répéter nommé dans la barre d'opérations", (await boutonRepeter.count()) === 1 && (await boutonRepeter.textContent())?.includes("Répéter"));
+await vue.focus();
+await page.keyboard.press("Space");
+await page.keyboard.press("Control+g");
+await boutonRepeter.click();
+check("Ctrl+G sans sélection ne remplace pas la commande à répéter", (await outil()) === "deplacer", await outil());
+check("Ctrl+G refusé et Répéter ne sont pas dans les récentes", !(await recentesServeur()).some((c) => c === "commande:groupe" || c === "commande:repeter-commande"));
+
 // --- Téléphone ----------------------------------------------------------------------------------------------------------
 await page.setViewportSize({ width: 390, height: 844 });
 await ouvrirPlanche();
 await ouvrirLoupe();
 check("téléphone : groupe « Récentes » dans la liste de la loupe", (await recentesListe())[0] === "outil:deplacer", JSON.stringify(await recentesListe()));
 await page.screenshot({ path: `${OUT}/4-recentes-telephone.png` });
+
+// La barre contextuelle du téléphone doit enregistrer un vrai Grouper, pas le dernier outil.
+await fermerLoupe();
+check("téléphone : bouton Répéter nommé dans la barre d'opérations", (await boutonRepeter.count()) === 1 && (await boutonRepeter.textContent())?.includes("Répéter"));
+// Préparer la géométrie au bureau : à 390 px, le volet mobile peut recouvrir ces coordonnées.
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.locator("[data-planche-bandeau-actions]").waitFor();
+await vue.focus();
+await page.keyboard.press("r");
+const origine = await page.evaluate(() => window.fadiPlanche.versEcran({ x: 0, y: 0, z: 0 }));
+const coin = await page.evaluate(() => window.fadiPlanche.versEcran({ x: 2, y: 2, z: 0 }));
+const toile = page.locator("[data-planche-vue] canvas").first();
+await toile.click({ position: origine });
+await toile.click({ position: coin });
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.faces).length > 0);
+await page.setViewportSize({ width: 390, height: 844 });
+await page.locator(".barre-actions [data-planche-commande='groupe']").waitFor();
+await vue.focus();
+await page.keyboard.press("m");
+await page.keyboard.press("Space");
+await page.keyboard.press("Control+a");
+const boutonGroupe = page.locator('[data-planche-commande="groupe"]');
+await boutonGroupe.click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 1);
+await page.waitForFunction(async () => ((await (await fetch("/sandbox/preferences", { credentials: "include" })).json()).recentes ?? [])[0] === "commande:groupe");
+const apresGroupe = await recentesServeur();
+check("barre contextuelle : Grouper devient la première récente, une seule fois", apresGroupe[0] === "commande:groupe" && apresGroupe.filter((c) => c === "commande:groupe").length === 1);
+await ouvrirLoupe();
+check("Grouper est visible dans le groupe Récentes", (await recentesListe())[0] === "commande:groupe");
+await fermerLoupe();
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
