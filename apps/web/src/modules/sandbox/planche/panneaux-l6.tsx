@@ -9,9 +9,12 @@
  * - « Coller un tracé » : contenu reconnu, unité (demandée si absente), échelle, plan de pose (n° 112).
  * Aucune donnée : tout vient du fichier, de la Planche ou de la saisie.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
+  compterGroupes,
   disponibiliteCoordonnees,
+  groupesUtiles,
+  nomGroupeFichier,
   empreinteCourte,
   type BrancheEtage,
   type CoordonneesExport,
@@ -404,7 +407,14 @@ export function PanneauCollerTrace({
   onColler,
   onAnnuler,
   echelleValide,
+  fichier = null,
+  garderGroupes = true,
+  onGarderGroupes,
 }: {
+  /** (F15, lot 1) Nom du fichier SVG ouvert (avec son extension) ; `null` : contenu collé. */
+  fichier?: string | null;
+  garderGroupes?: boolean;
+  onGarderGroupes?: (x: boolean) => void;
   lecture: LectureColle | null;
   unite: UniteColle | "";
   onUnite: (u: UniteColle | "") => void;
@@ -418,16 +428,29 @@ export function PanneauCollerTrace({
 }) {
   if (!lecture) return <p className="inspecteur-aide">{t("planche.echange.coller.vide")}</p>;
   const sommets = lecture.traces.reduce((n, x) => n + x.points.length, 0);
+  const { groupes, imbriques } = compterGroupes(lecture);
+  const refuses = lecture.refuses > 0 && lecture.genresRefuses?.length ? `${lecture.refuses} (${lecture.genresRefuses.map((g) => t(`planche.echange.svg.refuse.${g}`)).join(", ")})` : String(lecture.refuses);
   return (
-    <div className="planche-accrochage planche-echange" data-planche-coller-trace>
-      <h4>{t("planche.echange.coller.contenu")}</h4>
+    <div className="planche-accrochage planche-echange" data-planche-coller-trace data-planche-coller-fichier={fichier ?? undefined}>
+      <h4>{t(fichier !== null ? "planche.echange.svg.contenu" : "planche.echange.coller.contenu")}</h4>
       <dl className="planche-accrochage-genres" data-planche-coller-lecture>
+        {fichier !== null && <div className="planche-accrochage-ligne"><dt>{t("planche.echange.svg.fichier")}</dt><dd data-planche-coller-nom-fichier>{fichier}</dd></div>}
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.type")}</dt><dd data-planche-coller-type>{t(`planche.echange.coller.type.${lecture.type}`)}</dd></div>
+        {groupes > 0 && <div className="planche-accrochage-ligne"><dt>{t("planche.echange.svg.groupes")}</dt><dd data-planche-coller-groupes>{imbriques > 0 ? t(imbriques > 1 ? "planche.echange.svg.groupes.imbriques" : "planche.echange.svg.groupes.imbrique", { n: String(groupes), imbriques: String(imbriques) }) : String(groupes)}</dd></div>}
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.traces")}</dt><dd data-planche-coller-traces>{lecture.traces.length}</dd></div>
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.sommets")}</dt><dd data-planche-coller-sommets>{sommets}</dd></div>
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.approchees")}</dt><dd>{lecture.courbesApprochees}</dd></div>
-        <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.refuses")}</dt><dd>{lecture.refuses}</dd></div>
+        <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.refuses")}</dt><dd data-planche-coller-refuses>{refuses}</dd></div>
       </dl>
+      {groupes > 0 && (
+        <>
+          <label className="planche-echange-case planche-svg-case">
+            <input type="checkbox" checked={garderGroupes} onChange={(e) => onGarderGroupes?.(e.target.checked)} onKeyDown={arreter} data-planche-coller-garder-groupes />
+            {t("planche.echange.svg.garder-groupes")}
+          </label>
+          {garderGroupes && <ArbreGroupesSvg lecture={lecture} fichier={fichier} />}
+        </>
+      )}
       <label className="planche-accrochage-champ">
         {t("planche.echange.coller.unite")}
         <select value={unite} onChange={(e) => onUnite(e.target.value as UniteColle | "")} onKeyDown={arreter} data-planche-coller-unite>
@@ -448,12 +471,43 @@ export function PanneauCollerTrace({
           <option value="sol">{t("planche.echange.coller.poser.sol")}</option>
         </select>
       </label>
-      {lecture.unite === null && <p className="planche-echange-avertissement" role="note" data-planche-coller-unite-absente>{t("planche.echange.coller.unite-absente")}</p>}
-      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.echange.coller.titre")}>
-        <button type="button" className="planche-bouton-principal" disabled={unite === "" || !echelleValide} onClick={onColler} data-planche-coller-valider>{t("planche.echange.coller.coller")}</button>
+      {lecture.unite === null && <p className="planche-echange-avertissement" role="note" data-planche-coller-unite-absente>{t(fichier !== null ? "planche.echange.svg.unite-absente" : "planche.echange.coller.unite-absente")}</p>}
+      <div className="planche-debit-barre" role="toolbar" aria-label={t(fichier !== null ? "planche.echange.svg.titre" : "planche.echange.coller.titre")}>
+        <button type="button" className="planche-bouton-principal" disabled={unite === "" || !echelleValide} onClick={onColler} data-planche-coller-valider>{t(fichier !== null ? "planche.echange.svg.poser" : "planche.echange.coller.coller")}</button>
         <button type="button" onClick={onAnnuler} data-planche-coller-annuler>{t("planche.echange.annuler")}</button>
       </div>
-      <p className="inspecteur-aide">{t("planche.echange.coller.note")}</p>
+      <p className="inspecteur-aide">{t(fichier !== null ? "planche.echange.svg.note" : "planche.echange.coller.note")}</p>
     </div>
+  );
+}
+
+/** (F15, lot 1) Arbre des groupes du SVG qui seront posés : nom et nombre de tracés directs. */
+function ArbreGroupesSvg({ lecture, fichier }: { lecture: LectureColle; fichier: string | null }) {
+  const groupes = lecture.groupes ?? [];
+  const utiles = groupesUtiles(lecture);
+  const enfants = (parent: number | null): number[] => groupes.flatMap((g, i) => (g.parent === parent && utiles[i] !== null ? [i] : []));
+  const branche = (i: number, niveau: number): ReactNode[] => {
+    const sous = enfants(i);
+    const n = utiles[i] ?? 0;
+    return [
+      <li key={i} style={{ paddingLeft: `${niveau * 18}px` }} data-planche-coller-groupe={groupes[i]!.nom}>
+        <span className={`planche-svg-fleche${sous.length ? " est-ouverte" : ""}`} aria-hidden="true" />
+        {groupes[i]!.nom}
+        {n > 0 && <small> · {t(n > 1 ? "planche.echange.svg.traces" : "planche.echange.svg.trace", { n: String(n) })}</small>}
+      </li>,
+      ...sous.flatMap((k) => branche(k, niveau + 1)),
+    ];
+  };
+  const decalage = fichier !== null ? 1 : 0;
+  return (
+    <ul className="planche-svg-groupes" data-planche-coller-arbre>
+      {fichier !== null && (
+        <li data-planche-coller-groupe-fichier>
+          <span className="planche-svg-fleche est-ouverte" aria-hidden="true" />
+          <b>{nomGroupeFichier(fichier)}</b> <small>{t("planche.echange.svg.groupe-fichier")}</small>
+        </li>
+      )}
+      {enfants(null).flatMap((i) => branche(i, decalage))}
+    </ul>
   );
 }
