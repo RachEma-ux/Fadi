@@ -70,6 +70,9 @@ describe("Fichiers des références — /sandbox/references", () => {
     expect(contenuConforme("stl", Buffer.alloc(100))).toBe(false);
     expect(contenuConforme("ifczip", Buffer.from([0x50, 0x4b, 0x03, 0x04, 0]))).toBe(true);
     expect(contenuConforme("ifczip", IFC)).toBe(false);
+    // F15, lot 1 : le SVG ouvert est archivé tel quel.
+    expect(contenuConforme("svg", Buffer.from('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L1 1"/></svg>'))).toBe(true);
+    expect(contenuConforme("svg", Buffer.from("<html><body></body></html>"))).toBe(false);
     expect(contenuConforme("glb", Buffer.from("glTF\x02\0\0\0\0\0\0\0", "latin1"))).toBe(true);
     expect(contenuConforme("gltf", Buffer.from('{"asset":{"version":"2.0"}}'))).toBe(true);
     // « asset » après un gros tampon intégré (au-delà des 64 premiers Kio) : accepté ; JSON sans « asset » : refusé.

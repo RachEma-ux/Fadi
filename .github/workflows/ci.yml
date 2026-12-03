@@ -1156,6 +1156,26 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f02-lots-0-1 node apps/web/e2e/planche-f02-lots-0-1.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lot 2) — Étirer entre deux plans, par fenêtre, jusqu'à une cible (apps/web/e2e/planche-f02-lot2.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lot2 node apps/web/e2e/planche-f02-lot2.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lot 3) — Copier le long d'un chemin par pas, par nombre, ajusté (apps/web/e2e/planche-f02-lot3.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lot3 node apps/web/e2e/planche-f02-lot3.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lot 4) — Pousser/Tirer et Épaissir étendus, dépouille, direction imposée, aperçu de toutes les faces (apps/web/e2e/planche-f02-lot4.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lot4 node apps/web/e2e/planche-f02-lot4.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lot 5) — Projeter sur une face (groupe posé sur le pan) et Déformer (effiler, poignée, tordre en tranches) (apps/web/e2e/planche-f02-lot5.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lot5 node apps/web/e2e/planche-f02-lot5.mjs 2>&1 | tee -a e2e.log
       - name: Recette des volumes modifiables (famille F04, lot 1) — case dans la vue de la Soustraction, volume composé ouvert au double-clic (encart, fil d'Ariane, dernier résultat estompé), recalcul à la sortie (Fermer le volume, Échap, clic hors), Annuler, refus de retouche avec Ouvrir le volume et Finaliser (apps/web/e2e/planche-volume-compose.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1281,6 +1301,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-conge node apps/web/e2e/planche-conge.mjs 2>&1 | tee -a e2e.log
+      - name: Recette alléger à l'import (F15, lot 2) — fauteuil PLY, case Alléger, bilan hors du fil principal (triangles, écart mesuré), pose allégée en un pas, écart serré tenu, case décochée tel quel (apps/web/e2e/planche-alleger-import.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-alleger-import node apps/web/e2e/planche-alleger-import.mjs 2>&1 | tee -a e2e.log
       - name: Recette du tableau des menuiseries (famille F07, lot 2) — Maj+B, Maj+M ; une ligne par baie (repère, niveau, genre, L × H, allège, vantaux, sens, mur hôte), tri, filtre, baie montrée hors historique, murs hôtes sélectionnés, export CSV (apps/web/e2e/planche-menuiseries.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1496,6 +1521,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-echanges node apps/web/e2e/planche-echanges.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Ouvrir un fichier SVG avec ses groupes » (F15 Import/export, lot 1) — Planche > Importer > SVG et Maj+I, S ; fichier, groupes imbriqués, refusés par genre, unité demandée ; pose dans un groupe nommé d'après le fichier, couleurs ignorées et comptées, Annuler en un pas ; case décochée ; collage avec groupes (apps/web/e2e/planche-svg-fichier.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-svg-fichier node apps/web/e2e/planche-svg-fichier.mjs 2>&1 | tee -a e2e.log
       - name: Recette des versions (cas 2, lot 7) — jalons, comparaison surlignée, consultation seule, brouillon, variantes, fiche du projet (apps/web/e2e/planche-versions.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

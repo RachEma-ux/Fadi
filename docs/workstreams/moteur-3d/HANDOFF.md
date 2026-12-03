@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-11-28 (UTC).
+Mis à jour : 2026-12-03 (UTC).
 
 ## Point de reprise
 
@@ -11,12 +11,13 @@ Mis à jour : 2026-11-28 (UTC).
 
 ## Dernier état vérifié
 
-- ADR-MOTEUR3D-01 « Proposé » ; règle `lib/moteur-3d` dans `frontieres.json` ; dossier `lib/moteur-3d/` pas encore créé
+- ADR-MOTEUR3D-01 « Accepté » le 3 décembre par le maître d’ouvrage ; règle `lib/moteur-3d` dans `frontieres.json` ; dossier `lib/moteur-3d/` pas encore créé
   (il naît à l'étape 2 avec son premier fichier).
 
 ## Prochaine action
 
-- Après accord et fusion de l'étape 1 : étape 2, déplacer `navigation.ts` dans `apps/web/src/lib/moteur-3d/`, supprimer
+- Vérifier la CI de la [PR #559](https://github.com/RachEma-ux/Fadi/pull/559), la fusion et la préprod.
+- Après fusion de l’étape 1 et accord distinct sur l’étape 2 : déplacer `navigation.ts` dans `apps/web/src/lib/moteur-3d/`, supprimer
   les deux copies, rejouer les tests de navigation et les recettes Atelier / Planche.
 
 ## Tests et preuves

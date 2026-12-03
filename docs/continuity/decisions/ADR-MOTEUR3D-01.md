@@ -1,9 +1,9 @@
 # ADR-MOTEUR3D-01 — Noyau 3D partagé de la web app
 
-Statut : **Proposé** (Proposé / Accepté / Remplacé).
+Statut : **Accepté** (3 décembre 2026).
 Date : 28 novembre 2026.
 Chantier : `moteur-3d` ([`docs/workstreams/moteur-3d/`](../../workstreams/moteur-3d/CONTEXT.md)).
-Issue / PR : [#558](https://github.com/RachEma-ux/Fadi/issues/558) ; PR de l'étape 1 liée à l'Issue.
+Issue / PR : [#558](https://github.com/RachEma-ux/Fadi/issues/558) ; [#559](https://github.com/RachEma-ux/Fadi/pull/559) (étape 1).
 Demande : maître d'ouvrage, 28 novembre 2026 (23 h 26, heure suisse) : « Dits moi la meilleure façon de faire pour sortir
 le cœur 3D de l'Atelier pour le partager que d'en créer un quatrième », puis accord pour l'étape 1 (23 h 29 : « Oui »).
 
@@ -41,7 +41,7 @@ Relevé sur `main@0510cf7` :
 
 ## Décision et responsable
 
-Option C, sous réserve de l'accord explicite du maître d'ouvrage (statut « Proposé » tant qu'il n'est pas donné).
+Option C. Le maître d’ouvrage a validé le 3 décembre 2026 le principe d’un noyau 3D commun à l’Atelier, Studio et Planche. Cette acceptation ne vaut pas lancement des étapes 2 à 6.
 
 1. Le code 3D commun de la web app vit dans `apps/web/src/lib/moteur-3d/`.
 2. Ce dossier **n'importe** aucun `modules/*`, aucune `routes/*`, ni `lib/api`, `lib/auth-context`, `lib/access` : règle

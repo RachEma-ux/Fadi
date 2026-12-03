@@ -105,6 +105,10 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   dalle: "stack",
   "lire-pente": "fadi:lire-pente",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
+  etirer: "fadi:etirer",
+  "copier-chemin": "fadi:copier-chemin",
+  "projeter-face": "fadi:projeter-face",
+  deformer: "fadi:deformer",
   toiture: "home",
   escalier: "stairs-up",
   "garde-corps": "fence",
@@ -199,6 +203,10 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
   "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  etirer: "Ctrl+Maj+Espace, Maj+Q, E",
+  "copier-chemin": "Ctrl+Maj+Espace, Maj+Q, C",
+  "projeter-face": "Ctrl+Maj+Espace, Maj+Q, S",
+  deformer: "Ctrl+Maj+Espace, Maj+Q, D",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
@@ -545,6 +553,9 @@ const commandes: EntreeSandbox[] = [
   // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
   // panneau Exporter au format glTF (même chemin que Planche > Exporter > glTF).
   c("exporter-gltf", "echange", "package-export", "Ctrl+Maj+Espace, Maj+I, B", "outils", true),
+  // Ouvrir un fichier SVG avec ses groupes (F15 Import/export, lot 1, point 32 validé par Roch le 29.11.2026), famille
+  // Échanges (Maj+I) : S comme « SVG ». Le panneau est celui de « Coller un tracé ».
+  c("importer-svg", "echange", "file-code-2", "Ctrl+Maj+Espace, Maj+I, S", "outils", true),
   // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
   c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),

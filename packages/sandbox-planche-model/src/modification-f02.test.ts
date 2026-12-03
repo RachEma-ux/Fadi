@@ -254,8 +254,8 @@ describe("F02 lot 1b : Ligne à pente imposée", () => {
 });
 
 describe("F02 : registre", () => {
-  it("deux machines du catalogue, raccourcis de la porte Maj+Q, icônes sur mesure", () => {
-    expect(MACHINES_F02.map((m) => m.id)).toEqual(["lire-pente", "rendre-coplanaire"]);
+  it("machines du catalogue (Étirer au lot 2), raccourcis de la porte Maj+Q, icônes sur mesure", () => {
+    expect(MACHINES_F02.map((m) => m.id)).toEqual(["lire-pente", "rendre-coplanaire", "etirer", "copier-chemin", "projeter-face", "deformer"]);
     for (const m of MACHINES_F02) {
       expect(outilParId(m.id)).not.toBeNull();
       expect(machineParId(m.id)?.id).toBe(m.id);

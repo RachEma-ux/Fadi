@@ -18,7 +18,7 @@
 
 ## Bloqué
 
-- Aucune tâche bloquée ; chaque étape attend l'accord du maître d'ouvrage.
+- L’accord du 3 décembre couvre la décision d’architecture de l’étape 1. Les étapes 2 à 6 restent à autoriser séparément.
 
 ## Critères de sortie
 

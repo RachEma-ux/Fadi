@@ -11,9 +11,9 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("98 entrées du catalogue : 65 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente et Rendre coplanaire, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, F07), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(98);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(65);
+  it("102 entrées du catalogue : 69 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face et Déformer, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, F07), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(102);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(69);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(20);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();
@@ -51,6 +51,8 @@ describe("registre du Sandbox — contenu", () => {
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "local").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["locaux", true, "panneau-locaux"], ["creer-local", true, "panneau-locaux"], ["supprimer-local", true, "panneau-locaux"]]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "echange").map((e) => [e.id, e.raccourci, e.emplacement, e.horsCatalogue])).toEqual([
       ["exporter-gltf", "Ctrl+Maj+Espace, Maj+I, B", "outils", true],
+      // F15, lot 1 : ouvrir un fichier SVG avec ses groupes, famille Échanges du menu par familles.
+      ["importer-svg", "Ctrl+Maj+Espace, Maj+I, S", "outils", true],
       ["natif-image", "Alt+F1", "panneau-natif-image", true],
     ]);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "plan").map((e) => [e.id, e.raccourci])).toEqual([["plan-vectoriel", "Ctrl+F7"], ["exporter-plan-svg", "Ctrl+F8"], ["rafraichir-plan", "Ctrl+F1"], ["motifs-hachure", "Ctrl+F9"], ["nouveau-motif", "Ctrl+F10"], ["importer-motif", "Ctrl+F11"], ["supprimer-motif", "Ctrl+F12"]]);
@@ -189,7 +191,7 @@ describe("registre du Sandbox — contenu", () => {
 
   it("douze dessins sur mesure validés le 20 octobre 2026, plus ceux de la barre « Axes et repères » (chantier Axes) et de la famille Modification (F02)", () => {
     const fadi = new Set(REGISTRE_SANDBOX.filter((e) => e.pictogramme.source === "fadi" && e.famille !== "repere" && e.id !== "reperes").map((e) => e.pictogramme.nom));
-    expect([...fadi].sort()).toEqual(["aligner", "allonger", "coupe-profil", "debit", "decalage", "eclater", "epaissir", "lire-pente", "onglet", "pousser", "profile", "rapporteur", "rendre-coplanaire", "suivez"]);
+    expect([...fadi].sort()).toEqual(["aligner", "allonger", "copier-chemin", "coupe-profil", "debit", "decalage", "deformer", "eclater", "epaissir", "etirer", "lire-pente", "onglet", "pousser", "profile", "projeter-face", "rapporteur", "rendre-coplanaire", "suivez"]);
     const axes = REGISTRE_SANDBOX.filter((e) => e.famille === "repere").map((e) => e.pictogramme.nom);
     expect(axes.sort()).toEqual(["axes-affichage", "origine-composant", "plan-travail", "plan-verrou", "repere-actif", "repere-aligner", "repere-enregistrer", "repere-modele", "repere-pivoter", "repere-precedent", "reperes-liste", "vue-normale"]);
   });

@@ -1989,6 +1989,23 @@
   outline: 2px solid var(--atelier-accent, #1f5f46);
   outline-offset: 1px;
 }
+/* F02, lot 4 : réglage saisi dans la barre d'options (Dépouille). */
+.sandbox-planche .planche-option-champ {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.sandbox-planche .planche-option-champ input {
+  width: 3.6em;
+  min-height: 36px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+  font: inherit;
+}
+.sandbox-planche .planche-option-champ input:disabled {
+  opacity: 0.45;
+}
 .sandbox-planche .planche-fil {
   flex: 1 1 100%;
   display: flex;
@@ -7790,6 +7807,43 @@
   width: max-content;
   margin-top: 0.15rem;
 }
+
+/* F15, lot 1 : arbre des groupes d'un fichier SVG ouvert (panneau « Ouvrir un fichier SVG »). */
+.sandbox-planche .planche-svg-groupes {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--atelier-ligne, #dce5df) 25%, transparent);
+  line-height: 1.7;
+}
+.sandbox-planche .planche-svg-groupes small {
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-svg-fleche::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  border: 4px solid transparent;
+  border-left: 6px solid currentColor;
+  vertical-align: 1px;
+}
+.sandbox-planche .planche-svg-fleche.est-ouverte::before {
+  transform: rotate(90deg) translateX(2px);
+}
+.sandbox-planche .planche-svg-case {
+  flex-direction: row;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.sandbox-planche .planche-svg-case input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
 /* Terrain du site depuis GeoData (cas 4, lot C3, étape 1 ; maquettes c3-etape-1a-terrain.png et c3-etape-1b-altitude-grille.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="terrain-site"] {
   width: min(34rem, calc(100% - 2rem));
@@ -9433,6 +9487,42 @@
 .sandbox-planche .planche-volume-recours .est-principal {
   background: #1b4d42;
   color: #ffffff;
+}
+
+/* F15, lot 2 : « Alléger à l'import » dans Formats des fabricants. */
+.sandbox-planche .planche-alleger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.sandbox-planche .planche-alleger .planche-alleger-case,
+.sandbox-planche .planche-alleger .planche-alleger-ligne {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-alleger-case {
+  font-weight: 600;
+}
+.sandbox-planche .planche-alleger-case input {
+  width: 16px;
+  height: 16px;
+}
+.sandbox-planche .planche-alleger-ligne input[type="range"] {
+  flex: 1;
+}
+.sandbox-planche .planche-alleger dl {
+  margin: 0;
+}
+.sandbox-planche .planche-alleger-ligne input[type="text"] {
+  flex: none;
+  width: 56px;
+}
+.sandbox-planche .planche-alleger-ligne {
+  white-space: nowrap;
+  margin: 0;
 }
 
 /* F19, lot 2 : section « Historique de cet objet » d'Info entité (maquette f19-lot2a-historique.png). */

@@ -72,7 +72,7 @@ through its own project route (`POST /projects/:id/steps/1/site/site-projet`). G
 reaches sites only through that shared file. Pure rules (validation, computed position, exchange file) are in
 `packages/domain-model/src/site-projet.ts`.
 
-Shared 3D core (ADR-MOTEUR3D-01, proposed 2026-11-28, Issue #558). The Atelier, Studio and the Sandbox Planche each draw 3D
+Shared 3D core (ADR-MOTEUR3D-01, accepted 2026-12-03, Issue #558). The Atelier, Studio and the Sandbox Planche each draw 3D
 with three.js, and the module boundaries have already produced identical copies (`modules/atelier/nouveau/navigation.ts`
 and `modules/sandbox/navigation.ts`). Code common to these 3D views moves, one step at a time and without behaviour change,
 into `apps/web/src/lib/moteur-3d/`: `three` is forbidden in `packages/*`, and the modules may not import each other, so

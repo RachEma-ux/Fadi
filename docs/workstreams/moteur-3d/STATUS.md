@@ -1,10 +1,10 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-11-28 (UTC).
+Mis à jour : 2026-12-03 (UTC).
 
 ## État
 
-**Proposé** — ADR-MOTEUR3D-01 rédigée (étape 1 sur 6) ; aucun code 3D déplacé.
+**Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 reste en PR ; aucun code 3D déplacé.
 
 ## Faits vérifiés
 
@@ -17,14 +17,14 @@ Mis à jour : 2026-11-28 (UTC).
 
 ## Points ouverts
 
-- Acceptation de l'ADR par le maître d'ouvrage.
+- CI de la PR #559, fusion et vérification du déploiement préprod encore à confirmer.
 - Étapes 2 à 6 non engagées.
 
 ## Liens de suivi
 
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - Branche de tâche : `docs/558-noyau-3d-adr`
-- Pull Request : à relever sur GitHub (étape 1).
+- Pull Request : [#559](https://github.com/RachEma-ux/Fadi/pull/559) (étape 1).
 
 ## Préconditions de clôture
 
