@@ -51,7 +51,7 @@ const ouvrirPanneau = async (id) => {
 const arbre = async () =>
   page.locator(".planche-liste-scenes-arbre > li").evaluateAll((lis) =>
     lis.map((li) => {
-      const nom = li.querySelector(".planche-liste-scenes-nom")?.textContent?.trim() ?? li.querySelector("input")?.value ?? "";
+      const nom = li.querySelector(".planche-liste-scenes-nom")?.textContent?.trim() ?? li.querySelector("[data-planche-scene-champ-nom]")?.value ?? "";
       return li.hasAttribute("data-planche-scene-dossier") ? `[${nom}]` : `${li.classList.contains("est-dans-dossier") ? "  " : ""}${nom}`;
     }),
   );

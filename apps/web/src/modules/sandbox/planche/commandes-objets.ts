@@ -20,7 +20,7 @@ export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly strin
   return contexte(m, dans).occurrences[id] ? id : null;
 }
 
-export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe";
+export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection";
 
 export interface CommandeObjet {
   readonly id: IdCommandeObjet;
@@ -46,6 +46,8 @@ export const COMMANDES_OBJETS: readonly CommandeObjet[] = [
   { id: "eclater", ...depuisRegistre("eclater"), libelle: "planche.menu.eclater", court: "planche.objets.court.eclater" },
   { id: "rendre-unique", ...depuisRegistre("rendre-unique"), libelle: "planche.menu.rendre-unique", court: "planche.objets.court.rendre-unique" },
   { id: "diviser-courbe", ...depuisRegistre("diviser-courbe"), libelle: "planche.menu.diviser-courbe", court: "planche.objets.court.diviser-courbe", contextuelle: true },
+  // F05, lot 1 (point 37) : Filtrer la sélection, dans la barre seulement quand la sélection mêle au moins deux types.
+  { id: "filtrer-selection", ...depuisRegistre("filtrer-selection"), libelle: "planche.menu.filtrer-selection", court: "planche.objets.court.filtrer-selection", contextuelle: true },
 ];
 
 export const commandeObjet = (id: IdCommandeObjet): CommandeObjet => COMMANDES_OBJETS.find((c) => c.id === id) as CommandeObjet;
@@ -65,6 +67,8 @@ export interface EtatSelectionObjets {
   readonly aretes?: number;
   /** Courbes touchées par la sélection (Diviser en segments, O-3). */
   readonly courbes?: number;
+  /** (F05, lot 1) Types différents dans la sélection (faces, arêtes, groupes, composants, cotes, textes, guides, plans). */
+  readonly types?: number;
 }
 
 /** Disponibilité et motif (clé du catalogue de messages) quand la commande est grisée. */
@@ -74,6 +78,8 @@ export interface Disponibilite {
 }
 
 export function disponibiliteObjet(id: IdCommandeObjet, s: EtatSelectionObjets): Disponibilite {
+  // Filtrer ne modifie pas le dessin : offert aussi en lecture seule, dès que la sélection mêle deux types.
+  if (id === "filtrer-selection") return (s.types ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.filtrer" };
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
   if (id === "rendre-unique") {
     if (s.objets === 0) return { disponible: false, motif: "planche.objets.motif.eclater" };
