@@ -1,0 +1,135 @@
+/**
+ * Recette « Métrés » de la Planche (famille F11, lots 0 et 1, point 41 du 29.11.2026 ; maquettes
+ * `analyses/familles/F11-Metres/maquettes/f11-lots-0-1-*.png`) :
+ * - Ctrl+Maj+Espace, Maj+B, Z ouvre le panneau « Métrés », aussi dans la colonne de droite ;
+ * - sélection de 4 objets (volume 8 × 5 × 3, terrasse en une face, table posée deux fois) : une ligne par définition,
+ *   table × 2, totaux 103,20 m / 182,32 m² / 121,92 m³, volume de la terrasse « non évalué » avec son motif, total
+ *   partiel annoncé, encombrement 12,50 × 5,00 × 3,00 m ;
+ * - « Tout le modèle » donne les mêmes totaux ; cliquer une ligne choisit ses objets sans réduire l'ensemble mesuré ;
+ * - CSV au format français ; copie des valeurs ; au téléphone, totaux et cartes ; aucune erreur JavaScript.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-metres node apps/web/e2e/planche-metres.mjs
+ */
+import { mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-metres";
+mkdirSync(OUT, { recursive: true });
+const ICI = dirname(fileURLToPath(import.meta.url));
+const modele = JSON.parse(readFileSync(join(ICI, "donnees/planche-metres-modele.json"), "utf8"));
+const graine = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: "2026-11-29T00:00:00.000Z", modele });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
+const page = await context.newPage();
+page.setDefaultTimeout(30000);
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+await inscrireDansLaPage(page, `metres-${Date.now()}@example.com`, "planche-metres-ci-123", BASE);
+await page.waitForURL(/\/(accueil|projets)$/);
+await page.goto(`${BASE}/sandbox`);
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+// Modèle d'essai semé dans le brouillon de ce navigateur, puis relu.
+await page.evaluate((v) => new Promise((ok, ko) => {
+  const r = indexedDB.open("fadi-local");
+  r.onerror = () => ko(r.error);
+  r.onsuccess = () => {
+    const tx = r.result.transaction("keyValue", "readwrite");
+    tx.objectStore("keyValue").put({ key: "sandbox-planche-brouillon", value: v, updatedAt: new Date().toISOString() });
+    tx.oncomplete = () => { r.result.close(); ok(null); };
+    tx.onerror = () => ko(tx.error);
+  };
+}), graine);
+await page.reload();
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await page.waitForFunction(() => !!window.fadiPlanche && Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 4);
+await page.waitForTimeout(500);
+const conflit = page.locator("[data-planche-serveur-conflit]");
+if (await conflit.count()) await page.getByText("Prendre celle du serveur").click();
+
+const panneau = page.locator("[data-planche-metres]");
+const OBJETS = ["o28", "o39", "o67", "o68"];
+
+// --- Ouverture par le menu par familles ----------------------------------------------------------------------------
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), OBJETS);
+await page.locator("[data-planche-vue]").focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+B");
+await page.locator("[data-planche-deux-temps-commande='metres']").waitFor();
+check("famille Bâtiment : « Z Métrés » listé", (await page.locator("[data-planche-deux-temps-commande='metres'] kbd").innerText()).trim() === "Z");
+await page.keyboard.press("z");
+await panneau.waitFor();
+check("Ctrl+Maj+Espace, Maj+B, Z : panneau « Métrés »", (await page.evaluate(() => window.fadiPlanche.panneau())) === "metres");
+check("icône « Métrés » dans la colonne de droite", (await page.locator("[data-planche-panneau-icone='metres']").count()) === 1);
+check("en-tête : raccourci affiché", (await page.locator("[data-planche-panneau='metres'] [data-planche-panneau-raccourci]").innerText()).includes("Maj+B, Z"));
+
+// --- Sélection de 4 objets -------------------------------------------------------------------------------------------
+const lignes = async () => panneau.locator("tr[data-planche-metres-ligne]").evaluateAll((l) => l.map((e) => e.innerText.replace(/\s+/g, " ").trim()));
+const attr = async (sel, a) => panneau.locator(sel).getAttribute(a);
+let l = await lignes();
+check("une ligne par définition : 3 lignes pour 4 objets", l.length === 3, l.join(" | "));
+check("table posée deux fois : une ligne, nombre 2", l.some((x) => x.startsWith("Table composant 2 25,20 m 12,32 m² 1,92 m³")), l.join(" | "));
+check("volume principal : 64,00 m, 158,00 m², 120,00 m³", l.some((x) => x.startsWith("Volume principal groupe 1 64,00 m 158,00 m² 120,00 m³")), l.join(" | "));
+check("terrasse : volume non évalué", (await attr("tr[data-planche-metres-ligne] td[data-planche-metres-volume='non-evalue']", "data-planche-metres-volume")) === "non-evalue");
+check("total des faces 182,32 m²", Math.abs(Number(await attr("[data-planche-metres-total-faces]", "data-planche-metres-total-faces")) - 182.32) < 1e-6);
+check("total des volumes 121,92 m³ (partiel)", Math.abs(Number(await attr("[data-planche-metres-total-volume]", "data-planche-metres-total-volume")) - 121.92) < 1e-6);
+const motifs = await panneau.locator("[data-planche-metres-motifs]").innerText();
+check("motifs : terrasse non solide, 3 objets sur 4", motifs.includes("Terrasse : pas un solide fermé") && motifs.includes("3 objets sur 4"), motifs);
+check("encombrement 12,50 × 5,00 × 3,00 m", (await panneau.locator("[data-planche-metres-encombrement]").innerText()).includes("12,50 × 5,00 × 3,00 m"));
+await page.screenshot({ path: `${OUT}/1-selection.png` });
+
+// --- Cliquer une ligne : ses objets choisis, l'ensemble mesuré gardé ----------------------------------------------------
+await panneau.locator("tr[data-planche-metres-ligne]").filter({ hasText: "Table" }).click();
+await page.waitForTimeout(200);
+const choix = await page.evaluate(() => [...window.fadiPlanche.selection()].sort());
+check("ligne Table : les deux tables choisies dans la vue", JSON.stringify(choix) === JSON.stringify(["o67", "o68"]), JSON.stringify(choix));
+check("l'ensemble mesuré reste les 4 objets", (await lignes()).length === 3);
+
+// --- CSV et copie ----------------------------------------------------------------------------------------------------
+const [telechargement] = await Promise.all([page.waitForEvent("download"), panneau.locator("[data-planche-metres-csv]").click()]);
+const csv = readFileSync(await telechargement.path(), "utf8");
+check("CSV : BOM, en-têtes, « ; » et virgule décimale", csv.startsWith("﻿Objet;Genre;Nombre;Arêtes (m);Faces (m²);Volume (m³)"), csv.slice(0, 80));
+check("CSV : table × 2, terrasse non évaluée, total", csv.includes("Table;composant;2;25,20;12,32;1,92") && csv.includes("Terrasse;groupe;1;14,00;12,00;non évalué") && csv.includes("Total;;4;103,20;182,32;121,92"), csv);
+await panneau.locator("[data-planche-metres-copier]").click();
+await panneau.locator("[data-planche-metres-note]").waitFor();
+const copie = await page.evaluate(() => navigator.clipboard.readText()).catch(() => "");
+check("Copier les valeurs : totaux tabulés, volume partiel explicite", copie.includes("Faces\t182,32 m²") && copie.includes("Volume\t121,92 m³") && copie.includes("Volume de 3 objets sur 4 ; non compté : Terrasse."), copie);
+
+// --- Tout le modèle --------------------------------------------------------------------------------------------------
+await panneau.locator("[data-planche-metres-portee]").selectOption("tout");
+await page.waitForTimeout(200);
+check("tout le modèle : mêmes totaux", Math.abs(Number(await attr("[data-planche-metres-total-faces]", "data-planche-metres-total-faces")) - 182.32) < 1e-6 && (await lignes()).length === 3);
+await panneau.locator("[data-planche-metres-portee]").selectOption("selection");
+await page.evaluate(() => window.fadiPlanche.choisir([]));
+await page.waitForTimeout(200);
+check("sélection vide : message, aucune ligne", (await panneau.locator("[data-planche-metres-vide]").count()) === 1);
+
+// --- Commande à bascule : la rouvrir ferme le panneau ----------------------------------------------------------------
+await page.locator("[data-planche-vue]").focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.keyboard.press("Shift+B");
+await page.keyboard.press("z");
+await page.waitForTimeout(200);
+check("Maj+B, Z de nouveau : panneau fermé", (await page.evaluate(() => window.fadiPlanche.panneau())) !== "metres");
+
+// --- Téléphone : totaux puis cartes ----------------------------------------------------------------------------------
+await page.setViewportSize({ width: 390, height: 844 });
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), OBJETS);
+await page.locator("[data-planche-panneau-icone='metres']").click({ force: true });
+await panneau.waitFor();
+check("téléphone : tableau masqué, cartes affichées", !(await panneau.locator(".planche-metres-table").isVisible()) && (await panneau.locator(".planche-metres-carte").count()) === 3 && (await panneau.locator(".planche-metres-carte").first().isVisible()));
+await page.screenshot({ path: `${OUT}/2-telephone.png` });
+
+check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await browser.close();
+console.log(echecs === 0 ? "Recette Métrés : tout est vert." : `Recette Métrés : ${echecs} échec(s).`);
+process.exit(echecs === 0 ? 0 : 1);
