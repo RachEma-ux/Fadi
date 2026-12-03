@@ -9667,3 +9667,43 @@
   font-size: 12px;
   pointer-events: none;
 }
+
+/* F08, lot 0 : panneau dans l'Info entité (chants, cotes de débit, formule ; maquette f08-lot0b). */
+.sandbox-planche .planche-info-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-info-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-info-table td,
+.sandbox-planche .planche-info-table th {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-info-table input {
+  width: 4.5rem;
+}
+.sandbox-planche .planche-info-encart {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--picto-dessin, #1f6fd1);
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+.sandbox-planche [data-planche-info-panneau-cote],
+.sandbox-planche [data-planche-info-panneau-matiere-epaisseur],
+.sandbox-planche [data-planche-info-panneau-source],
+.sandbox-planche .planche-info-table input {
+  display: inline-block;
+  width: 5.5rem;
+  min-height: 0;
+  padding: 2px 6px;
+}
+.sandbox-planche [data-planche-info-panneau-fil] button {
+  margin-left: 4px;
+}

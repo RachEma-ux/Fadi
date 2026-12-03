@@ -1141,6 +1141,25 @@ export const OUTILS: readonly Outil[] = [
     sourceReference: "ecarts-fadi-profiles.md § 7",
     statutReleve: "fadi",
   },
+  {
+    id: "panneau",
+    libelle: "Panneau",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the origin of the board, or type its thickness.", "Cliquez l'origine du panneau, ou tapez son épaisseur.", null, null, "aucune"),
+      e("Click the direction of the length, or type « length ; width ; thickness ».", "Cliquez la direction de la longueur, ou tapez « longueur ; largeur ; épaisseur ».", "Length; width; thickness", "Longueur ; largeur ; épaisseur", "longueur"),
+      e("Click the width (3rd point) or type the dimensions · Tab flips the thickness · Esc cancels.", "Cliquez la largeur (3ᵉ point) ou tapez les cotes · Tab inverse l'épaisseur · Échap annule.", "Length; width; thickness", "Longueur ; largeur ; épaisseur", "longueur"),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le panneau est posé dans son propre groupe, en un pas ; il est sélectionné et l'outil reste actif avec la même épaisseur, le même retrait et le même côté (« panneau suivant »).",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-panneaux.md § 1",
+    statutReleve: "fadi",
+  },
 
   {
     id: "epaissir",
