@@ -53,9 +53,15 @@ export const ICONES_INTERFACE = {
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
+  dossierNouveau: "folder-plus",
+  dupliquer: "copy",
+  ligneActions: "dots",
   // Constats du contrôle avant émission (IFC structuré, cas 4, lot C4, étape 6).
   constatOk: "circle-check",
   constatAttention: "alert-triangle",
+  /** (F16, lot 1) En-tête de la rubrique BIM d'Info entité. */
+  classerIfc: "box",
   // Fenêtre de feuille liée à une autre (C2, D1d).
   fenetreLiee: "link",
   fenetreRemplacements: "layers-difference",

@@ -259,3 +259,133 @@ export function estControleCourbe(v: unknown): v is ControleCourbe {
     return estVec(x["point"]) && (x["entree"] === undefined || estVec(x["entree"])) && (x["sortie"] === undefined || estVec(x["sortie"]));
   });
 }
+
+// ————————————————————————— F03, lot 2 « Modifier la courbe » (maquettes `f03-lot2*.png`, point 81 validé le 30.11.2026)
+
+export const MSG_POINTS_MINIMUM = "Une courbe garde au moins deux points (trois si elle est fermée).";
+export const MSG_BASCULE_POINTS = "Une courbe par points n'a que des points lisses : rien à basculer.";
+
+/** Nombre de points de contrôle (ancres ou points de passage). */
+export const nombrePoints = (c: ControleCourbe): number => pointsDuControle(c).length;
+
+/** Déplace le point `i` en `p` ; ses poignées le suivent (même déplacement). */
+export function deplacerPoint(c: ControleCourbe, i: number, p: Vec3): ControleCourbe {
+  if (c.type === "points") return { ...c, points: c.points.map((q, k) => (k === i ? p : q)) };
+  return {
+    ...c,
+    ancres: c.ancres.map((a, k) => {
+      if (k !== i) return a;
+      const d = sub(p, a.point);
+      return { point: p, ...(a.entree ? { entree: add(a.entree, d) } : {}), ...(a.sortie ? { sortie: add(a.sortie, d) } : {}) };
+    }),
+  };
+}
+
+/**
+ * Déplace la poignée `cote` de l'ancre `i` en `p` (Bézier). Point lisse (deux poignées) : l'autre reste alignée et garde
+ * sa longueur (décision 1 du point 81).
+ */
+export function deplacerPoignee(c: ControleCourbe, i: number, cote: "entree" | "sortie", p: Vec3): ControleCourbe {
+  if (c.type !== "bezier") return c;
+  return {
+    ...c,
+    ancres: c.ancres.map((a, k) => {
+      if (k !== i) return a;
+      const autre = cote === "entree" ? "sortie" : "entree";
+      const o = a[autre];
+      const u = sub(p, a.point);
+      const r: { point: Vec3; entree?: Vec3; sortie?: Vec3 } = { point: a.point, [cote]: p };
+      if (o) r[autre] = len(u) > EPS ? sub(a.point, scale(normalize(u), dist(o, a.point))) : o;
+      return r;
+    }),
+  };
+}
+
+/** Point de la travée `i` (du point i au suivant) au paramètre t ∈ [0 ; 1]. */
+export function pointSurTravee(c: ControleCourbe, i: number, t: number): Vec3 {
+  const f = travees(c)[i];
+  if (!f) throw new RangeError("Travée introuvable.");
+  return f(t);
+}
+
+/** Point de la courbe le plus proche de `p` : travée, paramètre, point et distance (échantillonnage fin). */
+export function plusProcheSurCourbe(c: ControleCourbe, p: Vec3): { readonly travee: number; readonly t: number; readonly point: Vec3; readonly distance: number } | null {
+  let best: { travee: number; t: number; point: Vec3; distance: number } | null = null;
+  travees(c).forEach((f, i) => {
+    for (let k = 0; k <= FIN; k++) {
+      const q = f(k / FIN);
+      const d = dist(p, q);
+      if (!best || d < best.distance) best = { travee: i, t: k / FIN, point: q, distance: d };
+    }
+  });
+  if (!best) return null;
+  // Affinage autour du meilleur pas (recherche ternaire sur la fenêtre voisine).
+  const b = best as { travee: number; t: number; point: Vec3; distance: number };
+  const f = travees(c)[b.travee]!;
+  let lo = Math.max(0, b.t - 1 / FIN);
+  let hi = Math.min(1, b.t + 1 / FIN);
+  for (let k = 0; k < 40; k++) {
+    const m1 = lo + (hi - lo) / 3;
+    const m2 = hi - (hi - lo) / 3;
+    if (dist(p, f(m1)) <= dist(p, f(m2))) hi = m2;
+    else lo = m1;
+  }
+  const t = (lo + hi) / 2;
+  const q = f(t);
+  if (dist(p, q) < b.distance) Object.assign(b, { t, point: q, distance: dist(p, q) });
+  return b;
+}
+
+/**
+ * Ajoute un point sur la travée `i` au paramètre `t`. Bézier : partage de de Casteljau, la forme ne change pas (les
+ * poignées voisines sont raccourcies, le nouveau point est lisse). Par points : le point de la courbe est inséré (la
+ * courbe passe toujours par lui ; ses voisines bougent à peine).
+ */
+export function ajouterPoint(c: ControleCourbe, i: number, t: number): ControleCourbe {
+  const n = nombrePoints(c);
+  if (i < 0 || i >= nombreTravees(c)) throw new RangeError("Travée introuvable.");
+  const j = (i + 1) % n;
+  if (c.type === "points") {
+    const q = pointSurTravee(c, i, t);
+    const points = [...c.points.slice(0, i + 1), q, ...c.points.slice(i + 1)];
+    return { ...c, points };
+  }
+  const A = c.ancres[i]!;
+  const B = c.ancres[j]!;
+  const p0 = A.point, p1 = A.sortie ?? A.point, p2 = B.entree ?? B.point, p3 = B.point;
+  const m = (a: Vec3, b: Vec3) => add(a, scale(sub(b, a), t));
+  const a1 = m(p0, p1), a2 = m(p1, p2), a3 = m(p2, p3);
+  const b1 = m(a1, a2), b2 = m(a2, a3);
+  const q = m(b1, b2);
+  const nA: AncreBezier = { point: A.point, ...(A.entree ? { entree: A.entree } : {}), ...(A.sortie ? { sortie: a1 } : {}) };
+  const nB: AncreBezier = { point: B.point, ...(B.entree ? { entree: a3 } : {}), ...(B.sortie ? { sortie: B.sortie } : {}) };
+  const nouveau: AncreBezier = { point: q, entree: b1, sortie: b2 };
+  const ancres = c.ancres.map((x, k) => (k === i ? nA : k === j ? nB : x));
+  return { ...c, ancres: [...ancres.slice(0, i + 1), nouveau, ...ancres.slice(i + 1)] };
+}
+
+/** Retire le point `i` ; la courbe se recalcule entre ses voisins. Refus si elle tomberait sous son minimum. */
+export function retirerPoint(c: ControleCourbe, i: number): ControleCourbe {
+  if (nombrePoints(c) - 1 < (c.fermee ? 3 : 2)) throw new RangeError(MSG_POINTS_MINIMUM);
+  if (c.type === "points") return { ...c, points: c.points.filter((_, k) => k !== i) };
+  return { ...c, ancres: c.ancres.filter((_, k) => k !== i) };
+}
+
+/**
+ * Bascule angle ↔ lisse (Bézier, décision 2 du point 81 : double-clic). Lisse → angle : les poignées disparaissent.
+ * Angle → lisse : poignées dans l'axe des voisins, longues d'un tiers de la distance à chacun.
+ */
+export function basculerPoint(c: ControleCourbe, i: number): ControleCourbe {
+  if (c.type !== "bezier") throw new RangeError(MSG_BASCULE_POINTS);
+  const n = c.ancres.length;
+  const a = c.ancres[i]!;
+  if (a.entree || a.sortie) return { ...c, ancres: c.ancres.map((x, k) => (k === i ? { point: x.point } : x)) };
+  const prec = c.fermee || i > 0 ? c.ancres[(i - 1 + n) % n]!.point : null;
+  const suiv = c.fermee || i < n - 1 ? c.ancres[(i + 1) % n]!.point : null;
+  const axe = normalize(sub(suiv ?? a.point, prec ?? a.point));
+  if (len(axe) < EPS) return c;
+  const ancre: { point: Vec3; entree?: Vec3; sortie?: Vec3 } = { point: a.point };
+  if (prec) ancre.entree = sub(a.point, scale(axe, dist(a.point, prec) / 3));
+  if (suiv) ancre.sortie = add(a.point, scale(axe, dist(a.point, suiv) / 3));
+  return { ...c, ancres: c.ancres.map((x, k) => (k === i ? ancre : x)) };
+}

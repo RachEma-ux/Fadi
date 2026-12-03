@@ -18,9 +18,20 @@
  *                  - 50 Planches déjà et celle-ci nouvelle → 409 limite ;
  *                  sinon la version avance de 1 ; rien n'est écrit à moitié ;
  *   DELETE /:id?version=N → 204 ; version différente → 409 conflit ; absente → 404.
+ *
+ * F19, jalons sur le compte (suite du lot 1, 30.11.2026) : ce qui suit la Planche en plus de son dessin. Planche absente
+ * du compte → 404 (le navigateur renvoie après le premier enregistrement du dessin).
+ *
+ *   GET    /:id/versions → { infos, registre, jalons: [identifiants des contenus rangés] } ; rien encore → infos `null`,
+ *                  registre vide ;
+ *   PUT    /:id/versions { infos, registre } → même réponse : informations remplacées, registre **réuni** avec celui du
+ *                  serveur (`fusionnerRegistres`, l'envoi l'emporte pour une même entrée) ; forme fautive → 400 ;
+ *   PUT    /:id/jalons/:jalon { contenu } → 201 rangé, 200 déjà rangé ; jalon absent du registre du serveur → 404 ;
+ *                  contenu dont l'empreinte n'est pas celle du jalon, ou dessin illisible → 400 ; jamais réécrit ;
+ *   GET    /:id/jalons/:jalon → { contenu } ; absent → 404.
  */
 import express, { Router, type Response } from "express";
-import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, jugerOperationsDeclarees, lireEnregistrementPlanche } from "@parcours/sandbox-planche-model";
+import { BORNES_PLANCHE_SERVEUR, IDENTIFIANT_PLANCHE, fusionnerRegistres, jugerOperationsDeclarees, lireContenuJalon, lireEnregistrementPlanche, lireInfosPlancheCompte, lireModelePlanche, lireRegistreCompte, registreCompte, registreVide, type RegistreVersions } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
@@ -134,4 +145,82 @@ sandboxPlanchesRouter.delete("/:id", async (req, res) => {
   const l = (await pool.query<LignePlanche>(`SELECT ${COLONNES} FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2`, [req.user!.id, id])).rows[0];
   if (!l) return introuvable(res);
   res.status(409).json({ error: "conflit", message: "La Planche a changé sur le serveur.", serveur: fiche(l) });
+});
+
+// --- F19, jalons sur le compte -------------------------------------------------------------------------------------
+
+const presente = async (proprietaire: string, id: string): Promise<boolean> =>
+  IDENTIFIANT_PLANCHE.test(id) && (await pool.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [proprietaire, id])).rowCount === 1;
+
+async function etatVersions(proprietaire: string, id: string): Promise<{ infos: unknown; registre: RegistreVersions; jalons: string[] }> {
+  const v = (await pool.query<{ infos: unknown; registre: unknown }>("SELECT infos, registre FROM sandbox_planches_versions WHERE proprietaire_id = $1 AND planche_id = $2", [proprietaire, id])).rows[0];
+  const j = await pool.query<{ jalon_id: string }>("SELECT jalon_id FROM sandbox_planches_jalons WHERE proprietaire_id = $1 AND planche_id = $2 ORDER BY jalon_id", [proprietaire, id]);
+  return { infos: v ? lireInfosPlancheCompte(v.infos) : null, registre: (v && lireRegistreCompte(v.registre)) ?? registreVide(), jalons: j.rows.map((x) => x.jalon_id) };
+}
+const reponseVersions = (e: { infos: unknown; registre: RegistreVersions; jalons: string[] }) => ({ infos: e.infos, registre: registreCompte(e.registre), jalons: e.jalons });
+
+sandboxPlanchesRouter.get("/:id/versions", async (req, res) => {
+  const id = String(req.params["id"]);
+  if (!(await presente(req.user!.id, id))) return introuvable(res);
+  res.json(reponseVersions(await etatVersions(req.user!.id, id)));
+});
+
+sandboxPlanchesRouter.put("/:id/versions", async (req, res) => {
+  const id = String(req.params["id"]);
+  const corps: unknown = req.body;
+  const b = typeof corps === "object" && corps !== null ? (corps as Record<string, unknown>) : {};
+  const infos = lireInfosPlancheCompte(b["infos"]);
+  if (!infos) return void res.status(400).json({ error: "invalid_input", message: "Champ invalide : infos.", champs: ["infos"] });
+  const registre = lireRegistreCompte(b["registre"]);
+  if (!registre) return void res.status(400).json({ error: "invalid_input", message: "Champ invalide : registre.", champs: ["registre"] });
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches_versions:' || $1 || ':' || $2))", [req.user!.id, id]);
+    if ((await client.query("SELECT 1 FROM sandbox_planches WHERE proprietaire_id = $1 AND id = $2", [req.user!.id, id])).rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return introuvable(res);
+    }
+    const avant = (await client.query<{ registre: unknown }>("SELECT registre FROM sandbox_planches_versions WHERE proprietaire_id = $1 AND planche_id = $2", [req.user!.id, id])).rows[0];
+    const reuni = fusionnerRegistres(registre, (avant && lireRegistreCompte(avant.registre)) ?? registreVide());
+    await client.query(
+      `INSERT INTO sandbox_planches_versions (proprietaire_id, planche_id, infos, registre) VALUES ($1, $2, $3::jsonb, $4::jsonb)
+       ON CONFLICT (proprietaire_id, planche_id) DO UPDATE SET infos = EXCLUDED.infos, registre = EXCLUDED.registre, modifie_le = now()`,
+      [req.user!.id, id, JSON.stringify(infos), JSON.stringify(registreCompte(reuni))],
+    );
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+  res.json(reponseVersions(await etatVersions(req.user!.id, id)));
+});
+
+sandboxPlanchesRouter.put("/:id/jalons/:jalon", async (req, res) => {
+  const id = String(req.params["id"]);
+  const jalonId = String(req.params["jalon"]);
+  if (!(await presente(req.user!.id, id)) || !IDENTIFIANT_PLANCHE.test(jalonId)) return introuvable(res);
+  const { registre } = await etatVersions(req.user!.id, id);
+  const jalon = registre.jalons.find((j) => j.id === jalonId);
+  if (!jalon) return void res.status(404).json({ error: "not_found", message: "Jalon absent du registre." });
+  const contenu = (req.body as Record<string, unknown> | null)?.["contenu"];
+  const modele = typeof contenu === "string" ? lireContenuJalon(jalon, contenu) : null;
+  if (typeof contenu !== "string" || !modele || !lireModelePlanche(modele)) return void res.status(400).json({ error: "invalid_input", message: "Contenu du jalon refusé (empreinte ou dessin).", champs: ["contenu"] });
+  const r = await pool.query(
+    `INSERT INTO sandbox_planches_jalons (proprietaire_id, planche_id, jalon_id, empreinte, contenu, taille) VALUES ($1, $2, $3, $4, $5, $6)
+     ON CONFLICT (proprietaire_id, planche_id, jalon_id) DO NOTHING`,
+    [req.user!.id, id, jalonId, jalon.empreinte, contenu, Buffer.byteLength(contenu)],
+  );
+  res.status(r.rowCount === 1 ? 201 : 200).json({ jalon: jalonId, empreinte: jalon.empreinte });
+});
+
+sandboxPlanchesRouter.get("/:id/jalons/:jalon", async (req, res) => {
+  const id = String(req.params["id"]);
+  const jalonId = String(req.params["jalon"]);
+  if (!IDENTIFIANT_PLANCHE.test(id) || !IDENTIFIANT_PLANCHE.test(jalonId)) return introuvable(res);
+  const l = (await pool.query<{ contenu: string }>("SELECT contenu FROM sandbox_planches_jalons WHERE proprietaire_id = $1 AND planche_id = $2 AND jalon_id = $3", [req.user!.id, id, jalonId])).rows[0];
+  if (!l) return introuvable(res);
+  res.json({ contenu: l.contenu });
 });

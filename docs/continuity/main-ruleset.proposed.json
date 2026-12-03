@@ -64,6 +64,10 @@
           {
             "context": "Codex — 31 missions et 630 tâches",
             "integration_id": 15368
+          },
+          {
+            "context": "Analyse des conflits",
+            "integration_id": 15368
           }
         ]
       }

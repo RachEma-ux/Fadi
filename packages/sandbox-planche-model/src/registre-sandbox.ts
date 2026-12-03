@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -95,6 +95,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   secteur: "chart-pie",
   "courbe-bezier": "vector-bezier",
   "courbe-points": "ease-in-out-control-points",
+  "modifier-courbe": "ease-in-control-point",
   "texte-3d": "badge-3d",
   profile: "fadi:profile",
   "profiles-aretes": "frame",
@@ -208,6 +209,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
   "courbe-points": "Ctrl+Maj+Espace, Maj+Q, T",
+  "modifier-courbe": "Ctrl+Maj+Espace, Maj+Q, K",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).
@@ -515,6 +517,8 @@ const commandes: EntreeSandbox[] = [
   c("controler-ifc", "ifc", "list-check", "Ctrl+Maj+Espace, Maj+K", "panneau-ifc-structure", true),
   c("import-ifc", "ifc", "cube-unfolded", "Ctrl+Maj+Espace, O", "outils", true),
   c("importer-ifc", "ifc", "cube-plus", "Ctrl+Maj+Espace, Maj+O", "panneau-import-ifc", true),
+  // F16 BIM, lot 1 (point 72) : classer l'objet, famille Échanges (Maj+I) ; ouvre Info entité sur la rubrique BIM.
+  c("classer-objet-ifc", "ifc", "category-2", "Ctrl+Maj+Espace, Maj+I, C", "panneau-info-entite", true),
   // Lot C4, étape 7a : formats des fabricants (glTF, GLB, 3MF, COLLADA, 3DS, PLY) et relevé au capteur en référence.
   c("import-fabricant", "fabricant", "package-import", "Ctrl+Maj+Espace, N", "outils", true),
   c("importer-fabricant", "fabricant", "box-multiple-3", "Ctrl+Maj+Espace, Maj+N", "panneau-import-fabricant", true),
@@ -580,6 +584,17 @@ const commandes: EntreeSandbox[] = [
   // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
+  // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
+  // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
+  c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),
+  // Planche du compte en référence liée et « Extraire en Planche liée » (famille F19, lot 3 ; point 74 validé le 30.11.2026) :
+  // panneau Références ; famille Collaboration (Maj+L), I comme « inclure », X comme « extraire ». Extraire est aussi au
+  // clic droit sur les objets.
+  c("reference-planche", "reference", "file-symlink", "Ctrl+Maj+Espace, Maj+L, I", "panneau-references", true),
+  c("extraire-planche-liee", "reference", "squares-diagonal", "Ctrl+Maj+Espace, Maj+L, X", "outils", true),
+  // Réserver un groupe, un composant ou une balise en session de dessin (famille F19, lot 4 ; point 79 validé le
+  // 30.11.2026) : à nouveau, « Libérer » ; V comme « verrou ». Aussi au clic droit et dans le panneau Balises.
+  c("reserver-objet", "reservation", "lock-share", "Ctrl+Maj+Espace, Maj+L, V", "outils", true),
   // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
   // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
   c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
@@ -619,6 +634,11 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
+  // partagée avec F12 (règle 21a), rubrique « Scènes ».
+  c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
+  c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
+  c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
