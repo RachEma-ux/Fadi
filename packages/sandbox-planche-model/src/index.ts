@@ -138,3 +138,4 @@ export * from "./presentation.js";
 export * from "./publication-presentation.js";
 export * from "./proposition-presentation.js";
 export * from "./rendu-presentation.js";
+export * from "./variation.js";
