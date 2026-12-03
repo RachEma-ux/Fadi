@@ -1,0 +1,375 @@
+/**
+ * Métrés de la Planche (famille F11, lots 0 et 1 ; maquettes `analyses/familles/F11-Metres/maquettes/f11-lots-0-1-*.png`,
+ * point 41 validé par le maître d'ouvrage le 29.11.2026). Pur : ni React, ni DOM.
+ *
+ * Socle commun à tous les métrés : la géométrie est parcourue **en coordonnées du monde**, groupes et composants
+ * imbriqués compris, transformations (et mises à l'échelle) composées depuis la racine. Rien n'est lu dans les
+ * coordonnées locales d'une définition : une table mise à l'échelle 2 compte quatre fois sa surface.
+ *
+ * - Arêtes : longueur totale de toutes les arêtes.
+ * - Faces : surface nette (trous déduits), nombre de faces.
+ * - Volume : un contexte dont les faces forment un solide fermé (chaque arête bordée par exactement deux faces, comme
+ *   `estSolide`) donne son volume ; un contexte sans face ne compte que ses objets imbriqués ; sinon le volume est
+ *   « non évalué » avec son motif, jamais zéro, jamais supposé.
+ * - Un composant posé plusieurs fois tient **une ligne par définition**, avec son nombre (décision du 29.11) ; un
+ *   groupe aussi (une définition par groupe). La géométrie nue choisie forme sa propre ligne.
+ * - Le total des volumes est **partiel et annoncé** : il additionne les objets évalués et nomme ceux qui ne le sont pas.
+ *
+ * Le même parcours sert au menu Aire (Sélection, Balise, Matériau) : `aireMetree`.
+ */
+import { type Contexte, type Face, type Id, type Matrice4, type Modele, IDENTITE, appliquer, composer, matriceChemin, newell, positionsFace } from "./geometrie-libre.js";
+import { type Vec3, dot, len, sub, v3 } from "./vecteur.js";
+
+/** Profondeur d'imbrication parcourue au plus (garde, comme le débit). */
+const PROFONDEUR_MAX = 32;
+
+export type GenreLigneMetre = "groupe" | "composant" | "geometrie";
+/** Motif d'un volume non évalué : faces qui ne ferment pas un solide. */
+export type MotifVolume = "non-solide";
+
+export interface GrandeursMetre {
+  /** Longueur totale des arêtes (m). */
+  readonly aretes: number;
+  /** Surface nette des faces (m²). */
+  readonly faces: number;
+  readonly nombreFaces: number;
+  /** Volume (m³) ; `null` = non évalué. */
+  readonly volume: number | null;
+  readonly motifVolume: MotifVolume | null;
+}
+
+export interface LigneMetre extends GrandeursMetre {
+  /** Clé stable : identifiant de la définition, ou « geometrie ». */
+  readonly cle: string;
+  readonly genre: GenreLigneMetre;
+  readonly nom: string;
+  /** Occurrences de la portée qui forment la ligne (vide pour la géométrie nue). */
+  readonly occurrences: readonly Id[];
+  /** Nombre d'objets (occurrences) ; 1 pour la géométrie nue. */
+  readonly nombre: number;
+}
+
+export interface TotalMetre {
+  readonly nombre: number;
+  readonly aretes: number;
+  readonly faces: number;
+  readonly nombreFaces: number;
+  /** Somme des volumes évalués ; `null` si aucun ne l'est. */
+  readonly volume: number | null;
+  /** Objets dont le volume compte dans le total, sur `nombre`. */
+  readonly volumesEvalues: number;
+  /** Noms des lignes dont le volume n'est pas évalué (hors du total). */
+  readonly nonEvalues: readonly string[];
+}
+
+export interface Metre {
+  readonly lignes: readonly LigneMetre[];
+  readonly total: TotalMetre;
+  /** Boîte englobante du monde (axes x, y, z) ; `null` si rien n'est mesuré. */
+  readonly encombrement: { readonly min: Vec3; readonly max: Vec3 } | null;
+}
+
+export type PorteeMetre = { readonly portee: "tout" } | { readonly portee: "selection"; readonly ids: readonly Id[]; readonly chemin?: readonly Id[] };
+
+// ———————————————————————————————————————————————————————————— Parcours du monde
+
+interface Accumulateur {
+  aretes: number;
+  faces: number;
+  nombreFaces: number;
+  volume: number | null;
+  min: Vec3 | null;
+  max: Vec3 | null;
+}
+const vide = (): Accumulateur => ({ aretes: 0, faces: 0, nombreFaces: 0, volume: 0, min: null, max: null });
+
+function etendre(a: Accumulateur, p: Vec3): void {
+  a.min = a.min ? v3(Math.min(a.min.x, p.x), Math.min(a.min.y, p.y), Math.min(a.min.z, p.z)) : p;
+  a.max = a.max ? v3(Math.max(a.max.x, p.x), Math.max(a.max.y, p.y), Math.max(a.max.z, p.z)) : p;
+}
+
+const cleArete = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+const aireBoucle = (pts: readonly Vec3[]): number => len(newell(pts)) / 2;
+
+/** Surface nette d'une face dans le repère `W` (positions transformées : l'échelle est comprise). */
+export function aireFaceMonde(c: Contexte, f: Face, W: Matrice4): number {
+  const p = positionsFace(c, f);
+  return aireBoucle(p.exterieur.map((q) => appliquer(W, q))) - p.trous.reduce((s, t) => s + aireBoucle(t.map((q) => appliquer(W, q))), 0);
+}
+
+/** Les faces du contexte ferment-elles un solide (règle de `estSolide`, appliquée aux seules faces et arêtes du contexte) ? */
+function facesFermees(c: Contexte): boolean {
+  if (Object.keys(c.faces).length === 0) return false;
+  const usages = new Map<string, number>();
+  for (const f of Object.values(c.faces)) {
+    for (const b of [f.exterieur, ...f.trous]) {
+      for (let i = 0; i < b.length; i++) {
+        const k = cleArete(b[i] as Id, b[(i + 1) % b.length] as Id);
+        usages.set(k, (usages.get(k) ?? 0) + 1);
+      }
+    }
+  }
+  for (const a of Object.values(c.aretes)) if (usages.get(cleArete(a.a, a.b)) !== 2) return false;
+  return true;
+}
+
+/** Volume signé des faces d'un contexte fermé, dans le repère `W`. */
+function volumeFaces(c: Contexte, W: Matrice4): number {
+  let v = 0;
+  for (const f of Object.values(c.faces)) {
+    const p = positionsFace(c, f);
+    const ext = p.exterieur.map((q) => appliquer(W, q));
+    const n = newell(ext);
+    const ln = len(n);
+    if (ln === 0) continue;
+    const u = v3(n.x / ln, n.y / ln, n.z / ln);
+    const aire = aireBoucle(ext) - p.trous.reduce((s, t) => s + aireBoucle(t.map((q) => appliquer(W, q))), 0);
+    v += (dot(u, ext[0] as Vec3) * aire) / 3;
+  }
+  return Math.abs(v);
+}
+
+/** Ajoute à `a` une arête, une face (choisies une à une dans un contexte). */
+function ajouterArete(a: Accumulateur, c: Contexte, id: Id, W: Matrice4): void {
+  const e = c.aretes[id];
+  if (!e) return;
+  const pa = c.sommets[e.a]?.position;
+  const pb = c.sommets[e.b]?.position;
+  if (!pa || !pb) return;
+  const A = appliquer(W, pa);
+  const B = appliquer(W, pb);
+  a.aretes += len(sub(B, A));
+  etendre(a, A);
+  etendre(a, B);
+}
+function ajouterFace(a: Accumulateur, c: Contexte, f: Face, W: Matrice4): void {
+  a.faces += aireFaceMonde(c, f, W);
+  a.nombreFaces += 1;
+  for (const id of f.exterieur) {
+    const p = c.sommets[id]?.position;
+    if (p) etendre(a, appliquer(W, p));
+  }
+}
+
+/** Tout le contenu d'un contexte (imbrications comprises), dans le repère `W`. */
+function mesurerContexte(m: Modele, c: Contexte, W: Matrice4, a: Accumulateur, profondeur: number): void {
+  if (profondeur > PROFONDEUR_MAX) return;
+  for (const id of Object.keys(c.aretes)) ajouterArete(a, c, id, W);
+  for (const f of Object.values(c.faces)) ajouterFace(a, c, f, W);
+  const aFaces = Object.keys(c.faces).length > 0;
+  if (a.volume !== null && aFaces) a.volume = facesFermees(c) ? a.volume + volumeFaces(c, W) : null;
+  for (const occ of Object.values(c.occurrences)) {
+    const d = m.definitions[occ.definition];
+    if (!d) continue;
+    const sous = vide();
+    mesurerContexte(m, d.contenu, composer(W, occ.transformation), sous, profondeur + 1);
+    fusionner(a, sous);
+  }
+}
+function fusionner(a: Accumulateur, b: Accumulateur): void {
+  a.aretes += b.aretes;
+  a.faces += b.faces;
+  a.nombreFaces += b.nombreFaces;
+  a.volume = a.volume === null || b.volume === null ? null : a.volume + b.volume;
+  if (b.min) etendre(a, b.min);
+  if (b.max) etendre(a, b.max);
+}
+
+// ———————————————————————————————————————————————————————————— Métré
+
+/** Métré de la portée : une ligne par définition (nombre d'occurrences), la géométrie nue choisie à part, le total. */
+export function metre(m: Modele, portee: PorteeMetre): Metre {
+  const chemin = portee.portee === "selection" ? portee.chemin ?? [] : [];
+  const contexte = contexteEtHeritage(m, chemin);
+  const W0 = matriceChemin(m, chemin);
+  if (!contexte || !W0) return { lignes: [], total: totalVide(), encombrement: null };
+  const c = contexte.contenu;
+  const ids = portee.portee === "tout" ? null : new Set(portee.ids);
+  const parDefinition = new Map<string, { genre: GenreLigneMetre; nom: string; occurrences: Id[]; acc: Accumulateur }>();
+  const ordre: string[] = [];
+  for (const occ of Object.values(c.occurrences)) {
+    if (ids && !ids.has(occ.id)) continue;
+    const d = m.definitions[occ.definition];
+    if (!d) continue;
+    const sous = vide();
+    mesurerContexte(m, d.contenu, composer(W0, occ.transformation), sous, 1);
+    let l = parDefinition.get(d.id);
+    if (!l) {
+      l = { genre: d.genre, nom: d.nom, occurrences: [], acc: vide() };
+      parDefinition.set(d.id, l);
+      ordre.push(d.id);
+    }
+    l.occurrences.push(occ.id);
+    fusionner(l.acc, sous);
+  }
+  // Géométrie nue : tout le contexte racine (portée « tout »), ou les faces et arêtes choisies.
+  const nue = vide();
+  let aNue = false;
+  if (!ids) {
+    for (const id of Object.keys(c.aretes)) ajouterArete(nue, c, id, W0);
+    for (const f of Object.values(c.faces)) ajouterFace(nue, c, f, W0);
+    aNue = Object.keys(c.aretes).length + Object.keys(c.faces).length > 0;
+    if (Object.keys(c.faces).length > 0) nue.volume = facesFermees(c) ? volumeFaces(c, W0) : null;
+  } else {
+    const faces = Object.values(c.faces).filter((f) => ids.has(f.id));
+    const aretesDesFaces = new Set<Id>();
+    for (const f of faces) {
+      ajouterFace(nue, c, f, W0);
+      for (const b of [f.exterieur, ...f.trous]) for (let i = 0; i < b.length; i++) aretesDesFaces.add(cleArete(b[i] as Id, b[(i + 1) % b.length] as Id));
+    }
+    // Arêtes choisies, plus les arêtes des faces choisies (une seule fois chacune).
+    for (const e of Object.values(c.aretes)) if (ids.has(e.id) || aretesDesFaces.has(cleArete(e.a, e.b))) ajouterArete(nue, c, e.id, W0);
+    aNue = faces.length > 0 || Object.keys(c.aretes).some((id) => ids.has(id));
+    // Des faces choisies une à une ne forment pas un objet : leur volume n'est pas évalué.
+    nue.volume = faces.length > 0 ? null : 0;
+  }
+  const lignes: LigneMetre[] = ordre.map((k) => {
+    const l = parDefinition.get(k)!;
+    return ligne(k, l.genre, l.nom, l.occurrences, l.occurrences.length, l.acc);
+  });
+  if (aNue) lignes.push(ligne("geometrie", "geometrie", "", [], 1, { ...nue, volume: nue.nombreFaces === 0 ? null : nue.volume }));
+  const env = vide();
+  for (const l of [...parDefinition.values()].map((x) => x.acc)) fusionner(env, { ...l, volume: 0 });
+  if (aNue) fusionner(env, { ...nue, volume: 0 });
+  return { lignes, total: totaliser(lignes), encombrement: env.min && env.max ? { min: env.min, max: env.max } : null };
+}
+
+/** Contexte de l'instance ouverte et valeurs héritées de l'ancêtre le plus proche. */
+function contexteEtHeritage(m: Modele, chemin: readonly Id[]): { contenu: Contexte; materiau: Id | undefined; balise: Id | undefined } | null {
+  let contenu = m.racine;
+  let materiau: Id | undefined;
+  let balise: Id | undefined;
+  for (const id of chemin) {
+    const occ = contenu.occurrences[id];
+    const d = occ && m.definitions[occ.definition];
+    if (!occ || !d) return null;
+    contenu = d.contenu;
+    materiau = occ.materiau ?? materiau;
+    balise = occ.balise ?? balise;
+  }
+  return { contenu, materiau, balise };
+}
+
+function ligne(cle: string, genre: GenreLigneMetre, nom: string, occurrences: readonly Id[], nombre: number, a: Accumulateur): LigneMetre {
+  // Un objet sans aucune face n'a pas de volume à évaluer : il est « non évalué », jamais zéro.
+  const volume = a.nombreFaces === 0 ? null : a.volume;
+  return { cle, genre, nom, occurrences, nombre, aretes: a.aretes, faces: a.faces, nombreFaces: a.nombreFaces, volume, motifVolume: volume === null ? "non-solide" : null };
+}
+
+const totalVide = (): TotalMetre => ({ nombre: 0, aretes: 0, faces: 0, nombreFaces: 0, volume: null, volumesEvalues: 0, nonEvalues: [] });
+
+function totaliser(lignes: readonly LigneMetre[]): TotalMetre {
+  let volume: number | null = null;
+  let volumesEvalues = 0;
+  const nonEvalues: string[] = [];
+  for (const l of lignes) {
+    if (l.volume === null) nonEvalues.push(l.nom);
+    else {
+      volume = (volume ?? 0) + l.volume;
+      volumesEvalues += l.nombre;
+    }
+  }
+  return {
+    nombre: lignes.reduce((s, l) => s + l.nombre, 0),
+    aretes: lignes.reduce((s, l) => s + l.aretes, 0),
+    faces: lignes.reduce((s, l) => s + l.faces, 0),
+    nombreFaces: lignes.reduce((s, l) => s + l.nombreFaces, 0),
+    volume,
+    volumesEvalues,
+    nonEvalues,
+  };
+}
+
+// ———————————————————————————————————————————————————————————— Export
+
+/** Nombre au format français : virgule décimale, deux décimales (comme le panneau). */
+export const nombreFr = (v: number, decimales = 2): string => v.toFixed(decimales).replace(".", ",");
+
+/**
+ * CSV du métré au format français (D9-F10-037) : BOM, séparateur « ; », virgule décimale ; une ligne par objet puis le
+ * total ; un volume non évalué est écrit « non évalué ». `libelles` : en-têtes et libellés (traduits par l'interface).
+ */
+export function csvMetre(
+  r: Metre,
+  libelles: { readonly entetes: readonly [string, string, string, string, string, string]; readonly genre: Readonly<Record<GenreLigneMetre, string>>; readonly geometrie: string; readonly total: string; readonly nonEvalue: string },
+): string {
+  const cellule = (s: string): string => (/[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+  const vol = (v: number | null): string => (v === null ? libelles.nonEvalue : nombreFr(v));
+  const lignes = [libelles.entetes.map(cellule).join(";")];
+  for (const l of r.lignes) {
+    lignes.push([l.genre === "geometrie" ? libelles.geometrie : l.nom, libelles.genre[l.genre], String(l.nombre), nombreFr(l.aretes), nombreFr(l.faces), vol(l.volume)].map(cellule).join(";"));
+  }
+  lignes.push([libelles.total, "", String(r.total.nombre), nombreFr(r.total.aretes), nombreFr(r.total.faces), vol(r.total.volume)].map(cellule).join(";"));
+  return `﻿${lignes.join("\r\n")}\r\n`;
+}
+
+/** Texte tabulé pour tableur, avec l'avertissement dans la cellule à droite du volume partiel. */
+export function texteCopieMetre(r: Metre, libelles: { readonly nombre: string; readonly aretes: string; readonly faces: string; readonly volume: string; readonly encombrement: string; readonly nonEvalue: string; readonly volumePartiel: (evalues: number, nombre: number, exclus: readonly string[]) => string }): string {
+  const t = r.total;
+  const e = r.encombrement;
+  const avertissement = t.volume !== null && t.volumesEvalues < t.nombre
+    ? `\t${libelles.volumePartiel(t.volumesEvalues, t.nombre, t.nonEvalues).replace(/[\t\r\n]+/g, " ")}`
+    : "";
+  return [
+    `${libelles.nombre}\t${t.nombre}`,
+    `${libelles.aretes}\t${nombreFr(t.aretes)} m`,
+    `${libelles.faces}\t${nombreFr(t.faces)} m²`,
+    `${libelles.volume}\t${t.volume === null ? libelles.nonEvalue : `${nombreFr(t.volume)} m³`}${avertissement}`,
+    ...(e ? [`${libelles.encombrement}\t${nombreFr(e.max.x - e.min.x)} × ${nombreFr(e.max.y - e.min.y)} × ${nombreFr(e.max.z - e.min.z)} m`] : []),
+  ].join("\n");
+}
+
+// ———————————————————————————————————————————————————————————— Menu Aire (même calcul)
+
+export type QuoiAire = "selection" | "balise" | "materiau";
+
+/**
+ * Aire du menu contextuel, par le même parcours que le métré (coordonnées du monde, imbrications comprises) :
+ * - « selection » : faces choisies, plus toutes les faces des objets choisis ;
+ * - « materiau » : toutes les faces du modèle dont la matière visible (recto, sinon celle de l'objet le plus proche)
+ *   est celle du premier élément choisi ;
+ * - « balise » : toutes les faces du modèle dont la balise (de la face, sinon de l'objet le plus proche) est celle du
+ *   premier élément choisi.
+ * `null` si rien ne désigne de référence ; `{ aire: 0, nombre: 0 }` si aucune face ne correspond.
+ */
+export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], chemin: readonly Id[] = []): { readonly aire: number; readonly nombre: number } | null {
+  const contexte = contexteEtHeritage(m, chemin);
+  const W0 = matriceChemin(m, chemin);
+  if (!contexte || !W0) return null;
+  const c = contexte.contenu;
+  const choix = new Set(selection);
+  let aire = 0;
+  let nombre = 0;
+  const compter = (cx: Contexte, f: Face, W: Matrice4): void => {
+    aire += aireFaceMonde(cx, f, W);
+    nombre += 1;
+  };
+  const toutesLesFaces = (cx: Contexte, W: Matrice4, materiau: string | undefined, balise: string | undefined, rappel: (cx: Contexte, f: Face, W: Matrice4, mat: string | undefined, bal: string | undefined) => void, prof: number): void => {
+    if (prof > PROFONDEUR_MAX) return;
+    for (const f of Object.values(cx.faces)) rappel(cx, f, W, f.materiauRecto ?? materiau, f.balise ?? balise);
+    for (const occ of Object.values(cx.occurrences)) {
+      const d = m.definitions[occ.definition];
+      if (d) toutesLesFaces(d.contenu, composer(W, occ.transformation), occ.materiau ?? materiau, occ.balise ?? balise, rappel, prof + 1);
+    }
+  };
+  if (quoi === "selection") {
+    for (const f of Object.values(c.faces)) if (choix.has(f.id)) compter(c, f, W0);
+    for (const occ of Object.values(c.occurrences)) {
+      if (!choix.has(occ.id)) continue;
+      const d = m.definitions[occ.definition];
+      if (d) toutesLesFaces(d.contenu, composer(W0, occ.transformation), undefined, undefined, (cx, f, W) => compter(cx, f, W), 1);
+    }
+    return { aire, nombre };
+  }
+  // Référence : le premier élément choisi (face, sinon objet) du contexte ouvert.
+  const face = Object.values(c.faces).find((f) => choix.has(f.id));
+  const occ = Object.values(c.occurrences).find((o) => choix.has(o.id));
+  if (!face && !occ) return null;
+  const ref = quoi === "materiau"
+    ? (face ? face.materiauRecto : occ?.materiau) ?? contexte.materiau
+    : (face ? face.balise : occ?.balise) ?? contexte.balise;
+  toutesLesFaces(m.racine, IDENTITE, undefined, undefined, (cx, f, W, mat, bal) => {
+    if ((quoi === "materiau" ? mat : bal) === ref) compter(cx, f, W);
+  }, 0);
+  return { aire, nombre };
+}
