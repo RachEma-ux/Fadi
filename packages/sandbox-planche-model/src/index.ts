@@ -126,6 +126,7 @@ export * from "./soleil-l5.js";
 export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
+export * from "./matieres.js";
 export * from "./terrain-site.js";
 export * from "./agents-mcp.js";
 export * from "./volume-compose.js";

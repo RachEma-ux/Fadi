@@ -648,14 +648,22 @@ export const machineSelection: MachineOutil<EtatSelection> = {
 
 export type ModeSelectionEtendue = "aretes-bordantes" | "faces-connectees" | "tout-connecte" | "meme-balise" | "meme-materiau" | "deselectionner-faces" | "inverser" | "tout";
 
+/** Même visibilité et sélectionnabilité des entités locales pour les commandes de sélection. */
+export function filtrerEntitesSelectionnables(m: Modele, ids: Iterable<Id>, dans?: Id): Id[] {
+  const c = contexte(m, dans);
+  const balises = m.annotations?.balises;
+  const cachees = dans === undefined ? cacheesParVariante(m) : new Set<Id>();
+  return [...ids].filter((id) => {
+    const e = c.faces[id] ?? c.aretes[id] ?? c.occurrences[id];
+    const b = e?.balise === undefined ? undefined : balises?.[e.balise];
+    return !!e && !e.masquee && !cachees.has(id) && b?.visible !== false && b?.verrouillee !== true;
+  });
+}
+
 /** Sous-menu « Sélectionner ▸ » du menu contextuel (§5.8) : nouvelle sélection à partir de la sélection courante. */
 export function etendreSelection(m: Modele, selection: readonly Id[], mode: ModeSelectionEtendue, dans?: Id): Id[] {
   const c = contexte(m, dans);
-  // Cas 2, lot 4 (n° 82) : ni les entités masquées, ni celles d'une balise masquée ou verrouillée.
-  const horsBalise = (b: Id | undefined) => b !== undefined && (m.annotations?.balises[b]?.visible === false || m.annotations?.balises[b]?.verrouillee === true);
-  const cachees = dans === undefined ? cacheesParVariante(m) : new Set<Id>();
-  const visibles = (ids: Iterable<Id>): Id[] =>
-    [...ids].filter((id) => !cachees.has(id) && !(c.faces[id]?.masquee || c.aretes[id]?.masquee || c.occurrences[id]?.masquee) && !horsBalise((c.faces[id] ?? c.aretes[id] ?? c.occurrences[id])?.balise));
+  const visibles = (ids: Iterable<Id>): Id[] => filtrerEntitesSelectionnables(m, ids, dans);
   const tout = visibles([...Object.keys(c.faces), ...Object.keys(c.aretes), ...Object.keys(c.occurrences)]);
   const sel = new Set(selection.filter((id) => c.faces[id] || c.aretes[id] || c.occurrences[id]));
   switch (mode) {
