@@ -9671,6 +9671,8 @@
   font-weight: 800;
   font-size: 12px;
   pointer-events: none;
+}
+
 /* Réseaux électriques (F21, lot 0 ; maquette f21-lot0b-panneau.png) */
 .sandbox-planche .planche-panneau[data-planche-panneau="reseaux-electriques"] {
   width: min(32rem, calc(100% - 2rem));
