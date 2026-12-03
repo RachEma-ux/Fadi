@@ -1786,6 +1786,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f18-dynamiques node apps/web/e2e/planche-f18-dynamiques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-filtre-selection node apps/web/e2e/planche-filtre-selection.mjs 2>&1 | tee -a e2e.log
       - name: Sauvegarde puis restauration vérifiées (scripts/verify-restore.sh) sur la base du scénario
         if: ${{ matrix.shard == 'parcours' }}
         env:
