@@ -806,7 +806,7 @@ import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMot
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
-import { PanneauLirePente, PanneauRendreCoplanaire } from "./panneau-modification-f02";
+import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
@@ -1346,7 +1346,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Écran étroit : seuls les groupes utilisables pour la cible courante (sinon trois rangées au téléphone). Les boutons du
   // tracé des courbes libres (F03, « ↶ Point », « Fermer », « Terminer ») et ceux de « Modifier la courbe » (F03 lot 2,
   // « Angle / lisse », « Retirer le point », « Terminer ») ne s'affichent qu'au téléphone.
-  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? o.valeurs.some((v) => v.disponible) : o.id !== "trace" && o.id !== "edition"));
+  const optionsAffichees = (vue.options ?? []).filter((o) => (etroit ? (o.valeurs.some((v) => v.disponible) || o.champ?.disponible === true) : o.id !== "trace" && o.id !== "edition"));
   // Écran tactile dès l'ouverture (un pointeur grossier, même secondaire, ou des points de contact) : les boutons zoom + / −
   // sont visibles sans attendre un premier toucher, y compris sur un portable à écran tactile piloté à la souris.
   const [pointeurGrossier] = useState(() => typeof window !== "undefined" && (window.matchMedia("(any-pointer: coarse)").matches || (navigator.maxTouchPoints ?? 0) > 0));
@@ -1585,6 +1585,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       selection: selectionRef.current,
       separateurDecimal: SEPARATEUR_DECIMAL,
       entitesDansCadre: (de, a, genre) => vueRef.current?.entitesDansCadre(de, a, genre) ?? [],
+      // (F02, lot 2) Étirer par fenêtre : un sommet est pris si sa projection tombe dans la fenêtre tracée.
+      projeterEcran: (p) => vueRef.current?.versEcran(p) ?? null,
       entitesDansContour: (contour, genre) => vueRef.current?.entitesDansContour(contour, genre) ?? [],
       ...(dansRef.current !== undefined ? { dans: dansRef.current, chemin: cheminRef.current } : {}),
       ...(materiauRef.current ? { materiauCourant: materiauRef.current } : {}),
@@ -12844,11 +12846,59 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <button type="button" className="planche-colonne-bascule" onPointerDown={toucherColonne} aria-expanded={!colonneRepliee} onClick={() => setColonneRepliee(!colonneRepliee)} title={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} aria-label={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} data-planche-colonne-bascule>
         <IconeSandbox nom={colonneRepliee ? "replier" : "deplier"} />
       </button>
-      {/* Famille F02 (lots 0 et 1) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
+      {/* Famille F02 (lots 0 à 5) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
       {!panneau && outilId === "lire-pente" && <PanneauLirePente vue={vue} sep={SEPARATEUR_DECIMAL} />}
       {!panneau && outilId === "rendre-coplanaire" && (
         <PanneauRendreCoplanaire
           vue={vue}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "etirer" && (
+        <PanneauEtirer
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "copier-chemin" && (
+        <PanneauCopierChemin
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "projeter-face" && (
+        <PanneauProjeterFace
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "deformer" && (
+        <PanneauDeformer
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
           configurer={configurerOutil}
           appliquer={() => {
             envoyerTouche("Entree", "enfoncee");
@@ -14665,6 +14715,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
               {/* F03 (maquette f03-lot1c-telephone.png) : les boutons du tracé s'affichent seuls, sans nom de groupe. */}
               {o.id !== "trace" && o.id !== "edition" && <span className="planche-option-nom" aria-hidden="true">{libelleOption(outilId, o.id)}</span>}
+              {/* F02, lot 4 : réglage saisi (Dépouille) — validé par Entrée ou en quittant le champ, sans raccourci. */}
+              {o.champ && <ChampOption key={`${o.id}:${o.valeur}`} valeur={o.valeur} unite={o.champ.unite} disponible={o.champ.disponible} libelle={libelleOption(outilId, o.id)} id={o.id} valider={(texte) => configurerOutil(o.id, texte)} />}
               {o.valeurs.map((v) => {
                 const nom = libelleOption(outilId, o.id, v.id);
                 const titre = v.disponible ? (v.raccourci ? `${nom} (${afficherRaccourci(v.raccourci)})` : nom) : t("planche.option.indisponible", { option: nom });
@@ -14913,6 +14965,37 @@ function vueParDefaut(id: string, champDeVision: number, hauteurOeil: number): V
 }
 
 /** Libellé d'une option d'outil (ou d'une de ses valeurs) au catalogue de messages ; repli sur l'identifiant. */
+/** F02, lot 4 : champ d'un réglage saisi dans la barre d'options (Dépouille, en degrés). */
+function ChampOption({ id, valeur, unite, disponible, libelle, valider }: { id: string; valeur: string; unite: string; disponible: boolean; libelle: string; valider: (texte: string) => void }) {
+  const [texte, setTexte] = useState(valeur);
+  const envoyer = () => {
+    if (texte.trim() !== valeur) valider(texte);
+  };
+  return (
+    <span className="planche-option-champ">
+      <input
+        type="text"
+        inputMode="decimal"
+        size={4}
+        value={texte}
+        disabled={!disponible}
+        aria-label={libelle}
+        data-planche-option-champ={id}
+        onChange={(e) => setTexte(e.target.value)}
+        onBlur={envoyer}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Enter") {
+            e.preventDefault();
+            envoyer();
+          } else if (e.key === "Escape") setTexte(valeur);
+        }}
+      />
+      <span aria-hidden="true">{unite}</span>
+    </span>
+  );
+}
+
 function libelleOption(outil: string, option: string, valeur?: string): string {
   const cle = `planche.option.${outil}.${option}${valeur ? `.${valeur}` : ""}`;
   return cle in CATALOGUE.fr ? t(cle as CleMessage) : (valeur ?? option);

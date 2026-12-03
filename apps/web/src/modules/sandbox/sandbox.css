@@ -1989,6 +1989,23 @@
   outline: 2px solid var(--atelier-accent, #1f5f46);
   outline-offset: 1px;
 }
+/* F02, lot 4 : réglage saisi dans la barre d'options (Dépouille). */
+.sandbox-planche .planche-option-champ {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.sandbox-planche .planche-option-champ input {
+  width: 3.6em;
+  min-height: 36px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+  font: inherit;
+}
+.sandbox-planche .planche-option-champ input:disabled {
+  opacity: 0.45;
+}
 .sandbox-planche .planche-fil {
   flex: 1 1 100%;
   display: flex;

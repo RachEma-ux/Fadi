@@ -105,6 +105,10 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   dalle: "stack",
   "lire-pente": "fadi:lire-pente",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
+  etirer: "fadi:etirer",
+  "copier-chemin": "fadi:copier-chemin",
+  "projeter-face": "fadi:projeter-face",
+  deformer: "fadi:deformer",
   toiture: "home",
   escalier: "stairs-up",
   "garde-corps": "fence",
@@ -199,6 +203,10 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
   "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  etirer: "Ctrl+Maj+Espace, Maj+Q, E",
+  "copier-chemin": "Ctrl+Maj+Espace, Maj+Q, C",
+  "projeter-face": "Ctrl+Maj+Espace, Maj+Q, S",
+  deformer: "Ctrl+Maj+Espace, Maj+Q, D",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
