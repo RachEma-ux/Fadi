@@ -1352,6 +1352,24 @@ export interface CommandeMenuiseries {
 }
 export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "menuiseries", ...depuisRegistre("menuiseries"), libelle: "planche.menuiseries.titre" }];
 
+/**
+ * Matières du modèle (famille F12, lot 1 ; maquettes `analyses/familles/F12-Matieres/maquettes/f12-lot1*.png`) : porte
+ * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
+ * pour la Peinture, sinon le panneau s'ouvre et le dit.
+ */
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export interface CommandeMatiere {
+  readonly id: IdCommandeMatiere;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
+  { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
+  { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
+  { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+];
+
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };
   if (!s.nuage) return { disponible: false, motif: "planche.nuage.motif.aucun" };
