@@ -7,7 +7,7 @@
  * Composants React purs : ils reçoivent le modèle et des rappels ; la Planche applique les opérations (un pas
  * d'historique chacune). Aucune valeur réglementaire n'est fournie : sans valeur saisie, rien n'est évalué.
  */
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
   type GenreAccrochage,
   type Id,
@@ -44,6 +44,10 @@ export const lireLongueurUnite = (s: string, unite: UniteSaisie | undefined, sep
   const r = analyserSaisie(s, { attendu: "longueur", separateurDecimal: sep, uniteModele: uniteDeSaisie(unite) });
   return r.genre === "longueur" ? r.valeur : null;
 };
+/** Texte d'un message où « **…** » est mis en gras (F18, lot 1 : maquettes 1a, 1b, 1c). */
+export function enGras(texte: string): ReactNode[] {
+  return texte.split("**").map((x, i) => (i % 2 ? <strong key={i}>{x}</strong> : x));
+}
 const nb = (v: number, sep: "." | ",", d = 3) => v.toFixed(d).replace(".", sep);
 const textePoint = (p: Vec3, sep: "." | ",") => `${nb(p.x, sep)} ; ${nb(p.y, sep)} ; ${nb(p.z, sep)}`;
 
@@ -229,12 +233,14 @@ export function SectionUnites({ modele, lecture, onUnite }: { modele: Modele; le
   );
 }
 
-export function SectionParametres({ modele, lecture, separateur, onParametre, onSupprimerParametre }: {
+export function SectionParametres({ modele, lecture, separateur, onParametre, onSupprimerParametre, avis = null }: {
   modele: Modele;
   lecture: boolean;
   separateur: "." | ",";
   onParametre: (p: { id?: Id; nom: string; valeur: number }) => void;
   onSupprimerParametre: (id: Id) => void;
+  /** (F18, lot 1, maquette 1c) Composants dynamiques redessinés après le dernier changement, et ceux en erreur. */
+  avis?: string | null;
 }) {
   const r = modele.annotations?.reglages ?? REGLAGES_DEFAUT;
   const unite = r.uniteSaisie ?? "m";
@@ -260,6 +266,7 @@ export function SectionParametres({ modele, lecture, separateur, onParametre, on
           ))}
         </ul>
       )}
+      {avis && <p className="inspecteur-aide" role="status" data-planche-parametres-avis>{enGras(avis)}</p>}
       <div className="planche-debit-barre">
         <input value={nom} disabled={lecture} placeholder={t("planche.parametres.nom")} aria-label={t("planche.parametres.nom")} onKeyDown={arreter} onChange={(e) => setNom(e.target.value)} data-planche-parametre-nom />
         <input value={valeur} disabled={lecture} inputMode="decimal" placeholder={t("planche.parametres.valeur")} aria-label={t("planche.parametres.valeur")} onKeyDown={arreter} onChange={(e) => setValeur(e.target.value)} data-planche-parametre-valeur />
