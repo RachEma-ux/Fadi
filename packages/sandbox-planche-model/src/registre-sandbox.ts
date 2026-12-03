@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation" | "metre" | "matiere" | "reseau";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation" | "metre" | "matiere" | "reseau" | "productivite";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -117,6 +117,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "coupe-profil": "fadi:coupe-profil",
   "allonger-piece": "fadi:allonger",
   "aligner-face": "fadi:aligner",
+  // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
+  panneau: "fadi:panneau",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -229,6 +231,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "coupe-profil": "Alt+Maj+B",
   "allonger-piece": "Alt+Maj+A",
   "aligner-face": "Alt+Maj+F",
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
+  panneau: "Ctrl+Maj+Espace, Maj+B, 1",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
@@ -626,9 +630,15 @@ const commandes: EntreeSandbox[] = [
   // Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25), famille Bâtiment (Maj+B) : une ligne par baie des
   // murs, tri, filtres, baie montrée dans la vue, export CSV. Maj+M comme « Menuiseries » (règle des portes 21a).
   c("menuiseries", "menuiserie", "table", "Ctrl+Maj+Espace, Maj+B, Maj+M", "outils", true),
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026), famille Bâtiment (Maj+B, règle 21a) : une boîte déjà dessinée
+  // devient une pièce panneau (plus petite cote = épaisseur, plus grande = longueur et sens du fil).
+  c("declarer-panneau", "piece", "fadi:declarer-panneau", "Ctrl+Maj+Espace, Maj+B, 2", "outils", true),
   // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
   // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
   c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
+  // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
+  c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.

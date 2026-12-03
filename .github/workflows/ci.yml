@@ -1186,6 +1186,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau (F08, lot 0) — Maj+B, 1 et 2 ; panneau posé en trois clics, Info entité (chant, cote de débit, fil), repères dans la vue, refus de Déclarer en panneau (apps/web/e2e/planche-panneau.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-panneau node apps/web/e2e/planche-panneau.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la toiture (cas 4, lot C1, étape 4b) — Maj+B, O ; deux pans (côté d'égout le plus long), Info entité (faîtage et surface rampante calculés, pente modifiée, type plate), toiture plate, recherche de l'encadré (apps/web/e2e/planche-toiture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1276,6 +1281,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-a-plusieurs node apps/web/e2e/planche-a-plusieurs.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Récentes et Répéter » (F20 Interface et productivité, lot 0) — compte neuf sans récentes, outils et commandes notés par compte (8 au plus, sans doublon), groupe « Récentes » en tête de la liste Outils champ vide, gardées au rechargement, 4 récentes dans l'encadré du menu par familles (flèches et Entrée), Maj+L, R répète Déplacer, téléphone 390 px (apps/web/e2e/planche-recentes.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-recentes node apps/web/e2e/planche-recentes.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Agents » de la Planche (F23, lot 1) — bouton en bas à droite et Maj+L, A ; jeton de la personne (mot de passe redemandé, montré une fois, portée), l'assistant lit la Planche enregistrée par /mcp/planche, journal, révocation, téléphone (apps/web/e2e/planche-agents.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
