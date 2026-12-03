@@ -9,7 +9,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  COULEUR_MATERIAU_DEFAUT,
   EXTRUSION_TEXTE_3D,
   HAUTEUR_TEXTE_3D,
   IDENTITE,
@@ -83,6 +82,10 @@ import {
   matriceChemin,
   modeleVide,
   modifierAnnotations,
+  modifierMatiere,
+  remplacerMatiere,
+  supprimerMatiere,
+  elementsDeMatiere,
   modifierDefinition,
   modifierPlanDeCoupe,
   nombreOccurrences,
@@ -737,7 +740,7 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
@@ -787,6 +790,7 @@ import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliothe
 import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
 import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { PanneauElevations } from "./panneau-elevations";
+import { PanneauMateriaux, type EditionMatiere } from "./panneau-materiaux";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
@@ -11394,6 +11398,30 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setEtatHorsSession({ genre: "hors-session", projets: p.valeur, invitations });
     if (!sesProjet) setSesProjet(p.valeur.find((x) => x.ecrit)?.id ?? "");
   };
+  // Famille F12, lot 1 : matières du modèle (porte Maj+M). Remplacer et Sélectionner agissent sur la matière choisie
+  // pour la Peinture ; sans matière choisie, le panneau s'ouvre et le dit.
+  const [matDemande, setMatDemande] = useState<EditionMatiere | null>(null);
+  const apercuMatDepartRef = useRef<readonly string[] | null>(null);
+  const selectionnerMatiere = (id: string) => {
+    apercuMatDepartRef.current = null;
+    const ids = elementsDeMatiere(histRef.current.present.modele, id, dansRef.current);
+    setSelection(ids);
+    const nom = histRef.current.present.modele.annotations?.materiaux[id]?.nom ?? id;
+    setMessage(t("planche.matieres.selectionnes", { n: String(ids.length), nom }));
+    rafraichir();
+  };
+  const executerMatiere = (id: IdCommandeMatiere) => {
+    if (id === "materiaux") return setPanneau(panneau === "materiaux" ? null : "materiaux");
+    if (id === "remplacer-materiau" && readOnly) return;
+    const courant = materiauRef.current;
+    if (!courant || !histRef.current.present.modele.annotations?.materiaux[courant]) {
+      setPanneau("materiaux");
+      return setMessage(t("planche.matieres.aucune-choisie"));
+    }
+    if (id === "selectionner-materiau") return selectionnerMatiere(courant);
+    setPanneau("materiaux");
+    setMatDemande({ genre: "remplacer", id: courant });
+  };
   const executerSession = () => {
     if (panneau === "session-dessin") return setPanneau(null);
     setPanneau("session-dessin");
@@ -11979,6 +12007,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (c.famille === "type-mur") executerTypesMurs();
     else if (c.famille === "edition-mur") executerEditionMur(c.id as IdCommandeEditionMur);
     else if (c.famille === "session") executerSession();
+    else if (c.famille === "matiere") executerMatiere(c.id as IdCommandeMatiere);
     else if (c.famille === "agent") setPanneau(panneauRef.current === "agents" ? null : "agents");
     else if (c.famille === "historique") ouvrirHistoriqueRef.current();
     else if (c.famille === "reservation") reserverRef.current();
@@ -12138,6 +12167,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.scinder-mur.motif.selection"), executer: () => executerEditionMur(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && c.id === "remplacer-materiau" ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === "agents" ? null : "agents") })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
         ...COMMANDES_RESERVATION.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: motifReservation(), executer: () => reserverRef.current() })),
@@ -13108,7 +13138,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")}</h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci("Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
@@ -13116,6 +13146,46 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               modele={hist.present.modele}
               courant={materiau}
               lecture={readOnly}
+              selection={apercuMatDepartRef.current ?? selectionRef.current}
+              dans={dansRef.current}
+              chemin={cheminRef.current}
+              demande={matDemande}
+              onSelectionner={selectionnerMatiere}
+              onApercu={(ids) => {
+                if (ids === null) {
+                  const depart = apercuMatDepartRef.current;
+                  if (depart === null) return;
+                  apercuMatDepartRef.current = null;
+                  setSelection(depart);
+                } else {
+                  apercuMatDepartRef.current ??= selectionRef.current;
+                  setSelection(ids);
+                }
+                rafraichir();
+              }}
+              onModifier={(id, champs) => {
+                const r = modifierMatiere(histRef.current.present.modele, id, champs);
+                if (!r.ok) return r.erreur;
+                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.modifier"));
+                return null;
+              }}
+              onSupprimer={(id, report) => {
+                const r = supprimerMatiere(histRef.current.present.modele, id, report);
+                if (!r.ok) return r.erreur;
+                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.supprimer"));
+                if (materiauRef.current === id) setMateriau(report);
+                return null;
+              }}
+              onRemplacer={(de, vers, portee) => {
+                const depart = apercuMatDepartRef.current;
+                const r = remplacerMatiere(histRef.current.present.modele, de, vers, portee);
+                if (!r.ok) return r.erreur;
+                apercuMatDepartRef.current = null;
+                appliquer({ etat: null, modele: r.modele, ...(depart ? { selection: depart } : {}) }, t("planche.matieres.op.remplacer"));
+                const nom = (x: string | null) => (x === null ? t("planche.materiau.defaut") : r.modele.annotations?.materiaux[x]?.nom ?? x);
+                setMessage(t("planche.matieres.remplacee", { de: nom(de), vers: nom(vers), n: String(r.bilan.rectos + r.bilan.versos + r.bilan.objets) }));
+                return null;
+              }}
               onChoisir={(id) => {
                 setMateriau(id);
                 if (!readOnly) choisirOutil("peinture");
@@ -15390,53 +15460,6 @@ function margesVue(racine: HTMLElement | null): { gauche: number; droite: number
     haut: haut ? Math.max(0, haut.bottom - r.top) : 0,
     bas: pied ? Math.max(0, r.bottom - pied.top) : 0,
   };
-}
-
-/** Panneau Matériaux (lot 5, P-8) : couleurs unies de la Planche ; un clic choisit la matière et active le Pot de peinture. */
-function PanneauMateriaux({ modele, courant, lecture, onChoisir, onCreer }: { modele: Modele; courant: string | null; lecture: boolean; onChoisir: (id: string | null) => void; onCreer: (nom: string, couleur: string) => void }) {
-  const materiaux = Object.values(modele.annotations?.materiaux ?? {});
-  const [nom, setNom] = useState("");
-  const [couleur, setCouleur] = useState("#c8a060");
-  return (
-    <div className="planche-liste-panneau" data-planche-materiaux>
-      <ul role="listbox" aria-label={t("panneau.materiaux")}>
-        <li role="option" aria-selected={courant === null} className={courant === null ? "est-actif" : undefined} onClick={() => onChoisir(null)} data-planche-materiau="">
-          <span className="planche-pastille" style={{ background: COULEUR_MATERIAU_DEFAUT }} aria-hidden="true" />
-          {t("planche.materiau.defaut")}
-        </li>
-        {materiaux.map((m) => (
-          <li key={m.id} role="option" aria-selected={courant === m.id} className={courant === m.id ? "est-actif" : undefined} onClick={() => onChoisir(m.id)} data-planche-materiau={m.id}>
-            <span className="planche-pastille" style={{ background: m.couleur }} aria-hidden="true" />
-            {m.nom}
-          </li>
-        ))}
-      </ul>
-      {materiaux.length === 0 && <p className="inspecteur-aide">{t("planche.materiau.aucun")}</p>}
-      {!lecture && (
-        <form
-          className="planche-creation"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = nom.trim() || `${t("planche.materiau.nouveau")} ${materiaux.length + 1}`;
-            onCreer(n, couleur);
-            setNom("");
-          }}
-          data-planche-materiau-creation
-        >
-          <h4>{t("planche.materiau.nouveau")}</h4>
-          <label>
-            {t("planche.materiau.nom")}
-            <input value={nom} onChange={(e) => setNom(e.target.value)} autoComplete="off" data-planche-materiau-nom />
-          </label>
-          <label>
-            {t("planche.materiau.couleur")}
-            <input type="color" value={couleur} onChange={(e) => setCouleur(e.target.value)} data-planche-materiau-couleur />
-          </label>
-          <button type="submit" data-planche-materiau-creer>{t("planche.materiau.creer")}</button>
-        </form>
-      )}
-    </div>
-  );
 }
 
 /** Boîte Texte 3D (§4.14, P-7 : police géométrique intégrée) : texte, hauteur, plein, extrusion ; OK place au curseur. */

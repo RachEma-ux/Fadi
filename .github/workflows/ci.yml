@@ -1226,6 +1226,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-elevations node apps/web/e2e/planche-elevations.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du panneau Matériaux (famille F12, lot 1) — Maj+M, M / E / S ; emploi, tri, recherche sans accents, Modifier en un pas, Sélectionner ses faces, Remplacer avec bilan et aperçu, Supprimer avec report puis Annuler, clavier (apps/web/e2e/planche-matieres.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres node apps/web/e2e/planche-matieres.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
