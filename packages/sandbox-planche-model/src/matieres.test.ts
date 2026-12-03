@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, copier, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreFacesCote, peindreOccurrences, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, contexte, copier, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreFacesCote, peindreOccurrences, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { bilanRemplacement, elementsDeMatiere, emploiMatieres, listerMatieres, modifierMatiere, remplacerMatiere, supprimerMatiere } from "./matieres.js";
 import { v3 } from "./vecteur.js";
 
@@ -74,7 +74,7 @@ describe("F12 lot 1 — matières du modèle", () => {
 
   it("un composant posé plusieurs fois change dans sa définition, et le bilan le dit", () => {
     const { m } = base();
-    const g = grouper(m, Object.keys(m.racine.faces).concat(Object.keys(m.racine.aretes)));
+    const g = grouper(m, Object.keys(m.racine.faces), { genre: "composant" });
     const occ = Object.keys(g.modele.racine.occurrences)[0]!;
     const c = copier(g.modele, [occ], v3(5, 0, 0)).modele;
     expect(Object.keys(c.racine.occurrences)).toHaveLength(2);
@@ -85,6 +85,42 @@ describe("F12 lot 1 — matières du modèle", () => {
     const p = peindreOccurrences(c, [occ], "m3").modele;
     expect(emploiMatieres(p)["m3"]).toEqual({ faces: 0, objets: 1 });
     expect(bilanRemplacement(p, "m3").objets).toBe(1);
+  });
+
+  it("isole la copie ouverte d'un groupe, y compris un groupe imbriqué et ses identifiants", () => {
+    const { m, faces } = base();
+    const enfant = grouper(m, faces);
+    const parent = grouper(enfant.modele, [enfant.occurrence]);
+    const copies = copier(parent.modele, [parent.occurrence], v3(5, 0, 0)).modele;
+    const copie = Object.keys(copies.racine.occurrences).find((id) => id !== parent.occurrence)!;
+    const face = Object.values(contexte(copies, enfant.occurrence).faces).find((f) => f.materiauRecto === "m1")!.id;
+    const p = { genre: "selection", dans: enfant.occurrence, chemin: [copie, enfant.occurrence], ids: [face] } as const;
+    expect(bilanRemplacement(copies, "m1", p)).toMatchObject({ rectos: 1, definitionsPartagees: 0, occurrencesPartagees: 0 });
+    const r = remplacerMatiere(copies, "m1", "m2", p);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(contexte(r.modele, enfant.occurrence).faces[face]?.materiauRecto).toBe("m2");
+    expect(Object.values(contexte(r.modele, enfant.occurrence).faces).filter((f) => f.materiauRecto === "m1")).toHaveLength(2);
+    const autreEnfant = Object.values(contexte(r.modele, parent.occurrence).occurrences)[0]!;
+    expect(autreEnfant.id).not.toBe(enfant.occurrence);
+    expect(Object.values(contexte(r.modele, autreEnfant.id).faces).filter((f) => f.materiauRecto === "m1")).toHaveLength(3);
+    expect(contexte(copies, enfant.occurrence).faces[face]?.materiauRecto).toBe("m1");
+    const sansEffet = remplacerMatiere(copies, "m3", "m2", p);
+    expect(sansEffet.ok && sansEffet.modele).toBe(copies);
+  });
+
+  it("avertit pour un composant imbriqué réellement rendu deux fois, sans dissocier sa définition", () => {
+    const { m, faces } = base();
+    const enfant = grouper(m, faces, { genre: "composant" });
+    const parent = grouper(enfant.modele, [enfant.occurrence], { genre: "composant" });
+    const copies = copier(parent.modele, [parent.occurrence], v3(5, 0, 0)).modele;
+    const face = Object.values(contexte(copies, enfant.occurrence).faces).find((f) => f.materiauRecto === "m1")!.id;
+    const p = { genre: "selection", dans: enfant.occurrence, ids: [face] } as const;
+    expect(bilanRemplacement(copies, "m1", p)).toMatchObject({ rectos: 1, definitionsPartagees: 1, occurrencesPartagees: 2 });
+    const r = remplacerMatiere(copies, "m1", "m2", p);
+    expect(r.ok && r.modele.racine).toBe(copies.racine);
+    expect(r.ok && Object.keys(r.modele.definitions)).toEqual(Object.keys(copies.definitions));
+    expect(r.ok && contexte(r.modele, enfant.occurrence).faces[face]?.materiauRecto).toBe("m2");
   });
 
   it("supprime avec report des faces et des objets, en un pas", () => {
@@ -104,5 +140,34 @@ describe("F12 lot 1 — matières du modèle", () => {
     const { m, faces } = base();
     expect([...elementsDeMatiere(m, "m1")].sort()).toEqual([faces[0], faces[1], faces[2], faces[3]].sort());
     expect(elementsDeMatiere(m, "m3")).toEqual([]);
+  });
+
+  it("ne sélectionne pas les faces et objets de balises masquées/verrouillées ni ceux des variantes inactives", () => {
+    const { m, faces } = base();
+    const g = grouper(m, [faces[4]!]);
+    const vis = copier(g.modele, [g.occurrence], v3(5, 0, 0)).modele;
+    const autre = Object.keys(vis.racine.occurrences).find((id) => id !== g.occurrence)!;
+    const peint = peindreOccurrences(vis, [g.occurrence, autre], "m1").modele;
+    const a = peint.annotations!;
+    const [f0, f1, f2, f3] = faces as [string, string, string, string];
+    const annote: Modele = {
+      ...peint,
+      racine: {
+        ...peint.racine,
+        faces: { ...peint.racine.faces, [f1]: { ...peint.racine.faces[f1]!, balise: "cachee" }, [f2]: { ...peint.racine.faces[f2]!, balise: "bloquee" } },
+        occurrences: { ...peint.racine.occurrences, [autre]: { ...peint.racine.occurrences[autre]!, balise: "bloquee" } },
+      },
+      annotations: {
+        ...a,
+        balises: {
+          cachee: { id: "cachee", nom: "Masquée", couleur: "#000000", visible: false },
+          bloquee: { id: "bloquee", nom: "Verrouillée", couleur: "#000000", visible: true, verrouillee: true },
+        },
+        variantes: { v1: { id: "v1", nom: "Inactive", propres: [f3], masques: [] } },
+      },
+    };
+    expect(elementsDeMatiere(annote, "m1")).toEqual([f0, g.occurrence]);
+    expect(elementsDeMatiere(annote, "m1", "occurrence-absente")).toEqual([]);
+    expect(bilanRemplacement(annote, "m1")).toMatchObject({ rectos: 3, versos: 1, objets: 2 });
   });
 });

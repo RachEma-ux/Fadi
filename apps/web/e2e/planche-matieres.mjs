@@ -47,9 +47,9 @@ const saisir = async (t) => { await page.keyboard.type(t); await page.keyboard.p
 const rect = async (coin, dims) => { await vue.focus(); await page.keyboard.press("r"); await cliquer(coin); await saisir(dims); };
 const panneau = page.locator("[data-planche-panneau='materiaux']");
 const fermerPanneau = async () => { if (await panneau.count()) await panneau.locator(".canevas-fermer").evaluate((b) => b.click()); await page.waitForTimeout(60); };
-const porte = async (touche) => {
+const porte = async (touche, garderSelection = false) => {
   await vue.focus();
-  await page.keyboard.press("Escape");
+  if (!garderSelection) await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Shift+Space");
   await page.keyboard.press("Shift+M");
   await page.locator("[data-planche-deux-temps-commande='materiaux']").waitFor();
@@ -129,15 +129,15 @@ const sel = await P(() => window.fadiPlanche.selection());
 check("S sélectionne les faces de la matière choisie", sel.length === 1 && sel[0] === faceA, JSON.stringify(sel));
 
 // --- Remplacer (E) -------------------------------------------------------------------------------------------------------
-await vue.focus();
-await page.keyboard.press("Escape");
-await porte("e");
+await porte("e", true);
 const encart = panneau.locator(`[data-planche-matieres-remplacer='${brique}']`);
 await encart.waitFor();
 const bilan = await encart.locator("[data-planche-matieres-bilan] td").allTextContents();
 check("E ouvre « Remplacer » sur la matière choisie, bilan 1 recto, 0 verso, 0 objet", JSON.stringify(bilan) === JSON.stringify(["1", "0", "0"]), JSON.stringify(bilan));
 const apercu = await P(() => window.fadiPlanche.selection());
 check("aperçu : la face concernée est montrée sélectionnée", apercu.length === 1 && apercu[0] === faceA);
+await encart.locator("[data-planche-matieres-portee]").selectOption("selection");
+check("la portée sélection conserve le bilan et la face détectée par S", (await encart.locator("[data-planche-matieres-bilan] td").first().textContent()) === "1" && (await P(() => window.fadiPlanche.selection()))[0] === faceA);
 await encart.locator("[data-planche-matieres-vers]").selectOption(enduit);
 await page.screenshot({ path: `${OUT}/f12-1c-remplacer.png` });
 p0 = await pas();

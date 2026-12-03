@@ -12971,6 +12971,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               lecture={readOnly}
               selection={apercuMatDepartRef.current ?? selectionRef.current}
               dans={dansRef.current}
+              chemin={cheminRef.current}
               demande={matDemande}
               onSelectionner={selectionnerMatiere}
               onApercu={(ids) => {

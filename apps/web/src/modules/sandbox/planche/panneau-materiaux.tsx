@@ -30,6 +30,7 @@ export interface PropsPanneauMateriaux {
   /** Éléments sélectionnés dans le contexte courant (portée « la sélection » du remplacement). */
   readonly selection: readonly string[];
   readonly dans: string | undefined;
+  readonly chemin: readonly string[];
   /** Édition ouverte de l'extérieur (commande « Remplacer une matière ») ; change à chaque demande. */
   readonly demande: EditionMatiere | null;
   readonly onChoisir: (id: string | null) => void;
@@ -121,7 +122,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
         <Suppression key={edition.id} nom={editee.nom} emploi={emploi[edition.id] ?? { faces: 0, objets: 0 }} autres={tous.filter((x) => x.id !== edition.id)} erreur={erreur} onAnnuler={() => ouvrir(null)} onSupprimer={(report) => { const e = p.onSupprimer(edition.id, report); if (e) setErreur(message(e)); else ouvrir(null); }} />
       )}
       {!lecture && edition && editee && edition.genre === "remplacer" && (
-        <Remplacement key={edition.id} onApercu={p.onApercu} modele={modele} id={edition.id} nom={editee.nom} autres={tous.filter((x) => x.id !== edition.id)} selection={p.selection} dans={p.dans} erreur={erreur} onAnnuler={() => ouvrir(null)} onRemplacer={(vers, portee) => { const e = p.onRemplacer(edition.id, vers, portee); if (e) setErreur(message(e)); else ouvrir(null); }} />
+        <Remplacement key={edition.id} onApercu={p.onApercu} modele={modele} id={edition.id} nom={editee.nom} autres={tous.filter((x) => x.id !== edition.id)} selection={p.selection} dans={p.dans} chemin={p.chemin} erreur={erreur} onAnnuler={() => ouvrir(null)} onRemplacer={(vers, portee) => { const e = p.onRemplacer(edition.id, vers, portee); if (e) setErreur(message(e)); else ouvrir(null); }} />
       )}
       <div className="planche-matieres-entete" aria-hidden="true">
         <span>{t("planche.matieres.colonne.matiere")}</span>
@@ -280,10 +281,10 @@ function Suppression({ nom, emploi, autres, erreur, onAnnuler, onSupprimer }: { 
   );
 }
 
-function Remplacement(p: { onApercu: (ids: readonly string[] | null) => void; modele: Modele; id: string; nom: string; autres: readonly { id: string; nom: string }[]; selection: readonly string[]; dans: string | undefined; erreur: string | null; onAnnuler: () => void; onRemplacer: (vers: string | null, portee: PorteeRemplacement) => void }) {
+function Remplacement(p: { onApercu: (ids: readonly string[] | null) => void; modele: Modele; id: string; nom: string; autres: readonly { id: string; nom: string }[]; selection: readonly string[]; dans: string | undefined; chemin: readonly string[]; erreur: string | null; onAnnuler: () => void; onRemplacer: (vers: string | null, portee: PorteeRemplacement) => void }) {
   const [vers, setVers] = useState(p.autres[0]?.id ?? "");
   const [ou, setOu] = useState<"planche" | "selection">("planche");
-  const portee: PorteeRemplacement = ou === "planche" ? { genre: "planche" } : { genre: "selection", dans: p.dans, ids: p.selection };
+  const portee: PorteeRemplacement = ou === "planche" ? { genre: "planche" } : { genre: "selection", dans: p.dans, chemin: p.chemin, ids: p.selection };
   const b = bilanRemplacement(p.modele, p.id, portee);
   const cle = `${ou}|${p.selection.join(",")}`;
   useEffect(() => {

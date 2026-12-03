@@ -18,7 +18,8 @@
  */
 import type { Materiau } from "./annotations.js";
 import { annotationsDe } from "./annotations.js";
-import type { Contexte, Face, Id, Modele, Occurrence } from "./geometrie-libre.js";
+import { isolerGroupesEdition, nombreInstances, type Contexte, type Face, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
+import { filtrerEntitesSelectionnables } from "./outils/selection.js";
 import { texteRecherche } from "./catalogue-outils.js";
 
 /** Longueur maximale d'un nom de matière (même borne que le protocole des extensions). */
@@ -110,7 +111,7 @@ export interface BilanRemplacement {
 }
 
 /** Portée d'un remplacement : toute la Planche, ou des éléments (faces, objets) d'un contexte. */
-export type PorteeRemplacement = { readonly genre: "planche" } | { readonly genre: "selection"; readonly dans: Id | undefined; readonly ids: readonly Id[] };
+export type PorteeRemplacement = { readonly genre: "planche" } | { readonly genre: "selection"; readonly dans: Id | undefined; readonly chemin?: readonly Id[]; readonly ids: readonly Id[] };
 
 function definitionDe(m: Modele, dans: Id | undefined): Id | undefined {
   if (dans === undefined) return undefined;
@@ -121,21 +122,23 @@ function definitionDe(m: Modele, dans: Id | undefined): Id | undefined {
   return undefined;
 }
 
-function occurrencesParDefinition(m: Modele): Map<Id, number> {
-  const n = new Map<Id, number>();
-  for (const { c } of contextes(m)) for (const o of Object.values(c.occurrences)) n.set(o.definition, (n.get(o.definition) ?? 0) + 1);
-  return n;
-}
-
 /** Calcule le remplacement sans l'écrire : nouveau modèle et bilan. `vers` null = matière par défaut. */
-function calculerRemplacement(m: Modele, de: Id, vers: Id | null, portee: PorteeRemplacement): { readonly modele: Modele; readonly bilan: BilanRemplacement } {
-  const cible = portee.genre === "selection" ? { definition: definitionDe(m, portee.dans), ids: new Set(portee.ids) } : null;
+function calculerRemplacement(source: Modele, de: Id, vers: Id | null, portee: PorteeRemplacement): { readonly modele: Modele; readonly bilan: BilanRemplacement } {
+  const ids = portee.genre === "selection" ? new Set(portee.ids) : null;
+  const dans = portee.genre === "selection" ? portee.dans : undefined;
+  const definition = definitionDe(source, dans);
+  const c = dans === undefined ? source.racine : definition === undefined ? undefined : source.definitions[definition]?.contenu;
+  const aRemplacer = ids ? (c ? elementsPortantMatiere(c, de).some((id) => ids.has(id)) : false) : true;
+  // Pas de copie ni de changement d'identifiants pour une sélection qui ne porte pas la matière.
+  const m = aRemplacer && dans !== undefined && portee.genre === "selection"
+    ? isolerGroupesEdition(source, dans, portee.chemin) : source;
+  const cible = ids ? { definition: definitionDe(m, dans), ids } : null;
   let rectos = 0;
   let versos = 0;
   let objets = 0;
   const touchees = new Set<Id>();
   const changer = (c: Contexte, definition: Id | undefined): Contexte => {
-    if (cible && cible.definition !== definition) return c;
+    if (!aRemplacer || (cible && cible.definition !== definition)) return c;
     const dedans = (id: Id) => !cible || cible.ids.has(id);
     let faces: Record<Id, Face> | null = null;
     let occs: Record<Id, Occurrence> | null = null;
@@ -167,11 +170,10 @@ function calculerRemplacement(m: Modele, de: Id, vers: Id | null, portee: Portee
     const contenu = changer(d.contenu, d.id);
     if (contenu !== d.contenu) definitions = { ...definitions, [d.id]: { ...d, contenu } };
   }
-  const poses = occurrencesParDefinition(m);
   let definitionsPartagees = 0;
   let occurrencesPartagees = 0;
   for (const d of touchees) {
-    const n = poses.get(d) ?? 0;
+    const n = nombreInstances(m, d);
     if (n > 1) {
       definitionsPartagees++;
       occurrencesPartagees += n;
@@ -204,13 +206,17 @@ export function supprimerMatiere(m: Modele, id: Id, report: Id | null): Resultat
   return { ok: true, modele: avecMateriaux(modele, materiaux) };
 }
 
-/** Faces (recto ou verso) et objets du contexte `dans` qui portent la matière ; faces masquées exclues. */
+/** Candidats de matière avant de limiter la sélection à la géométrie visible et sélectionnable. */
+function elementsPortantMatiere(c: Contexte, id: Id): Id[] {
+  return [
+    ...Object.values(c.faces).filter((f) => f.materiauRecto === id || f.materiauVerso === id).map((f) => f.id),
+    ...Object.values(c.occurrences).filter((o) => o.materiau === id).map((o) => o.id),
+  ];
+}
+
+/** Faces (recto ou verso) et objets sélectionnables du contexte `dans` qui portent la matière. */
 export function elementsDeMatiere(m: Modele, id: Id, dans?: Id): readonly Id[] {
   const definition = definitionDe(m, dans);
-  const c = definition === undefined ? m.racine : m.definitions[definition]?.contenu;
-  if (!c) return [];
-  return [
-    ...Object.values(c.faces).filter((f) => !f.masquee && (f.materiauRecto === id || f.materiauVerso === id)).map((f) => f.id),
-    ...Object.values(c.occurrences).filter((o) => !o.masquee && o.materiau === id).map((o) => o.id),
-  ];
+  const c = dans === undefined ? m.racine : definition === undefined ? undefined : m.definitions[definition]?.contenu;
+  return c ? filtrerEntitesSelectionnables(m, elementsPortantMatiere(c, id), dans) : [];
 }
