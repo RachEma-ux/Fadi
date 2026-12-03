@@ -43,3 +43,13 @@ comme choix Fadi déclarés (statut « fadi » à l'Instructeur), révisables pa
   pas reprises.
 - **Refus nommés** : fonction inconnue, forme invalide (nom de paramètre entre guillemets puis au moins une valeur),
   paramètre absent du composant, action de plus de 500 caractères (description refusée).
+
+## 5. F18, lots 0–1 : variation et paramètres de projet
+
+- Le lot 0 introduit `variation.ts`, sans écran : tirage reproductible à graine et lois attracteur, formule et image.
+- Le lot 1 ajoute les unités de longueur du projet, les références `Projet!nom`, Nom et Balise, et l’édition groupée
+  des options communes en un seul pas. Changer, renommer ou supprimer un paramètre du projet redessine ses lecteurs
+  dans le même pas et en indique le nombre. Les scripts peuvent lire un paramètre par `planche.parametre(nom)`.
+- La recette `apps/web/e2e/planche-f18-dynamiques.mjs` est déclarée dans la tranche `p2` de la CI. La préproduction
+  dérive cette liste de la CI ; aucune entrée manuelle n’est requise dans le déployeur.
+- Écart accepté à la maquette 1c : le changement de valeur est formulé « passe de 0,60 m à 0,70 m ».
