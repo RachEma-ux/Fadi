@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import { allegerScene, ANGLE_VIF_ALLEGEMENT } from "./alleger-import.js";
+import { construireScene, poserScene, type LectureScene } from "./formats-3d.js";
+import { modeleVide } from "./geometrie-libre.js";
+
+/** Sphère UV de rayon r (m) : `n` méridiens, `n / 2` parallèles. */
+function sphere(r: number, n: number): { positions: number[]; triangles: number[] } {
+  const positions: number[] = [];
+  const triangles: number[] = [];
+  const p = n / 2;
+  for (let j = 0; j <= p; j++)
+    for (let i = 0; i < n; i++) {
+      const th = (Math.PI * j) / p;
+      const ph = (2 * Math.PI * i) / n;
+      positions.push(r * Math.sin(th) * Math.cos(ph), r * Math.sin(th) * Math.sin(ph), r * Math.cos(th));
+    }
+  const k = (i: number, j: number) => j * n + (i % n);
+  for (let j = 0; j < p; j++)
+    for (let i = 0; i < n; i++) {
+      if (j > 0) triangles.push(k(i, j), k(i + 1, j), k(i + 1, j + 1));
+      if (j < p - 1) triangles.push(k(i, j), k(i + 1, j + 1), k(i, j + 1));
+    }
+  // pôles : sommets dupliqués par méridien, fondus par la construction
+  return { positions, triangles };
+}
+
+const IDENT = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const lecture = (poses: number[][]): LectureScene => {
+  const s = sphere(0.4, 48);
+  return { format: "ply", objets: poses.map((pose) => ({ nom: "Fauteuil", positions: s.positions, triangles: s.triangles, pose, cle: "s" })), matieres: {}, uniteFichier: 1, axeFichier: "z", omis: [] };
+};
+const decale = (x: number) => [1, 0, 0, x, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+describe("F15 lot 2 — alléger à l'import", () => {
+  it("garde 25 % des faces sous un écart large : triangles divisés, écart mesuré sous le plafond", () => {
+    const s = construireScene(lecture([IDENT]), 1, "z");
+    const { scene, bilan } = allegerScene(s, { part: 0.25, ecartMax: 0.05, angleVif: ANGLE_VIF_ALLEGEMENT });
+    expect(bilan.trianglesAvant).toBe(s.objets[0]!.contenu.triangles);
+    expect(bilan.trianglesApres).toBeLessThanOrEqual(Math.ceil(bilan.trianglesAvant * 0.25) + 2);
+    expect(bilan.trianglesApres).toBeGreaterThan(0);
+    expect(bilan.ecart).toBeGreaterThan(0);
+    expect(bilan.ecart).toBeLessThanOrEqual(0.05);
+    expect([bilan.alleges, bilan.limites, bilan.gardes]).toEqual([1, 0, 0]);
+    expect(s.objets[0]!.contenu.triangles).toBe(bilan.trianglesAvant); // la scène reçue n'est pas touchée
+    const p = poserScene(modeleVide(), scene, 1);
+    expect(p.occurrences).toHaveLength(1);
+  });
+
+  it("écart trop serré pour la part visée : la réduction s'arrête avant (moins réduite), sans dépasser l'écart", () => {
+    const s = construireScene(lecture([IDENT]), 1, "z");
+    const large = allegerScene(s, { part: 0.1, ecartMax: 0.05, angleVif: 30 }).bilan;
+    const serre = allegerScene(s, { part: 0.1, ecartMax: large.ecart / 3, angleVif: 30 }).bilan;
+    expect(serre.limites + serre.gardes).toBe(1);
+    if (serre.limites) {
+      expect(serre.trianglesApres).toBeGreaterThan(large.trianglesApres);
+      expect(serre.ecart).toBeLessThanOrEqual(large.ecart / 3 + 1e-12);
+    } else expect(serre.trianglesApres).toBe(serre.trianglesAvant);
+  });
+
+  it("écart nul : objet posé tel quel ; part 100 % : rien n'est fait", () => {
+    const s = construireScene(lecture([IDENT]), 1, "z");
+    const nul = allegerScene(s, { part: 0.25, ecartMax: 0, angleVif: 30 });
+    expect(nul.bilan.gardes).toBe(1);
+    expect(nul.scene.objets[0]).toBe(s.objets[0]);
+    expect(allegerScene(s, { part: 1, ecartMax: 0.05, angleVif: 30 }).bilan.trianglesApres).toBe(nul.bilan.trianglesAvant);
+  });
+
+  it("composant posé deux fois : réduit une fois, triangles comptés par pose", () => {
+    const s = construireScene(lecture([IDENT, decale(2)]), 1, "z");
+    expect(s.composants).toBe(1);
+    const { scene, bilan } = allegerScene(s, { part: 0.25, ecartMax: 0.05, angleVif: 30 });
+    expect(scene.objets).toHaveLength(1);
+    expect(scene.objets[0]!.poses).toHaveLength(2);
+    expect(bilan.trianglesAvant).toBe(2 * s.objets[0]!.contenu.triangles);
+    expect(bilan.trianglesApres).toBe(2 * scene.objets[0]!.contenu.triangles);
+  });
+});

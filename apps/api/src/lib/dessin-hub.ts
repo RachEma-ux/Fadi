@@ -131,6 +131,12 @@ export class HubDessin {
     await this.diffuserParticipants(salle);
   }
 
+  /** (F19, lot 4) Réservations changées par une route : annoncées à toute la salle. */
+  reservations(sessionId: string): void {
+    const salle = this.salles.get(sessionId);
+    if (salle) this.diffuser(salle, { v: 1, type: "reservations" }, false);
+  }
+
   /** Session close par une route : chacun est prévenu, puis coupé. */
   close(sessionId: string): void {
     const salle = this.salles.get(sessionId);

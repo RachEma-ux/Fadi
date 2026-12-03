@@ -197,9 +197,10 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
 }
 
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
-export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ","): ValeurAffichee & { readonly force: boolean } {
+export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",", format?: FormatCote): ValeurAffichee & { readonly force: boolean } {
   const r = reglagesDe(m);
-  const st = styleEffectif(r, c);
+  // (C2, D1a) Le format imposé par la table des échelles d'une fenêtre l'emporte sur le style de la cote.
+  const st = format ? { ...styleEffectif(r, c), format } : styleEffectif(r, c);
   const v = valeurCote(m, c);
   let base: ValeurAffichee;
   if (v === null) {
@@ -266,11 +267,11 @@ function extremite(genre: ReglagesPlanche["extremitesCote"], p: Vec3, u: Vec3, n
  * texte suivent le style effectif ; une cote linéaire plus courte que `LARGEUR_MIN_INTERIEUR_PX` passe sa valeur et ses
  * extrémités à l'extérieur des lignes d'attache.
  */
-export function dessinerCote(m: Modele, c: Cote, pas: number, precision: number, sep: "." | ","): DessinCote | null {
+export function dessinerCote(m: Modele, c: Cote, pas: number, precision: number, sep: "." | ",", format?: FormatCote): DessinCote | null {
   const r = reglagesDe(m);
   const st = styleEffectif(r, c);
   const p = pointsCote(m, c);
-  const t = texteCote(m, c, precision, sep);
+  const t = texteCote(m, c, precision, sep, format);
   const orpheline = p.association === "orpheline";
   const taille = 8 * pas;
   const base = { texte: t.texte, plein: t.plein, orpheline };
