@@ -5,7 +5,7 @@ import { lireCorpsPreferencesSandbox, reponsePreferences } from "./sandbox-prefe
 
 describe("préférences d'outils du Sandbox — serveur", () => {
   it("sans ligne : profil Standard, rien de choisi, updatedAt null", () => {
-    expect(reponsePreferences("u1", undefined)).toEqual({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], extensions: {}, scripts: [], format: "sandbox-preferences/1", compte: "u1", updatedAt: null, catalogue: CATALOGUE_LIVRE });
+    expect(reponsePreferences("u1", undefined)).toEqual({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], extensions: {}, scripts: [], recentes: [], format: "sandbox-preferences/1", compte: "u1", updatedAt: null, catalogue: CATALOGUE_LIVRE });
   });
 
   it("une ligne est relue telle qu'enregistrée ; une ligne ancienne invalide vaut les défauts", () => {
@@ -18,8 +18,9 @@ describe("préférences d'outils du Sandbox — serveur", () => {
   it("corps PUT : valeurs de ligne ; forme invalide → invalid_input ; entrée inconnue → unknown_entry nommée", () => {
     expect(lireCorpsPreferencesSandbox({ profil: "metier:bois", barrePersonnelle: [], favoris: ["outil:ligne"], regroupements: [] })).toEqual({
       ok: true,
-      valeurs: { profile: "metier:bois", leftBar: [], favorites: ["outil:ligne"], groups: [], extensions: {}, scripts: [] },
+      valeurs: { profile: "metier:bois", leftBar: [], favorites: ["outil:ligne"], groups: [], extensions: {}, scripts: [], recent: [] },
       scriptsFournis: false,
+      recentesFournies: false,
     });
     expect(lireCorpsPreferencesSandbox({ profil: "x" })).toMatchObject({ ok: false, body: { error: "invalid_input" } });
     expect(lireCorpsPreferencesSandbox({ profil: "standard", barrePersonnelle: ["fantome"], favoris: [], regroupements: [] })).toEqual({
@@ -33,8 +34,9 @@ describe("préférences d'outils du Sandbox — serveur", () => {
     expect(reponsePreferences("u1", { profile: "standard", leftBar: [], favorites: [], groups: [], extensions: { bois: false }, scripts: [], updatedAt: at })).toMatchObject({ extensions: { bois: false } });
     expect(lireCorpsPreferencesSandbox({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], extensions: { volumes: false } })).toEqual({
       ok: true,
-      valeurs: { profile: "standard", leftBar: [], favorites: [], groups: [], extensions: { volumes: false }, scripts: [] },
+      valeurs: { profile: "standard", leftBar: [], favorites: [], groups: [], extensions: { volumes: false }, scripts: [], recent: [] },
       scriptsFournis: false,
+      recentesFournies: false,
     });
     expect(lireCorpsPreferencesSandbox({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], extensions: { fantome: true } })).toEqual({
       ok: false,
@@ -52,6 +54,19 @@ describe("préférences d'outils du Sandbox — serveur", () => {
     expect(lireCorpsPreferencesSandbox(base)).toMatchObject({ ok: true, scriptsFournis: false });
     expect(lireCorpsPreferencesSandbox({ ...base, scripts: [{ id: "Mauvais", nom: "x", code: "" }] })).toMatchObject({ ok: false, body: { error: "invalid_input" } });
     expect(lireCorpsPreferencesSandbox({ ...base, scripts: [{ id: "a", nom: "A", code: "x".repeat(8001) }] })).toMatchObject({ ok: false, body: { error: "invalid_input" } });
+  });
+
+  it("récentes (F20, lot 0) : relues et enregistrées ; un corps sans le champ garde celles du compte ; entrée inconnue nommée", () => {
+    const at = new Date("2026-11-29T18:00:00.000Z");
+    const recentes = ["outil:pousser-tirer", "commande:repeter-commande"];
+    const base = { profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [] };
+    expect(reponsePreferences("u1", { profile: "standard", leftBar: [], favorites: [], groups: [], extensions: {}, scripts: [], recent: recentes, updatedAt: at })).toMatchObject({ recentes });
+    // Ligne d'avant la colonne, ou entrée retirée du registre depuis : oubliée, le reste est gardé.
+    expect(reponsePreferences("u1", { profile: "personnel", leftBar: ["ligne"], favorites: [], groups: [], extensions: {}, scripts: [], recent: ["outil:disparu", "outil:ligne"], updatedAt: at })).toMatchObject({ profil: "personnel", recentes: ["outil:ligne"] });
+    expect(lireCorpsPreferencesSandbox({ ...base, recentes })).toMatchObject({ ok: true, valeurs: { recent: recentes }, recentesFournies: true });
+    expect(lireCorpsPreferencesSandbox(base)).toMatchObject({ ok: true, recentesFournies: false });
+    expect(lireCorpsPreferencesSandbox({ ...base, recentes: ["outil:fantome"] })).toMatchObject({ ok: false, body: { error: "unknown_entry", inconnues: ["outil:fantome"] } });
+    expect(lireCorpsPreferencesSandbox({ ...base, recentes: Array.from({ length: 9 }, () => "outil:ligne") })).toMatchObject({ ok: false, body: { error: "invalid_input" } });
   });
 
   it("catalogue (25 novembre 2026) : la réponse porte l'état et le réglage d'origine réglés par la plateforme ; le choix du compte n'est pas réécrit", () => {

@@ -1274,6 +1274,19 @@ export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...d
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
 
 /**
+ * Répéter la dernière commande (famille F20, lot 0, point 38 ; maquette `f20-lot0-d-porte-collaboration.png`) : relance
+ * la plus récente des récentes du compte (commande, ou outil repris), toujours disponible ; sans récente, la barre
+ * d'état le dit.
+ */
+export interface CommandeRepeter {
+  readonly id: "repeter-commande";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-commande", ...depuisRegistre("repeter-commande"), libelle: "planche.repeter.titre" }];
+
+/**
  * Agents de la Planche (famille F23, lot 1 ; points 44 et 47 du 29.11.2026) : une commande, toujours disponible, qui
  * ouvre la boîte « Agents » (jetons de l'assistant de la personne, adresse du serveur, journal). Le bouton du coin bas
  * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.

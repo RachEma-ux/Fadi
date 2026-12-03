@@ -6044,8 +6044,13 @@
   border-radius: 4px;
   background: #1a5fd6;
 }
-.sandbox-planche .planche-deux-temps [data-planche-deux-temps-resultat] {
+.sandbox-planche .planche-deux-temps [data-planche-deux-temps-resultat],
+.sandbox-planche .planche-deux-temps [data-planche-deux-temps-recente] {
   cursor: pointer;
+}
+/* F20, lot 0 : raccourci habituel d'une récente, et nom de ce que Répéter relancerait, rappelés en petit. */
+.sandbox-planche .planche-deux-temps .planche-deux-temps-rappel {
+  font-size: 12px;
 }
 /* Références verrouillées (cas 4, lot C4, étape 3) : placement en quatre champs. */
 .sandbox-planche .planche-references-placement {
