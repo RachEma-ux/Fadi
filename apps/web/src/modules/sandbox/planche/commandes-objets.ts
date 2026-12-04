@@ -1244,7 +1244,29 @@ export interface CommandeReseaux {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
+
+/**
+ * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
+ * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
+ */
+export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit";
+export interface CommandeFabrication {
+  readonly id: IdCommandeFabrication;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
 export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+
+export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
+/** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
+export function disponibiliteFabrication(id: IdCommandeFabrication, s: { readonly lecture: boolean; readonly entites: number; readonly gabarit: boolean }): Disponibilite {
+  if (id === "mettre-a-plat") {
+    if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
+    return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.rien" };
+  }
+  return s.gabarit ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.pas-gabarit" };
+}
 
 /**
  * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
