@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -1398,6 +1398,28 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     expect(apres.lignes).toEqual([]);
     expect(apres.resultats).toEqual([]);
     expect(apres.vide).toBe("Volumes non calculés : lancez le calcul.");
+  });
+
+  it("terrassement : déplacement du terrain fini à ID identique et annulation invalident les volumes", async () => {
+    const p = await tracer(plat);
+    const id = occ(p, "Terrain fini")[0]!.id;
+    const avant = p.etat.modele;
+    const mouvement = deplacer(avant, [id], v3(0, 0, 1));
+    expect(mouvement.ok).toBe(true);
+    expect(mouvement.modele.racine.occurrences[id]).toBeDefined();
+    const calculer = async () => volumes((await p.action("calculer-volumes", { onglet: "terrassement" })) as EtatT);
+    expect((await calculer())["Remblai"]).toBe(0);
+    for (const [modele, origine, attendu] of [[mouvement.modele, "utilisateur", 1600], [avant, "annulation", 0]] as const) {
+      const changement = resumerChangement(p.etat.modele, modele, origine);
+      expect(changement?.modifies).toContain(id);
+      p.etat.modele = modele;
+      const issue = await p.h.appeler("evenement", "modele.change", changement);
+      expect(issue.genre).toBe("fini");
+      const e = (await p.action("etat", { onglet: "terrassement" })) as EtatT;
+      expect(e.lignes).toEqual([]);
+      expect(e.vide).toBe("Volumes non calculés : lancez le calcul.");
+      expect((await calculer())["Remblai"]).toBeCloseTo(attendu, 1);
+    }
   });
 
   it("volumes exacts : plateforme d'1 m sur un terrain plat, talus de 2 pour 1 (tronc de pyramide aux angles arrondis)", async () => {

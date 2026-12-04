@@ -3318,13 +3318,13 @@ function retournerArete(M, u, v) {
 }
 
 /** Terrain fini et son maillage (coordonnées du modèle), ou un motif de refus. */
-async function terrainARetoucher() {
+async function terrainARetoucher(t, monde) {
   var x = tx(), y = x.retouches;
-  var t = await terrains();
+  t = t || await terrains();
   if (t.dans) return { motif: y.groupeOuvert };
   if (!t.finis.length) return { motif: t.naturels.length ? y.sansFini : x.sansTerrain };
   var f = t.finis[0];
-  var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), f.objet.id);
+  var tris = trianglesDe(monde || await planche.modele.lire({ portee: "monde", details: true }), f.objet.id);
   if (tris.length > MAX_TRIANGLES_ANALYSE) return { motif: x.tropDeTriangles(MAX_TRIANGLES_ANALYSE) };
   return { fini: f, maillage: maillageDe(tris) };
 }
@@ -3799,12 +3799,12 @@ function volumesEntre(naturel, fini) {
 /** Terrain naturel et terrain fini, en triangles du modèle, ou un motif de refus. */
 async function deuxTerrains() {
   var x = tx(), y = x.terrassement;
-  var r = await terrainARetoucher();
-  if (r.motif) return r;
   var t = await terrains();
-  if (!t.naturels.length) return { motif: y.sansNaturel };
   var monde = await planche.modele.lire({ portee: "monde", details: true });
-  return { fini: r.fini, maillage: r.maillage, naturel: trianglesDe(monde, t.naturels[0].objet.id) };
+  var r = await terrainARetoucher(t, monde);
+  if (r.motif) return r;
+  if (!t.naturels.length) return { motif: y.sansNaturel };
+  return { fini: r.fini, maillage: r.maillage, naturel: trianglesDe(monde, t.naturels[0].objet.id), cle: cleTerrains(t) };
 }
 
 /** Réglages de la plateforme lus et contrôlés : { poly, c, hD, hR } ou un motif. */
@@ -3852,7 +3852,7 @@ async function calculerVolumes(silencieux) {
   var d = await deuxTerrains();
   if (d.motif) { terrassement.volumes = null; return silencieux ? null : alerte(d.motif); }
   terrassement.volumes = volumesEntre(d.naturel, trianglesDuMaillage(d.maillage));
-  terrassement.volumes.cle = cleTerrains(await terrains());
+  terrassement.volumes.cle = d.cle;
   if (!silencieux) await info(y.volumes(fixe(terrassement.volumes.deblai, 1, sep) + " m³", fixe(terrassement.volumes.remblai, 1, sep) + " m³"));
 }
 
@@ -4120,5 +4120,14 @@ planche.sur("commande.terrain-fini", async function (d) {
   await planche.panneau.ouvrir(PANNEAU);
   await rafraichir();
 });
-planche.sur("modele.change", rafraichir);
+planche.sur("modele.change", function (d) {
+  // Un déplacement natif ou une annulation peut garder les mêmes identifiants en changeant le terrain.
+  var touches = d ? (d.modifies || []).concat(d.supprimes || []) : [];
+  var perime = function (r) {
+    return r && d && (d.tronque || r.cle.split("|").some(function (id) { return id && touches.indexOf(id) >= 0; }));
+  };
+  if (perime(terrassement.plateforme)) terrassement.plateforme = null;
+  if (perime(terrassement.volumes)) terrassement.volumes = null;
+  return rafraichir();
+});
 planche.sur("selection.change", rafraichir);
