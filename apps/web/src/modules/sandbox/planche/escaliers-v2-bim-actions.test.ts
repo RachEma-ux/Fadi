@@ -1,5 +1,4 @@
-import anglais from "../../../lib/i18n/en.json";
-import { Traducteur } from "../../../lib/i18n/traduire";
+import { traduireTexteInterface } from "../../../lib/i18n";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -27,19 +26,19 @@ const generique = (c: CibleBimEscalier): CibleBimEscalier => ({
 const proposer = () => ({ etat: "a-confirmer" as const, dalle: "d1", escalier: "e1", contour: [v3(0, 0, 3), v3(2, 0, 3), v3(2, 1, 3), v3(0, 1, 3)] });
 
 describe("Objet Escalier BIM : raccord carte Planche", () => {
-  it("ne met aucune action factice dans la carte d'un objet générique identifié et ne lance aucun effet", () => {
+  it("ne met aucune action factice dans la carte d'un objet générique identifié et ne lance aucun effet", async () => {
     const c = generique(escalier());
     const cadrer = vi.fn(() => true);
     const i = vi.fn();
     const t = vi.fn(proposer);
     const s = preparerActionsBimEscalier(c, () => c, { cadrerDansVueNative: cadrer, proposerTremie: t, exporterIfcNatifProuve: i })!;
-    const traducteur = new Traducteur(anglais);
+    const traduire = (texte: string) => traduireTexteInterface(texte, "en");
     expect(s.carte.titre).toBe("Objet Escalier BIM");
-    expect(traducteur.traduire(s.carte.titre)).toBe("BIM stair object");
-    expect(s.carte.commandes.map((x) => traducteur.traduire(x.libelle))).toEqual([
+    expect(await traduire(s.carte.titre)).toBe("BIM stair object");
+    expect(await Promise.all(s.carte.commandes.map((x) => traduire(x.libelle)))).toEqual([
       "3D model", "Plans and sections", "Quantities", "Stairwell openings", "IFC/JSON", "Checks",
     ]);
-    expect(s.carte.commandes.filter((b) => "motif" in b).map((b) => traducteur.traduire(b.motif))).toEqual([
+    expect(await Promise.all(s.carte.commandes.filter((b) => "motif" in b).map((b) => traduire(b.motif)))).toEqual([
       "Geometry measurements are unavailable.", "Geometry measurements are unavailable.",
       "Native stairwell opening unavailable.", "No verified export available.", "No checks available.",
     ]);
@@ -160,11 +159,11 @@ describe("Objet Escalier BIM : raccord carte Planche", () => {
 });
 
 it("traduit les confirmations D via le catalogue et ne change ni le nom du fichier ni une réponse de succès", async () => {
-  const tr = new Traducteur(anglais);
-  expect(tr.traduire("Percer la dalle d’arrivée (d42).")).toBe("Cut the landing slab (d42).");
-  expect(tr.traduire("Télécharger escalier-v2.json uniquement sur cet appareil.")).toBe("Download escalier-v2.json to this device only.");
-  expect(tr.traduire("Modifier le droit natif sélectionné")).toBe("Edit selected native straight stair");
-  expect(tr.traduire("Hauteur de la volée posée")).toBe("Rise of the placed flight");
+  const tr = (texte: string) => traduireTexteInterface(texte, "en");
+  expect(await tr("Percer la dalle d’arrivée (d42).")).toBe("Cut the landing slab (d42).");
+  expect(await tr("Télécharger escalier-v2.json uniquement sur cet appareil.")).toBe("Download escalier-v2.json to this device only.");
+  expect(await tr("Modifier le droit natif sélectionné")).toBe("Edit selected native straight stair");
+  expect(await tr("Hauteur de la volée posée")).toBe("Rise of the placed flight");
   const refus = { ok:false as const, erreur:"edition_native_indisponible", detail:"Confirmez la modification de l’objet." };
   expect(await traduireReponseEscalierPourCarte(refus, "fr")).toBe(refus);
   expect(await traduireReponseEscalierPourCarte(refus, "en")).toEqual({ ...refus, detail:"Confirm the change to the object." });
