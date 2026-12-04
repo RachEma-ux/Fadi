@@ -5589,7 +5589,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (panneau !== "ombres" || resultatHeures || avancementHeures) return;
     if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleDesignation, panneau]);
+  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures]);
+  // Entrées du calcul : modèle, emplacement (coordonnées, fuseau), nord, année. Un changement retire le résultat (ou
+  // annule le calcul en cours) : une carte ne montre jamais des valeurs calculées sur d'autres entrées.
+  const entreesHeures = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, options.nord, options.annee],
+  );
+  const entreesHeuresRef = useRef(entreesHeures);
+  entreesHeuresRef.current = entreesHeures;
   const toutesFacesAnalyse = useMemo(() => (designationHeures.cles.length + designationHeures.prefixes.length > 0 ? facesAnalyse(hist.present.modele) : []), [hist.present.modele, designationHeures]);
   const facesHeures = useMemo(() => facesDesignees(toutesFacesAnalyse, designationHeures), [toutesFacesAnalyse, designationHeures]);
   const grilleHeures = useMemo(() => (facesHeures.length > 0 ? grilleAnalyse(facesHeures, pasHeures) : null), [facesHeures, pasHeures]);
@@ -5640,10 +5649,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
     const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementHeures({ faits, total }));
     calculHeuresRef.current = calcul;
+    const entrees = entreesHeures;
     void calcul.issue.then((issue) => {
       if (calculHeuresRef.current !== calcul) return;
       calculHeuresRef.current = null;
       setAvancementHeures(null);
+      if (entreesHeuresRef.current !== entrees) return setNoteHeures(t("planche.f17.heures.perime"));
       if (!issue) return setNoteHeures(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteHeures(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteHeures(issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
@@ -5659,6 +5670,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setNoteHeures(t("planche.f17.heures.annule"));
   };
   useEffect(() => () => calculHeuresRef.current?.annuler(), []);
+  useEffect(() => {
+    const c = calculHeuresRef.current;
+    if (c) {
+      calculHeuresRef.current = null;
+      c.annuler();
+      setAvancementHeures(null);
+      setNoteHeures(t("planche.f17.heures.perime"));
+    }
+    if (resultatHeures) {
+      setResultatHeures(null);
+      setNoteHeures(t("planche.f17.heures.perime"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entreesHeures]);
   const effacerHeures = () => {
     setResultatHeures(null);
     setNoteHeures(null);

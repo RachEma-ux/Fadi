@@ -44,6 +44,17 @@ describe("F17, lot 0 — socle : faces, grille, période, légende", () => {
     expect(!r.ok && (r.total ?? 0) > MAX_POINTS_ANALYSE).toBe(true);
   });
 
+  it("face longue et mince en biais : le balayage suit les points posés, pas la boîte englobante (1 km × 1 km)", () => {
+    const P = (x: number, y: number) => v3(x, y, 0);
+    const mince = { exterieur: [P(0, 0), P(1000, 700), P(1000, 700.01), P(0, 0.01)], trous: [], normale: v3(0, 0, 1), aire: 10 };
+    const debut = performance.now();
+    const g = grilleFace(mince, 0.1);
+    expect(performance.now() - debut).toBeLessThan(500);
+    expect(g.length).toBeGreaterThan(0);
+    // Plafond : la pose s'arrête au premier point en trop.
+    expect(grilleFace({ exterieur: [P(0, 0), P(100, 0), P(100, 100), P(0, 100)], trous: [], normale: v3(0, 0, 1), aire: 10000 }, 0.1, 50)).toHaveLength(51);
+  });
+
   it("période : soleil levé seulement, temps représenté ; une année au pas de 7 jours ≈ la moitié des heures de l'année", () => {
     const an = instantsPeriode({ du: { mois: 1, jour: 1 }, au: { mois: 12, jour: 31 }, pasJours: 7, de: 0, a: 24, pasMinutes: 15 }, LIEU);
     expect(an.ok).toBe(true);

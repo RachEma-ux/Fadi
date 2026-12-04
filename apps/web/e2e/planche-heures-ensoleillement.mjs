@@ -191,6 +191,16 @@ check("CSV : nom du fichier", telechargement.suggestedFilename().endsWith("-heur
 check("CSV : conformité non évaluée, hypothèses et unité", csv.includes("# Conformité : non évaluée") && csv.includes("# Hypothèse : ") && csv.includes("heures par jour (h/j)"));
 check("CSV : une ligne par face (en-tête + 2)", csv.split("\r\n").filter((l) => l && !l.startsWith("#")).length === 3);
 
+// 6 bis. Entrées modifiées (ici le modèle, par Annuler) : le résultat est retiré, jamais montré sur d'autres entrées.
+await vue.focus();
+await page.keyboard.press("Control+z");
+await page.waitForTimeout(300);
+check("Lot 3 : modèle modifié, résultat retiré et légende enlevée", (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await legende.count()) === 0 && (await section.innerText()).includes("résultat retiré"));
+await page.keyboard.press("Control+y");
+await page.waitForTimeout(300);
+await commande("Shift+H");
+await section.locator("[data-planche-heures-tableau]").waitFor();
+
 // 7. Effacer la carte, puis un calcul long annulé : aucun résultat partiel.
 await section.locator("[data-planche-heures-effacer]").click();
 check("Lot 3 : carte effacée, légende retirée", (await legende.count()) === 0);

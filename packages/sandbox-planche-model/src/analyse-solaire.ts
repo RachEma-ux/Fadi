@@ -104,9 +104,10 @@ function dansPolygone(x: number, y: number, poly: readonly (readonly [number, nu
 /**
  * Points posés sur la face, au centre des mailles carrées de côté `pas` (repère du plan de la face) qui tombent dans la
  * face et hors de ses trous. Une face plus petite qu'une maille reçoit un point, au centre de son contour s'il y tombe,
- * sinon au premier sommet. Chaque point porte l'aire qu'il représente.
+ * sinon au premier sommet. Chaque point porte l'aire qu'il représente. Au-delà de `limite` points, la pose s'arrête :
+ * le résultat (limite + 1 points, aires nulles) ne sert qu'à constater le dépassement.
  */
-export function grilleFace(f: Pick<FaceAnalyse, "exterieur" | "trous" | "normale" | "aire">, pas: number): PointAnalyse[] {
+export function grilleFace(f: Pick<FaceAnalyse, "exterieur" | "trous" | "normale" | "aire">, pas: number, limite = Number.POSITIVE_INFINITY): PointAnalyse[] {
   if (f.exterieur.length < 3) return [];
   const R = reperePlan(f.exterieur[0]!, f.normale);
   const en2 = (q: Vec3): [number, number] => {
@@ -120,7 +121,31 @@ export function grilleFace(f: Pick<FaceAnalyse, "exterieur" | "trous" | "normale
   const ys = ext.map((q) => q[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   const pts: [number, number][] = [];
-  for (let y = y0 + pas / 2; y < y1; y += pas) for (let x = x0 + pas / 2; x < x1; x += pas) if (dedans(x, y)) pts.push([x, y]);
+  // Balayage par lignes : chaque ligne de mailles coupe les contours (extérieur et trous, règle pair-impair) ; seuls les
+  // centres compris dans les intervalles intérieurs sont parcourus. Le travail suit le nombre de points posés, pas la
+  // boîte englobante (une face longue et mince en biais n'est plus parcourue maille à maille), et s'arrête au-delà de
+  // `limite` (plafond annoncé).
+  const anneaux = [ext, ...trous];
+  for (let y = y0 + pas / 2; y < y1; y += pas) {
+    const coupes: number[] = [];
+    for (const a of anneaux)
+      for (let i = 0, j = a.length - 1; i < a.length; j = i++) {
+        const [xi, yi] = a[i]!;
+        const [xj, yj] = a[j]!;
+        if (yi > y !== yj > y) coupes.push(((xj - xi) * (y - yi)) / (yj - yi) + xi);
+      }
+    coupes.sort((p, q) => p - q);
+    for (let k = 0; k + 1 < coupes.length; k += 2) {
+      const debut = Math.max(0, Math.ceil((coupes[k]! - x0 - pas / 2) / pas - 1e-9));
+      for (let n = debut; ; n++) {
+        const x = x0 + pas / 2 + n * pas;
+        if (x >= coupes[k + 1]! || x >= x1) break;
+        if (x <= coupes[k]!) continue;
+        pts.push([x, y]);
+        if (pts.length > limite) return pts.map(([u, v]) => ({ position: add(R.o, add(scale(R.u, u), scale(R.v, v))), aire: 0 }));
+      }
+    }
+  }
   if (pts.length === 0) {
     const cx = xs.reduce((s, x) => s + x, 0) / xs.length;
     const cy = ys.reduce((s, y) => s + y, 0) / ys.length;
@@ -141,9 +166,13 @@ export function grilleAnalyse(faces: readonly FaceAnalyse[], pas: number): { rea
   for (const f of faces) {
     // Plafond vérifié avant de poser les points d'une face entière : estimation par l'aire, puis compte exact.
     if (total + Math.ceil(f.aire / (pas * pas)) > MAX_POINTS_ANALYSE * 4) return { ok: false, refus: "trop", total: total + Math.ceil(f.aire / (pas * pas)) };
-    const g = grilleFace(f, pas);
+    const g = grilleFace(f, pas, MAX_POINTS_ANALYSE - total);
+    if (total + g.length > MAX_POINTS_ANALYSE) {
+      // Pose arrêtée au premier point en trop : le total annoncé est estimé par l'aire de cette face et des suivantes.
+      const estime = faces.slice(points.length).reduce((s, h) => s + Math.ceil(h.aire / (pas * pas)), total);
+      return { ok: false, refus: "trop", total: Math.max(estime, total + g.length) };
+    }
     total += g.length;
-    if (total > MAX_POINTS_ANALYSE) return { ok: false, refus: "trop", total };
     points.push(g);
   }
   return { ok: true, points, total };
