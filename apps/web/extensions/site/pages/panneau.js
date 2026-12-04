@@ -216,5 +216,6 @@
   dessinerOnglets();
   dessinerBoutons();
   fadi.surDonnees(montrer);
-  appeler("etat");
+  // À l’ouverture, l’onglet vient du worker (p. ex. une commande clavier), pas du défaut local.
+  fadi.action("etat", { langue: fadi.langue }).then(montrer, erreur);
 })();

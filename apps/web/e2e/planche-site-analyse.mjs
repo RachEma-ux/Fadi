@@ -239,12 +239,31 @@ await page.screenshot({ path: `${OUT}/4-lire.png` });
   const entreeDrapage = page.locator('[data-planche-deux-temps-commande="extension:site:draper-trace"]');
   await entreeDrapage.waitFor();
   check("drapage : entrée et raccourci R dans la porte Site", /Draper une copie du tracé/.test(await entreeDrapage.innerText()) && (await entreeDrapage.locator("kbd").allTextContents()).includes("R"));
+  // Observer seulement la première demande du nouveau cadre : elle doit lire, pas choisir un onglet.
+  await page.evaluate(() => {
+    delete window.etatInitialDrapage;
+    const observer = (ev) => {
+      const cadre = document.querySelector('[data-planche-panneau="extension:site:site"] iframe[data-planche-panneau-cadre]');
+      if (!cadre || ev.source !== cadre.contentWindow || ev.data?.fadi !== "action" || ev.data.nom !== "etat") return;
+      window.etatInitialDrapage = ev.data.donnees;
+      window.removeEventListener("message", observer);
+    };
+    window.addEventListener("message", observer);
+  });
   await page.keyboard.press("r");
   await attendreAvis("Copie drapée");
   await panneauSite.waitFor();
   const ongletDrapage = f.getByRole("tab", { name: "Analyse du terrain", selected: true, exact: true });
+  await page.waitForFunction(() => window.etatInitialDrapage !== undefined);
+  const lectureInitiale = await page.evaluate(() => window.etatInitialDrapage);
+  check("drapage par R : le cadre ne remplace pas l’onglet du worker au démarrage", lectureInitiale?.langue === "fr" && !Object.hasOwn(lectureInitiale, "onglet") && !Object.hasOwn(lectureInitiale, "valeurs"), JSON.stringify(lectureInitiale));
   await ongletDrapage.waitFor();
+  await f.locator("#champ-analyse").waitFor();
   check("drapage par R : ouvre le panneau sur Analyse du terrain", await ongletDrapage.isVisible());
+  // Un clic, contrairement à l’amorçage, doit encore transmettre et appliquer l’onglet choisi.
+  await f.getByRole("tab", { name: "Terrain depuis des points", exact: true }).click();
+  await f.getByRole("button", { name: "Charger le relevé", exact: true }).waitFor();
+  check("drapage par R : le clic volontaire peut encore choisir Terrain", await f.getByRole("tab", { name: "Terrain depuis des points", selected: true, exact: true }).isVisible());
   const apres = await modele();
   const copie = Object.values(apres.racine.occurrences).find((o) => apres.definitions[o.definition].nom === "Tracé drapé");
   check("drapage : copie distincte et tracé original conservé en un pas", !!copie && Object.hasOwn(apres.racine.aretes, traceId) && (await pas()) === avantDrapage + 1);
