@@ -411,6 +411,10 @@ const commandes: EntreeSandbox[] = [
   c("exporter-serie-soleil", "emplacement", "library-photo", "Ctrl+Maj+Espace, Maj+T, Maj+E", "panneau-scenes", true),
   c("diagramme-solaire-3d", "emplacement", "sunrise", "Ctrl+Maj+Espace, Maj+T, D", "panneau-ombres", true),
   c("poser-diagramme-solaire", "emplacement", "sun-high", "Ctrl+Maj+Espace, Maj+T, Maj+D", "panneau-ombres", true),
+  // Famille F17, socle 0 et lot 3 (4 décembre 2026, validation n° 95) : heures d'ensoleillement par face et leur CSV.
+  // H est à la plateforme de l'extension Site (F09) : Maj+H (heures) et Maj+X (export) sont libres sous la porte Site.
+  c("heures-ensoleillement", "emplacement", "clock-hour-4", "Ctrl+Maj+Espace, Maj+T, Maj+H", "panneau-ombres", true),
+  c("exporter-ensoleillement-csv", "emplacement", "file-spreadsheet", "Ctrl+Maj+Espace, Maj+T, Maj+X", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -609,6 +613,10 @@ const commandes: EntreeSandbox[] = [
   c("materiaux", "matiere", "color-swatch", "Ctrl+Maj+Espace, Maj+M, M", "outils", true),
   c("remplacer-materiau", "matiere", "arrows-exchange", "Ctrl+Maj+Espace, Maj+M, E", "outils", true),
   c("selectionner-materiau", "matiere", "select-all", "Ctrl+Maj+Espace, Maj+M, S", "outils", true),
+  // F12, lot 2 (validation #93) : bibliothèque de matières (onglet du panneau Matériaux) et palettes.
+  c("bibliotheque-materiaux", "matiere", "library", "Ctrl+Maj+Espace, Maj+M, Maj+M", "outils", true),
+  c("exporter-palette", "matiere", "transfer-out", "Ctrl+Maj+Espace, Maj+M, Maj+P", "outils", true),
+  c("importer-palette", "matiere", "transfer-in", "Ctrl+Maj+Espace, Maj+M, Maj+I", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

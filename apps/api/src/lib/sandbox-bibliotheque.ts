@@ -144,7 +144,10 @@ export async function importerFichierBibliotheque(compte: string, nom: string, o
 export async function listerFichiersBibliotheque(): Promise<readonly FichierBibliotheque[]> {
   const r = await pool.query<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date; n: number }>(
     `SELECT f.id, f.nom, f.taille, f.empreinte, f.importe_le, (SELECT count(*)::int FROM sandbox_bibliotheque_elements e WHERE e.fichier_id = f.id) AS n
-       FROM sandbox_bibliotheque_fichiers f ORDER BY f.importe_le DESC, f.id LIMIT 500`,
+       FROM sandbox_bibliotheque_fichiers f
+      -- (F12, lot 2) Les fichiers de matières partagent l'archive ; ils sont listés avec la bibliothèque de matières.
+      WHERE NOT EXISTS (SELECT 1 FROM sandbox_bibliotheque_matieres m WHERE m.fichier_id = f.id)
+      ORDER BY f.importe_le DESC, f.id LIMIT 500`,
   );
   return r.rows.map((l) => ({ id: l.id, nom: l.nom, taille: l.taille, empreinte: l.empreinte, importeLe: l.importe_le.toISOString(), elements: l.n }));
 }

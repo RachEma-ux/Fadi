@@ -289,3 +289,6 @@ export function poseDeElement(e: ElementBibliotheque): PoseElement {
   if (e.genre === "appareil") return { outil: "appareil-electrique", genre: e.parametres.appareil, largeur: e.parametres.largeur, hauteur: e.parametres.hauteur };
   return { outil: "baie", genre: e.genre, ...e.parametres };
 }
+
+/** Aides de lecture CSV partagées avec la bibliothèque de matières (F12, lot 2). */
+export { decouper as decouperLigneCsv, nombre as nombreCsv, normaliser as normaliserEnteteCsv };

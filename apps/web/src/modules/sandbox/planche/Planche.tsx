@@ -85,6 +85,12 @@ import {
   modifierAnnotations,
   modifierMatiere,
   remplacerMatiere,
+  ajouterDepuisBibliotheque,
+  exporterPalette,
+  importerPalette,
+  lirePalette,
+  textePalette,
+  type Palette,
   supprimerMatiere,
   elementsDeMatiere,
   modifierDefinition,
@@ -150,6 +156,7 @@ import {
   IDS_POINTAGE_L8,
   ID_COURSE_SOLAIRE,
   ID_DIAGRAMME_SOLAIRE,
+  ID_PAS_GRILLE,
   ID_ALTITUDE_TERRAIN,
   PLAFOND_POINTS_TERRAIN_SITE,
   altitudeTerrainSite,
@@ -744,7 +751,11 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { CaseJourneeChoisie, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
+import { CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
+import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
+import { type CalculEnsoleillement, calculerEnsoleillementHorsFil } from "./ensoleillement-hors-fil";
+import type { Rayon } from "@parcours/sandbox-planche-model";
+import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
 import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
 import { DialogueFiltre } from "./dialogue-filtre";
@@ -839,7 +850,9 @@ import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { PanneauElevations } from "./panneau-elevations";
-import { PanneauMateriaux, type EditionMatiere } from "./panneau-materiaux";
+import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
+import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
+import { lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
@@ -1265,6 +1278,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const surPointDesigneRef = useRef<(point: Vec3) => void>(() => {});
   /** F17, lot 2 : rayon du diagramme solaire 3D réglé par la poignée, un clic ou Mesures. */
   const surRayonDiagrammeRef = useRef<(rayon: number) => void>(() => {});
+  // F17, socle 0 : pas de la grille d'analyse réglé par la poignée (rayon visé) ou tapé dans Mesures.
+  const surPasGrilleRef = useRef<(t: { rayon?: Rayon; pas?: number }) => void>(() => {});
   const importActif = importCours !== null;
   useEffect(() => {
     if (!importActif) return;
@@ -1951,6 +1966,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Cas 2, lot 5 (n° 110) : le point d'observation cliqué ouvre la course solaire.
       if (tr.pointObserve) surPointObserveRef.current(tr.pointObserve);
       if (tr.rayonDiagrammeSolaire !== undefined) surRayonDiagrammeRef.current(tr.rayonDiagrammeSolaire);
+      if (tr.rayonPasGrille) surPasGrilleRef.current({ rayon: tr.rayonPasGrille });
+      if (tr.pasGrille !== undefined) surPasGrilleRef.current({ pas: tr.pasGrille });
       if (tr.pointDesigne) surPointDesigneRef.current(tr.pointDesigne);
       // Famille F07, lot 1 : un double-clic sur un garde-corps de la racine ouvre son panneau au lieu d'entrer dans le groupe
       // (« Modifier le groupe », au menu contextuel, l'ouvre toujours pour l'éditer à la main).
@@ -2096,8 +2113,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         return;
       }
       // Cas 2, lot 8 : outils de pointage (Caler par deux points, Boîte 3D), lancés par leur commande, hors catalogue.
-      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE || id === ID_DIAGRAMME_SOLAIRE || id === ID_COTE_FOND_DAO || id === ID_ALTITUDE_TERRAIN) {
-        if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE && id !== ID_ALTITUDE_TERRAIN && id !== ID_DIAGRAMME_SOLAIRE) return;
+      if (IDS_POINTAGE_L8.includes(id) || id === ID_COURSE_SOLAIRE || id === ID_DIAGRAMME_SOLAIRE || id === ID_PAS_GRILLE || id === ID_COTE_FOND_DAO || id === ID_ALTITUDE_TERRAIN) {
+        if (readOnly && id !== ID_BOITE && id !== ID_COURSE_SOLAIRE && id !== ID_ALTITUDE_TERRAIN && id !== ID_DIAGRAMME_SOLAIRE && id !== ID_PAS_GRILLE) return;
         setGrille(false);
         setEdition(null);
         if (id !== outilRef.current && !options.garderPrecedent) precedentRef.current = outilRef.current;
@@ -5454,7 +5471,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (d.motif) setMessage(t(d.motif));
       return;
     }
-    if (id === "etude-solaire") {
+    if (id === "heures-ensoleillement") {
+      setPanneau("ombres");
+      lancerHeures();
+    } else if (id === "exporter-ensoleillement-csv") {
+      setPanneau("ombres");
+      exporterHeuresCsv();
+    } else if (id === "etude-solaire") {
       setPanneau("ombres");
       creerEtudeSolaire();
     } else if (id === "exporter-serie-soleil") {
@@ -5534,7 +5557,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // — Série d'images (lot 1) : scènes cochées (toutes par défaut), une image PNG par scène dans un seul .zip.
   const [scenesExclues, setScenesExclues] = useState<ReadonlySet<string>>(() => new Set());
   const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
-  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif });
+  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures, resultatEnsoleillement: !!resultatHeures });
   /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
   const piedImage = (o: OptionsAffichage): [string, string] => {
     const { annee, jour, heure } = o;
@@ -5665,6 +5688,180 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleDiagramme]);
+  // — Heures d'ensoleillement (F17, socle 0 et lot 3, maquettes validées le 4 décembre 2026, n° 95) : faces choisies dans
+  // la vue, grille au pas réglé par la poignée ou Mesures, période ; calcul hors du fil principal, annulable, sans résultat
+  // partiel ; carte et légende en affichage seul ; comparaison à un seuil saisi avec sa source ; CSV.
+  const [designationHeures, setDesignationHeures] = useState<{ readonly cles: readonly string[]; readonly prefixes: readonly string[] }>({ cles: [], prefixes: [] });
+  const [pasHeures, setPasHeures] = useState(PAS_GRILLE_DEFAUT);
+  const [periodeHeures, setPeriodeHeures] = useState<PeriodeAnalyse>({ du: { mois: 3, jour: 1 }, au: { mois: 9, jour: 30 }, pasJours: 7, de: 0, a: 24, pasMinutes: 15 });
+  const [avancementHeures, setAvancementHeures] = useState<{ faits: number; total: number } | null>(null);
+  const [resultatHeures, setResultatHeures] = useState<{ resultat: ResultatEnsoleillement; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [noteHeures, setNoteHeures] = useState<string | null>(null);
+  const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
+  const calculHeuresRef = useRef<CalculEnsoleillement | null>(null);
+  // La sélection du contexte ouvert désigne les faces (Maj pour en ajouter) ; une sélection vide garde les faces choisies.
+  const designationSelection = designationFaces(hist.present.modele, cheminRef.current, dansRef.current, selectionRef.current);
+  const cleDesignation = JSON.stringify(designationSelection);
+  useEffect(() => {
+    if (panneau !== "ombres" || resultatHeures || avancementHeures) return;
+    if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures]);
+  // Entrées du calcul : modèle, emplacement (coordonnées, fuseau), nord, année. Un changement retire le résultat (ou
+  // annule le calcul en cours) : une carte ne montre jamais des valeurs calculées sur d'autres entrées.
+  const entreesHeures = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hist.present.modele, emplacementActif?.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, options.nord, options.annee],
+  );
+  const entreesHeuresRef = useRef(entreesHeures);
+  entreesHeuresRef.current = entreesHeures;
+  const toutesFacesAnalyse = useMemo(() => (designationHeures.cles.length + designationHeures.prefixes.length > 0 ? facesAnalyse(hist.present.modele) : []), [hist.present.modele, designationHeures]);
+  const facesHeures = useMemo(() => facesDesignees(toutesFacesAnalyse, designationHeures), [toutesFacesAnalyse, designationHeures]);
+  const grilleHeures = useMemo(() => (facesHeures.length > 0 ? grilleAnalyse(facesHeures, pasHeures) : null), [facesHeures, pasHeures]);
+  const lieuHeures = emplacementActif
+    ? { annee: options.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord, decalage: emplacementActif.fuseau ? (mois: number, jour: number) => decalageLegal(emplacementActif.fuseau!, options.annee, mois, jour, 12) : null }
+    : null;
+  const instantsHeures = useMemo(
+    () => instantsPeriode(periodeHeures, lieuHeures ?? { annee: options.annee, latitude: options.latitude }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [periodeHeures, options.annee, options.latitude, emplacementActif?.longitude, emplacementActif?.fuseau],
+  );
+  const nomsFacesHeures = (faces: readonly FaceAnalyse[]) => {
+    const rangs = new Map<string, number>();
+    return faces.map((f) => {
+      const cle = f.objet ?? "";
+      const n = (rangs.get(cle) ?? 0) + 1;
+      rangs.set(cle, n);
+      return nomFaceAnalyse(f.objet, n);
+    });
+  };
+  const refusHeuresTexte = (r: { refus: string; total?: number }): string => {
+    if (r.refus === "emplacement") return t("planche.f17.heures.refus.emplacement");
+    if (r.refus === "faces") return t("planche.f17.heures.refus.faces");
+    if (r.refus === "pas") return t("planche.f17.heures.refus.pas", { min: nombreF17(PAS_GRILLE_MIN, 1), max: String(PAS_GRILLE_MAX) });
+    if (r.refus === "trop") return t("planche.f17.heures.refus.trop", { n: String(r.total ?? 0), max: String(MAX_POINTS_ANALYSE) });
+    if (r.refus === "dates") return t("planche.f17.heures.refus.dates");
+    if (r.refus === "heures") return t("planche.f17.heures.refus.heures");
+    return t("planche.f17.heures.refus.periode-trop", { max: String(MAX_INSTANTS_ANALYSE) });
+  };
+  // Refus annoncé avant le calcul : la grille d'abord, puis la période (son « pas » a son propre texte).
+  const refusHeures = (() => {
+    if (!emplacementActif) return t("planche.f17.heures.refus.emplacement");
+    if (grilleHeures && !grilleHeures.ok) return refusHeuresTexte(grilleHeures);
+    if (!instantsHeures.ok) return instantsHeures.refus === "pas" ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(instantsHeures);
+    return null;
+  })();
+  const lancerHeures = () => {
+    if (calculHeuresRef.current) return;
+    // Commande lancée depuis le clavier, panneau fermé : la sélection courante désigne les faces.
+    let faces: readonly FaceAnalyse[] = facesHeures;
+    if (faces.length === 0 && designationSelection.cles.length + designationSelection.prefixes.length > 0) {
+      setDesignationHeures(designationSelection);
+      faces = facesDesignees(facesAnalyse(histRef.current.present.modele), designationSelection);
+    }
+    if (faces.length === 0) return setNoteHeures(t("planche.f17.heures.refus.faces"));
+    setNoteHeures(null);
+    setAvancementHeures({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
+    const calcul = calculerEnsoleillementHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementHeures({ faits, total }));
+    calculHeuresRef.current = calcul;
+    const entrees = entreesHeures;
+    void calcul.issue.then((issue) => {
+      if (calculHeuresRef.current !== calcul) return;
+      calculHeuresRef.current = null;
+      setAvancementHeures(null);
+      if (entreesHeuresRef.current !== entrees) return setNoteHeures(t("planche.f17.heures.perime"));
+      if (!issue) return setNoteHeures(t("planche.f17.heures.annule"));
+      if (issue.genre === "erreur") return setNoteHeures(t("planche.f17.heures.erreur", { m: issue.message }));
+      if (issue.genre === "refus") return setNoteHeures(issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
+      setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+    });
+  };
+  const annulerHeures = () => {
+    const c = calculHeuresRef.current;
+    if (!c) return;
+    calculHeuresRef.current = null;
+    c.annuler();
+    setAvancementHeures(null);
+    setNoteHeures(t("planche.f17.heures.annule"));
+  };
+  useEffect(() => () => calculHeuresRef.current?.annuler(), []);
+  useEffect(() => {
+    const c = calculHeuresRef.current;
+    if (c) {
+      calculHeuresRef.current = null;
+      c.annuler();
+      setAvancementHeures(null);
+      setNoteHeures(t("planche.f17.heures.perime"));
+    }
+    if (resultatHeures) {
+      setResultatHeures(null);
+      setNoteHeures(t("planche.f17.heures.perime"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entreesHeures]);
+  const effacerHeures = () => {
+    setResultatHeures(null);
+    setNoteHeures(null);
+  };
+  // Valeurs par point en heures par jour, classes de la légende commune.
+  const valeursJourHeures = resultatHeures ? resultatHeures.resultat.valeurs.map((vs) => vs.map((v) => (resultatHeures.resultat.jours > 0 ? v / resultatHeures.resultat.jours : 0))) : null;
+  const classesHeures = useMemo(() => (valeursJourHeures ? classesAnalyse(valeursJourHeures.flat()) : null), [resultatHeures]); // eslint-disable-line react-hooks/exhaustive-deps
+  const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
+    if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
+    const v = Number(seuilHeures.seuil.trim().replace(",", "."));
+    const c = comparerSeuil(resultatHeures.resultat, { heuresParJour: seuilHeures.seuil.trim() ? v : Number.NaN, source: seuilHeures.source });
+    return c.ok ? { comparaison: c.comparaison, refus: null } : { comparaison: null, refus: t(c.refus === "source" ? "planche.f17.heures.refus-source" : "planche.f17.heures.refus-seuil") };
+  })();
+  const exporterHeuresCsv = () => {
+    if (!resultatHeures) return;
+    const r = resultatHeures.resultat;
+    // Les clés techniques des faces sont remplacées par leurs noms d'interface (« objet, face n »).
+    const lisible = { ...r, faces: r.faces.map((f, i) => ({ ...f, cle: resultatHeures.noms[i] ?? f.cle })) };
+    const texte = csvEnsoleillement(lisible, { separateurDecimal: LANGUE_INTERFACE === "en" ? "." : ",", titre: t("planche.f17.heures.csv-titre") });
+    const fichier = `${nomFichierPlanche()}-heures-ensoleillement.csv`;
+    telechargerFichier(new Blob(["\ufeff", texte], { type: "text/csv;charset=utf-8" }), fichier);
+    setMessage(t("planche.f17.heures.csv-fait", { f: fichier }));
+  };
+  // Poignée du pas : ancre au premier point de la grille, le long de la première arête de la première face.
+  const ancreHeures = grilleHeures?.ok ? ancrePas(facesHeures, grilleHeures.points) : null;
+  surPasGrilleRef.current = ({ rayon, pas }) => {
+    if (pas !== undefined) return setPasHeures(bornerPas(pas));
+    if (rayon && ancreHeures) {
+      const v = pasDepuisRayon(rayon, ancreHeures);
+      if (v !== null) setPasHeures(v);
+    }
+  };
+  // Affichage dans la vue : la carte (résultat) ou la grille des faces choisies quand le panneau Ombres est ouvert.
+  const cleAnalyseVue = JSON.stringify([
+    resultatHeures ? "carte" : panneau === "ombres" && grilleHeures?.ok ? "grille" : null,
+    resultatHeures ? resultatHeures.resultat.faces.length : grilleHeures?.ok ? grilleHeures.total : 0,
+    pasHeures,
+    designationHeures,
+  ]);
+  const derniereCarteRef = useRef<unknown>(null);
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (resultatHeures && classesHeures && valeursJourHeures) {
+      if (derniereCarteRef.current === resultatHeures) return;
+      derniereCarteRef.current = resultatHeures;
+      const r = resultatHeures.resultat;
+      const points = r.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatHeures.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(valeursJourHeures[i]![k]!, classesHeures.min, classesHeures.pas)]! })));
+      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
+      return;
+    }
+    derniereCarteRef.current = null;
+    if (panneau === "ombres" && grilleHeures?.ok) {
+      const points = grilleHeures.points.flatMap((pts, i) => pts.map((q) => ({ position: q.position, normale: facesHeures[i]!.normale, cote: Math.sqrt(q.aire) })));
+      const a = ancreHeures;
+      v.poserAnalyseSolaire({ mode: "grille", points, poignee: a ? { point: { x: a.ancre.x + a.u.x * pasHeures, y: a.ancre.y + a.u.y * pasHeures, z: a.ancre.z + a.u.z * pasHeures }, texte: t("planche.f17.heures.metres", { n: nombreF17(pasHeures, pasHeures % 1 === 0 ? 0 : 1) }) } : null });
+      return;
+    }
+    v.poserAnalyseSolaire(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cleAnalyseVue, resultatHeures, grilleHeures, panneau]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
@@ -12631,8 +12828,48 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(t("planche.matieres.selectionnes", { n: String(ids.length), nom }));
     rafraichir();
   };
+  // F12, lot 2 (validation #93) : onglet Bibliothèque (lu en base à chaque ouverture, copie gardée hors ligne) et palettes.
+  const [matOnglet, setMatOnglet] = useState<OngletMatieres>("modele");
+  const [matBibliotheque, setMatBibliotheque] = useState<EtatBibliothequeMatieres>({ genre: "chargement" });
+  const [matPalette, setMatPalette] = useState<{ readonly nom: string; readonly palette: Palette } | null>(null);
+  const importPaletteRef = useRef<HTMLInputElement | null>(null);
+  const ongletMatieres = (o: OngletMatieres) => {
+    setMatOnglet(o);
+    if (o !== "bibliotheque") return;
+    setMatBibliotheque({ genre: "chargement" });
+    void lireBibliothequeMatieres().then((l) => setMatBibliotheque(l === null ? { genre: "erreur" } : { genre: "lu", matieres: l.matieres, horsLigne: l.horsLigne }));
+  };
+  const lireFichierPalette = async (f: File) => {
+    const lu = lirePalette(await f.text());
+    setPanneau("materiaux");
+    setMatOnglet("modele");
+    if (!lu.ok) {
+      setMatPalette(null);
+      return setMessage(t(`planche.matieres.palette.refus.${lu.erreur}` as "planche.matieres.palette.refus.json", { rang: lu.detail ?? "" }));
+    }
+    setMatPalette({ nom: f.name.slice(0, 80), palette: lu.palette });
+  };
   const executerMatiere = (id: IdCommandeMatiere) => {
-    if (id === "materiaux") return setPanneau(panneau === "materiaux" ? null : "materiaux");
+    if (id === "materiaux") {
+      if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
+      setMatOnglet("modele");
+      return setPanneau("materiaux");
+    }
+    if (id === "bibliotheque-materiaux") {
+      if (panneau === "materiaux" && matOnglet === "bibliotheque") return setPanneau(null);
+      setPanneau("materiaux");
+      return ongletMatieres("bibliotheque");
+    }
+    if (id === "exporter-palette") {
+      const p = exporterPalette(histRef.current.present.modele);
+      if (!p.matieres.length) return setMessage(t("planche.matieres.palette.vide"));
+      telechargerFichier(new Blob([textePalette(p)], { type: "application/json" }), `${nomFichierPlanche()}.palette.json`);
+      return setMessage(t("planche.matieres.palette.exportee", { n: String(p.matieres.length) }));
+    }
+    if (id === "importer-palette") {
+      if (readOnly) return;
+      return importPaletteRef.current?.click();
+    }
     if (id === "remplacer-materiau" && readOnly) return;
     const courant = materiauRef.current;
     if (!courant || !histRef.current.present.modele.annotations?.materiaux[courant]) {
@@ -13411,7 +13648,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && c.id === "remplacer-materiau" ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -13939,7 +14176,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           aria-label={t("planche.vue")}
           aria-roledescription="zone de dessin"
           // Lot 4 : curseur propre à l'outil actif (pictogramme et croix au point actif).
-          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE || outilId === ID_DIAGRAMME_SOLAIRE || outilId === ID_ALTITUDE_TERRAIN || outilId === ID_COTE_FOND_DAO ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
+          style={{ cursor: outilExtensionActif ? outilExtensionActif.curseur : lireCleOutilExtension(outilId) || IDS_POINTAGE_L8.includes(outilId) || outilId === ID_COURSE_SOLAIRE || outilId === ID_DIAGRAMME_SOLAIRE || outilId === ID_PAS_GRILLE || outilId === ID_ALTITUDE_TERRAIN || outilId === ID_COTE_FOND_DAO ? "crosshair" : curseurOutil(outilId, pictoOutil(outilId)) }}
           data-planche-vue
           data-planche-curseur={outilId}
         >
@@ -14032,6 +14269,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             </p>
           );
         })()}
+        {resultatHeures && classesHeures && <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />}
         {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
@@ -14493,7 +14731,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci("Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
@@ -14505,6 +14743,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               dans={dansRef.current}
               chemin={cheminRef.current}
               demande={matDemande}
+              onglet={matOnglet}
+              onOnglet={ongletMatieres}
+              bibliotheque={matBibliotheque}
+              onAjouterBibliotheque={(x, peindre) => {
+                const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x);
+                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
+                setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
+                if (peindre) {
+                  setMateriau(r.id);
+                  if (!readOnly) choisirOutil("peinture");
+                }
+              }}
+              palette={matPalette}
+              onAnnulerPalette={() => setMatPalette(null)}
+              onImporterPalette={() => {
+                if (!matPalette) return;
+                const r = importerPalette(histRef.current.present.modele, matPalette.palette);
+                setMatPalette(null);
+                if (!r) return setMessage(t("planche.matieres.palette.rien"));
+                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.palette"));
+                setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
+              }}
               onSelectionner={selectionnerMatiere}
               onApercu={(ids) => {
                 if (ids === null) {
@@ -14650,6 +14910,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
 
+      {/* F12, lot 2 : palette de matières (Ctrl+Maj+Espace, Maj+M, Maj+I), montée hors du panneau. */}
+      <input
+        ref={importPaletteRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void lireFichierPalette(f);
+        }}
+        data-planche-palette-fichier
+      />
       {/* F15, lot 1 : fichier SVG (menu Planche > Importer, Ctrl+Maj+Espace, Maj+I, S), monté hors du panneau. */}
       <input
         ref={importSvgRef}
@@ -16000,6 +16273,36 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                           {boutonSoleil("poser-diagramme-solaire", false)}
                         </>
                       }
+                    />
+                    <SectionHeuresEnsoleillement
+                      annee={options.annee}
+                      faces={nomsFacesHeures(facesHeures)}
+                      pas={pasHeures}
+                      reglagePas={outilId === ID_PAS_GRILLE}
+                      onReglerPas={() => choisirOutil(outilRef.current === ID_PAS_GRILLE ? "selection" : ID_PAS_GRILLE)}
+                      points={grilleHeures ? (grilleHeures.ok ? grilleHeures.total : (grilleHeures.total ?? null)) : 0}
+                      periode={periodeHeures}
+                      onPeriode={(p) => {
+                        setNoteHeures(null);
+                        setPeriodeHeures(p);
+                      }}
+                      legale={!!emplacementActif?.fuseau}
+                      jours={instantsHeures.ok ? { calcules: instantsHeures.calcules, total: instantsHeures.jours } : null}
+                      instants={instantsHeures.ok ? instantsHeures.instants.length : null}
+                      refus={noteHeures ?? (facesHeures.length > 0 ? refusHeures : null)}
+                      calculer={boutonSoleil("heures-ensoleillement", false, true)}
+                      avancement={avancementHeures}
+                      onAnnuler={annulerHeures}
+                      resultat={resultatHeures?.resultat ?? null}
+                      nomsResultat={resultatHeures?.noms ?? []}
+                      classes={classesHeures}
+                      seuil={seuilHeures.seuil}
+                      source={seuilHeures.source}
+                      onSeuil={(seuil, source) => setSeuilHeures({ seuil, source })}
+                      comparaison={comparaisonHeures.comparaison}
+                      refusSeuil={comparaisonHeures.refus}
+                      exporter={boutonSoleil("exporter-ensoleillement-csv", false, true)}
+                      onEffacer={effacerHeures}
                     />
                   </>
                 }
