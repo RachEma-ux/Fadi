@@ -45,7 +45,7 @@ function lignes(elements: readonly ElementListeScenes[], replies: ReadonlySet<Id
   });
 }
 
-export function ListeMesScenes({ modele, lecture, active, edition, onEdition, actions }: { modele: Modele; lecture: boolean; active: Id | null; edition: EditionListe; onEdition: (e: EditionListe) => void; actions: ActionsListeScenes }) {
+export function ListeMesScenes({ modele, lecture, active, edition, onEdition, actions, exclues, onCocher }: { modele: Modele; lecture: boolean; active: Id | null; edition: EditionListe; onEdition: (e: EditionListe) => void; actions: ActionsListeScenes; exclues?: ReadonlySet<Id>; onCocher?: (id: Id, coche: boolean) => void }) {
   const elements = listeScenes(modele);
   const [replies, setReplies] = useState<ReadonlySet<Id>>(new Set());
   const [menu, setMenu] = useState<{ cible: CibleListe; page: "actions" | "ranger" } | null>(null);
@@ -139,6 +139,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                   <IconeSandbox nom="poignee" />
                 </span>
               )}
+              {l.scene && onCocher && <input type="checkbox" checked={!exclues?.has(l.scene.id)} onChange={(e) => onCocher(l.cible.id, e.target.checked)} aria-label={t("planche.f17.serie.cocher", { nom: l.scene.nom })} data-planche-scene-cochee={l.scene.id} />}
               {enEdition ? (
                 <ChampNom
                   valeur={nom}
@@ -156,6 +157,7 @@ export function ListeMesScenes({ modele, lecture, active, edition, onEdition, ac
                     {l.scene.projection === "parallele" ? t("planche.scene.parallele") : `${Math.round(l.scene.champDeVision)}°`}
                     {l.scene.projection === "parallele" && l.scene.echelle ? ` · 1:${l.scene.echelle}` : ""}
                     {l.scene.repere ? ` · ${t("planche.scenes.repere")}` : ""}
+                    {onCocher && l.scene.soleil ? ` · ${t("planche.f17.serie.soleil-garde")}` : ""}
                   </span>
                 </button>
               ) : (

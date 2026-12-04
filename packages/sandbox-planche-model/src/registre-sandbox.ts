@@ -392,6 +392,12 @@ const commandes: EntreeSandbox[] = [
   c("point-de-base", "emplacement", "current-location", "Ctrl+Maj+B", "panneau-emplacement", true),
   // Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point cliqué, barre du panneau Ombres.
   c("course-solaire", "emplacement", "sunset-2", "Ctrl+Maj+Espace, Maj+T, S", "panneau-ombres", true),
+  // Famille F17 « Analyses », lots 1 et 2 (29 novembre 2026, point 34) : étude solaire en scènes, série d'images, diagramme
+  // solaire 3D et sa pose dans le modèle ; famille Site du menu par familles (règle 21a, touches convenues avec F09).
+  c("etude-solaire", "emplacement", "calendar-time", "Ctrl+Maj+Espace, Maj+T, E", "panneau-ombres", true),
+  c("exporter-serie-soleil", "emplacement", "library-photo", "Ctrl+Maj+Espace, Maj+T, Maj+E", "panneau-scenes", true),
+  c("diagramme-solaire-3d", "emplacement", "sunrise", "Ctrl+Maj+Espace, Maj+T, D", "panneau-ombres", true),
+  c("poser-diagramme-solaire", "emplacement", "sun-high", "Ctrl+Maj+Espace, Maj+T, Maj+D", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
