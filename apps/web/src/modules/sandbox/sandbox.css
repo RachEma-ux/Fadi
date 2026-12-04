@@ -6362,6 +6362,152 @@
   cursor: pointer;
   padding: 0.15rem 0;
 }
+/* (F16, lot 2) Propriétés : un tableau par jeu (nom, valeur, genre, retrait), une ligne d'ajout qui se plie au panneau. */
+.sandbox-planche .planche-info .planche-info-tableau {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.25rem 0 0.4rem;
+  table-layout: fixed;
+}
+.sandbox-planche .planche-info .planche-info-tableau th,
+.sandbox-planche .planche-info .planche-info-tableau td {
+  text-align: left;
+  padding: 0.12rem 0.3rem;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu thead tr:first-child th {
+  font-weight: 600;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu thead tr + tr th {
+  font-weight: 400;
+  color: var(--atelier-texte-faible, #556);
+  border-bottom: 1px solid var(--atelier-bordure, #d5ddd6);
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu td {
+  border-bottom: 1px solid var(--atelier-bordure, #e3e9e4);
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu th:last-child,
+.sandbox-planche .planche-info .planche-info-bim-jeu td:last-child {
+  width: 2rem;
+  text-align: right;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu .planche-info-retirer {
+  min-width: 0;
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu .planche-info-retirer svg {
+  width: 14px;
+  height: 14px;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout button {
+  min-height: 0;
+  padding: 0.2rem 0.6rem;
+}
+/* (F16, lot 4) Classification : code posé (avec retrait), recherche et résultats par table. */
+.sandbox-planche .planche-info .planche-info-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.15rem 0.4rem;
+  margin-bottom: 0.3rem;
+  border-radius: 4px;
+  background: var(--atelier-fond-doux, #e8efe9);
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-info .planche-info-code .planche-info-retirer {
+  min-width: 0;
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sandbox-planche .planche-info .planche-info-code .planche-info-retirer svg {
+  width: 14px;
+  height: 14px;
+}
+.sandbox-planche .planche-info input[data-planche-info-bim-classification-chercher] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-info .planche-info-codes {
+  margin-top: 0.2rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--atelier-bordure, #d5ddd6);
+  border-radius: 4px;
+  background: var(--atelier-fond, #fff);
+}
+.sandbox-planche .planche-info .planche-info-codes-tete {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85em;
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-info .planche-info-codes-choix {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-top: 1px solid var(--atelier-bordure, #e3e9e4);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-info .planche-info-codes-choix:hover,
+.sandbox-planche .planche-info .planche-info-codes-choix:focus-visible {
+  background: var(--atelier-fond-doux, #e8efe9);
+}
+.sandbox-planche .planche-info .planche-info-bim-origine {
+  text-align: right;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-info .planche-info-bim-origine small {
+  font-weight: 400;
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-info .planche-info-bim-non-evaluee {
+  font-style: italic;
+  color: var(--atelier-attention, #7a5a00);
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout input,
+.sandbox-planche .planche-info .planche-info-bim-ajout select {
+  flex: 1 1 6rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.2rem 0.35rem;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout input[aria-invalid="true"] {
+  outline: 1px solid var(--atelier-attention, #7a5a00);
+}
+.sandbox-planche .planche-info .planche-info-bim-donnees td:first-child {
+  width: 35%;
+  font-family: ui-monospace, monospace;
+}
 .sandbox-planche .planche-info-large {
   grid-column: 1 / -1;
 }
@@ -9609,7 +9755,50 @@
   background: #1b4d42;
   color: #ffffff;
 }
+/* (F16, lot 3) Barre du pinceau de propriétés : modèle prélevé, cases sur une ligne (maquette f16-lot-3-pinceau). */
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-case {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-modele {
+  background: var(--atelier-fond-doux, #f1f4f2);
+  border-radius: 6px;
+  padding: 0.15rem 0.5rem;
+}
 
+/* F16, lot 5 : section « Exigences BIM » du Contrôle (choix de l'ensemble). */
+.sandbox-planche .planche-controle-exigences h4 kbd {
+  font-size: 0.75em;
+  font-weight: normal;
+}
+.sandbox-planche .planche-controle .planche-controle-exigences-ensemble {
+  display: flex;
+  flex-direction: row;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.25rem 0 0.5rem;
+}
+.sandbox-planche .planche-controle .planche-controle-exigences-ensemble select {
+  flex: 1;
+  min-width: 0;
+}
+.sandbox-planche .planche-controle-exigences-entete {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  color: #556;
+}
+.sandbox-planche .planche-controle-exigences-entete .reserve {
+  visibility: hidden;
+  padding: 0 0.6rem;
+}
 /* F15, lot 2 : « Alléger à l'import » dans Formats des fabricants. */
 .sandbox-planche .planche-alleger {
   display: flex;
@@ -9711,6 +9900,62 @@
 }
 .sandbox-planche .planche-garde-corps-actions {
   margin: 0.5rem 0 0.25rem;
+}
+/* Rampe (famille F07, lot 3, point 94 ; maquettes f07-lot3a-trace.png et f07-lot3b-rouverte.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="rampe"] {
+  width: min(30rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-rampe-aide {
+  flex-basis: 100%;
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-rampe-profil {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.8rem;
+  z-index: 4;
+  width: min(29rem, calc(100% - 1.6rem));
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--atelier-encre);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.sandbox-planche .planche-rampe-profil h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+}
+.sandbox-planche .planche-rampe-profil svg {
+  max-width: 100%;
+  height: auto;
+}
+.sandbox-planche .planche-rampe-profil p {
+  margin: 0.2rem 0 0;
+}
+.sandbox-planche .planche-rampe-reste {
+  color: #c53030;
+  font-weight: 700;
+}
+.sandbox-planche .planche-rampe-non-evalue {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: #fff0d8;
+  color: var(--atelier-attention, #7a5a00);
+  font-weight: 700;
+}
+.sandbox-planche .planche-rampe-troncons {
+  margin-top: 0.5rem;
+}
+.sandbox-planche .planche-rampe-troncons th {
+  width: auto;
+}
+.sandbox-planche .planche-rampe-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 /* Tableau des menuiseries (famille F07, lot 2 : D4-F5-008 ; maquette f07-lot2a-tableau.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="menuiseries"] {

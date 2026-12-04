@@ -6,7 +6,8 @@
  * Le terrain naturel (MNT) ou le sursol (MNS) est lu dans GeoData le long de profils est-ouest, un par rang de la grille,
  * autour de l'Emplacement de la Planche ; chaque point lu revient en coordonnées géographiques (WGS 84) et passe dans le
  * repère du dessin par une conversion **explicite** (plan tangent local à l'Emplacement, ellipsoïde WGS 84, nord vrai de
- * l'Emplacement). Les altitudes deviennent des cotes relatives au ±0,00 (z = altitude − altitude NGF du ±0,00).
+ * l'Emplacement). Les altitudes deviennent des cotes relatives au ±0,00 (z = altitude − altitude du ±0,00, dans le
+ * système vertical déclaré du point de base).
  *
  * Rien n'est inventé : un point sans altitude reste un trou (« non évalué »), jamais interpolé ici ; une source dont la
  * référence verticale n'est pas celle du ±0,00 (système vertical du point de base) est refusée, sans conversion.
@@ -155,9 +156,11 @@ export interface InfoTerrainSite {
   readonly largeur: number;
   readonly profondeur: number;
   readonly pas: number;
-  /** Altitude NGF du ±0,00 au chargement. */
+  /** Altitude du ±0,00 au chargement (système vertical déclaré du point de base). */
   readonly zero: number;
   readonly referenceVerticale: string;
+  /** Système vertical déclaré du ±0,00 (point de base) au chargement : il nomme les cotes d'altitude (pas « NGF » en dur). */
+  readonly systemeVertical?: string;
   readonly sources: readonly SourceTerrainLue[];
   readonly points: number;
   readonly lacunes: number;
@@ -170,12 +173,33 @@ export interface InfoTerrainSite {
 }
 
 /**
- * Triangule les rangs lus (sud au nord, chacun ouest-est) dans le repère du dessin : deux triangles par maille, chacun
- * gardé seulement si ses trois sommets ont une altitude. Les normales regardent vers le haut.
+ * Un rang tel que GeoData le rend peut porter, à son bout, deux points presque confondus : GeoData mesure le profil dans
+ * sa propre projection (Mercator transverse locale), où la ligne est plus longue de quelques dixièmes de millimètre que
+ * dans le plan de la Planche ; il pose alors un point au dernier multiple du pas et un autre au bout (recette F09 sur
+ * données réelles, 4 décembre 2026 : 2 522 points lus pour 2 501 annoncés). Le point plus proche que 1 % du pas de son
+ * voisin est écarté, le bout est gardé : chaque rang retrouve les abscisses du plan.
  */
-export function construireTerrainSite(e: Emplacement, rangs: readonly (readonly PointTerrainLu[])[], zero: number | null): { readonly ok: true; readonly faces: Vec3[][][]; readonly points: number; readonly lacunes: number } | { readonly ok: false; readonly erreur: "zero" | "vide" } {
+function sansDoublons(rang: readonly PointTerrainLu[], e: Emplacement, pas: number): PointTerrainLu[] {
+  const r: PointTerrainLu[] = [];
+  let precedent: { x: number; y: number } | null = null;
+  for (const q of rang) {
+    const d = versDessin(e, q.lon, q.lat);
+    if (precedent && Math.hypot(d.x - precedent.x, d.y - precedent.y) < pas * 0.01) r.pop();
+    r.push(q);
+    precedent = d;
+  }
+  return r;
+}
+
+/**
+ * Triangule les rangs lus (sud au nord, chacun ouest-est) dans le repère du dessin : deux triangles par maille, chacun
+ * gardé seulement si ses trois sommets ont une altitude. Les normales regardent vers le haut. Avec `pas`, les points
+ * presque confondus d'un rang sont d'abord ramenés à un seul (voir `sansDoublons`).
+ */
+export function construireTerrainSite(e: Emplacement, rangs: readonly (readonly PointTerrainLu[])[], zero: number | null, pas?: number): { readonly ok: true; readonly faces: Vec3[][][]; readonly points: number; readonly lacunes: number } | { readonly ok: false; readonly erreur: "zero" | "vide" } {
   if (zero === null || !Number.isFinite(zero)) return { ok: false, erreur: "zero" };
-  const grille = rangs.map((r) => r.map((q): Vec3 | null => (q.altitude === null || !Number.isFinite(q.altitude) ? null : { ...versDessin(e, q.lon, q.lat), z: q.altitude - zero })));
+  const lus = pas !== undefined && pas > 0 ? rangs.map((r) => sansDoublons(r, e, pas)) : rangs;
+  const grille = lus.map((r) => r.map((q): Vec3 | null => (q.altitude === null || !Number.isFinite(q.altitude) ? null : { ...versDessin(e, q.lon, q.lat), z: q.altitude - zero })));
   const points = grille.reduce((n, r) => n + r.length, 0);
   const lacunes = grille.reduce((n, r) => n + r.filter((q) => q === null).length, 0);
   const faces: Vec3[][][] = [];
@@ -278,7 +302,7 @@ export function altitudeTerrainSite(m: Modele, x: number, y: number): { readonly
 }
 
 /**
- * Grille de cotes de niveau NGF sur le terrain chargé : un point tous les `pas` dans l'emprise du chargement, coté s'il
+ * Grille de cotes d'altitude (zéro et système vertical du terrain chargé) sur le terrain chargé : un point tous les `pas` dans l'emprise du chargement, coté s'il
  * tombe sur le terrain (pas de cote dans une lacune). Les cotes précédentes de la grille sont remplacées ; sans historique.
  */
 export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: true; readonly modele: Modele; readonly cotes: number; readonly omises: number } | { readonly ok: false; readonly erreur: "terrain" | "reglage" | "trop-grand" } {
@@ -292,7 +316,9 @@ export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: 
   let omises = 0;
   for (const y of ys)
     for (const x of xs) {
-      const a = altitudeTerrainSite(m, x, y);
+      // Un point du bord de l'emprise peut tomber un dixième de millimètre hors du terrain (aller-retour WGS 84 du
+      // profil) : il est relu à 1 mm vers l'intérieur, et coté à sa place. Sinon il est compté hors du terrain.
+      const a = altitudeTerrainSite(m, x, y) ?? altitudeTerrainSite(m, x - Math.sign(x) * 1e-3, y - Math.sign(y) * 1e-3);
       if (a) points.push({ x, y, z: a.z });
       else omises++;
     }
@@ -301,7 +327,7 @@ export function poserGrilleCotesTerrain(m: Modele, pas: number): { readonly ok: 
     const ids: Id[] = [];
     for (const p of points) {
       const cid = id("c");
-      a.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", position: { x: p.x + pas * 0.15, y: p.y + pas * 0.15, z: p.z } };
+      a.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", altitudeZero: t.info.zero, ...(t.info.systemeVertical ? { systeme: t.info.systemeVertical } : {}), position: { x: p.x + pas * 0.15, y: p.y + pas * 0.15, z: p.z } };
       ids.push(cid);
     }
     return ids;

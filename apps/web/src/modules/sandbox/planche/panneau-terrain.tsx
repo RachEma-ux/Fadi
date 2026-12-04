@@ -24,6 +24,8 @@ export interface PropsPanneauTerrain {
   readonly plan: { readonly nx: number; readonly ny: number; readonly triangles: number } | null;
   readonly zero: number | null;
   readonly systemeVertical: string | null;
+  /** Aucun MNT au centre, mais un MNS (recette F09) : le dire plutôt que « GeoData ne couvre pas ce lieu ». */
+  readonly mnsSeul?: boolean;
   /** Source lue au centre (avant chargement) ou celle du terrain chargé. */
   readonly source: SourceTerrainLue | null;
   readonly charge: InfoTerrainSite | null;
@@ -43,6 +45,16 @@ export interface PropsPanneauTerrain {
 }
 
 const texte = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v : null);
+
+/** États de qualité d'une source de terrain GeoData (codes) : jamais affichés bruts. */
+const ETATS_QUALITE = ["conforme", "non-conforme", "sans-cible", "non-evaluee"] as const;
+type EtatQualite = (typeof ETATS_QUALITE)[number];
+const estEtatQualite = (v: unknown): v is EtatQualite => typeof v === "string" && (ETATS_QUALITE as readonly string[]).includes(v);
+
+/** Date de la fiche : « données du 2026-01-01 » si c'est une date, sinon le texte de la fiche tel quel, présenté comme tel. */
+function dateSource(date: string): string {
+  return /^\d{4}-\d{2}-\d{2}/.test(date) ? t("planche.terrain.version.date", { date: date.slice(0, 10) }) : t("planche.terrain.version.date-texte", { date });
+}
 
 export function PanneauTerrain(p: PropsPanneauTerrain) {
   const n = (x: number, d = 2) => x.toFixed(d).replace(".", p.separateur);
@@ -64,13 +76,16 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
   const src = p.source;
   const ref = src ? referenceVerticaleDe(src) : null;
   const memeRef = !!(ref && p.systemeVertical && ref.toUpperCase().replace(/[\s_\-.]+/g, "").includes(p.systemeVertical.toUpperCase().replace(/[\s_\-.]+/g, "")));
-  const qualite = src ? (texte((src.qualite as { etat?: unknown } | null)?.etat) ?? texte(src.qualite)) : null;
+  const etatQualite = src ? ((src.qualite as { etat?: unknown } | null)?.etat ?? src.qualite) : null;
+  const qualite = estEtatQualite(etatQualite) ? t(`planche.terrain.qualite.${etatQualite}`) : texte(etatQualite);
+  // Latitude et longitude signées en hémisphères : 7,1167 O, jamais « -7,1167 E ».
+  const hemisphere = (v: number, plus: "nord" | "est", moins: "sud" | "ouest") => t(`planche.terrain.point.${v < 0 ? moins : plus}`, { v: n(Math.abs(v), 4) });
   const attribution = src ? texte(src.attribution) : null;
   const date = src ? (texte(src.date) ?? texte(src.publieeLe)) : null;
   const enCours = p.progression !== null;
   return (
     <div className="planche-controle planche-scinder planche-terrain" data-planche-terrain={p.charge ? "charge" : "reglage"}>
-      <p className="inspecteur-aide">{t("planche.terrain.intro")}</p>
+      <p className="inspecteur-aide">{t("planche.terrain.intro", { produit: t(`planche.terrain.intro.${s.produit}`) })}</p>
       <table className="planche-scinder-table">
         <thead>
           <tr>
@@ -81,7 +96,7 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
           <tr>
             <td>{t("planche.terrain.centre")}</td>
             <td data-planche-terrain-centre={p.centre ? "oui" : "non"}>
-              {p.centre ? t("planche.terrain.centre.valeur", { lat: n(p.centre.latitude, 4), lon: n(p.centre.longitude, 4) }) : <span className="planche-terrain-nev">{t("planche.terrain.centre.absent")}</span>}{" "}
+              {p.centre ? t("planche.terrain.centre.valeur", { lat: hemisphere(p.centre.latitude, "nord", "sud"), lon: hemisphere(p.centre.longitude, "est", "ouest") }) : <span className="planche-terrain-nev">{t("planche.terrain.centre.absent")}</span>}{" "}
               <button type="button" onClick={p.onModifierEmplacement} data-planche-terrain-emplacement>
                 {t("planche.terrain.modifier")}
               </button>
@@ -113,7 +128,7 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
           </tr>
           <tr>
             <td>{t("planche.terrain.cotes")}</td>
-            <td data-planche-terrain-zero={p.zero ?? ""}>{p.zero !== null ? t("planche.terrain.cotes.valeur", { zero: n(p.zero) }) : <span className="planche-terrain-nev">{t("planche.terrain.cotes.absent")}</span>}</td>
+            <td data-planche-terrain-zero={p.zero ?? ""}>{p.zero !== null ? t("planche.terrain.cotes.valeur", { systeme: p.systemeVertical?.trim() || t("planche.terrain.non-declare"), zero: n(p.zero) }) : <span className="planche-terrain-nev">{t("planche.terrain.cotes.absent")}</span>}</td>
           </tr>
         </tbody>
       </table>
@@ -126,7 +141,7 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
         <tbody>
           <tr>
             <td>{t("planche.terrain.version")}</td>
-            <td>{src ? [texte(src.titre) ?? src.versionId, date ? t("planche.terrain.version.date", { date: date.slice(0, 10) }) : ""].filter(Boolean).join(" · ") : <span className="planche-terrain-nev">{t("planche.terrain.non-evalue")}</span>}</td>
+            <td>{src ? [texte(src.titre) ?? src.versionId, date ? dateSource(date) : ""].filter(Boolean).join(" · ") : <span className="planche-terrain-nev">{t("planche.terrain.non-evalue")}</span>}</td>
           </tr>
           <tr>
             <td>{t("planche.terrain.reference")}</td>
@@ -166,6 +181,10 @@ export function PanneauTerrain(p: PropsPanneauTerrain) {
       {p.erreur ? (
         <p className="planche-reduire-note planche-terrain-erreur" role="alert" data-planche-terrain-erreur>
           {p.erreur}
+        </p>
+      ) : p.mnsSeul ? (
+        <p className="planche-reduire-note planche-terrain-erreur" data-planche-terrain-mns-seul>
+          {t("planche.terrain.mns-seul")}
         </p>
       ) : p.note ? (
         <p className="planche-reduire-note" data-planche-terrain-note>
