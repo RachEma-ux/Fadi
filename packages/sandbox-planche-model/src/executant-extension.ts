@@ -52,6 +52,13 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.12 (famille F03, lot 3) :
+ *   planche.modele.courbe(definition, segments)   courbe libre en une opération : { type: "bezier", fermee, ancres:
+ *                                               [{ point, entree?, sortie? }] }, { type: "points", fermee, points } ou
+ *                                               { type: "spline", degre, noeuds, points, fermee? } (degré 1 à 3, non
+ *                                               rationnelle, vecteur nodal serré) ; segments 48 par défaut
+ *   planche.modele.lire(…)                      une arête d'une courbe libre dit `courbe.controle` (sa définition) et
+ *                                               `courbe.bezier` (la même en Bézier exacte)
  * Protocole 1.11 (famille F09) :
  *   planche.balises.afficher(id, visible)       montre (vrai) ou masque (faux) une balise, dans l'opération
  * Protocole 1.3 (précision et trame) :
