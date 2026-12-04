@@ -1271,6 +1271,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-controle-batiment node apps/web/e2e/planche-controle-batiment.mjs 2>&1 | tee -a e2e.log
+      - name: Recette Fabrication (F22, lots 0 et 1) — extension activée, porte Échanges Maj+I G / Maj+G ; plaque percée mise à plat en gabarit en un pas, rubrique Découpe, écart au champ Mesures, poche par clic droit et profondeur tapée, export SVG 1:1 mm et DXF par calques, Annuler (apps/web/e2e/planche-fabrication.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-fabrication node apps/web/e2e/planche-fabrication.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Dessiner à plusieurs » (cas 4, lot C1, étape 6) — deux navigateurs, Maj+B, M ; session ouverte sur un projet, membre invité, curseur nommé et saisie relayés, opération enregistrée chez l'autre à son nom, chacun n'annule que les siennes, lecture seule, arrêt (apps/web/e2e/planche-a-plusieurs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
