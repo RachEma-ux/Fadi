@@ -70,6 +70,7 @@ const brancherGeoData = async (page) => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" });
 const page = await context.newPage();
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
