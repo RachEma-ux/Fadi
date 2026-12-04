@@ -409,6 +409,9 @@ import {
   exporterIfcStructure,
   ifczip,
   relireIfcStructure,
+  poserProprieteIfc,
+  retirerProprieteIfc,
+  type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
   classesAExporter,
@@ -3011,6 +3014,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       classerIfc: (id: string, classe: string, type: string) =>
         operer(t("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      // (F16, lot 2) Propriétés IFC sur la définition, un pas par ajout ou retrait ; refus : rien ne change.
+      proprieteIfc: (id: string, saisie: { jeu: string; nom: string; valeur: string; genre: GenreProprieteIfc }) =>
+        operer(t("planche.bim.ajouter-propriete"), (m) => {
+          const r = poserProprieteIfc(m, id, saisie);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      retirerProprieteIfc: (id: string, jeu: string, nom: string) =>
+        operer(t("planche.bim.retirer-propriete"), (m) => {
+          const r = retirerProprieteIfc(m, id, jeu, nom);
           return r.ok ? { modele: r.modele } : null;
         }),
       modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
@@ -9825,7 +9839,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
