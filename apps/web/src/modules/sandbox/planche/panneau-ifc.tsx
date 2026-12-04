@@ -47,7 +47,7 @@ export function PanneauIfcStructure({
   onGeoref: (g: boolean) => void;
   /** Valeurs du géoréférencement, ou motif s'il est impossible. */
   georefTexte: { readonly possible: boolean; readonly texte: string };
-  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number } };
+  classes: { readonly classes: Readonly<Record<string, number>>; readonly importes: number; readonly etages: number; readonly locaux: number; readonly total: number; readonly generiques: number; readonly typesMurs: number; readonly choisies: Readonly<Record<string, number>>; readonly proprietes: { readonly jeux: number; readonly objets: number; readonly proprietes: number; readonly nonEvaluees: number }; readonly classifications: { readonly tables: number; readonly objets: number } };
   constats: readonly ConstatIfc[] | null;
   executer: (id: IdCommandeIfc) => void;
   disponibilite: (id: IdCommandeIfc) => Disponibilite;
@@ -74,6 +74,8 @@ export function PanneauIfcStructure({
       ...(classes.proprietes.jeux > 0
         ? [["IfcPropertySet", t(classes.proprietes.nonEvaluees > 0 ? "planche.ifc.classe.proprietes-non-evaluees" : "planche.ifc.classe.proprietes", { jeux: String(classes.proprietes.jeux), objets: String(classes.proprietes.objets), proprietes: String(classes.proprietes.proprietes), nonEvaluees: String(classes.proprietes.nonEvaluees) })] as [string, string]]
         : []),
+      // (F16, lot 4) Tables de classification et objets codés.
+      ...(classes.classifications.tables > 0 ? [["IfcClassification", t("planche.ifc.classe.classifications", { tables: String(classes.classifications.tables), objets: String(classes.classifications.objets) })] as [string, string]] : []),
     ].sort((a, b) => a[0].localeCompare(b[0])),
     ["IfcSpace", t("planche.ifc.classe.locaux", { nombre: String(classes.locaux) })],
     ...(classes.importes > 0 ? [[t("planche.ifc.classe.importes"), t("planche.ifc.classe.importes-valeur", { nombre: String(classes.importes) })] as [string, string]] : []),

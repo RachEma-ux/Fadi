@@ -125,6 +125,7 @@ describe("F16 lot 0 : classe IFC de chaque objet", () => {
       typesMurs: 0,
       choisies: {},
       proprietes: { jeux: 0, objets: 0, proprietes: 0, nonEvaluees: 0 },
+      classifications: { tables: 0, objets: 0 },
     });
     expect(controlerAvantEmissionIfc(m, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "generiques")).toEqual({ cle: "generiques", niveau: "attention", nombre: 1, noms: "Armoire" });
   });

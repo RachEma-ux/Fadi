@@ -247,7 +247,7 @@ jobs:
       # app.test.ts registers one user per authorization scenario against a
       # single shared Express app (one in-memory rate limiter for the whole
       # file) — see apps/api/.env.test.example for the full explanation.
-      AUTH_RATE_LIMIT: "1000"
+      AUTH_RATE_LIMIT: "2000"
       AUTH_IDENTIFIER_RATE_LIMIT: "500"
       API_RATE_LIMIT: "5000"
     steps:
@@ -1471,6 +1471,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des tables de classification (F16 BIM, lot 4) — table sourcée jugée puis rangée par l'administrateur, recherche par code ou libellé dans la rubrique BIM, code posé sur le composant, pinceau, IfcClassification écrite et relue (apps/web/e2e/planche-classification.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-classification node apps/web/e2e/planche-classification.mjs 2>&1 | tee -a e2e.log
       - name: Recette des formats des fabricants (cas 4, lot C4, étape 7a) — glTF en objets (composant répété, matière posée, archivé), FBX refusé, relevé PLY en référence verrouillée (apps/web/e2e/planche-fabricants.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

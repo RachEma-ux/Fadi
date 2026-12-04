@@ -311,7 +311,7 @@ await barrePinceau.waitFor();
 const texteBarre = (await barrePinceau.textContent()) ?? "";
 check("Ctrl+Maj+Espace, Maj+I, Maj+C : pinceau de propriétés, barre avec son raccourci", texteBarre.includes("Pinceau de propriétés") && texteBarre.includes("Maj+I") && texteBarre.includes("Modèle : cliquez un objet"), texteBarre);
 const cases = await page.evaluate(() => [...document.querySelectorAll("[data-planche-pinceau-case]")].map((c) => `${c.getAttribute("data-planche-pinceau-case")}:${c.checked}`));
-check("cases : classe et jeux cochées, balise décochée", cases.join(",") === "classe:true,jeux:true,balise:false", cases.join(","));
+check("cases : classe, jeux et code de classification cochées, balise décochée", cases.join(",") === "classe:true,jeux:true,classification:true,balise:false", cases.join(","));
 const cliquer = async (p) => {
   const e = await viser(p);
   await page.waitForTimeout(120);
