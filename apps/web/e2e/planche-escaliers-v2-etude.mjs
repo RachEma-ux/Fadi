@@ -40,6 +40,10 @@ export async function verifierEtudeEscalierV2({ page }) {
   await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
   await dialogue.locator("[data-planche-saisie-valider]").click();
+  await dialogue.getByRole("heading",{name:"Confirmer l’aperçu de l’escalier"}).waitFor();
+  assert.deepEqual(await etat(),avant);
+  await dialogue.locator('[data-saisie-champ="confirme"]').check();
+  await dialogue.locator("[data-planche-saisie-valider]").click();
   await statut.getByText("Étude implantée").waitFor();
   const apres = await etat();
   const etude = apres.etudes.find((e) => !avant.etudes.some((a) => a.id === e.id));

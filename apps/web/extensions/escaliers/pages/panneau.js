@@ -31,7 +31,8 @@
     {id:"matiere",nom:t("02 — Matière et construction","02 — Material and construction")},
     {id:"contexte",nom:t("03 — Contexte Bâtiment","03 — Building context")},
     {id:"geometrie",nom:t("04 — Dimensionnement","04 — Dimensions")},
-    {id:"limites",nom:t("06 — Emprise et contraintes","06 — Space and constraints")}
+    {id:"limites",nom:t("06 — Emprise et contraintes","06 — Space and constraints")},
+    {id:"garde",nom:t("07 — Garde-corps et mains courantes","07 — Guards and handrails")}
   ];
   var MATIERE=["matiere","materiau","revetement","construction","epaisseurMarche"];
   var LIMITE = ["tremie", "tlong", "tlarg", "epaisseur", "epaisseurMarche", "epaisseurPlancher", "longueurDisponible", "largeurDisponible", "foulee", "blondelCible", "ouverture", "dalle", "echappeeCible"];
@@ -271,7 +272,7 @@
       (simulation.tableau||[]).forEach(function(q){var row=document.createElement("tr");[q.rang,q.altitude,q.surface].forEach(function(v){cellule(row,v===null?"—":typeof v==="number"?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:3}):String(v),"n");});table.appendChild(row);});
       zone.appendChild(table);note.textContent=t("Nomenclature des surfaces nominales.","Nominal surface schedule.");
     } else if (vueSimulation === "indicateurs") {
-      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : e.resultats;
+      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : Object.hasOwn(typesEtude,type)&&Number.isFinite(simulation.surfaceM2)?[{libelle:t("Surface nominale","Nominal area"),valeur:simulation.surfaceM2.toFixed(3)+" m²"},{libelle:t("Volume nominal","Nominal volume"),valeur:simulation.volumeM3.toFixed(3)+" m³"},{libelle:t("Giron","Going"),valeur:simulation.giron.toFixed(3)+" m"}]:e.resultats;
       var r = document.createElement("dl"); r.className = "resultats";
       mesures.forEach(function (m) {
         var dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -486,7 +487,7 @@
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
-      var cible=carte?partie(c.id==="type"?"type":MATIERE.indexOf(c.id)>=0?"matiere":CONTEXTE.indexOf(c.id)>=0?"contexte":LIMITE.indexOf(c.id)>=0?"limites":"geometrie"):f;
+      var cible=carte?partie(c.id==="type"?"type":["gardeCote","gardeHauteur"].indexOf(c.id)>=0?"garde":MATIERE.indexOf(c.id)>=0?"matiere":CONTEXTE.indexOf(c.id)>=0?"contexte":LIMITE.indexOf(c.id)>=0?"limites":"geometrie"):f;
       cible.appendChild(l);
       cible.appendChild(i);
       if (carte && c.id === "type" && c.choix) {
@@ -516,7 +517,7 @@
   };
   var materiauxDeclares = {
     beton: t("Béton", "Concrete"), bois: t("Bois", "Timber"), acier: t("Acier", "Steel"),
-    mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
+    pierre:t("Pierre","Stone"),verre:t("Verre","Glass"),mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
   };
   var contextesDeclares = { interieur: t("Intérieur", "Interior"), exterieur: t("Extérieur", "Exterior") };
   var lireDeclarationsEtude = function (r) {

@@ -29,13 +29,13 @@ export function estParametresObjetEscalierV2(p: unknown): p is ParametresTypolog
   if (!objet(p)) return false;
   const garde = p.gardeCorps;
   if (garde !== undefined && (!objet(garde) || !champs(garde, ["cote", "hauteurM"]))) return false;
-  const radiaux = ["rayonInterieurM", "sens"];
+  const radiaux = ["rayonInterieurM", "sens", "fouleeM"];
   const extras = p.type === "courbe" ? radiaux : p.type === "helicoidal" ? [...radiaux, "degagementEntreToursM"]
     : p.type === "divergent" ? ["contremarchesAvantPalier", "profondeurPalierM"] : null;
   return extras !== null && champs(p, [...champsCommun, ...extras])
     && [p.hauteurM, p.contremarches, p.gironM, p.largeurM, p.epaisseurM].every(borne)
     && (p.type === "divergent" ? [p.contremarchesAvantPalier, p.profondeurPalierM].every(borne)
-      : borne(p.rayonInterieurM) && (p.type !== "helicoidal" || borne(p.degagementEntreToursM)))
+      : borne(p.rayonInterieurM) && (p.fouleeM===undefined||borne(p.fouleeM)) && (p.type !== "helicoidal" || borne(p.degagementEntreToursM)))
     && concevoirEscalierV2(p as ParametresTypologieEscalierV2).ok;
 }
 

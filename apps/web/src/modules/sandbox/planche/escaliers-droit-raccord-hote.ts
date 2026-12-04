@@ -147,13 +147,16 @@ function simulationEtude(type:"courbe"|"helicoidal"|"divergent",d:Record<string,
   const n=(k:string)=>nombreConception(d,k,NaN,0,1e4);
   const H=n("hauteur"),N=n("nombre"),w=n("largeur");
   const r=nombreConception(d,"rayon",type==="helicoidal"?0.35:1.5,0.01,100);
+  const offset=nombreConception(d,"foulee",w/2,0.001,w);
   const angle=n("rotation");
-  const g=type!=="divergent"&&angle>0?(r+w/2)*angle*Math.PI/180/(N-1):n("giron");
+  const g=type!=="divergent"&&angle>0?(r+offset)*angle*Math.PI/180/(N-1):n("giron");
   const famille=d.materiau;
-  const materiau=famille==="beton"||famille==="bois"||famille==="acier"||famille==="mixte"?famille:"autre";
+  const materiau=famille==="beton"||famille==="bois"||famille==="acier"||famille==="pierre"||famille==="verre"||famille==="mixte"?famille:"autre";
   const contexte=d.exposition==="exterieur-abrite"||d.exposition==="exterieur-expose"?"exterieur":"interieur";
-  const commun={hauteurM:H,contremarches:N,gironM:g,largeurM:w,epaisseurM:nombreConception(d,"epaisseurMarche",NaN,0.001,1),materiau,contexte} as const;
-  const radial={rayonInterieurM:r,sens:d.sens==="droite"?"droite" as const:"gauche" as const};
+  const garde=d.gardeCote;
+  const cote=garde==="gauche"||garde==="droite"||garde==="deux"?garde:undefined;
+  const commun={...(cote?{gardeCorps:{cote,hauteurM:nombreConception(d,"gardeHauteur",NaN,0.001,100)}}:{}),hauteurM:H,contremarches:N,gironM:g,largeurM:w,epaisseurM:nombreConception(d,"epaisseurMarche",NaN,0.001,1),materiau,contexte} as const;
+  const radial={rayonInterieurM:r,fouleeM:offset,sens:d.sens==="droite"?"droite" as const:"gauche" as const};
   const p:ParametresTypologieEscalierV2=type==="divergent"?{...commun,type,contremarchesAvantPalier:Math.round(nombreConception(d,"rangPalier",Math.floor(N/2),2,N-2)),profondeurPalierM:nombreConception(d,"profondeurPalier",w,w,100)}:type==="helicoidal"?{...commun,...radial,type,degagementEntreToursM:nombreConception(d,"echappeeCible",NaN,0.01,20)}:{...commun,...radial,type};
   const calc=concevoirEscalierV2(p);
   if(!calc.ok)return {erreur:calc.erreur};
@@ -206,16 +209,17 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
     nombre("largeur", t("Largeur", "Width"), nombreConception(design,"largeur",1,0.01,100), 0.01, 100),
     nombre("epaisseur", t("Épaisseur de marche (géométrie d’étude)", "Tread thickness (study geometry)"), nombreConception(design,"epaisseurMarche",0.10,0.001,1), 0.001, 1),
     choix("materiau", t("Matériau déclaré", "Declared material"), [
-      ["bois",t("Bois","Timber")],["beton",t("Béton","Concrete")],["acier",t("Acier","Steel")],["mixte",t("Mixte","Mixed")],["autre",t("Autre","Other")],
+      ["bois",t("Bois","Timber")],["beton",t("Béton","Concrete")],["acier",t("Acier","Steel")],["pierre",t("Pierre","Stone")],["verre",t("Verre","Glass")],["mixte",t("Mixte","Mixed")],["autre",t("Autre","Other")],
     ]),
     choix("contexte", t("Contexte déclaré", "Declared context"), [["interieur",t("Intérieur","Interior")],["exterieur",t("Extérieur","Exterior")]]),
     ...(type === "divergent" ? [
-      nombre("palierRang",t("Contremarches jusqu’au palier", "Risers up to the landing"), 8, 2, 148, ""),
-      nombre("palierProfondeur",t("Profondeur du palier", "Landing depth"), 1.2, 0.01, 100),
+      nombre("palierRang",t("Contremarches jusqu’au palier", "Risers up to the landing"),Math.round(nombreConception(design,"rangPalier",Math.max(2,Math.floor(nombreConception(design,"nombre",16,3,150)/2)),2,148)),2,148,""),
+      nombre("palierProfondeur",t("Profondeur du palier", "Landing depth"),nombreConception(design,"profondeurPalier",nombreConception(design,"largeur",1.2,0.01,100),0.01,100),0.01,100),
     ] : [
       nombre("rayon",t("Rayon intérieur", "Inner radius"), nombreConception(design,"rayon",type==="helicoidal"?0.35:1.5,0.01,100), 0.01, 100),
+      ...(design.foulee?[nombre("foulee",t("Distance de foulée","Walking-line offset"),nombreConception(design,"foulee",0.5,0.001,100),0.001,100)]:[]),
       choix("sens",t("Sens de montée","Direction of ascent"), [["gauche",t("Gauche","Left")],["droite",t("Droite","Right")]]),
-      ...(type === "helicoidal" ? [nombre("degagement",t("Dégagement demandé entre tours", "Requested clearance between turns"), 2, 0.01, 20)] : []),
+      ...(type === "helicoidal" ? [nombre("degagement",t("Dégagement demandé entre tours", "Requested clearance between turns"), nombreConception(design,"echappeeCible",2,0.01,20),0.01,20)] : []),
     ]),
     { genre:"case", id:"confirme", libelle:t("Créer une étude sans support ni garde-corps validés, sans trémie ni IFC", "Create a study without certified supports or guards, opening or IFC"), valeur:false },
   ] });
@@ -229,22 +233,36 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   const hauteurM = hauteurAFranchir(departAction.modele, depart, arrivee);
   if (hauteurM === null || !(hauteurM > 0)) return refus(t("Vérifiez l’ordre des niveaux finis.", "Check the order of the finished levels."));
   const materiau = v.materiau, environnement = v.contexte, sens = v.sens;
-  if (materiau !== "bois" && materiau !== "beton" && materiau !== "acier" && materiau !== "mixte" && materiau !== "autre")
+  if (materiau !== "bois" && materiau !== "beton" && materiau !== "acier" && materiau !== "pierre" && materiau !== "verre" && materiau !== "mixte" && materiau !== "autre")
     return refus(t("Matériau déclaré invalide.", "Invalid declared material."));
   if (environnement !== "interieur" && environnement !== "exterieur") return refus(t("Contexte déclaré invalide.", "Invalid declared context."));
   if (type !== "divergent" && sens !== "gauche" && sens !== "droite") return refus(t("Sens de montée invalide.", "Invalid direction of ascent."));
-  const commun = { hauteurM, contremarches:lireNombre(v.contremarches), largeurM:lireNombre(v.largeur), gironM:lireNombre(v.giron),
+  const garde = design.gardeCote;
+  const hg=nombreConception(design,"gardeHauteur",NaN,0.001,100);
+  const commun = { ...(garde==="gauche"||garde==="droite"||garde==="deux"?{gardeCorps:{cote:garde,hauteurM:hg}}:{}), hauteurM, contremarches:lireNombre(v.contremarches), largeurM:lireNombre(v.largeur), gironM:lireNombre(v.giron),
     epaisseurM:lireNombre(v.epaisseur), materiau, contexte:environnement } as const;
-  const radial = { rayonInterieurM:lireNombre(v.rayon), sens: sens === "droite" ? "droite" as const : "gauche" as const };
+  const radial = { rayonInterieurM:lireNombre(v.rayon), ...(v.foulee!==undefined?{fouleeM:lireNombre(v.foulee)}:{}), sens: sens === "droite" ? "droite" as const : "gauche" as const };
   const parametres: ParametresTypologieEscalierV2 = type === "divergent"
     ? { ...commun, type, contremarchesAvantPalier:lireNombre(v.palierRang), profondeurPalierM:lireNombre(v.palierProfondeur) }
     : type === "helicoidal" ? { ...commun, ...radial, type, degagementEntreToursM:lireNombre(v.degagement) } : { ...commun, ...radial, type };
   const confirmation = creerConfirmationEscalierDroitHote(o);
   const p = confirmation.preparerEtudeV2({ parametres, ...(design.matiere&&Object.hasOwn(departAction.modele.annotations?.materiaux??{},design.matiere)?{matiere:design.matiere}:{}), pose: { depart, arrivee, xM:lireNombre(v.piedX), yM:lireNombre(v.piedY),
     angleRad:lireNombre(v.orientation) * Math.PI / 180 } });
-  if (!p || !confirmation.confirmer(p.confirmation).ok) return refus(t("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.",
-    "Study declined: check the levels, going, radius or landing."));
-  return { ok:true, resultat:{ annule:false } };
+  if(!p)return refus(t("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.","Study declined: check the levels, going, radius or landing."));
+  try{
+    if(d?.conception){
+      const fmt=new Intl.NumberFormat(o.langue==="en"?"en":"fr",{maximumFractionDigits:3});
+      const mesure=(fr:string,en:string,x:number)=>t(fr,en)+": "+fmt.format(x)+" m";
+      const accord=await o.dialoguer({titre:t("Confirmer l’aperçu de l’escalier","Confirm stair preview"),champs:[{genre:"case",id:"confirme",libelle:t("Valider l’implantation native","Confirm native placement"),valeur:false}]},
+        [p.depart+" → "+p.arrivee,mesure("Hauteur réelle","Actual rise",p.hauteur),mesure("Contremarche","Riser",p.hauteur/commun.contremarches),mesure("Giron","Going",commun.gironM),mesure("Largeur","Width",commun.largeurM)],
+        {faces:p.faces,courant});
+      if(!accord)return {ok:true,resultat:{annule:true}};
+      if(accord.confirme!==true)return refus(t("Confirmez la pose.","Confirm placement."));
+      if(!courant()||await o.lirePreuve()!==empreinte||!courant())return contexte();
+    }
+    if(!confirmation.confirmer(p.confirmation).ok)return contexte();
+    return {ok:true,resultat:{annule:false}};
+  }finally{confirmation.annuler();}
 }
 
 /** Lecture seule de la sélection courante, pas de paramètre occurrence dans la demande de la carte. */

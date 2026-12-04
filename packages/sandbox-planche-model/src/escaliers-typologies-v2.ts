@@ -2,7 +2,7 @@
 import { TOL, type Vec3 } from "./vecteur.js";
 
 type Point2 = readonly [xM: number, yM: number];
-export type MateriauEscalierV2 = "beton" | "bois" | "acier" | "mixte" | "autre";
+export type MateriauEscalierV2 = "beton" | "bois" | "acier" | "pierre" | "verre" | "mixte" | "autre";
 export type ContexteEscalierV2 = "interieur" | "exterieur";
 type Donnees = {
   readonly hauteurM: number;
@@ -19,6 +19,8 @@ type Donnees = {
 type Radial = {
   readonly rayonInterieurM: number;
   readonly sens: "gauche" | "droite";
+  /** Décalage de foulée depuis le bord intérieur. Ancien objet : mi-largeur. */
+  readonly fouleeM?: number;
 };
 export type ParametresTypologieEscalierV2 = Donnees & (
   | ({ readonly type: "courbe" } & Radial)
@@ -87,7 +89,7 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
   if (!estHauteur(p.contremarches)) return echec("hauteurs");
   const h = p.hauteurM / p.contremarches;
   if (h <= TOL || p.epaisseurM > h) return echec("dimensions");
-  if (!["beton", "bois", "acier", "mixte", "autre"].includes(p.materiau)
+  if (!["beton", "bois", "acier", "pierre", "verre", "mixte", "autre"].includes(p.materiau)
     || !["interieur", "exterieur"].includes(p.contexte)) return echec("description");
   const garde = p.gardeCorps;
   if (garde && (!estDimension(garde.hauteurM) || !["gauche", "droite", "deux"].includes(garde.cote))) return echec("garde-corps");
@@ -140,7 +142,9 @@ export function concevoirEscalierV2(p: ParametresTypologieEscalierV2): ResultatC
   } else {
     const r = p.rayonInterieurM;
     const median = r + w / 2;
-    const increment = g / median;
+    const foulee = p.fouleeM ?? w / 2;
+    if (!Number.isFinite(foulee) || foulee <= TOL || foulee > w) return echec("rayon");
+    const increment = g / (r + foulee);
     const total = nb * increment;
     if (!estDimension(r) || (p.sens !== "gauche" && p.sens !== "droite") || r * increment <= TOL) return echec("rayon");
     if (increment >= Math.PI / 2 || (p.type === "courbe" && total > Math.PI)

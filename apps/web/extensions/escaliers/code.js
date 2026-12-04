@@ -771,8 +771,9 @@ async function etatGenerer(sep, regles) {
     var enc = p.etude?null:encombrement(marches(p));
     resultats.push({ libelle: x.resume, valeur: x.marches(p.n, cm(h, sep), cm(p.g, sep), cm(2 * h + p.g, sep)) });
     if(enc)resultats.push({ libelle: x.longueur, valeur: fixe(enc.x, 2, sep) + " × " + fixe(enc.y, 2, sep) + " m" });
-    var ev = evaluer({ h: h, g: p.g, largeur: p.w, echappee: null }, porteeChoisie(regles));
-    resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });
+    if(!p.etude){var ev = evaluer({ h: h, g: p.g, largeur: p.w, echappee: null }, porteeChoisie(regles));
+    resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });}
+    else resultats.push({libelle:x.resultat,valeur:tr("Contrôle réglementaire de l’étude non évalué.","Study regulatory check not assessed.")});
   }
   return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
 }
