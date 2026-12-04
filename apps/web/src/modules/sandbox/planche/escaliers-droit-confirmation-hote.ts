@@ -1,5 +1,5 @@
 /** Prototype Planche interne : aucun RPC, aucun export SDK, aucune connexion à un Worker. */
-import { appliquer, matriceMonde, peindreOccurrences, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, poserObjetEscalierV2, estParametresObjetEscalierV2, type ImplantationEscalierV2, type ParametresTypologieEscalierV2, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
+import { appliquer, matriceMonde, peindreOccurrences, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, poserObjetEscalierV2, poserEscalierV2AvecGardeEtude, type ChoixGardeEtudeEscalierV2, estParametresObjetEscalierV2, type ImplantationEscalierV2, type ParametresTypologieEscalierV2, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
 
 declare const marqueConfirmation: unique symbol;
 type Confirmation = Readonly<{ [marqueConfirmation]: true }>;
@@ -13,7 +13,7 @@ export type EtatHote = Readonly<{
 }>;
 type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier; matiere?:Id }>;
 export type FacesApercuEscalier = readonly Readonly<{ exterieur: readonly Vec3[]; trous: readonly (readonly Vec3[])[] }>[];
-type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2; matiere?:Id }>;
+type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2; matiere?: Id; gardeEtude?: ChoixGardeEtudeEscalierV2 }>;
 type Proposition = Readonly<{
   confirmation: Confirmation; // Reste dans la fermeture du dialogue natif, jamais dans postMessage.
   hauteur: number;
@@ -85,7 +85,9 @@ export function creerConfirmationEscalierDroitHote(o: {
       const ds = etat.modele.annotations?.niveaux?.[p.depart], as = etat.modele.annotations?.niveaux?.[p.arrivee];
       const H = hauteurAFranchir(etat.modele, p.depart, p.arrivee);
       if (!ds || !as || H === null || H <= 0 || !borne(H) || Math.abs(H - s.parametres.hauteurM) > 1e-6) return null;
-      const r = poserObjetEscalierV2(etat.modele, s.parametres, p);
+      const r = s.gardeEtude
+        ? poserEscalierV2AvecGardeEtude(etat.modele, s.parametres, p, s.gardeEtude)
+        : poserObjetEscalierV2(etat.modele, s.parametres, p);
       if (!r.ok) return null;
       const jeton = Object.freeze({}) as Confirmation;
       if(s.matiere&&!Object.hasOwn(etat.modele.annotations?.materiaux??{},s.matiere))return null;

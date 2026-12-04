@@ -968,7 +968,7 @@ async function importerConception(){
   var precedent=Object.assign({},valeurs),cles=["type","hauteur","nombre","giron","largeur","portee"].concat(CLES_DESIGN);
   if(!Object.keys(d.parametres).every(function(k){return cles.indexOf(k)>=0&&typeof d.parametres[k]==="string"&&d.parametres[k].length<=120;}))return alerte(tr("Paramètres invalides.","Invalid parameters."));
   cles.forEach(function(k){if(Object.hasOwn(d.parametres,k))valeurs[k]=d.parametres[k];});
-  if(lireParametres().erreur){valeurs=precedent;return alerte(tr("Dimensions importées invalides.","Invalid imported dimensions."));}
+  if(lireParametres().erreur){valeurs=precedent;return alerte(tr("Dimensions du fichier invalides.","Invalid imported dimensions."));}
 }
 async function lireEmpreinte(id) {
   var o = (await planche.objets.lire()).objets.find(function (x) { return x.chemin.length === 1 && x.id === id; });

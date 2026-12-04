@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ajouterNiveau, modeleVide, modifierSolFini, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { traduireTexteInterface } from "../../../lib/i18n";
 import { empreinteEscaliersActifs, lireEtudeEscalierDepuisCarte, poserEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 
 const paquet = JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json", import.meta.url), "utf8")) as PaquetExtension;
@@ -65,6 +66,27 @@ describe("parcours de carte Escaliers - trois études natives sans capacité D",
     expect(f.poses()).toBe(0);
   });
 
+  it.each([
+    ["fr", "Main courante et poteaux d’étude, sans remplissage", "main courante d’étude, sans remplissage", "Rien n’a été créé."],
+    ["en", "Study handrail and posts, no infill", "study handrail, no infill", "Nothing was created."],
+  ] as const)("E11 : catalogue, refus et retour de l’iframe en %s", async (langue, libelle, retour, refus) => {
+    const f = fixture();
+    const v = { ...f.valeurs, gardeRive:"principale-g", gardeHauteur:1.04, gardeRetrait:0.10, gardeSection:0.04 };
+    const r = await poserEtudeEscalierDepuisCarte({ ...f.o, langue,
+      dialoguer:async () => ({ ...v, gardeRetrait:0.01 }) });
+    expect(r).toMatchObject({ ok:false, detail:expect.stringContaining(refus) });
+    expect(f.poses()).toBe(0);
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, langue, dialoguer:async (d) => {
+      const option = d.champs.find(c => c.id === "gardeRive");
+      expect(option?.valeur).toBe("aucune");
+      expect(await traduireTexteInterface(option!.libelle,langue)).toBe(libelle);
+      return v;
+    } })).toMatchObject({ ok:true });
+    expect(f.poses()).toBe(1);
+    expect(await lireEtudeEscalierDepuisCarte({ ...f.o, langue }))
+      .toMatchObject({ ok:true, resultat:{ gardeEtude:"pose-etude", libelleGarde:retour, supports:"non-evalues" } });
+  });
+
   it("n’offre pas une lecture retardée si la sélection ou la carte a changé", async () => {
     const f = fixture();
     expect((await poserEtudeEscalierDepuisCarte(f.o)).ok).toBe(true);
@@ -81,4 +103,30 @@ it("simule une étude depuis la carte sans dialogue ni mutation",async()=>{
   expect(r).toMatchObject({ok:true,resultat:{type:"courbe",nombre:16,giron:0.3}});
   expect(f.poses()).toBe(0);
   expect(f.dialogues()).toBe(0);
+});
+
+it("V3 et E11 : le tronçon natif attend l’accord de l’aperçu et ne crée qu’un objet", async () => {
+  for (const confirmer of [false, true]) {
+    const f = fixture();
+    let dialogues = 0;
+    const r = await poserEtudeEscalierDepuisCarte({
+      ...f.o,
+      donnees: { type: "courbe", conception: {} },
+      dialoguer: async (_demande, _mesures, apercu) => {
+        dialogues++;
+        expect(f.etat.modele).toBe(f.m);
+        if (dialogues === 1) return { ...f.valeurs, gardeRive: "principale-g", gardeHauteur: 1.04, gardeRetrait: 0.10, gardeSection: 0.04 };
+        expect(apercu?.faces.length).toBeGreaterThan(16);
+        return confirmer ? { confirme: true } : null;
+      },
+    });
+    expect(r).toEqual({ ok: true, resultat: { annule: !confirmer } });
+    expect(dialogues).toBe(2);
+    expect(f.poses()).toBe(confirmer ? 1 : 0);
+    if (confirmer) {
+      const [escalier] = Object.values(f.etat.modele.annotations?.escaliersV2 ?? {});
+      expect(escalier?.gardeEtude?.rive).toEqual({ volee: "principale", cote: "gauche" });
+      expect(Object.keys(f.etat.modele.racine.occurrences)).toHaveLength(1);
+    }
+  }
 });

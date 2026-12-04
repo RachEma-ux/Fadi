@@ -154,6 +154,14 @@
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
   var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
+  var appliquerExemple = function () {
+    Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
+      var champ = el("champ-" + id);
+      if (!champ) return;
+      if (champ.tagName === "SELECT" && !Array.from(champ.options).some(function (o) { return o.value === valeur && !o.disabled; })) return;
+      champ.value = valeur;
+    });
+  };
   var exempleInitialise = false;
   var regulateurs = null;
   var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
@@ -201,7 +209,7 @@
       return {input:input,sortie:sortie,min:s[2],max:s[3]};
     });
     var reset=btn(t("Réinitialiser l’exemple","Reset example"));
-    reset.addEventListener("click",function(){Object.keys(exempleSimulation).forEach(function(k){if(el("champ-"+k))el("champ-"+k).value=exempleSimulation[k];});synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
+    reset.addEventListener("click",function(){appliquerExemple();synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
     sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
   var cleSimulationEtude="",resultatSimulationEtude=null;
@@ -502,7 +510,7 @@
       if (!exempleInitialise) {
         exempleInitialise=true;
         if (["hauteur","nombre","giron","largeur"].every(function(k){return !el("champ-"+k).value.trim();})) {
-          Object.keys(exempleSimulation).forEach(function(k){if(el("champ-"+k))el("champ-"+k).value=exempleSimulation[k];});
+          appliquerExemple();
           // Calcul uniquement, jamais une commande de création.
           clearTimeout(minuterie);minuterie=setTimeout(function(){if(onglet==="generer")appeler("etat");},0);
         }
@@ -642,7 +650,8 @@
         } else if (r && Object.hasOwn(typesEtude, r.type)) {
           statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
             + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
-            + lireDeclarationsEtude(r);
+            + lireDeclarationsEtude(r)
+            + (typeof r.libelleGarde === "string" && r.libelleGarde ? " · " + r.libelleGarde : "");
         }
       }, function (e) {
         if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
