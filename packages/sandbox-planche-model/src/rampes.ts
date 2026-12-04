@@ -132,12 +132,71 @@ export function debutApresPalier(fin: Plan, u: Plan, palier: number, largeur: nu
  * Range un point cliqué : fin du tronçon qui suit le dernier point posé (après un palier s'il y a déjà un tronçon), dans
  * la direction permise la plus proche ; sa longueur est la projection du clic. `null` si le tronçon serait trop court.
  */
+/** Tronçon en plan : départ, direction unitaire, longueur. */
+export interface TronconPlan {
+  readonly debut: Plan;
+  readonly u: Plan;
+  readonly longueur: number;
+}
+
+/**
+ * Tronçons en plan de points rangés (longueurs cliquées, sans altitude) ; `null` si un point n'est pas sur un axe permis
+ * ou si un tronçon est trop court. La direction de chaque tronçon est celle de son axe réel (palier exclu).
+ */
+export function tronconsEnPlan(points: readonly Vec3[], p: Pick<ParametresRampe, "largeur" | "palier">): TronconPlan[] | null {
+  if (points.length < 2) return null;
+  const t: TronconPlan[] = [];
+  for (let i = 1; i < points.length; i++) {
+    const c = points[i]!;
+    const prec = t[t.length - 1];
+    let debut: Plan;
+    let d: Plan;
+    if (!prec) {
+      debut = points[0]!;
+      const v = { x: c.x - debut.x, y: c.y - debut.y };
+      if (!(norme(v) > TRONCON_MIN)) return null;
+      d = unitaire(v);
+    } else {
+      const fin = plus(prec.debut, prec.u, prec.longueur);
+      d = directionApresPalier(fin, prec.u, p.palier, p.largeur, c);
+      debut = debutApresPalier(fin, prec.u, p.palier, p.largeur, d);
+      if (Math.abs((c.x - debut.x) * -d.y + (c.y - debut.y) * d.x) > 1e-4) return null;
+    }
+    const l = (c.x - debut.x) * d.x + (c.y - debut.y) * d.y;
+    if (!(l > TRONCON_MIN)) return null;
+    t.push({ debut, u: d, longueur: l });
+  }
+  return t;
+}
+
+/**
+ * Points rangés recalculés pour une autre largeur ou un autre palier : chaque tronçon garde sa direction et sa longueur,
+ * le départ de chacun suit le nouveau palier. Rend les points d'origine s'ils ne se lisent pas.
+ */
+export function reconstruirePoints(points: readonly Vec3[], avant: Pick<ParametresRampe, "largeur" | "palier">, apres: Pick<ParametresRampe, "largeur" | "palier">): Vec3[] {
+  const t = tronconsEnPlan(points, avant);
+  if (!t) return [...points];
+  const z = points[0]!.z;
+  const res: Vec3[] = [{ x: points[0]!.x, y: points[0]!.y, z }];
+  let fin: Plan = points[0]!;
+  let u: Plan | null = null;
+  for (const tr of t) {
+    const debut = u ? debutApresPalier(fin, u, apres.palier, apres.largeur, tr.u) : fin;
+    fin = plus(debut, tr.u, tr.longueur);
+    u = tr.u;
+    res.push({ x: fin.x, y: fin.y, z });
+  }
+  return res;
+}
+
 export function rangerPoint(points: readonly Vec3[], p: Pick<ParametresRampe, "largeur" | "palier">, c: Vec3): Vec3 | null {
   if (points.length === 0) return c;
   const a = points[points.length - 1]!;
   if (points.length === 1) return Math.hypot(c.x - a.x, c.y - a.y) > TRONCON_MIN ? { x: c.x, y: c.y, z: a.z } : null;
-  const prec = points[points.length - 2]!;
-  const u = unitaire({ x: a.x - prec.x, y: a.y - prec.y });
+  // Direction réelle du dernier tronçon (palier précédent exclu), pas celle des deux derniers points.
+  const t = tronconsEnPlan(points, p);
+  if (!t) return null;
+  const u = t[t.length - 1]!.u;
   const d = directionApresPalier(a, u, p.palier, p.largeur, c);
   const s = debutApresPalier(a, u, p.palier, p.largeur, d);
   const l = (c.x - s.x) * d.x + (c.y - s.y) * d.y;
@@ -366,7 +425,9 @@ export function modifierRampe(m: Modele, id: Id, changement: Partial<ParametresR
   const ancienne = m.racine.occurrences[g.occurrence];
   const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
   const sans = effacerEntites(m, [g.occurrence]).modele;
-  const r = poserRampe(sans, changement.points ?? g.points, p);
+  // Largeur ou palier changés : les tronçons gardent direction et longueur, leurs départs suivent le nouveau palier.
+  const points = changement.points ?? (p.largeur !== g.largeur || p.palier !== g.palier ? reconstruirePoints(g.points, g, p) : g.points);
+  const r = poserRampe(sans, points, p);
   if (!r.ok) return r;
   const nouvelle = r.modele.annotations!.rampes![r.id]!;
   const repris = reprendreAttributs(r.modele, nouvelle.occurrence, ancienne, ancienneDef);

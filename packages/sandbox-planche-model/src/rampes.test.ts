@@ -10,6 +10,7 @@ import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { machineRampe, traceRampe } from "./outils/rampe.js";
 import type { ContexteOutil } from "./outils/machine.js";
 import {
+  lireRampe,
   calculRampe,
   controleRampe,
   denivele,
@@ -253,3 +254,35 @@ describe("outil Rampe (lot 3)", () => {
     ]);
   });
 });
+
+describe("rampe : revue de #676", () => {
+  it("troisième tronçon après un virage : la direction est celle du tronçon, pas des deux derniers points", () => {
+    const { m, rez, entree } = site();
+    const p = valeurs(rez, entree);
+    const pts = [v3(0, 0.6, 0), v3(6, 0.6, 0), v3(6.8, 3.2, 0)];
+    const c = rangerPoint(pts, p, v3(6.8, 9, 0))!;
+    expect(c.x).toBeCloseTo(6.8, 9);
+    expect(c.y).toBeCloseTo(9, 9);
+    const r = ok(poserRampe(m, [...pts, c], { ...p, pente: 0.03 }));
+    expect(lireRampeTest(r.modele, r.id)!.morceaux.map((x) => `${x.genre[0]}${x.rang}`)).toEqual(["t1", "p1", "t2", "p2", "t3"]);
+  });
+
+  it("largeur ou palier changés : la rampe en L se régénère, tronçons de même direction et de même longueur", () => {
+    const { m, rez, entree } = site();
+    const p = valeurs(rez, entree);
+    const pts = [L[0]!, L[1]!, rangerPoint(L.slice(0, 2), p, L[2]!)!];
+    const r = ok(poserRampe(m, pts, p));
+    const a = ok(modifierRampe(r.modele, r.id, { palier: 1.5 }));
+    const k = lireRampeTest(a.modele, r.id)!;
+    expect(k.morceaux[2]!.debut.x).toBeCloseTo(6.9, 9);
+    expect(k.morceaux[2]!.longueur).toBeCloseTo(6, 9);
+    const b = ok(modifierRampe(a.modele, r.id, { largeur: 1.3 }));
+    const k2 = lireRampeTest(b.modele, r.id)!;
+    expect(k2.morceaux[0]!.longueur).toBeCloseTo(6, 9);
+    expect(k2.morceaux[2]!.u.y).toBeCloseTo(1, 9);
+  });
+});
+
+function lireRampeTest(m: Modele, id: string) {
+  return lireRampe(m, m.annotations!.rampes![id]!);
+}
