@@ -1,6 +1,24 @@
 <link rel="stylesheet" href="panneau.css">
 <div id="onglets" class="onglets" role="tablist"></div>
 <form id="formulaire" class="formulaire" autocomplete="off"></form>
+<section id="simulation" class="simulation" aria-labelledby="titre-simulation" hidden>
+  <h2 id="titre-simulation"></h2>
+  <div id="vues-simulation" class="vues-simulation" role="group"></div>
+  <div id="schema-simulation"></div>
+  <p id="legende-simulation" class="aide"></p>
+  <div id="apercu-natif" class="apercu-natif" hidden></div>
+</section>
+<section id="etudes-natives" class="simulation" aria-labelledby="titre-etudes-natives" hidden>
+  <h2 id="titre-etudes-natives"></h2>
+  <p id="aide-etudes-natives" class="aide"></p>
+  <div id="actions-etudes-natives" class="apercu-natif"></div>
+  <p id="etat-etudes-natives" class="aide" role="status"></p>
+</section>
+<section id="carte-bim" class="simulation carte-bim" aria-labelledby="titre-carte-bim" hidden>
+  <h2 id="titre-carte-bim"></h2>
+  <p id="description-carte-bim" class="aide" hidden></p>
+  <div id="actions-carte-bim" class="actions-carte-bim"></div>
+</section>
 <dl id="resultats" class="resultats"></dl>
 <p id="vide" class="aide" hidden></p>
 <table id="table" hidden>

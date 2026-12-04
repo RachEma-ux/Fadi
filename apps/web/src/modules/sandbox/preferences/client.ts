@@ -43,12 +43,12 @@ async function appeler(init?: RequestInit): Promise<PreferencesRecues> {
   const corps = (await r.json()) as Record<string, unknown>;
   const { updatedAt, compte, ...reste } = corps;
   if (typeof compte !== "string" || compte.length === 0) throw new ErreurPreferences(r.status);
-  return { preferences: lirePreferencesSandbox({ profil: reste["profil"], barrePersonnelle: reste["barrePersonnelle"], favoris: reste["favoris"], regroupements: reste["regroupements"], extensions: reste["extensions"], scripts: reste["scripts"] }), compte, updatedAt: typeof updatedAt === "string" ? updatedAt : null, catalogue: lireCatalogue(reste["catalogue"]) };
+  return { preferences: lirePreferencesSandbox({ profil: reste["profil"], barrePersonnelle: reste["barrePersonnelle"], favoris: reste["favoris"], regroupements: reste["regroupements"], extensions: reste["extensions"], scripts: reste["scripts"], ...(reste["recentes"] !== undefined ? { recentes: reste["recentes"] } : {}) }), compte, updatedAt: typeof updatedAt === "string" ? updatedAt : null, catalogue: lireCatalogue(reste["catalogue"]) };
 }
 
 export const lirePreferencesServeur = (): Promise<PreferencesRecues> => appeler();
 export const enregistrerPreferencesServeur = (p: PreferencesSandbox): Promise<PreferencesRecues> =>
-  appeler({ method: "PUT", body: JSON.stringify({ profil: p.profil, barrePersonnelle: p.barrePersonnelle, favoris: p.favoris, regroupements: p.regroupements, extensions: p.extensions, scripts: p.scripts }) });
+  appeler({ method: "PUT", body: JSON.stringify({ profil: p.profil, barrePersonnelle: p.barrePersonnelle, favoris: p.favoris, regroupements: p.regroupements, extensions: p.extensions, scripts: p.scripts, recentes: p.recentes }) });
 
 /**
  * Extensions installées sur la plateforme : chaque paquet reçu repasse les règles d'import dans le navigateur
@@ -63,6 +63,18 @@ export async function lireExtensionsServeur(): Promise<readonly PaquetExtension[
   }
   if (!r.ok) throw new ErreurPreferences(r.status);
   return lirePaquetsInstalles(((await r.json()) as { extensions?: unknown }).extensions);
+}
+
+/** Preuve éphémère dédiée à l’action hôte Escaliers ; absence ou perte réseau = refus, jamais de cache. */
+export async function lirePreuveEscaliersOfficiels(): Promise<string | null> {
+  try {
+    const r = await fetch(`${ADRESSE_EXTENSIONS}/escaliers/preuve`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+    if (!r.ok) return null;
+    const { empreinte } = await r.json() as { empreinte?: unknown };
+    return typeof empreinte === "string" && /^[a-f0-9]{64}$/.test(empreinte) ? empreinte : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Fiches, sans code, des extensions ajoutées que la plateforme propose au compte, activées ou non. */

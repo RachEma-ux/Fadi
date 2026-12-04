@@ -34,10 +34,10 @@ describe("Extensions du Sandbox — liste", () => {
     expect(defauts.some((d) => d.includes("déjà dans"))).toBe(true);
   });
 
-  it("regroupe des outils existants : « Bois et menuiserie » (6 outils, 5 commandes, 1 panneau) et « Volumes et solides » (7 outils)", () => {
+  it("regroupe des outils existants : « Bois et menuiserie » (7 outils, 6 commandes, 1 panneau) et « Volumes et solides » (7 outils)", () => {
     const bois = EXTENSIONS_SANDBOX.find((x) => x.id === "bois")!;
     const volumes = EXTENSIONS_SANDBOX.find((x) => x.id === "volumes")!;
-    expect(contenuExtension(bois)).toEqual({ outil: 6, commande: 5, panneau: 1 });
+    expect(contenuExtension(bois)).toEqual({ outil: 7, commande: 6, panneau: 1 });
     expect(contenuExtension(volumes)).toEqual({ outil: 7, commande: 0, panneau: 0 });
     expect(extensionDeCle("panneau:debit")?.id).toBe("bois");
     expect(extensionDeCle("outil:ligne")).toBeUndefined();
@@ -52,8 +52,8 @@ describe("Extensions du Sandbox — choix du compte", () => {
   it("sans choix, les extensions faites d'outils existants sont actives : personne ne perd un outil", () => {
     expect(extensionsActives({}).map((x) => x.id)).toEqual(["bois", "volumes"]);
     // Seules les extensions nouvelles attendent d'être activées : rien d'existant n'est masqué.
-    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:composant-dynamique", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:designer-cote-fond-dao", "commande:emplacement", "commande:executer-script", "commande:fusionner-volumes", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:scripts", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
-    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 24);
+    expect([...clesMasquees({})].sort()).toEqual(["commande:afficher-nord", "commande:composant-dynamique", "commande:controler", "commande:corriger-defaut", "commande:defaut-precedent", "commande:defaut-suivant", "commande:designer-cote-fond-dao", "commande:emplacement", "commande:executer-script", "commande:exporter-gabarit", "commande:fusionner-volumes", "commande:mettre-a-plat", "commande:nettoyer", "commande:nord-arete", "commande:objets-lourds", "commande:pieces-permis", "commande:point-de-base", "commande:preparer-fond-dao", "commande:redessiner-composant", "commande:reparer-solide", "commande:scripts", "outil:interagir", "panneau:controle", "panneau:dynamique", "panneau:emplacement", "panneau:scripts"]);
+    expect(entreesOffertes({})).toHaveLength(REGISTRE_SANDBOX.length - 26);
     expect(extensionsActives(basculerExtension({}, "controle", true)).map((x) => x.id)).toEqual(["bois", "volumes", "controle"]);
     expect(basculerExtension({}, "controle", true)).toEqual({ controle: true });
   });
@@ -65,9 +65,10 @@ describe("Extensions du Sandbox — choix du compte", () => {
     expect(entreeOfferte("outil", "profile", choix)).toBe(false);
     expect(entreeOfferte("panneau", "debit", choix)).toBe(false);
     expect(entreeOfferte("commande", "liste-debit", choix)).toBe(false);
+    expect(entreeOfferte("outil", "panneau", choix)).toBe(false);
     expect(entreeOfferte("outil", "union", choix)).toBe(true);
     expect(entreeOfferte("outil", "ligne", choix)).toBe(true);
-    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 12 - 24);
+    expect(entreesOffertes(choix)).toHaveLength(REGISTRE_SANDBOX.length - 14 - 26);
   });
 
   it("retient le geste du compte tel quel, même quand il rejoint le réglage d'origine", () => {

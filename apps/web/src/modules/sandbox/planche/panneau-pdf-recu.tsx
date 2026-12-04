@@ -4,7 +4,7 @@
  * (mesure à l'échelle du fichier, barre d'échelle pointée), échelle proposée puis confirmée, niveau et origine ;
  * barre : ouvrir, mesurer, barre d'échelle, confirmer, insérer la page, poser une page scannée en fond.
  */
-import { accrocherPdf, estCercleComplet, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
+import { accrocherPdf, cheminCourbesPdf, estCercleComplet, estPageVectorielle, mesurePdf, type ImagePdf, type PagePdf, type PointPdf } from "@parcours/sandbox-planche-model";
 import { useRef } from "react";
 import { LOCALE } from "../../../lib/i18n";
 import { t } from "../messages";
@@ -119,7 +119,7 @@ export function PanneauPdfRecu({
           </p>
           <ul className="planche-fonds-liste">
             {pdf.pages.map((p, i) => {
-              const vect = p.traits.length + p.arcs.length > 0;
+              const vect = estPageVectorielle(p);
               const img = p.images[0];
               return (
                 <li key={p.numero} className={i === choisie ? "est-choisi" : ""} data-planche-pdf-page={p.numero} data-traits={p.traits.length} data-arcs={p.arcs.length} data-images={p.images.length}>
@@ -127,7 +127,7 @@ export function PanneauPdfRecu({
                     <b>{t("planche.pdf.page", { numero: String(p.numero), format: formatPage(p.largeur, p.hauteur), largeur: nombre(p.largeur, 0), hauteur: nombre(p.hauteur, 0) })}</b>
                     <span className={`planche-fonds-etat ${vect ? "est-cale" : "est-non-cale"}`}>{t(vect ? "planche.pdf.page.vectorielle" : img ? "planche.pdf.page.image" : "planche.pdf.page.vide")}</span>
                     <small>
-                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(LOCALE), arcs: p.arcs.length.toLocaleString(LOCALE), courbes: p.courbesEnSegments.toLocaleString(LOCALE), aplats: p.aplats.toLocaleString(LOCALE) })}
+                      {vect && t("planche.pdf.page.detail", { traits: p.traits.length.toLocaleString(LOCALE), arcs: p.arcs.length.toLocaleString(LOCALE), courbes: p.courbesEnSegments.toLocaleString(LOCALE), libres: p.courbes.length.toLocaleString(LOCALE), aplats: p.aplats.toLocaleString(LOCALE) })}
                       {img && `${vect ? " · " : ""}${t("planche.pdf.page.detail-image", { format: img.format === "jpeg" ? "JPEG" : "PNG", largeur: String(img.largeurPx), hauteur: String(img.hauteurPx) })}`}
                       {p.nonLus > 0 && ` · ${t("planche.pdf.page.non-lus", { nombre: String(p.nonLus) })}`}
                       {p.tropDeTraits && ` · ${t("planche.pdf.page.trop")}`}
@@ -145,6 +145,7 @@ export function PanneauPdfRecu({
             <rect className="planche-pdf-feuille" x={0} y={0} width={page.largeur} height={page.hauteur} />
             <g ref={groupe} transform={`matrix(1 0 0 -1 0 ${page.hauteur})`}>
               <path className="planche-pdf-traits" d={d} />
+              {page.courbes.length > 0 && <path className="planche-pdf-traits" d={cheminCourbesPdf(page, TRAITS_APERCU_MAX)} data-planche-pdf-courbes={page.courbes.length} />}
               {arcs.map((a, i) => {
                 if (estCercleComplet(a)) return <circle key={i} className="planche-pdf-arc" cx={a.centre.x} cy={a.centre.y} r={a.rayon} />;
                 const x0 = a.centre.x + a.rayon * Math.cos(a.debut);

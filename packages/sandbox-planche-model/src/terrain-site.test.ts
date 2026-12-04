@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contexte, modeleVide } from "./geometrie-libre.js";
+import { texteCote, valeurCote } from "./cotes.js";
 import {
   PLAFOND_POINTS_TERRAIN_SITE,
   altitudeTerrainSite,
@@ -124,5 +125,60 @@ describe("terrain du site depuis GeoData (cas 4, C3, étape 1)", () => {
     if (!g2.ok) throw new Error("grille refusée");
     expect(Object.values(g2.modele.annotations?.cotes ?? {}).length).toBe(g2.cotes);
     expect(terrainSiteDe(g2.modele)?.info.pasCotes).toBe(20);
+  });
+});
+
+describe("terrain du site : écarts de la recette F09 sur données réelles (4 décembre 2026)", () => {
+  /** Comme `profils`, mais un rang sur deux porte au bout un point presque confondu (profil mesuré dans la projection de GeoData). */
+  function profilsAvecDoublons(largeur: number, profondeur: number, pas: number): PointTerrainLu[][] {
+    return profils(largeur, profondeur, pas).map((rang, j) => {
+      if (j % 2) return rang;
+      const bout = rang[rang.length - 1]!;
+      const [lon, lat] = depuisDessin(EMPL, largeur / 2 + 0.0002, (j * pas) - profondeur / 2);
+      return [...rang.slice(0, -1), { ...bout }, { ...bout, lon, lat }];
+    });
+  }
+
+  it("un point presque confondu au bout d'un rang est écarté : les comptes du chargement égalent ceux du plan", () => {
+    const plan = planTerrainSite(EMPL, { largeur: 120, profondeur: 80, pas: 2, produit: "MNS" });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const rangs = profilsAvecDoublons(120, 80, 2);
+    expect(rangs.reduce((n, r) => n + r.length, 0)).toBeGreaterThan(plan.points);
+    const c = construireTerrainSite(EMPL, rangs, 277, 2);
+    expect(c.ok).toBe(true);
+    if (!c.ok) return;
+    expect(c.points).toBe(plan.points);
+    expect(c.faces.length).toBe(plan.triangles);
+    expect(c.lacunes).toBe(0);
+  });
+
+  it("la grille de cotes ne compte aucun point « dans une lacune » quand le terrain n'en a pas", () => {
+    const c = construireTerrainSite(EMPL, profilsAvecDoublons(120, 80, 2), 277, 2);
+    if (!c.ok) throw new Error("terrain");
+    const info = { produit: "MNS" as const, largeur: 120, profondeur: 80, pas: 2, zero: 277, referenceVerticale: "EGM2008 (EPSG:3855)", systemeVertical: "EGM2008", sources: [SOURCE], points: c.points, lacunes: 0, triangles: c.faces.length, charge: "2026-12-04T12:00:00Z" };
+    const m = poserTerrainSite(modeleVide(), c.faces, info, "Sursol · GeoData").modele;
+    const g = poserGrilleCotesTerrain(m, 20);
+    expect(g.ok).toBe(true);
+    if (!g.ok) return;
+    expect(g.omises).toBe(0);
+    expect(g.cotes).toBe(7 * 5);
+  });
+
+  it("les cotes de la grille lisent le zéro et le système vertical du terrain, pas l'Emplacement ni « NGF »", () => {
+    const c = construireTerrainSite(EMPL, profils(20, 20, 2), 277, 2);
+    if (!c.ok) throw new Error("terrain");
+    const info = { produit: "MNS" as const, largeur: 20, profondeur: 20, pas: 2, zero: 277, referenceVerticale: "EGM2008 (EPSG:3855)", systemeVertical: "EGM2008", sources: [SOURCE], points: c.points, lacunes: 0, triangles: c.faces.length, charge: "2026-12-04T12:00:00Z" };
+    const m = poserTerrainSite(modeleVide(), c.faces, info, "Sursol · GeoData").modele;
+    const g = poserGrilleCotesTerrain(m, 10);
+    if (!g.ok) throw new Error("grille");
+    const cotes = Object.values(g.modele.annotations?.cotes ?? {});
+    expect(cotes.length).toBeGreaterThan(0);
+    const centre = cotes.find((k) => k.genre === "niveau" && Math.abs(k.point.x) < 1e-6 && Math.abs(k.point.y) < 1e-6)!;
+    // Aucun Emplacement déclaré dans le modèle : la cote lit tout de même le zéro du terrain.
+    expect(valeurCote(g.modele, centre)).toBeCloseTo(alt(0, 0), 6);
+    const tx = texteCote(g.modele, centre, 2, ",");
+    expect(tx.texte).toMatch(/EGM2008$/);
+    expect(tx.texte).not.toMatch(/NGF/);
   });
 });

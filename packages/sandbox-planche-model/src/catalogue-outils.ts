@@ -724,6 +724,77 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "observe",
   },
   {
+    id: "courbe-bezier",
+    libelle: "Courbe de Bézier",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click a corner point, or press and drag a smooth point. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez un point d'angle, ou appuyez et glissez pour un point lisse. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, ses segments répartis selon la courbure ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "courbe-points",
+    libelle: "Courbe par points",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Click the points the curve passes through. Backspace removes the last point; Enter or double-click finishes; click the first point to close.",
+        "Cliquez les points par lesquels passe la courbe. Retour arrière retire le dernier point ; Entrée ou double-clic termine ; un clic sur le premier point ferme.",
+        "Segments",
+        "Segments",
+        "cotes",
+        { valeurInitiale: "48" },
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Une seule courbe est créée en un pas, passant par chaque point ; fermée et plane, elle reçoit sa face. L'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 2",
+    statutReleve: "fadi",
+  },
+  {
+    id: "modifier-courbe",
+    libelle: "Modifier la courbe",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e(
+        "Drag a point or a handle; click the curve to add a point; click a point then Delete to remove it; double-click a point to switch corner and smooth. Escape leaves the curve.",
+        "Glissez un point ou une poignée ; cliquez la courbe pour ajouter un point ; cliquez un point puis Suppr pour le retirer ; double-cliquez un point pour passer d'angle à lisse. Échap quitte la courbe.",
+        "Distance",
+        "Distance",
+        "longueur",
+      ),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Chaque geste modifie la courbe en un pas ; sa face, si elle est fermée, est recalculée. L'outil reste actif sur la courbe.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-courbes-libres.md § 6",
+    statutReleve: "fadi",
+  },
+  {
     id: "texte-3d",
     libelle: "Texte 3D",
     libelleSketchUp: "3D Text",
@@ -854,6 +925,81 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "etirer",
+    libelle: "Étirer",
+    libelleSketchUp: "Stretch",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Click the first plane (arrows: change axis), then the second; type the elongation or click; Enter: apply.", "Cliquez le premier plan (flèches : changer d'axe), puis le second ; tapez l'allongement ou cliquez ; Entrée : appliquer.", "Elongation", "Allongement", "longueur")],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "La partie comprise entre les deux plans s'étire, ce qui est au-delà glisse ; par fenêtre, les points pris bougent ; jusqu'à une cible, la boîte se cale sur deux coins. Un pas ; un mur s'étire par son axe et ses baies suivent.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 4",
+    statutReleve: "fadi",
+  },
+  {
+    id: "copier-chemin",
+    libelle: "Copier le long d'un chemin",
+    libelleSketchUp: "—",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the objects, click an edge (its continuous chain) or a face (its outline), type the value; Enter: apply.", "Sélectionnez les objets, cliquez une arête (sa chaîne continue) ou une face (son contour), tapez la valeur ; Entrée : appliquer.", "Spacing", "Pas", "longueur")],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Les copies se posent le long du chemin (par pas, par nombre ou ajustées), debout, tournées selon le chemin ou fixes ; la géométrie libre est copiée en groupes. Un pas.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 5",
+    statutReleve: "fadi",
+  },
+  {
+    id: "projeter-face",
+    libelle: "Projeter sur une face",
+    libelleSketchUp: "—",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the edges, faces or objects to project, click the target face; Enter: apply.", "Sélectionnez les arêtes, faces ou objets à projeter, cliquez la face cible ; Entrée : appliquer.", null, null, null)],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Les arêtes tombent sur la face cible, perpendiculairement à elle ou selon la vue, coupées à son bord ; elles forment un groupe posé sur la face intacte, ou la découpent. Un pas.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 7",
+    statutReleve: "fadi",
+  },
+  {
+    id: "deformer",
+    libelle: "Déformer",
+    libelleSketchUp: "—",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the object, choose the mode; drag the handle or type the value; Enter: apply.", "Sélectionnez l'objet, choisissez le mode ; glissez la poignée ou tapez la valeur ; Entrée : appliquer.", "Value", "Valeur", "texte")],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "L'objet s'effile, se tord ou se cisaille le long de l'axe, depuis le point fixe ; les profils courbes et la torsion le redécoupent en tranches adoucies ; un composant posé plusieurs fois change partout. Un pas.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 7",
+    statutReleve: "fadi",
+  },
+  {
+    id: "plier",
+    libelle: "Plier",
+    libelleSketchUp: "—",
+    famille: "modification",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [e("Select the object, choose the mode; drag the handle or type the value; Enter: apply.", "Sélectionnez l'objet, choisissez le mode ; glissez la poignée ou tapez la valeur ; Entrée : appliquer.", "Value", "Valeur", "texte")],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "L'objet entier se cintre autour de la charnière, par angle, par rayon ou le long d'une courbe, depuis le bout fixe ; la longueur se conserve sur la fibre neutre ; il est redécoupé en segments adoucis ; un composant posé plusieurs fois change partout. Un pas.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-modification-deformation.md § 8",
+    statutReleve: "fadi",
+  },
+  {
     id: "toiture",
     libelle: "Toiture",
     libelleSketchUp: "—",
@@ -887,6 +1033,25 @@ export const OUTILS: readonly Outil[] = [
     apresFin: "L'escalier droit est posé en un pas, du niveau fini de départ au niveau fini d'arrivée ; il est sélectionné et l'outil reste actif.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-escaliers.md § 1",
+    statutReleve: "fadi",
+  },
+  {
+    id: "garde-corps",
+    libelle: "Garde-corps",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the points of the path or type a length; Enter or double-click finishes.", "Cliquez les points du chemin ou tapez une longueur ; Entrée ou double-clic termine.", "Length", "Longueur", "longueur", { condition: "suivre un chemin tracé ; valeurs saisies dans la barre d'options" }),
+      e("Click a slab or opening edge, then the next one; Enter finishes.", "Cliquez une rive de dalle ou de trémie, puis la voisine ; Entrée termine.", null, null, null, { condition: "suivre une rive de dalle" }),
+      e("Click the free edge of a flight: the guardrail follows its slope.", "Cliquez le bord libre d'une volée : le garde-corps suit sa pente.", null, null, null, { condition: "suivre une rive d'escalier" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le garde-corps (poteaux, barreaux, main courante) est posé en un pas le long du chemin ; il est sélectionné et l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-garde-corps.md § 1 bis",
     statutReleve: "fadi",
   },
   {
@@ -1004,6 +1169,25 @@ export const OUTILS: readonly Outil[] = [
     apresFin: "La pièce est translatée le long de la normale de la face cible jusqu'à ce que sa face soit coplanaire ; faces non parallèles refusées. Un pas.",
     offre: "gratuite",
     sourceReference: "ecarts-fadi-profiles.md § 7",
+    statutReleve: "fadi",
+  },
+  {
+    id: "panneau",
+    libelle: "Panneau",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Click the origin of the board, or type its thickness.", "Cliquez l'origine du panneau, ou tapez son épaisseur.", null, null, "aucune"),
+      e("Click the direction of the length, or type « length ; width ; thickness ».", "Cliquez la direction de la longueur, ou tapez « longueur ; largeur ; épaisseur ».", "Length; width; thickness", "Longueur ; largeur ; épaisseur", "longueur"),
+      e("Click the width (3rd point) or type the dimensions · Tab flips the thickness · Esc cancels.", "Cliquez la largeur (3ᵉ point) ou tapez les cotes · Tab inverse l'épaisseur · Échap annule.", "Length; width; thickness", "Longueur ; largeur ; épaisseur", "longueur"),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le panneau est posé dans son propre groupe, en un pas ; il est sélectionné et l'outil reste actif avec la même épaisseur, le même retrait et le même côté (« panneau suivant »).",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-panneaux.md § 1",
     statutReleve: "fadi",
   },
 
@@ -2557,6 +2741,10 @@ export function secondTemps(r: string): string | null {
  * seules du second temps étant épuisées, une **porte** (Maj + lettre) ouvre la liste d'une famille, où chaque commande a
  * sa touche (« Ctrl+Maj+Espace, Maj+I, N »). Les raccourcis en deux temps existants ne changent pas.
  */
+/**
+ * Règle des portes 21a (maître d'ouvrage, 29 novembre 2026) : aucune nouvelle porte hors « Modification » (Maj+Q), qui
+ * reçoit les commandes des familles d'extensions F02, F03, F04, F05 et F18 ; Maj+Y reste en réserve.
+ */
 export type FamilleDeuxTemps = "echanges" | "batiment" | "site" | "rendu" | "mise-en-page" | "collaboration" | "modification";
 export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; readonly porte: string }[] = Object.freeze([
   { id: "echanges", porte: "Maj+I" },
@@ -2567,6 +2755,16 @@ export const FAMILLES_DEUX_TEMPS: readonly { readonly id: FamilleDeuxTemps; read
   { id: "collaboration", porte: "Maj+L" },
   { id: "modification", porte: "Maj+Q" },
 ]);
+/**
+ * (F14, lot 0 ; règle des portes 21a du 29.11.2026) Rubriques d'une famille partagée, dans l'ordre d'affichage : chaque
+ * commande prend la rubrique de sa famille de commande. Une famille sans rubriques affiche ses commandes d'un bloc.
+ */
+export const RUBRIQUES_DEUX_TEMPS: Readonly<Partial<Record<FamilleDeuxTemps, readonly { readonly famille: string; readonly libelle: string }[]>>> = Object.freeze({
+  rendu: [
+    { famille: "matiere", libelle: "matieres" },
+    { famille: "scene", libelle: "scenes" },
+  ],
+});
 /** Raccourci en trois temps (entrée, porte d'une famille, touche) : la famille et la touche, sinon null. */
 export function troisTemps(r: string): { readonly famille: FamilleDeuxTemps; readonly touche: string } | null {
   const parts = r.split(",");

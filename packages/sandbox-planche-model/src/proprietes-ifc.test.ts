@@ -119,4 +119,18 @@ describe("F16 lot 2 : propriétés IFC", () => {
     expect(jeuxProprietesDe(y, def)[0]!.proprietes[0]).toEqual({ nom: "StrengthClass", genre: "texte", valeur: "C35/45", typeIfc: "IFCLABEL" });
     expect(poserProprieteIfc(y, a, { jeu: "Qto_ColumnBaseQuantities", nom: "Mark", valeur: "x", genre: "texte" })).toEqual({ ok: false, erreur: "genre" });
   });
+
+  it("quantités non évaluées : omises de l'export, relevées même quand tout leur jeu est omis", () => {
+    const { m, def } = poteaux();
+    const donnees = { globalId: null, classe: "IfcColumn", etage: null, proprietes: { Qto_Vide: { Length: "" }, Qto_ColumnBaseQuantities: { Length: "3", Width: "" } }, types: { Qto_Vide: { Length: "IFCQUANTITYLENGTH" }, Qto_ColumnBaseQuantities: { Length: "IFCQUANTITYLENGTH", Width: "IFCQUANTITYLENGTH" } } };
+    const x: Modele = { ...m, definitions: { ...m.definitions, [def]: { ...m.definitions[def]!, donnees: { [CLE_DONNEES_IFC]: donnees } } } };
+    const e = exporterIfcStructure(x, { schema: "IFC4", georef: false, nom: "Poteaux", maintenant: DATE, reference: null });
+    expect(e.contenu).not.toMatch(/'Qto_Vide'/);
+    expect(e.contenu).not.toMatch(/IFCQUANTITYLENGTH\('Width'/);
+    expect(e.jeuxProprietes).toBe(1);
+    const c = controlerAvantEmissionIfc(x, { schema: "IFC4", georef: false, reference: null });
+    expect(c.find((k) => k.cle === "non-evaluees")).toBeUndefined();
+    expect(c.find((k) => k.cle === "quantites-omises")).toEqual({ cle: "quantites-omises", niveau: "attention", nombre: 2, noms: "P1 : Length, P1 : Width" });
+    expect(classesAExporter(x).proprietes).toEqual({ jeux: 1, objets: 2, proprietes: 1, nonEvaluees: 0 });
+  });
 });

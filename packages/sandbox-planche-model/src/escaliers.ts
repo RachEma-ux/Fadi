@@ -15,9 +15,32 @@
  */
 import type { Niveau } from "./annotations.js";
 import { aireSignee, dallesDuModele, type Dalle } from "./dalles.js";
-import { type Id, type Modele, ajouterSegments, contexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { reprendreAttributs, signatureGroupe } from "./murs.js";
+import { type Contexte, type Id, type Modele, ajouterSegments, contexte, estSolide, grouperVide, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
+import { signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
+
+export const FORMAT_CONTEXTE_ESCALIER_DROIT = "fadi-escalier-contexte/1";
+export const USAGES_ESCALIER_DROIT = ["habitation", "bureaux", "enseignement", "commerce-hotellerie", "sante", "industrie", "mixte", "autre"] as const;
+export const EXPOSITIONS_ESCALIER_DROIT = ["interieur", "exterieur-abrite", "exterieur-expose"] as const;
+
+export interface ContexteEscalierDroitV2 {
+  readonly format: typeof FORMAT_CONTEXTE_ESCALIER_DROIT;
+  /** Référence déclarative vers une matière réelle de la Planche, jamais une peinture implicite. */
+  readonly materiau?: Id;
+  readonly usage?: typeof USAGES_ESCALIER_DROIT[number];
+  readonly exposition?: typeof EXPOSITIONS_ESCALIER_DROIT[number];
+}
+
+export function estContexteEscalierDroitV2(v: unknown): v is ContexteEscalierDroitV2 {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  if (r["format"] !== FORMAT_CONTEXTE_ESCALIER_DROIT || Object.keys(r).some(k => !["format", "materiau", "usage", "exposition"].includes(k))) return false;
+  const { materiau, usage, exposition } = r;
+  return (materiau !== undefined || usage !== undefined || exposition !== undefined)
+    && (materiau === undefined || (typeof materiau === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(materiau)))
+    && (usage === undefined || USAGES_ESCALIER_DROIT.some(x => x === usage))
+    && (exposition === undefined || EXPOSITIONS_ESCALIER_DROIT.some(x => x === exposition));
+}
 
 export interface Escalier {
   readonly id: Id;
@@ -33,6 +56,8 @@ export interface Escalier {
   readonly arrivee: Id;
   readonly occurrence: Id;
   readonly signature: string;
+  /** Optionnel : les documents natifs historiques n’ont pas de déclaration de contexte. */
+  readonly contexteV2?: ContexteEscalierDroitV2;
 }
 
 export interface ParametresEscalier {
@@ -41,6 +66,7 @@ export interface ParametresEscalier {
   readonly largeur: number;
   readonly contremarches: number;
   readonly paillasse: number;
+  readonly contexteV2?: ContexteEscalierDroitV2;
 }
 
 export type ErreurEscalier = "niveaux" | "non-evaluee" | "longueur" | "largeur" | "contremarches" | "paillasse" | "construction" | "absent";
@@ -56,6 +82,22 @@ export function hauteurAFranchir(m: Modele, depart: Id, arrivee: Id): number | n
   const d = niveauFini(m.annotations?.niveaux?.[depart]);
   const a = niveauFini(m.annotations?.niveaux?.[arrivee]);
   return d === null || a === null ? null : Math.round((a - d) * 1e9) / 1e9;
+}
+
+/** Lit les sources de niveau courantes ; ne complète jamais une déclaration absente ou un libellé supprimé. */
+export function lireContexteEscalierDroit(m: Modele, e: Escalier) {
+  const niveau = (id: Id) => {
+    const n = m.annotations?.niveaux?.[id];
+    const z = niveauFini(n);
+    return { id, nom: n?.nom ?? null, solFiniM: z !== null && Number.isFinite(z) ? z : null };
+  };
+  const d = e.contexteV2;
+  const id = d?.materiau;
+  return {
+    depart: niveau(e.depart), arrivee: niveau(e.arrivee),
+    materiau: id ? { id, nom: m.annotations?.materiaux?.[id]?.nom ?? null } : null,
+    usage: d?.usage ?? null, exposition: d?.exposition ?? null,
+  };
 }
 
 /** Longueur de la volée en plan. */
@@ -144,6 +186,10 @@ function construire(m: Modele, a: Vec3, b: Vec3, z0: number, H: number, p: Param
 export function poserEscalier(m: Modele, a: Vec3, b: Vec3, p: ParametresEscalier): ResultatEscalier {
   const e = valider(p);
   if (e) return { ok: false, erreur: e };
+  const contexteV2 = p.contexteV2;
+  if (contexteV2 !== undefined && (!estContexteEscalierDroitV2(contexteV2) ||
+      (contexteV2.materiau !== undefined && !Object.hasOwn(m.annotations?.materiaux ?? {}, contexteV2.materiau))))
+    return { ok: false, erreur: "construction" };
   const nd = m.annotations?.niveaux?.[p.depart];
   const na = m.annotations?.niveaux?.[p.arrivee];
   if (!nd || !na) return { ok: false, erreur: "niveaux" };
@@ -161,7 +207,7 @@ export function poserEscalier(m: Modele, a: Vec3, b: Vec3, p: ParametresEscalier
   let id = "";
   modele = modifierAnnotations(modele, (an, nouvelId) => {
     id = nouvelId("e");
-    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature };
+    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature, ...(contexteV2 ? { contexteV2: { ...contexteV2 } } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -170,28 +216,90 @@ export function escalierIntact(m: Modele, e: Pick<Escalier, "occurrence" | "sign
   return signatureGroupe(m, e.occurrence) === e.signature;
 }
 
-/** Modifie un escalier (largeur, contremarches, paillasse) : reconstruit sous le même identifiant, attributs du groupe repris. */
-export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<ParametresEscalier, "largeur" | "contremarches" | "paillasse">>): ResultatEscalier {
+/** Forme topologique et attributs des sous-entités, sans les identifiants alloués par le noyau. */
+function signatureContenuNatif(c: Contexte): string | null {
+  if (Object.keys(c.occurrences).length || Object.keys(c.courbes).length) return null;
+  const points = Object.values(c.sommets).map((s) => [s.id, JSON.stringify(s.position)] as const);
+  const aretes = Object.values(c.aretes);
+  const faces = Object.values(c.faces);
+  // La construction native est bornée à 200 contremarches. Refuser les contenus démesurés avant de comparer leurs boucles.
+  if (points.length > 1600 || aretes.length > 2600 || faces.length > 1000 || faces.some((f) => f.trous.length || f.exterieur.length > 900)) return null;
+  const positions = new Map(points);
+  if (new Set(positions.values()).size !== points.length ||
+      aretes.some((a) => !positions.has(a.a) || !positions.has(a.b)) ||
+      faces.some((f) => f.exterieur.some((id) => !positions.has(id)))) return null;
+  const couronne = (ids: readonly Id[]): string => {
+    const q = ids.map((id) => positions.get(id) ?? "inconnu");
+    return q.map((_, i) => [...q.slice(i), ...q.slice(0, i)].join(";")).sort()[0] ?? "";
+  };
+  return JSON.stringify([
+    points.map(([, p]) => p).sort(),
+    aretes.map(({ id: _id, a, b, ...attributs }) => JSON.stringify([[positions.get(a), positions.get(b)].sort(), attributs])).sort(),
+    faces.map(({ id: _id, exterieur, trous, ...attributs }) => JSON.stringify([couronne(exterieur), trous.map(couronne).sort(), attributs])).sort(),
+  ]);
+}
+
+/** Des cotes et autres annotations peuvent viser une sous-entité : ne pas rendre leur ancrage orphelin. */
+function referenceSousEntite(valeur: unknown, ids: ReadonlySet<Id>): boolean {
+  if (typeof valeur === "string") return ids.has(valeur);
+  if (Array.isArray(valeur)) return valeur.some((x) => referenceSousEntite(x, ids));
+  if (valeur === null || typeof valeur !== "object") return false;
+  return Object.entries(valeur).some(([k, v]) => ids.has(k) || referenceSousEntite(v, ids));
+}
+
+/** Met à jour la volée droite d’une annotation native, sans remplacer son occurrence ni sa définition. */
+export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<ParametresEscalier, "largeur" | "contremarches" | "paillasse">>, signatureAttendue?: string): ResultatEscalier {
   const e = m.annotations?.escaliers?.[id];
   if (!e) return { ok: false, erreur: "absent" };
-  if (!escalierIntact(m, e)) return { ok: false, erreur: "construction" };
+  const echec = { ok: false, erreur: "construction" } as const;
+  if ((signatureAttendue !== undefined && signatureAttendue !== e.signature) || !escalierIntact(m, e)) return echec;
+  const o = m.racine.occurrences[e.occurrence];
+  const d = o ? m.definitions[o.definition] : undefined;
+  if (!o || !d || d.genre !== "groupe" || o.verrouille || (o.balise && m.annotations?.balises?.[o.balise]?.verrouillee)) return echec;
+  const contextes = [m.racine, ...Object.values(m.definitions).map((x) => x.contenu)];
+  if (contextes.flatMap((c) => Object.values(c.occurrences)).filter((i) => i.definition === d.id).length !== 1) return echec;
   const p: ParametresEscalier = { depart: e.depart, arrivee: e.arrivee, largeur: changement.largeur ?? e.largeur, contremarches: changement.contremarches ?? e.contremarches, paillasse: changement.paillasse ?? e.paillasse };
-  const ancienne = m.racine.occurrences[e.occurrence];
-  const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
-  const sans = effacerEntites(m, [e.occurrence]).modele;
-  const r = poserEscalier(sans, e.a, e.b, p);
-  if (!r.ok) return r;
-  const nouveau = r.modele.annotations!.escaliers![r.id]!;
-  const repris = reprendreAttributs(r.modele, nouveau.occurrence, ancienne, ancienneDef);
-  const signature = signatureGroupe(repris, nouveau.occurrence) ?? "";
-  return {
-    ok: true,
-    id,
-    modele: modifierAnnotations(repris, (a) => {
-      delete a.escaliers[r.id];
-      a.escaliers[id] = { ...nouveau, id, signature };
-    }).modele,
-  };
+  const invalide = valider(p);
+  if (invalide) return { ok: false, erreur: invalide };
+  if (p.largeur > 1e6) return { ok: false, erreur: "largeur" };
+  if (p.paillasse > 1e6) return { ok: false, erreur: "paillasse" };
+  if (p.largeur === e.largeur && p.contremarches === e.contremarches && p.paillasse === e.paillasse) return { ok: true, modele: m, id };
+  const z = niveauFini(m.annotations?.niveaux?.[e.depart]);
+  const H = hauteurAFranchir(m, e.depart, e.arrivee);
+  if (z === null || H === null) return { ok: false, erreur: "non-evaluee" };
+  if (!(H > 0 && longueurVolee(e) > 1e-3)) return echec;
+  const signature = signatureContenuNatif(d.contenu);
+  if (!signature) return echec;
+  // Le nez le plus haut est celui de la dernière marche, à (n - 1) / n de la hauteur
+  // posée. Relire cette hauteur dans le contenu LOCAL authentifié, sans la prendre
+  // dans des niveaux qui ont pu changer depuis la pose. Même précision que hauteurAFranchir.
+  const zHaut = Object.values(d.contenu.sommets).reduce((zMax, sommet) => Math.max(zMax, sommet.position.z), -Infinity);
+  const hauteurPosee = Math.round(((zHaut - e.a.z) * e.contremarches / (e.contremarches - 1)) * 1e9) / 1e9;
+  // À très haute altitude, la soustraction du nez et du sol peut perdre de la
+  // précision. La hauteur courante est aussi recevable si elle restitue EXACTEMENT
+  // l’ancien contenu. Aucun candidat n’est accepté sur la seule base de sa hauteur.
+  const hauteursCandidates = new Set([hauteurPosee, H]);
+  if (![...hauteursCandidates].some((hauteur) => {
+    if (!(Number.isFinite(hauteur) && hauteur > 0)) return false;
+    const ancienne = construire(modeleVide(), e.a, e.b, e.a.z, hauteur, e);
+    return ancienne !== null && signature === signatureContenuNatif(contexte(ancienne.modele, ancienne.occurrence));
+  })) return echec;
+  const ids = new Set([...Object.keys(d.contenu.sommets), ...Object.keys(d.contenu.aretes), ...Object.keys(d.contenu.faces)]);
+  if (referenceSousEntite(m.annotations, ids) || referenceSousEntite(o.donnees, ids)) return echec;
+  const aNiveau = { ...e.a, z }, bNiveau = { ...e.b, z };
+  const nouvelle = construire(modeleVide(), aNiveau, bNiveau, z, H, p);
+  if (!nouvelle) return { ok: false, erreur: "paillasse" };
+  try {
+    const modifie = remplacerContenuDefinition(m, o.id, contexte(nouvelle.modele, nouvelle.occurrence)).modele;
+    const signature = signatureGroupe(modifie, o.id);
+    if (!signature || !estSolide(modifie, o.id)) return echec;
+    const modele = modifierAnnotations(modifie, (a) => {
+      a.escaliers[id] = { ...e, a: aNiveau, b: bNiveau, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature };
+    }).modele;
+    return { ok: true, modele, id };
+  } catch {
+    return echec;
+  }
 }
 
 /**
@@ -261,6 +369,7 @@ export function estEscalier(id: Id, v: unknown): v is Escalier {
     typeof d["depart"] === "string" &&
     typeof d["arrivee"] === "string" &&
     typeof d["occurrence"] === "string" &&
-    typeof d["signature"] === "string"
+    typeof d["signature"] === "string" &&
+    (d["contexteV2"] === undefined || estContexteEscalierDroitV2(d["contexteV2"]))
   );
 }

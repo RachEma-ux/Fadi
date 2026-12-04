@@ -128,9 +128,10 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // Dessiner à plusieurs (cas 4, lot C1, étape 6 ; option 11a : membres du projet seuls) : la liste des projets du compte
     // et de leurs membres, les sessions de dessin d'un projet et leur canal ; ces adresses seules, sans adresse absolue.
     const session = code(join(RACINE, "planche/session-dessin.ts"));
+    // F19, lot 4 : réserver et libérer un objet passent par l'adresse de la session (deux appels de plus).
     expect([...session.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["a"]);
     const adresses = [...session.matchAll(/this\.appel, (["`]?[^,()]+)/g)].map((m) => m[1]!.trim());
-    expect(adresses).toHaveLength(10);
+    expect(adresses).toHaveLength(12);
     for (const a of adresses) expect(["\"/projects\"", "`/projects/${encodeURIComponent", "adresseSessions", "`${adresseSession"], a).toContain(a);
     expect(session).toContain("const adresseSessions = (projet: string) => `/projects/${encodeURIComponent(projet)}/sessions-dessin`;");
     expect(session).toContain("`${loc.protocol === \"https:\" ? \"wss\" : \"ws\"}://${loc.host}/temps-reel-dessin`");
@@ -151,7 +152,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(client).toContain('export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";');
     // Protocole des extensions 1.2 (27 novembre 2026) : archivage en base des fichiers de données ouverts par une extension.
     expect(client).toContain('export const ADRESSE_FICHIERS = "/sandbox/preferences/fichiers";');
-    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`"]);
+    expect([...client.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_PREFERENCES", "ADRESSE_EXTENSIONS", "`${ADRESSE_EXTENSIONS}/escaliers/preuve`", "`${ADRESSE_EXTENSIONS}/catalogue`", "`${ADRESSE_EXTENSIONS}/${id}`", "ADRESSE_FICHIERS", "`${ADRESSE_FICHIERS}?extension=${extension}`", "`${ADRESSE_FICHIERS}/${id}`"]);
     expect(client).not.toMatch(/https?:\/\//);
   });
 

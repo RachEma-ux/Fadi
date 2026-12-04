@@ -643,6 +643,25 @@
   padding-top: 4rem;
   background: rgba(20, 30, 28, 0.18);
 }
+.sandbox-planche .planche-recherche-fond[data-planche-confirmer-escalier] {
+  place-items: start start;
+  padding: 0.5rem 0.5rem 0.5rem 4rem;
+}
+.sandbox-planche [data-planche-confirmer-escalier] > .planche-saisie-extension {
+  width: min(21rem, 100%);
+  max-height: min(24rem, 58vh);
+  overflow-y: auto;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-recherche-fond[data-planche-confirmer-escalier] {
+    place-items: end stretch;
+    padding: 0.5rem;
+  }
+  .sandbox-planche [data-planche-confirmer-escalier] > .planche-saisie-extension {
+    width: 100%;
+    max-height: 40vh;
+  }
+}
 .sandbox-planche .planche-recherche {
   /* Écart 2 (28 novembre 2026) : la ligne d'une extension désactivée porte aussi son nom et « Activer l'extension ». */
   width: min(40rem, calc(100% - 2rem));
@@ -1989,6 +2008,23 @@
   outline: 2px solid var(--atelier-accent, #1f5f46);
   outline-offset: 1px;
 }
+/* F02, lot 4 : réglage saisi dans la barre d'options (Dépouille). */
+.sandbox-planche .planche-option-champ {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.sandbox-planche .planche-option-champ input {
+  width: 3.6em;
+  min-height: 36px;
+  padding: 0 0.4rem;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 6px;
+  font: inherit;
+}
+.sandbox-planche .planche-option-champ input:disabled {
+  opacity: 0.45;
+}
 .sandbox-planche .planche-fil {
   flex: 1 1 100%;
   display: flex;
@@ -2893,6 +2929,46 @@
   list-style: none;
   margin: 0;
   padding: 0;
+}
+/* F19, lot 1 : « Ouvrir une Planche » en deux groupes (ce navigateur, puis le compte) ; version, badge, « serveur ». */
+.sandbox-planche .planche-menu-groupe {
+  margin: 0.45rem 0 0.15rem;
+  font-weight: 700;
+}
+.sandbox-planche .planche-menu-liste:has(.planche-menu-groupe) {
+  max-width: min(32rem, calc(100vw - 1rem));
+}
+.sandbox-planche .planche-menu-sous-liste button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.4rem;
+}
+.sandbox-planche .planche-menu-sous-liste button > span {
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menu-version {
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-menu-plus-recente {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.05rem 0.5rem;
+  background: #fdf0d8;
+  color: #6b4206;
+  border: 1px solid #e3c48a;
+}
+.sandbox-planche .planche-menu-serveur {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--atelier-accent, #1f7a57);
 }
 .sandbox-planche .planche-menu-unite {
   display: grid;
@@ -5987,8 +6063,13 @@
   border-radius: 4px;
   background: #1a5fd6;
 }
-.sandbox-planche .planche-deux-temps [data-planche-deux-temps-resultat] {
+.sandbox-planche .planche-deux-temps [data-planche-deux-temps-resultat],
+.sandbox-planche .planche-deux-temps [data-planche-deux-temps-recente] {
   cursor: pointer;
+}
+/* F20, lot 0 : raccourci habituel d'une récente, et nom de ce que Répéter relancerait, rappelés en petit. */
+.sandbox-planche .planche-deux-temps .planche-deux-temps-rappel {
+  font-size: 12px;
 }
 /* Références verrouillées (cas 4, lot C4, étape 3) : placement en quatre champs. */
 .sandbox-planche .planche-references-placement {
@@ -7118,6 +7199,103 @@
   align-items: center;
   gap: 0.5rem;
 }
+/* Famille F17, lots 1 et 2 (maquettes validées le 29 novembre 2026) : étude solaire, série d'images, diagramme 3D. */
+.sandbox-planche .planche-f17 {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-f17-sous-titre {
+  color: #4b5a52;
+}
+.sandbox-planche .planche-f17-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.sandbox-planche .planche-f17-dates button {
+  font: inherit;
+  font-weight: 600;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 2px solid #1b4d42;
+  background: #ffffff;
+  color: #1b4d42;
+  cursor: pointer;
+}
+.sandbox-planche .planche-f17-ajouter {
+  align-self: flex-start;
+  font: inherit;
+  padding: 2px 12px;
+  border-radius: 999px;
+  border: 1px dashed #5b7468;
+  background: transparent;
+  color: #4b5a52;
+  cursor: pointer;
+}
+.sandbox-planche .planche-f17-heures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-f17-heures label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sandbox-planche .planche-f17-ligne {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-f17-ligne b {
+  text-align: right;
+}
+.sandbox-planche .planche-f17-choisie,
+.sandbox-planche .planche-f17-choisie b {
+  color: #1a5fd6;
+}
+.sandbox-planche .planche-f17 button.est-principal {
+  align-self: flex-start;
+  background: #1b4d42;
+  border-color: #1b4d42;
+  color: #ffffff;
+}
+.sandbox-planche .planche-f17-refus {
+  color: #a1260d;
+}
+.sandbox-planche .planche-etiquette-diagramme-heure {
+  transform: translate(4px, -100%);
+  font-size: 11px;
+  color: #4b5a52;
+}
+.sandbox-planche .planche-etiquette-diagramme-course {
+  transform: translate(6px, -100%);
+  font-size: 12px;
+  font-weight: 700;
+}
+.sandbox-planche .planche-etiquette-diagramme-cardinal {
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-etiquette-diagramme-soleil {
+  transform: translate(12px, -50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #ffffff;
+  background: #8a5a00;
+}
+.sandbox-planche .planche-etiquette-diagramme-rayon {
+  transform: translate(12px, -50%);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  color: #ffffff;
+  background: #1a5fd6;
+}
 /* Cas 2, lot 5 (n° 18) : altitude du point visé, au pied de la vue. */
 .sandbox-planche .planche-vise {
   position: absolute;
@@ -7895,6 +8073,43 @@
   display: block;
   width: max-content;
   margin-top: 0.15rem;
+}
+
+/* F15, lot 1 : arbre des groupes d'un fichier SVG ouvert (panneau « Ouvrir un fichier SVG »). */
+.sandbox-planche .planche-svg-groupes {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--atelier-ligne, #dce5df);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--atelier-ligne, #dce5df) 25%, transparent);
+  line-height: 1.7;
+}
+.sandbox-planche .planche-svg-groupes small {
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-svg-fleche::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  border: 4px solid transparent;
+  border-left: 6px solid currentColor;
+  vertical-align: 1px;
+}
+.sandbox-planche .planche-svg-fleche.est-ouverte::before {
+  transform: rotate(90deg) translateX(2px);
+}
+.sandbox-planche .planche-svg-case {
+  flex-direction: row;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.sandbox-planche .planche-svg-case input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
 }
 /* Terrain du site depuis GeoData (cas 4, lot C3, étape 1 ; maquettes c3-etape-1a-terrain.png et c3-etape-1b-altitude-grille.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="terrain-site"] {
@@ -9552,4 +9767,439 @@
   background: var(--atelier-fond-doux, #f1f4f2);
   border-radius: 6px;
   padding: 0.15rem 0.5rem;
+}
+
+/* F15, lot 2 : « Alléger à l'import » dans Formats des fabricants. */
+.sandbox-planche .planche-alleger {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.sandbox-planche .planche-alleger .planche-alleger-case,
+.sandbox-planche .planche-alleger .planche-alleger-ligne {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.sandbox-planche .planche-alleger-case {
+  font-weight: 600;
+}
+.sandbox-planche .planche-alleger-case input {
+  width: 16px;
+  height: 16px;
+}
+.sandbox-planche .planche-alleger-ligne input[type="range"] {
+  flex: 1;
+}
+.sandbox-planche .planche-alleger dl {
+  margin: 0;
+}
+.sandbox-planche .planche-alleger-ligne input[type="text"] {
+  flex: none;
+  width: 56px;
+}
+.sandbox-planche .planche-alleger-ligne {
+  white-space: nowrap;
+  margin: 0;
+}
+
+/* F19, lot 2 : section « Historique de cet objet » d'Info entité (maquette f19-lot2a-historique.png). */
+.sandbox-planche .planche-historique-objet { border-top: 1px solid var(--atelier-ligne, #dce5df); margin-top: 0.875rem; padding-top: 0.625rem; }
+.sandbox-planche .planche-historique-objet h4 { margin: 0 0 0.375rem; font-size: 0.95rem; }
+.sandbox-planche .planche-historique-aide { margin: 0 0 0.5rem; color: var(--atelier-doux, #5b7468); font-size: 0.8rem; }
+.sandbox-planche .planche-historique-objet ul { list-style: none; margin: 0; padding: 0; }
+.sandbox-planche .planche-historique-ligne { display: grid; grid-template-columns: 1fr auto; column-gap: 0.625rem; row-gap: 0.125rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--atelier-ligne, #dce5df); }
+.sandbox-planche .planche-historique-qui { grid-column: 1; }
+.sandbox-planche .planche-historique-qui b { font-weight: 600; }
+.sandbox-planche .planche-historique-actuel, .sandbox-planche .planche-historique-quoi { color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-historique-quoi { grid-column: 1; font-size: 0.8rem; }
+.sandbox-planche .planche-historique-ligne button { grid-row: 1 / 3; grid-column: 2; }
+.sandbox-planche .planche-historique-pastille { display: inline-block; width: 0.625rem; height: 0.625rem; border-radius: 50%; margin-right: 0.3rem; vertical-align: middle; }
+.sandbox-planche .planche-historique-ligne.est-indisponible, .sandbox-planche .planche-historique-ligne.est-attente { color: var(--atelier-doux, #5b7468); }
+
+/* F19, lot 3 : Planche du compte en référence (maquette f19-lot3a-reference-planche.png). */
+.sandbox-planche .planche-references-nouvelle { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0 0.25rem 0.5rem; }
+.sandbox-planche .planche-references-badge { display: inline-block; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 0.125rem 0.5rem; border: 1px solid var(--atelier-ligne, #dce5df); }
+.sandbox-planche .planche-references-choix { border: 1px solid var(--atelier-ligne, #dce5df); border-radius: 0.5rem; padding: 0.25rem 0; margin: 0.375rem 0; }
+.sandbox-planche .planche-references-choix-titre { margin: 0; padding: 0.375rem 0.75rem 0.125rem; font-size: 0.75rem; font-weight: 700; color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-references-choix button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0.4rem 0.75rem; font: inherit; cursor: pointer; }
+.sandbox-planche .planche-references-choix button small { margin-left: 0.375rem; color: var(--atelier-doux, #5b7468); }
+.sandbox-planche .planche-references-choix button.est-refusee { color: var(--atelier-doux, #5b7468); cursor: not-allowed; }
+
+/* F19, lot 4 : objet réservé en session (maquettes f19-lot4a, f19-lot4b) et liste des réservations. */
+.sandbox-planche .planche-reservation-etiquette { position: absolute; transform: translate(0, -120%); padding: 0.15rem 0.45rem; border-radius: 0.25rem; background: var(--planche-participant); color: rgba(255, 255, 255, 1); font-size: 0.75rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
+.sandbox-planche .planche-session-reservations { width: 100%; border-collapse: collapse; margin: 0.25rem 0; }
+.sandbox-planche .planche-session-reservations th, .sandbox-planche .planche-session-reservations td { text-align: left; padding: 0.3rem 0.25rem; border-bottom: 1px solid var(--atelier-ligne, #dce5df); font-size: 0.8rem; }
+
+/* Garde-corps rouvert (famille F07, lot 1, point 45 ; maquette f07-lot01b-rouvert.png) : valeurs en deux colonnes. */
+.sandbox-planche .planche-panneau[data-planche-panneau="garde-corps"] {
+  width: min(28rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-garde-corps-titre {
+  margin: 0 0 0.4rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--atelier-doux);
+  white-space: nowrap;
+  vertical-align: top;
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  width: 8.5rem;
+}
+.sandbox-planche .planche-garde-corps-valeurs td {
+  padding: 0.3rem 0;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-garde-corps-valeurs tr:first-child td {
+  border-top: none;
+}
+.sandbox-planche .planche-garde-corps-champ {
+  width: 3.6rem;
+}
+.sandbox-planche .planche-garde-corps-lu {
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-garde-corps-actions {
+  margin: 0.5rem 0 0.25rem;
+}
+/* Tableau des menuiseries (famille F07, lot 2 : D4-F5-008 ; maquette f07-lot2a-tableau.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="menuiseries"] {
+  width: min(42rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-menuiseries-filtres {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 1rem;
+}
+.sandbox-planche .planche-menuiseries-filtres label {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-intro {
+  flex-basis: 100%;
+}
+.sandbox-planche .planche-menuiseries-filtres select {
+  width: auto;
+}
+.sandbox-planche .planche-menuiseries-defile {
+  overflow-x: auto;
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.sandbox-planche .planche-menuiseries-liste {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-menuiseries-liste th {
+  text-align: left;
+  border-bottom: 2px solid var(--atelier-ligne);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-liste th button {
+  background: none;
+  border: 0;
+  padding: 0.2rem 0.3rem;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  cursor: pointer;
+  min-height: 0;
+}
+.sandbox-planche .planche-menuiseries-liste td {
+  padding: 0.25rem 0.3rem;
+  border-top: 1px solid var(--atelier-ligne);
+  white-space: nowrap;
+}
+.sandbox-planche .planche-menuiseries-liste tbody tr {
+  cursor: pointer;
+}
+.sandbox-planche .planche-menuiseries-liste tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-menuiseries-sans-type {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-menuiseries-pied {
+  margin: 0.5rem 0 0.25rem;
+}
+.sandbox-planche .planche-marque-baie {
+  position: absolute;
+  transform: translate(-50%, -140%);
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: #1a5fd6;
+  color: #ffffff;
+  font-weight: 800;
+  font-size: 12px;
+  pointer-events: none;
+}
+.sandbox-planche .planche-f17-raccourci {
+  font-size: 0.75em;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* Réseaux électriques (F21, lot 0 ; maquette f21-lot0b-panneau.png) */
+.sandbox-planche .planche-panneau[data-planche-panneau="reseaux-electriques"] {
+  width: min(32rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-reseaux-onglets {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-reseaux-onglets button {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: none;
+  padding: 0.3rem 0.7rem;
+  color: var(--atelier-doux);
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-onglets button.actif {
+  border-color: var(--atelier-ligne);
+  background: var(--flottant-fond);
+  color: inherit;
+  font-weight: 700;
+  margin-bottom: -1px;
+}
+.sandbox-planche .planche-reseaux-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-reseaux-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-reseaux-table td {
+  padding: 0.35rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-reseaux-table .n {
+  text-align: right;
+}
+.sandbox-planche .planche-reseaux-table tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-reseaux-table input {
+  width: 100%;
+  min-width: 4rem;
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-vide {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-reseaux-boutons {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-reseaux-boutons button.primaire {
+  background: var(--forest-900);
+  border-color: var(--forest-900);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-reseaux-encart {
+  background: var(--home-wash);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
+/* F22 Fabrication, lot 1 (maquettes f22-lot1a-mettre-a-plat.png, f22-lot1b-exporter.png) : rubrique « Découpe » et fenêtre « Exporter le gabarit ». */
+.sandbox-planche .planche-fab-pastille {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 0.35rem;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+.sandbox-planche .planche-fab-section {
+  display: grid;
+  gap: 0.2rem;
+}
+.sandbox-planche .planche-fab-ligne {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-fab-dialogue {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100% - 5rem);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-fab-dialogue .planche-fab-ligne {
+  display: flex !important;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  text-align: left;
+}
+.sandbox-planche .planche-fab-dialogue input.planche-fab-champ {
+  min-height: 0;
+}
+.sandbox-planche .planche-fab-titre {
+  margin: 0.4rem 0 0.1rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-fab-choix {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-fab-case[aria-checked="true"] {
+  border-color: var(--atelier-accent);
+  font-weight: 700;
+}
+.sandbox-planche .planche-fab-champ {
+  flex: 0 0 7rem;
+  width: 7rem !important;
+  padding: 0.15rem 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-fab-option {
+  display: grid !important;
+  gap: 0.15rem;
+}
+.sandbox-planche .planche-fab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-fab-exporter {
+  justify-self: start;
+  margin-top: 0.3rem;
+}
+.sandbox-planche .planche-fab-option input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  margin: 0 0.3rem 0 0;
+  vertical-align: -2px;
+}
+.sandbox-planche .planche-fab-option {
+  text-align: left;
+}
+
+/* F08, lot 0 : panneau dans l'Info entité (chants, cotes de débit, formule ; maquette f08-lot0b). */
+.sandbox-planche .planche-info-table {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+.sandbox-planche .planche-info-table th {
+  text-align: left;
+  font-weight: 600;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-info-table td,
+.sandbox-planche .planche-info-table th {
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-info-table input {
+  width: 4.5rem;
+}
+.sandbox-planche .planche-info-encart {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--picto-dessin, #1f6fd1);
+  border-radius: 6px;
+  font-size: 0.78rem;
+}
+.sandbox-planche [data-planche-info-panneau-cote],
+.sandbox-planche [data-planche-info-panneau-matiere-epaisseur],
+.sandbox-planche [data-planche-info-panneau-source],
+.sandbox-planche .planche-info-table input {
+  display: inline-block;
+  width: 5.5rem;
+  min-height: 0;
+  padding: 2px 6px;
+}
+.sandbox-planche [data-planche-info-panneau-fil] button {
+  margin-left: 4px;
+}
+
+/* F05, lot 1 (point 37, 29 novembre 2026) : encadré « Filtrer la sélection » (maquette maquette-f05-3 et 4). */
+.sandbox-planche .planche-filtre {
+  width: min(30rem, calc(100% - 2rem));
+  min-width: 0;
+  max-height: 86vh;
+  overflow: auto;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-filtre-titre {
+  margin-top: 0.5rem;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--atelier-encre);
+}
+.sandbox-planche .planche-filtre-liste {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.sandbox-planche .planche-filtre-ligne,
+.sandbox-planche .planche-filtre-valeur {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  font-size: 14px;
+}
+.sandbox-planche .planche-filtre-ligne {
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-filtre-nom {
+  flex: 1;
+}
+.sandbox-planche .planche-filtre-nombre {
+  min-width: 2.2em;
+  margin-right: 6px;
+  text-align: right;
+}
+.sandbox-planche .planche-filtre-valeur select {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+}
+.sandbox-planche .planche-filtre-ligne button,
+.sandbox-planche .planche-filtre-valeur button {
+  padding: 2px 10px;
+  min-height: 0;
+  font-size: 13px;
+}
+.sandbox-planche .planche-filtre-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
 }

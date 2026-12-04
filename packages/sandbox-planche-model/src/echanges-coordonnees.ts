@@ -8,6 +8,7 @@
  * projet et niveau de référence déclarés, sinon refus). Le document n'est jamais modifié : on exporte une copie transformée.
  */
 import type { Repere } from "./annotations.js";
+import { transformerControle } from "./courbes-libres.js";
 import { type Matrice4, type Modele, appliquer, composer, redimensionner, transformerNormale } from "./geometrie-libre.js";
 import { normalize } from "./vecteur.js";
 import { REPERE_DU_MODELE, validerRepere } from "./reperes.js";
@@ -38,7 +39,7 @@ export function modeleDansRepere(m: Modele, r: Repere): Modele {
   const c = m.racine;
   const sommets = Object.fromEntries(Object.entries(c.sommets).map(([k, s]) => [k, { ...s, position: appliquer(T, s.position) }]));
   const faces = Object.fromEntries(Object.entries(c.faces).map(([k, f]) => [k, { ...f, normale: normalize(transformerNormale(T, f.normale)) }]));
-  const courbes = Object.fromEntries(Object.entries(c.courbes).map(([k, kc]) => [k, { ...kc, centre: appliquer(T, kc.centre), normale: normalize(transformerNormale(T, kc.normale)) }]));
+  const courbes = Object.fromEntries(Object.entries(c.courbes).map(([k, kc]) => [k, { ...kc, centre: appliquer(T, kc.centre), normale: normalize(transformerNormale(T, kc.normale)), ...(kc.controle ? { controle: transformerControle(kc.controle, (p) => appliquer(T, p)) } : {}) }]));
   const occurrences = Object.fromEntries(Object.entries(c.occurrences).map(([k, o]) => [k, { ...o, transformation: composer(T, o.transformation) }]));
   return { ...m, racine: { ...c, sommets, faces, courbes, occurrences } };
 }

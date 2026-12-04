@@ -28,6 +28,8 @@ export const ICONES_INTERFACE = {
   visible: "circle-dot",
   masque: "circle-dashed",
   verrou: "lock",
+  // (F02, lot 2) « avant → après » des dimensions du panneau Étirer.
+  vers: "arrow-narrow-right",
   // Menu de la Planche (Ouvrir, Enregistrer, Partager, Exporter, Informations…).
   menuOuvrir: "folder-open",
   menuNouvelle: "file-plus",
@@ -45,12 +47,18 @@ export const ICONES_INTERFACE = {
   menuExtensions: "puzzle",
   menuRetour: "arrow-left",
   menuHistorique: "history",
+  // F19, lot 1 : Planche du compte enregistrée depuis un autre appareil (« serveur »).
+  menuServeur: "cloud-download",
   // Barre d'état (pied de page façon SketchUp) : langue et périphérique en icônes, la liste s'ouvre au clic.
   langue: "world",
   peripherique: "mouse",
   // Ordre des entrées d'une barre personnelle (panneau « Personnaliser les outils »).
   monter: "arrow-up",
   descendre: "arrow-down",
+  // F14, lot 1 : liste « Mes scènes » (nouveau dossier, dupliquer, menu ⋯ d'une ligne).
+  dossierNouveau: "folder-plus",
+  dupliquer: "copy",
+  ligneActions: "dots",
   // Constats du contrôle avant émission (IFC structuré, cas 4, lot C4, étape 6).
   constatOk: "circle-check",
   constatAttention: "alert-triangle",
@@ -71,6 +79,8 @@ export const ICONES_INTERFACE = {
   lecteurSuivant: "chevron-right",
   lecteurSon: "volume",
   lecteurMuet: "volume-off",
+  // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
+  retirerPoint: "arrow-back-up",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

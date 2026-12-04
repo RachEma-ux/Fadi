@@ -14,7 +14,9 @@ import {
   objetsNonAffiches,
   ouvrirEnveloppeNatif,
   poserTraces,
+  poserTracesGroupes,
   preparerExport,
+  rapportCollage,
   rapportExport,
   resumeNatif,
   sommetsColles,
@@ -198,6 +200,20 @@ describe("cas 2, lot 6 — lecture IFC complète (n° 2, 22, 91)", () => {
     expect(lireIfcComplet(pied).echelle).toBeCloseTo(0.3048, 12);
   });
 
+  it("(F16, lot 2) chaque mesure convertie par son unité : aire et volume du projet, unité propre d'une valeur", () => {
+    // Longueurs en millimètres, aires en m², volumes en dm³ ; une quantité déclare ses mm², une propriété ses cm.
+    const f = IFC_ESSAI.replace("#2=IFCUNITASSIGNMENT((#3));", "#2=IFCUNITASSIGNMENT((#3,#7,#8));\n#7=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);\n#8=IFCSIUNIT(*,.VOLUMEUNIT.,.DECI.,.CUBIC_METRE.);\n#9=IFCSIUNIT(*,.AREAUNIT.,.MILLI.,.SQUARE_METRE.);\n#160=IFCSIUNIT(*,.LENGTHUNIT.,.CENTI.,.METRE.);")
+      .replace("#145=IFCQUANTITYLENGTH('Length',$,$,4000.,$);", "#145=IFCQUANTITYLENGTH('Length',$,$,4000.,$);\n#148=IFCQUANTITYAREA('GrossSideArea',$,$,12.,$);\n#149=IFCQUANTITYVOLUME('GrossVolume',$,$,2400.,$);\n#150=IFCQUANTITYAREA('NetSideArea',$,#9,1500000.,$);\n#151=IFCPROPERTYSINGLEVALUE('Epaisseur',$,IFCLENGTHMEASURE(20.),#160);\n#152=IFCQUANTITYAREA('Inconnue',$,#7,3.,$);")
+      .replace("'Qto_WallBaseQuantities',$,$,(#145)", "'Qto_WallBaseQuantities',$,$,(#145,#148,#149,#150,#152)")
+      .replace("(#140,#141,#142));", "(#140,#141,#142,#151));");
+    const objet = lireIfcComplet(f).objets.find((o) => o.nom === "Mur façade sud")!;
+    expect(objet.proprietes.Qto_WallBaseQuantities).toEqual({ Length: "4", GrossSideArea: "12", GrossVolume: "2.4000000000000004", NetSideArea: "1.5", Inconnue: "3" });
+    expect(objet.proprietes.Pset_WallCommon!.Epaisseur).toBe("0.2");
+    // Unité illisible pour sa mesure (une aire déclarée en mètres) : valeur non reprise, jamais convertie à tort.
+    const g = f.replace("#152=IFCQUANTITYAREA('Inconnue',$,#7,3.,$);", "#152=IFCQUANTITYAREA('Inconnue',$,#160,3.,$);");
+    expect(lireIfcComplet(g).objets.find((o) => o.nom === "Mur façade sud")!.proprietes.Qto_WallBaseQuantities!.Inconnue).toBeUndefined();
+  });
+
   it("aller-retour : l'IFC écrit par Fadi est relu (triangulation)", () => {
     const r = lireIfcComplet(exporterIfc(boite(), "Essai", new Date("2026-11-27T12:00:00Z")).contenu);
     expect(r.lues.triangulation).toBe(1);
@@ -318,10 +334,36 @@ describe("cas 2, lot 6 — coller un tracé (n° 112)", () => {
   });
   it("SVG : courbes approchées, transformations de groupe appliquées", () => {
     const l = lireTraceColle('<svg><g transform="translate(10,0)"><circle cx="0" cy="0" r="5"/><path d="M0 0 C 0 10 10 10 10 0"/></g><line x1="0" y1="0" x2="1" y2="0"/></svg>')!;
-    expect(l.courbesApprochees).toBe(2);
+    // (F03, lot 3) Le cercle reste approché ; la Bézier devient une courbe libre.
+    expect(l.courbesApprochees).toBe(1);
+    expect(l.courbesLibres).toBe(1);
     expect(l.traces).toHaveLength(3);
     expect(l.traces[0]!.points[0]!.x).toBeCloseTo(15, 9);
     expect(l.traces[2]!.points[0]).toEqual(v3(0, -0, 0));
+    const b = l.traces[1]!.morceaux!;
+    expect(b).toHaveLength(1);
+    expect(b[0]!.genre === "courbe" && b[0]!.ancres.map((a) => a.point)).toEqual([v3(10, -0, 0), v3(20, -0, 0)]);
+  });
+  it("(F03, lot 3) SVG : Bézier qui se suivent → une seule courbe libre posée ; droites gardées ; rapport chiffré", () => {
+    const l = lireTraceColle('<svg><path d="M0 0 L10 0 C 10 10 20 10 20 0 S 30 -10 30 0 Q 40 10 50 0"/></svg>')!;
+    expect(l.courbesLibres).toBe(1);
+    expect(l.courbesApprochees).toBe(0);
+    const t = l.traces[0]!;
+    expect(t.morceaux!.map((x) => x.genre)).toEqual(["lignes", "courbe"]);
+    const c = t.morceaux![1]!;
+    expect(c.genre === "courbe" && [c.ancres.length, c.segments, c.fermee]).toEqual([4, 36, false]);
+    const r = poserTraces(modeleVide(), l, { metresParUnite: 1, echelle: 1, repere: REPERE_DU_MODELE });
+    const libres = Object.values(contexte(r.modele).courbes).filter((k) => k.genre === "libre");
+    expect(libres).toHaveLength(1);
+    expect(libres[0]!.aretes).toHaveLength(36);
+    expect(libres[0]!.controle?.type).toBe("bezier");
+    expect(Object.keys(r.modele.racine.aretes)).toHaveLength(37);
+    expect(rapportCollage(l, "d").lignes.find((x) => x.cle === "courbes-libres")?.ecrits).toBe(1);
+    // Chemin fermé par Z sur une seule suite de Bézier : courbe fermée, sa face est créée.
+    const f = lireTraceColle('<svg><path d="M0 0 C 0 10 10 10 10 0 C 10 -10 0 -10 0 0 Z"/></svg>')!;
+    const k = f.traces[0]!.morceaux![0]!;
+    expect(k.genre === "courbe" && k.fermee).toBe(true);
+    expect(Object.keys(poserTraces(modeleVide(), f, { metresParUnite: 1, echelle: 1, repere: REPERE_DU_MODELE }).modele.racine.faces)).toHaveLength(1);
   });
   it("DXF : lignes et polylignes, unité $INSUNITS, textes refusés", () => {
     const dxf = ["0", "SECTION", "2", "HEADER", "9", "$INSUNITS", "70", "4", "0", "ENDSEC", "0", "SECTION", "2", "ENTITIES", "0", "LINE", "8", "0", "10", "0", "20", "0", "30", "0", "11", "1000", "21", "0", "31", "0", "0", "LWPOLYLINE", "90", "3", "70", "1", "10", "0", "20", "0", "10", "100", "20", "0", "10", "100", "20", "100", "0", "TEXT", "1", "note", "0", "ENDSEC", "0", "EOF"].join("\n");
@@ -330,6 +372,31 @@ describe("cas 2, lot 6 — coller un tracé (n° 112)", () => {
     expect(l.unite).toBe("mm");
     expect(l.traces.map((t) => [t.points.length, t.ferme])).toEqual([[2, false], [3, true]]);
     expect(l.refuses).toBe(1);
+  });
+  it("(F03, lot 3) SVG ouvert avec ses groupes : la Bézier d'un groupe y devient une courbe libre", () => {
+    const l = lireTraceColle('<svg><g id="Courbes"><path d="M0 0 C 0 10 10 10 10 0 S 20 -10 20 0"/></g></svg>')!;
+    const r = poserTracesGroupes(modeleVide(), l, { metresParUnite: 1, echelle: 1, repere: REPERE_DU_MODELE, garderGroupes: true, nomFichier: "plan" });
+    const libres = Object.values(r.modele.definitions).flatMap((d) => Object.values(d.contenu.courbes)).filter((k) => k.genre === "libre");
+    expect(r.groupes).toBe(1);
+    expect(libres).toHaveLength(1);
+    expect(libres[0]!.controle?.type === "bezier" && libres[0]!.controle.ancres).toHaveLength(3);
+  });
+  it("(F03, lot 3) DXF : SPLINE de degré ≤ 3 lue en courbe libre exacte ; rationnelle ou de degré 5 refusée", () => {
+    const spline = (deg: number, noeuds: number[], pts: number[][], poids: number[] = []) => ["0", "SPLINE", "70", "8", "71", String(deg), "72", String(noeuds.length), "73", String(pts.length), ...noeuds.flatMap((k) => ["40", String(k)]), ...poids.flatMap((w) => ["41", String(w)]), ...pts.flatMap(([x, y]) => ["10", String(x), "20", String(y), "30", "0"])];
+    const dxf = ["0", "SECTION", "2", "ENTITIES",
+      ...spline(3, [0, 0, 0, 0, 1, 2, 2, 2, 2], [[0, 0], [1, 2], [3, 2], [4, 0], [6, 1]]),
+      ...spline(3, [0, 0, 0, 0, 1, 1, 1, 1], [[0, 0], [1, 2], [3, 2], [4, 0]], [1, 2, 2, 1]),
+      ...spline(5, [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], [[0, 0], [1, 1], [2, 0], [3, 1], [4, 0], [5, 1]]),
+      "0", "ENDSEC", "0", "EOF"].join("\n");
+    const l = lireTraceColle(dxf)!;
+    expect(l.courbesLibres).toBe(1);
+    expect(l.refuses).toBe(2);
+    const c = l.traces[0]!.morceaux![0]!;
+    expect(c.genre === "courbe" && [c.ancres.length, c.fermee, c.segments]).toEqual([3, false, 24]);
+    expect(c.genre === "courbe" && c.ancres[0]!.point).toEqual(v3(0, 0, 0));
+    expect(c.genre === "courbe" && c.ancres[2]!.point).toEqual(v3(6, 1, 0));
+    const r = poserTraces(modeleVide(), l, { metresParUnite: 1, echelle: 1, repere: REPERE_DU_MODELE });
+    expect(Object.values(contexte(r.modele).courbes).filter((k) => k.genre === "libre")).toHaveLength(1);
   });
   it("liste de sommets : « x ; y » à virgule décimale, « x, y, z » ; un texte quelconque n'est pas un tracé", () => {
     expect(lireTraceColle("0 ; 0\n1,5 ; 0\n1,5 ; 2")!.traces[0]!.points).toEqual([v3(0, 0, 0), v3(1.5, 0, 0), v3(1.5, 2, 0)]);
