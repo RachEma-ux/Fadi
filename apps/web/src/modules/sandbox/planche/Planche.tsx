@@ -3132,9 +3132,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const k = r.courbe ? contexteDe(r.modele, dansRef.current).courbes[r.courbe] : undefined;
           return { modele: r.modele, ...(k ? { selection: [...k.aretes] } : {}) };
         }),
-      // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, reconstruit en un pas ; trémie percée sur accord.
-      escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }) =>
-        operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m) => {
+      // Cas 4, lot C1, étape 4c : contremarches, largeur ou paillasse d'un escalier, modifié sous la même occurrence en un pas ; trémie percée sur accord.
+      escalier: (escalier: string, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true; readonly signatureAttendue?: string }) =>
+        operer(t(changement.percer ? "planche.escalier.percer.operation" : "planche.escalier.modifier"), (m, dans) => {
           const e = m.annotations?.escaliers?.[escalier];
           if (!e) return null;
           if (changement.percer) {
@@ -3153,6 +3153,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             }
             return { modele: r.modele, selection: [e.occurrence] };
           }
+          if (dans !== undefined || selectionRef.current.length !== 1 || selectionRef.current[0] !== e.occurrence || changement.signatureAttendue !== e.signature) return null;
           const lire = (v: string | undefined) => (v === undefined ? undefined : lireNombreSaisi(v));
           const largeur = lire(changement.largeur);
           const contremarches = lire(changement.contremarches);
@@ -3161,7 +3162,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             setMessage(t(`planche.escalier.erreur.${largeur === null ? "largeur" : paillasse === null ? "paillasse" : "contremarches"}`));
             return null;
           }
-          const r = modifierEscalier(m, escalier, { ...(largeur !== undefined ? { largeur } : {}), ...(contremarches !== undefined ? { contremarches } : {}), ...(paillasse !== undefined ? { paillasse } : {}) });
+          const r = modifierEscalier(m, escalier, { ...(largeur !== undefined ? { largeur } : {}), ...(contremarches !== undefined ? { contremarches } : {}), ...(paillasse !== undefined ? { paillasse } : {}) }, changement.signatureAttendue);
           if (!r.ok) {
             setMessage(t(`planche.escalier.erreur.${r.erreur}`));
             return null;
