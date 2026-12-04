@@ -5706,7 +5706,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const refusHeures = (() => {
     if (!emplacementActif) return t("planche.f17.heures.refus.emplacement");
     if (grilleHeures && !grilleHeures.ok) return refusHeuresTexte(grilleHeures);
-    if (!instantsHeures.ok) return instantsHeures.refus === "pas" ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(instantsHeures);
+    if (!instantsHeures.ok) return instantsHeures.refus === "pas" ? t("planche.f17.heures.refus.periode-pas") : instantsHeures.refus === "trop" ? t("planche.f17.heures.refus.periode-trop", { max: String(MAX_INSTANTS_ANALYSE) }) : refusHeuresTexte(instantsHeures);
     return null;
   })();
   const lancerHeures = () => {
