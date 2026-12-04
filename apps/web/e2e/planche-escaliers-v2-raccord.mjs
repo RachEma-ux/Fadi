@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
 import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
 import { verifierBimEscalierV2 } from "./planche-escaliers-v2-bim.mjs";
@@ -129,8 +130,54 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await dialogue.waitFor();
     assert.equal(await page.evaluate(() => window.fadiPlanche.apercuEscalier()), 0);
     const arriveeX = dialogue.locator('[data-saisie-champ="arriveeX"]');
-    assert.ok(Math.abs(Number((await arriveeX.inputValue()).replace(",", ".")) - 17 * 0.31) < 1e-9);
+    const lireX = () => arriveeX.inputValue().then((x) => Number(x.replace(",", ".")));
+    assert.ok(Math.abs(await lireX() - 17 * 0.31) < 1e-9);
+    const choisirPoints = dialogue.locator("[data-planche-capture-escalier-demarrer]");
+    const capture = page.locator("[data-planche-capture-escalier]");
+    const outil = await page.evaluate(() => window.fadiPlanche.outil());
+    const controlesPlanche = () => page.locator("[data-planche-recherche], [data-planche-outil], [data-planche-outil-extension], [data-planche-panneau-icone]").evaluateAll(
+      (els) => els.map((e) => ["data-planche-recherche", "data-planche-outil", "data-planche-outil-extension", "data-planche-panneau-icone", "aria-label", "title"].map((a) => e.getAttribute(a))),
+    );
+    const controlesAvant = await controlesPlanche();
+    assert(controlesAvant.length > 0, "les contrôles existants de la Planche sont présents");
+    await choisirPoints.click();
+    await capture.waitFor();
+    assert.deepEqual(await controlesPlanche(), controlesAvant, "la capture n’ajoute aucune commande à la Planche");
+    const pied = await pointVisiblePlanche(page, { x: 0.5, y: 2, z: 0.08 });
+    await page.mouse.click(pied.x, pied.y);
+    assert.deepEqual(await etat(), avant, "le premier clic est sans effet sur le modèle");
+    await page.keyboard.press("Escape");
+    await dialogue.waitFor();
+    assert.ok(Math.abs(await lireX() - 17 * 0.31) < 1e-9, "Échap restaure les coordonnées éditables");
+    assert.deepEqual(await etat(), avant);
+    await page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-capture-escalier-demarrer"));
+    const capturerDecalage = async () => {
+      await choisirPoints.click();
+      await capture.waitFor();
+      const selection = await page.evaluate(() => window.fadiPlanche.selection());
+      const points = [{ x: 0.5, y: 2, z: 0.08 }, { x: 5, y: 2, z: 2.93 }];
+      for (const point of points) {
+        const ecran = await pointVisiblePlanche(page, point);
+        await page.mouse.click(ecran.x, ecran.y);
+        assert.deepEqual(await etat(), avant, "un clic ne modifie ni le dessin ni son historique");
+        assert.deepEqual(await page.evaluate(() => window.fadiPlanche.selection()), selection);
+      }
+      await dialogue.waitFor();
+      await capture.waitFor({ state: "detached" });
+      await page.waitForFunction(() => document.activeElement?.hasAttribute("data-planche-capture-escalier-demarrer"));
+      assert.equal(await page.evaluate(() => window.fadiPlanche.outil()), outil);
+      const coordonnees = {};
+      for (const [id, attendu] of Object.entries({ piedX: 0.5, piedY: 2, arriveeX: 5, arriveeY: 2 })) {
+        const valeur = await dialogue.locator(`[data-saisie-champ="${id}"]`).inputValue();
+        coordonnees[id] = Number(valeur.replace(",", "."));
+        assert.ok(Math.abs(coordonnees[id] - attendu) < 0.12, `Coordonnée capturée en mètres : ${id} (${valeur})`);
+      }
+      return coordonnees;
+    };
     await arriveeX.fill("4,50");
+    await dialogue.locator('[data-saisie-champ="piedX"]').fill("0");
+    await dialogue.locator('[data-saisie-champ="piedY"]').fill("0");
+    await dialogue.locator('[data-saisie-champ="arriveeY"]').fill("0");
     await dialogue.locator("[data-planche-saisie-valider]").click();
     const recap = dialogue.locator("[data-planche-recapitulatif-escalier]");
     await recap.waitFor();
@@ -147,12 +194,12 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await page.waitForFunction(() => window.fadiPlanche.apercuEscalier() === 0);
     assert.deepEqual(await etat(), avant);
     await droit.click();
-    // Les 4,50 m restent identiques ; décaler l'axe pour que l'empreinte entre dans la dalle existante [0,6]×[0,4].
-    for (const [id, valeur] of Object.entries({ piedX: "0,50", arriveeX: "5,00", piedY: "2,00", arriveeY: "2,00" }))
-      await dialogue.locator(`[data-saisie-champ="${id}"]`).fill(valeur);
+    // Reprendre depuis la carte et poser le décalage capturé, sans réécrire les coordonnées numériques.
+    const coordonnees = await capturerDecalage();
     await dialogue.locator("[data-planche-saisie-valider]").click();
     await recap.waitFor();
     await page.waitForFunction(() => window.fadiPlanche.apercuEscalier() > 0);
+    assert.deepEqual(await etat(), avant, "aperçu du décalage sans modification avant consentement");
     await dialogue.locator('[data-saisie-champ="confirme"]').check();
     await dialogue.locator("[data-planche-saisie-valider]").click();
     await page.waitForFunction((n) => Object.values(window.fadiPlanche.modele().annotations?.escaliers ?? {}).length === n + 1, avant.natives.length);
@@ -163,7 +210,13 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     assert.equal(apres.pas, avant.pas + 1);
     assert.equal(native.largeur, 1.35);
     assert.equal(native.contremarches, 18);
-    assert.ok(Math.abs(Math.hypot(native.b.x - native.a.x, native.b.y - native.a.y) - 4.5) < 1e-9);
+    for (const [valeur, attendue] of [
+      [native.a.x, coordonnees.piedX], [native.a.y, coordonnees.piedY],
+      [native.b.x, coordonnees.arriveeX], [native.b.y, coordonnees.arriveeY],
+    ]) assert.ok(Math.abs(valeur - attendue) < 1e-9, "géométrie native au décalage réellement capturé");
+    assert.equal(await page.evaluate(() => window.fadiPlanche.outil()), outil);
+    assert.deepEqual(await controlesPlanche(), controlesAvant);
+    console.log("✓ Escaliers E06 : Échap/focus, implantation décalée en deux clics, aperçu et pose sur accord en un pas.");
     assert.deepEqual(apres.natives.filter((e) => e.id !== native.id), avant.natives);
 
     // L’objet annoté est rouvert via l’Info entité native existante (pas une promesse de conversion SDK).
