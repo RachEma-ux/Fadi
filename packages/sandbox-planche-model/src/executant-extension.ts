@@ -52,6 +52,10 @@
  *   planche.fichiers.enregistrer(nom, texte)    au-delà de 1 000 000 caractères, envoyé par morceaux sans rien changer
  *                                               pour l'extension
  *
+ * Protocole 1.13 (famille F09, lot 7) :
+ *   planche.modele.disposer(objets, origine, poses)   copies des objets en une opération, une par pose [x, y, z, angle
+ *                                               en degrés autour de la verticale, échelle uniforme] : l'origine va au
+ *                                               point ; les copies d'un composant en sont des instances (2 000 poses)
  * Protocole 1.12 (famille F03, lot 3) :
  *   planche.modele.courbe(definition, segments)   courbe libre en une opération : { type: "bezier", fermee, ancres:
  *                                               [{ point, entree?, sortie? }] }, { type: "points", fermee, points } ou

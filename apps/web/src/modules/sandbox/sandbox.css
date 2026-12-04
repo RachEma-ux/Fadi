@@ -6362,6 +6362,89 @@
   cursor: pointer;
   padding: 0.15rem 0;
 }
+/* (F16, lot 2) Propriétés : un tableau par jeu (nom, valeur, genre, retrait), une ligne d'ajout qui se plie au panneau. */
+.sandbox-planche .planche-info .planche-info-tableau {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.25rem 0 0.4rem;
+  table-layout: fixed;
+}
+.sandbox-planche .planche-info .planche-info-tableau th,
+.sandbox-planche .planche-info .planche-info-tableau td {
+  text-align: left;
+  padding: 0.12rem 0.3rem;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu thead tr:first-child th {
+  font-weight: 600;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu thead tr + tr th {
+  font-weight: 400;
+  color: var(--atelier-texte-faible, #556);
+  border-bottom: 1px solid var(--atelier-bordure, #d5ddd6);
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu td {
+  border-bottom: 1px solid var(--atelier-bordure, #e3e9e4);
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu th:last-child,
+.sandbox-planche .planche-info .planche-info-bim-jeu td:last-child {
+  width: 2rem;
+  text-align: right;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu .planche-info-retirer {
+  min-width: 0;
+  min-height: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.sandbox-planche .planche-info .planche-info-bim-jeu .planche-info-retirer svg {
+  width: 14px;
+  height: 14px;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout button {
+  min-height: 0;
+  padding: 0.2rem 0.6rem;
+}
+.sandbox-planche .planche-info .planche-info-bim-origine {
+  text-align: right;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-info .planche-info-bim-origine small {
+  font-weight: 400;
+  color: var(--atelier-texte-faible, #556);
+}
+.sandbox-planche .planche-info .planche-info-bim-non-evaluee {
+  font-style: italic;
+  color: var(--atelier-attention, #7a5a00);
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  align-items: center;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout input,
+.sandbox-planche .planche-info .planche-info-bim-ajout select {
+  flex: 1 1 6rem;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.2rem 0.35rem;
+  box-sizing: border-box;
+}
+.sandbox-planche .planche-info .planche-info-bim-ajout input[aria-invalid="true"] {
+  outline: 1px solid var(--atelier-attention, #7a5a00);
+}
+.sandbox-planche .planche-info .planche-info-bim-donnees td:first-child {
+  width: 35%;
+  font-family: ui-monospace, monospace;
+}
 .sandbox-planche .planche-info-large {
   grid-column: 1 / -1;
 }
@@ -9608,6 +9691,19 @@
 .sandbox-planche .planche-volume-recours .est-principal {
   background: #1b4d42;
   color: #ffffff;
+}
+/* (F16, lot 3) Barre du pinceau de propriétés : modèle prélevé, cases sur une ligne (maquette f16-lot-3-pinceau). */
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-case {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-pinceau-barre .planche-pinceau-modele {
+  background: var(--atelier-fond-doux, #f1f4f2);
+  border-radius: 6px;
+  padding: 0.15rem 0.5rem;
 }
 
 /* F15, lot 2 : « Alléger à l'import » dans Formats des fabricants. */

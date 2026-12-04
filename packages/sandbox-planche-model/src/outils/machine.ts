@@ -194,6 +194,8 @@ export interface VueOutil {
     readonly pret: boolean;
   };
   /** (F02, lot 1c) État de « Rendre coplanaire » (panneau de droite) : plan visé, altitude saisie, aperçu. */
+  /** (F16, lot 3) Pinceau de propriétés : ce que porte l'objet modèle prélevé (`null` : pas encore prélevé). */
+  readonly pinceau?: { readonly modele: import("../pinceau-proprietes.js").ResumeModelePinceau | null; readonly options: import("../pinceau-proprietes.js").OptionsPinceau };
   /** (F02, lot 5) Panneau « Projeter sur une face ». */
   readonly projeterFace?: {
     readonly direction: import("../projeter-face-f02.js").DirectionProjection;
@@ -221,6 +223,27 @@ export interface VueOutil {
     readonly sommets: number | null;
     readonly pliees: number;
     readonly composantPartage: boolean;
+    readonly pret: boolean;
+  };
+  /** (F02, lot 6) Panneau « Plier ». */
+  readonly plier?: {
+    readonly mode: import("../plier-f02.js").ModePlier;
+    readonly valeur: string;
+    readonly charniere: import("../deformer-f02.js").AxeDeformer | null;
+    readonly charniereParDefaut: boolean;
+    readonly longueurAxe: import("../deformer-f02.js").AxeDeformer | null;
+    readonly longueur: number | null;
+    readonly segments: string;
+    readonly pointFixeClique: boolean;
+    readonly angle: number | null;
+    readonly rayon: number | null;
+    readonly courbeChoisie: boolean;
+    readonly courbe: number | null;
+    readonly courbeAretes: number;
+    readonly courbeFermee: boolean;
+    readonly sommets: number | null;
+    /** Faces longues redécoupées en segments ; `null` sans coupe. */
+    readonly longues: number | null;
     readonly pret: boolean;
   };
   readonly coplanaire?: {

@@ -300,6 +300,29 @@ describe("services d'une extension — protocole 1.1 (plans reçus)", () => {
     expect(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [bez, 2] })).toMatchObject({ ok: false, erreur: "argument_invalide" });
   });
 
+  it("(1.13, F09 lot 7) disposer : une copie par pose (position, angle, échelle), instances du même composant, en un pas", () => {
+    const { etat, acces } = planche();
+    ok(servir(acces, "modele.modifier", { fonction: "boite", arguments: [[0, 0, 0], 1, 1, 2] }));
+    const faces = Object.keys(etat.modele.racine.faces);
+    const comp = ok(servir(acces, "modele.modifier", { fonction: "composant", arguments: [faces, "Arbre"] })) as Id;
+    const avant = etat.pas.length;
+    const crees = ok(servir(acces, "modele.modifier", { fonction: "disposer", arguments: [comp, [0.5, 0.5, 0], [[10, 0, 3, 90, 1], [20, 5, 0, 0, 2]]] })) as Id[];
+    const occs = Object.values(etat.modele.racine.occurrences);
+    expect(occs).toHaveLength(3);
+    expect(new Set(occs.map((o) => o.definition)).size).toBe(1);
+    expect(crees).toHaveLength(2);
+    expect(etat.pas.length).toBe(avant + 1);
+    const lu = ok(servir(acces, "modele.lire", { portee: "monde" })) as { faces: { points: number[][]; chemin?: Id[] }[] };
+    const zmax = Math.max(...lu.faces.flatMap((f) => f.points.map((q) => q[2]!)));
+    expect(zmax).toBeCloseTo(5, 9);
+    const xs = lu.faces.flatMap((f) => f.points.map((q) => q[0]!));
+    expect(Math.max(...xs)).toBeCloseTo(21, 9);
+    expect(Math.min(...xs.filter((x) => x > 15))).toBeCloseTo(19, 9);
+    for (const faux of [[comp, [0, 0, 0], []], [comp, [0, 0, 0], [[0, 0, 0, 0, 0]]], [comp, "o", [[0, 0, 0, 0, 1]]], [[], [0, 0, 0], [[0, 0, 0, 0, 1]]]]) {
+      expect(servir(acces, "modele.modifier", { fonction: "disposer", arguments: faux })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    }
+  });
+
   it("balises.creer : une balise visible rendue par son identifiant ; le même nom rend la même balise", () => {
     const { etat, acces } = planche();
     const id = ok(servir(acces, "balises.creer", { nom: " Murs ", couleur: "#AA3300" })) as Id;
