@@ -3,7 +3,7 @@
  * volume non évalué motivé ; total partiel annoncé ; CSV français ; menu Aire sur le même calcul.
  */
 import { describe, expect, it } from "vitest";
-import { type Id, type Modele, ajouterRectangle, baliserOccurrences, copier, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreOccurrences, pousserTirer, transformer } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterRectangle, baliserOccurrences, copier, deplacer, echelle, grouper, modeleVide, modifierAnnotations, peindreFaces, peindreOccurrences, pousserTirer, rotation, transformer } from "./geometrie-libre.js";
 import { aireMetree, csvMetre, metre, texteCopieMetre } from "./metres.js";
 import { v3 } from "./vecteur.js";
 
@@ -62,6 +62,21 @@ const libellesCopie = {
 };
 
 describe("métrés", () => {
+  it("les métrés sont invariants quand un solide oblique est placé loin de l’origine", () => {
+    const { modele, occurrence } = boite(modeleVide(), { x: 0, y: 0 }, 1.6, 0.8, 0.75, "Composant");
+    const oblique = transformer(modele, [occurrence], rotation(v3(0, 0, 0), v3(1, 2, 3), 0.713)).modele;
+    const portee = { portee: "selection", ids: [occurrence] } as const;
+    const proche = metre(oblique, portee);
+    const decalage = v3(4_500_000, 3_600_000, 700);
+    const loin = metre(deplacer(oblique, [occurrence], decalage).modele, portee);
+    expect(proche.total.volume).toBeCloseTo(0.96, 10);
+    expect(loin.total.volume).toBeCloseTo(0.96, 9);
+    expect(loin.total.faces).toBeCloseTo(proche.total.faces, 9);
+    expect(loin.total.aretes).toBeCloseTo(proche.total.aretes, 9);
+    expect(loin.encombrement!.min.x - proche.encombrement!.min.x).toBeCloseTo(decalage.x, 8);
+    expect(loin.encombrement!.max.y - proche.encombrement!.max.y).toBeCloseTo(decalage.y, 8);
+  });
+
   it("sélection et Aire suivent l'instance imbriquée ouverte : 6 m² et 24 m²", () => {
     const { m, face, enfant, premier, second } = deuxChemins();
     expect(metre(m, { portee: "selection", ids: [face], chemin: [premier, enfant] }).total.faces).toBeCloseTo(6);
