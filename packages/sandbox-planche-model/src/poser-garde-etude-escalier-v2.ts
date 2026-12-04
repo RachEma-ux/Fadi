@@ -3,7 +3,7 @@ import { previsualiserGardeEscalierV2, type ParametresGardeEtudeV2, type RiveGar
 import type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";
 import type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 import { contexte, creerGroupeDepuisFaces, deplacerVersContexte, modifierAnnotations, type Modele } from "./geometrie-libre.js";
-import { estObjetEscalierV2, poserObjetEscalierV2 } from "./objet-escalier-v2.js";
+import { estObjetEscalierV2, poserObjetEscalierV2, signatureTopologiqueGardeEtude } from "./objet-escalier-v2.js";
 import { signatureGroupe } from "./murs.js";
 
 export interface ChoixGardeEtudeEscalierV2 {
@@ -34,10 +34,11 @@ export function poserEscalierV2AvecGardeEtude(
     const lie = deplacerVersContexte(groupe.modele,[groupe.occurrence],escalier.occurrence).modele;
     if (lie.racine.occurrences[groupe.occurrence] || !contexte(lie,escalier.occurrence).occurrences[groupe.occurrence]) return refus("construction");
     const signature = signatureGroupe(lie,escalier.occurrence);
+    const signatureTopologique = signatureTopologiqueGardeEtude(lie,escalier.occurrence,groupe.occurrence);
     const e = lie.annotations?.escaliersV2?.[escalier.id];
-    if (!e || !signature) return refus("construction");
+    if (!e || !signature || !signatureTopologique) return refus("construction");
     const actualise = { ...e, signature, gardeEtude:{
-      version:1 as const, occurrence:groupe.occurrence, rive:structuredClone(garde.rive), parametres:{...garde.parametres},
+      version:1 as const, occurrence:groupe.occurrence, signatureTopologique, rive:structuredClone(garde.rive), parametres:{...garde.parametres},
     } };
     if (!estObjetEscalierV2(escalier.id,actualise)) return refus("construction");
     const modele = modifierAnnotations(lie,a => { a.escaliersV2[escalier.id] = actualise; }).modele;

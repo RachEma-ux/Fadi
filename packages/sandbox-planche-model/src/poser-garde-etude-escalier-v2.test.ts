@@ -71,6 +71,33 @@ describe("Pose atomique d’une étude avec un tronçon choisi", () => {
     expect(ouvrirObjetEscalierV2(railDeplace,r.occurrence)?.gardeEtude).toBe("modifiee");
   });
 
+  it("détecte les faces retirées à sommets inchangés et à occurrence toujours présente", () => {
+    const f = fixture(courbe);
+    const r = ok(poserEscalierV2AvecGardeEtude(f.m,courbe,f.pose,garde));
+    const lecture = present(ouvrirObjetEscalierV2(r.modele,r.occurrence));
+    const rail = present(contexte(r.modele,r.occurrence).occurrences[present(lecture.objet.gardeEtude).occurrence]);
+    const definition = present(r.modele.definitions[rail.definition]);
+    const original = definition.contenu;
+    const [seule] = Object.values(original.faces);
+    const face = present(seule);
+    expect(Object.keys(original.faces).length).toBeGreaterThan(2);
+    const avecFaces = (faces: typeof original.faces) => ({
+      ...r.modele, definitions:{...r.modele.definitions, [rail.definition]:{
+        ...definition, contenu:{...original, faces},
+      }},
+    });
+    const reduit = avecFaces({[face.id]:face});
+    expect(contexte(reduit,rail.id).sommets).toBe(original.sommets);
+    expect(ouvrirObjetEscalierV2(reduit,r.occurrence)?.gardeEtude).toBe("modifiee");
+    const autreBoucle = [...face.exterieur].reverse();
+    const inverse = avecFaces({...original.faces, [face.id]:{...face, exterieur:autreBoucle}});
+    expect(ouvrirObjetEscalierV2(inverse,r.occurrence)?.gardeEtude).toBe("modifiee");
+    const reordonne = avecFaces(Object.fromEntries(Object.entries(original.faces).reverse().map(([id, v]) => [
+      id, {...v, exterieur:[...v.exterieur.slice(1),v.exterieur[0]!]},
+    ])));
+    expect(ouvrirObjetEscalierV2(reordonne,r.occurrence)?.gardeEtude).toBe("pose-etude");
+  });
+
   it("aucun ajout implicite et aucune pose partielle si un tronçon a des appuis invalides", () => {
     const f = fixture(courbe);
     const avant = JSON.stringify(f.m);
@@ -81,6 +108,19 @@ describe("Pose atomique d’une étude avec un tronçon choisi", () => {
     expect(poserEscalierV2AvecGardeEtude(f.m,courbe,f.pose,{ ...garde,parametres:{ hauteurM:1, sectionM:.3, retraitM:.3 } }))
       .toEqual({ ok:false, erreur:"garde-etude", motif:"appui" });
     expect(JSON.stringify(f.m)).toBe(avant);
+  });
+
+  it("relit un garde de préversion sans attester sa topologie", () => {
+    const f = fixture(courbe);
+    const r = ok(poserEscalierV2AvecGardeEtude(f.m,courbe,f.pose,garde));
+    const e = present(ouvrirObjetEscalierV2(r.modele,r.occurrence)).objet;
+    const { signatureTopologique, ...ancienneLiaison } = present(e.gardeEtude);
+    expect(signatureTopologique).toMatch(/^faces-v1:/);
+    const ancien = { ...r.modele, annotations:{ ...r.modele.annotations, escaliersV2:{
+      [r.id]:{ ...e, gardeEtude:ancienneLiaison },
+    } } };
+    const recharge = present(lireModelePlanche(JSON.parse(JSON.stringify(ancien))));
+    expect(ouvrirObjetEscalierV2(recharge,r.occurrence)).toMatchObject({geometrie:"modifiee", gardeEtude:"modifiee"});
   });
 
   it("rejette la liaison de garde mal formée à la réouverture", () => {
