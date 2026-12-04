@@ -9,6 +9,9 @@
  * - (lot 2, point 75 validé le 30.11.2026 ; maquette `f16-lot-2-proprietes.png`) propriétés en jeux nommés saisies dans la
  *   rubrique (jeu, nom, valeur, genre ; un pas par ajout ou retrait), valeur vide « non évaluée » ; « IFC structuré » compte
  *   les jeux, signale la propriété non évaluée, écrit l'IfcPropertySet partagé par les 2 occurrences et le relit ;
+ * - (lot 3, point 78 ; maquette `f16-lot-3-pinceau.png`) Ctrl+Maj+Espace, Maj+I, Maj+C : pinceau de propriétés ; le Poteau
+ *   prélevé peint un composant « Bloc » (classe, type et jeu, un pas) ; sur le mur, refus motivé ; case « Classe IFC et
+ *   type » décochée, le jeu seul va sur le mur ; Échap relâche le modèle ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs
@@ -262,6 +265,90 @@ check("jeu partagé par les 2 occurrences", /\(#\d+,#\d+\),#\d+\);$/.test(rel), 
 const constats = (await exp.locator("[data-planche-ifc-constats]").textContent()) ?? "";
 check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété(s) non évaluée(s), écrite(s) sans valeur") && constats.includes("FireRating"), constats);
 await page.screenshot({ path: `${OUT}/03-ifc.png` });
+
+// --- (Lot 3) Pinceau de propriétés -----------------------------------------------------------------------------------------------
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.keyboard.press("Escape");
+await page.evaluate(() => window.fadiPlanche.choisir([]));
+await vue.focus();
+await page.keyboard.press("l");
+await viser({ x: 10.5, y: -3.5, z: 0 });
+for (const p of ["[10;-4;0]", "[11;-4;0]", "[11;-3;0]", "[10;-3;0]", "[10;-4;0]"]) await saisir(p);
+await page.keyboard.press("Escape");
+const facesAvantBloc = await faces();
+await page.keyboard.press("p");
+const cb = await pointVisiblePlanche(page, { x: 10.5, y: -3.5, z: 0 });
+await page.mouse.move(cb.x, cb.y, { steps: 4 });
+await page.mouse.click(cb.x, cb.y);
+await page.mouse.move(cb.x, cb.y - 60, { steps: 6 });
+await saisir("1");
+await page.waitForFunction((n) => Object.keys(window.fadiPlanche.modele().racine.faces).length === n + 5, facesAvantBloc, { timeout: 8000 });
+await page.keyboard.press("Escape");
+await page.evaluate(() => {
+  const c = window.fadiPlanche.modele().racine;
+  window.fadiPlanche.choisir([...Object.keys(c.faces), ...Object.keys(c.aretes)]);
+});
+await vue.focus();
+await page.keyboard.press("g");
+await page.locator("[data-planche-composant-nom]").fill("Bloc");
+await page.locator("[data-planche-composant-creer]").click();
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().racine.occurrences).length === 4);
+const bloc = await page.evaluate(() => {
+  const m = window.fadiPlanche.modele();
+  return Object.keys(m.racine.occurrences).find((id) => m.definitions[m.racine.occurrences[id].definition].nom === "Bloc");
+});
+check("composant Bloc posé", !!bloc);
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.evaluate(() => window.fadiPlanche.choisir([]));
+await deuxTemps("Shift+I");
+await page.locator("[data-planche-deux-temps-commande='outil:pinceau-proprietes']").waitFor();
+await page.keyboard.press("Shift+C");
+await page.waitForFunction(() => window.fadiPlanche.outil() === "pinceau-proprietes");
+const barrePinceau = page.locator("[data-planche-pinceau-barre]");
+await barrePinceau.waitFor();
+const texteBarre = (await barrePinceau.textContent()) ?? "";
+check("Ctrl+Maj+Espace, Maj+I, Maj+C : pinceau de propriétés, barre avec son raccourci", texteBarre.includes("Pinceau de propriétés") && texteBarre.includes("Maj+I") && texteBarre.includes("Modèle : cliquez un objet"), texteBarre);
+const cases = await page.evaluate(() => [...document.querySelectorAll("[data-planche-pinceau-case]")].map((c) => `${c.getAttribute("data-planche-pinceau-case")}:${c.checked}`));
+check("cases : classe et jeux cochées, balise décochée", cases.join(",") === "classe:true,jeux:true,balise:false", cases.join(","));
+const cliquer = async (p) => {
+  const e = await viser(p);
+  await page.waitForTimeout(120);
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(250);
+};
+await cliquer({ x: 10.5, y: 0.5, z: 1 });
+const selModele = await page.evaluate(() => window.fadiPlanche.selection());
+check("premier clic : le Poteau devient le modèle (sélectionné)", selModele.length === 1 && selModele[0] === poteau, JSON.stringify(selModele));
+const modeleBarre = (await page.locator("[data-planche-pinceau-modele]").textContent()) ?? "";
+check("la barre dit ce que porte le modèle", modeleBarre.includes("IfcColumn « Poteau 30×30 »") && modeleBarre.includes("1 jeu(x)"), modeleBarre);
+const pasPinceau = await pas();
+await cliquer({ x: 10.5, y: -3.5, z: 1 });
+const peint = await page.evaluate((id) => {
+  const m = window.fadiPlanche.modele();
+  const d = m.definitions[m.racine.occurrences[id].definition];
+  return { classe: d.classeIfc, jeux: (d.proprietesIfc ?? []).map((j) => j.nom) };
+}, bloc);
+check("clic suivant : Bloc peint (IfcColumn « Poteau 30×30 », Pset_ColumnCommon), en un pas", peint.classe?.classe === "IfcColumn" && peint.classe?.type === "Poteau 30×30" && peint.jeux.join() === "Pset_ColumnCommon" && (await pas()) === pasPinceau + 1, JSON.stringify(peint));
+[w] = Object.values((await modele()).annotations.murs);
+const surMur = { x: w.axe[0].x + (w.axe[1].x - w.axe[0].x) * 0.2, y: w.axe[0].y + (w.axe[1].y - w.axe[0].y) * 0.2, z: w.axe[0].z + 1 };
+await cliquer(surMur);
+const refus = await page.evaluate(() => window.fadiPlanche.etatOutil()?.erreur ?? "");
+check("sur le mur : refus motivé, rien ne change", refus.includes("Refusé : la classe de cet objet est fixe (IfcWall)") && (await pas()) === pasPinceau + 1, refus);
+await page.screenshot({ path: `${OUT}/04-pinceau-refus.png` });
+await page.locator("[data-planche-pinceau-case='classe']").uncheck();
+await cliquer(surMur);
+const jeuMur = await page.evaluate((id) => {
+  const m = window.fadiPlanche.modele();
+  return (m.definitions[m.racine.occurrences[id].definition].proprietesIfc ?? []).map((j) => j.nom);
+}, w.occurrence);
+check("classe décochée : le jeu seul va sur le mur, en un pas", jeuMur.join() === "Pset_ColumnCommon" && (await pas()) === pasPinceau + 2, JSON.stringify(jeuMur));
+await page.screenshot({ path: `${OUT}/05-pinceau.png` });
+await vue.focus();
+await page.keyboard.press("Escape");
+await page.waitForFunction(() => window.fadiPlanche.selection().length === 0);
+check("Échap relâche le modèle", (await page.locator("[data-planche-pinceau-modele]").textContent())?.includes("cliquez un objet") ?? false);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

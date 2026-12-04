@@ -63,7 +63,7 @@ export const BARRES: Readonly<Record<ObjetBarre, Readonly<Record<CleSection, rea
     mesurer: ["metre", "cotation", "plan-de-coupe", "texte"],
   },
   matiere: {
-    creer: ["peinture", "echantillon-matiere"],
+    creer: ["peinture", "echantillon-matiere", "pinceau-proprietes"],
     modifier: ["selection", "lasso"],
     mesurer: ["metre", "texte", "balise"],
   },
@@ -143,6 +143,8 @@ export const OBJET_DE: Readonly<Record<string, ObjetBarre>> = {
   scinder: "solides",
   peinture: "matiere",
   "echantillon-matiere": "matiere",
+  // (F16, lot 3) Pinceau de propriétés : rangé avec le pot de peinture.
+  "pinceau-proprietes": "matiere",
   metre: "guides",
   rapporteur: "guides",
   axes: "guides",
