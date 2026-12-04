@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation" | "metre" | "matiere" | "productivite" | "fabrication";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation" | "metre" | "matiere" | "productivite" | "reseau" | "fabrication";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -603,6 +603,9 @@ const commandes: EntreeSandbox[] = [
   // leur place, raccords recalculés, cotes qui ne suivent pas « à réparer ». K comme « couper », J comme « joindre ».
   c("scinder-mur", "edition-mur", "scissors", "Ctrl+Maj+Espace, Maj+B, K", "outils", true),
   c("joindre-murs", "edition-mur", "arrows-join", "Ctrl+Maj+Espace, Maj+B, J", "outils", true),
+  // Réseaux électriques (famille F21, lot 0, point 42 validé le 29.11.2026), famille Bâtiment (Maj+B) en Maj+lettre
+  // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
+  c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
   // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
   // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
   // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
@@ -803,6 +806,7 @@ const panneaux: EntreeSandbox[] = [
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
+  p("reseaux-electriques", "bolt", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
@@ -863,6 +867,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
+  ["commande:reseaux-electriques", "panneau:reseaux-electriques"],
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],

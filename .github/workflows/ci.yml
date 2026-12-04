@@ -1231,6 +1231,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres node apps/web/e2e/planche-matieres.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Réseaux électriques » (famille F21, lot 0) — Ctrl+Maj+Espace, Maj+B, Maj+O ; panneau Circuits, Nouveau circuit C1 puis C2 en un pas chacun, câble non saisi et longueur non évaluée, renommer (nom pris refusé), supprimer puis Annuler (apps/web/e2e/planche-reseaux.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-reseaux node apps/web/e2e/planche-reseaux.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

@@ -1248,6 +1248,17 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
 }
 
 /**
+ * Réseaux électriques (famille F21, lot 0 ; maquettes `analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, point 42) :
+ * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
+ */
+export interface CommandeReseaux {
+  readonly id: "reseaux-electriques";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+
+/**
  * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
  * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
  */
@@ -1258,6 +1269,8 @@ export interface CommandeFabrication {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+
 export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
 export function disponibiliteFabrication(id: IdCommandeFabrication, s: { readonly lecture: boolean; readonly entites: number; readonly gabarit: boolean }): Disponibilite {
