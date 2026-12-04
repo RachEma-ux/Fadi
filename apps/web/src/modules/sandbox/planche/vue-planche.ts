@@ -1,3 +1,4 @@
+import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -356,6 +357,8 @@ export class VuePlanche {
   private readonly groupePlanDeVol = new THREE.Group();
   private stationsVol: Etiquette[] = [];
   /** (F07, lot 2 : D4-F5-008) Baie montrée depuis le tableau des menuiseries : contour du trou et repère, en bleu. */
+  private readonly groupeApercuEscalier = new THREE.Group();
+  private facesApercuEscalier: FacesApercuEscalier | null = null;
   private readonly groupeBaieMontree = new THREE.Group();
   private marqueBaie: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
@@ -466,7 +469,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -727,12 +730,37 @@ export class VuePlanche {
     return { bords: n("bords"), proches: n("proches"), multiples: n("multiples"), isolees: n("isolees"), retournees: n("retournees") };
   }
 
+  /** Faces exactes du seul objet proposé ; groupe transitoire hors du picking et du modèle. */
+  poserApercuEscalier(faces: FacesApercuEscalier | null): void {
+    if (faces === this.facesApercuEscalier) return;
+    this.facesApercuEscalier = faces;
+    vider(this.groupeApercuEscalier);
+    if (faces?.length) {
+      const polygones: FaceVisible[] = faces.map(({ exterieur, trous }, i) => ({
+        id: `apercu-escalier-${i}`, exterieur, trous, normale: normaleNewell(exterieur),
+      }));
+      this.groupeApercuEscalier.add(this.maillageApercu(polygones));
+    }
+    this.rendre();
+  }
+
+  apercuEscalierAffiche(): number {
+    const mesh = this.groupeApercuEscalier.children[0] as THREE.Mesh | undefined;
+    return (mesh?.geometry.getAttribute("position")?.count ?? 0);
+  }
+
+  private maillageApercu(faces: readonly FaceVisible[]): THREE.Mesh {
+    return new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({ color: "#7d98c4", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+  }
+
   detruire(): void {
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
     vider(this.groupeApercu);
+    vider(this.groupeApercuEscalier);
+    this.facesApercuEscalier = null;
     this.viderPoche();
     this.moteur.dispose();
     this.canvas.remove();
@@ -2019,7 +2047,7 @@ export class VuePlanche {
         const faces: FaceVisible[] = vue.apercu.faces
           .map((f, i) => ({ id: `apercu-${i}`, exterieur: f, trous: (trous[i] ?? []).filter((b) => b.length >= 3), normale: normaleNewell(f) }))
           .filter((f) => f.exterieur.length >= 3);
-        this.groupeApercu.add(new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({ color: "#7d98c4", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })));
+        this.groupeApercu.add(this.maillageApercu(faces));
       }
       // Ligne d'inférence pointillée (depuis le point de départ ou un point de référence).
       const inf = this.inference;

@@ -849,7 +849,8 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
-import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive } from "../preferences/client";
+import { ACTION_ESCALIER_DROIT_NATIF, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
   EXTENSION_GABARIT,
@@ -960,6 +961,7 @@ interface CrochetRecette {
       contexteTravail: () => { contexte: ContexteTravail; precedents: number };
       differences: () => { readonly ajoutes: number; readonly modifies: number; readonly supprimes: number } | null;
       propositionsMurs: () => Readonly<Record<string, number>> | null;
+      apercuEscalier: () => number;
       apercuConge: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
       defautsSolide: () => Readonly<Record<string, number>> | null;
@@ -1746,6 +1748,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
   const niveauTravailRef = useRef<string | null>(null);
+  const revisionEscaliersRef = useRef(0);
+  const poseEscalierHoteEnCours = useRef(false);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean } = {}) => {
     const avantHist = histRef.current;
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
@@ -1807,6 +1811,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const changeModele = h.present.modele !== avantHist.present.modele;
     histRef.current = h;
+    revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
       vueRef.current?.majModele(h.present.modele);
@@ -3500,6 +3505,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Cas 2, lot 7 : traits de différence surlignés et consultation en cours (recette).
       differences: () => vueRef.current?.differencesAffichees() ?? null,
       propositionsMurs: () => vueRef.current?.propositionsMursAffichees() ?? null,
+      apercuEscalier: () => vueRef.current?.apercuEscalierAffiche() ?? 0,
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
@@ -8811,6 +8817,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // File des fenêtres de saisie : deux extensions peuvent en demander une en même temps ; la première demandée est
   // affichée, les suivantes attendent leur tour (leur commande reste suspendue, jamais oubliée).
   const [saisiesExtensions, setSaisiesExtensions] = useState<readonly SaisieOuverte[]>([]);
+  // Rien n’entre dans l’historique ou dans le modèle de rendu : seul le dialogue natif de tête possède l’aperçu.
+  useLayoutEffect(() => {
+    const apercu = saisiesExtensions[0]?.apercuEscalier;
+    vueRef.current?.poserApercuEscalier(apercu?.courant() ? apercu.faces : null);
+  });
   const [fichiersExtensions, setFichiersExtensions] = useState<readonly FichierDemande[]>([]);
   const [extensionsEnCours, setExtensionsEnCours] = useState<ReadonlySet<string>>(() => new Set());
   const extensionsEnCoursRef = useRef<Set<string>>(new Set());
@@ -9143,6 +9154,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   passerOutilExtensionRef.current = (avant, apres, etatQuitte) => {
     if (avant === apres) return;
+    revisionEscaliersRef.current++;
     const pause = outilEnPauseRef.current;
     if (lireCleOutilExtension(avant)) {
       // Un outil de caméra ne fait que suspendre l'outil : son état est gardé pour la reprise.
@@ -9176,6 +9188,45 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [outilId, paquetsInstalles]);
   /** Action nommée appelée par la page d'un panneau : une demande adressée à l'extension, comme une commande. */
   const appelerPanneauExtension = (p: PaquetExtension, panneauId: string, titre: string, action: string, donnees: unknown): Promise<ReponseActionPanneau> => {
+    if (action === ACTION_ESCALIER_DROIT_NATIF) {
+      const ouvert = panneauExtensionRef.current;
+      const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
+      if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
+      const lire = () => ({
+        planche: indexRef.current,
+        revision: revisionEscaliersRef.current,
+        canalActif: plancheMontee.current
+          && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
+          && panneauExtensionRef.current.panneau === panneauId ? canal : null,
+        modele: histRef.current.present.modele, lectureSeule: readOnlyRef.current, racine: dansRef.current === undefined,
+      });
+      if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
+      poseEscalierHoteEnCours.current = true;
+      const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
+      return poserEscalierDroitDepuisCarte({
+        paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
+        dialoguer: (demande, recapitulatifEscalier, apercuEscalier) => new Promise<ValeursSaisie | null>((resolve) => {
+          const cle = ++cleExtensions.current;
+          const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande, ...(recapitulatifEscalier ? { recapitulatifEscalier, apercuEscalier } : {}), repondre: (v) => {
+            if (apercuEscalier) vueRef.current?.poserApercuEscalier(null);
+            setSaisiesExtensions((file) => retirerSaisie(file, cle));
+            if (apercuEscalier || v === null) cadreOrigine?.ownerDocument.defaultView?.requestAnimationFrame(() => {
+              if (cadreOrigine.isConnected && !racineRef.current?.querySelector("[role=dialog][aria-modal=true]")) cadreOrigine.focus({ preventScroll: true });
+            });
+            resolve(v);
+          } };
+          setSaisiesExtensions((file) => [...file, saisie]);
+        }),
+        appliquerSiCourant: (attendu, modele, occurrence) => operer(
+          LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif",
+          () => {
+            const courant = lire();
+            return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele
+              && courant.canalActif === canal && !courant.lectureSeule && courant.racine ? { modele, selection: [occurrence] } : null;
+          },
+        ),
+      }).finally(() => { poseEscalierHoteEnCours.current = false; });
+    }
     const nomAppel = nomAppelPanneau(panneauId, action);
     if (nomAppel === null) return Promise.resolve({ ok: false, erreur: "argument_invalide", detail: "action" });
     const nom = texteFiche(p.fiche.nom);
@@ -13895,7 +13946,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
 
       {panneauExtensionOuvert && (
-        <section className="planche-panneau" aria-label={panneauExtensionOuvert.titre} data-planche-panneau={panneauExtensionOuvert.cle}>
+        <section
+          className="planche-panneau"
+          aria-label={panneauExtensionOuvert.titre}
+          data-planche-panneau={panneauExtensionOuvert.cle}
+          style={panneauExtensionOuvert.paquet.fiche.id === "escaliers" && saisiesExtensions[0]?.apercuEscalier?.courant()
+            ? { visibility: "hidden" } : undefined}
+        >
           <header className="canevas-panneau-tete planche-panneau-extension-tete">
             <h3 className="planche-panneau-extension-titre"><span>{panneauExtensionOuvert.titre}</span><span className="planche-outils-pastille-extension" data-planche-panneau-pastille>{t("extensions.panneau.pastille")}</span></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneauExtension(null)} aria-label={t("panneau.fermer", { titre: panneauExtensionOuvert.titre })}><IconeSandbox nom="fermer" /></button>

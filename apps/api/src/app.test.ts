@@ -3382,6 +3382,24 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
       });
 
+      it("preuve Escaliers : le paquet doit être actif et exactement identique au dépôt système", async () => {
+        const url = "/sandbox/preferences/extensions/escaliers/preuve";
+        expect((await agent().get(url)).status).toBe(401);
+        const user = await account("preuve-escaliers");
+        expect((await user.a.get(url)).status).toBe(404);
+        const officiel = depot().find(({ paquet }) => paquet.fiche.id === "escaliers");
+        expect(officiel).toBeDefined();
+        await deposerExtensionsDuDepot(depot());
+        expect((await user.a.get(url)).status).toBe(404);
+        expect((await user.a.put("/sandbox/preferences/extensions/escaliers").send({ installee:true })).status).toBe(200);
+        const preuve = await user.a.get(url);
+        expect(preuve.status).toBe(200);
+        expect(preuve.headers["cache-control"]).toContain("no-store");
+        expect(preuve.body).toEqual({ empreinte: officiel!.empreinte });
+        await pool.query("UPDATE addon_packages SET package = jsonb_set(package, '{code}', to_jsonb($1::text)) WHERE addon_id = 'escaliers'", [officiel!.paquet.code + "\n// altéré"]);
+        expect((await user.a.get(url)).status).toBe(404);
+      });
+
       it("nouvelle version : le paquet est remplacé, le réglage de l'administrateur gardé ; une extension retirée n'est pas remise", async () => {
         const boss = await admin();
         await deposerExtensionsDuDepot(depot());

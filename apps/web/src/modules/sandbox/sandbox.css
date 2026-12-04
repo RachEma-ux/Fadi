@@ -643,6 +643,25 @@
   padding-top: 4rem;
   background: rgba(20, 30, 28, 0.18);
 }
+.sandbox-planche .planche-recherche-fond[data-planche-confirmer-escalier] {
+  place-items: start start;
+  padding: 0.5rem 0.5rem 0.5rem 4rem;
+}
+.sandbox-planche [data-planche-confirmer-escalier] > .planche-saisie-extension {
+  width: min(21rem, 100%);
+  max-height: min(24rem, 58vh);
+  overflow-y: auto;
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-recherche-fond[data-planche-confirmer-escalier] {
+    place-items: end stretch;
+    padding: 0.5rem;
+  }
+  .sandbox-planche [data-planche-confirmer-escalier] > .planche-saisie-extension {
+    width: 100%;
+    max-height: 40vh;
+  }
+}
 .sandbox-planche .planche-recherche {
   /* Écart 2 (28 novembre 2026) : la ligne d'une extension désactivée porte aussi son nom et « Activer l'extension ». */
   width: min(40rem, calc(100% - 2rem));

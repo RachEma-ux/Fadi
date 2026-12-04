@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-escalier";
@@ -195,7 +196,13 @@ await page.keyboard.press("Control+z");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.dalles)[0].tremies.length === 0);
 check("Annuler : la trémie disparaît", true);
 
-check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
-await browser.close();
+try {
+  await verifierRaccordEscaliersV2({ base: BASE, page });
+} catch (e) {
+  check("Escaliers V2 : raccord officiel", false, e instanceof Error ? e.stack ?? e.message : String(e));
+} finally {
+  check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+  await browser.close();
+}
 console.log(echecs === 0 ? "\nRecette Escalier : tout est conforme." : `\nRecette Escalier : ${echecs} échec(s).`);
 process.exit(echecs === 0 ? 0 : 1);
