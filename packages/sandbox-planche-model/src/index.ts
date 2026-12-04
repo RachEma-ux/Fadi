@@ -93,6 +93,7 @@ export * from "./echelle-vraie.js";
 export * from "./proposition-echelle.js";
 export * from "./police-pdf.js";
 export * from "./elevations.js";
+export * from "./fabrication.js";
 export * from "./dessin-a-plusieurs.js";
 export * from "./dxf-feuilles.js";
 export * from "./reserves.js";
