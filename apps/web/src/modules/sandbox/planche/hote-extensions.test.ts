@@ -1,7 +1,7 @@
 /** Hôte d'une extension (protocole 1.0, lot 1) : espace isolé durable, limites de temps, arrêt et redémarrage. */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ajouterRectangle, creerExecutantExtension, modeleVide, v3, validerPaquetExtension, type AccesPlanche, type AdaptateurBooleens, type AdaptateurPlans, type AvisExtension, type DemandeSaisie, type ValeursSaisie, type ExecutantExtension, type Id, type Modele, type PaquetExtension, VERSION_PROTOCOLE } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
@@ -230,15 +230,26 @@ describe("hôte d'une extension — lot 2 : modèle, opération, sélection", ()
   });
 
   it("seconde opération : l'extension reçoit l'erreur par son nom ; commande en échec ou arrêtée au délai : rien n'est appliqué", async () => {
-    const p = plancheFausse();
-    const h = creerHoteExtension(ESSAI_MODELE, { creer: faux({ muet: ["commande.trainer"], journal: [] }).creer, acces: p.acces, delaiCommandeMs: 40 });
-    expect(await h.appeler("demande", "commande.deux-operations")).toEqual({ genre: "fini", resultat: "operation_deja_ouverte" });
-    expect(await h.appeler("demande", "commande.echouer")).toMatchObject({ genre: "erreur", nom: "echec_extension" });
-    expect(await h.appeler("demande", "commande.trainer")).toEqual({ genre: "delai" });
-    expect(p.etat.pas).toEqual([]);
-    expect(Object.keys(p.etat.modele.racine.aretes)).toHaveLength(0);
-    // L'extension repart à neuf et sert de nouveau.
-    expect(await h.appeler("demande", "commande.sans-operation")).toEqual({ genre: "fini", resultat: "fait" });
+    vi.useFakeTimers();
+    try {
+      const p = plancheFausse();
+      const h = creerHoteExtension(ESSAI_MODELE, { creer: faux({ muet: ["commande.trainer"], journal: [] }).creer, acces: p.acces, delaiCommandeMs: 40 });
+      const appeler = async (nom: string) => {
+        const resultat = h.appeler("demande", nom);
+        await vi.runAllTimersAsync();
+        return resultat;
+      };
+
+      expect(await appeler("commande.deux-operations")).toEqual({ genre: "fini", resultat: "operation_deja_ouverte" });
+      expect(await appeler("commande.echouer")).toMatchObject({ genre: "erreur", nom: "echec_extension" });
+      expect(await appeler("commande.trainer")).toEqual({ genre: "delai" });
+      expect(p.etat.pas).toEqual([]);
+      expect(Object.keys(p.etat.modele.racine.aretes)).toHaveLength(0);
+      // L'extension repart à neuf et sert de nouveau.
+      expect(await appeler("commande.sans-operation")).toEqual({ genre: "fini", resultat: "fait" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("dessin changé pendant une commande sans opération : la commande rend « operation_refusee », rien n'est appliqué", async () => {
