@@ -202,7 +202,10 @@ const choisir = (ids) => page.evaluate((a) => window.fadiPlanche.choisir(a), ids
 const bouton = (texte) => f.locator(`button:has-text("${texte}")`).first();
 // Le panneau se redessine à chaque changement de sélection : un clic perdu pendant le redessin est rejoué.
 const agir = async (texte, motif) => {
+  const avant = await pas();
   for (let essai = 0; essai < 4; essai++) {
+    // Un clic déjà pris (le pas d'historique a avancé) n'est jamais répété : on attend seulement son avis.
+    if (essai > 0 && (await pas()) !== avant) break;
     await page.waitForTimeout(400);
     await bouton(texte).click();
     const vu = await page.waitForFunction((m) => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => new RegExp(m).test(e.textContent ?? "")), motif, { timeout: 6000 }).then(() => true, () => false);
@@ -242,18 +245,27 @@ await choisir(zone);
 await agir("Prendre la zone", "^Zone prise : 648,0 m²");
 await choisir(exclusion);
 await agir("Ajouter une exclusion", "^1 exclusion dans la zone");
-await f.locator("#champ-densite").fill("6");
-await f.locator("#champ-distanceMin").fill("1,5");
-await f.locator("#champ-echelleMin").fill("0,8");
-await f.locator("#champ-echelleMax").fill("1,3");
-await f.locator("#champ-proportions").fill("2 ; 1");
-await f.locator("#champ-proportions").press("Tab");
+// Chaque champ part au code à sa validation (« change ») : saisi puis validé un par un, l'état suivant du panneau
+// faisant foi ; un formulaire redessiné entre deux saisies est rattrapé par la boucle d'attente ci-dessous.
+const reglages = [["densite", "6"], ["distanceMin", "1,5"], ["echelleMin", "0,8"], ["echelleMax", "1,3"], ["proportions", "2 ; 1"]];
+const saisirReglages = async () => {
+  for (const [id, v] of reglages) {
+    await f.locator(`#champ-${id}`).fill(v);
+    await f.locator(`#champ-${id}`).press("Tab");
+    await page.waitForTimeout(250);
+  }
+};
+await saisirReglages();
 await page.waitForTimeout(600);
 await fermerAvis();
 const pasD = await pas();
 // Les réglages partent au code avec l'état suivant du panneau : le bouton s'active quand ils y sont arrivés.
 const disperser = f.locator('button:has-text("Disperser")').last();
-for (let i = 0; i < 40 && (await disperser.isDisabled()); i++) await page.waitForTimeout(250);
+for (let i = 0; i < 40 && (await disperser.isDisabled()); i++) {
+  if (i % 10 === 9) await saisirReglages();
+  await page.waitForTimeout(250);
+}
+if (await disperser.isDisabled()) console.log(`(Disperser inactif : ${await disperser.getAttribute("title")})`);
 await disperser.click();
 await attendreAvis("instances posées");
 const posees = Number(((await avis()).find((t) => /instances posées/.test(t)) ?? "").match(/^(\d+)/)?.[1] ?? 0);
@@ -267,14 +279,18 @@ const instances = await page.evaluate(() => {
 });
 check("instances des deux composants (même définition), mélange 2 : 1", instances.length === posees && instances.includes("Arbre") && instances.includes("Massif") && instances.filter((n) => n === "Arbre").length > instances.filter((n) => n === "Massif").length, `${instances.length}`);
 await fermerAvis();
-await bouton("Nouveau tirage").click();
-await attendreAvis("instances posées");
+await agir("Nouveau tirage", "instances posées");
 const graine = await f.locator("#champ-graine").inputValue();
-const resume = await f.locator("text=/instances · graine \\d+/").first().textContent().catch(() => "");
+// Le résumé du panneau suit l'avis d'un rendu : attendre la graine suivante (état observable), sans figer de délai.
+let resume = "";
+for (let i = 0; i < 40; i++) {
+  resume = (await f.locator("text=/instances · graine \\d+/").first().textContent().catch(() => "")) ?? "";
+  if (/graine 2$/.test(resume.trim())) break;
+  await page.waitForTimeout(250);
+}
 check("nouveau tirage : la dispersion est remplacée, graine suivante", (await dispersions()).length === 1 && /graine 2$/.test((resume ?? "").trim()), `${(await dispersions()).join(", ")} ; ${resume} ; champ ${graine}`);
 await fermerAvis();
-await bouton("Masquer ou montrer").click();
-await attendreAvis("^Dispersion masquée");
+await agir("Masquer ou montrer", "^Dispersion masquée");
 check("« Masquer ou montrer » masque la balise « Dispersion »", (await balises())["Dispersion"] === false);
 await fermerAvis();
 
