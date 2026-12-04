@@ -153,7 +153,7 @@
     return x;
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
-  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe" };
+  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
   var exempleInitialise = false;
   var regulateurs = null;
   var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
@@ -263,7 +263,7 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
-    if(Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
+    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
       note.textContent=resultatSimulationEtude?t("Étude non calculable : vérifiez les paramètres.","Study cannot be calculated: check parameters.")+" ("+resultatSimulationEtude.erreur+")":t("Calcul natif en cours…","Native calculation…");return;
     }
     if(vueSimulation==="tableau"){

@@ -447,7 +447,7 @@ function lireParametres() {
   p.design={};CLES_DESIGN.forEach(function(k){p.design[k]=valeurs[k];});
   if(valeurs.epaisseurMarche&&(!(p.epaisseur>0)||p.epaisseur>p.H/p.n))return {erreur:tr("Épaisseur de marche incompatible avec la hauteur de contremarche.","Tread thickness incompatible with riser height.")};
   if(valeurs.rangPalier&&p.type!=="droit"&&(!Number.isInteger(p.rangPalier)||p.rangPalier<2||p.rangPalier>p.n-(p.type==="balance"?4:2)))return {erreur:tr("Répartition des volées invalide.","Invalid flight split.")};
-  if(valeurs.profondeurPalier&&!(p.profondeurPalier>0)||valeurs.videCentral&&!(p.videCentral>=0))return {erreur:x.nombresInvalides};
+  if((valeurs.profondeurPalier&&!(p.profondeurPalier>0))||(valeurs.videCentral&&!(p.videCentral>=0)))return {erreur:x.nombresInvalides};
   if (![p.H, p.n, p.g, p.w].every(function (v) { return Number.isFinite(v) && v > 0; })) return { erreur: x.nombresInvalides };
   if (p.n !== Math.floor(p.n) || p.n < 2 || p.n > MAX_MARCHES) return { erreur: x.tropDeMarches };
   if (p.type !== "droit" && p.n < 6) return { erreur: x.tropPeuPourType };

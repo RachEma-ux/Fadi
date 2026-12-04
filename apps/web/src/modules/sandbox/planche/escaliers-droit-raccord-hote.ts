@@ -155,7 +155,7 @@ function simulationEtude(type:"courbe"|"helicoidal"|"divergent",d:Record<string,
   const contexte=d.exposition==="exterieur-abrite"||d.exposition==="exterieur-expose"?"exterieur":"interieur";
   const garde=d.gardeCote;
   const cote=garde==="gauche"||garde==="droite"||garde==="deux"?garde:undefined;
-  const commun={...(cote?{gardeCorps:{cote,hauteurM:nombreConception(d,"gardeHauteur",NaN,0.001,100)}}:{}),hauteurM:H,contremarches:N,gironM:g,largeurM:w,epaisseurM:nombreConception(d,"epaisseurMarche",NaN,0.001,1),materiau,contexte} as const;
+  const commun={...(cote?{gardeCorps:{cote,hauteurM:nombreConception(d,"gardeHauteur",NaN,0.001,100)} as const}:{}),hauteurM:H,contremarches:N,gironM:g,largeurM:w,epaisseurM:nombreConception(d,"epaisseurMarche",NaN,0.001,1),materiau,contexte} as const;
   const radial={rayonInterieurM:r,fouleeM:offset,sens:d.sens==="droite"?"droite" as const:"gauche" as const};
   const p:ParametresTypologieEscalierV2=type==="divergent"?{...commun,type,contremarchesAvantPalier:Math.round(nombreConception(d,"rangPalier",Math.floor(N/2),2,N-2)),profondeurPalierM:nombreConception(d,"profondeurPalier",w,w,100)}:type==="helicoidal"?{...commun,...radial,type,degagementEntreToursM:nombreConception(d,"echappeeCible",NaN,0.01,20)}:{...commun,...radial,type};
   const calc=concevoirEscalierV2(p);
@@ -239,7 +239,7 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   if (type !== "divergent" && sens !== "gauche" && sens !== "droite") return refus(t("Sens de montée invalide.", "Invalid direction of ascent."));
   const garde = design.gardeCote;
   const hg=nombreConception(design,"gardeHauteur",NaN,0.001,100);
-  const commun = { ...(garde==="gauche"||garde==="droite"||garde==="deux"?{gardeCorps:{cote:garde,hauteurM:hg}}:{}), hauteurM, contremarches:lireNombre(v.contremarches), largeurM:lireNombre(v.largeur), gironM:lireNombre(v.giron),
+  const commun = { ...(garde==="gauche"||garde==="droite"||garde==="deux"?{gardeCorps:{cote:garde,hauteurM:hg} as const}:{}), hauteurM, contremarches:lireNombre(v.contremarches), largeurM:lireNombre(v.largeur), gironM:lireNombre(v.giron),
     epaisseurM:lireNombre(v.epaisseur), materiau, contexte:environnement } as const;
   const radial = { rayonInterieurM:lireNombre(v.rayon), ...(v.foulee!==undefined?{fouleeM:lireNombre(v.foulee)}:{}), sens: sens === "droite" ? "droite" as const : "gauche" as const };
   const parametres: ParametresTypologieEscalierV2 = type === "divergent"
