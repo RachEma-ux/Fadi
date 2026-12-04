@@ -61,11 +61,14 @@ Règle d'or : famille `emplacement`, porte Site.
 
 | Commande | Icône | Raccourci | Panneau |
 |---|---|---|---|
-| `heures-ensoleillement` — Calculer | `clock-hour-4` | Ctrl+Maj+Espace, Maj+T, H | Ombres |
-| `exporter-ensoleillement-csv` — Exporter le CSV | `file-spreadsheet` | Ctrl+Maj+Espace, Maj+T, Maj+H | Ombres |
+| `heures-ensoleillement` — Calculer | `clock-hour-4` | Ctrl+Maj+Espace, Maj+T, Maj+H | Ombres |
+| `exporter-ensoleillement-csv` — Exporter le CSV | `file-spreadsheet` | Ctrl+Maj+Espace, Maj+T, Maj+X | Ombres |
 
 ## Écarts déclarés par rapport aux maquettes
 
+- Raccourcis : la maquette disait Maj+T, H et Maj+T, Maj+H ; H est pris depuis par la plateforme de l'extension Site (F09),
+  relevé par son test de règle d'or au report de main du 4 décembre. Calculer passe à Maj+T, Maj+H (H comme heures) et
+  l'export CSV à Maj+T, Maj+X, deux touches libres de la porte Site.
 - L'outil de la poignée s'active en cliquant la valeur du pas dans le panneau (la maquette ne disait pas comment) ;
   Échap rend l'outil de sélection.
 - Les faces sans objet sont nommées « face 1 », « face 2 »… (la maquette montrait « Façade sud », « Toiture » : Fadi ne

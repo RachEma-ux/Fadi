@@ -4,9 +4,9 @@
  * le 4 décembre 2026, n° 95) :
  * - socle 0 : faces choisies dans la vue (Maj pour en ajouter), grille au pas réglé par Mesures ou la poignée, plafond de
  *   2 000 points annoncé (refus motivé), période, refus sans Emplacement ;
- * - lot 3 : calcul (Ctrl+Maj+Espace, Maj+T, H) hors du fil principal, annulable sans résultat partiel ; toit plat le
+ * - lot 3 : calcul (Ctrl+Maj+Espace, Maj+T, Maj+H) hors du fil principal, annulable sans résultat partiel ; toit plat le
  *   21 juin = durée du jour ; valeurs par face, légende commune, hypothèses, « Conformité : non évaluée » ; comparaison à
- *   un seuil seulement avec sa source ; CSV (Maj+T, Maj+H) ; le modèle n'est pas modifié ;
+ *   un seuil seulement avec sa source ; CSV (Maj+T, Maj+X) ; le modèle n'est pas modifié ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-heures-ensoleillement node apps/web/e2e/planche-heures-ensoleillement.mjs
@@ -126,7 +126,7 @@ await racine.locator("[data-planche-ombres-fuseau]").selectOption("Europe/Zurich
 await page.waitForTimeout(300);
 check("Socle 0 : la face choisie est gardée (sélection inchangée)", (await section.locator("[data-planche-heures-faces] b").innerText()).startsWith("1 ("));
 check("Socle 0 : période en heure légale", (await section.innerText()).includes("Période (heure légale)"));
-check("Lot 3 : bouton « Calculer » avec son raccourci", (await section.locator('[data-planche-commande="heures-ensoleillement"]').innerText()).includes("Maj+T, H"));
+check("Lot 3 : bouton « Calculer » avec son raccourci", (await section.locator('[data-planche-commande="heures-ensoleillement"]').innerText()).includes("Maj+T, Maj+H"));
 
 // 2. Pas de la grille : outil de la poignée, valeur tapée dans Mesures.
 await section.locator("[data-planche-heures-pas]").click();
@@ -158,9 +158,9 @@ await page.waitForTimeout(200);
 check("Socle 0 : 1 jour calculé sur 1", (await section.locator("[data-planche-heures-jours] b").innerText()).trim() === "1 sur 1");
 await section.screenshot({ path: `${OUT}/2-section-periode.png` });
 
-// 4. Calcul (Maj+T, H) hors du fil principal ; résultat entier à la fin seulement.
+// 4. Calcul (Maj+T, Maj+H) hors du fil principal ; résultat entier à la fin seulement.
 const avantModele = JSON.stringify(await modele());
-await commande("h");
+await commande("Shift+H");
 await section.locator("[data-planche-heures-tableau]").waitFor({ timeout: 60000 });
 const lignes = section.locator("[data-planche-heures-face]");
 check("Lot 3 : une ligne par face", (await lignes.count()) === 2);
@@ -184,8 +184,8 @@ const comparaison = await section.locator("[data-planche-heures-comparaison]").i
 check("Lot 3 : comparaison au seuil saisi, toit atteint, façade non atteinte", comparaison.includes("seuil atteint") && comparaison.includes("seuil non atteint") && !/conforme/i.test(comparaison), comparaison);
 await section.screenshot({ path: `${OUT}/4-section-resultat.png` });
 
-// 6. CSV (Maj+T, Maj+H).
-const [telechargement] = await Promise.all([page.waitForEvent("download"), commande("Shift+H")]);
+// 6. CSV (Maj+T, Maj+X).
+const [telechargement] = await Promise.all([page.waitForEvent("download"), commande("Shift+X")]);
 const csv = readFileSync(await telechargement.path(), "utf8").replace(/^\ufeff/, "");
 check("CSV : nom du fichier", telechargement.suggestedFilename().endsWith("-heures-ensoleillement.csv"), telechargement.suggestedFilename());
 check("CSV : conformité non évaluée, hypothèses et unité", csv.includes("# Conformité : non évaluée") && csv.includes("# Hypothèse : ") && csv.includes("heures par jour (h/j)"));

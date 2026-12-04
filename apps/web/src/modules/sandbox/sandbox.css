@@ -7303,7 +7303,7 @@
   color: #4b5a52;
 }
 .sandbox-planche .planche-f17-tableau td {
-  border-top: 1px solid #e3e6e1;
+  border-top: 1px solid #e3e9e4;
   padding: 2px 4px 2px 0;
 }
 .sandbox-planche .planche-f17-pastille {
@@ -7318,8 +7318,8 @@
   margin: 0;
   padding: 6px 8px;
   border-radius: 6px;
-  background: #fdf1ea;
-  color: #9b3b17;
+  background: #fff7ed;
+  color: #9a2c1c;
   font-size: 12.5px;
 }
 .sandbox-planche .planche-f17-champ {
@@ -7342,14 +7342,14 @@
   gap: 2px;
   padding: 0.5rem 0.75rem;
   background: #fff;
-  border: 1px solid #b9c5bd;
+  border: 1px solid #b7c9c0;
   border-radius: 8px;
-  color: #1d2a25;
+  color: #161616;
   font-size: 13px;
   pointer-events: none;
 }
 .sandbox-planche .planche-f17-legende small {
-  color: #6a746f;
+  color: #6b7672;
 }
 .sandbox-planche .planche-etiquette-diagramme-heure {
   transform: translate(4px, -100%);
