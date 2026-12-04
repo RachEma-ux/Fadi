@@ -41,6 +41,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_agents_journal",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
+  // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
+  "public.sandbox_classification_codes",
+  "public.sandbox_classification_tables",
   "public.sandbox_consultations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",
