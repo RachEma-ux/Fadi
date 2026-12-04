@@ -9869,6 +9869,55 @@
   color: var(--ink);
 }
 
+/* F21 Réseaux, lot 1 (maquettes f21-lot1a-poser-appareil.png, f21-lot1b-trame-luminaires.png) : fiche de pose et repères. */
+.sandbox-planche .planche-reseaux-fiche {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-reseaux-fiche th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--atelier-doux);
+  padding: 0.35rem 0.4rem;
+  width: 35%;
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-reseaux-fiche td {
+  padding: 0.35rem 0.4rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-panneau .planche-reseaux-fiche input {
+  width: 4rem;
+  min-height: 0;
+  padding: 0.1rem 0.35rem;
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-fiche select {
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-detail {
+  color: var(--atelier-doux);
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-panneau .planche-reseaux-angle {
+  min-height: 0;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 0.3rem;
+  background: none;
+  padding: 0.15rem 0.45rem;
+  font: inherit;
+  color: inherit;
+}
+.sandbox-planche .planche-reseaux-angle.actif {
+  border-color: var(--forest-900);
+}
+.sandbox-planche .planche-reseaux-repere {
+  font-size: 0.7rem;
+  font-weight: 700;
+  transform: translate(-50%, -120%);
+}
+
 /* F22 Fabrication, lot 1 (maquettes f22-lot1a-mettre-a-plat.png, f22-lot1b-exporter.png) : rubrique « Découpe » et fenêtre « Exporter le gabarit ». */
 .sandbox-planche .planche-fab-pastille {
   display: inline-block;

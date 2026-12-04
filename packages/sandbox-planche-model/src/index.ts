@@ -45,6 +45,7 @@ export * from "./deformer-f02.js";
 export * from "./projeter-face-f02.js";
 export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
+export * from "./appareils-electriques.js";
 export * from "./escaliers.js";
 export * from "./objet-escalier-v2.js";
 export type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";

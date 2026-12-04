@@ -1,10 +1,12 @@
 /**
- * Panneau « Réseaux électriques » (famille F21, lot 0 ; maquette `analyses/familles/F21-Reseaux/maquettes/f21-lot0b-panneau.png`,
- * point 42 validé par Roch le 29.11.2026). Ouvert par « Nomenclature électrique » (Ctrl+Maj+Espace, Maj+B, Maj+O) et, aux
- * lots suivants, à la première pose. Onglets Circuits, Appareils, Nomenclature. Le panneau ne calcule rien : les lignes
- * viennent de `bilanCircuits` (paquet `sandbox-planche-model`), une valeur absente s'affiche « non évaluée ».
+ * Panneau « Réseaux électriques » (famille F21, lots 0 et 1 ; maquettes `analyses/familles/F21-Reseaux/maquettes/
+ * f21-lot0b-panneau.png`, `f21-lot1a-poser-appareil.png` et `f21-lot1b-trame-luminaires.png`, point 42 validé par Roch le
+ * 29.11.2026). Ouvert par « Nomenclature électrique » (Ctrl+Maj+Espace, Maj+B, Maj+O), par l'outil « Poser un appareil
+ * électrique » (Maj+B, Maj+E) et par « Trame de luminaires » (Maj+B, Maj+G). Onglets Circuits, Appareils, Nomenclature.
+ * Le panneau ne calcule rien : lignes, places et aperçus viennent du paquet `sandbox-planche-model` ; une valeur absente
+ * s'affiche « non évaluée ».
  */
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { AppareilElectrique, LigneCircuit } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
@@ -14,6 +16,47 @@ export interface SaisieCircuit {
   readonly nom: string;
   readonly tableau: string;
   readonly cable: string;
+}
+
+/** Appareil proposé à la pose : un genre seul (symbole conventionnel) ou un élément de la bibliothèque. */
+export interface ChoixAppareil {
+  readonly cle: string;
+  readonly libelle: string;
+  /** « bibliothèque, v1, source citée » ; `null` pour un genre seul. */
+  readonly detail: string | null;
+}
+
+/** Pose d'un appareil sur un mur (outil actif) : ce que la vue a lu, en texte. */
+export interface PoseAppareilVue {
+  readonly mode: "appareil";
+  readonly choix: string;
+  readonly circuit: string;
+  readonly repere: string;
+  readonly repereSuivant: string;
+  readonly hauteur: string | null;
+  readonly sol: "fini" | "pied";
+  readonly distance: string | null;
+  readonly angle: "gauche" | "droite";
+  readonly support: string | null;
+  readonly local: string | null;
+  readonly peutPoser: boolean;
+}
+
+/** Trame de luminaires dans un local : saisie en texte, aperçu résumé. */
+export interface TrameVue {
+  readonly mode: "trame";
+  readonly choix: string;
+  readonly circuit: string;
+  readonly local: string | null;
+  readonly nx: string;
+  readonly ny: string;
+  readonly entraxe: string;
+  readonly calage: "centree" | "bord";
+  readonly recul: string;
+  readonly retombee: string;
+  readonly reperes: string | null;
+  readonly note: string | null;
+  readonly peutPoser: boolean;
 }
 
 export interface PropsPanneauReseaux {
@@ -29,6 +72,37 @@ export interface PropsPanneauReseaux {
   readonly onNouveau: () => void;
   readonly onModifier: (id: string, v: SaisieCircuit) => boolean;
   readonly onSupprimer: (id: string) => void;
+  /** (Lot 1) Pose en cours (outil Poser un appareil, ou trame), sinon la liste des appareils. */
+  readonly pose?: PoseAppareilVue | TrameVue | null;
+  readonly choixAppareils?: readonly ChoixAppareil[];
+  readonly circuits?: readonly { readonly id: string; readonly nom: string }[];
+  /** Repères des appareils dont le support a disparu (signalés). */
+  readonly sansSupport?: readonly string[];
+  readonly onPose?: (champ: string, valeur: string) => void;
+  readonly onPoser?: () => void;
+  readonly onAnnulerPose?: () => void;
+}
+
+/** Champ texte validé à Entrée ou à la sortie ; reprend la valeur lue dans la vue quand elle change. */
+function ChampValide(p: { readonly valeur: string; readonly champ: string; readonly onValider: (v: string) => void; readonly desactive?: boolean; readonly large?: boolean }) {
+  const [brouillon, setBrouillon] = useState(p.valeur);
+  useEffect(() => setBrouillon(p.valeur), [p.valeur]);
+  return (
+    <input
+      className={p.large ? "large" : ""}
+      value={brouillon}
+      disabled={p.desactive}
+      inputMode="decimal"
+      onChange={(e) => setBrouillon(e.target.value)}
+      onBlur={() => brouillon !== p.valeur && p.onValider(brouillon)}
+      onKeyDown={(e) => {
+        arreter(e);
+        if (e.key === "Enter") p.onValider(brouillon);
+        if (e.key === "Escape") setBrouillon(p.valeur);
+      }}
+      data-planche-reseaux-pose-champ={p.champ}
+    />
+  );
 }
 
 const arreter = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -140,7 +214,9 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           <p className="inspecteur-aide">{t("planche.reseaux.symboles")}</p>
         </>
       )}
-      {p.onglet === "appareils" && (
+      {p.onglet === "appareils" && p.pose && <FormulairePose {...p} pose={p.pose} />}
+      {p.onglet === "appareils" && !p.pose && (
+        <>
         <table className="planche-reseaux-table">
           <thead>
             <tr>
@@ -166,8 +242,153 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
             )}
           </tbody>
         </table>
+          {(p.sansSupport ?? []).length > 0 && (
+            <p className="planche-message" role="alert" data-planche-reseaux-sans-support>
+              {t("planche.reseaux.sans-support", { reperes: (p.sansSupport ?? []).join(", ") })}
+            </p>
+          )}
+        </>
       )}
       {p.onglet === "nomenclature" && <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>}
+    </div>
+  );
+}
+
+/** Formulaire de pose (maquettes f21-lot1a et f21-lot1b) : les valeurs lues dans la vue se corrigent ici. */
+function FormulairePose(p: PropsPanneauReseaux & { readonly pose: PoseAppareilVue | TrameVue }) {
+  const x = p.pose;
+  const champ = (c: string) => (v: string) => p.onPose?.(c, v);
+  const choixCourant = (p.choixAppareils ?? []).find((c) => c.cle === x.choix);
+  const selectAppareil = (
+    <select value={x.choix} disabled={p.lecture} onChange={(e) => champ("choix")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="choix">
+      {(p.choixAppareils ?? []).map((c) => (
+        <option key={c.cle} value={c.cle}>
+          {c.libelle}
+        </option>
+      ))}
+    </select>
+  );
+  const selectCircuit = (
+    <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
+      <option value="">{t("planche.reseaux.non-saisi")}</option>
+      {(p.circuits ?? []).map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.nom}
+        </option>
+      ))}
+    </select>
+  );
+  const ligne = (libelle: string, contenu: ReactNode, attr?: string) => (
+    <tr data-planche-reseaux-pose-ligne={attr}>
+      <th scope="row">{libelle}</th>
+      <td>{contenu}</td>
+    </tr>
+  );
+  return (
+    <div className="planche-reseaux-pose" data-planche-reseaux-pose={x.mode}>
+      <table className="planche-reseaux-fiche">
+        <tbody>
+          {x.mode === "appareil" ? (
+            <>
+              {ligne(t("planche.reseaux.pose.appareil"), <>{selectAppareil} {choixCourant?.detail && <span className="planche-reseaux-detail">{choixCourant.detail}</span>}</>)}
+              {ligne(t("planche.reseaux.circuit"), selectCircuit)}
+              {ligne(
+                t("planche.reseaux.repere"),
+                <>
+                  <ChampValide valeur={x.repere} champ="repere" onValider={champ("repere")} desactive={p.lecture} /> <span className="planche-reseaux-detail">{t("planche.reseaux.pose.suivant", { repere: x.repereSuivant })}</span>
+                </>,
+              )}
+              {ligne(
+                t("planche.reseaux.hauteur"),
+                x.hauteur === null ? (
+                  <span className="planche-reseaux-detail">{t("planche.reseaux.pose.viser")}</span>
+                ) : (
+                  <>
+                    <ChampValide valeur={x.hauteur} champ="hauteur" onValider={champ("hauteur")} desactive={p.lecture} /> {t(x.sol === "fini" ? "planche.reseaux.pose.depuis-fini" : "planche.reseaux.pose.depuis-pied")}
+                  </>
+                ),
+                "hauteur",
+              )}
+              {ligne(
+                t("planche.reseaux.pose.distance"),
+                x.distance === null ? (
+                  <span className="planche-reseaux-detail">{t("planche.reseaux.pose.viser")}</span>
+                ) : (
+                  <>
+                    <ChampValide valeur={x.distance} champ="distance" onValider={champ("distance")} desactive={p.lecture} />{" "}
+                    <button type="button" className="planche-reseaux-angle" onClick={() => champ("angle")(x.angle === "gauche" ? "droite" : "gauche")} data-planche-reseaux-angle={x.angle}>
+                      {t(x.angle === "gauche" ? "planche.reseaux.pose.angle-gauche" : "planche.reseaux.pose.angle-droit")}
+                    </button>
+                  </>
+                ),
+                "distance",
+              )}
+              {ligne(t("planche.reseaux.pose.support"), x.support ?? t("planche.reseaux.pose.viser"), "support")}
+              {ligne(t("planche.reseaux.pose.local"), x.local ?? t("planche.reseaux.non-evaluee"), "local")}
+            </>
+          ) : (
+            <>
+              {ligne(t("planche.reseaux.pose.luminaire"), selectAppareil)}
+              {ligne(t("planche.reseaux.circuit"), selectCircuit)}
+              {ligne(t("planche.reseaux.pose.local"), x.local ?? t("planche.reseaux.trame.cliquer"), "local")}
+              {ligne(
+                t("planche.reseaux.trame.trame"),
+                <>
+                  <ChampValide valeur={x.nx} champ="nx" onValider={champ("nx")} desactive={p.lecture} /> × <ChampValide valeur={x.ny} champ="ny" onValider={champ("ny")} desactive={p.lecture} /> {t("planche.reseaux.trame.ou-entraxe")} <ChampValide valeur={x.entraxe} champ="entraxe" onValider={champ("entraxe")} desactive={p.lecture} /> m
+                </>,
+              )}
+              {ligne(
+                t("planche.reseaux.trame.calage"),
+                <>
+                  <button type="button" className={`planche-reseaux-angle${x.calage === "centree" ? " actif" : ""}`} onClick={() => champ("calage")("centree")} data-planche-reseaux-calage="centree">
+                    {t("planche.reseaux.trame.centree")}
+                  </button>{" "}
+                  <button type="button" className={`planche-reseaux-angle${x.calage === "bord" ? " actif" : ""}`} onClick={() => champ("calage")("bord")} data-planche-reseaux-calage="bord">
+                    {t("planche.reseaux.trame.bord")}
+                  </button>
+                  {x.calage === "bord" && (
+                    <>
+                      {" "}
+                      {t("planche.reseaux.trame.recul")} <ChampValide valeur={x.recul} champ="recul" onValider={champ("recul")} desactive={p.lecture} /> m
+                    </>
+                  )}
+                </>,
+              )}
+              {ligne(
+                t("planche.reseaux.hauteur"),
+                <>
+                  {t("planche.reseaux.trame.sous-plafond")} <ChampValide valeur={x.retombee} champ="retombee" onValider={champ("retombee")} desactive={p.lecture} /> {t("planche.reseaux.trame.retombee")}
+                </>,
+              )}
+              {ligne(t("planche.reseaux.trame.reperes"), x.reperes ?? t("planche.reseaux.non-evaluee"), "reperes")}
+            </>
+          )}
+        </tbody>
+      </table>
+      {x.mode === "trame" && x.note && <p className="inspecteur-aide" data-planche-reseaux-trame-note>{x.note}</p>}
+      {p.erreur && <p className="planche-message" role="alert" data-planche-reseaux-erreur>{p.erreur}</p>}
+      {!p.lecture && (
+        <div className="planche-reseaux-boutons">
+          <button type="button" className="primaire" disabled={!x.peutPoser} onClick={p.onPoser} data-planche-reseaux-poser>
+            {t("planche.reseaux.pose.poser")}
+          </button>
+          <button type="button" onClick={p.onAnnulerPose} data-planche-reseaux-pose-annuler>
+            {t("planche.reseaux.annuler")}
+          </button>
+        </div>
+      )}
+      <div className="planche-reseaux-encart">
+        {x.mode === "appareil" ? (
+          <>
+            {t("planche.reseaux.pose.encart.avant")}
+            <b>{t("planche.reseaux.pose.encart.fini")}</b>
+            {t("planche.reseaux.pose.encart.apres")}
+          </>
+        ) : (
+          t("planche.reseaux.trame.encart")
+        )}
+      </div>
+      {x.mode === "appareil" && <p className="inspecteur-aide">{t("planche.reseaux.pose.aide")}</p>}
     </div>
   );
 }

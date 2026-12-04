@@ -11,9 +11,9 @@ import { BARRE_GAUCHE_SANDBOX, PICTOGRAMMES_PARTAGES, RACCOURCI_RECHERCHE, RACCO
 const catalogue = REGISTRE_SANDBOX.filter((e) => !e.horsCatalogue);
 
 describe("registre du Sandbox — contenu", () => {
-  it("103 entrées du catalogue : 70 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face et Déformer, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, F07 ; Panneau, F08), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
-    expect(catalogue).toHaveLength(103);
-    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(70);
+  it("104 entrées du catalogue : 71 outils (Mur, Baie, Dalle, Toiture, Escalier, Réserve et Calage compris, cas 4 ; Lire la pente, Rendre coplanaire, Étirer, Copier le long d'un chemin, Projeter sur une face et Déformer, F02 ; Courbe de Bézier, Courbe par points et Modifier la courbe, F03 ; Garde-corps, F07 ; Panneau, F08 ; Poser un appareil électrique, F21), 20 commandes, 13 panneaux (la sous-liste « Objets et vue » a disparu, lot 4)", () => {
+    expect(catalogue).toHaveLength(104);
+    expect(catalogue.filter((e) => e.nature === "outil")).toHaveLength(71);
     expect(catalogue.filter((e) => e.nature === "commande")).toHaveLength(20);
     expect(catalogue.filter((e) => e.nature === "panneau")).toHaveLength(13);
     expect(entreeSandbox("panneau", "objets")).toBeUndefined();

@@ -1025,6 +1025,23 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "appareil-electrique",
+    libelle: "Poser un appareil électrique",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Place a device: click on a face. Measurements: « height ; distance to corner ». Tab changes the reference corner.", "Poser un appareil : cliquez sur une face. Mesures : « hauteur ; distance à l'angle ». Tab change d'angle de référence.", "Height ; distance", "Hauteur ; distance", "dimensions2", { condition: "appareil, circuit et repère choisis dans le panneau Réseaux électriques" }),
+    ],
+    modificateurs: [],
+    inferences: ["sur-face"],
+    apresFin: "Le clic fixe la place ; « Poser » (ou Entrée sur un champ Mesures vide) pose l'appareil en un pas, avec la balise Électricité ; l'outil reste actif et le repère suivant est proposé.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-reseaux-electriques.md § 1",
+    statutReleve: "fadi",
+  },
+  {
     id: "reserve",
     libelle: "Réserve",
     libelleSketchUp: "—",

@@ -1252,7 +1252,8 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
  * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
  */
 export interface CommandeReseaux {
-  readonly id: "reseaux-electriques";
+  /** (Lot 1) « Trame de luminaires » (Maj+B, Maj+G) ouvre le panneau en mode trame. */
+  readonly id: "reseaux-electriques" | "trame-luminaires";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1269,7 +1270,10 @@ export interface CommandeFabrication {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
+  { id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" },
+  { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
+];
 
 export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
