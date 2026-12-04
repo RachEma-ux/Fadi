@@ -40,3 +40,15 @@ Le premier adaptateur 2D consomme ZoneRecue de GeoData. Le modèle pur valide le
 La barre graphique réutilise le rayon terrestre du module de mesures indicatives. Les aires ellipsoïdales de l’analyse restent du ressort de PostGIS.
 
 La recette P.118 utilise les bornes WGS 84 livrées avec la source et reprend sa notice de précision. Le premier plan natif fonctionne sans WebGL sur écran mobile.
+
+### Proposition CE-01 à arbitrer pour le prochain lot
+
+| Entrée | Identité à conserver | Vérification à la résolution |
+|---|---|---|
+| Zone | id et révision, repère, ordre des axes, unité | L’API des zones actives de l’espace personnel fournit la révision courante. Si elle diffère, signaler la révision indisponible. |
+| Composition | id et révision de la carte | Résoudre geodata-composition/1 et vérifier la disponibilité de chaque version de couche. Un changement local de style reste une modification du brouillon. |
+| Analyse de superficie | id du résultat, zoneId/zoneRevision, coucheId/versionId, méthode/version | Reprendre l’entrée géométrique figée et les valeurs issues de PostGIS. Présenter les motifs de recalcul existants. |
+| Rendu | références résolues, ordre et visibilité autorisés | Les chemins projetés, la caméra et la barre d’échelle sont temporaires. Leur modification laisse les valeurs de l’analyse intactes. |
+| Export | composition et versions résolues, format et usage demandés | Le serveur vérifie accès, licences et attributions à la génération. La définition sauvegardée ne peut accorder de droit. |
+
+Décision à prendre pour GDE-10 : conserver une référence de révision et refuser une réouverture périmée, ou archiver les entrées nécessaires à la relecture historique. La route actuelle renvoie la zone active ; la géométrie figée de l’analyse existe uniquement pour son propre résultat. Une table d’historique ou un nouvel exécuteur requiert une décision distincte. Le contrat de contour utilisé dans le démonstrateur ne crée aucun de ces services.

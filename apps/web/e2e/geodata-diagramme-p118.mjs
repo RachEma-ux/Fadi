@@ -41,7 +41,9 @@ try {
  assert.equal(await li.getByText(source.crsHypothesis, {exact:true}).count(), 1);
  if (process.env.OUT) {
    mkdirSync(process.env.OUT, { recursive: true });
-   await li.screenshot({ path: join(process.env.OUT, "p118-plan-situation.png") });
+   const figure = li.locator("figure");
+   await figure.evaluate(el => el.scrollIntoView({block: "center"}));
+   await figure.screenshot({ path: join(process.env.OUT, "p118-plan-situation.png") });
  }
  console.log('Chromium 390 × 844, WebGL désactivé : P.118, quatre bornes WGS 84 de la source, révision 1 et ouverture clavier vérifiées.');
 } finally { await browser.close() }
