@@ -859,6 +859,7 @@ var T = {
       sansTrace: "Choisissez le tracé : des lignes ouvertes formant une seule courbe.",
       tracePris: function (l) { return "Tracé pris : " + l + "."; },
       sansObstacle: "Choisissez les obstacles : des faces, ou des lignes en boucle.",
+      obstacleTroue: "Une face d'obstacle est trouée : son ouverture compterait comme obstacle. Prenez des faces pleines, ou les lignes en boucle de chaque obstacle.",
       obstaclesPris: function (n) { return n + (n > 1 ? " obstacles pris." : " obstacle pris."); },
       obstaclesVides: "Obstacles retirés.",
       traceAbsent: "Prenez d'abord le tracé.",
@@ -894,6 +895,7 @@ var T = {
       sansTrace: "Choose the path: open lines forming a single curve.",
       tracePris: function (l) { return "Path taken: " + l + "."; },
       sansObstacle: "Choose the obstacles: faces, or lines in a loop.",
+      obstacleTroue: "An obstacle face has holes: its opening would count as an obstacle. Take solid faces, or the lines in a loop of each obstacle.",
       obstaclesPris: function (n) { return n + (n > 1 ? " obstacles taken." : " obstacle taken."); },
       obstaclesVides: "Obstacles removed.",
       traceAbsent: "First take the path.",
@@ -4260,7 +4262,11 @@ function reglagesDispersion() {
 function tirerPoints(r, hasard) {
   var z = dispersion.zone, l = [];
   if (z.genre === "courbe") {
-    var p = z.points, reste = 0;
+    var p = z.points, reste = 0, longueur = 0;
+    for (var m = 1; m < p.length; m++) longueur += Math.hypot(p[m][0] - p[m - 1][0], p[m][1] - p[m - 1][1]);
+    // Nombre de points connu avant l'échantillonnage : un espacement minuscule est refusé tout de suite, sans allouer.
+    var attendus = Math.floor(longueur / r.espacement + 1e-9) + 1;
+    if (attendus > MAX_INSTANCES) return { trop: attendus };
     l.push([p[0][0], p[0][1], p[0][2]]);
     for (var i = 1; i < p.length; i++) {
       var a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -4490,6 +4496,8 @@ async function prendreObstacles() {
   sel.forEach(function (id) { pris[id] = true; });
   var m = await planche.modele.lire();
   var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  // Une face trouée est refusée (comme pour le contour choisi) : son ouverture serait sinon comptée comme obstacle.
+  if (faces.some(function (f) { return f.trous > 0; })) return alerte(y.obstacleTroue);
   var l = faces.map(function (f) { return f.points.map(function (q) { return [q[0], q[1]]; }); });
   if (!l.length) {
     var ct = await contourChoisi();

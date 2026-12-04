@@ -1562,6 +1562,20 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     expect(e.lignes.map((l) => l.cellules[1])).toEqual(["50 %", "50 %"]);
   }, 30000);
 
+  it("le long d'une courbe : un espacement minuscule est refusé avant tout échantillonnage (plafond de 2000)", async () => {
+    const p = await tracer();
+    p.etat.selection = [composant(p, "Arbre", 100)];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(0, 5, 0), v3(100, 5, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.aretes).filter((k) => !avant.has(k));
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const pas = p.etat.pas.length;
+    await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, espacement: "0,000001" } });
+    expect(avis(p)).toMatch(/dépasseraient le plafond de 2000 par dispersion/);
+    expect(p.etat.pas.length).toBe(pas);
+  }, 30000);
+
   it("refus nommés : un groupe n'est pas un composant ; densité absente ; trop d'instances ; masquer la dispersion", async () => {
     const p = await tracer();
     const f = nouvelleFace(p, 100, 100, 1, 1);
@@ -1628,6 +1642,18 @@ describe("extension « Site et terrain » — giration de véhicules (famille F0
     await p.action("modele-vehicules", { onglet: "giration" });
     const modele = JSON.parse(p.etat.fichiers.at(-1)!.texte);
     expect(modele.vehicules[0].empattement).toBeNull();
+  });
+
+  it("obstacle pris sur une face trouée : refus nommé, aucune ouverture comptée comme obstacle", async () => {
+    const p = await tracer();
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(0, 0, 10.5), v3(10, 0, 0), v3(0, 10, 0)).modele;
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(3, 3, 10.5), v3(4, 0, 0), v3(0, 4, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.faces).filter((k) => !avant.has(k));
+    await p.action("prendre-obstacles", { onglet: "giration" });
+    expect(avis(p).at(-1)).toMatch(/^Une face d'obstacle est trouée/);
+    const e = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e.inactifs["vider-obstacles"]).not.toBeNull();
   });
 
   it("ligne droite : l'arrière suit dans l'axe, enveloppe de la largeur du véhicule, aucun empiètement ; un groupe en un pas", async () => {
