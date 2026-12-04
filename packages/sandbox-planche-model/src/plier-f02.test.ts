@@ -107,6 +107,27 @@ describe("F02 lot 6 — Plier", () => {
     }
   });
 
+  it("courbe à rebours de l'objet : la planche se retourne sur la droite, sans écraser son axe (relecture Codex #668)", () => {
+    const m = planche();
+    const r = plier(m, tous(m), R({ mode: "courbe", courbe: { points: [v3(0, 0.15, 0.05), v3(-4, 0.15, 0.05)], ferme: false, aretes: 1 } }));
+    const ps = sommets(r.modele);
+    // Axe le long de -x depuis le départ ; épaisseur conservée (z de 0 à 0,10), largeur de part et d'autre de y = 0,15.
+    expect(Math.min(...ps.map((p) => p.x))).toBeCloseTo(-4, 6);
+    expect(Math.max(...ps.map((p) => p.x))).toBeCloseTo(0, 6);
+    for (const p of ps) {
+      expect([0, 0.1].some((z) => Math.abs(p.z - z) < 1e-6)).toBe(true);
+      expect([0, 0.3].some((y) => Math.abs(p.y - y) < 1e-6)).toBe(true);
+    }
+  });
+
+  it("courbe plane en S : le plan vient d'un coude, pas de la somme qui s'annule (relecture Codex #668)", () => {
+    const m = planche();
+    const courbe = { points: [v3(0, 0.15, 0.05), v3(2, 0.15, 0.05), v3(4, 0.15, 1.05), v3(6, 0.15, 1.05)], ferme: false, aretes: 3 };
+    const r = plier(m, tous(m), R({ mode: "courbe", courbe }));
+    // Plan de la courbe : y = 0,15 ; la largeur (le vert) lui reste normale, sans torsion : y reste 0 ou 0,30.
+    for (const p of sommets(r.modele)) expect([0, 0.3].some((y) => Math.abs(p.y - y) < 1e-6)).toBe(true);
+  });
+
   it("refus motivés : rayon sous la demi-épaisseur, plus d'un tour, angle hors bornes, segments, courbe trop courte", () => {
     const m = planche();
     expect(() => plier(m, tous(m), R({ mode: "rayon", valeur: 0.04 }))).toThrow(ERREUR_PLIER_RAYON(0.04, 0.05));

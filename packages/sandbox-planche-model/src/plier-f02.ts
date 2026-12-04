@@ -160,8 +160,13 @@ function surPolyligne(pl: Polyligne, s: number): { point: Vec3; tangente: Vec3 }
 }
 /** Normale du plan de la courbe (null : droite) ; refus si la courbe n'est pas plane. */
 function planCourbe(pl: Polyligne): Vec3 | null {
+  // Le plus grand produit vectoriel de deux segments consécutifs donne le plan (une somme s'annulerait sur une courbe en S,
+  // relecture Codex #668) ; tous les points sont ensuite contrôlés contre lui.
   let n = v3(0, 0, 0);
-  for (let i = 1; i + 1 < pl.points.length; i++) n = add(n, cross(sub(pl.points[i]!, pl.points[i - 1]!), sub(pl.points[i + 1]!, pl.points[i]!)));
+  for (let i = 1; i + 1 < pl.points.length; i++) {
+    const k = cross(sub(pl.points[i]!, pl.points[i - 1]!), sub(pl.points[i + 1]!, pl.points[i]!));
+    if (len(k) > len(n)) n = k;
+  }
   if (len(n) < 1e-9) return null;
   n = normalize(n);
   const o = pl.points[0]!;
@@ -199,16 +204,36 @@ function surCourbe(g: GeometriePliage, pl: Polyligne): { regle: (t: number) => (
     const k = cadre((g.longueur * i) / 64);
     angleMax = Math.max(angleMax, Math.abs(k.a1) + Math.abs(k.a2));
   }
-  const regle = (t: number) => (p: Vec3) => {
-    const { s, c, h } = coordonnees(g, p);
-    const k = cadre(s);
-    const avant = add(g.origine, scale(g.L, s));
-    const centre = add(avant, scale(sub(k.point, avant), t));
-    const ecart = add(scale(g.C, c), scale(g.D, h));
-    const r1 = k.a1 < 1e-12 ? ecart : tourner(ecart, v3(0, 0, 0), k.axe1, k.a1 * t);
-    const axe2 = k.a1 < 1e-12 ? g.L : tourner(g.L, v3(0, 0, 0), k.axe1, k.a1 * t);
-    const r2 = Math.abs(k.a2) < 1e-12 ? r1 : tourner(r1, v3(0, 0, 0), normalize(axe2), k.a2 * t);
-    return add(centre, r2);
+  // Fibre neutre au pas `t` : intégrale des tangentes tournées (même rotation que les sections), depuis le départ déplacé
+  // en ligne droite ; l'écart d'échantillonnage est rattrapé linéairement en `t`. Une interpolation linéaire des positions
+  // écraserait l'axe à mi-course quand la courbe part à rebours de l'objet (relecture Codex #668).
+  const ECHANTILLONS = 256;
+  const tangente = (k: ReturnType<typeof cadre>, t: number) => (k.a1 < 1e-12 ? g.L : tourner(g.L, v3(0, 0, 0), k.axe1, k.a1 * t));
+  const echantillons = Array.from({ length: ECHANTILLONS + 1 }, (_, i) => cadre((g.longueur * i) / ECHANTILLONS));
+  const integrale = (t: number): Vec3[] => {
+    const pas = g.longueur / ECHANTILLONS;
+    const fibre = [add(g.origine, scale(sub(echantillons[0]!.point, g.origine), t))];
+    for (let i = 1; i <= ECHANTILLONS; i++) fibre.push(add(fibre[i - 1]!, scale(add(tangente(echantillons[i - 1]!, t), tangente(echantillons[i]!, t)), pas / 2)));
+    return fibre;
+  };
+  const surFibre = (fibre: readonly Vec3[], s: number): Vec3 => {
+    const x = Math.min(ECHANTILLONS, Math.max(0, (s / g.longueur) * ECHANTILLONS));
+    const i = Math.min(ECHANTILLONS - 1, Math.floor(x));
+    return add(fibre[i]!, scale(sub(fibre[i + 1]!, fibre[i]!), x - i));
+  };
+  const fibreFinale = integrale(1);
+  const regle = (t: number) => {
+    const fibre = integrale(t);
+    return (p: Vec3) => {
+      const { s, c, h } = coordonnees(g, p);
+      const k = cadre(s);
+      const centre = add(surFibre(fibre, s), scale(sub(k.point, surFibre(fibreFinale, s)), t));
+      const ecart = add(scale(g.C, c), scale(g.D, h));
+      const r1 = k.a1 < 1e-12 ? ecart : tourner(ecart, v3(0, 0, 0), k.axe1, k.a1 * t);
+      const axe2 = k.a1 < 1e-12 ? g.L : tourner(g.L, v3(0, 0, 0), k.axe1, k.a1 * t);
+      const r2 = Math.abs(k.a2) < 1e-12 ? r1 : tourner(r1, v3(0, 0, 0), normalize(axe2), k.a2 * t);
+      return add(centre, r2);
+    };
   };
   return { regle, angleMax };
 }
