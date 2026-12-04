@@ -30,6 +30,7 @@ try {
         { valeur: "droit", libelle: t("Droit", "Straight") },
         { valeur: "l", libelle: t("Quart tournant", "Quarter-turn") },
         { valeur: "helicoidal", libelle: t("Hélicoïdal", "Spiral"), motif: t("Pas disponible", "Unavailable") },
+        { valeur: "divergent", libelle: t("Double volée divergente", "Bifurcating") },
       ];
       const etat = (onglet, valeurs = {}, carteBim) => ({
         onglet, note: "Note conservée", resultats: [{ libelle: "Giron", valeur: "0,28 m" }], encart: "Règle conservée",
@@ -56,6 +57,10 @@ try {
         async action(nom, donnees) {
           window.appels.push({ nom, donnees });
           if (nom === "poser-droit-natif") return { annule: true };
+          if (nom === "poser-etude-native" && donnees.mode === "simulation") return {
+            type: donnees.type, coupeDeveloppee: true, voleesProfil: 2,
+            coupe: [[[0, 0], [0, 0.2], [0.3, 0.2]]],
+          };
           if (window.bloquerCalcul && nom === "etat") {
             window.bloquerCalcul = false;
             await new Promise((resolve) => { window.libererCalcul = resolve; });
@@ -159,6 +164,14 @@ try {
     assert.match(droit, /RDC.*R\+1.*Chêne/);
     assert.match(droit, langue === "fr" ? /Bureaux.*Non renseigné/ : /Offices.*Not provided/);
     assert.match(droit, langue === "fr" ? /R\+1 \(Non évalué\)/ : /R\+1 \(Not assessed\)/);
+    await page.getByRole("tab").first().click();
+    await page.locator("[data-typologie='divergent']").click();
+    await page.locator("[data-vue-simulation='coupe']").click();
+    await page.locator("#schema-simulation polyline").waitFor();
+    assert.match(await page.locator("#legende-simulation").textContent(),
+      langue === "fr" ? /même profil pour les deux volées/ : /Both flights share the same profile/);
+    assert.equal(await page.evaluate(() =>
+      window.appels.filter(a => a.nom === "poser-etude-native").every(a => a.donnees.mode === "simulation")), true);
     assert.deepEqual(erreurs, []);
     await page.close();
     console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");

@@ -301,7 +301,11 @@
       var figure = (!simulation.type || simulation.type === type) && modeleSchema(traits);
       if (figure) zone.appendChild(figure);
       else if (vueSimulation === "plan") zone.appendChild(vignetteType(type));
-      note.textContent = figure ? t("Schéma 2D coté du calcul ; la géométrie 3D reste dans la Planche.", "Dimensioned 2D calculation diagram; 3D geometry remains in Planche.")
+      note.textContent = figure && vueSimulation === "coupe" && simulation.coupeDeveloppee
+        ? (simulation.voleesProfil === 2
+          ? t("Coupe développée sur la ligne de foulée. Après le palier, même profil pour les deux volées.", "Developed section along the walking line. Both flights share the same profile after the landing.")
+          : t("Coupe développée sur la ligne de foulée, sans coupe du bâtiment.", "Developed section along the walking line, not a building section."))
+        : figure ? t("Schéma 2D coté du calcul ; la géométrie 3D reste dans la Planche.", "Dimensioned 2D calculation diagram; 3D geometry remains in Planche.")
         : vueSimulation === "plan" ? t("Pictogramme de typologie, non coté. La géométrie 3D reste dans la Planche.", "Undimensioned type icon. 3D geometry remains in Planche.")
           : t("Coupe non évaluée avec ces paramètres.", "Section not assessed with these parameters.");
     }

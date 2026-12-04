@@ -130,3 +130,21 @@ it("V3 et E11 : le tronçon natif attend l’accord de l’aperçu et ne crée q
     }
   }
 });
+
+it.each([
+  ["courbe", { rayon:"1.5", giron:"0.30" }, 4.5, 1],
+  ["helicoidal", { rayon:"0.35", giron:"0.30", echappeeCible:"1.2" }, 4.5, 1],
+  ["divergent", { giron:"0.30", rangPalier:"8", profondeurPalier:"1.60" }, 5.8, 2],
+] as const)("développe la coupe %s jusqu’au niveau fini", async (type, parametres, longueur, volees) => {
+  const f = fixture();
+  const r = ok(await poserEtudeEscalierDepuisCarte({ ...f.o, donnees:{ type, mode:"simulation",
+    conception:{ hauteur:"2.8", nombre:"16", largeur:"1.20", epaisseurMarche:"0.04", materiau:"bois", ...parametres },
+  } }));
+  const s = r.resultat as { coupe: [number, number][][]; coupeDeveloppee: boolean; voleesProfil: number };
+  expect(s.coupeDeveloppee).toBe(true);
+  expect(s.voleesProfil).toBe(volees);
+  expect(s.coupe[0]?.[0]).toEqual([0, 0]);
+  expect(s.coupe.at(-1)?.at(-1)?.[0]).toBeCloseTo(longueur);
+  expect(s.coupe.at(-1)?.at(-1)?.[1]).toBeCloseTo(2.8);
+  expect(f.poses()).toBe(0);
+});

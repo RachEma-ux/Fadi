@@ -164,7 +164,24 @@ function simulationEtude(type:"courbe"|"helicoidal"|"divergent",d:Record<string,
   const marches=calc.conception.surfaces.map(s=>({contour:s.contourM,dessus:s.dessusM,role:s.role,volee:s.volee,rang:s.rang}));
   const aire=(s:typeof calc.conception.surfaces[number])=>Math.abs(s.contourM.reduce((a,q,i)=>{const b=s.contourM[(i+1)%s.contourM.length]!;return a+q[0]*b[1]-q[1]*b[0]},0))/2;
   const surfaceM2=calc.conception.surfaces.reduce((a,s)=>a+aire(s),0);
-  return {type,unite:"m",hauteur:H,nombre:N,giron:g,largeur:w,marches,surfaceM2,volumeM3:surfaceM2*commun.epaisseurM,detail:marches.length?[[...marches[0]!.contour,marches[0]!.contour[0]!]]:[],tableau:calc.conception.surfaces.map(s=>({rang:s.rang,altitude:s.dessusM,surface:aire(s)}))};
+  // Coupe développée le long de la foulée : abscisse curviligne et altitude, pas une coupe du bâtiment.
+  // Les deux volées divergentes ont le même profil ; on le trace une fois après le palier commun.
+  const profil: [number, number][] = [[0, 0]];
+  let abscisse = 0;
+  for (const marche of calc.conception.surfaces) {
+    if (marche.volee === "droite") continue;
+    const longueur = p.type === "divergent" && marche.role === "palier" ? p.profondeurPalierM : p.gironM;
+    profil.push([abscisse, marche.dessusM], [abscisse + longueur, marche.dessusM]);
+    abscisse += longueur;
+  }
+  profil.push([abscisse, p.hauteurM]);
+  // Le schéma de la carte refuse plus de 160 points par trait ; le dernier point est repris au raccord.
+  const coupe: [number, number][][] = [];
+  for (let i = 0; i < profil.length - 1; i += 149) coupe.push(profil.slice(i, i + 150));
+  return {type,unite:"m",hauteur:H,nombre:N,giron:g,largeur:w,marches,surfaceM2,volumeM3:surfaceM2*commun.epaisseurM,
+    coupe, coupeDeveloppee:true, voleesProfil:p.type==="divergent"?2:1,
+    detail:marches.length?[[...marches[0]!.contour,marches[0]!.contour[0]!]]:[],
+    tableau:calc.conception.surfaces.map(s=>({rang:s.rang,altitude:s.dessusM,surface:aire(s)}))};
 }
 /** Réservé à l’action nommée de la carte officielle, sans droit générique dans le SDK. */
 export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<ReponseActionPanneau> {
