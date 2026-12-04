@@ -2918,6 +2918,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const v = vueRef.current;
       if (!v) return;
       v.appliquerScene(s);
+      v.poserEchellePoche(s.projection === "parallele" ? s.echelle : undefined);
       // Cas 2, lot 4 : échelle nominale (n° 43) en projection parallèle, soleil (n° 108), état mémorisé (n° 11).
       if (s.projection === "parallele" && s.echelle) v.poserEchelleNominale(s.echelle);
       const style = s.etat?.style as OptionsAffichage["modeFace"] | undefined;
