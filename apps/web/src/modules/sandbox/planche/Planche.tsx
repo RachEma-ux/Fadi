@@ -409,6 +409,9 @@ import {
   exporterIfcStructure,
   ifczip,
   relireIfcStructure,
+  poserProprieteIfc,
+  retirerProprieteIfc,
+  type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
   classesAExporter,
@@ -835,7 +838,7 @@ import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMot
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
-import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
+import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
@@ -3011,6 +3014,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       classerIfc: (id: string, classe: string, type: string) =>
         operer(t("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      // (F16, lot 2) Propriétés IFC sur la définition, un pas par ajout ou retrait ; refus : rien ne change.
+      proprieteIfc: (id: string, saisie: { jeu: string; nom: string; valeur: string; genre: GenreProprieteIfc }) =>
+        operer(t("planche.bim.ajouter-propriete"), (m) => {
+          const r = poserProprieteIfc(m, id, saisie);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      retirerProprieteIfc: (id: string, jeu: string, nom: string) =>
+        operer(t("planche.bim.retirer-propriete"), (m) => {
+          const r = retirerProprieteIfc(m, id, jeu, nom);
           return r.ok ? { modele: r.modele } : null;
         }),
       modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
@@ -9825,7 +9839,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
@@ -13853,7 +13867,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <button type="button" className="planche-colonne-bascule" onPointerDown={toucherColonne} aria-expanded={!colonneRepliee} onClick={() => setColonneRepliee(!colonneRepliee)} title={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} aria-label={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} data-planche-colonne-bascule>
         <IconeSandbox nom={colonneRepliee ? "replier" : "deplier"} />
       </button>
-      {/* Famille F02 (lots 0 à 5) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
+      {/* Famille F02 (lots 0 à 6) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
       {!panneau && outilId === "lire-pente" && <PanneauLirePente vue={vue} sep={SEPARATEUR_DECIMAL} />}
       {!panneau && outilId === "rendre-coplanaire" && (
         <PanneauRendreCoplanaire
@@ -13904,6 +13918,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
       {!panneau && outilId === "deformer" && (
         <PanneauDeformer
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "plier" && (
+        <PanneauPlier
           vue={vue}
           sep={SEPARATEUR_DECIMAL}
           configurer={configurerOutil}

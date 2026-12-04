@@ -6,6 +6,9 @@
  *   GlobalId ; la classe et le type vont sur le composant (ses 2 occurrences changent ensemble), en un pas chacun ;
  * - le mur montre sa classe fixe (IfcWall) et ses baies ;
  * - « IFC structuré » compte les objets classés à la main ; Maj+U écrit IfcColumn avec son type (ObjectType, USERDEFINED) ;
+ * - (lot 2, point 75 validé le 30.11.2026 ; maquette `f16-lot-2-proprietes.png`) propriétés en jeux nommés saisies dans la
+ *   rubrique (jeu, nom, valeur, genre ; un pas par ajout ou retrait), valeur vide « non évaluée » ; « IFC structuré » compte
+ *   les jeux, signale la propriété non évaluée, écrit l'IfcPropertySet partagé par les 2 occurrences et le relit ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs
@@ -178,6 +181,54 @@ const largeurs = await page.evaluate(() => {
 check("la rubrique tient dans la largeur d'Info entité (aucune ligne ne déborde)", largeurs.items.length === 0, JSON.stringify(largeurs));
 await page.screenshot({ path: `${OUT}/01-rubrique-composant.png` });
 
+// --- (Lot 2) Propriétés en jeux nommés, sur le composant ------------------------------------------------------------------------
+await page.locator("[data-planche-info-bim-proprietes] > summary").click();
+const ajout = page.locator("[data-planche-info-bim-ajout]");
+await ajout.waitFor();
+const ajouterPropriete = async (jeu, nom, valeur, genre) => {
+  const avant = await pas();
+  await page.locator("[data-planche-info-bim-ajout-jeu]").fill(jeu);
+  await page.locator("[data-planche-info-bim-ajout-nom]").fill(nom);
+  await page.locator("[data-planche-info-bim-ajout-valeur]").fill(valeur);
+  await page.locator("[data-planche-info-bim-ajout-genre]").selectOption(genre);
+  await page.locator("[data-planche-info-bim-ajouter]").click();
+  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant + 1, { timeout: 5000 }).catch(() => {});
+  return (await pas()) === avant + 1;
+};
+const genres = await page.locator("[data-planche-info-bim-ajout-genre] option").allTextContents();
+check("quatre genres : Texte, Nombre, Booléen (Oui / Non), Longueur (m)", genres.join("|") === "Texte|Nombre|Booléen (Oui / Non)|Longueur (m)", genres.join(" | "));
+const unPas = [await ajouterPropriete("Pset_ColumnCommon", "Reference", "P-30", "texte"), await ajouterPropriete("Pset_ColumnCommon", "LoadBearing", "Oui", "booleen"), await ajouterPropriete("Pset_ColumnCommon", "FireRating", "", "texte")];
+check("trois propriétés ajoutées, un pas chacune", unPas.every(Boolean), JSON.stringify(unPas));
+const jeuxDef = await page.evaluate((id) => {
+  const m = window.fadiPlanche.modele();
+  return m.definitions[m.racine.occurrences[id].definition].proprietesIfc;
+}, poteau);
+check("le jeu va sur la définition du composant", JSON.stringify(jeuxDef) === JSON.stringify([{ nom: "Pset_ColumnCommon", proprietes: [{ nom: "Reference", genre: "texte", valeur: "P-30" }, { nom: "LoadBearing", genre: "booleen", valeur: true }, { nom: "FireRating", genre: "texte", valeur: null }] }]), JSON.stringify(jeuxDef));
+const resumeProps = (await page.locator("[data-planche-info-bim-proprietes] > summary").textContent()) ?? "";
+check("résumé : 1 jeu, 3 propriétés", resumeProps.includes("1 jeu(x), 3 propriété(s)"), resumeProps);
+const nonEvaluee = (await page.locator("[data-planche-info-bim-propriete='FireRating']").textContent()) ?? "";
+check("valeur vide montrée « non évaluée »", nonEvaluee.includes("non évaluée"), nonEvaluee);
+check("jeu marqué « saisi »", (await page.locator("[data-planche-info-bim-origine]").first().textContent())?.trim() === "saisi");
+const noteJeu = (await page.locator("[data-planche-info-bim-ajout-note]").textContent()) ?? "";
+check("note : les propriétés vont sur le composant (ses 2 occurrences)", noteJeu.includes("ses 2 occurrences"), noteJeu);
+// Une valeur qui ne se lit pas dans le genre choisi n'est pas ajoutée.
+await page.locator("[data-planche-info-bim-ajout-nom]").fill("Hauteur");
+await page.locator("[data-planche-info-bim-ajout-valeur]").fill("trois");
+await page.locator("[data-planche-info-bim-ajout-genre]").selectOption("longueur");
+check("valeur illisible dans le genre : Ajouter reste grisé", await page.locator("[data-planche-info-bim-ajouter]").isDisabled());
+await page.locator("[data-planche-info-bim-ajout-valeur]").fill("");
+const pasRetrait = await pas();
+await page.locator("[data-planche-info-bim-retirer='LoadBearing']").click();
+await page.waitForFunction(() => document.querySelectorAll("[data-planche-info-bim-propriete]").length === 2);
+check("croix : LoadBearing retirée en un pas", (await pas()) === pasRetrait + 1);
+const debord2 = await page.evaluate(() => {
+  const dl = document.querySelector("[data-planche-info-bim]")?.closest("dl");
+  const droite = dl?.getBoundingClientRect().right ?? 0;
+  return [...(dl?.querySelectorAll("[data-planche-info-bim-proprietes] *") ?? [])].filter((e) => e.getBoundingClientRect().right > droite + 1).map((e) => e.outerHTML.slice(0, 80));
+});
+check("les propriétés tiennent dans la largeur d'Info entité", debord2.length === 0, JSON.stringify(debord2));
+await page.screenshot({ path: `${OUT}/01b-proprietes.png` });
+
 // --- Le mur : classe fixe et baies --------------------------------------------------------------------------------------------
 [w] = Object.values((await modele()).annotations.murs);
 await page.evaluate((id) => window.fadiPlanche.choisir([id]), w.occurrence);
@@ -194,6 +245,7 @@ const exp = page.locator("[data-planche-ifc]");
 await exp.waitFor();
 const classes = (await exp.locator("[data-planche-ifc-classes]").textContent()) ?? "";
 check("IFC structuré : IfcColumn 2 objets classés à la main, plus aucun générique", classes.includes("IfcColumn2 objet(s) (classés à la main)") && !classes.includes("IfcBuildingElementProxy"), classes);
+check("IFC structuré : IfcPropertySet 1 jeu sur 2 objets, dont 1 non évaluée", classes.includes("IfcPropertySet1 jeu(x) sur 2 objet(s) (2 propriété(s), dont 1 non évaluée(s))"), classes);
 await deuxTemps("Shift+U");
 const [ifc] = await attendre(1);
 const texte = ifc ? ifc.octets.toString("utf8") : "";
@@ -201,7 +253,14 @@ if (ifc) writeFileSync(`${OUT}/${ifc.nom}`, ifc.octets);
 const colonnes = texte.match(/=IFCCOLUMN\('[^']{22}',(?:#\d+|\$),'Poteau',\$,'Poteau 30\\X2\\00D7\\X0\\30',#\d+,#\d+,\$,\.USERDEFINED\.\);/g) ?? [];
 check("Maj+U : 2 IfcColumn avec le type en ObjectType et USERDEFINED", colonnes.length === 2, texte.split("\n").find((l) => l.includes("IFCCOLUMN")) ?? "");
 const relu = (await exp.locator("[data-planche-ifc-note]").textContent()) ?? "";
-check("relu à l'identique", relu.includes("Relu à l'identique"), relu);
+check("relu à l'identique, jeux de propriétés compris", relu.includes("Relu à l'identique") && relu.includes("1 jeu(x) de propriétés"), relu);
+const jeuEcrit = texte.match(/=IFCPROPERTYSET\('[^']{22}',(?:#\d+|\$),'Pset_ColumnCommon',\$,\(#\d+,#\d+\)\);/);
+check("Maj+U : IfcPropertySet Pset_ColumnCommon écrit", !!jeuEcrit, texte.split("\n").find((l) => l.includes("IFCPROPERTYSET")) ?? "");
+check("FireRating écrite sans valeur (NominalValue absente)", texte.includes("IFCPROPERTYSINGLEVALUE('FireRating',$,$,$)"));
+const rel = texte.split("\n").find((l) => l.includes("IFCRELDEFINESBYPROPERTIES")) ?? "";
+check("jeu partagé par les 2 occurrences", /\(#\d+,#\d+\),#\d+\);$/.test(rel), rel);
+const constats = (await exp.locator("[data-planche-ifc-constats]").textContent()) ?? "";
+check("contrôle : 1 propriété non évaluée, nommée", constats.includes("1 propriété(s) non évaluée(s), écrite(s) sans valeur") && constats.includes("FireRating"), constats);
 await page.screenshot({ path: `${OUT}/03-ifc.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

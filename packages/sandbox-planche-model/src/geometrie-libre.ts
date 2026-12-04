@@ -222,9 +222,45 @@ export interface MetadonneesDefinition {
    * escalier, ni objet importé) ; posée sur la définition : toutes les occurrences d'un composant changent ensemble.
    */
   readonly classeIfc?: ClasseIfcDefinition;
+  /**
+   * (Famille F16, lot 2) Jeux de propriétés IFC du composant, posés sur la définition (toutes ses occurrences les
+   * partagent). Présent, il fait foi, jeux lus à l'import compris ; absent, les jeux lus à l'import valent.
+   */
+  readonly proprietesIfc?: readonly JeuProprietesIfc[];
   /** (F08, lot 0) Pièce panneau : cotes finies, sens du fil, chants ; la géométrie reste celle de la définition. */
   readonly panneau?: MetadonneesPanneau;
 }
+
+/** (F16, lot 2) Genre d'une propriété saisie. */
+export type GenreProprieteIfc = "texte" | "nombre" | "booleen" | "longueur";
+export const GENRES_PROPRIETE_IFC: readonly GenreProprieteIfc[] = ["texte", "nombre", "booleen", "longueur"];
+
+/** (F16, lot 2) Propriété : valeur `null` = non évaluée (écrite sans valeur) ; longueur en mètres. */
+export interface ProprieteIfc {
+  readonly nom: string;
+  readonly genre: GenreProprieteIfc;
+  readonly valeur: string | number | boolean | null;
+  /** Type IFC lu à l'import (IFCLABEL, IFCLENGTHMEASURE, IFCQUANTITYLENGTH…), réécrit tel quel. */
+  readonly typeIfc?: string;
+}
+
+/** (F16, lot 2) Jeu de propriétés nommé ; `importe` : lu à l'import. */
+export interface JeuProprietesIfc {
+  readonly nom: string;
+  readonly importe?: boolean;
+  readonly proprietes: readonly ProprieteIfc[];
+}
+
+const estProprieteIfc = (v: unknown): v is ProprieteIfc => {
+  if (typeof v !== "object" || v === null) return false;
+  const p = v as Record<string, unknown>;
+  const val = p["valeur"];
+  return typeof p["nom"] === "string" && GENRES_PROPRIETE_IFC.includes(p["genre"] as GenreProprieteIfc) && (val === null || typeof val === "string" || typeof val === "boolean" || (typeof val === "number" && Number.isFinite(val))) && (p["typeIfc"] === undefined || typeof p["typeIfc"] === "string");
+};
+
+/** Jeux de propriétés reçus (document, delta). */
+export const estJeuxProprietesIfc = (v: unknown): v is readonly JeuProprietesIfc[] =>
+  Array.isArray(v) && v.every((j) => typeof j === "object" && j !== null && typeof (j as { nom?: unknown }).nom === "string" && ((j as { importe?: unknown }).importe === undefined || typeof (j as { importe?: unknown }).importe === "boolean") && Array.isArray((j as { proprietes?: unknown }).proprietes) && ((j as { proprietes: unknown[] }).proprietes).every(estProprieteIfc));
 
 /** (F16, lot 1) Classe IFC d'une définition et nom de type facultatif (écrit en ObjectType, PredefinedType USERDEFINED). */
 export interface ClasseIfcDefinition {
@@ -720,7 +756,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "panneau"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];

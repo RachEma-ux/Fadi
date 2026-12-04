@@ -188,7 +188,9 @@ describe("cas 2, lot 6 — lecture IFC complète (n° 2, 22, 91)", () => {
     expect(m.globalId).toBe("2O2Fr$t4X7Zf8NOew3FLOH");
     expect(m.classe).toBe("IfcWall");
     expect(m.etage).toBe("Étage 1");
-    expect(m.proprietes).toEqual({ Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4000" } });
+    // (F16, lot 2) Longueurs ramenées au mètre (fichier en millimètres) ; type IFC de chaque valeur gardé.
+    expect(m.proprietes).toEqual({ Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4" } });
+    expect(m.typesProprietes).toEqual({ Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Reference: "IFCIDENTIFIER" }, Qto_WallBaseQuantities: { Length: "IFCQUANTITYLENGTH" } });
     expect(objet("Dalle").etage).toBe("Rez-de-chaussée");
   });
 
@@ -196,6 +198,20 @@ describe("cas 2, lot 6 — lecture IFC complète (n° 2, 22, 91)", () => {
     expect(() => lireIfcComplet(IFC_ESSAI.replace(".MILLI.,.METRE.", "$,.GRAM."))).toThrow(/non prise en charge/);
     const pied = IFC_ESSAI.replace("#3=IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.);", "#3=IFCCONVERSIONBASEDUNIT(#4,.LENGTHUNIT.,'FOOT',#5);#4=IFCDIMENSIONALEXPONENTS(1,0,0,0,0,0,0);#5=IFCMEASUREWITHUNIT(IFCLENGTHMEASURE(0.3048),#6);#6=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);");
     expect(lireIfcComplet(pied).echelle).toBeCloseTo(0.3048, 12);
+  });
+
+  it("(F16, lot 2) chaque mesure convertie par son unité : aire et volume du projet, unité propre d'une valeur", () => {
+    // Longueurs en millimètres, aires en m², volumes en dm³ ; une quantité déclare ses mm², une propriété ses cm.
+    const f = IFC_ESSAI.replace("#2=IFCUNITASSIGNMENT((#3));", "#2=IFCUNITASSIGNMENT((#3,#7,#8));\n#7=IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.);\n#8=IFCSIUNIT(*,.VOLUMEUNIT.,.DECI.,.CUBIC_METRE.);\n#9=IFCSIUNIT(*,.AREAUNIT.,.MILLI.,.SQUARE_METRE.);\n#160=IFCSIUNIT(*,.LENGTHUNIT.,.CENTI.,.METRE.);")
+      .replace("#145=IFCQUANTITYLENGTH('Length',$,$,4000.,$);", "#145=IFCQUANTITYLENGTH('Length',$,$,4000.,$);\n#148=IFCQUANTITYAREA('GrossSideArea',$,$,12.,$);\n#149=IFCQUANTITYVOLUME('GrossVolume',$,$,2400.,$);\n#150=IFCQUANTITYAREA('NetSideArea',$,#9,1500000.,$);\n#151=IFCPROPERTYSINGLEVALUE('Epaisseur',$,IFCLENGTHMEASURE(20.),#160);\n#152=IFCQUANTITYAREA('Inconnue',$,#7,3.,$);")
+      .replace("'Qto_WallBaseQuantities',$,$,(#145)", "'Qto_WallBaseQuantities',$,$,(#145,#148,#149,#150,#152)")
+      .replace("(#140,#141,#142));", "(#140,#141,#142,#151));");
+    const objet = lireIfcComplet(f).objets.find((o) => o.nom === "Mur façade sud")!;
+    expect(objet.proprietes.Qto_WallBaseQuantities).toEqual({ Length: "4", GrossSideArea: "12", GrossVolume: "2.4000000000000004", NetSideArea: "1.5", Inconnue: "3" });
+    expect(objet.proprietes.Pset_WallCommon!.Epaisseur).toBe("0.2");
+    // Unité illisible pour sa mesure (une aire déclarée en mètres) : valeur non reprise, jamais convertie à tort.
+    const g = f.replace("#152=IFCQUANTITYAREA('Inconnue',$,#7,3.,$);", "#152=IFCQUANTITYAREA('Inconnue',$,#160,3.,$);");
+    expect(lireIfcComplet(g).objets.find((o) => o.nom === "Mur façade sud")!.proprietes.Qto_WallBaseQuantities!.Inconnue).toBeUndefined();
   });
 
   it("aller-retour : l'IFC écrit par Fadi est relu (triangulation)", () => {
@@ -221,7 +237,7 @@ describe("cas 2, lot 6 — import dans la Planche et rapport d'échange (n° 6)"
     const murs = Object.values(contexte(r.modele, etage1.id).occurrences)[0]!;
     const mur = Object.values(contexte(r.modele, murs.id).occurrences)[0]!;
     expect(r.modele.definitions[mur.definition]!.nom).toBe("Mur façade sud");
-    expect(donneesIfcDe(r.modele, mur)).toEqual({ globalId: "2O2Fr$t4X7Zf8NOew3FLOH", classe: "IfcWall", etage: "Étage 1", proprietes: { Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4000" } } });
+    expect(donneesIfcDe(r.modele, mur)).toEqual({ globalId: "2O2Fr$t4X7Zf8NOew3FLOH", classe: "IfcWall", etage: "Étage 1", proprietes: { Pset_WallCommon: { IsExternal: "vrai", Reference: "M-01" }, Qto_WallBaseQuantities: { Length: "4" } }, types: { Pset_WallCommon: { IsExternal: "IFCBOOLEAN", Reference: "IFCIDENTIFIER" }, Qto_WallBaseQuantities: { Length: "IFCQUANTITYLENGTH" } } });
     expect(Object.values(r.modele.annotations!.correspondances ?? {})[0]).toMatchObject({ format: "ifc", fichier: "Immeuble.ifc", metresParUnite: 0.001 });
   });
 
