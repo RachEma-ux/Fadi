@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.7.0";
+var VERSION = "1.9.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser", "giration"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1", vehicule: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -723,6 +723,198 @@ var T = {
   };
   fr.terrassement = R.fr;
   en.terrassement = R.en;
+})();
+// ——— Disperser des composants (famille F09, lot 7) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.disperser = "Disperser";
+  en.onglets.disperser = "Scatter";
+  fr.champs.densite = "Densité (instances pour 100 m²)";
+  en.champs.densite = "Density (instances per 100 m²)";
+  fr.champs.espacement = "Espacement le long de la courbe (m)";
+  en.champs.espacement = "Spacing along the curve (m)";
+  fr.champs.distanceMin = "Distance minimale entre instances (m)";
+  en.champs.distanceMin = "Minimum distance between instances (m)";
+  fr.champs.rotationMax = "Rotation aléatoire, étendue (degrés)";
+  en.champs.rotationMax = "Random rotation, range (degrees)";
+  fr.champs.echelleMin = "Échelle minimale";
+  en.champs.echelleMin = "Minimum scale";
+  fr.champs.echelleMax = "Échelle maximale";
+  en.champs.echelleMax = "Maximum scale";
+  fr.champs.proportions = "Proportions du mélange (ex. 2 ; 1)";
+  en.champs.proportions = "Mix proportions (e.g. 2 ; 1)";
+  fr.champs.graine = "Graine du tirage";
+  en.champs.graine = "Draw seed";
+  fr.col.disperser = ["Composant", "Part", "Instances"];
+  en.col.disperser = ["Component", "Share", "Instances"];
+  fr.note.disperser = "Prenez les composants à disperser, puis la zone : une face ou des lignes en boucle (surface), ou des lignes ouvertes (le long d'une courbe). Les exclusions sont d'autres contours. Le même réglage et la même graine redonnent la même dispersion.";
+  en.note.disperser = "Take the components to scatter, then the zone: a face or lines in a loop (area), or open lines (along a curve). Exclusions are other outlines. The same settings and seed give the same scatter again.";
+  fr.encart.disperser = "Chaque instance est une copie du composant choisi (même définition) posée à la cote du terrain, tournée et mise à l'échelle au hasard dans les étendues saisies. La dispersion entière porte la balise « Dispersion », qui se masque d'un geste.";
+  en.encart.disperser = "Each instance is a copy of the chosen component (same definition) placed at the terrain's level, turned and scaled at random within the typed ranges. The whole scatter carries the « Scatter » tag, which can be hidden in one move.";
+  fr.op.disperser = "Disperser des composants";
+  en.op.disperser = "Scatter components";
+  fr.op.retirage = "Nouveau tirage de la dispersion";
+  en.op.retirage = "New scatter draw";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : la dispersion se fait à la racine du dessin.",
+      sansComposant: "Choisissez d'abord un ou plusieurs composants dans le dessin, puis « Prendre les composants ».",
+      pasComposant: "Seuls des composants se dispersent (instances d'une même définition) : un groupe ou une géométrie libre n'est pas pris.",
+      composantsPris: function (n) { return n + (n > 1 ? " composants pris" : " composant pris") + " pour la dispersion."; },
+      sansZone: "Choisissez la zone : une face sans trou, des lignes en boucle, ou des lignes ouvertes formant une seule courbe.",
+      zonePrise: function (genre, v) { return genre === "courbe" ? "Courbe prise : " + v + "." : "Zone prise : " + v + "."; },
+      sansExclusion: "Choisissez le contour à exclure : une face sans trou ou des lignes en boucle.",
+      exclusionAjoutee: function (n) { return n + (n > 1 ? " exclusions" : " exclusion") + " dans la zone."; },
+      exclusionsVidees: "Exclusions retirées.",
+      zoneAbsente: "Prenez d'abord la zone de dispersion.",
+      composantsAbsents: "Prenez d'abord les composants à disperser.",
+      composantDisparu: "Un composant pris n'est plus dans le dessin : reprenez les composants.",
+      densiteAbsente: "Saisissez la densité : un nombre d'instances pour 100 m², plus grand que zéro.",
+      espacementAbsent: "Saisissez l'espacement le long de la courbe, en mètres, plus grand que zéro.",
+      echelleFausse: "Saisissez des échelles plus grandes que zéro, la minimale au plus égale à la maximale.",
+      rotationFausse: "Saisissez l'étendue de rotation, de 0 à 360 degrés.",
+      proportionsFausses: function (n) { return "Proportions : " + n + " nombres plus grands que zéro, séparés par « ; », un par composant pris (ou laissez vide pour des parts égales)."; },
+      graineFausse: "La graine est un nombre entier positif.",
+      trop: function (n, max) { return n + " instances dépasseraient le plafond de " + max + " par dispersion : baissez la densité ou réduisez la zone."; },
+      aucune: "Aucune instance ne tombe dans la zone hors exclusions et au-dessus du terrain : rien n'est posé.",
+      posee: function (n, h) { return n + (n > 1 ? " instances posées" : " instance posée") + (h ? " ; " + h + " hors du terrain, non posée" + (h > 1 ? "s" : "") : "") + "."; },
+      sansDerniere: "Aucune dispersion à refaire : dispersez d'abord.",
+      masquee: "Dispersion masquée (balise « Dispersion »).",
+      montree: "Dispersion montrée.",
+      nomGroupe: function (n) { return "Dispersion — " + n + " instances"; },
+      balise: "Dispersion",
+      res: { composants: "Composants pris", zone: "Zone", courbe: "Courbe", exclusions: "Exclusions", derniere: "Dernière dispersion", aucune: "aucune" },
+      resume: function (n, g) { return n + " instances · graine " + g; },
+      vide: "Prenez les composants et la zone pour disperser.",
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: scattering happens at the drawing's root.",
+      sansComposant: "First choose one or more components in the drawing, then « Take the components ».",
+      pasComposant: "Only components are scattered (instances of one definition): a group or loose geometry is not taken.",
+      composantsPris: function (n) { return n + (n > 1 ? " components taken" : " component taken") + " for the scatter."; },
+      sansZone: "Choose the zone: a face without holes, lines in a loop, or open lines forming a single curve.",
+      zonePrise: function (genre, v) { return genre === "courbe" ? "Curve taken: " + v + "." : "Zone taken: " + v + "."; },
+      sansExclusion: "Choose the outline to exclude: a face without holes or lines in a loop.",
+      exclusionAjoutee: function (n) { return n + (n > 1 ? " exclusions" : " exclusion") + " in the zone."; },
+      exclusionsVidees: "Exclusions removed.",
+      zoneAbsente: "First take the scatter zone.",
+      composantsAbsents: "First take the components to scatter.",
+      composantDisparu: "A taken component is no longer in the drawing: take the components again.",
+      densiteAbsente: "Type the density: a number of instances per 100 m², greater than zero.",
+      espacementAbsent: "Type the spacing along the curve, in metres, greater than zero.",
+      echelleFausse: "Type scales greater than zero, the minimum no greater than the maximum.",
+      rotationFausse: "Type the rotation range, from 0 to 360 degrees.",
+      proportionsFausses: function (n) { return "Proportions: " + n + " numbers greater than zero, separated by « ; », one per taken component (or leave empty for equal shares)."; },
+      graineFausse: "The seed is a positive whole number.",
+      trop: function (n, max) { return n + " instances would exceed the cap of " + max + " per scatter: lower the density or shrink the zone."; },
+      aucune: "No instance falls in the zone outside the exclusions and above the terrain: nothing is placed.",
+      posee: function (n, h) { return n + (n > 1 ? " instances placed" : " instance placed") + (h ? "; " + h + " outside the terrain, not placed" : "") + "."; },
+      sansDerniere: "No scatter to redo: scatter first.",
+      masquee: "Scatter hidden (« Scatter » tag).",
+      montree: "Scatter shown.",
+      nomGroupe: function (n) { return "Scatter — " + n + " instances"; },
+      balise: "Scatter",
+      res: { composants: "Components taken", zone: "Zone", courbe: "Curve", exclusions: "Exclusions", derniere: "Last scatter", aucune: "none" },
+      resume: function (n, g) { return n + " instances · seed " + g; },
+      vide: "Take the components and the zone to scatter.",
+    },
+  };
+  fr.disperser = R.fr;
+  en.disperser = R.en;
+})();
+// ——— Giration de véhicules (famille F09, lot 8) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.giration = "Giration";
+  en.onglets.giration = "Swept path";
+  fr.champs.vehicule = "Véhicule (table chargée)";
+  en.champs.vehicule = "Vehicle (loaded table)";
+  fr.col.giration = ["Contrôle", "Valeur"];
+  en.col.giration = ["Check", "Value"];
+  fr.note.giration = "Chargez une table de véhicules sourcée, choisissez le véhicule, puis le tracé : des lignes ouvertes suivies par le milieu de l'essieu avant. Les obstacles sont des contours (faces ou lignes en boucle) à ne pas empiéter.";
+  en.note.giration = "Load a sourced vehicle table, choose the vehicle, then the path: open lines followed by the middle of the front axle. Obstacles are outlines (faces or lines in a loop) not to be encroached.";
+  fr.encart.giration = "Aucun véhicule n'est fourni : leurs dimensions viennent de la table chargée, avec sa source. L'essieu arrière suit l'avant à l'empattement près (modèle à deux essieux, pas de 20 cm). L'enveloppe est la trace des quatre coins de la caisse ; un empiètement est signalé, jamais corrigé.";
+  en.encart.giration = "No vehicle is provided: their dimensions come from the loaded table, with its source. The rear axle follows the front one at the wheelbase (two-axle model, 20 cm step). The envelope is the trace of the body's four corners; an encroachment is flagged, never corrected.";
+  fr.op.giration = "Tracer la giration";
+  en.op.giration = "Draw the swept path";
+  fr.op.vehicules = "Charger la table de véhicules";
+  en.op.vehicules = "Load the vehicle table";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : la giration se trace à la racine du dessin.",
+      archiveRefusee: "Le fichier n'a pas pu être archivé : la table n'est pas chargée.",
+      tableRefusee: "Table de véhicules refusée : ",
+      erreurs: {
+        json: "le fichier n'est pas un JSON lisible.",
+        format: "format attendu « fadi-vehicules/1 ».",
+        entete: "il faut la source de la table (norme, constructeur ou guide) et sa date AAAA-MM-JJ.",
+        vide: "aucun véhicule.",
+        vehicule: function (i, k) { return "véhicule " + i + " : « " + k + " » manquant ou faux (nombres en mètres plus grands que zéro, braquage en degrés de 1 à 89)."; },
+      },
+      tableChargee: function (n) { return n + (n > 1 ? " véhicules chargés." : " véhicule chargé."); },
+      fichierModele: "modele-vehicules.json",
+      modeleEnregistre: "Modèle de table enregistré : remplissez chaque véhicule et la source, puis chargez-le.",
+      sansTable: "Chargez d'abord une table de véhicules sourcée : aucun véhicule n'est fourni.",
+      sansVehicule: "Choisissez le véhicule dans la table chargée.",
+      sansTrace: "Choisissez le tracé : des lignes ouvertes formant une seule courbe.",
+      tracePris: function (l) { return "Tracé pris : " + l + "."; },
+      sansObstacle: "Choisissez les obstacles : des faces, ou des lignes en boucle.",
+      obstacleTroue: "Une face d'obstacle est trouée : son ouverture compterait comme obstacle. Prenez des faces pleines, ou les lignes en boucle de chaque obstacle.",
+      obstaclesPris: function (n) { return n + (n > 1 ? " obstacles pris." : " obstacle pris."); },
+      obstaclesVides: "Obstacles retirés.",
+      traceAbsent: "Prenez d'abord le tracé.",
+      tropCourt: "Le tracé est plus court que l'empattement : rien n'est tracé.",
+      tracee: function (v) { return "Giration tracée pour « " + v + " »."; },
+      empiete: function (n, de, a) { return "Empiètement sur " + n + (n > 1 ? " obstacles" : " obstacle") + ", de " + de + " à " + a + " du départ."; },
+      tropSerre: function (r, m) { return "Tracé trop serré : braquage requis " + r + ", le véhicule n'en permet que " + m + "."; },
+      nomGroupe: function (v) { return "Giration — " + v; },
+      nomEnveloppe: "Enveloppe balayée",
+      nomRoues: "Traces de roues",
+      nomCaisse: "Caisse au départ et à l'arrivée",
+      balise: "Giration",
+      lignes: { longueur: "Longueur du tracé", braquage: "Braquage requis / permis", largeur: "Largeur balayée maximale", empietement: "Empiètement", aucun: "aucun", roues: "Traces de roues", nonEvaluee: "non évaluées (voie absente de la table)" },
+      res: { table: "Table", source: "Source", vehicule: "Véhicule", trace: "Tracé", obstacles: "Obstacles", aucun: "aucun" },
+      vide: "Chargez une table de véhicules, prenez le tracé, puis tracez la giration.",
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: the swept path is drawn at the drawing's root.",
+      archiveRefusee: "The file could not be archived: the table is not loaded.",
+      tableRefusee: "Vehicle table refused: ",
+      erreurs: {
+        json: "the file is not readable JSON.",
+        format: "expected format « fadi-vehicules/1 ».",
+        entete: "the table needs its source (standard, maker or guide) and its date YYYY-MM-DD.",
+        vide: "no vehicle.",
+        vehicule: function (i, k) { return "vehicle " + i + ": « " + k + " » missing or wrong (numbers in metres greater than zero, steering in degrees from 1 to 89)."; },
+      },
+      tableChargee: function (n) { return n + (n > 1 ? " vehicles loaded." : " vehicle loaded."); },
+      fichierModele: "vehicle-template.json",
+      modeleEnregistre: "Table template saved: fill in each vehicle and the source, then load it.",
+      sansTable: "First load a sourced vehicle table: no vehicle is provided.",
+      sansVehicule: "Choose the vehicle in the loaded table.",
+      sansTrace: "Choose the path: open lines forming a single curve.",
+      tracePris: function (l) { return "Path taken: " + l + "."; },
+      sansObstacle: "Choose the obstacles: faces, or lines in a loop.",
+      obstacleTroue: "An obstacle face has holes: its opening would count as an obstacle. Take solid faces, or the lines in a loop of each obstacle.",
+      obstaclesPris: function (n) { return n + (n > 1 ? " obstacles taken." : " obstacle taken."); },
+      obstaclesVides: "Obstacles removed.",
+      traceAbsent: "First take the path.",
+      tropCourt: "The path is shorter than the wheelbase: nothing is drawn.",
+      tracee: function (v) { return "Swept path drawn for « " + v + " »."; },
+      empiete: function (n, de, a) { return "Encroachment on " + n + (n > 1 ? " obstacles" : " obstacle") + ", from " + de + " to " + a + " from the start."; },
+      tropSerre: function (r, m) { return "Path too tight: steering needed " + r + ", the vehicle allows only " + m + "."; },
+      nomGroupe: function (v) { return "Swept path — " + v; },
+      nomEnveloppe: "Swept envelope",
+      nomRoues: "Wheel tracks",
+      nomCaisse: "Body at start and end",
+      balise: "Swept path",
+      lignes: { longueur: "Path length", braquage: "Steering needed / allowed", largeur: "Greatest swept width", empietement: "Encroachment", aucun: "none", roues: "Wheel tracks", nonEvaluee: "not assessed (track width missing from the table)" },
+      res: { table: "Table", source: "Source", vehicule: "Vehicle", trace: "Path", obstacles: "Obstacles", aucun: "none" },
+      vide: "Load a vehicle table, take the path, then draw the swept path.",
+    },
+  };
+  fr.giration = R.fr;
+  en.giration = R.en;
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -3912,6 +4104,577 @@ async function etatTerrassement(sep) {
   return e;
 }
 
+// ——————————————————————————————————————— Disperser des composants (famille F09, lot 7, mission M10)
+//
+// Les composants pris sont copiés (instances de la même définition) en un pas par « modele.disposer » (protocole 1.13) :
+// sur une zone en plan, à la densité saisie (tirage uniforme reproductible par sa graine, distance minimale facultative,
+// exclusions) ; ou le long d'une courbe, à l'espacement saisi. Chaque instance est posée à la cote du terrain (sinon à
+// celle de la zone), tournée autour de la verticale et mise à l'échelle au hasard dans les étendues saisies. Rien n'est
+// fourni : densité, espacement, étendues et proportions sont saisis.
+
+var MAX_INSTANCES = 2000;
+var MAX_CANDIDATS = 200000;
+var dispersion = { composants: [], zone: null, exclusions: [], derniere: null, baliseVisible: true };
+
+/** Tirage pseudo-aléatoire reproductible (mulberry32) : même graine, même suite. */
+function tirage(graine) {
+  var a = graine >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    var t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+var airePolygone = function (poly) {
+  var s = 0;
+  for (var i = 0; i < poly.length; i++) { var a = poly[i], b = poly[(i + 1) % poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return Math.abs(s) / 2;
+};
+
+/** Lignes choisies formant une seule courbe ouverte, ordonnée : points [x, y, z], ou null. */
+async function courbeChoisie() {
+  var sel = await planche.selection.lire();
+  var m = await planche.modele.lire();
+  var aretes = traceSelectionne(m, sel);
+  if (!aretes || !aretes.length) return null;
+  var cle = function (q) { return q.map(function (v) { return v.toFixed(6); }).join(","); };
+  var deg = {};
+  aretes.forEach(function (e) { e.points.forEach(function (q) { deg[cle(q)] = (deg[cle(q)] || 0) + 1; }); });
+  var bout = null;
+  aretes.forEach(function (e) { e.points.forEach(function (q) { if (deg[cle(q)] === 1 && !bout) bout = q; }); });
+  if (!bout) return null;
+  var pts = [bout], pris = {}, courant = cle(bout);
+  for (var n = 0; n < aretes.length; n++) {
+    var i = -1;
+    for (var k = 0; k < aretes.length; k++) if (!pris[k] && (cle(aretes[k].points[0]) === courant || cle(aretes[k].points[1]) === courant)) { i = k; break; }
+    if (i < 0) return null;
+    pris[i] = true;
+    var e = aretes[i];
+    var b = cle(e.points[0]) === courant ? e.points[1] : e.points[0];
+    pts.push(b);
+    courant = cle(b);
+  }
+  return { points: pts, aretes: aretes.map(function (a) { return a.id; }) };
+}
+
+/** Cote d'un point du plan sur le contour de la zone (plan de Newell), pour une zone sans terrain. */
+function plandeContour(pts3) {
+  var n = [0, 0, 0], c = [0, 0, 0];
+  for (var i = 0; i < pts3.length; i++) {
+    var a = pts3[i], b = pts3[(i + 1) % pts3.length];
+    n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    c[0] += a[0] / pts3.length; c[1] += a[1] / pts3.length; c[2] += a[2] / pts3.length;
+  }
+  if (Math.abs(n[2]) < EPS) return function () { return c[2]; };
+  return function (q) { return c[2] - (n[0] * (q[0] - c[0]) + n[1] * (q[1] - c[1])) / n[2]; };
+}
+
+async function prendreComposants() {
+  var y = tx().disperser;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var l = await objetsChoisis(t);
+  if (!l.length) return alerte(y.sansComposant);
+  if (l.some(function (o) { return o.genre !== "composant"; })) return alerte(y.pasComposant);
+  dispersion.composants = l.map(function (o) { return { id: o.id, nom: o.nom }; });
+  return info(y.composantsPris(l.length));
+}
+
+async function prendreZone() {
+  var y = tx().disperser;
+  var sep = (await planche.unites.lire()).separateur;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var ct = await contourChoisi();
+  if (ct) {
+    var m = await planche.modele.lire();
+    var pts3 = ct.faces.length ? m.faces.filter(function (f) { return f.id === ct.faces[0]; })[0].points : null;
+    dispersion.zone = { genre: "surface", poly: ct.points, pts3: pts3 || null, aire: airePolygone(ct.points) };
+    if (!pts3) {
+      var z = {};
+      m.aretes.forEach(function (e) { if (ct.aretes.indexOf(e.id) >= 0) e.points.forEach(function (q) { z[q[0].toFixed(6) + "," + q[1].toFixed(6)] = q[2]; }); });
+      dispersion.zone.pts3 = ct.points.map(function (q) { var k = z[q[0].toFixed(6) + "," + q[1].toFixed(6)]; return [q[0], q[1], k === undefined ? 0 : k]; });
+    }
+    dispersion.exclusions = [];
+    return info(y.zonePrise("surface", aire(dispersion.zone.aire, sep)));
+  }
+  var c = await courbeChoisie();
+  if (!c) return alerte(y.sansZone);
+  var L = 0;
+  for (var i = 1; i < c.points.length; i++) L += Math.hypot(c.points[i][0] - c.points[i - 1][0], c.points[i][1] - c.points[i - 1][1]);
+  dispersion.zone = { genre: "courbe", points: c.points, longueur: L };
+  dispersion.exclusions = [];
+  return info(y.zonePrise("courbe", fixe(L, 2, sep) + " m"));
+}
+
+async function ajouterExclusion() {
+  var y = tx().disperser;
+  var ct = await contourChoisi();
+  if (!ct) return alerte(y.sansExclusion);
+  dispersion.exclusions.push(ct.points);
+  return info(y.exclusionAjoutee(dispersion.exclusions.length));
+}
+
+async function viderExclusions() {
+  dispersion.exclusions = [];
+  return info(tx().disperser.exclusionsVidees);
+}
+
+/** Réglages lus et contrôlés : { densite | espacement, dmin, rot, e0, e1, parts, graine } ou un motif. */
+function reglagesDispersion() {
+  var y = tx().disperser;
+  if (!dispersion.zone) return { motif: y.zoneAbsente };
+  if (!dispersion.composants.length) return { motif: y.composantsAbsents };
+  var r = {};
+  if (dispersion.zone.genre === "surface") {
+    r.densite = lireNombreSaisi(valeurs.densite);
+    if (r.densite === null) return { motif: y.densiteAbsente };
+  } else {
+    r.espacement = lireNombreSaisi(valeurs.espacement);
+    if (r.espacement === null) return { motif: y.espacementAbsent };
+  }
+  r.dmin = lireNombreSaisi(valeurs.distanceMin, true);
+  if (r.dmin === null) r.dmin = 0;
+  r.rot = lireNombreSaisi(valeurs.rotationMax, true);
+  if (r.rot === null || r.rot > 360) return { motif: y.rotationFausse };
+  r.e0 = lireNombreSaisi(valeurs.echelleMin);
+  r.e1 = lireNombreSaisi(valeurs.echelleMax);
+  if (r.e0 === null || r.e1 === null || r.e0 > r.e1) return { motif: y.echelleFausse };
+  var n = dispersion.composants.length;
+  var brut = String(valeurs.proportions || "").trim();
+  if (!brut) r.parts = dispersion.composants.map(function () { return 1; });
+  else {
+    r.parts = brut.split(";").map(function (b) { return lireNombreSaisi(b.trim()); });
+    if (r.parts.length !== n || r.parts.some(function (v) { return v === null; })) return { motif: y.proportionsFausses(n) };
+  }
+  var g = String(valeurs.graine || "").trim();
+  if (!/^\d{1,9}$/.test(g) || Number(g) < 1) return { motif: y.graineFausse };
+  r.graine = Number(g);
+  return r;
+}
+
+/** Points tirés en plan (sans cote) : sur la zone à la densité, ou le long de la courbe à l'espacement. */
+function tirerPoints(r, hasard) {
+  var z = dispersion.zone, l = [];
+  if (z.genre === "courbe") {
+    var p = z.points, reste = 0, longueur = 0;
+    for (var m = 1; m < p.length; m++) longueur += Math.hypot(p[m][0] - p[m - 1][0], p[m][1] - p[m - 1][1]);
+    // Nombre de points connu avant l'échantillonnage : un espacement minuscule est refusé tout de suite, sans allouer.
+    var attendus = Math.floor(longueur / r.espacement + 1e-9) + 1;
+    if (attendus > MAX_INSTANCES) return { trop: attendus };
+    l.push([p[0][0], p[0][1], p[0][2]]);
+    for (var i = 1; i < p.length; i++) {
+      var a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      var s = r.espacement - reste;
+      while (s <= d + 1e-9) {
+        var u = d > 0 ? s / d : 0;
+        l.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]);
+        s += r.espacement;
+      }
+      reste = d - (s - r.espacement);
+    }
+    return { points: l };
+  }
+  var xs = z.poly.map(function (q) { return q[0]; }), ys = z.poly.map(function (q) { return q[1]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  // Tirage uniforme sur la boîte de la zone : la densité attendue est la même partout dans la zone.
+  var k = Math.round((r.densite * (x1 - x0) * (y1 - y0)) / 100);
+  if (k > MAX_CANDIDATS) return { trop: Math.round((r.densite * z.aire) / 100) };
+  for (var j = 0; j < k; j++) {
+    var q = [x0 + hasard() * (x1 - x0), y0 + hasard() * (y1 - y0)];
+    if (!dansPolygone(q, z.poly)) continue;
+    if (dispersion.exclusions.some(function (e) { return dansPolygone(q, e); })) continue;
+    if (r.dmin > 0 && l.some(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) < r.dmin; })) continue;
+    l.push(q);
+    if (l.length > MAX_INSTANCES) return { trop: l.length };
+  }
+  return { points: l };
+}
+
+/** Poses par composant : [[x, y, z, angle, échelle]…] ; cote du terrain, sinon de la zone. */
+async function posesDispersion(r) {
+  var hasard = tirage(r.graine);
+  var tp = tirerPoints(r, hasard);
+  if (tp.trop) return { trop: tp.trop };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  var idx = null;
+  if (choix) {
+    var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), choix.objet.id);
+    if (tris.length) idx = indexTerrain(tris);
+  }
+  var cote = dispersion.zone.genre === "surface" ? plandeContour(dispersion.zone.pts3) : null;
+  var total = r.parts.reduce(function (a, b) { return a + b; }, 0);
+  var parComposant = dispersion.composants.map(function () { return []; });
+  var hors = 0;
+  tp.points.forEach(function (q) {
+    var z = idx ? coteSous(idx, q) : q.length > 2 ? q[2] : cote(q);
+    // Le tirage avance toujours de trois nombres par point : un point hors du terrain ne décale pas les suivants.
+    var u = hasard() * total, a = (hasard() - 0.5) * r.rot, e = r.e0 + hasard() * (r.e1 - r.e0);
+    if (z === null) { hors++; return; }
+    var c = 0;
+    while (c < r.parts.length - 1 && u >= r.parts[c]) { u -= r.parts[c]; c++; }
+    parComposant[c].push([q[0], q[1], z, Math.round(a * 100) / 100, Math.round(e * 1000) / 1000]);
+  });
+  return { poses: parComposant, hors: hors };
+}
+
+async function dernieresDispersions() {
+  return objetsAnalyse("dispersion");
+}
+
+async function disperser(refaire) {
+  var x = tx(), y = x.disperser;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var r = reglagesDispersion();
+  if (r.motif) return alerte(r.motif);
+  var places = (await planche.objets.lire()).objets;
+  var origines = {};
+  places.forEach(function (o) { origines[o.id] = o; });
+  if (dispersion.composants.some(function (c) { return !origines[c.id]; })) return alerte(y.composantDisparu);
+  var anciennes = refaire ? await dernieresDispersions() : [];
+  if (refaire && !anciennes.length) return alerte(y.sansDerniere);
+  var p = await posesDispersion(r);
+  if (p.trop) return alerte(y.trop(p.trop, MAX_INSTANCES));
+  var n = p.poses.reduce(function (a, l) { return a + l.length; }, 0);
+  if (n > MAX_INSTANCES) return alerte(y.trop(n, MAX_INSTANCES));
+  if (!n) return alerte(y.aucune);
+  var parts = dispersion.composants.map(function (c, i) { return { nom: c.nom, part: r.parts[i], instances: p.poses[i].length }; });
+  await enUnPas(refaire ? x.op.retirage : x.op.disperser, async function () {
+    if (refaire) await planche.modele.effacer([anciennes[anciennes.length - 1].objet.id]);
+    var avant = {};
+    (await planche.objets.lire()).objets.forEach(function (o) { avant[o.id] = true; });
+    // Point d'insertion : centre du bas de la boîte du composant (un composant créé garde souvent l'origine du dessin).
+    var monde = await planche.modele.lire({ portee: "monde" });
+    for (var i = 0; i < dispersion.composants.length; i++) {
+      if (!p.poses[i].length) continue;
+      var o = origines[dispersion.composants[i].id];
+      await planche.modele.disposer([o.id], pointInsertion({ genre: "groupe", id: o.id, origine: o.origine }, monde), p.poses[i]);
+    }
+    var nouveaux = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && !avant[o.id]; }).map(function (o) { return o.id; });
+    var g = await planche.modele.grouper(nouveaux, y.nomGroupe(n));
+    var b = await planche.balises.creer(y.balise);
+    await planche.balises.appliquer([g], b);
+    await planche.donnees.ecrire(g, "dispersion", { graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
+    dispersion.baliseVisible = true;
+    await planche.balises.afficher(b, true);
+  });
+  dispersion.derniere = { instances: n, graine: r.graine, parts: parts };
+  return info(y.posee(n, p.hors));
+}
+
+async function nouveauTirage() {
+  var g = Number(String(valeurs.graine || "").trim());
+  valeurs.graine = String(isFinite(g) && g >= 1 ? Math.floor(g) + 1 : 1);
+  return disperser(true);
+}
+
+async function basculerDispersion() {
+  var y = tx().disperser;
+  var l = await dernieresDispersions();
+  if (!l.length) return alerte(y.sansDerniere);
+  var b = l[l.length - 1].donnee.balise;
+  dispersion.baliseVisible = !dispersion.baliseVisible;
+  await enUnPas(y.balise, function () { return planche.balises.afficher(b, dispersion.baliseVisible); });
+  return info(dispersion.baliseVisible ? y.montree : y.masquee);
+}
+
+async function etatDisperser(sep) {
+  var x = tx(), y = x.disperser;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var courbe = dispersion.zone && dispersion.zone.genre === "courbe";
+  if (courbe) e.formulaire.push({ id: "espacement", libelle: x.champs.espacement, valeur: valeurs.espacement });
+  else {
+    e.formulaire.push({ id: "densite", libelle: x.champs.densite, valeur: valeurs.densite });
+    e.formulaire.push({ id: "distanceMin", libelle: x.champs.distanceMin, valeur: valeurs.distanceMin });
+  }
+  ["rotationMax", "echelleMin", "echelleMax", "proportions", "graine"].forEach(function (k) { e.formulaire.push({ id: k, libelle: x.champs[k], valeur: valeurs[k] }); });
+  var t = await terrains();
+  var r = reglagesDispersion();
+  var dernieres = await dernieresDispersions();
+  e.inactifs["disperser"] = t.dans ? y.groupeOuvert : r.motif || null;
+  e.inactifs["nouveau-tirage"] = t.dans ? y.groupeOuvert : r.motif || (!dernieres.length ? y.sansDerniere : null);
+  e.inactifs["basculer-dispersion"] = !dernieres.length ? y.sansDerniere : null;
+  e.inactifs["vider-exclusions"] = !dispersion.exclusions.length ? y.sansExclusion : null;
+  if (dispersion.composants.length) e.resultats.push({ libelle: y.res.composants, valeur: String(dispersion.composants.length) });
+  if (dispersion.zone) e.resultats.push(courbe ? { libelle: y.res.courbe, valeur: fixe(dispersion.zone.longueur, 2, sep) + " m" } : { libelle: y.res.zone, valeur: aire(dispersion.zone.aire, sep) });
+  if (dispersion.zone && !courbe) e.resultats.push({ libelle: y.res.exclusions, valeur: dispersion.exclusions.length ? dispersion.exclusions.length + " · " + aire(dispersion.exclusions.reduce(function (a, p) { return a + airePolygone(p); }, 0), sep) : y.res.aucune });
+  if (dernieres.length) { var d = dernieres[dernieres.length - 1].donnee; e.resultats.push({ libelle: y.res.derniere, valeur: y.resume(d.instances, d.graine) }); }
+  var parts = dernieres.length ? dernieres[dernieres.length - 1].donnee.composants || [] : [];
+  var total = parts.reduce(function (a, c) { return a + c.part; }, 0);
+  if (parts.length) parts.forEach(function (c) { e.lignes.push({ genre: "ligne", cellules: [c.nom, fixe((c.part / total) * 100, 0, sep) + " %", String(c.instances)] }); });
+  else dispersion.composants.forEach(function (c) { e.lignes.push({ genre: "ligne", cellules: [c.nom, "–", "–"] }); });
+  if (!e.lignes.length && !e.resultats.length) e.vide = y.vide;
+  return e;
+}
+
+// ——————————————————————————————————————— Giration de véhicules (famille F09, lot 8, mission M9)
+//
+// Aucun véhicule fourni : la table « fadi-vehicules/1 » chargée (archivée telle quelle) donne pour chaque véhicule son
+// empattement, ses porte-à-faux, sa largeur, sa voie (facultative) et son braquage maximal, avec la source de la table.
+// Modèle à deux essieux : le milieu de l'essieu avant suit le tracé, l'arrière le suit à l'empattement (tractrice, pas de
+// 20 cm). L'enveloppe est la trace des quatre coins de la caisse, les traces de roues celles des quatre roues ; un
+// empiètement sur un obstacle (contour) est signalé avec ses abscisses, jamais corrigé.
+
+var FORMAT_VEHICULES = "fadi-vehicules/1";
+var CHAMPS_VEHICULE = ["empattement", "porteAFauxAvant", "porteAFauxArriere", "largeur", "braquage"];
+var PAS_GIRATION = 0.2;
+var MAX_PAS_GIRATION = 20000;
+var giration = { trace: null, obstacles: [], resultat: null };
+
+function lireTableVehicules(brut) {
+  var e = tx().giration.erreurs;
+  var d;
+  try { d = JSON.parse(texte(brut).replace(/^﻿/, "")); } catch (err) { return { erreur: e.json }; }
+  if (!d || d.format !== FORMAT_VEHICULES) return { erreur: e.format };
+  if (typeof d.source !== "string" || !d.source.trim() || typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { erreur: e.entete };
+  if (!Array.isArray(d.vehicules) || !d.vehicules.length) return { erreur: e.vide };
+  var l = [];
+  for (var i = 0; i < d.vehicules.length && i < 50; i++) {
+    var v = d.vehicules[i] || {};
+    if (typeof v.nom !== "string" || !v.nom.trim()) return { erreur: e.vehicule(i + 1, "nom") };
+    var r = { nom: v.nom.trim().slice(0, 60) };
+    for (var k = 0; k < CHAMPS_VEHICULE.length; k++) {
+      var c = CHAMPS_VEHICULE[k], n = v[c];
+      var ok = typeof n === "number" && isFinite(n) && (c === "braquage" ? n >= 1 && n <= 89 : n > 0 || ((c === "porteAFauxAvant" || c === "porteAFauxArriere") && n === 0));
+      if (!ok) return { erreur: e.vehicule(i + 1, c) };
+      r[c] = n;
+    }
+    if (v.voie !== undefined && v.voie !== null) {
+      if (typeof v.voie !== "number" || !(v.voie > 0) || v.voie > r.largeur) return { erreur: e.vehicule(i + 1, "voie") };
+      r.voie = v.voie;
+    } else r.voie = null;
+    l.push(r);
+  }
+  return { table: { source: d.source.trim().slice(0, 160), date: d.date, vehicules: l }, n: l.length };
+}
+
+async function chargerVehicules() {
+  var x = tx(), y = x.giration;
+  var f = await planche.fichiers.ouvrir([".json"], { archiver: true });
+  if (!f) return;
+  if (!f.archive) return alerte(y.archiveRefusee);
+  var r = lireTableVehicules(f.texte);
+  if (r.erreur) return alerte(y.tableRefusee + r.erreur);
+  r.table.archive = { id: f.archive.id, empreinte: f.archive.empreinte, nom: String(f.nom || "").slice(0, 80) };
+  await enUnPas(x.op.vehicules, function () { return planche.donnees.ecrire("projet", "giration.vehicules", r.table); });
+  if (!r.table.vehicules.some(function (v) { return v.nom === valeurs.vehicule; })) valeurs.vehicule = r.table.vehicules[0].nom;
+  return info(y.tableChargee(r.n));
+}
+
+async function enregistrerModeleVehicules() {
+  var y = tx().giration;
+  var modele = { format: FORMAT_VEHICULES, source: "", date: new Date().toISOString().slice(0, 10), unites: "m, degrés", vehicules: [{ nom: "", empattement: null, porteAFauxAvant: null, porteAFauxArriere: null, largeur: null, voie: null, braquage: null }] };
+  if (await planche.fichiers.enregistrer(y.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(y.modeleEnregistre);
+}
+
+var tableVehicules = async function () { return planche.donnees.lire("projet", "giration.vehicules").catch(function () { return null; }); };
+
+async function prendreTrace() {
+  var y = tx().giration;
+  var sep = (await planche.unites.lire()).separateur;
+  if ((await terrains()).dans) return alerte(y.groupeOuvert);
+  var c = await courbeChoisie();
+  if (!c) return alerte(y.sansTrace);
+  var L = 0;
+  for (var i = 1; i < c.points.length; i++) L += Math.hypot(c.points[i][0] - c.points[i - 1][0], c.points[i][1] - c.points[i - 1][1]);
+  giration.trace = { points: c.points, longueur: L };
+  giration.resultat = null;
+  return info(y.tracePris(fixe(L, 2, sep) + " m"));
+}
+
+async function prendreObstacles() {
+  var y = tx().giration;
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  // Une face trouée est refusée (comme pour le contour choisi) : son ouverture serait sinon comptée comme obstacle.
+  if (faces.some(function (f) { return f.trous > 0; })) return alerte(y.obstacleTroue);
+  var l = faces.map(function (f) { return f.points.map(function (q) { return [q[0], q[1]]; }); });
+  if (!l.length) {
+    var ct = await contourChoisi();
+    if (ct) l = [ct.points];
+  }
+  if (!l.length) return alerte(y.sansObstacle);
+  giration.obstacles = giration.obstacles.concat(l);
+  giration.resultat = null;
+  return info(y.obstaclesPris(giration.obstacles.length));
+}
+
+async function viderObstacles() {
+  giration.obstacles = [];
+  giration.resultat = null;
+  return info(tx().giration.obstaclesVides);
+}
+
+/** Tracé rééchantillonné au pas : points [x, y, z] et abscisses. */
+function reechantillonner(pts, pas) {
+  var r = [[pts[0][0], pts[0][1], pts[0][2]]], s = [0], reste = 0, cumul = 0;
+  for (var i = 1; i < pts.length; i++) {
+    var a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    var t = pas - reste;
+    while (t <= d + 1e-9) {
+      var u = d > 0 ? t / d : 0;
+      r.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]);
+      s.push(cumul + t);
+      t += pas;
+    }
+    reste = d - (t - pas);
+    cumul += d;
+  }
+  var fin = pts[pts.length - 1], der = r[r.length - 1];
+  if (Math.hypot(fin[0] - der[0], fin[1] - der[1]) > 1e-6) { r.push([fin[0], fin[1], fin[2]]); s.push(cumul); }
+  return { points: r, abscisses: s };
+}
+
+var segmentsCoupes = function (a, b, c, d) {
+  var o = function (p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+  var d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+};
+/** Deux polygones du plan se touchent : un sommet dans l'autre, ou deux côtés qui se coupent. */
+function polygonesSeTouchent(p, q) {
+  if (p.some(function (a) { return dansPolygone(a, q); }) || q.some(function (a) { return dansPolygone(a, p); })) return true;
+  for (var i = 0; i < p.length; i++) for (var j = 0; j < q.length; j++) if (segmentsCoupes(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length])) return true;
+  return false;
+}
+
+/**
+ * Simulation : { pas: [{ F, R, h, n, s, braquage }], coins, roues, empietements, braquageMax, largeurMax } ou un motif.
+ * F suit le tracé ; R = F − empattement × (F − R précédent) normalisé (tractrice) ; départ aligné sur le premier pas.
+ */
+function simulerGiration(v, trace, obstacles) {
+  var y = tx().giration;
+  if (trace.longueur <= v.empattement) return { motif: y.tropCourt };
+  var e = reechantillonner(trace.points, PAS_GIRATION);
+  if (e.points.length > MAX_PAS_GIRATION) return { motif: y.tropCourt };
+  var P = e.points, L = v.empattement;
+  var t0 = [P[1][0] - P[0][0], P[1][1] - P[0][1]], l0 = Math.hypot(t0[0], t0[1]);
+  var R = [P[0][0] - (L * t0[0]) / l0, P[0][1] - (L * t0[1]) / l0];
+  var res = { pas: [], braquageMax: 0, largeurMax: 0, touches: {}, empietement: null };
+  var w = v.largeur / 2;
+  for (var i = 0; i < P.length; i++) {
+    var F = P[i];
+    var hx = F[0] - R[0], hy = F[1] - R[1], hl = Math.hypot(hx, hy);
+    if (hl > 1e-12) { R = [F[0] - (L * hx) / hl, F[1] - (L * hy) / hl]; hx /= hl; hy /= hl; }
+    var n = [-hy, hx];
+    // Braquage : angle entre l'axe du véhicule et la tangente du tracé au point avant.
+    var a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], tx_ = b[0] - a[0], ty_ = b[1] - a[1], tl = Math.hypot(tx_, ty_);
+    var br = tl > 1e-12 ? Math.abs(Math.atan2(hx * ty_ - hy * tx_, hx * tx_ + hy * ty_)) * 180 / Math.PI : 0;
+    res.braquageMax = Math.max(res.braquageMax, br);
+    var av = [F[0] + hx * v.porteAFauxAvant, F[1] + hy * v.porteAFauxAvant], ar = [R[0] - hx * v.porteAFauxArriere, R[1] - hy * v.porteAFauxArriere];
+    var coins = [[av[0] + n[0] * w, av[1] + n[1] * w], [av[0] - n[0] * w, av[1] - n[1] * w], [ar[0] - n[0] * w, ar[1] - n[1] * w], [ar[0] + n[0] * w, ar[1] + n[1] * w]];
+    var pas = { F: F, R: R, n: n, s: e.abscisses[i], coins: coins };
+    if (v.voie) { var u = v.voie / 2; pas.roues = [[F[0] + n[0] * u, F[1] + n[1] * u], [F[0] - n[0] * u, F[1] - n[1] * u], [R[0] + n[0] * u, R[1] + n[1] * u], [R[0] - n[0] * u, R[1] - n[1] * u]]; }
+    obstacles.forEach(function (o, k) {
+      if (!polygonesSeTouchent(coins, o)) return;
+      res.touches[k] = true;
+      if (!res.empietement) res.empietement = { de: pas.s, a: pas.s };
+      res.empietement.a = pas.s;
+    });
+    res.pas.push(pas);
+  }
+  // Largeur balayée : à chaque pas, écart latéral extrême des quatre coins de tous les pas voisins, mesuré
+  // perpendiculairement au tracé au point avant (approximation au pas près).
+  res.pas.forEach(function (p) {
+    var mn = Infinity, mx = -Infinity;
+    res.pas.forEach(function (q) {
+      if (Math.abs(q.s - p.s) > v.empattement + v.porteAFauxAvant + v.porteAFauxArriere) return;
+      q.coins.forEach(function (c) {
+        var dx = c[0] - p.F[0], dy = c[1] - p.F[1];
+        if (Math.abs(dx * -p.n[1] + dy * p.n[0]) > PAS_GIRATION / 2) return;
+        var d = dx * p.n[0] + dy * p.n[1];
+        mn = Math.min(mn, d); mx = Math.max(mx, d);
+      });
+    });
+    if (mx > mn) res.largeurMax = Math.max(res.largeurMax, mx - mn);
+  });
+  return res;
+}
+
+async function tracerGiration() {
+  var x = tx(), y = x.giration;
+  var sep = (await planche.unites.lire()).separateur;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var table = await tableVehicules();
+  if (!table) return alerte(y.sansTable);
+  var v = table.vehicules.filter(function (k) { return k.nom === valeurs.vehicule; })[0];
+  if (!v) return alerte(y.sansVehicule);
+  if (!giration.trace) return alerte(y.traceAbsent);
+  var r = simulerGiration(v, giration.trace, giration.obstacles);
+  if (r.motif) return alerte(r.motif);
+  // Cotes : terrain sous le point s'il y en a un, sinon cote du tracé au point avant.
+  var choix = terrainAnalyse(t), idx = null;
+  if (choix) { var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), choix.objet.id); if (tris.length) idx = indexTerrain(tris); }
+  var z = function (q, p) { var k = idx ? coteSous(idx, q) : null; return (k === null ? p.F[2] : k) + 0.02; };
+  var trace = function (ix) {
+    var segs = [];
+    for (var i = 1; i < r.pas.length; i++) {
+      var a = ix(r.pas[i - 1]), b = ix(r.pas[i]);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
+      segs.push([[a[0], a[1], z(a, r.pas[i - 1])], [b[0], b[1], z(b, r.pas[i])]]);
+    }
+    return segs;
+  };
+  var env = [], roues = [], caisse = [];
+  [0, 1, 2, 3].forEach(function (k) { env = env.concat(trace(function (p) { return p.coins[k]; })); });
+  if (v.voie) [0, 1, 2, 3].forEach(function (k) { roues = roues.concat(trace(function (p) { return p.roues[k]; })); });
+  [r.pas[0], r.pas[r.pas.length - 1]].forEach(function (p) {
+    for (var k = 0; k < 4; k++) { var a = p.coins[k], b = p.coins[(k + 1) % 4]; caisse.push([[a[0], a[1], z(a, p)], [b[0], b[1], z(b, p)]]); }
+  });
+  var anciens = await objetsAnalyse("giration");
+  await enUnPas(x.op.giration, async function () {
+    if (anciens.length) await planche.modele.effacer(anciens.map(function (o) { return o.objet.id; }));
+    var parts = [await groupeDeLignes(env, y.nomEnveloppe), await groupeDeLignes(caisse, y.nomCaisse)];
+    if (roues.length) parts.push(await groupeDeLignes(roues, y.nomRoues));
+    var g = await planche.modele.grouper(parts, y.nomGroupe(v.nom));
+    var b = await planche.balises.creer(y.balise);
+    await planche.balises.appliquer([g], b);
+    await planche.donnees.ecrire(g, "giration", { vehicule: v, source: table.source, longueur: giration.trace.longueur, braquageMax: r.braquageMax, largeurMax: r.largeurMax, empietement: r.empietement, obstaclesTouches: Object.keys(r.touches).length });
+  });
+  giration.resultat = { vehicule: v.nom, braquageMax: r.braquageMax, braquage: v.braquage, largeurMax: r.largeurMax, empietement: r.empietement, touches: Object.keys(r.touches).length, voie: v.voie, longueur: giration.trace.longueur };
+  await info(y.tracee(v.nom));
+  if (r.braquageMax > v.braquage) await alerte(y.tropSerre(fixe(r.braquageMax, 1, sep) + "°", fixe(v.braquage, 1, sep) + "°"));
+  if (r.empietement) await alerte(y.empiete(Object.keys(r.touches).length, fixe(r.empietement.de, 1, sep) + " m", fixe(r.empietement.a, 1, sep) + " m"));
+}
+
+async function etatGiration(sep) {
+  var x = tx(), y = x.giration;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var table = await tableVehicules();
+  var t = await terrains();
+  if (table) {
+    e.formulaire.push({ id: "vehicule", libelle: x.champs.vehicule, valeur: valeurs.vehicule, choix: [{ valeur: "", libelle: "–" }].concat(table.vehicules.map(function (v) { return { valeur: v.nom, libelle: v.nom }; })) });
+    e.resultats.push({ libelle: y.res.table, valeur: (table.archive && table.archive.nom ? table.archive.nom + " · " : "") + table.date });
+    e.resultats.push({ libelle: y.res.source, valeur: table.source });
+  }
+  var v = table ? table.vehicules.filter(function (k) { return k.nom === valeurs.vehicule; })[0] : null;
+  if (v) e.resultats.push({ libelle: y.res.vehicule, valeur: fixe(v.empattement, 2, sep) + " · " + fixe(v.largeur, 2, sep) + " m · " + fixe(v.braquage, 0, sep) + "°" });
+  if (giration.trace) e.resultats.push({ libelle: y.res.trace, valeur: fixe(giration.trace.longueur, 2, sep) + " m" });
+  e.resultats.push({ libelle: y.res.obstacles, valeur: giration.obstacles.length ? String(giration.obstacles.length) : y.res.aucun });
+  e.inactifs["tracer-giration"] = t.dans ? y.groupeOuvert : !table ? y.sansTable : !v ? y.sansVehicule : !giration.trace ? y.traceAbsent : null;
+  e.inactifs["vider-obstacles"] = giration.obstacles.length ? null : y.sansObstacle;
+  var r = giration.resultat;
+  if (r) {
+    e.lignes.push({ genre: "ligne", cellules: [y.lignes.longueur, fixe(r.longueur, 2, sep) + " m"] });
+    e.lignes.push({ genre: "ligne", ton: r.braquageMax > r.braquage ? "alerte" : "ok", cellules: [y.lignes.braquage, fixe(r.braquageMax, 1, sep) + "° / " + fixe(r.braquage, 1, sep) + "°"] });
+    e.lignes.push({ genre: "ligne", cellules: [y.lignes.largeur, fixe(r.largeurMax, 2, sep) + " m"] });
+    e.lignes.push({ genre: "ligne", ton: r.empietement ? "alerte" : "ok", cellules: [y.lignes.empietement, r.empietement ? r.touches + " · " + fixe(r.empietement.de, 1, sep) + " – " + fixe(r.empietement.a, 1, sep) + " m" : y.lignes.aucun] });
+    if (!r.voie) e.lignes.push({ genre: "ligne", cellules: [y.lignes.roues, y.lignes.nonEvaluee] });
+  }
+  if (!table && !giration.trace) e.vide = y.vide;
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -3947,6 +4710,14 @@ async function etat() {
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "terrassement") {
     e = await etatTerrassement(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "disperser") {
+    e = await etatDisperser(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "giration") {
+    e = await etatGiration(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "ratios") {
@@ -4053,6 +4824,19 @@ action("imposer-rupture", imposerRupture);
 action("poser-plateforme", poserLaPlateforme);
 action("calculer-volumes", function () { return calculerVolumes(false); });
 action("cote-equilibre", proposerEquilibre);
+action("disperser", function () { return disperser(false); });
+action("prendre-composants", prendreComposants);
+action("prendre-zone", prendreZone);
+action("ajouter-exclusion", ajouterExclusion);
+action("vider-exclusions", viderExclusions);
+action("nouveau-tirage", nouveauTirage);
+action("basculer-dispersion", basculerDispersion);
+action("tracer-giration", tracerGiration);
+action("charger-vehicules", chargerVehicules);
+action("modele-vehicules", enregistrerModeleVehicules);
+action("prendre-trace", prendreTrace);
+action("prendre-obstacles", prendreObstacles);
+action("vider-obstacles", viderObstacles);
 action("charger-regles-urbanisme", chargerReglesUrbanisme);
 action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
@@ -4107,6 +4891,10 @@ commandeAnalyse("imposer-rupture", imposerRupture, null, "retouches");
 commandeAnalyse("plateforme", poserLaPlateforme, null, "terrassement");
 commandeAnalyse("volumes-terrassement", function () { return calculerVolumes(false); }, null, "terrassement");
 commandeAnalyse("cote-equilibre", proposerEquilibre, null, "terrassement");
+// Disperser (lot 7) : la commande ouvre l'onglet et disperse si tout est pris et saisi, sinon dit ce qui manque.
+commandeAnalyse("disperser-composants", function () { return disperser(false); }, null, "disperser");
+// Giration (lot 8) : la commande ouvre l'onglet et trace si tout est chargé et pris, sinon dit ce qui manque.
+commandeAnalyse("giration-vehicule", tracerGiration, null, "giration");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);

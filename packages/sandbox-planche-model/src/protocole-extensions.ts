@@ -21,7 +21,7 @@ import { normaliserRaccourci, troisTemps } from "./catalogue-outils.js";
 
 export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
-export const VERSION_PROTOCOLE = "1.12";
+export const VERSION_PROTOCOLE = "1.13";
 
 /** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
@@ -483,7 +483,9 @@ export const FONCTIONS_MODIFICATION_1_1 = ["lignes", "arc", "cercle"] as const;
 export const FONCTIONS_MODIFICATION_1_6 = ["triangles"] as const;
 /** Fonction ajoutée en 1.12 (F03, lot 3) : courbe libre (Bézier, par points ou B-spline de degré ≤ 3 convertie). */
 export const FONCTIONS_MODIFICATION_1_12 = ["courbe"] as const;
-export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1, ...FONCTIONS_MODIFICATION_1_6, ...FONCTIONS_MODIFICATION_1_12] as const;
+/** Fonction ajoutée en 1.13 (F09, lot 7) : copies d'objets selon une liste de poses (position, angle, échelle), en un pas. */
+export const FONCTIONS_MODIFICATION_1_13 = ["disposer"] as const;
+export const FONCTIONS_MODIFICATION = [...FONCTIONS_MODIFICATION_SCRIPT, ...FONCTIONS_MODIFICATION_1_1, ...FONCTIONS_MODIFICATION_1_6, ...FONCTIONS_MODIFICATION_1_12, ...FONCTIONS_MODIFICATION_1_13] as const;
 export type FonctionModification = (typeof FONCTIONS_MODIFICATION)[number];
 
 /** Juge une demande d'extension : inconnue, refusée faute de permission, ou admise. */

@@ -32,6 +32,19 @@
     { id: "terrassement", nom: t("Terrassement", "Earthworks"), boutons: [premier({ action: "poser-plateforme", nom: t("Poser la plateforme", "Lay the platform") }),
       { action: "cote-equilibre", nom: t("Proposer la cote d'équilibre", "Propose the balance level") },
       { action: "calculer-volumes", nom: t("Calculer les volumes", "Compute the volumes") }] },
+    { id: "disperser", nom: t("Disperser", "Scatter"), boutons: [premier({ action: "disperser", nom: t("Disperser", "Scatter") }),
+      { action: "prendre-composants", nom: t("Prendre les composants", "Take the components") },
+      { action: "prendre-zone", nom: t("Prendre la zone", "Take the zone") },
+      { action: "ajouter-exclusion", nom: t("Ajouter une exclusion", "Add an exclusion") },
+      { action: "vider-exclusions", nom: t("Retirer les exclusions", "Remove the exclusions") },
+      { action: "nouveau-tirage", nom: t("Nouveau tirage", "New draw") },
+      { action: "basculer-dispersion", nom: t("Masquer ou montrer", "Hide or show") }] },
+    { id: "giration", nom: t("Giration", "Swept path"), boutons: [premier({ action: "tracer-giration", nom: t("Tracer la giration", "Draw the swept path") }),
+      { action: "charger-vehicules", nom: t("Charger la table de véhicules", "Load the vehicle table") },
+      { action: "modele-vehicules", nom: t("Modèle de table", "Table template") },
+      { action: "prendre-trace", nom: t("Prendre le tracé", "Take the path") },
+      { action: "prendre-obstacles", nom: t("Prendre les obstacles", "Take the obstacles") },
+      { action: "vider-obstacles", nom: t("Retirer les obstacles", "Remove the obstacles") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

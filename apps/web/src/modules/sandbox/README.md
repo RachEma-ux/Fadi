@@ -464,6 +464,11 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
     `{ type: "spline", degre, noeuds, points, fermee? }` (B-spline non rationnelle de degré 1 à 3 au vecteur nodal
     serré, convertie exactement) ; segments 48 par défaut ; refus motivé sinon (degré, nœuds, croisement). Rien ne
     change pour une extension de protocole plus ancien.
+  - *Protocole 1.13 — disposer* (F09, lot 7). Nouvelle fonction `planche.modele.disposer(objets, origine, poses)`
+    (permission `modele.modifier`) : copies des objets en une opération, une par pose `[x, y, z, angle, échelle]` (angle
+    en degrés autour de la verticale, échelle uniforme > 0) ; l'`origine` des objets va au point de la pose. Les copies
+    d'un composant gardent sa définition : ce sont des instances. 2 000 poses par appel au plus ; refus motivé sinon.
+    Rien ne change pour une extension de protocole plus ancien.
   - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
     en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
     une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle

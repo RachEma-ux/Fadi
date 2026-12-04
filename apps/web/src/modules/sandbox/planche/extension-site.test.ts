@@ -187,16 +187,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17) ; O pour disperser (lot 7) ; Maj+G pour la giration (lot 8).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V", "O", "Maj+G"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(27);
+    expect(new Set(actions).size).toBe(40);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1446,4 +1446,257 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     // Au centimètre près : 64 m² d'emprise × 1 cm, talus compris, reste sous 1 m³.
     expect(Math.abs(v["Remblai"]! - v["Déblai"]!)).toBeLessThan(1);
    }, 30000);
+});
+
+describe("extension « Site et terrain » — disperser des composants (famille F09, lot 7)", () => {
+  // Terrain plat de 40 m × 40 m à la cote 10 ; composant « Arbre » (carré de 1 m, origine du dessin) posé hors du terrain.
+  const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatX = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const nouvelleFace = (p: P, x: number, y: number, a: number, b: number, z = 0) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, z), v3(a, 0, 0), v3(0, b, 0)).modele;
+    return Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+  };
+  const composant = (p: P, nom: string, x: number) => {
+    const f = nouvelleFace(p, x, 100, 1, 1);
+    const r = grouper(p.etat.modele, [f], { genre: "composant", nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+  /** Places (translation de la transformation au monde) des occurrences d'une définition, à tous les niveaux. */
+  const instances = (p: P, def: Id) => {
+    const l: { x: number; y: number; z: number }[] = [];
+    const parcourir = (occs: Record<Id, { definition: Id; transformation: readonly number[] }>, M: readonly number[]) => {
+      for (const o of Object.values(occs)) {
+        const T = composer4(M, o.transformation);
+        if (o.definition === def) {
+          // Centre du bas de la boîte de la définition, porté au monde.
+          const ps = Object.values(p.etat.modele.definitions[def]!.contenu.sommets).map((k) => k.position);
+          const c = v3((Math.min(...ps.map((q) => q.x)) + Math.max(...ps.map((q) => q.x))) / 2, (Math.min(...ps.map((q) => q.y)) + Math.max(...ps.map((q) => q.y))) / 2, Math.min(...ps.map((q) => q.z)));
+          const w = appliquer(T, c);
+          l.push({ x: arrondi(w.x), y: arrondi(w.y), z: arrondi(w.z) });
+        }
+        else parcourir(p.etat.modele.definitions[o.definition]!.contenu.occurrences, T);
+      }
+    };
+    parcourir(contexte(p.etat.modele, undefined).occurrences, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    return l;
+  };
+  const reglages = { densite: "10", distanceMin: "0", rotationMax: "360", echelleMin: "0,8", echelleMax: "1,2", proportions: "", graine: "1" };
+  const preparer = async () => {
+    const p = await tracer();
+    const arbre = composant(p, "Arbre", 100);
+    p.etat.selection = [arbre];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    p.etat.selection = [nouvelleFace(p, 5, 5, 20, 20)];
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const def = contexte(p.etat.modele, undefined).occurrences[arbre]!.definition;
+    return { p, arbre, def };
+  };
+
+  it("disperse sur la zone à la densité saisie : instances du même composant, à la cote du terrain, en un pas, reproductibles", async () => {
+    const { p, def } = await preparer();
+    const pas = p.etat.pas.length;
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: reglages })) as EtatX;
+    expect(avis(p)).toBe("40 instances posées.");
+    expect(p.etat.pas.length).toBe(pas + 1);
+    const l = instances(p, def);
+    // L'original plus 40 instances, toutes dans la zone et à la cote 10 du terrain.
+    expect(l).toHaveLength(41);
+    const posees = l.filter((q) => q.x < 50);
+    expect(posees).toHaveLength(40);
+    expect(posees.every((q) => q.x >= 5 && q.x <= 25 && q.y >= 5 && q.y <= 25 && Math.abs(q.z - 10) < 1e-9)).toBe(true);
+    expect(e.resultats).toContainEqual({ libelle: "Dernière dispersion", valeur: "40 instances · graine 1" });
+    expect(e.lignes).toEqual([{ genre: "ligne", cellules: ["Arbre", "100 %", "40"] }]);
+    // Même graine, mêmes réglages : la même dispersion (nouveau tirage à graine fixée puis retour à la graine 1).
+    const avant = posees.map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "0" } });
+    expect(instances(p, def).filter((q) => q.x < 50)).toHaveLength(40);
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))).toHaveLength(1);
+    const apres = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    expect(apres).toEqual(avant);
+    await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "1" } });
+    const autre = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    expect(autre).not.toEqual(avant);
+  }, 30000);
+
+  it("exclusions et distance minimale : aucune instance dans une exclusion, ni plus près que la distance saisie", async () => {
+    const { p, def } = await preparer();
+    p.etat.selection = [nouvelleFace(p, 10, 10, 10, 10, 0.5)];
+    await p.action("ajouter-exclusion", { onglet: "disperser" });
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, densite: "20", distanceMin: "1" } })) as EtatX;
+    const l = instances(p, def).filter((q) => q.x < 50);
+    expect(l.length).toBeGreaterThan(10);
+    expect(l.some((q) => q.x > 10 && q.x < 20 && q.y > 10 && q.y < 20)).toBe(false);
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) expect(Math.hypot(l[i]!.x - l[j]!.x, l[i]!.y - l[j]!.y)).toBeGreaterThanOrEqual(1 - 1e-9);
+    expect(e.resultats).toContainEqual({ libelle: "Exclusions", valeur: "1 · 100,0 m²" });
+  }, 30000);
+
+  it("le long d'une courbe : une instance à l'espacement saisi depuis le début de la courbe ; mélange selon les proportions", async () => {
+    const p = await tracer();
+    const a = composant(p, "Arbre", 100), b = composant(p, "Lampadaire", 110);
+    p.etat.selection = [a, b];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    const segs: Id[] = [];
+    for (const [u, v] of [[[0, 5, 0], [20, 5, 0]], [[20, 5, 0], [20, 15, 0]]] as const) {
+      const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+      p.etat.modele = ajouterSegment(p.etat.modele, v3(u[0], u[1], u[2]), v3(v[0], v[1], v[2])).modele;
+      segs.push(Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!);
+    }
+    p.etat.selection = segs;
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, espacement: "5", proportions: "1 ; 1", rotationMax: "0", echelleMin: "1", echelleMax: "1" } })) as EtatX;
+    expect(avis(p)).toBe("7 instances posées.");
+    const da = contexte(p.etat.modele, undefined).occurrences[a]!.definition, db = contexte(p.etat.modele, undefined).occurrences[b]!.definition;
+    const toutes = [...instances(p, da), ...instances(p, db)].filter((q) => q.x < 50).map((q) => `${q.x},${q.y},${q.z}`).sort();
+    expect(toutes).toEqual(["0,5,10", "10,5,10", "15,5,10", "20,10,10", "20,15,10", "20,5,10", "5,5,10"]);
+    expect(e.lignes.map((l) => l.cellules[1])).toEqual(["50 %", "50 %"]);
+  }, 30000);
+
+  it("le long d'une courbe : un espacement minuscule est refusé avant tout échantillonnage (plafond de 2000)", async () => {
+    const p = await tracer();
+    p.etat.selection = [composant(p, "Arbre", 100)];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(0, 5, 0), v3(100, 5, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.aretes).filter((k) => !avant.has(k));
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const pas = p.etat.pas.length;
+    await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, espacement: "0,000001" } });
+    expect(avis(p)).toMatch(/dépasseraient le plafond de 2000 par dispersion/);
+    expect(p.etat.pas.length).toBe(pas);
+  }, 30000);
+
+  it("refus nommés : un groupe n'est pas un composant ; densité absente ; trop d'instances ; masquer la dispersion", async () => {
+    const p = await tracer();
+    const f = nouvelleFace(p, 100, 100, 1, 1);
+    const g = grouper(p.etat.modele, [f], { nom: "Bloc" });
+    p.etat.modele = g.modele;
+    p.etat.selection = [g.occurrence];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    expect(avis(p)).toMatch(/^Seuls des composants se dispersent/);
+    const { p: q } = await preparer();
+    const e = (await q.action("etat", { onglet: "disperser", valeurs: { ...reglages, densite: "" } })) as EtatX;
+    expect(e.inactifs["disperser"]).toBe("Saisissez la densité : un nombre d'instances pour 100 m², plus grand que zéro.");
+    await q.action("disperser", { onglet: "disperser", valeurs: { ...reglages, densite: "1000" } });
+    expect(avis(q)).toMatch(/dépasseraient le plafond de 2000 par dispersion/);
+    await q.action("disperser", { onglet: "disperser", valeurs: reglages });
+    const b = Object.values(q.etat.modele.annotations?.balises ?? {}).find((k) => k.nom === "Dispersion")!;
+    expect(b.visible).toBe(true);
+    await q.action("basculer-dispersion", { onglet: "disperser", valeurs: reglages });
+    expect(q.etat.modele.annotations?.balises[b.id]?.visible).toBe(false);
+    expect(avis(q)).toBe("Dispersion masquée (balise « Dispersion »).");
+  }, 30000);
+});
+
+describe("extension « Site et terrain » — giration de véhicules (famille F09, lot 8)", () => {
+  const plat = ["# points", "n;x;y;z", "1;-20;-20;10", "2;60;-20;10", "3;60;60;10", "4;-20;60;10"].join("\n");
+  // Véhicule d'essai : valeurs de la recette, pas une donnée de projet (la Planche n'en fournit aucune).
+  const table = { format: "fadi-vehicules/1", source: "Table d'essai de la recette", date: "2026-12-04", vehicules: [{ nom: "Essai", empattement: 4, porteAFauxAvant: 1, porteAFauxArriere: 2, largeur: 2.5, voie: 2, braquage: 40 }, { nom: "Sans voie", empattement: 4, porteAFauxAvant: 1, porteAFauxArriere: 2, largeur: 2.5, braquage: 40 }] };
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatG = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.map((a) => a.texte);
+  const lignes = (p: P, pts: [number, number][]) => {
+    const ids: Id[] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+      p.etat.modele = ajouterSegment(p.etat.modele, v3(pts[i - 1]![0], pts[i - 1]![1], 10), v3(pts[i]![0], pts[i]![1], 10)).modele;
+      ids.push(...Object.keys(p.etat.modele.racine.aretes).filter((k) => !avant.has(k)));
+    }
+    return ids;
+  };
+  const charger = async (p: P, t: unknown = table) => {
+    p.fichierAOuvrir({ nom: "vehicules.json", texte: JSON.stringify(t) });
+    return (await p.action("charger-vehicules", { onglet: "giration" })) as EtatG;
+  };
+
+  it("aucun véhicule fourni : sans table, refus motivé ; la table sourcée est contrôlée, archivée et gardée au projet", async () => {
+    const p = await tracer();
+    let e = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e.inactifs["tracer-giration"]).toBe("Chargez d'abord une table de véhicules sourcée : aucun véhicule n'est fourni.");
+    await charger(p, { ...table, source: "" });
+    expect(avis(p).at(-1)).toMatch(/^Table de véhicules refusée : il faut la source/);
+    await charger(p, { ...table, vehicules: [{ ...table.vehicules[0], braquage: 95 }] });
+    expect(avis(p).at(-1)).toMatch(/véhicule 1 : « braquage »/);
+    e = await charger(p);
+    expect(avis(p).at(-1)).toBe("2 véhicules chargés.");
+    expect(e.resultats).toContainEqual({ libelle: "Source", valeur: "Table d'essai de la recette" });
+    expect(e.formulaire.find((c) => c.id === "vehicule")?.valeur).toBe("Essai");
+    expect(e.inactifs["tracer-giration"]).toBe("Prenez d'abord le tracé.");
+    await p.action("modele-vehicules", { onglet: "giration" });
+    const modele = JSON.parse(p.etat.fichiers.at(-1)!.texte);
+    expect(modele.vehicules[0].empattement).toBeNull();
+  });
+
+  it("obstacle pris sur une face trouée : refus nommé, aucune ouverture comptée comme obstacle", async () => {
+    const p = await tracer();
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(0, 0, 10.5), v3(10, 0, 0), v3(0, 10, 0)).modele;
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(3, 3, 10.5), v3(4, 0, 0), v3(0, 4, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.faces).filter((k) => !avant.has(k));
+    await p.action("prendre-obstacles", { onglet: "giration" });
+    expect(avis(p).at(-1)).toMatch(/^Une face d'obstacle est trouée/);
+    const e = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e.inactifs["vider-obstacles"]).not.toBeNull();
+  });
+
+  it("ligne droite : l'arrière suit dans l'axe, enveloppe de la largeur du véhicule, aucun empiètement ; un groupe en un pas", async () => {
+    const p = await tracer();
+    await charger(p);
+    p.etat.selection = lignes(p, [[0, 0], [30, 0]]);
+    await p.action("prendre-trace", { onglet: "giration" });
+    const pas = p.etat.pas.length;
+    const e = (await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Essai" } })) as EtatG;
+    expect(p.etat.pas.length).toBe(pas + 1);
+    expect(avis(p).at(-1)).toBe("Giration tracée pour « Essai ».");
+    const v = Object.fromEntries(e.lignes.map((l) => [l.cellules[0], l.cellules[1]]));
+    expect(v["Braquage requis / permis"]).toBe("0,0° / 40,0°");
+    expect(v["Largeur balayée maximale"]).toBe("2,50 m");
+    expect(v["Empiètement"]).toBe("aucun");
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === "Giration — Essai")).toHaveLength(1);
+  }, 30000);
+
+  it("virage serré : braquage requis signalé au-delà du permis ; obstacle à l'intérieur du virage : empiètement signalé", async () => {
+    const p = await tracer();
+    await charger(p);
+    // Quart de cercle de rayon 4,5 m (braquage stable asin(4 / 4,5) ≈ 63°), 12 segments, après 10 m de droite.
+    const arc: [number, number][] = [[0, 0], [10, 0]];
+    for (let k = 1; k <= 12; k++) { const a = (k / 12) * (Math.PI / 2); arc.push([10 + 4.5 * Math.sin(a), 4.5 - 4.5 * Math.cos(a)]); }
+    arc.push([14.5, 20]);
+    p.etat.selection = lignes(p, arc);
+    await p.action("prendre-trace", { onglet: "giration" });
+    // Obstacle : carré de 2 m au coin intérieur du virage, là où l'arrière coupe la courbe.
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(10, 2.5, 10.5), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.faces).filter((k) => !avant.has(k));
+    await p.action("prendre-obstacles", { onglet: "giration" });
+    const e = (await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Essai" } })) as EtatG;
+    const v = Object.fromEntries(e.lignes.map((l) => [l.cellules[0], l]));
+    expect(v["Braquage requis / permis"]!.ton).toBe("alerte");
+    expect(v["Empiètement"]!.ton).toBe("alerte");
+    expect(avis(p).some((t) => /^Tracé trop serré : braquage requis/.test(t))).toBe(true);
+    expect(avis(p).some((t) => /^Empiètement sur 1 obstacle, de /.test(t))).toBe(true);
+    expect(Number(v["Largeur balayée maximale"]!.cellules[1]!.replace(",", ".").replace(" m", ""))).toBeGreaterThan(2.5);
+    // Sans voie dans la table : traces de roues non évaluées, rien d'inventé ; retracer remplace la giration.
+    await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Sans voie" } });
+    const e2 = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e2.lignes.at(-1)!.cellules).toEqual(["Traces de roues", "non évaluées (voie absente de la table)"]);
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Giration"))).toHaveLength(1);
+  }, 30000);
 });
