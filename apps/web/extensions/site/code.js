@@ -8,7 +8,7 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.2.0";
+var VERSION = "1.3.0";
 var PANNEAU = "site";
 var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse"];
 var MAX_POINTS = 1000;
@@ -1778,6 +1778,127 @@ async function tracerGrille() {
   return info(x.grilleTracee(segs.length, ax.local));
 }
 
+// ——————————————————————————————— Draper une copie du tracé (F09, lot 2a)
+
+var DRAPAGE = {
+  fr: { selection: "Sélectionnez un tracé continu à la racine (une arête ou une polyligne, sans branche).", vertical: "Le tracé contient une arête sans longueur en plan.", hors: "Le tracé sort du terrain actif ou traverse une lacune. Aucune copie créée.", continuite: "Le terrain actif présente une discontinuité d’altitude sous le tracé. Aucune copie créée.", limite: "Le tracé ou sa projection est trop complexe. Aucune copie créée.", nom: "Tracé drapé", operation: "Draper une copie sur le terrain", succes: "Copie drapée sur le terrain actif ; tracé original conservé." },
+  en: { selection: "Select a continuous path at the drawing root (an edge or a polyline, without branches).", vertical: "The path contains an edge with no plan length.", hors: "The path leaves the active terrain or crosses a gap. No copy was created.", continuite: "The active terrain has an elevation discontinuity under the path. No copy was created.", limite: "The path or its projection is too complex. No copy was created.", nom: "Draped path", operation: "Drape a copy on the terrain", succes: "The copy was draped onto the active terrain; the original path was kept." },
+};
+
+var DRAPAGE_TOL = 1e-7; // mètres, tolérance de raccord ; pas d'extrapolation à travers les lacunes
+var DRAPAGE_MAX_INTERSECTIONS = 1000000;
+
+/** Une sélection d'arêtes seules, formant une chaîne (ouverte ou fermée) sans branche. */
+function traceSelectionne(m, ids) {
+  if (!ids.length) return null;
+  var ens = new Set(ids);
+  var aretes = m.aretes.filter(function (a) { return ens.has(a.id); });
+  if (aretes.length !== ens.size) return null;
+  var parSommet = new Map();
+  var ajouter = function (q, i) {
+    var k = q.join(",");
+    var l = parSommet.get(k) || [];
+    l.push(i);
+    parSommet.set(k, l);
+    return k;
+  };
+  var sommets = aretes.map(function (a, i) { return [ajouter(a.points[0], i), ajouter(a.points[1], i)]; });
+  if (Array.from(parSommet.values()).some(function (l) { return l.length > 2; })) return null;
+  var visites = new Set([0]), file = [0];
+  for (var k = 0; k < file.length; k++) {
+    sommets[file[k]].forEach(function (v) {
+      parSommet.get(v).forEach(function (j) { if (!visites.has(j)) { visites.add(j); file.push(j); } });
+    });
+  }
+  return visites.size === aretes.length ? aretes : null;
+}
+
+/** Paramètres d'entrée/sortie de la projection XY dans un triangle, avec altitudes barycentriques aux deux bouts. */
+function intervalleDrapage(a, b, tr) {
+  var p = tr[0], q = tr[1], r = tr[2], d = orient(p, q, r);
+  if (Math.abs(d) <= EPS) return null;
+  var poids = function (s) {
+    var u = orient(q, r, s) / d, v = orient(r, p, s) / d;
+    return [u, v, 1 - u - v];
+  };
+  var wa = poids(a), wb = poids(b), lo = 0, hi = 1;
+  for (var k = 0; k < 3; k++) {
+    var w = wa[k], v = wb[k];
+    if (w < -EPS && v < -EPS) return null;
+    if (w < -EPS) lo = Math.max(lo, w / (w - v));
+    else if (v < -EPS) hi = Math.min(hi, w / (w - v));
+  }
+  if (hi <= lo) return null;
+  var za = wa[0] * p[2] + wa[1] * q[2] + wa[2] * r[2];
+  var zb = wb[0] * p[2] + wb[1] * q[2] + wb[2] * r[2];
+  return { lo: lo, hi: hi, z: function (t) { return za + (zb - za) * t; } };
+}
+
+/** Assemble les intervalles couverts, sans relier deux triangles par-dessus une lacune. */
+function projeterAreteDrapage(a, b, tris) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], longueur = Math.hypot(dx, dy);
+  if (longueur <= DRAPAGE_TOL) return { erreur: "vertical" };
+  var tol = DRAPAGE_TOL / longueur;
+  var intervalles = tris.map(function (tr) { return intervalleDrapage(a, b, tr); }).filter(Boolean);
+  intervalles.sort(function (u, v) { return u.lo - v.lo || v.hi - u.hi; });
+  var fin = 0, segments = [];
+  for (var k = 0; k < intervalles.length && fin < 1; k++) {
+    var i = intervalles[k];
+    if (i.hi <= fin) continue;
+    if (i.lo > fin + tol) return { erreur: "hors" };
+    var t = i.hi > 1 - tol ? 1 : i.hi;
+    var point = function (u) { return [a[0] + dx * u, a[1] + dy * u, i.z(u)]; };
+    var p = point(fin), q = point(t);
+    var precedent = segments.length ? segments[segments.length - 1][1] : null;
+    if (precedent) {
+      if (Math.abs(precedent[2] - p[2]) > DRAPAGE_TOL) return { erreur: "continuite" };
+      p = precedent;
+    }
+    segments.push([p, q]);
+    fin = t;
+  }
+  return fin === 1 ? { segments: segments } : { erreur: "hors" };
+}
+
+async function draperTrace() {
+  var x = DRAPAGE[langue] || DRAPAGE.fr;
+  var m = await planche.modele.lire();
+  var aretes = traceSelectionne(m, await planche.selection.lire());
+  if (m.dans || !aretes) return alerte(x.selection);
+  var p = await preparerAnalyse();
+  if (!p) return;
+  if (aretes.length * p.tris.length > DRAPAGE_MAX_INTERSECTIONS) return alerte(x.limite);
+  var segments = [], minx = Infinity;
+  for (var i = 0; i < aretes.length; i++) {
+    var a = aretes[i].points;
+    var projete = projeterAreteDrapage(a[0], a[1], p.tris);
+    if (projete.erreur) return alerte(x[projete.erreur]);
+    for (var k = 0; k < projete.segments.length; k++) {
+      var s = projete.segments[k];
+      minx = Math.min(minx, s[0][0], s[1][0]);
+      segments.push(s);
+    }
+    if (segments.length > MAX_SEGMENTS) return alerte(x.limite);
+  }
+  var b = await bordDroit();
+  var ecart = Math.max(0, b.x - minx);
+  var anciennesAretes = new Set(b.modele.aretes.map(function (a) { return a.id; }));
+  var anciennesFaces = new Set(b.modele.faces.map(function (f) { return f.id; }));
+  var groupe = await enUnPas(x.operation, async function () {
+    // On trace hors du dessin avant de grouper et ramener : aucune fusion avec l'original ou le terrain.
+    await lignesEnLots(segments.map(function (s) { return s.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+    var copie = await planche.modele.lire();
+    var faces = copie.faces.filter(function (f) { return !anciennesFaces.has(f.id); });
+    if (faces.length) await planche.modele.effacer(faces.map(function (f) { return f.id; }));
+    var nouvelles = (await planche.modele.lire()).aretes.filter(function (a) { return !anciennesAretes.has(a.id); });
+    var g = await planche.modele.grouper(nouvelles.map(function (a) { return a.id; }), x.nom);
+    if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+    return g;
+  });
+  await planche.selection.definir([groupe]).catch(function () {});
+  return info(x.succes);
+}
+
 async function etatAnalyse(sep) {
   var x = tx();
   var e = { lignes: [], resultats: [], vide: null, formulaire: [] };
@@ -1785,7 +1906,7 @@ async function etatAnalyse(sep) {
   var choix = terrainAnalyse(t);
   e.inactifs = {};
   var motif = t.dans ? x.groupeOuvertAnalyse : !choix ? x.sansTerrain : null;
-  ["colorer-terrain", "retirer-analyse", "courbes-terrain", "grille-coordonnees"].forEach(function (a) { e.inactifs[a] = motif; });
+  ["colorer-terrain", "retirer-analyse", "courbes-terrain", "grille-coordonnees", "draper-trace"].forEach(function (a) { e.inactifs[a] = motif; });
   if (t.naturels.length && t.finis.length) e.formulaire.push({ id: "terrainAnalyse", libelle: x.champs.terrainAnalyse, valeur: choix && choix.genre === "fini" ? "fini" : "naturel", choix: [{ valeur: "naturel", libelle: x.naturel }, { valeur: "fini", libelle: x.fini }] });
   e.formulaire.push({ id: "analyse", libelle: x.champs.analyse, valeur: valeurs.analyse, choix: [{ valeur: "pente", libelle: x.valeursAnalyse.pente }, { valeur: "altitude", libelle: x.valeursAnalyse.altitude }] });
   if (valeurs.analyse === "altitude") e.formulaire.push({ id: "tranche", libelle: x.champs.tranche, valeur: valeurs.tranche });
@@ -2015,6 +2136,7 @@ action("colorer-terrain", colorerTerrain);
 action("retirer-analyse", retirerAnalyse);
 action("courbes-terrain", tracerCourbesTerrain);
 action("grille-coordonnees", tracerGrille);
+action("draper-trace", draperTrace);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -2052,6 +2174,7 @@ commandeAnalyse("couleurs-pente", colorerTerrain, "pente");
 commandeAnalyse("couleurs-altitude", colorerTerrain, "altitude");
 commandeAnalyse("courbes-terrain", tracerCourbesTerrain, null);
 commandeAnalyse("grille-coordonnees", tracerGrille, null);
+commandeAnalyse("draper-trace", draperTrace, null);
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);
