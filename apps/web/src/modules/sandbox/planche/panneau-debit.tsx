@@ -240,11 +240,11 @@ function OngletPanneaux({ donnees, reglages, onReglages, onLigne, lecture }: { d
               <td>{l.reperes.join(", ")}</td>
               <td>{l.designation}</td>
               <td data-planche-debit-nombre>{l.nombre}</td>
-              <td data-planche-debit-finie>
-                {cotes([l.longueur, l.largeur, l.epaisseur])}
+              <td data-planche-debit-finie title={l.miseAEchelle ? t("planche.debit.panneaux.echelle.aide") : undefined}>
+                {l.miseAEchelle ? <span data-planche-debit-echelle>{t("planche.debit.panneaux.echelle")}</span> : cotes([l.longueur, l.largeur, l.epaisseur])}
                 {l.epaisseurDiffere && <small title={t("planche.debit.panneaux.ecart.aide")} data-planche-debit-ecart> {t("planche.debit.panneaux.ecart")}</small>}
               </td>
-              <td data-planche-debit-coupe><b>{cotes([l.debit.longueur, l.debit.largeur])}</b></td>
+              <td data-planche-debit-coupe>{l.miseAEchelle ? t("planche.debit.panneaux.non-evalue") : <b>{cotes([l.debit.longueur, l.debit.largeur])}</b>}</td>
               <td translate="no">{matiere(l.materiau)}</td>
               <td data-planche-debit-chants>{texteChants(l)}</td>
               <td data-planche-debit-fil={l.filVerrouille ? l.fil : "libre"}>
@@ -298,7 +298,7 @@ function OngletPanneaux({ donnees, reglages, onReglages, onLigne, lecture }: { d
               </td>
               <td>{x.materiau ? <ChampValide valeur={x.source ?? ""} fige={lecture} libelle={`${t("planche.debit.col.source")} · ${matiere(x.materiau)}`} onValider={(v) => onMatiere(x.materiau!, { source: v })} data-planche-debit-source={x.materiau} /> : null}</td>
               <td>{x.pieces}</td>
-              <td data-planche-debit-surface><b>{x.surface.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²</b></td>
+              <td data-planche-debit-surface>{x.surface === null ? t("planche.debit.panneaux.non-evaluee") : <b>{x.surface.toLocaleString(LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²</b>}</td>
             </tr>
           ))}
         </tbody>

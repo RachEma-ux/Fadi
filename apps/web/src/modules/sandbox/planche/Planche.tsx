@@ -827,7 +827,7 @@ import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
-import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
+import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
@@ -4686,7 +4686,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "exporter-debit" && ongletPanneaux) {
       // F08, lot 1 : gabarit générique d'un service de découpe (maquette f08-lot1b).
       telechargerFichier(new Blob([csvDebitPanneaux(hist.present.modele, lignesPanneaux)], { type: "text/csv;charset=utf-8" }), "debit-panneaux.csv");
-      setNoteDebit(t("planche.debit.panneaux.note.exporte", { lignes: String(lignesPanneaux.length), pieces: String(lignesPanneaux.reduce((s, l) => s + l.nombre, 0)) }));
+      const exportees = lignesExportables(lignesPanneaux);
+      const ecartees = lignesPanneaux.length - exportees.length;
+      setNoteDebit(t("planche.debit.panneaux.note.exporte", { lignes: String(exportees.length), pieces: String(exportees.reduce((s, l) => s + l.nombre, 0)) }) + (ecartees > 0 ? ` ${t("planche.debit.panneaux.note.ecartees", { nombre: String(ecartees) })}` : ""));
       return;
     }
     if (id === "exporter-debit") {

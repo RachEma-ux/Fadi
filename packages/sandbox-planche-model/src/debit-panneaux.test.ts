@@ -128,6 +128,47 @@ describe("débit des panneaux : affichage et totaux", () => {
   });
 });
 
+describe("débit des panneaux : revue de #673", () => {
+  /** Plateau 1000 × 500 dans un groupe ; le groupe est ensuite étiré ×2 le long de la longueur. */
+  function etire(): Modele {
+    let m = modifierAnnotations(modeleVide(), (a) => {
+      a.materiaux["mdf"] = { id: "mdf", nom: "MDF", couleur: "#aaaaaa" };
+    }).modele;
+    const g = grouperVide(m);
+    m = poser(g.modele, "Plateau", 1, 0.5, 0.02, "mdf", { chants: { L1: { epaisseur: 0.001 } } }, g.occurrence);
+    m = poser(m, "Tablette", 0.6, 0.3, 0.02, "mdf");
+    return transformer(m, [g.occurrence], echelle(v3(0, 0, 0), v3(2, 1, 1))).modele;
+  }
+
+  it("pièce mise à l'échelle : surface non évaluée, chants et CSV sans elle", () => {
+    const m = etire();
+    const lignes = listeDebitPanneaux(m);
+    expect(lignes.find((l) => l.designation === "Plateau")!.miseAEchelle).toBe(true);
+    expect(totauxParMatiere(m, lignes)[0]).toMatchObject({ pieces: 2, surface: null });
+    expect(chantsParMatiere(lignes)).toEqual([]);
+    const csv = csvDebitPanneaux(m, lignes);
+    expect(csv).not.toContain("Plateau");
+    expect(csv).toContain(";Tablette;MDF;20.0;600.0;300.0;1;");
+  });
+
+  it("occurrence partagée par deux lignes (instances de matières différentes) : le premier repère est gardé", () => {
+    let m = modifierAnnotations(modeleVide(), (a) => {
+      a.materiaux["a"] = { id: "a", nom: "A", couleur: "#000000" };
+      a.materiaux["b"] = { id: "b", nom: "B", couleur: "#ffffff" };
+    }).modele;
+    const g = grouperVide(m);
+    const r = poserPanneau(g.modele, R0, { longueur: 0.5, largeur: 0.3, epaisseur: 0.018 }, { dans: g.occurrence, nom: "Côté" });
+    if (!r.ok) throw new Error(r.erreur);
+    m = r.modele;
+    const o1 = m.racine.occurrences[g.occurrence]!;
+    m = { ...m, racine: { ...m.racine, occurrences: { [o1.id]: { ...o1, materiau: "a" }, x2: { ...o1, id: "x2", materiau: "b" } } } };
+    const lignes = listeDebitPanneaux(m);
+    expect(lignes).toHaveLength(2);
+    expect(lignes[0]!.occurrences).toEqual(lignes[1]!.occurrences);
+    expect(reperesPanneauxRenumerotes(lignes, "P", 1)).toEqual([{ occurrence: r.occurrence, repere: "P1" }]);
+  });
+});
+
 describe("débit des panneaux : CSV de découpe", () => {
   it("gabarit générique : BOM, « ; », point décimal, millimètres au dixième, chant par côté", () => {
     const m = caisson();

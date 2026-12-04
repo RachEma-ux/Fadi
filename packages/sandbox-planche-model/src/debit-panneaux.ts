@@ -49,6 +49,10 @@ export interface LignePanneau {
   readonly filVerrouille: boolean;
   /** L'épaisseur de la pièce diffère de l'épaisseur déclarée de sa matière (signalé, jamais corrigé). */
   readonly epaisseurDiffere: boolean;
+  /**
+   * (Revue de #673) Pièce ou parent mis à l'échelle : ses cotes déclarées ne sont plus celles de la pièce rendue. Cotes
+   * et surface « non évaluées », ligne écartée des totaux, des chants et du CSV de découpe ; rien n'est supposé.
+   */
   readonly miseAEchelle: boolean;
   /** Identifiants exacts des occurrences de la ligne. */
   readonly occurrences: readonly Id[];
@@ -64,8 +68,8 @@ export interface TotalMatiere {
   readonly format: { readonly longueur: number; readonly largeur: number } | null;
   readonly source: string | null;
   readonly pieces: number;
-  /** Somme des surfaces des cotes de débit (m²). */
-  readonly surface: number;
+  /** Somme des surfaces des cotes de débit (m²) ; `null` (non évaluée) si une pièce de la matière est mise à l'échelle. */
+  readonly surface: number | null;
 }
 
 /** Longueur de chant par matière de chant et épaisseur (maquette 1a). */
@@ -191,12 +195,12 @@ export function mmAuDixieme(x: number, separateur: "." | "," = ","): { readonly 
 /** Totaux par matière : épaisseur déclarée, format brut et source saisis, nombre de pièces, surface des cotes de débit. */
 export function totauxParMatiere(m: Modele, lignes: readonly LignePanneau[]): TotalMatiere[] {
   const mats = m.annotations?.materiaux ?? {};
-  const r = new Map<string, { materiau: Id | null; pieces: number; surface: number }>();
+  const r = new Map<string, { materiau: Id | null; pieces: number; surface: number | null }>();
   for (const l of lignes) {
     const k = l.materiau ?? "";
     const t = r.get(k) ?? { materiau: l.materiau, pieces: 0, surface: 0 };
     t.pieces += l.nombre;
-    t.surface += l.debit.longueur * l.debit.largeur * l.nombre;
+    t.surface = l.miseAEchelle || t.surface === null ? null : t.surface + l.debit.longueur * l.debit.largeur * l.nombre;
     r.set(k, t);
   }
   return [...r.values()].map((t) => {
@@ -205,10 +209,13 @@ export function totauxParMatiere(m: Modele, lignes: readonly LignePanneau[]): To
   });
 }
 
-/** Longueurs de chant par matière de chant et épaisseur : côtés L1, L2 = longueur finie ; l1, l2 = largeur finie. */
+/**
+ * Longueurs de chant par matière de chant et épaisseur : côtés L1, L2 = longueur finie ; l1, l2 = largeur finie. Les
+ * pièces mises à l'échelle sont écartées (longueur non évaluée).
+ */
 export function chantsParMatiere(lignes: readonly LignePanneau[]): TotalChant[] {
   const r = new Map<string, TotalChant>();
-  for (const l of lignes)
+  for (const l of lignes.filter((x) => !x.miseAEchelle))
     for (const c of COTES_PANNEAU) {
       const ch = l.chants[c];
       if (!ch) continue;
@@ -232,12 +239,13 @@ const texteChant = (l: LignePanneau, c: CotePanneau) => {
 /**
  * CSV au gabarit générique d'un service de découpe (maquette 1b) : BOM, séparateur « ; », point décimal, millimètres
  * au dixième. Colonnes : repère, désignation, matière, épaisseur, longueur et largeur de débit, quantité, fil (sens du
- * fil verrouillé, ou « libre »), chant par côté (matière et épaisseur).
+ * fil verrouillé, ou « libre »), chant par côté (matière et épaisseur). Les lignes mises à l'échelle ne sont pas exportées :
+ * leurs cotes ne sont pas des instructions de découpe valables (revue de #673) ; `lignesExportables` les compte.
  */
 export function csvDebitPanneaux(m: Modele, lignes: readonly LignePanneau[]): string {
   const mats = m.annotations?.materiaux ?? {};
   const entete = ["Repère", "Désignation", "Matière", "Épaisseur (mm)", "Longueur de débit (mm)", "Largeur de débit (mm)", "Quantité", "Fil", "Chant L1", "Chant L2", "Chant l1", "Chant l2"];
-  const corps = lignes.map((l) =>
+  const corps = lignesExportables(lignes).map((l) =>
     [
       l.reperes.join(", "),
       l.designation,
@@ -255,9 +263,25 @@ export function csvDebitPanneaux(m: Modele, lignes: readonly LignePanneau[]): st
   return "\ufeff" + [entete.join(";"), ...corps].join("\r\n") + "\r\n";
 }
 
-/** Repères d'une renumérotation : préfixe et numéro de départ, dans l'ordre des lignes données. */
+/** Lignes du CSV de découpe : celles dont les cotes sont évaluées (aucune mise à l'échelle). */
+export function lignesExportables(lignes: readonly LignePanneau[]): LignePanneau[] {
+  return lignes.filter((l) => !l.miseAEchelle);
+}
+
+/**
+ * Repères d'une renumérotation : préfixe et numéro de départ, dans l'ordre des lignes données. Une occurrence partagée par
+ * plusieurs lignes (enfant d'un composant dont les instances portent des matières différentes) garde le repère de la
+ * première ligne : le repère appartient à l'occurrence, jamais écrasé en silence par une ligne suivante (revue de #673).
+ */
 export function reperesPanneauxRenumerotes(lignes: readonly LignePanneau[], prefixe: string, depart: number): { occurrence: Id; repere: string }[] {
-  return lignes.flatMap((l, i) => l.occurrences.map((o) => ({ occurrence: o, repere: `${prefixe}${depart + i}` })));
+  const vus = new Set<Id>();
+  return lignes.flatMap((l, i) =>
+    l.occurrences.flatMap((o) => {
+      if (vus.has(o)) return [];
+      vus.add(o);
+      return [{ occurrence: o, repere: `${prefixe}${depart + i}` }];
+    }),
+  );
 }
 
 /** Étiquettes : une par pièce physique, retrouvée par son chemin complet, posée au centre de la face du dessus. */
