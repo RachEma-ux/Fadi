@@ -1,3 +1,6 @@
+import anglais from "../../../lib/i18n/en.json";
+import { Traducteur } from "../../../lib/i18n/traduire";
+import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { describe, expect, it, vi } from "vitest";
 import {
   ajouterNiveau, deplacer, exporterIfcStructure, lireIfcStructure, modeleVide, modifierSolFini, poserEscalier,
@@ -29,8 +32,17 @@ describe("Objet Escalier BIM : raccord carte Planche", () => {
     const cadrer = vi.fn(() => true);
     const i = vi.fn();
     const t = vi.fn(proposer);
-    const s = preparerActionsBimEscalier(c, () => c, { cadrerDansVueNative: cadrer, proposerTremie: t, exporterIfcNatifProuve: i }, "en")!;
-    expect(s.carte.titre).toBe("BIM stair object");
+    const s = preparerActionsBimEscalier(c, () => c, { cadrerDansVueNative: cadrer, proposerTremie: t, exporterIfcNatifProuve: i })!;
+    const traducteur = new Traducteur(anglais);
+    expect(s.carte.titre).toBe("Objet Escalier BIM");
+    expect(traducteur.traduire(s.carte.titre)).toBe("BIM stair object");
+    expect(s.carte.commandes.map((x) => traducteur.traduire(x.libelle))).toEqual([
+      "3D model", "Plans and sections", "Quantities", "Stairwell openings", "IFC/JSON", "Checks",
+    ]);
+    expect(s.carte.commandes.filter((b) => "motif" in b).map((b) => traducteur.traduire(b.motif))).toEqual([
+      "Geometry measurements are unavailable.", "Geometry measurements are unavailable.",
+      "Native stairwell opening unavailable.", "No verified export available.", "No checks available.",
+    ]);
     expect(s.carte.commandes).toHaveLength(6);
     expect(s.carte.commandes.filter((b) => "action" in b).map((b) => b.id)).toEqual(["modele-3d"]);
     expect(s.carte.commandes.slice(1).every((b) => "motif" in b && !!b.motif)).toBe(true);
@@ -145,4 +157,17 @@ describe("Objet Escalier BIM : raccord carte Planche", () => {
     expect(relireJsonV2).toHaveBeenCalledTimes(2);
     expect(sauver).toHaveBeenCalledTimes(2);
   });
+});
+
+it("traduit les confirmations D via le catalogue et ne change ni le nom du fichier ni une réponse de succès", async () => {
+  const tr = new Traducteur(anglais);
+  expect(tr.traduire("Percer la dalle d’arrivée (d42).")).toBe("Cut the landing slab (d42).");
+  expect(tr.traduire("Télécharger escalier-v2.json uniquement sur cet appareil.")).toBe("Download escalier-v2.json to this device only.");
+  expect(tr.traduire("Modifier le droit natif sélectionné")).toBe("Edit selected native straight stair");
+  expect(tr.traduire("Hauteur de la volée posée")).toBe("Rise of the placed flight");
+  const refus = { ok:false as const, erreur:"edition_native_indisponible", detail:"Confirmez la modification de l’objet." };
+  expect(await traduireReponseEscalierPourCarte(refus, "fr")).toBe(refus);
+  expect(await traduireReponseEscalierPourCarte(refus, "en")).toEqual({ ...refus, detail:"Confirm the change to the object." });
+  const succes = { ok:true as const, resultat:{ nom:"Étage" } };
+  expect(await traduireReponseEscalierPourCarte(succes, "en")).toBe(succes);
 });

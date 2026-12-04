@@ -851,6 +851,7 @@ import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
+import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
 import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
 import { lireEscalierNatifParOccurrence, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
@@ -9194,7 +9195,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const appelerPanneauExtension = (p: PaquetExtension, panneauId: string, titre: string, action: string, donnees: unknown): Promise<ReponseActionPanneau> => {
     if (action === "regenerer-escalier" && p.fiche.id === "escaliers" && panneauId === "escaliers" && selectionRef.current.length === 1
       && lireEscalierNatifParOccurrence(histRef.current.present.modele, selectionRef.current[0]!))
-      return Promise.resolve({ ok:false, erreur:"action_refusee", detail:LANGUE_INTERFACE === "en" ? "Use native stair editing." : "Utilisez la modification de l’escalier natif." });
+      return traduireReponseEscalierPourCarte({ ok:false, erreur:"action_refusee", detail:"Utilisez la modification de l’escalier natif." }, LANGUE_INTERFACE);
     if (action === ACTION_ESCALIER_DROIT_NATIF || action === ACTION_POSER_ETUDE_ESCALIER || action === ACTION_LIRE_ETUDE_ESCALIER || action === ACTION_MODIFIER_DROIT_NATIF) {
       const ouvert = panneauExtensionRef.current;
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
@@ -9282,7 +9283,6 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!cible) return null;
     const correspond = (c: CibleBimEscalier | null) => c !== null && c.planche === cible.planche && c.occurrence === cible.occurrence
       && c.modele === cible.modele && c.revision === cible.revision;
-    const tr = (fr: string, en: string) => LANGUE_INTERFACE === "en" ? en : fr;
     const dialoguer = (titre: string, libelle: string) => new Promise<boolean>((resolve) => {
       const cle = ++cleExtensions.current;
       const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande: {
@@ -9300,8 +9300,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           vueRef.current.cadrer(boite, margesVue(racineRef.current));
           return true;
         } } : {}),
-        demanderConfirmationPercement: async ({ dalle }) => await dialoguer(tr("Confirmer le percement de la trémie", "Confirm cutting the opening"),
-          tr(`Percer la dalle d’arrivée (${dalle}).`, `Cut the landing slab (${dalle}).`)) && await preuveToujoursActive(),
+        demanderConfirmationPercement: async ({ dalle }) => await dialoguer("Confirmer le percement de la trémie",
+          `Percer la dalle d’arrivée (${dalle}).`) && await preuveToujoursActive(),
         percerTremieNativement: (c, p0) => operer(t("planche.escalier.percer.operation"), (m) => {
           if (m !== c.modele || !correspond(lire()) || readOnlyRef.current) return null;
           const valid = proposerTremieEscalierBim(m, c.occurrence);
@@ -9312,8 +9312,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return r.ok ? { modele: r.modele, selection: [c.occurrence] } : null;
         }),
         enregistrerFichierConfirme: async ({ nom, contenu }) => {
-          if (!await dialoguer(tr("Confirmer le téléchargement local", "Confirm local download"),
-            tr(`Télécharger ${nom} uniquement sur cet appareil.`, `Download ${nom} to this device only.`)) || !await preuveToujoursActive()) return false;
+          if (!await dialoguer("Confirmer le téléchargement local",
+            `Télécharger ${nom} uniquement sur cet appareil.`) || !await preuveToujoursActive()) return false;
           telechargerFichier(new Blob([contenu], { type: nom.endsWith(".json") ? "application/json" : "application/octet-stream" }), nom);
           return true;
         },

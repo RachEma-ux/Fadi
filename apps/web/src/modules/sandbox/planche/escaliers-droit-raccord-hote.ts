@@ -1,6 +1,7 @@
 import { calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
+import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 
 export const ACTION_ESCALIER_DROIT_NATIF = "poser-droit-natif";
 export const ACTION_POSER_ETUDE_ESCALIER = "poser-etude-native";
@@ -260,10 +261,9 @@ function eDroitModifiable(e: EtatHote, occurrence: Id) {
 
 /** Le Worker ne fournit aucune cote d’édition : le seul chemin passe par la sélection hôte et un accord natif. */
 export async function modifierEscalierDroitDepuisCarte(o: ContextePose & { selection: () => readonly Id[] }): Promise<ReponseActionPanneau> {
-  const t = (fr: string, en: string) => o.langue === "en" ? en : fr;
-  const refus = (detail: string): ReponseActionPanneau => ({ ok:false, erreur:"edition_native_indisponible", detail });
-  const stale = () => refus(t("Relisez le droit natif sélectionné sur cette Planche en édition.", "Read the selected native straight stair again on this editable drawing."));
-  const preuveRefusee = () => refus(t("Le paquet Escaliers officiel actif ne peut pas être vérifié.", "The active official stairs package could not be verified."));
+  const refus = (detail: string) => traduireReponseEscalierPourCarte({ ok:false, erreur:"edition_native_indisponible", detail }, o.langue);
+  const stale = () => refus("Relisez le droit natif sélectionné sur cette Planche en édition.");
+  const preuveRefusee = () => refus("Le paquet Escaliers officiel actif ne peut pas être vérifié.");
   const initial = o.lire(), selection = o.selection(), id = selection[0];
   const demande = o.donnees as { occurrence?: unknown; revision?: unknown } | null;
   if (selection.length !== 1 || !id || demande?.occurrence !== id || demande.revision !== initial.revision) return stale();
@@ -279,25 +279,25 @@ export async function modifierEscalierDroitDepuisCarte(o: ContextePose & { selec
   if (!empreinte || preuve !== empreinte) return preuveRefusee();
   if (!courant()) return stale();
   const v = await o.dialoguer({
-    titre: t("Modifier le droit natif sélectionné", "Edit selected native straight stair"),
+    titre: "Modifier le droit natif sélectionné",
     champs: [
-      { genre:"nombre", id:"largeur", libelle:t("Largeur", "Width"), valeur:cible.largeur, min:0.01, max:100, unite:"m" },
-      { genre:"nombre", id:"contremarches", libelle:t("Contremarches", "Risers"), valeur:cible.contremarches, min:2, max:200, unite:null },
-      { genre:"nombre", id:"paillasse", libelle:t("Paillasse", "Waist slab"), valeur:cible.paillasse, min:0.01, max:10, unite:"m" },
-      { genre:"case", id:"confirme", libelle:t("Modifier cet objet sans le remplacer", "Edit this object without replacing it"), valeur:false },
+      { genre:"nombre", id:"largeur", libelle:"Largeur", valeur:cible.largeur, min:0.01, max:100, unite:"m" },
+      { genre:"nombre", id:"contremarches", libelle:"Contremarches", valeur:cible.contremarches, min:2, max:200, unite:null },
+      { genre:"nombre", id:"paillasse", libelle:"Paillasse", valeur:cible.paillasse, min:0.01, max:10, unite:"m" },
+      { genre:"case", id:"confirme", libelle:"Modifier cet objet sans le remplacer", valeur:false },
     ],
   });
   if (!v) return { ok:true, resultat:{ annule:true } };
-  if (v.confirme !== true) return refus(t("Confirmez la modification de l’objet.", "Confirm the change to the object."));
+  if (v.confirme !== true) return refus("Confirmez la modification de l’objet.");
   if (!courant()) return stale();
   if (await o.lirePreuve() !== empreinte) return preuveRefusee();
   if (!courant()) return stale();
   const dansBornes = (x: unknown, min: number, max: number): x is number => typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
   const { largeur, contremarches, paillasse } = v;
   if (!dansBornes(largeur,0.01,100) || !dansBornes(contremarches,2,200) || !Number.isInteger(contremarches) || !dansBornes(paillasse,0.01,10))
-    return refus(t("Vérifiez les dimensions de l’escalier.", "Check the stair dimensions."));
+    return refus("Vérifiez les dimensions de l’escalier.");
   const r = modifierEscalier(initial.modele, cible.id, { largeur, contremarches, paillasse }, cible.signature);
-  if (!r.ok) return refus(t("Édition refusée : la géométrie n’est plus modifiable ou les dimensions ne conviennent pas.", "Editing was declined: the stair is no longer editable or the dimensions do not fit."));
+  if (!r.ok) return refus("Édition refusée : la géométrie n’est plus modifiable ou les dimensions ne conviennent pas.");
   if (r.modele === initial.modele) return { ok:true, resultat:{ annule:false, change:false } };
   if (!o.appliquerSiCourant(initial, r.modele, cible.occurrence)) return stale();
   return { ok:true, resultat:{ annule:false, change:true } };

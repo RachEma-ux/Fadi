@@ -1,6 +1,7 @@
 /** Sous-recette de la vraie Planche Escaliers : réutilise le droit sélectionné et la dalle d'arrivée du parcours existant. */
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { teteExtension } from "./lib-extensions-liste.mjs";
 
 export async function verifierBimEscalierV2({ page, native, ouvrirCarte }) {
   const vue = page.locator("[data-planche-vue]");
@@ -17,21 +18,56 @@ export async function verifierBimEscalierV2({ page, native, ouvrirCarte }) {
   ));
   assert(Object.keys(dallesAvant).length, "le parcours existant fournit une dalle, la sous-recette n'en crée aucune");
 
+  const inventaireEscaliers = async () => {
+    const menu = page.locator("[data-planche-recherche]").first();
+    await menu.click();
+    const tete = await teteExtension(page, "escaliers");
+    if ((await tete.getAttribute("aria-expanded")) !== "true") await tete.click();
+    const commandes = await page.locator('[data-outils-groupe="installee:escaliers"] [data-outils-commande]').evaluateAll(
+      (boutons) => boutons.map((b) => b.getAttribute("data-outils-commande")).sort(),
+    );
+    await page.keyboard.press("Escape");
+    await page.locator("[data-planche-outils-liste]").waitFor({ state: "hidden" });
+    return commandes;
+  };
+  const outilsAvant = await inventaireEscaliers();
+  assert.deepEqual(outilsAvant, [
+    "accessibilite", "generer-escalier", "ouvrir-panneau", "rouvrir-escalier", "solutions", "verifier-escalier",
+  ].map((id) => `extension:escaliers:${id}`), "les actions de la carte ne sont pas des commandes publiques Outils");
+
   await ouvrirCarte();
   const carte = page.locator(`[data-carte-escalier-bim-natif="${native.occurrence}"]`);
   await carte.waitFor();
-  const agir = (id) => carte.locator(`[data-commande-bim="${id}"]`).click();
-  assert.equal(await carte.locator("[data-commande-bim]:enabled").count(), 6);
+  const commande = (id) => carte.locator(`button[data-commande-bim="${id}"]`);
+  const agir = async (id) => {
+    const bouton = commande(id);
+    assert.equal(await bouton.isEnabled(), true);
+    await bouton.focus();
+    assert.equal(await bouton.evaluate((el) => el === el.ownerDocument.activeElement), true);
+    await page.keyboard.press("Enter");
+  };
+  const boutons = carte.locator("button[data-commande-bim]:enabled");
+  assert.equal(await boutons.count(), 6);
+  assert(await boutons.evaluateAll((els) => els.every((el) => el.tabIndex === 0 && el.textContent.trim())),
+    "les six boutons de la carte sont nommés et atteignables par tabulation");
   await agir("modele-3d");
   await carte.getByRole("status").getByText("Action effectuée.").waitFor();
-  await agir("plans-coupes");
+  assert.deepEqual(await etat(), avant, "le cadrage ne change ni la sélection, ni le modèle, ni son historique");
+  await commande("modele-3d").focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await commande("plans-coupes").evaluate((el) => el === el.ownerDocument.activeElement), true);
+  await page.keyboard.press("Space");
   const dessins = carte.locator("[data-escalier-bim-plans] svg");
   await dessins.nth(1).waitFor();
   assert.equal(await dessins.count(), 2);
+  assert.deepEqual(await etat(), avant, "plans et coupes sont en lecture seule");
   await agir("quantitatifs");
   await carte.getByText("Volume mesuré du solide").waitFor();
+  assert.deepEqual(await etat(), avant, "les quantitatifs sont en lecture seule");
   await agir("controles");
   await carte.getByText("Intacte", { exact: true }).waitFor();
+  assert.deepEqual(await etat(), avant, "les contrôles sont en lecture seule");
+  assert.deepEqual(await inventaireEscaliers(), outilsAvant, "la carte ouverte ne change pas les entrées Outils d’Escaliers");
 
   for (const format of ["json", "ifc"]) {
     await agir("ifc-json");
@@ -63,7 +99,7 @@ export async function verifierBimEscalierV2({ page, native, ouvrirCarte }) {
     assert.deepEqual(await etat(), avant, "l'export confirmé ne modifie ni le modèle ni l'historique");
   }
 
-  await agir("tremies");
+  await commande("tremies").click();
   const projet = carte.locator("[data-escalier-bim-tremie]");
   await projet.getByText(/Aucun percement appliqué/).waitFor();
   assert.deepEqual(await etat(), avant, "l’aperçu seul ne perce aucune dalle");
@@ -84,5 +120,5 @@ export async function verifierBimEscalierV2({ page, native, ouvrirCarte }) {
   await page.waitForFunction((e) => window.fadiPlanche.pas() === e.pas && JSON.stringify(window.fadiPlanche.modele()) === e.modele, avant);
   await page.evaluate((id) => window.fadiPlanche.choisir([id]), native.occurrence);
   assert.deepEqual(await etat(), avant);
-  console.log("✓ Escaliers BIM : six commandes du droit, JSON/IFC natifs, trémie sur accord puis Undo exact.");
+  console.log("✓ Escaliers BIM : six boutons nommés, cinq actions au clavier, JSON/IFC natifs, trémie sur accord puis Undo exact.");
 }

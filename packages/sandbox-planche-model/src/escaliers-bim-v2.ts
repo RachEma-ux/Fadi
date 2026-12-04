@@ -131,8 +131,8 @@ export interface MesuresEscalierBimV2 {
 }
 const declaree = (valeur: number, unite: UniteQuantiteEscalier): QuantiteEscalierBim => ({ etat: "declaree", valeur, unite, source: "parametres" });
 const calculee = (valeur: number, unite: UniteQuantiteEscalier): QuantiteEscalierBim => ({ etat: "calculee", valeur, unite, source: "parametres" });
-function mesurer(document: EscalierBimV2, mesures: MesuresEscalierBimV2 | undefined, cle: Exclude<keyof MesuresEscalierBimV2, "empreinte">, unite: UniteQuantiteEscalier): QuantiteEscalierBim {
-  const attendu = document.etatGeometrie?.empreinte;
+function mesurer(descriptionBim: EscalierBimV2, mesures: MesuresEscalierBimV2 | undefined, cle: Exclude<keyof MesuresEscalierBimV2, "empreinte">, unite: UniteQuantiteEscalier): QuantiteEscalierBim {
+  const attendu = descriptionBim.etatGeometrie?.empreinte;
   if (!attendu || !mesures) return { etat: "non-evaluee", raison: "geometrie-absente", unite };
   if (attendu !== mesures.empreinte) return { etat: "non-evaluee", raison: "geometrie-perimee", unite };
   const v = mesures[cle];
@@ -142,21 +142,21 @@ function mesurer(document: EscalierBimV2, mesures: MesuresEscalierBimV2 | undefi
 }
 
 /** Les paramètres, mesures et calculs restent dans des champs différents ; pas de remplacement silencieux. */
-export function quantifierEscalierBimV2(document: EscalierBimV2, mesures?: MesuresEscalierBimV2) {
-  const { H, n, g, w } = document.parametres;
+export function quantifierEscalierBimV2(descriptionBim: EscalierBimV2, mesures?: MesuresEscalierBimV2) {
+  const { H, n, g, w } = descriptionBim.parametres;
   return {
     hauteurDeclaree: declaree(H, "m"),
     contremarchesDeclarees: declaree(n, "u"),
     hauteurMoyenneCalculee: calculee(H / n, "m"),
     gironDeclare: declaree(g, "m"),
     largeurDeclaree: declaree(w, "m"),
-    hauteurMesuree: mesurer(document, mesures, "hauteurM", "m"),
-    gironMesure: mesurer(document, mesures, "gironM", "m"),
-    largeurMesuree: mesurer(document, mesures, "largeurM", "m"),
-    longueurFouleeMesuree: mesurer(document, mesures, "longueurFouleeM", "m"),
-    aireMarcheMesuree: mesurer(document, mesures, "aireMarcheM2", "m²"),
-    volumeMesure: mesurer(document, mesures, "volumeM3", "m³"),
-    echappeeMinMesuree: mesurer(document, mesures, "echappeeMinM", "m"),
+    hauteurMesuree: mesurer(descriptionBim, mesures, "hauteurM", "m"),
+    gironMesure: mesurer(descriptionBim, mesures, "gironM", "m"),
+    largeurMesuree: mesurer(descriptionBim, mesures, "largeurM", "m"),
+    longueurFouleeMesuree: mesurer(descriptionBim, mesures, "longueurFouleeM", "m"),
+    aireMarcheMesuree: mesurer(descriptionBim, mesures, "aireMarcheM2", "m²"),
+    volumeMesure: mesurer(descriptionBim, mesures, "volumeM3", "m³"),
+    echappeeMinMesuree: mesurer(descriptionBim, mesures, "echappeeMinM", "m"),
   };
 }
 
@@ -172,12 +172,12 @@ function comparer(declaration: number, mesure: QuantiteEscalierBim, toleranceM: 
 }
 
 /** Rien n’est déduit des matériaux, du contexte, de la seule trémie ou de valeurs réglementaires implicites. */
-export function controlerEscalierBimV2(document: EscalierBimV2, mesures?: MesuresEscalierBimV2, tolerances: TolerancesEscalierBim = {}) {
-  const q = quantifierEscalierBimV2(document, mesures);
+export function controlerEscalierBimV2(descriptionBim: EscalierBimV2, mesures?: MesuresEscalierBimV2, tolerances: TolerancesEscalierBim = {}) {
+  const q = quantifierEscalierBimV2(descriptionBim, mesures);
   return {
-    hauteur: comparer(document.parametres.H, q.hauteurMesuree, tolerances.hauteurM),
-    giron: comparer(document.parametres.g, q.gironMesure, tolerances.gironM),
-    largeur: comparer(document.parametres.w, q.largeurMesuree, tolerances.largeurM),
+    hauteur: comparer(descriptionBim.parametres.H, q.hauteurMesuree, tolerances.hauteurM),
+    giron: comparer(descriptionBim.parametres.g, q.gironMesure, tolerances.gironM),
+    largeur: comparer(descriptionBim.parametres.w, q.largeurMesuree, tolerances.largeurM),
     echappeeMesuree: q.echappeeMinMesuree,
     reglementaire: { etat: "non-evaluee", raison: "pas-de-regles" } as const,
   };

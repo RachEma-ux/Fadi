@@ -10,19 +10,10 @@ const IDS = ["modele-3d", "plans-coupes", "quantitatifs", "tremies", "ifc-json",
 export type IdBimEscalier = (typeof IDS)[number];
 const actionDe = <T extends IdBimEscalier>(id: T): `bim-${T}` => `bim-${id}`;
 export type ActionCarteBim = ReturnType<typeof actionDe>;
-type Langue = "fr" | "en";
-
-const diagrammes = {
-  fr: {
-    titre: "Objet Escalier BIM", description: "Données et actions de l’escalier sélectionné dans la Planche.",
-    motifs: { vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
-    commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "IFC/JSON", "Contrôles"],
-  },
-  en: {
-    titre: "BIM stair object", description: "Data and actions for the selected stair on the Drawing Board.",
-    motifs: { vue: "No native framing available.", mesures: "Geometry measurements are unavailable.", controle: "No checks available.", tremie: "Native stairwell opening unavailable.", export: "No verified export available." },
-    commandes: ["3D model", "Plans and sections", "Quantities", "Stairwell openings", "IFC/JSON", "Checks"],
-  },
+const libelles = {
+  titre: "Objet Escalier BIM", description: "Données et actions de l’escalier sélectionné dans la Planche.",
+  motifs: { vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
+  commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "IFC/JSON", "Contrôles"],
 } as const;
 
 export interface CarteBimEscalier {
@@ -149,11 +140,10 @@ function escalierNatifIntact(c: CibleBimEscalier): boolean {
   return natif?.genre === "droit" && natif.geometrie === "intacte";
 }
 
-export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: () => CibleBimEscalier | null, services: CapacitesBimEscalier, langue: Langue = "fr") {
+export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: () => CibleBimEscalier | null, services: CapacitesBimEscalier) {
   const occ = cible.modele.racine.occurrences[cible.occurrence];
   const natif = escalierNatifIntact(cible);
   if (!occ || occ.masquee || (!cible.objetV2Identifie && !natif)) return null;
-  const t = diagrammes[langue];
   const formats: FormatExport[] = [];
   if (services.enregistrerFichierConfirme) {
     if (services.exporterJsonV2 && services.relireJsonV2) formats.push("json");
@@ -161,18 +151,18 @@ export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: (
   }
   const diagrammeNatif = natif ? projeterEscalierBimNatif(cible.modele, cible.occurrence) : null;
   const motifs: Record<IdBimEscalier, string | undefined> = {
-    "modele-3d": services.cadrerDansVueNative ? undefined : t.motifs.vue,
-    "plans-coupes": diagrammeNatif || services.lirePlansCoupes ? undefined : t.motifs.mesures,
-    quantitatifs: services.quantifier ? undefined : t.motifs.mesures,
-    tremies: natif && services.proposerTremie ? undefined : t.motifs.tremie,
-    "ifc-json": formats.length ? undefined : t.motifs.export,
-    controles: services.controler ? undefined : t.motifs.controle,
+    "modele-3d": services.cadrerDansVueNative ? undefined : libelles.motifs.vue,
+    "plans-coupes": diagrammeNatif || services.lirePlansCoupes ? undefined : libelles.motifs.mesures,
+    quantitatifs: services.quantifier ? undefined : libelles.motifs.mesures,
+    tremies: natif && services.proposerTremie ? undefined : libelles.motifs.tremie,
+    "ifc-json": formats.length ? undefined : libelles.motifs.export,
+    controles: services.controler ? undefined : libelles.motifs.controle,
   };
   const carte: CarteBimEscalier = {
-    titre: t.titre, description: t.description,
+    titre: libelles.titre, description: libelles.description,
     commandes: IDS.map((id, index) => {
       const motif = motifs[id];
-      const libelle = id === "ifc-json" && formats.length === 1 && formats[0] === "json" ? "JSON" : t.commandes[index]!;
+      const libelle = id === "ifc-json" && formats.length === 1 && formats[0] === "json" ? "JSON" : libelles.commandes[index]!;
       return motif === undefined ? { id, libelle, action: actionDe(id) } : { id, libelle, motif };
     }),
   };

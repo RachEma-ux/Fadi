@@ -1,5 +1,5 @@
 import {
-  hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
+  contexte, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
   type Id, type Modele, type PaquetExtension,
 } from "@parcours/sandbox-planche-model";
 import {
@@ -26,7 +26,7 @@ function empreinteMesures(signature: string): string {
   return `natif:${(n >>> 0).toString(16)}`;
 }
 
-export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: EscalierBimV2 | null; mesures: MesuresEscalierBimV2 | null } | null {
+export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: EscalierBimV2 | null; mesures: MesuresEscalierBimV2 | null; hauteurPoseeM: number | null } | null {
   const luNatif = lireEscalierNatifParOccurrence(m, occurrence);
   if (luNatif?.genre !== "droit" || luNatif.geometrie !== "intacte") return null;
   const e = luNatif.objet;
@@ -34,17 +34,29 @@ export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: Esca
   const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, L = longueurVolee(e);
   if (!(L > 0)) return null;
   const empreinte = empreinteMesures(e.signature);
-  const H = hauteurAFranchir(m, e.depart, e.arrivee);
-  const lu = validerEscalierBimV2({
-    format: FORMAT_ESCALIER_BIM_V2, id: e.id,
-    parametres: { type: "droit", H, n: e.contremarches, g: L / (e.contremarches - 1), w: e.largeur, portee: "" },
-    implantation: { origine: [e.a.x, e.a.y, e.a.z], orientationDeg: Math.atan2(dy, dx) * 180 / Math.PI },
-    etatGeometrie: { empreinte },
-    contexteDroit: { format: FORMAT_CONTEXTE_DROIT_BIM, ...lireContexteEscalierDroit(m, e) },
-  });
+  const indisponible = { document: null, mesures: null, hauteurPoseeM: null };
   try {
     const { positions, triangles } = maillageDuSolide(m, occurrence);
-    if (!positions.length || !triangles.length) return { document: lu.ok ? lu.document : null, mesures: null };
+    if (!positions.length || !triangles.length) return indisponible;
+    // La construction place n−1 contremarches dans la volée ; la dernière appartient à la dalle.
+    // Les sommets du contenu dans son repère et le pied attesté sont indépendants des sols finis courants.
+    let zMin = Infinity, zMax = -Infinity;
+    for (const { position } of Object.values(contexte(m, occurrence).sommets)) {
+      if (!Number.isFinite(position.z)) return indisponible;
+      zMin = Math.min(zMin, position.z);
+      zMax = Math.max(zMax, position.z);
+    }
+    const n = e.contremarches;
+    const H = Math.round((zMax - e.a.z) * n / (n - 1) * 1e9) / 1e9;
+    if (!Number.isInteger(n) || n < 2 || !Number.isFinite(H) || H <= 0 || Math.abs(zMin - e.a.z) > 1e-6) return indisponible;
+    const lu = validerEscalierBimV2({
+      format: FORMAT_ESCALIER_BIM_V2, id: e.id,
+      parametres: { type: "droit", H, n, g: L / (n - 1), w: e.largeur, portee: "" },
+      implantation: { origine: [e.a.x, e.a.y, e.a.z], orientationDeg: Math.atan2(dy, dx) * 180 / Math.PI },
+      etatGeometrie: { empreinte },
+      // Contexte E09 : références courantes, distinctes de la hauteur géométrique de la volée déjà posée.
+      contexteDroit: { format: FORMAT_CONTEXTE_DROIT_BIM, ...lireContexteEscalierDroit(m, e) },
+    });
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
     for (let p = 0; p < positions.length; p += 3) {
       const x = positions[p]! - e.a.x, y = positions[p + 1]! - e.a.y;
@@ -52,12 +64,12 @@ export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: Esca
       u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
     }
     const volume = mesurerVolumeEscalierNatif(m, occurrence);
-    return { document: lu.ok ? lu.document : null, mesures: {
+    return { document: lu.ok ? lu.document : null, hauteurPoseeM: H, mesures: {
       empreinte, largeurM: v1 - v0, longueurFouleeM: u1 - u0,
       // La dernière contremarche appartient à la dalle ; ni H total ni échappée ne sont mesurés par cette volée.
       ...(volume === null ? {} : { volumeM3: volume }),
     } };
-  } catch { return { document: lu.ok ? lu.document : null, mesures: null }; }
+  } catch { return indisponible; }
 }
 
 export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): CapacitesBimEscalier => {
@@ -76,10 +88,10 @@ export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): Capacites
   }
   const actif = lireVolleeBimNative(m, occurrence);
   if (!actif) return {};
-  const { document, mesures } = actif;
+  const { document, mesures, hauteurPoseeM } = actif;
   return {
     quantifier: () => ({ largeurM: mesures?.largeurM ?? null, longueurFouleeM: mesures?.longueurFouleeM ?? null,
-      volumeM3: mesures?.volumeM3 ?? null, hauteurDeclareeM: document?.parametres.H ?? null,
+      volumeM3: mesures?.volumeM3 ?? null, hauteurPoseeM,
       gironDeclareM: document?.parametres.g ?? null, contremarchesDeclarees: document?.parametres.n ?? null, echappeeM: null }),
     controler: () => ({ signatureIntacte: true, dimensions: document ? controlerEscalierBimV2(document, mesures ?? undefined) : null, conformiteReglementaire: null }),
     proposerTremie: (c) => proposerTremieEscalierBim(c.modele, c.occurrence),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { ajouterNiveau, deplacer, lireEscalierBimV2, modeleVide, modifierAnnotations, modifierSolFini, poserEscalier, poserObjetEscalierV2, v3 } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, deplacer, lireEscalierBimV2, lireIfcStructure, modeleVide, modifierAnnotations, modifierEscalier, modifierSolFini, poserEscalier, poserObjetEscalierV2, v3 } from "@parcours/sandbox-planche-model";
 import { capacitesLectureBimNatives } from "./escaliers-v2-bim-hote";
-import { preparerActionsBimEscalier, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
+import { preparerActionsBimEscalier, projeterEscalierBimNatif, type CibleBimEscalier } from "./escaliers-v2-bim-actions";
 const ok = <T extends { readonly ok: boolean }>(r: T): Extract<T, { ok: true }> => {
   if (!r.ok) throw Error(JSON.stringify(r));
   return r as Extract<T, { ok: true }>;
@@ -69,4 +69,53 @@ describe("export JSON du contexte du droit natif", () => {
     const sans = modifierAnnotations(droit.modele, an => { delete an.materiaux.ma9; }).modele;
     expect(ok(lireEscalierBimV2(exporter(sans))).document.contexteDroit?.materiau).toEqual({ id:"ma9", nom:null });
   });
+});
+
+it("maintient la hauteur BIM et son empreinte jusqu’à la modification native effective", () => {
+  const a = ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 }));
+  const b = ok(ajouterNiveau(a.modele, { nom: "R+1", altitude: 3, hauteur: 3 }));
+  const fini = ok(modifierSolFini(ok(modifierSolFini(b.modele, a.id, 0.08)).modele, b.id, 0.08)).modele;
+  const r = ok(poserEscalier(fini, v3(0, 0, 0), v3(4.2, 0, 0), {
+    depart: a.id, arrivee: b.id, largeur: 1, contremarches: 16, paillasse: 0.18,
+  }));
+  const e = r.modele.annotations!.escaliers![r.id]!;
+  function lire(modele: typeof r.modele) {
+    const cible: CibleBimEscalier = { modele, occurrence: e.occurrence, revision: 1, planche: "P1", lecture: false };
+    const services = capacitesLectureBimNatives(modele, e.occurrence);
+    const { contenu } = ok(services.exporterJsonV2!(cible));
+    return {
+      json: ok(lireEscalierBimV2(contenu)).document,
+      quantites: services.quantifier!(cible),
+      coupe: projeterEscalierBimNatif(modele, e.occurrence),
+      ifc: lireIfcStructure(ok(services.exporterIfcNatifProuve!(cible)).export.contenu).objets[0]!,
+    };
+  }
+  const avant = lire(r.modele);
+  expect(avant.json.parametres.H).toBe(3);
+  expect(avant.quantites).toMatchObject({ hauteurPoseeM: 3 });
+  expect(avant.quantites).not.toHaveProperty("hauteurDeclareeM");
+  expect(avant.coupe?.coupeLongitudinale.length).toBeGreaterThan(10);
+
+  const changementSol = ok(modifierSolFini(r.modele, b.id, 0.13)).modele;
+  const apresSol = lire(changementSol);
+  expect(apresSol.json.contexteDroit?.arrivee.solFiniM).toBe(3.13);
+  expect(apresSol.json.parametres).toEqual(avant.json.parametres);
+  expect(apresSol.json.etatGeometrie).toEqual(avant.json.etatGeometrie);
+  expect(apresSol.quantites).toEqual(avant.quantites);
+  expect(apresSol.coupe).toEqual(avant.coupe);
+  expect(apresSol.ifc).toMatchObject({ globalId: avant.ifc.globalId, positions: avant.ifc.positions, triangles: avant.ifc.triangles });
+
+  const edite = ok(modifierEscalier(changementSol, r.id, { contremarches: 17 }, e.signature)).modele;
+  const apresEdition = lire(edite);
+  expect(apresEdition.json.parametres).toMatchObject({ H: 3.05, n: 17 });
+  expect(apresEdition.quantites).toMatchObject({ hauteurPoseeM: 3.05 });
+  expect(apresEdition.json.etatGeometrie).not.toEqual(avant.json.etatGeometrie);
+  expect(apresEdition.coupe).not.toEqual(avant.coupe);
+  expect(apresEdition.ifc.globalId).toBe(avant.ifc.globalId);
+  expect(apresEdition.ifc.positions).not.toEqual(avant.ifc.positions);
+
+  const ancreIncoherente = modifierAnnotations(r.modele, an => {
+    an.escaliers[e.id] = { ...e, a: { ...e.a, z: e.a.z + 0.01 } };
+  }).modele;
+  expect(capacitesLectureBimNatives(ancreIncoherente, e.occurrence).exporterJsonV2).toBeUndefined();
 });
