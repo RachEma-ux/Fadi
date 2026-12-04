@@ -15685,4 +15685,8 @@
 "Producteur": "Producer",
 "Formats": "Formats",
 "Limites": "Limitations"
+,
+"Source inconnue.": "Unknown source.",
+"Vérifier les conditions d’acquisition": "Check acquisition conditions",
+"Diagnostic d’acquisition": "Acquisition diagnostic"
 }

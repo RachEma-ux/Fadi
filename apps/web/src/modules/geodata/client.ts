@@ -218,6 +218,7 @@ export interface RegistreDocumentaire {
 }
 export const api = {
   registreSources: () => appeler<{ registre: RegistreDocumentaire | null }>("/registre-sources"),
+  diagnosticSource: (id: string) => appeler<{diagnostic:{autorise:boolean;motifs:string[]};execution:false}>(`/registre-sources/${encodeURIComponent(id)}/plan`),
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */

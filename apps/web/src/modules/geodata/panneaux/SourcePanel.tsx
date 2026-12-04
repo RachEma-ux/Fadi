@@ -7,6 +7,11 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
   onRechargerCatalogue: () => void; onCentrer: (c: CoucheRecue) => void;
 }) {
+  const [diagnostics,setDiagnostics]=useState<Record<string,string>>({});
+  const verifier=(id:string)=>{
+    setDiagnostics(d=>({...d,[id]:"…"}));
+    api.diagnosticSource(id).then(r=>setDiagnostics(d=>({...d,[id]:r.diagnostic.motifs.join(" · ")}))).catch(()=>setDiagnostics(d=>({...d,[id]:"—"})));
+  };
   const [registre, setRegistre] = useState<RegistreDocumentaire | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0), [mode, setMode] = useState<"registre" | "publie">("registre");
@@ -46,7 +51,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
         <p role="status"><strong>{sources.length} / {registre.sources.length}</strong> <span>Références</span></p>
         {!sources.length && <p>Aucune source ne correspond aux filtres.</p>}
         {sources.map(s => <details key={s.id} data-gd-source-id={s.id}><summary><span translate="no">{s.producteur} — {s.jeu_ou_service}</span></summary>
-          <p>Source documentaire, sans autorisation d’exploitation.</p>
+          <p>Source documentaire, sans autorisation d’exploitation.</p><button type="button" onClick={()=>verifier(s.id)}>Vérifier les conditions d’acquisition</button>{diagnostics[s.id] && <p role="status"><strong>Diagnostic d’acquisition</strong> : <span translate="no">{diagnostics[s.id]}</span></p>}
           <dl><dt>Niveau de preuve</dt><dd>{preuves[s.niveau_preuve] ?? s.niveau_preuve}</dd><dt>Territoire déclaré</dt><dd translate="no">{s.territoire_declare}</dd><dt>Preuve documentaire</dt><dd translate="no">{s.preuve}</dd><dt>Accès documentaire</dt><dd translate="no">{s.acces}</dd><dt>Formats</dt><dd translate="no">{s.formats}</dd><dt>Licence indicative</dt><dd translate="no">{s.licence_indicative}</dd><dt>Couverture effective</dt><dd>Couverture effective non vérifiée</dd><dt>Vérification du connecteur</dt><dd translate="no">{s.verification_connecteur}</dd><dt>Stockage effectif</dt><dd translate="no">{s.stockage_effectif}</dd><dt>Politique candidate</dt><dd translate="no">{s.politique_candidate.join(", ")}</dd><dt>Droits par usage</dt><dd translate="no">{Object.entries(s.droits).map(([k,v]) => k + ": " + v).join(" ; ")}</dd><dt>Limites</dt><dd translate="no">{s.limites}</dd><dt>Sous-famille</dt><dd translate="no">{s.taxonomie.join(", ")}</dd></dl>
           {lienHttps(s.url_documentaire) && <a href={lienHttps(s.url_documentaire)!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Voir la documentation</a>}
         </details>)}
