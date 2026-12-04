@@ -1206,6 +1206,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-garde-corps node apps/web/e2e/planche-garde-corps.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la rampe (famille F07, lot 3, point 94) — Maj+B, Maj+R ; valeurs vides signalées, tracé en L (palier placé seul, profil en long, reste à monter, contrôle non évalué), arrêt au niveau d'arrivée, double-clic (panneau, pente, Régénérer), garde-corps sur une rive (apps/web/e2e/planche-rampe.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-rampe node apps/web/e2e/planche-rampe.mjs 2>&1 | tee -a e2e.log
       - name: Recette des courbes libres (F03, lots 0 et 1) — Maj+Q, B et T ; Bézier (point lisse tiré), Info entité (segments modifiés en un pas), courbe par points fermée avec sa face, courbe croisée refusée, boutons du téléphone (apps/web/e2e/planche-courbes-libres.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |

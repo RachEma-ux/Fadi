@@ -502,6 +502,12 @@ import {
   lireChemin,
   erreurParametresGardeCorps,
   type ParametresOutilGardeCorps,
+  rampeDeOccurrence,
+  modifierRampe,
+  repereRampe,
+  lireRampe,
+  erreurParametresRampe,
+  type ParametresOutilRampe,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -801,6 +807,8 @@ import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from ".
 import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
 import { PanneauGardeCorps } from "./panneau-garde-corps";
+import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
+import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere } from "./panneau-materiaux";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -1049,7 +1057,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "reseaux-electriques";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "reseaux-electriques";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1371,6 +1379,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
   const ouvrirGardeCorpsRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
+  const rampeRef = useRef<ParametresOutilRampe | null>(null);
+  const ouvrirRampeRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1688,6 +1699,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
+      ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1887,8 +1899,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Famille F07, lot 1 : un double-clic sur un garde-corps de la racine ouvre son panneau au lieu d'entrer dans le groupe
       // (« Modifier le groupe », au menu contextuel, l'ouvre toujours pour l'éditer à la main).
       const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 3 : de même, un double-clic sur une rampe ouvre son panneau.
+      const rampeOuverteClic = !gcOuvert && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? rampeDeOccurrence(ctx.modele, tr.dans) : null;
       if (gcOuvert) {
         ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
+        change = true;
+      } else if (rampeOuverteClic) {
+        ouvrirRampeRef.current(rampeOuverteClic.id, rampeOuverteClic.occurrence);
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -7295,6 +7312,73 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setGardeCorpsRemplace(id);
     demandeOutilRef.current("garde-corps");
     setMessage(t("planche.garde-corps.chemin.reprendre", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
+  /**
+   * Rampe (famille F07, lot 3, point 94) : niveaux, largeur, pente, palier, épaisseur et garde-corps saisis dans la barre
+   * d'options (valeurs de départ de l'outil, jamais une donnée du projet ; sans choix : départ = niveau de travail, arrivée
+   * = le niveau suivant). « Modifier le chemin » d'une rampe rouverte met son identifiant dans `remplace` le temps du tracé.
+   */
+  const [saisieRampe, setSaisieRampe] = useState<SaisieRampeBarre>({ depart: null, arrivee: null, largeur: "", pente: "", palier: "", epaisseur: "", gardeCorps: "aucun" });
+  const [rampeRemplace, setRampeRemplace] = useState<string | null>(null);
+  const departRampe = niveaux.some((n) => n.id === saisieRampe.depart) ? saisieRampe.depart : (niveauTravailValide ?? niveaux[0]?.id ?? null);
+  const altitudeDepartRampe = niveaux.find((n) => n.id === departRampe)?.altitude;
+  const arriveeRampe = niveaux.some((n) => n.id === saisieRampe.arrivee)
+    ? saisieRampe.arrivee
+    : altitudeDepartRampe === undefined
+      ? null
+      : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
+  const parametresRampe = ((): ParametresOutilRampe | null => {
+    const [largeur, pente, palier, epaisseur] = (["largeur", "pente", "palier", "epaisseur"] as const).map((c) => lireNombreSaisi(saisieRampe[c]));
+    if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
+    const valeurs = { depart: departRampe, arrivee: arriveeRampe, largeur, pente: pente / 100, palier, epaisseur };
+    if (erreurParametresRampe(valeurs) !== null) return null;
+    const cotes = saisieRampe.gardeCorps === "aucun" ? [] : saisieRampe.gardeCorps === "deux" ? (["gauche", "droite"] as const) : [saisieRampe.gardeCorps];
+    return { valeurs, ...(rampeRemplace ? { remplace: rampeRemplace } : {}), ...(cotes.length > 0 ? { gardeCorps: { cotes, valeurs: parametresGardeCorps?.valeurs ?? null } } : {}) };
+  })();
+  const cleRampe = parametresRampe ? JSON.stringify(parametresRampe) : "";
+  useEffect(() => {
+    rampeRef.current = parametresRampe;
+    rafraichir();
+  }, [cleRampe, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // « Modifier le chemin » ne vaut que pendant l'outil Rampe.
+  useEffect(() => {
+    if (outilId !== "rampe") setRampeRemplace(null);
+  }, [outilId]);
+  // Panneau d'une rampe rouverte (double-clic) : chaque valeur modifiée la régénère en un pas.
+  const [rampeOuverte, setRampeOuverte] = useState<string | null>(null);
+  ouvrirRampeRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setRampeOuverte(id);
+    setPanneau("rampe");
+    setMessage(t("planche.rampe.ouverte", { repere: repereRampe(histRef.current.present.modele, id) }));
+  };
+  const regenererRampe = (id: string, nom: string, changement: Partial<Record<ChampRampe, number>> & { depart?: string; arrivee?: string }) =>
+    operer(nom, (m) => {
+      const r = modifierRampe(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.rampe.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.rampes![id]!;
+      const k = lireRampe(r.modele, g);
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.rampe.modifiee.ok", { repere: repereRampe(r.modele, id), troncons: String(k ? k.morceaux.filter((x) => x.genre === "troncon").length : 0), longueur: ecrireMetres(k?.longueurPlan ?? 0) }) };
+    });
+  const modifierValeurRampe = (id: string, champ: ChampRampe, texte: string) => {
+    const v = lireNombreSaisi(texte.replace("%", "").trim());
+    if (v === null || !(v > 0)) return setMessage(t("planche.rampe.erreur.nombre"));
+    regenererRampe(id, t("planche.rampe.modifier"), { [champ]: champ === "pente" ? v / 100 : v });
+  };
+  const modifierCheminRampe = (id: string) => {
+    const r = histRef.current.present.modele.annotations?.rampes?.[id];
+    if (!r) return;
+    setSaisieRampe({ depart: r.depart, arrivee: r.arrivee, largeur: ecrireMetres(r.largeur), pente: ecrireMetres(r.pente * 100), palier: ecrireMetres(r.palier), epaisseur: ecrireMetres(r.epaisseur), gardeCorps: "aucun" });
+    setRampeRemplace(id);
+    demandeOutilRef.current("rampe");
+    setMessage(t("planche.rampe.chemin.reprendre", { repere: repereRampe(histRef.current.present.modele, id) }));
+  };
+  // « Garde-corps sur une rive… » : l'outil Garde-corps, façon de suivre « Rive de rampe ».
+  const gardeCorpsSurRampe = (id: string) => {
+    setSaisieGardeCorps((s) => ({ ...s, suivre: "rampe" }));
+    setGardeCorpsRemplace(null);
+    demandeOutilRef.current("garde-corps");
+    setMessage(t("planche.rampe.garde-corps.choisir", { repere: repereRampe(histRef.current.present.modele, id) }));
   };
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
@@ -13434,6 +13518,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             />
           )}
           {dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
+          {outilId === "rampe" && <ProfilRampe modele={hist.present.modele} calcul={vue.rampe?.calcul ?? null} pente={vue.rampe?.pente ?? 0} arrivee={arriveeRampe} ecrire={ecrireMetres} />}
           {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
           {comparatifVariantes && (
             <ComparerVariantes
@@ -14483,6 +14568,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     onModifier={(c, x) => modifierValeurGardeCorps(g.id, c, x)}
                     onRegenerer={() => regenererGardeCorps(g.id, t("planche.garde-corps.regenerer.operation"), {})}
                     onModifierChemin={() => modifierCheminGardeCorps(g.id)}
+                  />
+                );
+              })()}
+            {panneau === "rampe" &&
+              (() => {
+                const r = rampeOuverte ? hist.present.modele.annotations?.rampes?.[rampeOuverte] : undefined;
+                if (!r || !hist.present.modele.racine.occurrences[r.occurrence]) return <p className="inspecteur-aide" data-planche-rampe-absente>{t("planche.rampe.erreur.absent")}</p>;
+                return (
+                  <PanneauRampe
+                    modele={hist.present.modele}
+                    rampe={r}
+                    niveaux={niveaux}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurRampe(r.id, c, x)}
+                    onNiveau={(c, id) => regenererRampe(r.id, t("planche.rampe.modifier"), { [c]: id })}
+                    onRegenerer={() => regenererRampe(r.id, t("planche.rampe.regenerer.operation"), {})}
+                    onModifierChemin={() => modifierCheminRampe(r.id)}
+                    onGardeCorps={() => gardeCorpsSurRampe(r.id)}
                   />
                 );
               })()}
@@ -15845,6 +15949,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {outilId === "garde-corps" && (
         <BarreGardeCorps saisie={saisieGardeCorps} onSaisie={setSaisieGardeCorps} agences={gardeCorpsAgence(hist.present.modele)} valide={parametresGardeCorps !== null} lecture={readOnly} ecrire={ecrireMetres} />
       )}
+      {outilId === "rampe" && (
+        <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -15854,7 +15961,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>

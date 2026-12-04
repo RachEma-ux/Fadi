@@ -5,7 +5,7 @@
  * un pas ; Régénérer relit le chemin ; Modifier le chemin reprend l'outil. Un garde-corps modifié à la main est figé.
  */
 import { useEffect, useState } from "react";
-import { calculEscalier, calculGardeCorps, gardeCorpsIntact, lireChemin, repereGardeCorps, type GardeCorps, type Modele } from "@parcours/sandbox-planche-model";
+import { calculEscalier, calculGardeCorps, gardeCorpsIntact, lireChemin, repereGardeCorps, repereRampe, type GardeCorps, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import type { ChampGardeCorps } from "./barre-garde-corps";
 
@@ -55,19 +55,24 @@ export function PanneauGardeCorps(p: PropsPanneauGardeCorps) {
   const niveau = m.racine.occurrences[g.occurrence]?.niveau;
   const alt = (v: number) => `${v >= -5e-4 ? "+" : ""}${p.ecrire(Math.abs(v) < 5e-4 ? 0 : v)}`;
   const champ = (c: ChampGardeCorps) => <Champ valeur={p.ecrire(g[c])} nom={c} fige={fige} onValider={(x) => p.onModifier(c, x)} />;
-  const troncons = g.chemin.genre === "escalier" ? 1 : g.chemin.points.length - 1;
+  const troncons = g.chemin.genre === "escalier" || g.chemin.genre === "rampe" ? 1 : g.chemin.points.length - 1;
   const chemin = !lu
     ? t("planche.garde-corps.chemin.illisible")
     : g.chemin.genre === "escalier"
       ? t("planche.garde-corps.chemin.escalier", { cote: t(`planche.garde-corps.cote.${g.chemin.cote}`), longueur: p.ecrire(lu.longueurPlan) })
-      : t(`planche.garde-corps.chemin.${g.chemin.genre}`, { troncons: String(troncons), longueur: p.ecrire(lu.longueurPlan) });
+      : g.chemin.genre === "rampe"
+        ? t("planche.garde-corps.chemin.rampe", { cote: t(`planche.garde-corps.cote.${g.chemin.cote}`), repere: repereRampe(m, g.chemin.rampe), longueur: p.ecrire(lu.longueurPlan) })
+        : t(`planche.garde-corps.chemin.${g.chemin.genre}`, { troncons: String(troncons), longueur: p.ecrire(lu.longueurPlan) });
+  const surRampe = g.chemin.genre === "rampe";
   const escalier = g.chemin.genre === "escalier" ? m.annotations?.escaliers?.[g.chemin.escalier] : undefined;
   const marches = escalier ? calculEscalier(m, escalier) : null;
   const profil = !lu
     ? "—"
     : lu.profil === "horizontal"
       ? t("planche.garde-corps.profil.horizontal", { altitude: alt(lu.points[0]!.z) })
-      : t("planche.garde-corps.profil.pente", { marches: String(escalier?.contremarches ?? "—"), de: alt(lu.points[0]!.z - (marches?.contremarche ?? 0)), a: alt(lu.points[1]!.z) });
+      : surRampe
+        ? t("planche.garde-corps.profil.rampe", { de: alt(lu.points[0]!.z), a: alt(lu.points[lu.points.length - 1]!.z) })
+        : t("planche.garde-corps.profil.pente", { marches: String(escalier?.contremarches ?? "—"), de: alt(lu.points[0]!.z - (marches?.contremarche ?? 0)), a: alt(lu.points[1]!.z) });
   return (
     <div className="planche-controle planche-garde-corps" data-planche-garde-corps={g.id} data-planche-garde-corps-etat={intact ? "intact" : "modifie"}>
       <p className="planche-garde-corps-titre">
@@ -85,13 +90,13 @@ export function PanneauGardeCorps(p: PropsPanneauGardeCorps) {
             <td data-planche-garde-corps-profil={lu?.profil ?? ""}>
               {profil}
               <br />
-              <span className="planche-garde-corps-lu">{t(lu?.profil === "pente" ? "planche.garde-corps.profil.lu.escalier" : "planche.garde-corps.profil.lu")}</span>
+              <span className="planche-garde-corps-lu">{t(surRampe ? "planche.garde-corps.profil.lu.rampe" : lu?.profil === "pente" ? "planche.garde-corps.profil.lu.escalier" : "planche.garde-corps.profil.lu")}</span>
             </td>
           </tr>
           <tr>
             <th scope="row">{t("planche.garde-corps.hauteur")}</th>
             <td>
-              {champ("hauteur")} {t(lu?.profil === "pente" ? "planche.garde-corps.hauteur.escalier" : "planche.garde-corps.hauteur.rive")}
+              {champ("hauteur")} {t(lu?.profil === "pente" && !surRampe ? "planche.garde-corps.hauteur.escalier" : "planche.garde-corps.hauteur.rive")}
             </td>
           </tr>
           <tr>

@@ -51,6 +51,7 @@ export type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";
 export type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 export * from "./chemins.js";
 export * from "./garde-corps.js";
+export * from "./rampes.js";
 export * from "./variantes.js";
 export * from "./scenes-liste.js";
 export * from "./baies.js";
