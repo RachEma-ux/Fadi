@@ -60,6 +60,14 @@ try {
             window.bloquerCalcul = false;
             await new Promise((resolve) => { window.libererCalcul = resolve; });
           }
+          if (nom === "lire-etude-native" && window.lireDroit) return {
+            type: "droit", contremarches: 16, hauteurM: 3, geometrie: "intacte",
+            contexteDroit: { depart: { id: "n0", nom: "RDC", solFiniM: 0.08 }, arrivee: { id: "n1", nom: "R+1", solFiniM: null },
+              materiau: { id: "mt1", nom: "Chêne" }, usage: "bureaux", exposition: null },
+          };
+          if (nom === "lire-etude-native") return {
+            type: "courbe", contremarches: 16, hauteurM: 3, geometrie: "intacte", materiau: "acier", contexte: "exterieur",
+          };
           return etat(donnees.onglet, donnees.valeurs);
         },
       };
@@ -128,6 +136,19 @@ try {
     await page.locator("#simulation").waitFor({ state: "hidden" });
     assert.equal(await page.locator("#encart").textContent(), "Règle conservée");
     assert.equal(await page.locator("#note").textContent(), "Note conservée");
+    await page.getByRole("tab").nth(4).click();
+    await page.locator("#actions-etudes-natives button").click();
+    const statut = page.locator("#etat-etudes-natives");
+    await statut.waitFor();
+    assert.match(await statut.textContent(), langue === "fr" ? /Matériau déclaré : Acier.*Contexte déclaré : Extérieur/ : /Declared material : Steel.*Declared context : Exterior/);
+    assert.match(await statut.textContent(), langue === "fr" ? /ne modifient pas l’apparence/ : /do not change the model appearance/);
+    await page.evaluate(() => { window.lireDroit = true; });
+    await page.locator("#actions-etudes-natives button").click();
+    await statut.waitFor();
+    const droit = await statut.textContent();
+    assert.match(droit, /RDC.*R\+1.*Chêne/);
+    assert.match(droit, langue === "fr" ? /Bureaux.*Non renseigné/ : /Offices.*Not provided/);
+    assert.match(droit, langue === "fr" ? /R\+1 \(Non évalué\)/ : /R\+1 \(Not assessed\)/);
     assert.deepEqual(erreurs, []);
     await page.close();
     console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");

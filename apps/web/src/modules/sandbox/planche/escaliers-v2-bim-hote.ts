@@ -1,0 +1,89 @@
+import {
+  hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, longueurVolee, maillageDuSolide,
+  type Id, type Modele, type PaquetExtension,
+} from "@parcours/sandbox-planche-model";
+import {
+  FORMAT_CONTEXTE_DROIT_BIM, FORMAT_ESCALIER_BIM_V2, controlerEscalierBimV2, ecrireEscalierBimV2, exporterEscalierBimIfcNatif,
+  lireEscalierBimV2, mesurerVolumeEscalierNatif, proposerTremieEscalierBim, validerEscalierBimV2,
+  type EscalierBimV2, type MesuresEscalierBimV2,
+} from "@parcours/sandbox-planche-model";
+import { empreinteEscaliersActifs } from "./escaliers-droit-raccord-hote";
+import { exporterDocumentEscalierEtude, lireDocumentEscalierEtude, projeterEscalierEtudeNatif } from "./escaliers-v2-bim-etude";
+import type { CapacitesBimEscalier } from "./escaliers-v2-bim-actions";
+
+export async function prouverCarteEscalierActive(paquet: PaquetExtension, lirePreuve: () => Promise<string | null>): Promise<boolean> {
+  if (paquet.fiche.id !== "escaliers") return false;
+  try {
+    const [empreinte, preuve] = await Promise.all([empreinteEscaliersActifs(paquet), lirePreuve()]);
+    return empreinte !== null && empreinte === preuve;
+  } catch { return false; }
+}
+
+// Une empreinte courte associe le document et les mesures (pas une preuve de droits).
+function empreinteMesures(signature: string): string {
+  let n = 0x811c9dc5;
+  for (let i = 0; i < signature.length; i++) n = Math.imul(n ^ signature.charCodeAt(i), 0x01000193);
+  return `natif:${(n >>> 0).toString(16)}`;
+}
+
+export function lireVolleeBimNative(m: Modele, occurrence: Id): { document: EscalierBimV2 | null; mesures: MesuresEscalierBimV2 | null } | null {
+  const luNatif = lireEscalierNatifParOccurrence(m, occurrence);
+  if (luNatif?.genre !== "droit" || luNatif.geometrie !== "intacte") return null;
+  const e = luNatif.objet;
+  if (m.racine.occurrences[occurrence]?.masquee) return null;
+  const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, L = longueurVolee(e);
+  if (!(L > 0)) return null;
+  const empreinte = empreinteMesures(e.signature);
+  const H = hauteurAFranchir(m, e.depart, e.arrivee);
+  const lu = validerEscalierBimV2({
+    format: FORMAT_ESCALIER_BIM_V2, id: e.id,
+    parametres: { type: "droit", H, n: e.contremarches, g: L / (e.contremarches - 1), w: e.largeur, portee: "" },
+    implantation: { origine: [e.a.x, e.a.y, e.a.z], orientationDeg: Math.atan2(dy, dx) * 180 / Math.PI },
+    etatGeometrie: { empreinte },
+    contexteDroit: { format: FORMAT_CONTEXTE_DROIT_BIM, ...lireContexteEscalierDroit(m, e) },
+  });
+  try {
+    const { positions, triangles } = maillageDuSolide(m, occurrence);
+    if (!positions.length || !triangles.length) return { document: lu.ok ? lu.document : null, mesures: null };
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (let p = 0; p < positions.length; p += 3) {
+      const x = positions[p]! - e.a.x, y = positions[p + 1]! - e.a.y;
+      const u = (x * dx + y * dy) / L, v = (-x * dy + y * dx) / L;
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
+    }
+    const volume = mesurerVolumeEscalierNatif(m, occurrence);
+    return { document: lu.ok ? lu.document : null, mesures: {
+      empreinte, largeurM: v1 - v0, longueurFouleeM: u1 - u0,
+      // La dernière contremarche appartient à la dalle ; ni H total ni échappée ne sont mesurés par cette volée.
+      ...(volume === null ? {} : { volumeM3: volume }),
+    } };
+  } catch { return { document: lu.ok ? lu.document : null, mesures: null }; }
+}
+
+export const capacitesLectureBimNatives = (m: Modele, occurrence: Id): CapacitesBimEscalier => {
+  const natif = lireEscalierNatifParOccurrence(m, occurrence);
+  if (natif?.genre === "v2-etude") {
+    const { hauteurM, gironM, contremarches } = natif.objet.parametres;
+    const plan = natif.geometrie === "intacte" ? projeterEscalierEtudeNatif(m, occurrence) : null;
+    return {
+      controler: () => ({ signatureIntacte: natif.geometrie === "intacte" }),
+      ...(plan ? { lirePlansCoupes: () => plan } : {}),
+      ...(natif.geometrie === "intacte" ? { exporterJsonV2: (c) => exporterDocumentEscalierEtude(c.modele, c.occurrence),
+        relireJsonV2: (texte) => lireDocumentEscalierEtude(texte) !== null } : {}),
+      ...(natif.geometrie === "intacte" ? { quantifier: () => ({ hauteurDeclareeM: hauteurM, gironDeclareM: gironM, contremarchesDeclarees: contremarches }) } : {}),
+      // Étude native, mais pas de sémantique IfcStair, ni dalle choisie, ni coupe native. Le document d’étude n’est pas un format de fabrication.
+    };
+  }
+  const actif = lireVolleeBimNative(m, occurrence);
+  if (!actif) return {};
+  const { document, mesures } = actif;
+  return {
+    quantifier: () => ({ largeurM: mesures?.largeurM ?? null, longueurFouleeM: mesures?.longueurFouleeM ?? null,
+      volumeM3: mesures?.volumeM3 ?? null, hauteurDeclareeM: document?.parametres.H ?? null,
+      gironDeclareM: document?.parametres.g ?? null, contremarchesDeclarees: document?.parametres.n ?? null, echappeeM: null }),
+    controler: () => ({ signatureIntacte: true, dimensions: document ? controlerEscalierBimV2(document, mesures ?? undefined) : null, conformiteReglementaire: null }),
+    proposerTremie: (c) => proposerTremieEscalierBim(c.modele, c.occurrence),
+    ...(document ? { exporterJsonV2: () => ecrireEscalierBimV2(document), relireJsonV2: (contenu: string) => lireEscalierBimV2(contenu).ok } : {}),
+    exporterIfcNatifProuve: (c) => exporterEscalierBimIfcNatif(c.modele, c.occurrence, { schema: "IFC4", nom: "Escalier", maintenant: new Date() }),
+  };
+};

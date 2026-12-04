@@ -19,6 +19,29 @@ import { type Contexte, type Id, type Modele, ajouterSegments, contexte, estSoli
 import { signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
+export const FORMAT_CONTEXTE_ESCALIER_DROIT = "fadi-escalier-contexte/1";
+export const USAGES_ESCALIER_DROIT = ["habitation", "bureaux", "enseignement", "commerce-hotellerie", "sante", "industrie", "mixte", "autre"] as const;
+export const EXPOSITIONS_ESCALIER_DROIT = ["interieur", "exterieur-abrite", "exterieur-expose"] as const;
+
+export interface ContexteEscalierDroitV2 {
+  readonly format: typeof FORMAT_CONTEXTE_ESCALIER_DROIT;
+  /** Référence déclarative vers une matière réelle de la Planche, jamais une peinture implicite. */
+  readonly materiau?: Id;
+  readonly usage?: typeof USAGES_ESCALIER_DROIT[number];
+  readonly exposition?: typeof EXPOSITIONS_ESCALIER_DROIT[number];
+}
+
+export function estContexteEscalierDroitV2(v: unknown): v is ContexteEscalierDroitV2 {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const r = v as Record<string, unknown>;
+  if (r["format"] !== FORMAT_CONTEXTE_ESCALIER_DROIT || Object.keys(r).some(k => !["format", "materiau", "usage", "exposition"].includes(k))) return false;
+  const { materiau, usage, exposition } = r;
+  return (materiau !== undefined || usage !== undefined || exposition !== undefined)
+    && (materiau === undefined || (typeof materiau === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(materiau)))
+    && (usage === undefined || USAGES_ESCALIER_DROIT.some(x => x === usage))
+    && (exposition === undefined || EXPOSITIONS_ESCALIER_DROIT.some(x => x === exposition));
+}
+
 export interface Escalier {
   readonly id: Id;
   /** Pied de la volée (en plan ; z = niveau fini de départ à la pose). */
@@ -33,6 +56,8 @@ export interface Escalier {
   readonly arrivee: Id;
   readonly occurrence: Id;
   readonly signature: string;
+  /** Optionnel : les documents natifs historiques n’ont pas de déclaration de contexte. */
+  readonly contexteV2?: ContexteEscalierDroitV2;
 }
 
 export interface ParametresEscalier {
@@ -41,6 +66,7 @@ export interface ParametresEscalier {
   readonly largeur: number;
   readonly contremarches: number;
   readonly paillasse: number;
+  readonly contexteV2?: ContexteEscalierDroitV2;
 }
 
 export type ErreurEscalier = "niveaux" | "non-evaluee" | "longueur" | "largeur" | "contremarches" | "paillasse" | "construction" | "absent";
@@ -56,6 +82,22 @@ export function hauteurAFranchir(m: Modele, depart: Id, arrivee: Id): number | n
   const d = niveauFini(m.annotations?.niveaux?.[depart]);
   const a = niveauFini(m.annotations?.niveaux?.[arrivee]);
   return d === null || a === null ? null : Math.round((a - d) * 1e9) / 1e9;
+}
+
+/** Lit les sources de niveau courantes ; ne complète jamais une déclaration absente ou un libellé supprimé. */
+export function lireContexteEscalierDroit(m: Modele, e: Escalier) {
+  const niveau = (id: Id) => {
+    const n = m.annotations?.niveaux?.[id];
+    const z = niveauFini(n);
+    return { id, nom: n?.nom ?? null, solFiniM: z !== null && Number.isFinite(z) ? z : null };
+  };
+  const d = e.contexteV2;
+  const id = d?.materiau;
+  return {
+    depart: niveau(e.depart), arrivee: niveau(e.arrivee),
+    materiau: id ? { id, nom: m.annotations?.materiaux?.[id]?.nom ?? null } : null,
+    usage: d?.usage ?? null, exposition: d?.exposition ?? null,
+  };
 }
 
 /** Longueur de la volée en plan. */
@@ -144,6 +186,10 @@ function construire(m: Modele, a: Vec3, b: Vec3, z0: number, H: number, p: Param
 export function poserEscalier(m: Modele, a: Vec3, b: Vec3, p: ParametresEscalier): ResultatEscalier {
   const e = valider(p);
   if (e) return { ok: false, erreur: e };
+  const contexteV2 = p.contexteV2;
+  if (contexteV2 !== undefined && (!estContexteEscalierDroitV2(contexteV2) ||
+      (contexteV2.materiau !== undefined && !Object.hasOwn(m.annotations?.materiaux ?? {}, contexteV2.materiau))))
+    return { ok: false, erreur: "construction" };
   const nd = m.annotations?.niveaux?.[p.depart];
   const na = m.annotations?.niveaux?.[p.arrivee];
   if (!nd || !na) return { ok: false, erreur: "niveaux" };
@@ -161,7 +207,7 @@ export function poserEscalier(m: Modele, a: Vec3, b: Vec3, p: ParametresEscalier
   let id = "";
   modele = modifierAnnotations(modele, (an, nouvelId) => {
     id = nouvelId("e");
-    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature };
+    an.escaliers[id] = { id, a: pa, b: pb, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, depart: p.depart, arrivee: p.arrivee, occurrence: c.occurrence, signature, ...(contexteV2 ? { contexteV2: { ...contexteV2 } } : {}) };
   }).modele;
   return { ok: true, modele, id };
 }
@@ -323,6 +369,7 @@ export function estEscalier(id: Id, v: unknown): v is Escalier {
     typeof d["depart"] === "string" &&
     typeof d["arrivee"] === "string" &&
     typeof d["occurrence"] === "string" &&
-    typeof d["signature"] === "string"
+    typeof d["signature"] === "string" &&
+    (d["contexteV2"] === undefined || estContexteEscalierDroitV2(d["contexteV2"]))
   );
 }

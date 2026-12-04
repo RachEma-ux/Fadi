@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { modifierDalle, poserDalle } from "./dalles.js";
-import { calculEscalier, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, estEscalier, hauteurAFranchir, modifierEscalier, poserEscalier, profilVolee, tremiePercee } from "./escaliers.js";
+import { type ParametresEscalier, calculEscalier, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, estEscalier, hauteurAFranchir, lireContexteEscalierDroit, modifierEscalier, poserEscalier, profilVolee, tremiePercee } from "./escaliers.js";
 import { boiteOccurrence, deplacer, estSolide, modeleVide, modifierAnnotations, verrouillerOccurrences, volume, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { signatureGroupe } from "./murs.js";
@@ -167,6 +167,35 @@ describe("escaliers", () => {
     const r2Fini = ok(modifierEscalier(niveau,r.id,{ largeur:1.1 }));
     expect(r2Fini.modele.racine.occurrences[id]).toEqual(occurrence);
     expect(boiteOccurrence(r2Fini.modele,id)!.min.x).toBeCloseTo(7,9);
+  });
+
+  it("garde sources, matière de projet et déclarations facultatives au document/delta et à la modification native", () => {
+    const { m: brut, r1, r2 } = deuxNiveaux();
+    const m: Modele = { ...brut, annotations: { ...brut.annotations!, materiaux: { ma9: { id:"ma9", nom:"Chêne du projet", couleur:"#bd9738" } } } };
+    const contexteV2 = { format:"fadi-escalier-contexte/1", materiau:"ma9", usage:"enseignement", exposition:"exterieur-abrite" } as const;
+    const pose = (p: ParametresEscalier = P(r1,r2)) => poserEscalier(m, v3(0,0,0), v3(4.2,0,0), p);
+    const r = ok(pose({ ...P(r1,r2), contexteV2 }));
+    const annotation = r.modele.annotations!.escaliers![r.id]!;
+    expect(r.modele.racine.occurrences[annotation.occurrence]?.materiau).toBeUndefined();
+    const relu = appliquerDeltaPlanche(m, JSON.parse(JSON.stringify(differencePlanche(m, r.modele)!)))!;
+    const e = relu.annotations!.escaliers![r.id]!;
+    expect(e.contexteV2).toEqual(contexteV2);
+    expect(lireContexteEscalierDroit(relu,e)).toEqual({
+      depart:{id:r1,nom:"R+1",solFiniM:2.9 + 0.03}, arrivee:{id:r2,nom:"R+2",solFiniM:5.9 + 0.03},
+      materiau:{id:"ma9",nom:"Chêne du projet"}, usage:"enseignement", exposition:"exterieur-abrite",
+    });
+    const modifie = ok(modifierEscalier(relu, r.id, {contremarches:17}, e.signature));
+    expect(modifie.modele.annotations?.escaliers?.[r.id]).toMatchObject({ occurrence:e.occurrence, contexteV2 });
+    expect(estEscalier(r.id,{ ...e, contexteV2:{...contexteV2,exposition:"supposee"} })).toBe(false);
+    expect(estEscalier(r.id,{ ...e, contexteV2:{...contexteV2,couleur:"#000000"} })).toBe(false);
+    expect(pose({ ...P(r1,r2), contexteV2:{...contexteV2,materiau:"inexistant"} })).toEqual({ok:false,erreur:"construction"});
+    const niveauAbs = { ...relu, annotations:{ ...relu.annotations!, niveaux:{}, materiaux:{} } };
+    expect(lireContexteEscalierDroit(niveauAbs,e)).toMatchObject({depart:{id:r1,nom:null,solFiniM:null}, materiau:{id:"ma9",nom:null}});
+    const ancien = ok(pose());
+    const sans = ancien.modele.annotations!.escaliers![ancien.id]!;
+    expect(estEscalier(sans.id,sans)).toBe(true);
+    expect(Object.hasOwn(sans, "contexteV2")).toBe(false);
+    expect(lireContexteEscalierDroit(ancien.modele,sans)).toMatchObject({materiau:null,usage:null,exposition:null});
   });
 
 });

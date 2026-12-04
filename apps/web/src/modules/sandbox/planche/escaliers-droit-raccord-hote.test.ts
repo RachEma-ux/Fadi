@@ -1,8 +1,10 @@
+import { lireBrouillon, serialiserBrouillon } from "./brouillon";
+import { annuler, enregistrer, historiqueInitial } from "./historique";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect,it } from "vitest";
-import { ajouterNiveau, modeleVide, modifierSolFini, type PaquetExtension } from "@parcours/sandbox-planche-model";
-import { empreinteEscaliersActifs, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { ajouterNiveau, poserEscalier, v3, modeleVide, modifierSolFini, type PaquetExtension } from "@parcours/sandbox-planche-model";
+import { empreinteEscaliersActifs, lireEtudeEscalierDepuisCarte, modifierEscalierDroitDepuisCarte, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
 
 const paquet=JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json",import.meta.url),"utf8")) as PaquetExtension;
 const canon=(v:unknown):unknown=>Array.isArray(v)?v.map(canon):v&&typeof v==="object"?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a===b?0:1).map(([k,y])=>[k,canon(y)])):v;
@@ -121,4 +123,113 @@ it("ne pose pas si le second dialogue est annulé, ni si le droit ou la preuve c
     expect(r).toMatchObject({ ok: mode === "annuler" });
     expect(f.commits()).toBe(0);
   }
+});
+
+it("pose, rouvre et annule avec les vraies sources et déclarations du dialogue, sans peinture",async()=>{
+  const f=fixture();
+  const m=f.etat.modele;
+  f.etat.modele={...m,annotations:{...m.annotations!,materiaux:{ma7:{id:"ma7",nom:"Béton du projet",couleur:"#aabbcc"}}}};
+  const avant=f.etat.modele;
+  let h=historiqueInitial(avant);
+  let selection: string[] = [];
+  expect(await poserEscalierDroitDepuisCarte({...f.o,
+    dialoguer:async(d)=>{
+      if (d.champs.some(c=>c.id==="confirme")) return {confirme:true};
+      const mat=d.champs.find(c=>c.id==="materiau");
+      expect(mat).toMatchObject({genre:"choix",valeur:"",choix:[{valeur:"",libelle:"Non renseigné"},{valeur:"ma7",libelle:"Béton du projet"}]});
+      return {...f.valeurs,materiau:"ma7",usage:"bureaux",exposition:"interieur"};
+    },
+    appliquerSiCourant:(_e, modele, occ)=>{h=enregistrer(h,modele,"pose escaliers");f.etat.modele=modele;selection=[occ];return true;},
+  })).toMatchObject({ok:true});
+  expect(h.passe).toHaveLength(1);
+  expect(f.etat.modele.racine.occurrences[selection[0]!]!.materiau).toBeUndefined();
+  expect(await lireEtudeEscalierDepuisCarte({...f.o,selection:()=>selection,panneauActif:()=>true})).toMatchObject({
+    ok:true,resultat:{type:"droit",contexteDroit:{
+      depart:{id:f.valeurs.depart,nom:"RDC",solFiniM:0.08},
+      arrivee:{id:f.valeurs.arrivee,nom:"R+1",solFiniM:3 + 0.28},
+      materiau:{id:"ma7",nom:"Béton du projet"},usage:"bureaux",exposition:"interieur",
+    }},
+  });
+  expect(annuler(h)?.present.modele).toBe(avant);
+});
+
+it("refuse matière inconnue, code d’usage ou d’exposition non reconnu; ne devine pas par défaut",async()=>{
+  const declarations: Record<string, string>[] = [{materiau:"ma-inconnue"},{usage:"improvise"},{exposition:"invalide"}];
+  for(const declaration of declarations){
+    const f=fixture();
+    expect(await poserEscalierDroitDepuisCarte({...f.o,dialoguer:async()=>({...f.valeurs,...declaration})})).toMatchObject({ok:false});
+    expect(f.commits()).toBe(0);
+  }
+  const f=fixture();
+  expect(await poserEscalierDroitDepuisCarte({...f.o,dialoguer:async()=>({...f.valeurs,materiau:"",usage:"",exposition:""})})).toMatchObject({ok:true});
+  const [e]=Object.values(f.etat.modele.annotations?.escaliers ?? {});
+  expect(e).toBeDefined();
+  expect(Object.hasOwn(e!,"contexteV2")).toBe(false);
+});
+
+
+function droitOuvert() {
+  const f = fixture();
+  const r = poserEscalier(f.etat.modele, v3(0,0,0), v3(4.5,0,0), {
+    depart:f.valeurs.depart, arrivee:f.valeurs.arrivee, largeur:1, contremarches:16, paillasse:0.18,
+  });
+  if (!r.ok) throw Error(r.erreur);
+  const relu = lireBrouillon(serialiserBrouillon(r.modele));
+  if (!relu) throw Error("brouillon");
+  const occ = relu.annotations?.escaliers?.[r.id]?.occurrence;
+  if (!occ) throw Error("occurrence native persistée absente");
+  f.etat.modele = relu;
+  let h = historiqueInitial(relu);
+  const selection = [occ];
+  let ouvertures = 0;
+  const o = { ...f.o, donnees:{ occurrence:occ, revision:f.etat.revision }, selection:()=>selection, panneauActif:()=>true,
+    dialoguer:async()=>{ ouvertures++; return { largeur:1.2, contremarches:16, paillasse:0.18, confirme:true }; },
+    appliquerSiCourant:(_e:unknown,m:typeof relu, occurrence:string)=>{
+      expect(occurrence).toBe(occ); h=enregistrer(h,m,"modifier l’escalier"); f.etat.modele=m; return true;
+    } };
+  return { f, o, occ, id:r.id, relu, selection, ouverts:()=>ouvertures, historique:()=>h };
+}
+
+it("rouvre la même occurrence depuis le brouillon et l’édite en un pas sans remplacer sa définition",async()=>{
+  const a = droitOuvert();
+  const reponse = await lireEtudeEscalierDepuisCarte(a.o);
+  expect(reponse).toMatchObject({ok:true,resultat:{ type:"droit", largeurM:1, gironM:0.3, paillasseM:0.18,
+    longueurM:4.5, cibleEdition:a.o.donnees }});
+  if (!reponse.ok) throw Error(reponse.detail);
+  const resultat = reponse.resultat as { hauteurM: number; hauteurNiveauxM: number };
+  expect(resultat.hauteurM).toBeCloseTo(3.2);
+  expect(resultat.hauteurNiveauxM).toBeCloseTo(3.2);
+  expect(a.historique().passe).toHaveLength(0);
+  expect(await modifierEscalierDroitDepuisCarte(a.o)).toMatchObject({ok:true,resultat:{change:true}});
+  expect(a.historique().passe).toHaveLength(1);
+  const nouveau = lireBrouillon(serialiserBrouillon(a.f.etat.modele));
+  expect(nouveau?.annotations?.escaliers?.[a.id]).toMatchObject({ occurrence:a.occ, largeur:1.2 });
+  expect(nouveau?.racine.occurrences[a.occ]).toEqual(a.relu.racine.occurrences[a.occ]);
+  expect(annuler(a.historique())?.present.modele).toBe(a.relu);
+});
+
+it("refuse les cibles forgées, paquet altéré, canal tiers ou sélection périmée ; ne commet rien",async()=>{
+  const a = droitOuvert();
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, donnees:{...a.o.donnees,occurrence:"forgee"}})).toMatchObject({ok:false});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, donnees:{...a.o.donnees,revision:-1}})).toMatchObject({ok:false});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, paquet:{...paquet,code:paquet.code+"// altéré"}})).toMatchObject({ok:false});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, canalOfficiel:{}})).toMatchObject({ok:false});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, lirePreuve:async()=>null})).toMatchObject({ok:false});
+  expect(a.ouverts()).toBe(0);
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, dialoguer:async()=>{a.selection[0]="autre";return a.o.dialoguer();}})).toMatchObject({ok:false});
+  expect(a.historique().passe).toHaveLength(0);
+});
+
+it("annule ou refuse l’édition si les droits ou la preuve changent au dialogue, et ignore des cotes identiques",async()=>{
+  const a = droitOuvert();
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, dialoguer:async()=>null})).toMatchObject({ok:true,resultat:{annule:true}});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, dialoguer:async()=>({...await a.o.dialoguer(),largeur:1})})).toMatchObject({ok:true,resultat:{change:false}});
+  let n=0;
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, lirePreuve:async()=>++n===1 ? preuve : null})).toMatchObject({ok:false});
+  expect(await modifierEscalierDroitDepuisCarte({...a.o, dialoguer:async()=>{a.f.etat.lectureSeule=true;return a.o.dialoguer();}})).toMatchObject({ok:false});
+  expect(await lireEtudeEscalierDepuisCarte(a.o)).toMatchObject({ok:true,resultat:{type:"droit"}});
+  const rep = await lireEtudeEscalierDepuisCarte(a.o);
+  if (!rep.ok) throw Error(rep.detail);
+  expect(rep.resultat).not.toHaveProperty("cibleEdition");
+  expect(a.historique().passe).toHaveLength(0);
 });
