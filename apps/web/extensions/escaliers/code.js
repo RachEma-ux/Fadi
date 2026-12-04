@@ -27,6 +27,10 @@ var valeurs = {
   type: "droit", hauteur: "", nombre: "", giron: "", largeur: "", portee: "",
   tremie: "", epaisseur: "",
   vh: "", vg: "", vl: "", ve: "",
+  matiere:"",materiau:"",revetement:"",construction:"",usage:"",fonction:"",exposition:"",depart:"",arrivee:"",afficherDalles:"non",
+  modeHauteur:"fixe",hauteurCible:"",sens:"gauche",rangPalier:"",profondeurPalier:"",videCentral:"",rayon:"",rotation:"",foulee:"",
+  epaisseurMarche:"",longueurDisponible:"",largeurDisponible:"",ouverture:"",echappeeCible:"",gardeCote:"",gardeHauteur:"",
+  implantationX:"",implantationY:"",implantationAngle:"",
 };
 
 // ——————————————————————————————————————————————— Textes (français, langue source ; anglais)
@@ -325,6 +329,11 @@ function evaluer(esc, portee) {
  * sur le plancher haut : n hauteurs, n − 1 marches (le palier compte pour une marche).
  */
 function marches(p) {
+  var l= marchesBrutes(p);
+  if(p.sens==="droite")l.forEach(function(m){m.contour=m.contour.map(function(q){return [q[0],-q[1]];}).reverse();});
+  return l;
+}
+function marchesBrutes(p) {
   var n = p.n;
   var h = p.H / n;
   var g = p.g;
@@ -337,21 +346,23 @@ function marches(p) {
     return l;
   }
   // Première volée : la moitié des marches avant le tournant (ou le palier).
-  var m1 = Math.floor((nb - (p.type === "balance" ? 3 : 1)) / 2);
+  var m1 = p.rangPalier ? p.rangPalier-1 : Math.floor((nb - (p.type === "balance" ? 3 : 1)) / 2);
   var x = 0;
   for (var i = 0; i < m1; i++) { rect(x, 0, g, w, i); x += g; }
   var reste = nb - m1 - (p.type === "balance" ? 3 : 1);
   if (p.type === "palier") {
-    rect(x, 0, w, w, m1);
-    x += w;
+    var profondeur=p.profondeurPalier||w;
+    rect(x,0,profondeur,w,m1);
+    x+=profondeur;
     for (var j = 0; j < reste; j++) rect(x + j * g, 0, g, w, m1 + 1 + j);
   } else if (p.type === "l") {
     rect(x, 0, w, w, m1);
     for (var a = 0; a < reste; a++) rect(x, w + a * g, w, g, m1 + 1 + a);
   } else if (p.type === "u") {
     // Palier sur toute la largeur des deux volées, retour vers −x.
-    rect(x, 0, w, 2 * w, m1);
-    for (var b = 0; b < reste; b++) rect(x - (b + 1) * g, w, g, w, m1 + 1 + b);
+    var vide=p.videCentral||0;
+    rect(x,0,p.profondeurPalier||w,2*w+vide,m1);
+    for(var b=0;b<reste;b++)rect(x-(b+1)*g,w+vide,g,w,m1+1+b);
   } else {
     // Balancé : trois marches en éventail autour de l'angle intérieur (x, w), sur le carré du tournant.
     var c = [x, w];
@@ -402,15 +413,39 @@ async function dessiner(p, origine) {
   var x = tx();
   var l = marches(p);
   var groupes = [];
-  for (var i = 0; i < l.length; i++) groupes.push(await prisme(l[i].contour, origine, l[i].dessus, x.nomEscalier + " " + (i + 1)));
+  for(var i=0;i<l.length;i++){
+    var hauteur=p.epaisseur>0?p.epaisseur:l[i].dessus;
+    var base=[origine[0],origine[1],origine[2]+l[i].dessus-hauteur];
+    groupes.push(await prisme(l[i].contour,base,hauteur,x.nomEscalier+" "+(i+1)));
+  }
   var g = await planche.modele.grouper(groupes, x.nomEscalier + " " + x.types[p.type].toLowerCase() + " " + p.n + " × " + (Math.round((p.H / p.n) * 1000) / 10) + " cm");
-  await planche.donnees.ecrire(g, "escalier", { type: p.type, H: p.H, n: p.n, g: p.g, w: p.w, portee: p.portee, origine: origine });
+  if(p.design&&p.design.matiere){
+    var mats=await planche.matieres.lire();
+    if(!mats.some(function(m){return m.id===p.design.matiere;}))throw new Error(tr("Matière du dessin introuvable.","Drawing material not found."));
+    await planche.matieres.appliquer([g],p.design.matiere);
+  }
+  await planche.donnees.ecrire(g,"escalier",{type:p.type,H:p.H,n:p.n,g:p.g,w:p.w,portee:p.portee,origine:origine,design:p.design});
   return g;
 }
 
 function lireParametres() {
   var x = tx();
-  var p = { type: TYPES.indexOf(valeurs.type) >= 0 ? valeurs.type : "droit", H: lireNombre(valeurs.hauteur), n: lireNombre(valeurs.nombre), g: lireNombre(valeurs.giron), w: lireNombre(valeurs.largeur), portee: valeurs.portee };
+  if(TYPES.indexOf(valeurs.type)<0)return {erreur:x.nombresInvalides};
+  var p={type:valeurs.type,H:lireNombre(valeurs.hauteur),n:lireNombre(valeurs.nombre),g:lireNombre(valeurs.giron),w:lireNombre(valeurs.largeur),portee:valeurs.portee};
+  if(valeurs.modeHauteur==="cible"){
+    var cible=lireNombre(valeurs.hauteurCible);
+    if(!(cible>0))return {erreur:x.nombresInvalides};
+    p.n=Math.round(p.H/cible);
+  }
+  p.sens=valeurs.sens==="droite"?"droite":"gauche";
+  p.rangPalier=lireNombre(valeurs.rangPalier);
+  p.profondeurPalier=lireNombre(valeurs.profondeurPalier);
+  p.videCentral=lireNombre(valeurs.videCentral);
+  p.epaisseur=lireNombre(valeurs.epaisseurMarche);
+  p.design={};CLES_DESIGN.forEach(function(k){p.design[k]=valeurs[k];});
+  if(valeurs.epaisseurMarche&&(!(p.epaisseur>0)||p.epaisseur>p.H/p.n))return {erreur:tr("Épaisseur de marche incompatible avec la hauteur de contremarche.","Tread thickness incompatible with riser height.")};
+  if(valeurs.rangPalier&&p.type!=="droit"&&(!Number.isInteger(p.rangPalier)||p.rangPalier<2||p.rangPalier>p.n-(p.type==="balance"?4:2)))return {erreur:tr("Répartition des volées invalide.","Invalid flight split.")};
+  if(valeurs.profondeurPalier&&!(p.profondeurPalier>0)||valeurs.videCentral&&!(p.videCentral>=0))return {erreur:x.nombresInvalides};
   if (![p.H, p.n, p.g, p.w].every(function (v) { return Number.isFinite(v) && v > 0; })) return { erreur: x.nombresInvalides };
   if (p.n !== Math.floor(p.n) || p.n < 2 || p.n > MAX_MARCHES) return { erreur: x.tropDeMarches };
   if (p.type !== "droit" && p.n < 6) return { erreur: x.tropPeuPourType };
@@ -577,7 +612,9 @@ function reprendre(p) {
   valeurs.nombre = String(p.n);
   valeurs.giron = String(p.g);
   valeurs.largeur = String(p.w);
-  if (p.portee) valeurs.portee = p.portee;
+  if(p.portee)valeurs.portee=p.portee;
+  CLES_DESIGN.forEach(function(k){valeurs[k]=p.design&&typeof p.design[k]==="string"?p.design[k]:DESIGN_INITIAL[k];});
+  valeurs.modeHauteur="fixe";
 }
 
 // ——————————————————————————————————————————————— Solutions dans la règle
@@ -632,6 +669,7 @@ async function genererSolution(id) {
   var s = l.filter(function (y) { return "n" + y.n === id; })[0];
   if (!s) return alerte(x.choisirLigne);
   valeurs.type = "droit";
+  valeurs.modeHauteur="fixe";
   valeurs.nombre = String(s.n);
   valeurs.giron = String(s.g);
   valeurs.largeur = String(tremie.w);
@@ -660,15 +698,47 @@ async function declarerAccessibilite() {
 
 // ——————————————————————————————————————————————— États des onglets
 
-function champsGenerer(regles) {
+var CLES_DESIGN=["matiere","materiau","revetement","construction","usage","fonction","exposition","depart","arrivee","afficherDalles","modeHauteur","hauteurCible","sens","rangPalier","profondeurPalier","videCentral","rayon","rotation","foulee","epaisseurMarche","longueurDisponible","largeurDisponible","ouverture","echappeeCible","epaisseur","gardeCote","gardeHauteur","implantationX","implantationY","implantationAngle"];
+var DESIGN_INITIAL={};CLES_DESIGN.forEach(function(k){DESIGN_INITIAL[k]=valeurs[k];});
+function tr(fr,en){return langue==="en"?en:fr;}
+function choixDesign(id,fr,en,options){
+  return {id:id,libelle:tr(fr,en),valeur:valeurs[id],choix:options.map(function(o){return {valeur:o[0],libelle:tr(o[1],o[2])};})};
+}
+function champDesign(id,fr,en){return {id:id,libelle:tr(fr,en),valeur:valeurs[id]};}
+async function champsGenerer(regles) {
   var x = tx();
   var c = x.champs;
+  var mats=await planche.matieres.lire().catch(function(){return [];});
+  var niv=await planche.niveaux.lire().catch(function(){return {niveaux:[]};});
+  var vide={valeur:"",libelle:tr("Non renseigné","Not specified")};
+  var niveaux=[vide].concat(niv.niveaux.map(function(n){return {valeur:n.id,libelle:n.nom};}));
   return [
     { id: "type", libelle: c.type, valeur: valeurs.type, choix: TYPES.map(function (t) { return { valeur: t, libelle: x.types[t] }; }) },
     { id: "hauteur", libelle: c.hauteur, valeur: valeurs.hauteur },
     { id: "nombre", libelle: c.nombre, valeur: valeurs.nombre },
     { id: "giron", libelle: c.giron, valeur: valeurs.giron },
     { id: "largeur", libelle: c.largeur, valeur: valeurs.largeur },
+    choixDesign("materiau","Famille de matière","Material family",[["","Non renseignée","Not specified"],["beton","Béton armé","Reinforced concrete"],["bois","Bois","Timber"],["acier","Acier","Steel"],["pierre","Pierre","Stone"],["verre","Verre","Glass"],["mixte","Mixte","Mixed"],["autre","Autre","Other"]]),
+    {id:"matiere",libelle:tr("Matière native (apparence)","Native drawing material (appearance)"),valeur:valeurs.matiere,choix:[vide].concat(mats.map(function(m){return {valeur:m.id,libelle:m.nom};}))},
+    choixDesign("revetement","Revêtement (déclaré)","Finish (declared)",[["","Non renseigné","Not specified"],["bois","Bois","Timber"],["pierre","Pierre naturelle","Natural stone"],["marbre","Marbre","Marble"],["carrelage","Carrelage","Tile"],["metal","Métal","Metal"],["apparent","Apparent / aucun","Exposed / none"]]),
+    choixDesign("construction","Mode constructif (déclaré)","Construction type (declared)",[["","Non renseigné","Not specified"],["paillasse","Paillasse","Waist slab"],["plaques","Marches en plaques","Tread plates"],["limon-central","Limon central","Central stringer"],["limons","Limons latéraux","Side stringers"],["console","Console","Cantilever"]]),
+    champDesign("epaisseurMarche","Épaisseur de marche (m)","Tread thickness (m)"),
+    choixDesign("usage","Destination du bâtiment","Building use",[["","Non renseignée","Not specified"],["habitation","Habitation","Residential"],["bureaux","Bureaux","Offices"],["enseignement","Enseignement / formation","Education / training"],["commerce-hotellerie","Commerce / hôtellerie","Retail / hospitality"],["sante","Santé","Healthcare"],["industrie","Industrie","Industrial"],["mixte","Mixte","Mixed"],["autre","Autre","Other"]]),
+    choixDesign("fonction","Fonction de l’escalier","Stair function",[["","Non renseignée","Not specified"],["principal","Principal","Main"],["secondaire","Secondaire","Secondary"],["secours","Secours","Emergency"],["service","Service","Service"],["privatif","Privatif","Private"],["monumental","Monumental","Monumental"]]),
+    choixDesign("exposition","Exposition","Exposure",[["","Non renseignée","Not specified"],["interieur","Intérieur","Interior"],["exterieur-abrite","Extérieur abrité","Sheltered exterior"],["exterieur-expose","Extérieur exposé","Exposed exterior"]]),
+    {id:"depart",libelle:tr("Niveau de départ","Start level"),valeur:valeurs.depart,choix:niveaux},
+    {id:"arrivee",libelle:tr("Niveau d’arrivée","Arrival level"),valeur:valeurs.arrivee,choix:niveaux},
+    choixDesign("modeHauteur","Méthode de calcul","Rise calculation",[["fixe","Nombre fixe","Fixed count"],["cible","Hauteur cible","Target rise"]]),
+    champDesign("hauteurCible","Hauteur cible (m)","Target rise (m)"),
+    choixDesign("sens","Sens de montée","Direction",[["gauche","Gauche / antihoraire","Left / anticlockwise"],["droite","Droite / horaire","Right / clockwise"]]),
+    champDesign("rangPalier","Contremarches jusqu’au palier","Risers to landing"),
+    champDesign("profondeurPalier","Profondeur de palier (m)","Landing depth (m)"),
+    champDesign("videCentral","Vide central (m)","Flight gap (m)"),
+    champDesign("longueurDisponible","Longueur disponible (m)","Available length (m)"),
+    champDesign("largeurDisponible","Largeur disponible (m)","Available width (m)"),
+    champDesign("ouverture","Ouverture depuis le haut (m)","Opening from top (m)"),
+    champDesign("epaisseur","Épaisseur du plancher haut (m)","Upper slab thickness (m)"),
+    champDesign("echappeeCible","Échappée cible (m)","Target headroom (m)"),
     champPortee(regles),
   ];
 }
@@ -695,7 +765,7 @@ async function etatGenerer(sep, regles) {
     var ev = evaluer({ h: h, g: p.g, largeur: p.w, echappee: null }, porteeChoisie(regles));
     resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });
   }
-  return { formulaire: champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : simulationV2(p) };
+  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : simulationV2(p) };
 }
 
 async function etatSolutions(sep, regles) {
@@ -839,7 +909,7 @@ var textesV2 = function () {
 function simulationV2(p) {
   var l = marches(p);
   var s = {
-    unite: "m", marches: l, encombrement: encombrement(l),
+    unite: "m", type:p.type, marches: l, encombrement: encombrement(l),
     hauteur: p.H, giron: p.g, largeur: p.w, nombre: p.n,
   };
   if (p.type === "droit") {
@@ -847,9 +917,48 @@ function simulationV2(p) {
     for (var i = 0; i < l.length; i++) profil.push([i * p.g, l[i].dessus], [(i + 1) * p.g, l[i].dessus]);
     s.coupe = [profil];
   }
+  var aire=function(m){return Math.abs(m.contour.reduce(function(a,q,i){var b=m.contour[(i+1)%m.contour.length];return a+q[0]*b[1]-q[1]*b[0];},0))/2;};
+  s.surfaceM2=l.reduce(function(a,m){return a+aire(m);},0);
+  s.volumeM3=l.reduce(function(a,m){return a+aire(m)*(p.epaisseur>0?p.epaisseur:m.dessus);},0);
+  s.detail=l.length?[l[0].contour.concat([l[0].contour[0]])]:[];
+  s.tableau=l.map(function(m,i){return {rang:i+1,altitude:m.dessus,surface:aire(m)};});
+  s.tableau.push({rang:p.n,altitude:p.H,surface:null});
+  s.indicateurs=[
+    {libelle:tr("Hauteur de marche","Riser height"),valeur:cm(p.H/p.n,",")+" cm"},
+    {libelle:tr("Giron","Going"),valeur:cm(p.g,",")+" cm"},
+    {libelle:tr("Pente","Pitch"),valeur:fixe(Math.atan2(p.H/p.n,p.g)*180/Math.PI,1,",")+"°"},
+    {libelle:tr("Surface horizontale nominale","Nominal horizontal area"),valeur:fixe(s.surfaceM2,3,",")+" m²"},
+    {libelle:tr("Volume géométrique nominal","Nominal geometric volume"),valeur:fixe(s.volumeM3,3,",")+" m³"}
+  ];
+  var lx=lireNombre(p.design.longueurDisponible),ly=lireNombre(p.design.largeurDisponible);
+  if(lx>0||ly>0)s.indicateurs.push({libelle:tr("Emprise disponible","Available envelope"),valeur:(lx>0&&s.encombrement.x>lx||ly>0&&s.encombrement.y>ly)?tr("Dépassement","Exceeds envelope"):tr("Dans l’enveloppe déclarée","Within declared envelope")});
+  var o=lireNombre(p.design.ouverture),e=lireNombre(p.design.epaisseur),c=lireNombre(p.design.echappeeCible);
+  if(p.type==="droit"&&o>0&&e>=0&&o<=(p.n-1)*p.g){
+    var libre=o*(p.H/p.n)/p.g-e;
+    s.indicateurs.push({libelle:tr("Échappée au bord de dalle (ligne de pente)","Headroom at slab edge (pitch line)"),valeur:fixe(libre,3,",")+" m"+(c>0?(libre>=c?tr(" · objectif atteint"," · target met"):tr(" · objectif non atteint"," · target not met")):"")});
+  }
   return s;
 }
-
+async function exporterConception(csv){
+  var p=lireParametres();if(p.erreur)return alerte(p.erreur);
+  var s=simulationV2(p);
+  if(csv){
+    var lignes=["rang,altitude_m,surface_m2"].concat(s.tableau.map(function(q){return [q.rang,q.altitude,q.surface===null?"":q.surface].join(",");}));
+    return planche.fichiers.enregistrer("escalier-marches.csv",lignes.join("\n")+"\n");
+  }
+  var parametres={};["type","hauteur","nombre","giron","largeur","portee"].concat(CLES_DESIGN).forEach(function(k){parametres[k]=valeurs[k];});
+  return planche.fichiers.enregistrer("escalier-conception.json",JSON.stringify({format:"fadi-escalier-conception/1",unite:"m",parametres:parametres,resultats:s},null,2)+"\n");
+}
+async function importerConception(){
+  var f=await planche.fichiers.ouvrir([".json"]);
+  if(!f)return;
+  var d;try{d=JSON.parse(f.texte);}catch(e){return alerte(tr("JSON invalide.","Invalid JSON."));}
+  if(!d||d.format!=="fadi-escalier-conception/1"||d.unite!=="m"||!d.parametres||typeof d.parametres!=="object")return alerte(tr("Format de conception incompatible.","Unsupported design format."));
+  var precedent=Object.assign({},valeurs),cles=["type","hauteur","nombre","giron","largeur","portee"].concat(CLES_DESIGN);
+  if(!Object.keys(d.parametres).every(function(k){return cles.indexOf(k)>=0&&typeof d.parametres[k]==="string"&&d.parametres[k].length<=120;}))return alerte(tr("Paramètres invalides.","Invalid parameters."));
+  cles.forEach(function(k){if(Object.hasOwn(d.parametres,k))valeurs[k]=d.parametres[k];});
+  if(lireParametres().erreur){valeurs=precedent;return alerte(tr("Dimensions importées invalides.","Invalid imported dimensions."));}
+}
 async function lireEmpreinte(id) {
   var o = (await planche.objets.lire()).objets.find(function (x) { return x.chemin.length === 1 && x.id === id; });
   if (!o || o.masque || !o.axes) return null;
@@ -935,6 +1044,9 @@ var action = function (nom, fn) {
 };
 
 action("etat", null);
+action("exporter-conception",function(){return exporterConception(false);});
+action("exporter-marches",function(){return exporterConception(true);});
+action("importer-conception",importerConception);
 action("page", function (d) { page = Math.max(0, Math.floor(Number(d.page) || 0)); });
 action("choisir", function (d) { choisie = typeof d.id === "string" ? d.id : null; });
 action("generer-escalier", generer);

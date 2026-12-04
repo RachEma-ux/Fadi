@@ -117,7 +117,8 @@ try {
     });
     await page.waitForFunction(() => /invalides ou modifiés|invalid or changed/.test(document.getElementById("etat-pose-droit").textContent));
     assert.equal(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-droit-natif").length), 1);
-    assert.equal(await page.locator("#carte-bim").isVisible(), false);
+    assert.equal(await page.locator("#carte-bim").isVisible(), true);
+    assert.equal(await page.locator("#carte-bim button:disabled").count(), 6);
     await page.locator("[data-vue-simulation='coupe']").click();
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
     await page.locator("#champ-hauteur").fill("3,1");

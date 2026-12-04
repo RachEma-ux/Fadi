@@ -70,3 +70,8 @@ tr.hors td{background:#fdf1ea;color:#9b3b17}
 .formulaire .regulateur input[type=range]{grid-column:1/-1;width:100%;padding:0;border:0;accent-color:#344b45;cursor:pointer;min-height:24px}
 .regulateurs>button{width:100%;margin-top:4px}
 .carte-bim h2{background:#175437;color:white;border-radius:6px;padding:12px;text-align:center;font-size:15px}
+
+.section-parametres summary{font-size:13px;font-weight:650;color:#1f2a26;cursor:pointer;margin-bottom:8px}
+.section-parametres:not([open]) summary{margin-bottom:0}
+#carte-bim .actions-carte-bim button{min-height:44px;font-size:12px}
+#schema-simulation table{font-size:11px}

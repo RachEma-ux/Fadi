@@ -26,13 +26,16 @@
   var requete = 0;
   var poseEnCours = false;
   var textePose = "";
-  var PARTIES = [
-    { id: "geometrie", nom: t("Géométrie", "Geometry") },
-    { id: "limites", nom: t("Emprise et objectifs", "Space and targets") },
-    { id: "contexte", nom: t("Matière et contexte", "Material and context") },
+  var PARTIES=[
+    {id:"type",nom:t("01 — Typologie","01 — Layout")},
+    {id:"matiere",nom:t("02 — Matière et construction","02 — Material and construction")},
+    {id:"contexte",nom:t("03 — Contexte Bâtiment","03 — Building context")},
+    {id:"geometrie",nom:t("04 — Dimensionnement","04 — Dimensions")},
+    {id:"limites",nom:t("06 — Emprise et contraintes","06 — Space and constraints")}
   ];
+  var MATIERE=["matiere","materiau","revetement","construction","epaisseurMarche"];
   var LIMITE = ["tremie", "tlong", "tlarg", "epaisseur", "epaisseurMarche", "epaisseurPlancher", "longueurDisponible", "largeurDisponible", "foulee", "blondelCible", "ouverture", "dalle", "echappeeCible"];
-  var CONTEXTE = ["matiere", "materiau", "usage", "usageBatiment", "exposition", "niveauDepart", "niveauArrivee", "afficherDalles", "showFloors", "material", "building", "exposure", "fromLevel", "toLevel"];
+  var CONTEXTE = ["usage","fonction","exposition","depart","arrivee","afficherDalles","niveauDepart","niveauArrivee","showFloors","building","exposure","fromLevel","toLevel"];
   var ICONES = {
     droit: "M4 26H14V19H24V12H34V5H46",
     palier: "M4 26H14V20H22V14H34V8H46",
@@ -149,10 +152,12 @@
     return x;
   };
   var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
-  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50" };
+  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe" };
   var exempleInitialise = false;
   var regulateurs = null;
+  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
   var synchroniserRegulateurs = function () {
+    recalculerNombre();
     if (!regulateurs) return;
     var h=el("champ-hauteur"),n=el("champ-nombre"),g=el("champ-giron"),w=el("champ-largeur");
     if(!h||!n||!g||!w)return;
@@ -183,7 +188,8 @@
         var oldB=100*(2*numeroSimulation(H.value)/numeroSimulation(N.value)+numeroSimulation(G.value));
         var v=Number(input.value),B=s[0]==="blondel"?v:oldB;
         if(s[0]==="hauteur")H.value=String(v);
-        if(s[0]==="nombre")N.value=String(v);
+        if(s[0]==="nombre"){N.value=String(v);if(el("champ-modeHauteur"))el("champ-modeHauteur").value="fixe";}
+        recalculerNombre();
         if(s[0]==="largeur")W.value=String(v);
         if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
         synchroniserRegulateurs();
@@ -194,7 +200,7 @@
       return {input:input,sortie:sortie,min:s[2],max:s[3]};
     });
     var reset=btn(t("Réinitialiser l’exemple","Reset example"));
-    reset.addEventListener("click",function(){Object.keys(exempleSimulation).forEach(function(k){el("champ-"+k).value=exempleSimulation[k];});synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
+    reset.addEventListener("click",function(){Object.keys(exempleSimulation).forEach(function(k){if(el("champ-"+k))el("champ-"+k).value=exempleSimulation[k];});synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
     sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
   var dessinerSimulation = function (e) {
@@ -237,7 +243,7 @@
     var barre = el("vues-simulation");
     barre.setAttribute("aria-label", t("Vues de la simulation", "Simulation views"));
     if (!barre.childElementCount) [
-      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["indicateurs", t("Indicateurs", "Indicators")],
+      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["detail", t("Marche", "Tread")], ["tableau", t("Tableau", "Schedule")], ["indicateurs", t("Indicateurs", "Indicators")],
     ].forEach(function (v) {
       var b = btn(v[1]);
       b.dataset.vueSimulation = v[0];
@@ -248,7 +254,12 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
-    if (vueSimulation === "indicateurs") {
+    if(vueSimulation==="tableau"){
+      var table=document.createElement("table"),head=document.createElement("tr");
+      [t("Rang","Rise"),t("Altitude (m)","Level (m)"),t("Surface (m²)","Area (m²)")].forEach(function(v){cellule(head,v,"",true);});table.appendChild(head);
+      (simulation.tableau||[]).forEach(function(q){var row=document.createElement("tr");[q.rang,q.altitude,q.surface].forEach(function(v){cellule(row,v===null?"—":typeof v==="number"?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:3}):String(v),"n");});table.appendChild(row);});
+      zone.appendChild(table);note.textContent=t("Nomenclature des surfaces nominales.","Nominal surface schedule.");
+    } else if (vueSimulation === "indicateurs") {
       var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : e.resultats;
       var r = document.createElement("dl"); r.className = "resultats";
       mesures.forEach(function (m) {
@@ -279,8 +290,8 @@
     var sec = el("carte-bim");
     var actions = el("actions-carte-bim");
     actions.textContent = "";
-    sec.hidden = !carte || !Array.isArray(carte.commandes) || !carte.commandes.length;
-    if (sec.hidden) return;
+    sec.hidden=false;
+    if(!carte||!Array.isArray(carte.commandes)||!carte.commandes.length)carte={titre:t("Objet Escalier BIM","BIM stair object"),description:t("Sélectionnez un escalier natif pour les actions sur l’objet.","Select a native stair for object actions."),commandes:[["modele-3d","Modèle 3D","3D model"],["plans-coupes","Plans et coupes","Plans and sections"],["quantitatifs","Quantitatifs","Quantities"],["tremies","Trémies","Openings"],["ifc-json","IFC / JSON","IFC / JSON"],["controles","Contrôles","Checks"]].map(function(v){return {id:v[0],libelle:t(v[1],v[2]),motif:t("Objet natif requis","Native object required")};})};
     el("titre-carte-bim").textContent = carte.titre || t("Carte objet escalier BIM", "BIM stair object card");
     var p = el("description-carte-bim");
     p.textContent = carte.description || "";
@@ -397,6 +408,9 @@
       });
       barre.appendChild(x);
     });
+    if(onglet==="generer"||onglet==="rouvrir"){
+      [["importer-conception",t("Importer JSON","Import JSON")],["exporter-conception",t("Exporter JSON","Export JSON")],["exporter-marches",t("Exporter CSV des marches","Export tread CSV")]].forEach(function(a){var b=btn(a[1]);b.addEventListener("click",function(){if(a[0]==="importer-conception")formulaireDe=null;appeler(a[0]);});barre.appendChild(b);});
+    }
   };
   // Le formulaire n'est redessiné qu'au changement d'onglet ou de champs : la saisie en cours n'est jamais écrasée.
   // Rouvrir : un autre escalier choisi change la clé, et ses paramètres remplacent ceux du précédent.
@@ -413,8 +427,9 @@
     var parties = {};
     var partie = function (id) {
       if (!parties[id]) {
-        var group = document.createElement("section");
-        var titre = document.createElement("h2");
+        var group = document.createElement("details");
+        group.open = ["type","matiere","contexte","geometrie"].indexOf(id)>=0;
+        var titre = document.createElement("summary");
         titre.textContent = PARTIES.find(function (p) { return p.id === id; }).nom;
         group.className = "section-parametres";
         var grille = document.createElement("div");
@@ -441,6 +456,7 @@
         });
         i.addEventListener("change", function () {
           clearTimeout(minuterie);
+          recalculerNombre();
           appeler("etat");
         });
       } else {
@@ -458,7 +474,7 @@
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
-      var cible = carte ? partie(CONTEXTE.indexOf(c.id) >= 0 ? "contexte" : LIMITE.indexOf(c.id) >= 0 ? "limites" : "geometrie") : f;
+      var cible=carte?partie(c.id==="type"?"type":MATIERE.indexOf(c.id)>=0?"matiere":CONTEXTE.indexOf(c.id)>=0?"contexte":LIMITE.indexOf(c.id)>=0?"limites":"geometrie"):f;
       cible.appendChild(l);
       cible.appendChild(i);
       if (carte && c.id === "type" && c.choix) {
@@ -472,8 +488,8 @@
     if (onglet === "generer" && ["hauteur","nombre","giron","largeur"].every(function(k){return !!el("champ-"+k);})) {
       if (!exempleInitialise) {
         exempleInitialise=true;
-        if (Object.keys(exempleSimulation).every(function(k){return !el("champ-"+k).value.trim();})) {
-          Object.keys(exempleSimulation).forEach(function(k){el("champ-"+k).value=exempleSimulation[k];});
+        if (["hauteur","nombre","giron","largeur"].every(function(k){return !el("champ-"+k).value.trim();})) {
+          Object.keys(exempleSimulation).forEach(function(k){if(el("champ-"+k))el("champ-"+k).value=exempleSimulation[k];});
           // Calcul uniquement, jamais une commande de création.
           clearTimeout(minuterie);minuterie=setTimeout(function(){if(onglet==="generer")appeler("etat");},0);
         }
