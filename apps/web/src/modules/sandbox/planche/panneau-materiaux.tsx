@@ -7,12 +7,14 @@
 import { useEffect, useRef, useState } from "react";
 import {
   COULEUR_MATERIAU_DEFAUT,
+  bilanImportPalette,
   NOM_MATIERE_MAX,
   bilanRemplacement,
   elementsDeMatiere,
   emploiMatieres,
   listerMatieres,
   type ChampsMatiere,
+  type Palette,
   type ErreurMatiere,
   type Modele,
   type PorteeRemplacement,
@@ -20,6 +22,10 @@ import {
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import "./panneau-materiaux.css";
+import { PanneauBibliothequeMatieres, type EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
+import type { MatiereLue } from "./bibliotheque-matieres-client";
+
+export type OngletMatieres = "modele" | "bibliotheque";
 
 export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer"; readonly id: string };
 
@@ -44,6 +50,15 @@ export interface PropsPanneauMateriaux {
    * retire et rend la sélection de départ. `selection` reste la sélection de départ pendant l'aperçu.
    */
   readonly onApercu: (ids: readonly string[] | null) => void;
+  /** (F12, lot 2) Onglet montré : matières du modèle ou bibliothèque servie par l'application. */
+  readonly onglet: OngletMatieres;
+  readonly onOnglet: (o: OngletMatieres) => void;
+  readonly bibliotheque: EtatBibliothequeMatieres;
+  readonly onAjouterBibliotheque: (x: MatiereLue, peindre: boolean) => void;
+  /** Palette lue depuis un fichier, en attente d'accord (bilan montré, rien n'est encore importé). */
+  readonly palette: { readonly nom: string; readonly palette: Palette } | null;
+  readonly onImporterPalette: () => void;
+  readonly onAnnulerPalette: () => void;
 }
 
 const DEFAUT = "";
@@ -102,8 +117,28 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
     items[j]?.focus();
   };
 
+  const nBibliotheque = p.bibliotheque.genre === "lu" ? p.bibliotheque.matieres.length : null;
+  const onglets = (
+    <div className="planche-matieres-onglets" role="tablist" aria-label={t("panneau.materiaux")}>
+      <button type="button" role="tab" aria-selected={p.onglet === "modele"} onClick={() => p.onOnglet("modele")} data-planche-matieres-onglet="modele">
+        {t("planche.matieres.onglet.modele", { n: String(tous.length) })}
+      </button>
+      <button type="button" role="tab" aria-selected={p.onglet === "bibliotheque"} onClick={() => p.onOnglet("bibliotheque")} data-planche-matieres-onglet="bibliotheque">
+        {nBibliotheque === null ? t("planche.matieres.onglet.bibliotheque") : t("planche.matieres.onglet.bibliotheque-n", { n: String(nBibliotheque) })}
+      </button>
+    </div>
+  );
+  if (p.onglet === "bibliotheque")
+    return (
+      <div className="planche-liste-panneau planche-matieres" data-planche-materiaux data-planche-matieres-onglet-actif="bibliotheque">
+        {onglets}
+        <PanneauBibliothequeMatieres etat={p.bibliotheque} modele={modele} lecture={lecture} onAjouter={p.onAjouterBibliotheque} />
+      </div>
+    );
+
   return (
-    <div className="planche-liste-panneau planche-matieres" data-planche-materiaux>
+    <div className="planche-liste-panneau planche-matieres" data-planche-materiaux data-planche-matieres-onglet-actif="modele">
+      {onglets}
       <p className="inspecteur-aide" data-planche-matieres-aide>
         {t("planche.matieres.aide", { nom: nomDe(courant) })}
       </p>
@@ -124,6 +159,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
       {!lecture && edition && editee && edition.genre === "remplacer" && (
         <Remplacement key={edition.id} onApercu={p.onApercu} modele={modele} id={edition.id} nom={editee.nom} autres={tous.filter((x) => x.id !== edition.id)} selection={p.selection} dans={p.dans} chemin={p.chemin} erreur={erreur} onAnnuler={() => ouvrir(null)} onRemplacer={(vers, portee) => { const e = p.onRemplacer(edition.id, vers, portee); if (e) setErreur(message(e)); else ouvrir(null); }} />
       )}
+      {!lecture && p.palette && <ImportPalette modele={modele} nom={p.palette.nom} palette={p.palette.palette} onImporter={p.onImporterPalette} onAnnuler={p.onAnnulerPalette} />}
       <div className="planche-matieres-entete" aria-hidden="true">
         <span>{t("planche.matieres.colonne.matiere")}</span>
         <span>{t("planche.matieres.colonne.emploi")}</span>
@@ -325,6 +361,40 @@ function Remplacement(p: { onApercu: (ids: readonly string[] | null) => void; mo
         <button type="button" onClick={p.onAnnuler}>{t("planche.matieres.annuler")}</button>
       </p>
       <p className="inspecteur-aide">{t("planche.matieres.remplacer.note", { nom: p.nom })}</p>
+    </div>
+  );
+}
+
+/**
+ * Import d'une palette (F12, lot 2 ; maquette `f12-lot2c-palette.png`) : bilan ligne par ligne avant accord. Même nom et
+ * même couleur : déjà dans le modèle ; nom pris avec une autre couleur : ajoutée sous « Nom (2) ». Aucune matière
+ * existante n'est modifiée ; la hachure et l'emploi ne voyagent pas avec la palette.
+ */
+function ImportPalette({ modele, nom, palette, onImporter, onAnnuler }: { modele: Modele; nom: string; palette: Palette; onImporter: () => void; onAnnuler: () => void }) {
+  const bilan = bilanImportPalette(modele, palette);
+  const n = bilan.filter((l) => l.resultat !== "deja").length;
+  return (
+    <div className="planche-matieres-encart" data-planche-matieres-palette={n}>
+      <h4>{t("planche.matieres.palette.titre", { fichier: nom })}</h4>
+      <table className="planche-matieres-bilan">
+        <thead>
+          <tr><th>{t("planche.matieres.colonne.matiere")}</th><th>{t("planche.matieres.palette.resultat")}</th></tr>
+        </thead>
+        <tbody>
+          {bilan.map((l, i) => (
+            <tr key={i} className={l.resultat === "renommee" ? "est-avertissement" : undefined} data-planche-matieres-palette-ligne={l.resultat}>
+              <td><span className="planche-pastille" style={{ background: l.couleur }} aria-hidden="true" /> {l.nom}</td>
+              <td>{l.resultat === "deja" ? t("planche.matieres.palette.deja") : l.resultat === "ajoutee" ? t("planche.matieres.palette.ajoutee") : t("planche.matieres.palette.renommee", { nom: l.nomFinal })}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="inspecteur-aide">{t("planche.matieres.palette.transporte")}</p>
+      <p>
+        <button type="button" className="est-principal" disabled={n === 0} onClick={onImporter} data-planche-matieres-palette-importer>{t("planche.matieres.palette.bouton", { n: String(n) })}</button>{" "}
+        <button type="button" onClick={onAnnuler} data-planche-matieres-palette-annuler>{t("planche.matieres.annuler")}</button>
+      </p>
+      <p className="inspecteur-aide">{t("planche.matieres.palette.note")}</p>
     </div>
   );
 }

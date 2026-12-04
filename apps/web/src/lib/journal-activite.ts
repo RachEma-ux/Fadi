@@ -99,6 +99,7 @@ export const ACTION_LABEL: Readonly<Record<string, string>> = {
   "admin.addon.package.removed": "Extension retirée de la plateforme",
   "admin.addon.package.updated": "Réglage d'une extension ajoutée modifié",
   "admin.bibliotheque.imported": "Fichier de la bibliothèque d’éléments importé",
+  "admin.bibliotheque_matieres.imported": "Fichier de la bibliothèque de matières importé",
   "platform.addon.package.deposited": "Extension du dépôt déposée par la livraison",
   "invitation.created": "Invitation envoyée",
   "invitation.resent": "Invitation renouvelée",

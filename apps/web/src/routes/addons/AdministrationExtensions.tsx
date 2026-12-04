@@ -17,6 +17,7 @@ import { LANGUE_INTERFACE, t } from "../../modules/sandbox/messages";
 import { texteFiche } from "../../modules/sandbox/planche/extensions-installees";
 import { EditeurExtension } from "./EditeurExtension";
 import { AdministrationBibliotheque } from "./AdministrationBibliotheque";
+import { AdministrationBibliothequeMatieres } from "./AdministrationBibliothequeMatieres";
 
 export const CLE_ADMIN = ["extensions-admin"] as const;
 
@@ -194,6 +195,7 @@ export function AdministrationExtensions({ onglets }: { onglets: ReactNode }) {
         </div>
       )}
       <AdministrationBibliotheque online={online} />
+      <AdministrationBibliothequeMatieres online={online} />
 
       {dialogue && (
         <div className="extensions-voile">

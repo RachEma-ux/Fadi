@@ -596,6 +596,10 @@ const commandes: EntreeSandbox[] = [
   c("materiaux", "matiere", "color-swatch", "Ctrl+Maj+Espace, Maj+M, M", "outils", true),
   c("remplacer-materiau", "matiere", "arrows-exchange", "Ctrl+Maj+Espace, Maj+M, E", "outils", true),
   c("selectionner-materiau", "matiere", "select-all", "Ctrl+Maj+Espace, Maj+M, S", "outils", true),
+  // F12, lot 2 (validation #93) : bibliothèque de matières (onglet du panneau Matériaux) et palettes.
+  c("bibliotheque-materiaux", "matiere", "library", "Ctrl+Maj+Espace, Maj+M, Maj+M", "outils", true),
+  c("exporter-palette", "matiere", "transfer-out", "Ctrl+Maj+Espace, Maj+M, Maj+P", "outils", true),
+  c("importer-palette", "matiere", "transfer-in", "Ctrl+Maj+Espace, Maj+M, Maj+I", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

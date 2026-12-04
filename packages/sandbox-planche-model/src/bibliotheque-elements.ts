@@ -259,3 +259,6 @@ export function poseDeElement(e: ElementBibliotheque): PoseElement {
   if (e.genre === "mur") return { outil: "mur", ...e.parametres };
   return { outil: "baie", genre: e.genre, ...e.parametres };
 }
+
+/** Aides de lecture CSV partagées avec la bibliothèque de matières (F12, lot 2). */
+export { decouper as decouperLigneCsv, nombre as nombreCsv, normaliser as normaliserEnteteCsv };

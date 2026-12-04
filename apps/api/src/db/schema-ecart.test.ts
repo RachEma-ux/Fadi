@@ -41,6 +41,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_agents_journal",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
+  "public.sandbox_bibliotheque_matieres",
   "public.sandbox_consultations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",

@@ -50,6 +50,7 @@ import { adminJournalRouter } from "./journal.js";
 import { adminSurveillanceRouter } from "./surveillance.js";
 import { adminAddonsRouter } from "./addons.js";
 import { adminBibliothequeRouter } from "./bibliotheque.js";
+import { adminBibliothequeMatieresRouter } from "./bibliotheque-matieres.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
@@ -63,6 +64,7 @@ adminRouter.use(adminSurveillanceRouter);
 adminRouter.use(adminAddonsRouter);
 // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : import d'un fichier sourcé, derrière la même garde.
 adminRouter.use(adminBibliothequeRouter);
+adminRouter.use(adminBibliothequeMatieresRouter);
 
 const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 
