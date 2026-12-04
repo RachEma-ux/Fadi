@@ -3,6 +3,8 @@
 // Protocole 1.1 : fichier lu en flux, segments en lot, vrais arcs, balises créées, lecture du modèle entier.
 // Version 1.1 (protocole 1.5) : textes (TEXT, MTEXT), cotes linéaires (DIMENSION) et hachures (HATCH, en faces portant une
 // matière à motif) repris à la lecture d'un plan ; textes et cotes du modèle écrits à l'export.
+// Version 1.2 (protocole 1.12, F03 lot 3) : courbes libres écrites en SPLINE exacte de degré 3 (case « Arcs, cercles et
+// courbes libres en vraies courbes ») ; SPLINE de degré 3 au plus lue en courbe libre, les autres refusées avec leur motif.
 // Rien n'est perdu en silence : chaque entité non reprise est comptée et signalée.
 
 const FR = (d) => !(d && d.langue === "en");
@@ -16,7 +18,7 @@ const UNITES = {
   5: ["Centimètres", "Centimetres", 0.01],
   6: ["Mètres", "Metres", 1],
 };
-const REPRIS = ["LINE", "LWPOLYLINE", "POLYLINE", "ARC", "CIRCLE", "INSERT"];
+const REPRIS = ["LINE", "LWPOLYLINE", "POLYLINE", "ARC", "CIRCLE", "INSERT", "SPLINE"];
 /** (1.1) Entités annotées, lues à part : leurs codes sont gardés tels quels. */
 const ANNOTEES = ["TEXT", "MTEXT", "DIMENSION", "HATCH"];
 /** (1.1) Texte d'une annotation de la Planche, en caractères (borne du protocole 1.3). */
@@ -98,6 +100,21 @@ function lireDxf(texte) {
         continue;
       }
       if (section === "ENTITIES" || (section === "BLOCKS" && bloc)) ent = { type: v, calque: "0", pts: [], bombes: [], brut: ANNOTEES.includes(v) ? [] : null };
+      // (1.2) SPLINE : degré, nœuds, poids, points de contrôle et de passage, gardés à part.
+      if (ent && v === "SPLINE") ent.spline = { degre: 3, noeuds: [], poids: [], controle: [], passage: 0 };
+      continue;
+    }
+    if (ent && ent.spline) {
+      const sp = ent.spline;
+      if (c === 8) ent.calque = v;
+      else if (c === 67) ent.papier = Number(v) === 1;
+      else if (c === 70) ent.drapeaux = Number(v);
+      else if (c === 71) sp.degre = Number(v);
+      else if (c === 40) sp.noeuds.push(Number(v));
+      else if (c === 41) sp.poids.push(Number(v));
+      else if (c === 10) sp.controle.push([Number(v), 0]);
+      else if (c === 20 && sp.controle.length) sp.controle[sp.controle.length - 1][1] = Number(v);
+      else if (c === 11) sp.passage++;
       continue;
     }
     if (enreg) {
@@ -495,6 +512,10 @@ planche.sur("commande.importer", async (d) => {
   let eclates = 0;
   let blocsAnnotes = 0;
   let enSegments = 0;
+  // (1.2) Splines reprises en courbes libres, et refusées par motif.
+  let splines = 0;
+  const splinesRefusees = {};
+  const refuserSpline = (motif) => void (splinesRefusees[motif] = (splinesRefusees[motif] || 0) + 1);
   const omis = {};
   // (1.1) Bilan des annotations : reprises, et non reprises avec leur motif.
   const bilan = { textes: 0, coupes: 0, vides: 0, cotes: 0, cotesGenre: 0, cotesAngle: 0, hachures: 0, hachuresIllisibles: 0, sansMotif: 0 };
@@ -560,6 +581,16 @@ planche.sur("commande.importer", async (d) => {
       arcs++;
       return;
     }
+    if (e.type === "SPLINE") {
+      // (1.2) Spline non rationnelle à points de contrôle : ses points suivent exactement toute transformation affine
+      // (insertion déformée comprise) ; la conversion en courbe libre est faite par la Planche, qui motive un refus.
+      const sp = e.spline;
+      if (sp.poids.some((w) => Math.abs(w - 1) > 1e-12)) return void refuserSpline(t(fr, "rationnelle (poids)", "rational (weights)"));
+      if (!sp.controle.length) return void refuserSpline(sp.passage ? t(fr, "points de passage seuls", "fit points only") : t(fr, "sans points", "no points"));
+      if (sp.degre > 3) return void refuserSpline(t(fr, "degré supérieur à 3", "degree above 3"));
+      x.courbes.push(["spline", { type: "spline", degre: sp.degre, noeuds: sp.noeuds, points: sp.controle.map(q), fermee: ((e.drapeaux || 0) & 1) === 1 }]);
+      return;
+    }
     if (e.type === "TEXT" || e.type === "MTEXT") {
       if (!r.textes) return void (omis[e.type] = (omis[e.type] || 0) + 1);
       const tx = texteDe(e);
@@ -614,7 +645,15 @@ planche.sur("commande.importer", async (d) => {
     const avant = await libres();
     for (const c of x.courbes) {
       if (c[0] === "arc") await planche.modele.arc(c[1], c[2], c[3]);
-      else await planche.modele.cercle(c[1], c[2], c[3]);
+      else if (c[0] === "spline") {
+        try {
+          await planche.modele.courbe(c[1]);
+          splines++;
+        } catch (err) {
+          // Refus motivé de la Planche (nœuds non serrés, courbe qui se croise…) : compté avec son motif.
+          refuserSpline(String((err && err.message) || err).replace(/^courbe : /, "").replace(/\.$/, ""));
+        }
+      } else await planche.modele.cercle(c[1], c[2], c[3]);
     }
     for (let i = 0; i < x.segs.length; i += LOT_SEGMENTS) await planche.modele.lignes(x.segs.slice(i, i + LOT_SEGMENTS));
     return [...(await libres())].filter((id) => !avant.has(id));
@@ -736,6 +775,9 @@ planche.sur("commande.importer", async (d) => {
   await planche.message.afficher(
     t(fr, "Plan repris : ", "Plan imported: ") + traits + t(fr, " traits, ", " lines, ") + arcs + t(fr, " arcs et cercles, ", " arcs and circles, ") + blocs + t(fr, " blocs, ", " blocks, ") + n + t(fr, " calques en balises.", " layers as tags."),
   );
+  if (splines) await planche.message.afficher(splines + t(fr, " spline(s) reprise(s) en courbes libres exactes.", " spline(s) imported as exact free curves."));
+  const sr = Object.entries(splinesRefusees).map(([motif, nb]) => nb + " (" + motif + ")").join(", ");
+  if (sr) await planche.message.afficher(t(fr, "Splines non reprises : ", "Splines not imported: ") + sr + ".", "alerte");
   if (enSegments) await planche.message.afficher(enSegments + t(fr, " courbe(s) de blocs déformés (échelles X et Y différentes) : posée(s) en segments.", " curve(s) in distorted blocks (different X and Y scales): placed as segments."), "alerte");
   if (eclates) await planche.message.afficher(eclates + t(fr, " bloc(s) inséré(s) à une échelle autre que 1 : posé(s) éclaté(s).", " block(s) inserted at a scale other than 1: placed exploded."), "alerte");
   if (blocsAnnotes) await planche.message.afficher(blocsAnnotes + t(fr, " insertion(s) de blocs portant textes, cotes ou hachures : posée(s) éclatée(s) pour les garder.", " block insertion(s) carrying texts, dimensions or hatches: placed exploded to keep them."), "alerte");
@@ -786,6 +828,36 @@ function ecrireDxf(unite, calques, entites, blocs = []) {
   return l.join("\n") + "\n";
 }
 
+/**
+ * (1.2) SPLINE exacte de degré 3 d'une courbe libre lue en Bézier (`bezier` de la lecture 1.12) : points de contrôle
+ * P0, puis pour chaque morceau (poignée de sortie, poignée d'entrée, point), nœuds serrés de multiplicité 3. Marqueurs
+ * de sous-classe écrits (les lecteurs les demandent pour cette entité, même dans un fichier R12).
+ */
+function splineDxf(b, normale, calque, X) {
+  const A = b.ancres;
+  const pts = [A[0].point];
+  const n = b.fermee ? A.length : A.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = A[i];
+    const s = A[(i + 1) % A.length];
+    pts.push(a.sortie || a.point, s.entree || s.point, s.point);
+  }
+  const noeuds = [0, 0, 0, 0];
+  for (let i = 1; i < n; i++) noeuds.push(i, i, i);
+  noeuds.push(n, n, n, n);
+  const P = pts.map(X);
+  // Plane si tous ses points sont dans le plan de sa normale (drapeau 8).
+  const d = (p) => (p[0] - P[0][0]) * normale[0] + (p[1] - P[0][1]) * normale[1] + (p[2] - P[0][2]) * normale[2];
+  const plane = P.every((p) => Math.abs(d(p)) < 1e-6 * Math.max(1, ...P.map((q) => Math.hypot(q[0] - P[0][0], q[1] - P[0][1], q[2] - P[0][2]))));
+  // Points en coordonnées générales : la normale ne sert qu'à dire le plan, tournée vers le haut quand elle le peut.
+  const nz = normale[2] < 0 || (normale[2] === 0 && (normale[1] < 0 || (normale[1] === 0 && normale[0] < 0))) ? normale.map((v) => -v) : normale;
+  const e = ["0", "SPLINE", "100", "AcDbEntity", "8", calque, "100", "AcDbSpline", "210", nombre(nz[0]), "220", nombre(nz[1]), "230", nombre(nz[2])];
+  e.push("70", String((plane ? 8 : 0) + (b.fermee ? 1 : 0)), "71", "3", "72", String(noeuds.length), "73", String(P.length), "74", "0");
+  for (const k of noeuds) e.push("40", String(k));
+  for (const p of P) e.push("10", nombre(p[0]), "20", nombre(p[1]), "30", nombre(p[2]));
+  return e;
+}
+
 const angle = (c, p) => Math.atan2(p[1] - c[1], p[0] - c[0]);
 const dansBalayage = (a0, a1, a) => {
   const tour = 2 * Math.PI;
@@ -799,7 +871,7 @@ planche.sur("commande.exporter", async (d) => {
     { id: "contenu", libelle: t(fr, "Contenu", "Content"), genre: "choix", valeur: "modele", choix: [{ valeur: "selection", libelle: t(fr, "La sélection", "The selection") }, { valeur: "modele", libelle: t(fr, "Tout le modèle", "The whole model") }] },
     { id: "unite", libelle: t(fr, "Unité déclarée dans le fichier", "Unit declared in the file"), genre: "choix", valeur: "4", choix: [4, 5, 6].map((u) => ({ valeur: String(u), libelle: UNITES[u][fr ? 0 : 1] })) },
     { id: "calques", libelle: t(fr, "Un calque par balise", "One layer per tag"), genre: "case", valeur: true },
-    { id: "arcs", libelle: t(fr, "Arcs et cercles en vrais arcs", "Arcs and circles as true arcs"), genre: "case", valeur: true },
+    { id: "arcs", libelle: t(fr, "Arcs, cercles et courbes libres en vraies courbes", "Arcs, circles and free curves as true curves"), genre: "case", valeur: true },
     { id: "annotations", libelle: t(fr, "Textes (TEXT) et cotes (DIMENSION) du modèle", "Model texts (TEXT) and dimensions (DIMENSION)"), genre: "case", valeur: true },
     { id: "hauteur", libelle: t(fr, "Hauteur des textes écrits", "Height of written texts"), genre: "nombre", valeur: 0.25, min: 0.01, max: 10, unite: "m" },
     { id: "nom", libelle: t(fr, "Nom du fichier", "File name"), genre: "texte", valeur: "plan.dxf" },
@@ -827,9 +899,19 @@ planche.sur("commande.exporter", async (d) => {
   const X = (p) => [p[0] / k, p[1] / k, p[2] / k];
   const entites = [];
   const courbes = {};
+  // (1.2) Courbes libres : arêtes regroupées par courbe ; écrite en SPLINE seulement si toutes ses arêtes sont du contenu.
+  const libres = {};
+  const total = {};
+  const cleCourbe = (a) => a.chemin.join("/") + "#" + a.courbe.id;
+  for (const a of m.aretes) if (a.courbe && a.courbe.genre === "libre") total[cleCourbe(a)] = (total[cleCourbe(a)] || 0) + 1;
   let vrais = 0;
+  let splinesEcrites = 0;
   for (const a of aretes) {
     const c = a.courbe;
+    if (r.arcs && c && c.genre === "libre" && c.bezier) {
+      (libres[cleCourbe(a)] ||= { courbe: c, calque: calqueDe(a), aretes: [] }).aretes.push(a);
+      continue;
+    }
     const plane = c && Math.abs(Math.abs(c.normale[2]) - 1) < 1e-6;
     if (r.arcs && c && plane && (c.genre === "arc" || c.genre === "cercle")) {
       const cle = a.chemin.join("/") + "#" + c.id;
@@ -867,6 +949,18 @@ planche.sur("commande.exporter", async (d) => {
     if (!dansBalayage(a0, a1, am)) [a0, a1] = [a1, a0];
     entites.push(["0", "ARC", ...base, "50", nombre((a0 * 180) / Math.PI), "51", nombre((a1 * 180) / Math.PI)]);
     vrais++;
+  }
+  for (const [cle, { courbe: c, calque, aretes: liste }] of Object.entries(libres)) {
+    if (liste.length !== total[cle]) {
+      for (const a of liste) {
+        const [p, q] = [X(a.points[0]), X(a.points[1])];
+        entites.push(["0", "LINE", "8", calque, "10", nombre(p[0]), "20", nombre(p[1]), "30", nombre(p[2]), "11", nombre(q[0]), "21", nombre(q[1]), "31", nombre(q[2])]);
+      }
+      continue;
+    }
+    entites.push(splineDxf(c.bezier, c.normale, calque, X));
+    vrais++;
+    splinesEcrites++;
   }
   const traitsEcrits = entites.length - vrais;
   // (1.1) Textes et cotes du modèle (toute la planche ; une sélection ne porte pas d'annotation).
@@ -922,10 +1016,12 @@ planche.sur("commande.exporter", async (d) => {
       cotesEcrites++;
     }
   }
-  const calques = [...new Set(["0", ...entites.map((e) => e[3])])];
+  // Calque d'une entité : la valeur du code 8 (après les marqueurs de sous-classe d'une SPLINE).
+  const calqueEcrit = (e) => e[e.findIndex((x, i) => i % 2 === 0 && x === "8") + 1];
+  const calques = [...new Set(["0", ...entites.map(calqueEcrit)])];
   const nom = /\.dxf$/i.test(r.nom) ? r.nom : r.nom + ".dxf";
   const fait = await planche.fichiers.enregistrer(nom, ecrireDxf(Number(r.unite), calques, entites, blocs));
-  if (fait) await planche.message.afficher(t(fr, "DXF écrit : ", "DXF written: ") + traitsEcrits + t(fr, " traits, ", " lines, ") + vrais + t(fr, " arcs et cercles, ", " arcs and circles, ") + textesEcrits + t(fr, " textes, ", " texts, ") + cotesEcrites + t(fr, " cotes, ", " dimensions, ") + calques.length + t(fr, " calques.", " layers."));
+  if (fait) await planche.message.afficher(t(fr, "DXF écrit : ", "DXF written: ") + traitsEcrits + t(fr, " traits, ", " lines, ") + (vrais - splinesEcrites) + t(fr, " arcs et cercles, ", " arcs and circles, ") + (splinesEcrites ? splinesEcrites + t(fr, " courbes libres (SPLINE), ", " free curves (SPLINE), ") : "") + textesEcrits + t(fr, " textes, ", " texts, ") + cotesEcrites + t(fr, " cotes, ", " dimensions, ") + calques.length + t(fr, " calques.", " layers."));
   if (fait && cotesZ) await planche.message.afficher(cotesZ + t(fr, " cote(s) verticale(s) (axe Z) non écrite(s) : un plan DXF ne les porte pas.", " vertical dimension(s) (Z axis) not written: a DXF plan does not carry them."), "alerte");
   if (fait && r.annotations && r.contenu === "selection") await planche.message.afficher(t(fr, "Sélection : textes et cotes non écrits (ils ne se sélectionnent pas).", "Selection: texts and dimensions not written (they cannot be selected)."), "alerte");
   return fait;

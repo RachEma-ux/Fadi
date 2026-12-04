@@ -8,7 +8,7 @@
 // gabarit n'est pas construit et les places sont « non évaluées ». Les zones de servitude viennent d'un fichier GeoJSON
 // fourni par l'utilisateur, chacune avec sa source et sa date ; elles sont posées depuis l'Emplacement saisi.
 
-var VERSION = "1.0.0";
+var VERSION = "1.1.0";
 var PANNEAU = "gabarits";
 var ONGLETS = ["gabarit", "servitudes", "scenarios", "regles"];
 var FORMAT_REGLES = "fadi-regles-gabarit/1";
@@ -52,7 +52,7 @@ var T = {
     encart: "Gabarit construit depuis la parcelle et les règles du jeu choisi, chacune avec sa source. Aucune valeur n'est inventée : une règle absente n'est pas appliquée et c'est dit.",
     sansTable: "Aucune table de règles : le gabarit n'est pas construit, les places sont non évaluées. Chargez une table sourcée et datée (onglet Règles).",
     note: {
-      gabarit: "Parcelle : une face horizontale sélectionnée, convexe. Les limites sur voie sont les arêtes retenues ; les autres sont séparatives. Le volume suit, pour chaque limite, le retrait puis la pente du prospect (H ≤ hauteur à la limite + rapport × distance), plafonné à la hauteur maximale.",
+      gabarit: "Parcelle : une face horizontale sélectionnée, sans trou. Une parcelle non convexe est découpée en parties convexes ; à un angle rentrant, la distance au sommet est prise sur sa tangente, ce qui retire un peu plus que la règle. Les limites sur voie sont les arêtes retenues ; les autres sont séparatives. Le volume suit, pour chaque limite, le retrait puis la pente du prospect (H ≤ hauteur à la limite + rapport × distance), plafonné à la hauteur maximale.",
       servitudes: "Zones lues d'un fichier GeoJSON (WGS 84) : nature, libellé, source et date obligatoires, plafond facultatif (m au-dessus du ±0,00). Elles sont posées depuis l'Emplacement (latitude, longitude, nord). Une zone avec plafond, ou non aedificandi, est contrôlée contre les volumes du projet.",
       scenarios: "Chaque balise dont le nom commence par « Scénario » est un scénario : emprise par projection au sol, surface coupée à chaque niveau, places selon la règle de stationnement du jeu choisi.",
       regles: "Table « " + FORMAT_REGLES + " » : un ou plusieurs jeux (PLU ou RNU, par commune), chaque règle avec sa source ; une règle non relue est « à vérifier ».",
@@ -64,7 +64,7 @@ var T = {
       regles: "Aucune table de règles chargée.",
     },
     res: {
-      parcelle: "Parcelle", gabarit: "Gabarit", jeu: "Règles appliquées", hauteur: "Hauteur maximale",
+      parcelle: "Parcelle", parties: "Parties convexes (parcelle non convexe)", gabarit: "Gabarit", jeu: "Règles appliquées", hauteur: "Hauteur maximale",
       volume: "Volume du gabarit", emprise: "Emprise constructible au sol", absentes: "Règles absentes du jeu (non appliquées)",
       emplacement: "Emplacement", zones: "Zones posées", refusees: "Zones refusées (source, date ou contour manquant)", trous: "Zones à trou refusées (anneau intérieur non reproduit)", nonLues: "Objets non lus du fichier",
       intrusions: "Intrusions", nonControlees: "Zones non contrôlées (ni plafond ni non aedificandi, ou volumes superposés trop nombreux)",
@@ -75,11 +75,12 @@ var T = {
     rnuSeul: function (j) { return "Aucun jeu PLU : gabarit RNU proposé, à vérifier" + (j.article ? " (" + j.article + ")" : "") + "."; },
     sansRnu: "Aucun jeu dans la table : la Planche ne fournit aucune règle, PLU ni RNU.",
     parcelleRetenue: function (a) { return "Parcelle retenue : " + a + "."; },
-    parcelleRefusee: "Sélectionnez une seule face horizontale et convexe : la parcelle.",
+    parcelleRefusee: "Sélectionnez une seule face horizontale, sans trou et dont le contour ne se recoupe pas : la parcelle.",
     voiesRetenues: function (n) { return n + (n > 1 ? " limites retenues" : " limite retenue") + " sur voie."; },
     voiesVides: "Sélectionnez les arêtes de la parcelle qui bordent la voie.",
     hauteurAbsente: "La règle de hauteur maximale est absente du jeu : gabarit non construit.",
     gabaritVide: "Les retraits ne laissent aucun volume constructible sur cette parcelle.",
+    tropComplexe: "Parcelle trop découpée pour le gabarit : simplifiez son contour (moins de sommets).",
     emplacementAbsent: "Emplacement non saisi (Info planche) : les zones ne peuvent pas être posées.",
     zonesPosees: function (n) { return n + (n > 1 ? " zones posées." : " zone posée."); },
     zonesRefusees: "Fichier refusé : ",
@@ -126,7 +127,7 @@ var T = {
     encart: "Envelope built from the plot and the rules of the chosen set, each with its source. No value is made up: a missing rule is not applied, and this is stated.",
     sansTable: "No rules table: the envelope is not built and parking spaces are not assessed. Load a sourced and dated table (Rules tab).",
     note: {
-      gabarit: "Plot: one selected horizontal, convex face. Street boundaries are the retained edges; the others are side boundaries. For each boundary the volume follows the setback, then the height-to-distance slope (H ≤ height at the boundary + ratio × distance), capped at the maximum height.",
+      gabarit: "Plot: one selected horizontal face without holes. A non-convex plot is split into convex parts; at a re-entrant corner the distance to the vertex is taken to its tangent, which removes slightly more than the rule. Street boundaries are the retained edges; the others are side boundaries. For each boundary the volume follows the setback, then the height-to-distance slope (H ≤ height at the boundary + ratio × distance), capped at the maximum height.",
       servitudes: "Zones read from a GeoJSON file (WGS 84): kind, label, source and date required, optional ceiling (m above ±0.00). They are placed from the Location (latitude, longitude, north). A zone with a ceiling, or a no-build zone, is checked against the project volumes.",
       scenarios: "Each tag whose name starts with “Scénario” is a scenario: footprint by ground projection, area cut at each storey, parking spaces from the parking rule of the chosen set.",
       regles: "Table “" + FORMAT_REGLES + "”: one or more sets (PLU or RNU, by municipality), each rule with its source; a rule not reviewed is “to be checked”.",
@@ -138,7 +139,7 @@ var T = {
       regles: "No rules table loaded.",
     },
     res: {
-      parcelle: "Plot", gabarit: "Envelope", jeu: "Rules applied", hauteur: "Maximum height",
+      parcelle: "Plot", parties: "Convex parts (non-convex plot)", gabarit: "Envelope", jeu: "Rules applied", hauteur: "Maximum height",
       volume: "Envelope volume", emprise: "Buildable ground area", absentes: "Rules missing from the set (not applied)",
       emplacement: "Location", zones: "Zones placed", refusees: "Zones refused (source, date or outline missing)", trous: "Zones with holes refused (inner ring not reproduced)", nonLues: "File objects not read",
       intrusions: "Intrusions", nonControlees: "Zones not checked (no ceiling, not no-build, or too many stacked volumes)",
@@ -149,11 +150,12 @@ var T = {
     rnuSeul: function (j) { return "No PLU set: RNU envelope proposed, to be checked" + (j.article ? " (" + j.article + ")" : "") + "."; },
     sansRnu: "No set in the table: the Planche provides no rule, neither PLU nor RNU.",
     parcelleRetenue: function (a) { return "Plot retained: " + a + "."; },
-    parcelleRefusee: "Select one horizontal, convex face: the plot.",
+    parcelleRefusee: "Select one horizontal face, without holes and with an outline that does not cross itself: the plot.",
     voiesRetenues: function (n) { return n + (n > 1 ? " boundaries retained" : " boundary retained") + " on the street."; },
     voiesVides: "Select the plot edges that border the street.",
     hauteurAbsente: "The maximum height rule is missing from the set: envelope not built.",
     gabaritVide: "The setbacks leave no buildable volume on this plot.",
+    tropComplexe: "Plot too fragmented for the envelope: simplify its outline (fewer vertices).",
     emplacementAbsent: "Location not entered (Plan info): the zones cannot be placed.",
     zonesPosees: function (n) { return n + (n > 1 ? " zones placed." : " zone placed."); },
     zonesRefusees: "File refused: ",
@@ -272,18 +274,25 @@ function couperPolyedre(faces, n, d) {
 
 /** Triangles orientés vers l'extérieur d'un polyèdre convexe. */
 function triangulerPolyedre(faces) {
+  var c = centrePolyedre(faces);
+  var tris = [];
+  faces.forEach(function (f) { tris = tris.concat(trianglesFace(f, c)); });
+  return tris;
+}
+function centrePolyedre(faces) {
   var c = [0, 0, 0], k = 0;
   faces.forEach(function (f) { f.forEach(function (p) { c[0] += p[0]; c[1] += p[1]; c[2] += p[2]; k++; }); });
-  c = [c[0] / k, c[1] / k, c[2] / k];
+  return [c[0] / k, c[1] / k, c[2] / k];
+}
+/** Triangles d'une face, tournés à l'opposé du point intérieur c. */
+function trianglesFace(f, c) {
   var tris = [];
-  faces.forEach(function (f) {
-    for (var i = 1; i + 1 < f.length; i++) {
-      var t = [f[0], f[i], f[i + 1]];
-      var n = vect(sous(t[1], t[0]), sous(t[2], t[0]));
-      if (Math.sqrt(scal(n, n)) < 1e-10) continue;
-      tris.push(scal(n, sous(t[0], c)) < 0 ? [t[0], t[2], t[1]] : t);
-    }
-  });
+  for (var i = 1; i + 1 < f.length; i++) {
+    var t = [f[0], f[i], f[i + 1]];
+    var n = vect(sous(t[1], t[0]), sous(t[2], t[0]));
+    if (Math.sqrt(scal(n, n)) < 1e-10) continue;
+    tris.push(scal(n, sous(t[0], c)) < 0 ? [t[0], t[2], t[1]] : t);
+  }
   return tris;
 }
 function volumePolyedre(tris) {
@@ -297,6 +306,13 @@ function volumePolyedre(tris) {
  * prospect (z ≤ z0 + h0 + rapport × distance). Parcelle convexe : le volume est l'intersection de ces demi-espaces.
  */
 function construireGabarit(parcelle, z0, voies, regles) {
+  if (!convexe(parcelle)) return construireGabaritParties(parcelle, z0, voies, regles);
+  var contraintes = parcelle.map(function (p, j) { return { p: p, q: parcelle[(j + 1) % parcelle.length], genre: voies[j] ? "voie" : "separative" }; });
+  return gabaritConvexe(parcelle, z0, contraintes, regles);
+}
+
+/** Polyèdre convexe d'une partie : prisme coupé par chaque contrainte (limite p→q, ou demi-plan de normale intérieure nin). */
+function gabaritConvexe(parcelle, z0, contraintes, regles) {
   var h = regles.hauteur.valeur;
   var faces = [parcelle.map(function (p) { return [p[0], p[1], z0]; }).reverse(), parcelle.map(function (p) { return [p[0], p[1], z0 + h]; })];
   for (var i = 0; i < parcelle.length; i++) {
@@ -304,13 +320,16 @@ function construireGabarit(parcelle, z0, voies, regles) {
     faces.push([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z0 + h], [a[0], a[1], z0 + h]]);
   }
   var limites = [];
-  for (var j = 0; j < parcelle.length; j++) {
-    var p = parcelle[j], q = parcelle[(j + 1) % parcelle.length];
-    var dx = q[0] - p[0], dy = q[1] - p[1], l = Math.sqrt(dx * dx + dy * dy);
-    var nin = [-dy / l, dx / l]; // intérieur à gauche (sens direct)
-    var genre = voies[j] ? "voie" : "separative";
+  for (var j = 0; j < contraintes.length; j++) {
+    var ct = contraintes[j], p = ct.p, nin = ct.nin, l = 0;
+    if (!nin) {
+      var dx = ct.q[0] - p[0], dy = ct.q[1] - p[1];
+      l = Math.sqrt(dx * dx + dy * dy);
+      nin = [-dy / l, dx / l]; // intérieur à gauche (sens direct)
+    }
+    var genre = ct.genre;
     var r = regles.limites[genre] || null;
-    limites.push({ genre: genre, longueur: l, regle: r });
+    if (ct.q) limites.push({ genre: genre, longueur: l, regle: r });
     if (!r) continue;
     // distance à la limite : nin·(x − p) ; retrait : nin·x ≥ nin·p + retrait  ⇔  −nin·x ≤ −(nin·p + retrait)
     var dp = nin[0] * p[0] + nin[1] * p[1];
@@ -322,7 +341,248 @@ function construireGabarit(parcelle, z0, voies, regles) {
   var tris = triangulerPolyedre(faces);
   // Emprise constructible : la face basse restante.
   var base = faces.filter(function (f) { return f.every(function (x) { return Math.abs(x[2] - z0) < 1e-7; }); })[0];
-  return { tris: tris, limites: limites, volume: volumePolyedre(tris), emprise: base ? Math.abs(aire2(base)) : 0 };
+  return { tris: tris, faces: faces, limites: limites, volume: volumePolyedre(tris), emprise: base ? Math.abs(aire2(base)) : 0 };
+}
+
+// ——————————————————————————————————————————————— Parcelle non convexe (famille F09, lot 4)
+
+var MAX_POINTS_PARCELLE = 120;
+var tourne = function (a, b, c) { return (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]); };
+var croiseStrict = function (a, b, c, d) {
+  var o = function (p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+  var d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+};
+
+/** Polygone plan simple (sens direct, sommets alignés retirés) ou null : contour qui se recoupe refusé. */
+function polygoneSimple(pts) {
+  var p = pts.map(function (q) { return [q[0], q[1]]; });
+  if (aire2(p) < 0) p.reverse();
+  var l = [];
+  for (var i = 0; i < p.length; i++) {
+    var a = p[(i + p.length - 1) % p.length], b = p[i], c = p[(i + 1) % p.length];
+    if (Math.abs(tourne(a, b, c)) > 1e-9) l.push(b);
+  }
+  if (l.length < 3 || l.length > MAX_POINTS_PARCELLE) return null;
+  for (var j = 0; j < l.length; j++)
+    for (var k = j + 2; k < l.length; k++) {
+      if (j === 0 && k === l.length - 1) continue;
+      if (croiseStrict(l[j], l[(j + 1) % l.length], l[k], l[(k + 1) % l.length])) return null;
+    }
+  return l;
+}
+
+/** Triangulation par oreilles : triplets d'indices du polygone (sens direct). */
+function oreilles(poly) {
+  var reste = poly.map(function (p, i) { return i; });
+  var tris = [];
+  var garde = 0;
+  while (reste.length > 3 && garde++ < 10000) {
+    var trouve = false;
+    for (var i = 0; i < reste.length; i++) {
+      var ia = reste[(i + reste.length - 1) % reste.length], ib = reste[i], ic = reste[(i + 1) % reste.length];
+      var a = poly[ia], b = poly[ib], c = poly[ic];
+      if (tourne(a, b, c) <= 1e-12) continue;
+      var dedans = reste.some(function (k) {
+        if (k === ia || k === ib || k === ic) return false;
+        var p = poly[k];
+        return tourne(a, b, p) >= -1e-12 && tourne(b, c, p) >= -1e-12 && tourne(c, a, p) >= -1e-12;
+      });
+      if (dedans) continue;
+      tris.push([ia, ib, ic]);
+      reste.splice(i, 1);
+      trouve = true;
+      break;
+    }
+    if (!trouve) return null;
+  }
+  tris.push(reste.slice());
+  return tris;
+}
+
+/** Parties convexes (Hertel-Mehlhorn) : on retire une diagonale tant que la réunion des deux parties reste convexe. */
+function partiesConvexes(poly) {
+  var parts = oreilles(poly);
+  if (!parts) return null;
+  var convexeIdx = function (idx) {
+    for (var i = 0; i < idx.length; i++) if (tourne(poly[idx[(i + idx.length - 1) % idx.length]], poly[idx[i]], poly[idx[(i + 1) % idx.length]]) < -1e-9) return false;
+    return true;
+  };
+  var fusion = true;
+  while (fusion) {
+    fusion = false;
+    for (var a = 0; a < parts.length && !fusion; a++)
+      for (var b = a + 1; b < parts.length && !fusion; b++) {
+        var A = parts[a], B = parts[b];
+        for (var i = 0; i < A.length && !fusion; i++) {
+          var u = A[i], v = A[(i + 1) % A.length];
+          var j = B.indexOf(v);
+          if (j < 0 || B[(j + 1) % B.length] !== u) continue;
+          // A tourné pour finir sur u→… : [v … u] ; B tourné : [u … v] ; réunion [v … u] + intérieur de B.
+          var Ar = A.slice(i + 1).concat(A.slice(0, i + 1));
+          var Br = B.slice((j + 1) % B.length).concat(B.slice(0, (j + 1) % B.length));
+          var m = Ar.concat(Br.slice(1, Br.length - 1));
+          if (!convexeIdx(m)) continue;
+          parts.splice(b, 1);
+          parts[a] = m;
+          fusion = true;
+        }
+      }
+  }
+  return parts;
+}
+
+/** Polygone plan convexe coupé par n·x ≤ d (sommets gardés et points de coupe). */
+function couperPlan(pts, n, d) {
+  var r = [];
+  for (var i = 0; i < pts.length; i++) {
+    var p = pts[i], q = pts[(i + 1) % pts.length];
+    var dp = n[0] * p[0] + n[1] * p[1] - d, dq = n[0] * q[0] + n[1] * q[1] - d;
+    if (dp <= 1e-9) r.push(p);
+    if ((dp < -1e-9 && dq > 1e-9) || (dp > 1e-9 && dq < -1e-9)) { var t = dp / (dp - dq); r.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+  }
+  return r.length >= 3 && Math.abs(aire2(r)) > 1e-6 ? r : null;
+}
+/** Chaque cellule coupée par la droite n·x = d : les deux morceaux, chacun marqué de son côté. */
+function scinder(cellules, n, d) {
+  var l = [];
+  cellules.forEach(function (c) {
+    var a = couperPlan(c.pts, n, d), b = couperPlan(c.pts, [-n[0], -n[1]], -d);
+    if (a) l.push({ pts: a, c: c.c.slice(), cote: -1 });
+    if (b) l.push({ pts: b, c: c.c.slice(), cote: 1 });
+  });
+  return l;
+}
+var centre2 = function (pts) { var c = [0, 0]; pts.forEach(function (p) { c[0] += p[0] / pts.length; c[1] += p[1] / pts.length; }); return c; };
+
+var MAX_CELLULES = 6000;
+/** Distance d'un point à un segment, et d'un segment à un polygone convexe (0 s'ils se touchent). */
+function distSegment(p, a, b) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+  var t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.sqrt(Math.pow(a[0] + t * dx - p[0], 2) + Math.pow(a[1] + t * dy - p[1], 2));
+}
+function dansConvexe(p, pts) {
+  for (var i = 0; i < pts.length; i++) if (tourne(pts[i], pts[(i + 1) % pts.length], p) < -1e-9) return false;
+  return true;
+}
+function distSegmentPolygone(a, b, pts) {
+  if (dansConvexe(a, pts) || dansConvexe(b, pts)) return 0;
+  var d = Infinity;
+  for (var i = 0; i < pts.length; i++) {
+    var p = pts[i], q = pts[(i + 1) % pts.length];
+    if (croiseStrict(a, b, p, q)) return 0;
+    d = Math.min(d, distSegment(p, a, b), distSegment(a, p, q), distSegment(b, p, q));
+  }
+  return d;
+}
+/** Distance au-delà de laquelle une limite ne borne plus le gabarit (retrait, ou prospect qui atteint la hauteur). */
+function porteeRegles(regles) {
+  var h = regles.hauteur.valeur, p = 0;
+  ["voie", "separative"].forEach(function (g) {
+    var r = regles.limites[g];
+    if (!r) return;
+    if (finiPositifOuNul(r.retrait)) p = Math.max(p, r.retrait);
+    if (positif(r.rapport)) p = Math.max(p, (h - (r.hauteurALimite || 0)) / r.rapport);
+  });
+  return p;
+}
+
+/**
+ * Cellules d'une partie convexe, chacune avec les limites qui la bornent. La distance d'un point de la parcelle à ses
+ * limites est celle d'une limite dont il est en face (dans sa bande perpendiculaire : distance à sa droite, exacte), ou
+ * celle d'un sommet rentrant (dans l'angle de ses deux normales) ; un sommet saillant n'est jamais le plus proche. Chaque
+ * limite et chaque sommet rentrant à portée de la partie la découpe donc ; autour d'un sommet rentrant, des tranches de
+ * 15° au plus sont bornées par leur tangente (jamais moins que la règle, à 1 % près au plus).
+ */
+function cellulesPartie(idx, poly, voies, portee) {
+  var n = poly.length;
+  var genre = function (k) { return voies[k] ? "voie" : "separative"; };
+  var unite = function (a, b) { var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.sqrt(dx * dx + dy * dy) || 1; return [dx / l, dy / l]; };
+  var pts = idx.map(function (k) { return poly[k]; });
+  var cellules = [{ pts: pts, c: [] }];
+  var cote = function (c, t, o) { var m = centre2(c.pts); return t[0] * (m[0] - o[0]) + t[1] * (m[1] - o[1]); };
+  for (var k = 0; k < n && cellules; k++) {
+    var a = poly[k], b = poly[(k + 1) % n];
+    if (distSegmentPolygone(a, b, pts) > portee + 1e-6) continue;
+    var t = unite(a, b), nin = [-t[1], t[0]];
+    cellules = scinder(scinder(cellules, t, t[0] * a[0] + t[1] * a[1]), t, t[0] * b[0] + t[1] * b[1]);
+    cellules.forEach(function (c) {
+      if (cote(c, t, a) < 0 || cote(c, t, b) > 0) return;
+      // Dans la bande : du côté intérieur, la limite elle-même ; de l'autre côté (parcelle qui revient), sa distance aussi.
+      if (cote(c, nin, a) >= 0) c.c.push({ p: a, q: b, genre: genre(k) });
+      else c.c.push({ p: a, nin: [-nin[0], -nin[1]], genre: genre(k) });
+    });
+    if (cellules.length > MAX_CELLULES) cellules = null;
+  }
+  for (var j = 0; j < n && cellules; j++) {
+    var v = poly[j], kp = (j + n - 1) % n;
+    if (tourne(poly[kp], v, poly[(j + 1) % n]) >= -1e-9) continue;
+    if (distSegmentPolygone(v, v, pts) > portee + 1e-6) continue;
+    var tp = unite(poly[kp], v), tn = unite(v, poly[(j + 1) % n]);
+    cellules = scinder(scinder(cellules, tp, tp[0] * v[0] + tp[1] * v[1]), tn, tn[0] * v[0] + tn[1] * v[1]);
+    // Angle du sommet : au-delà de la fin de la limite qui arrive et avant le début de celle qui part.
+    var dansAngle = function (c) { return cote(c, tp, v) > 0 && cote(c, tn, v) < 0; };
+    var a0 = Math.atan2(tp[0], -tp[1]), a1 = Math.atan2(tn[0], -tn[1]);
+    // Sommet rentrant (virage à droite) : de la première normale intérieure à la seconde, en sens horaire.
+    var ouverture = a0 - a1;
+    while (ouverture <= 0) ouverture += 2 * Math.PI;
+    var tranches = Math.max(1, Math.ceil(ouverture / (Math.PI / 12)));
+    var coin = cellules.filter(dansAngle);
+    var reste = cellules.filter(function (c) { return !dansAngle(c); });
+    for (var s = 1; s < tranches; s++) {
+      var ang = a0 - (ouverture * s) / tranches;
+      var nn = [-Math.sin(ang), Math.cos(ang)];
+      coin = scinder(coin, nn, nn[0] * v[0] + nn[1] * v[1]);
+    }
+    var genres = [genre(kp), genre(j)].filter(function (g, x, l) { return l.indexOf(g) === x; });
+    coin.forEach(function (c) {
+      var m = centre2(c.pts);
+      var am = a0 - Math.atan2(m[1] - v[1], m[0] - v[0]);
+      while (am < 0) am += 2 * Math.PI;
+      while (am >= 2 * Math.PI) am -= 2 * Math.PI;
+      var tr = Math.min(tranches - 1, Math.floor((am / ouverture) * tranches));
+      var u = a0 - (ouverture * (tr + 0.5)) / tranches;
+      var nu = [Math.cos(u), Math.sin(u)];
+      genres.forEach(function (g) { c.c.push({ p: v, nin: nu, genre: g }); });
+    });
+    cellules = reste.concat(coin);
+    if (cellules.length > MAX_CELLULES) cellules = null;
+  }
+  return cellules;
+}
+
+/**
+ * Gabarit d'une parcelle non convexe : parties convexes, puis cellules bornées chacune par les limites dont elles sont
+ * en face. Les volumes des cellules se touchent sans se recouvrir : volume et emprise s'additionnent ; une paroi
+ * intérieure identique des deux côtés est retirée.
+ */
+function construireGabaritParties(poly, z0, voies, regles) {
+  var parts = partiesConvexes(poly);
+  if (!parts) return { tris: [], parties: 0 };
+  var volume = 0, emprise = 0, faces = [];
+  var portee = porteeRegles(regles);
+  var toutes = [];
+  for (var ip = 0; ip < parts.length; ip++) {
+    var cl = cellulesPartie(parts[ip], poly, voies, portee);
+    if (!cl) return { tris: [], parties: parts.length, tropComplexe: true };
+    toutes = toutes.concat(cl);
+  }
+  toutes.forEach(function (cel) {
+    var g = gabaritConvexe(cel.pts, z0, cel.c, regles);
+    if (!g.tris.length) return;
+    volume += g.volume;
+    emprise += g.emprise;
+    var centre = centrePolyedre(g.faces);
+    g.faces.forEach(function (f) { faces.push({ f: f, tris: trianglesFace(f, centre) }); });
+  });
+  // Paroi intérieure : même polygone (mêmes sommets) dans deux cellules voisines, retirée des deux côtés.
+  var cle = function (f) { return f.map(function (p) { return [Math.round(p[0] * 1e5), Math.round(p[1] * 1e5), Math.round(p[2] * 1e5)].join(","); }).sort().join("|"); };
+  var compte = {};
+  faces.forEach(function (x) { x.cle = cle(x.f); compte[x.cle] = (compte[x.cle] || 0) + 1; });
+  var tris = [];
+  faces.forEach(function (x) { if (compte[x.cle] === 1) tris = tris.concat(x.tris); });
+  return { tris: tris, volume: volume, emprise: emprise, parties: parts.length };
 }
 
 // ——————————————————————————————————————————————— Table des règles (sourcée, datée, archivée)
@@ -441,7 +701,7 @@ async function retenirParcelle() {
   var m = await planche.modele.lire();
   var f = sel.length === 1 ? m.faces.filter(function (y) { return y.id === sel[0]; })[0] : null;
   var horiz = f && f.trous === 0 && f.points.every(function (p) { return Math.abs(p[2] - f.points[0][2]) < 1e-6; });
-  var poly = horiz ? convexe(f.points) : null;
+  var poly = horiz ? convexe(f.points) || polygoneSimple(f.points) : null;
   if (!poly) return alerte(x.parcelleRefusee);
   var sep = (await planche.unites.lire()).separateur;
   await enUnPas(x.op.parcelle, function () { return planche.donnees.ecrire("projet", "gabarit.parcelle", { face: f.id, points: poly.map(function (p) { return [p[0], p[1]]; }), z: f.points[0][2] }); });
@@ -488,6 +748,7 @@ async function construire() {
   if (!jeu.regles.hauteur) return alerte(x.hauteurAbsente);
   var p = d["gabarit.parcelle"];
   var g = construireGabarit(p.points, p.z, voiesDe(p.points, d["gabarit.voies"]), jeu.regles);
+  if (g.tropComplexe) return alerte(x.tropComplexe);
   if (!g.tris.length) return alerte(x.gabaritVide);
   var sep = (await planche.unites.lire()).separateur;
   var ancien = d["gabarit.objet"];
@@ -504,7 +765,7 @@ async function construire() {
     await planche.matieres.appliquer([gr], mat);
     var bal = await planche.balises.creer("Gabarit", "#3b6fd4");
     await planche.balises.appliquer([gr], bal);
-    await planche.donnees.ecrire("projet", "gabarit.objet", { id: gr, jeu: jeu.id, volume: g.volume, emprise: g.emprise });
+    await planche.donnees.ecrire("projet", "gabarit.objet", { id: gr, jeu: jeu.id, volume: g.volume, emprise: g.emprise, parties: g.parties || 1 });
     return gr;
   });
   if (!id) return;
@@ -744,6 +1005,7 @@ async function etat() {
         return { genre: "ligne", ton: regle.relu ? "" : "limite", cellules: [nom, m1(lg, sep), regle.retrait === null ? x.aucun : m1(regle.retrait, sep), pro] };
       });
       e.resultats.push({ libelle: x.res.parcelle, valeur: m2(Math.abs(aire2(p.points)), sep) });
+      if (!convexe(p.points)) { var pc = partiesConvexes(polygoneSimple(p.points) || p.points); e.resultats.push({ libelle: x.res.parties, valeur: pc ? String(pc.length) : "–", ton: "limite" }); }
       if (jeu) {
         e.resultats.push({ libelle: x.res.jeu, valeur: jeu.nature + " " + jeu.commune + (jeu.article ? " · " + jeu.article : "") + (jeu.relu ? "" : " (" + x.aVerifier + ")"), ton: jeu.relu ? "" : "limite" });
         e.resultats.push({ libelle: x.res.hauteur, valeur: jeu.regles.hauteur ? m1(jeu.regles.hauteur.valeur, sep) : x.nonRenseignee });

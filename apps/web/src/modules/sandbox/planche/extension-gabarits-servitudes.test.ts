@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ANNOTATIONS_VIDES, REGISTRE_SANDBOX, ajouterNiveau, ajouterRectangle, baliserOccurrences, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, modifierAnnotations, normaliserRaccourci, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan } from "@parcours/sandbox-planche-model";
+import { ANNOTATIONS_VIDES, REGISTRE_SANDBOX, ajouterNiveau, ajouterRectangle, ajouterSegment, baliserOccurrences, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, modifierAnnotations, normaliserRaccourci, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/gabarits-servitudes/";
@@ -200,6 +200,51 @@ describe("extension « Gabarits et servitudes » — gabarit", () => {
     expect(mat?.opacite).toBe(0.3);
     // La parcelle n'est pas soudée au gabarit : elle reste une seule face.
     expect(Object.keys(p.etat.modele.racine.faces).filter((id) => p.etat.modele.racine.faces[id]!.normale.z !== 0)).toHaveLength(1);
+  });
+});
+
+describe("extension « Gabarits et servitudes » — parcelle non convexe (famille F09, lot 4)", () => {
+  /** Parcelle en L : 20 × 10 m en bas, bras de 10 × 10 m à gauche ; angle rentrant en (10, 10). */
+  function enL(): Modele {
+    const pts: [number, number][] = [[0, 0], [20, 0], [20, 10], [10, 10], [10, 20], [0, 20]];
+    let m = modeleVide();
+    pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]!; m = ajouterSegment(m, v3(a[0], a[1], 0), v3(b[0], b[1], 0)).modele; });
+    return m;
+  }
+  const SEPARATIVE = { format: "fadi-regles-gabarit/1", jeux: [{ id: "plu", nature: "PLU", commune: "Essai", version: "1", date: "2026-11-30", regles: {
+    hauteur: { valeur: 9, source: SOURCE, relu: true }, limites: { separative: { retrait: 2, source: SOURCE, relu: true } },
+  } }] };
+
+  it("parcelle en L retenue, découpée en parties convexes ; gabarit à 2 m des limites, angle rentrant arrondi par tangentes", async () => {
+    const p = planche(enL());
+    await p.commande("gabarit");
+    p.fichier(JSON.stringify(SEPARATIVE), "regles.json");
+    await p.action("charger-regles");
+    const faces = Object.keys(p.etat.modele.racine.faces);
+    expect(faces).toHaveLength(1);
+    p.etat.selection = faces;
+    await p.action("retenir-parcelle");
+    expect(p.textes().at(-1)).toBe("Parcelle retenue : 300,00 m².");
+    const e = await p.action("construire");
+    expect(p.textes().at(-1)).toMatch(/^Gabarit construit/);
+    expect(valeur(e, /Parties convexes/)).toBe("2");
+    expect(e.lignes).toHaveLength(6);
+    // Exact : L réduit de 2 m (156 m²) plus le coin autour de l'angle rentrant (4 − π) ; tangentes : jamais plus.
+    const emprise = Number(valeur(e, /Emprise constructible/)!.replace(" m²", "").replace(",", "."));
+    expect(emprise).toBeGreaterThan(156.8);
+    expect(emprise).toBeLessThanOrEqual(156 + 4 - Math.PI);
+    expect(valeur(e, /Volume du gabarit/)).toBe("1412 m³");
+  });
+
+  it("contour qui se recoupe : refusé", async () => {
+    const pts: [number, number][] = [[0, 0], [10, 10], [10, 0], [0, 10]];
+    let m = modeleVide();
+    pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]!; m = ajouterSegment(m, v3(a[0], a[1], 0), v3(b[0], b[1], 0)).modele; });
+    const p = planche(m);
+    await p.commande("gabarit");
+    p.etat.selection = Object.keys(p.etat.modele.racine.faces);
+    await p.action("retenir-parcelle");
+    expect(p.textes().at(-1)).toBe("Sélectionnez une seule face horizontale, sans trou et dont le contour ne se recoupe pas : la parcelle.");
   });
 });
 

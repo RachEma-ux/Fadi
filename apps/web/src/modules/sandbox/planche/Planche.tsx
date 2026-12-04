@@ -410,6 +410,12 @@ import {
   exporterIfcStructure,
   ifczip,
   relireIfcStructure,
+  poserProprieteIfc,
+  retirerProprieteIfc,
+  classerCode,
+  retirerCode,
+  type ClassificationObjet,
+  type GenreProprieteIfc,
   controlerAvantEmissionIfc,
   classerObjetIfc,
   classesAExporter,
@@ -503,6 +509,12 @@ import {
   lireChemin,
   erreurParametresGardeCorps,
   type ParametresOutilGardeCorps,
+  rampeDeOccurrence,
+  modifierRampe,
+  repereRampe,
+  lireRampe,
+  erreurParametresRampe,
+  type ParametresOutilRampe,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -571,6 +583,7 @@ import {
   echellesDuTexte,
   estEchellePdf,
   insererPagePdf,
+  estPageVectorielle,
   lirePdfRecuAsync,
   deplierSiZip,
   poseImagePdf,
@@ -805,6 +818,8 @@ import { associerTelemetre, type CanalTelemetre, type LiaisonTelemetre } from ".
 import { PanneauBibliotheque, texteMetres, texteSaisieMetres, type EtatBibliotheque } from "./panneau-bibliotheque";
 import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } from "./barre-garde-corps";
 import { PanneauGardeCorps } from "./panneau-garde-corps";
+import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
+import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere } from "./panneau-materiaux";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -828,7 +843,9 @@ import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
+import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
+import { chercherClassification } from "./classifications-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -838,8 +855,9 @@ import { type ControleurEnveloppe, creerControleurEnveloppe } from "./controle-e
 import { type ApercuPlan, type OptionsPlan, PanneauPlanVectoriel, type SaisieMotif, type SourcePlan, TRAITS_PLAN } from "./panneau-plan-vectoriel";
 import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
+import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
-import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
+import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
 import { PanneauNiveaux, type SaisieArase, type SaisieNiveau, type SaisieRepetition } from "./panneau-niveaux";
@@ -1053,7 +1071,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "reseaux-electriques";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "reseaux-electriques";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1377,6 +1395,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
   const ouvrirGardeCorpsRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
+  const rampeRef = useRef<ParametresOutilRampe | null>(null);
+  const ouvrirRampeRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1694,6 +1715,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(toitureRef.current ? { parametresToiture: toitureRef.current } : {}),
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
+      ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1895,8 +1917,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // Famille F07, lot 1 : un double-clic sur un garde-corps de la racine ouvre son panneau au lieu d'entrer dans le groupe
       // (« Modifier le groupe », au menu contextuel, l'ouvre toujours pour l'éditer à la main).
       const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 3 : de même, un double-clic sur une rampe ouvre son panneau.
+      const rampeOuverteClic = !gcOuvert && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? rampeDeOccurrence(ctx.modele, tr.dans) : null;
       if (gcOuvert) {
         ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
+        change = true;
+      } else if (rampeOuverteClic) {
+        ouvrirRampeRef.current(rampeOuverteClic.id, rampeOuverteClic.occurrence);
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -3019,6 +3046,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       classerIfc: (id: string, classe: string, type: string) =>
         operer(t("planche.ifc.classer-objet-ifc"), (m) => {
           const r = classerObjetIfc(m, id, classe, type);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      // (F16, lot 2) Propriétés IFC sur la définition, un pas par ajout ou retrait ; refus : rien ne change.
+      proprieteIfc: (id: string, saisie: { jeu: string; nom: string; valeur: string; genre: GenreProprieteIfc }) =>
+        operer(t("planche.bim.ajouter-propriete"), (m) => {
+          const r = poserProprieteIfc(m, id, saisie);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      retirerProprieteIfc: (id: string, jeu: string, nom: string) =>
+        operer(t("planche.bim.retirer-propriete"), (m) => {
+          const r = retirerProprieteIfc(m, id, jeu, nom);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      chercherClassification,
+      classerCode: (id: string, code: ClassificationObjet) =>
+        operer(t("planche.bim.classification.poser"), (m) => {
+          const r = classerCode(m, id, code);
+          return r.ok ? { modele: r.modele } : null;
+        }),
+      retirerCode: (id: string, table: string) =>
+        operer(t("planche.bim.classification.retirer-code"), (m) => {
+          const r = retirerCode(m, id, table);
           return r.ok ? { modele: r.modele } : null;
         }),
       modifierDefinition: (def: string, meta: MetadonneesDefinition & { nom?: string }) => operer(t("planche.composants.modifier"), (m) => ({ modele: modifierDefinition(m, def, meta).modele })),
@@ -4613,10 +4662,51 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const l = listeDebit(m, { portee: reglagesDebit.portee, selection: racine, masseVolumique });
     return reglagesDebit.tri ? trierDebit(l, reglagesDebit.tri.colonne, reglagesDebit.tri.sens) : l;
   }, [hist.present.modele, reglagesDebit, dans, vue.selection]);
+  // F08, lot 1 (validation 92) : onglet Panneaux de la Liste de débit, même portée que les profilés.
+  const lignesPanneaux = useMemo((): LignePanneau[] => {
+    const m = hist.present.modele;
+    const racine = dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1);
+    const l = listeDebitPanneaux(m, { portee: reglagesDebit.portee, selection: racine });
+    return reglagesDebit.triPanneaux ? trierDebitPanneaux(m, l, reglagesDebit.triPanneaux.colonne, reglagesDebit.triPanneaux.sens) : l;
+  }, [hist.present.modele, reglagesDebit.portee, reglagesDebit.triPanneaux, dans, vue.selection]);
+  const ongletPanneaux = reglagesDebit.onglet === "panneaux";
+  const donneesDebitPanneaux = useMemo(() => {
+    const m = hist.present.modele;
+    const mats = m.annotations?.materiaux ?? {};
+    return {
+      lignes: lignesPanneaux,
+      totaux: totauxParMatiere(m, lignesPanneaux),
+      chants: chantsParMatiere(lignesPanneaux),
+      nomMatiere: (id: string) => mats[id]?.nom ?? id,
+      // Format brut « longueur × largeur » en mm (vide = effacé, « non évalué ») ou source, saisis dans les totaux.
+      onMatiere: (id: string, valeurs: { readonly format?: string; readonly source?: string }) =>
+        operer(t("planche.panneau.matiere.modifier"), (mm) => {
+          let format: { longueur: number; largeur: number } | null | undefined;
+          if (valeurs.format !== undefined) {
+            const texte = valeurs.format.trim();
+            const parts = texte === "" ? [] : texte.split(/\s*[×xX*]\s*/);
+            const v = parts.map((x) => lireNombreSaisi(x));
+            if (texte !== "" && (v.length !== 2 || v.some((x) => x === null || !(x > 0)))) {
+              setNoteDebit(t("planche.debit.panneaux.erreur.format"));
+              return null;
+            }
+            format = texte === "" ? null : { longueur: v[0]! / 1000, largeur: v[1]! / 1000 };
+          }
+          const r = definirMatierePanneau(mm, id, { ...(format !== undefined ? { format } : {}), ...(valeurs.source !== undefined ? { source: valeurs.source } : {}) });
+          if (!r.ok) {
+            setNoteDebit(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
+            return null;
+          }
+          setNoteDebit(null);
+          return { modele: r.modele };
+        }),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist.present.modele, lignesPanneaux]);
   const etiquettesPosees = useMemo(() => Object.values(hist.present.modele.annotations?.textes ?? {}).filter((x) => x.genre === "repere" && x.etiquettePiece).length, [hist.present.modele]);
-  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
+  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
   /** Lot L14 : un clic sur une ligne sélectionne exactement ses occurrences du contexte ouvert (aucune extension). */
-  const selectionnerLigneDebit = (l: LigneDebit) => {
+  const selectionnerLigneDebit = (l: { readonly chemins: readonly (readonly string[])[] }) => {
     const chemin = cheminRef.current;
     const ids: string[] = [];
     let ailleurs = 0;
@@ -4635,6 +4725,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setPanneau("debit");
       return;
     }
+    if (id === "exporter-debit" && ongletPanneaux) {
+      // F08, lot 1 : gabarit générique d'un service de découpe (maquette f08-lot1b).
+      telechargerFichier(new Blob([csvDebitPanneaux(hist.present.modele, lignesPanneaux)], { type: "text/csv;charset=utf-8" }), "debit-panneaux.csv");
+      const exportees = lignesExportables(lignesPanneaux);
+      const ecartees = lignesPanneaux.length - exportees.length;
+      setNoteDebit(t("planche.debit.panneaux.note.exporte", { lignes: String(exportees.length), pieces: String(exportees.reduce((s, l) => s + l.nombre, 0)) }) + (ecartees > 0 ? ` ${t("planche.debit.panneaux.note.ecartees", { nombre: String(ecartees) })}` : ""));
+      return;
+    }
     if (id === "exporter-debit") {
       telechargerFichier(new Blob([csvDebit(lignesDebit)], { type: "text/csv;charset=utf-8" }), `${"planche"}-debit.csv`);
       setNoteDebit(t("planche.debit.note.exporte", { lignes: String(lignesDebit.length) }));
@@ -4646,13 +4744,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setNoteDebit(t("planche.debit.note.depart"));
         return;
       }
-      operer(t("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperesRenumerotes(lignesDebit, reglagesDebit.prefixe.trim(), depart)).modele, message: t("planche.debit.note.renumerote", { lignes: String(lignesDebit.length) }) }));
+      const reperes = ongletPanneaux ? reperesPanneauxRenumerotes(lignesPanneaux, reglagesDebit.prefixe.trim(), depart) : reperesRenumerotes(lignesDebit, reglagesDebit.prefixe.trim(), depart);
+      const n = ongletPanneaux ? lignesPanneaux.length : lignesDebit.length;
+      operer(t("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperes).modele, message: t("planche.debit.note.renumerote", { lignes: String(n) }) }));
       return;
     }
     if (id === "etiquettes") {
       operer(t("planche.debit.etiquettes"), (m) => {
         // Revue de #128 : une étiquette par pièce physique, retrouvée par son chemin (instances d'un même composant).
-        const etiquettes = etiquettesDebit(m, lignesDebit);
+        const etiquettes = ongletPanneaux ? etiquettesPanneaux(m, lignesPanneaux) : etiquettesDebit(m, lignesDebit);
         return { modele: poserEtiquettesPieces(m, etiquettes).modele, message: t("planche.debit.note.etiquettes", { nombre: String(etiquettes.length) }) };
       });
       return;
@@ -5033,12 +5133,31 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (e instanceof ErreurTerrainGeoData) return t(e.code === "trop-grand" ? "planche.terrain.erreur.serveur-trop-grand" : `planche.terrain.erreur.${e.code}`);
     return t("planche.terrain.erreur.serveur");
   };
+  /** Un MNS couvre-t-il le centre de l'emprise ? (pour dire « aucun MNT ici ; MNS disponible », recette F09). */
+  const mnsAuCentre = async (): Promise<boolean> => {
+    if (!emplacement) return false;
+    try {
+      const r = await lireAltitudeGeoData(emplacement.longitude, emplacement.latitude, "MNS");
+      return r.source !== null;
+    } catch {
+      return false;
+    }
+  };
+  const [mnsSeulCentre, setMnsSeulCentre] = useState(false);
   // Source au centre de l'emprise, lue à l'ouverture du panneau (et quand le produit change) pour la montrer avant le chargement.
   useEffect(() => {
     if (panneau !== "terrain-site" || !emplacement) return;
     let vivant = true;
+    setMnsSeulCentre(false);
     lireAltitudeGeoData(emplacement.longitude, emplacement.latitude, saisieTerrain.produit)
-      .then((r) => vivant && setSourceTerrainCentre(r.source))
+      .then(async (r) => {
+        if (!vivant) return;
+        setSourceTerrainCentre(r.source);
+        if (!r.source && saisieTerrain.produit === "MNT") {
+          const mns = await mnsAuCentre();
+          if (vivant) setMnsSeulCentre(mns);
+        }
+      })
       .catch(() => vivant && setSourceTerrainCentre(null));
     return () => {
       vivant = false;
@@ -5080,10 +5199,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return setErreurTerrain(t(`planche.terrain.erreur.${refus}`, { ref, systeme: systemeVerticalTerrain }));
     }
     const e = emplacement!;
-    const c = construireTerrainSite(e, lu.rangs, zero);
-    if (!c.ok) return setErreurTerrain(t(`planche.terrain.erreur.${c.erreur}`));
+    const c = construireTerrainSite(e, lu.rangs, zero, p.pas);
+    if (!c.ok) {
+      // Recette F09 : sur un lieu couvert seulement par un MNS, « GeoData ne couvre pas ce lieu » serait inexact.
+      if (c.erreur === "vide" && p.produit === "MNT" && (await mnsAuCentre())) return setErreurTerrain(t("planche.terrain.erreur.vide-mns"));
+      return setErreurTerrain(t(`planche.terrain.erreur.${c.erreur}`));
+    }
     const nom = t(`planche.terrain.nom.${p.produit}`);
-    const info = { produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
+    const info = { produit: p.produit, largeur: p.largeur, profondeur: p.profondeur, pas: p.pas, zero, systemeVertical: (systemeVerticalTerrain ?? "").trim(), referenceVerticale: lu.sources.map(referenceVerticaleDe).filter((x): x is string => !!x).join(", "), sources: lu.sources, points: c.points, lacunes: c.lacunes, triangles: c.faces.length, charge: new Date().toISOString() };
     const message = t("planche.terrain.statut.charge", { nom, triangles: String(c.faces.length), lacunes: String(c.lacunes) });
     operer(t("planche.terrain.titre"), (m) => {
       const r = poserTerrainSite(m, c.faces, info, nom);
@@ -5096,7 +5219,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const pas = nombreSaisi(saisieTerrain.pasCotes);
     const r = poserGrilleCotesTerrain(histRef.current.present.modele, pas);
     if (!r.ok) return setErreurTerrain(t(r.erreur === "terrain" ? "planche.terrain.erreur.terrain" : r.erreur === "trop-grand" ? "planche.terrain.erreur.trop-grand" : "planche.terrain.erreur.reglage", { n: "", max: String(PLAFOND_POINTS_TERRAIN_SITE / 10) }));
-    const message = t("planche.terrain.statut.grille", { pas: motTerrain(pas), n: String(r.cotes), omises: r.omises ? t("planche.terrain.statut.omises", { n: String(r.omises) }) : "" });
+    // Un point non coté tombe dans une lacune seulement si le terrain en a ; sinon il est hors du terrain chargé.
+    const lacunesTerrain = terrainSiteDe(histRef.current.present.modele)?.info.lacunes ?? 0;
+    const message = t("planche.terrain.statut.grille", { pas: motTerrain(pas), n: String(r.cotes), omises: r.omises ? t(lacunesTerrain > 0 ? "planche.terrain.statut.omises" : "planche.terrain.statut.hors", { n: String(r.omises) }) : "" });
     setErreurTerrain(null);
     setNoteTerrain(message);
     operer(t("planche.terrain.grille.nom"), () => ({ modele: r.modele, message }));
@@ -5122,19 +5247,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // GeoData injoignable : l'altitude reste non évaluée, dite ci-dessous.
       }
     }
-    if (z === null || zero === null) {
+    // Lue sur le terrain chargé : le zéro et le système vertical sont ceux du chargement (aucune conversion depuis) ;
+    // lue dans GeoData au point : ceux du moment, contrôlés ci-dessus.
+    const zeroCote = a ? a.info.zero : zero;
+    if (z === null || zeroCote === null) {
       setNoteTerrain(null);
       return setErreurTerrain(t("planche.terrain.altitude.hors"));
     }
     if (readOnly) return;
     const p = { x: point.x, y: point.y, z };
-    const message = t("planche.terrain.altitude.posee", { ngf: motTerrain(zero + z), source });
+    const systeme = (a ? (a.info.systemeVertical ?? systemeVerticalTerrain) : systemeVerticalTerrain)?.trim() ?? "";
+    const message = t("planche.terrain.altitude.posee", { ngf: motTerrain(zeroCote + z), systeme, source });
     setErreurTerrain(null);
     setNoteTerrain(message);
     operer(t("planche.terrain.altitude.nom"), (mm) => {
       const r = modifierAnnotations(mm, (an, id) => {
         const cid = id("c");
-        an.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", position: { x: p.x + 1, y: p.y + 1, z: p.z } };
+        an.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", altitudeZero: zeroCote, ...(systeme ? { systeme } : {}), position: { x: p.x + 1, y: p.y + 1, z: p.z } };
       });
       return { modele: r.modele, message };
     });
@@ -6878,7 +7007,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const disponibiliteCommandePdf = (id: IdCommandePdf) =>
     disponibilitePdf(id, {
       page: pageCourantePdf !== null,
-      vectorielle: pageCourantePdf !== null && pageCourantePdf.traits.length + pageCourantePdf.arcs.length > 0,
+      vectorielle: pageCourantePdf !== null && estPageVectorielle(pageCourantePdf),
       image: pageCourantePdf !== null && pageCourantePdf.images.length > 0,
       proposee: echelleSaisiePdf !== null || echelleBarrePdf !== null || propositionPdf !== null,
       confirmee: echelleConfirmee !== null,
@@ -6945,7 +7074,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const nom = t("planche.pdf.groupe", { nom: pdfRecu.nom, numero: String(page.numero) });
       const description = t("planche.pdf.description", { nom: pdfRecu.nom, numero: String(page.numero), echelle: echelleTexte, id: pdfRecu.fichier.id, empreinte: pdfRecu.fichier.empreinte });
       let erreur: string | null = null;
-      let compte = { traits: 0, arcs: 0 };
+      let compte = { traits: 0, arcs: 0, courbes: 0 };
       const message = t("planche.pdf.note.inseree", { numero: String(page.numero), echelle: echelleTexte, traits: page.traits.length.toLocaleString(LOCALE), arcs: page.arcs.length.toLocaleString(LOCALE), nom });
       operer(t("planche.pdf.inserer-pdf"), (m) => {
         const r = insererPagePdf(m, page, { echelle: echelleConfirmee, x, y, altitude, nom, description });
@@ -6953,12 +7082,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           erreur = r.erreur;
           return null;
         }
-        compte = { traits: r.traits, arcs: r.arcs };
+        compte = { traits: r.traits, arcs: r.arcs, courbes: r.courbes };
         return { modele: r.modele, message };
       });
       if (erreur) return setErreurPdf(t(`planche.pdf.erreur.${erreur}`));
       setErreurPdf(null);
-      return setNotePdf(compte.traits + compte.arcs > 0 ? message : null);
+      return setNotePdf(compte.traits + compte.arcs + compte.courbes > 0 ? message : null);
     }
     // Poser en fond : la plus grande image de la page, posée à l'échelle de la page.
     const img = [...page.images].sort((a, b) => b.largeurPx * b.hauteurPx - a.largeurPx * a.hauteurPx)[0];
@@ -7458,6 +7587,73 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setGardeCorpsRemplace(id);
     demandeOutilRef.current("garde-corps");
     setMessage(t("planche.garde-corps.chemin.reprendre", { repere: repereGardeCorps(histRef.current.present.modele, id) }));
+  };
+  /**
+   * Rampe (famille F07, lot 3, point 94) : niveaux, largeur, pente, palier, épaisseur et garde-corps saisis dans la barre
+   * d'options (valeurs de départ de l'outil, jamais une donnée du projet ; sans choix : départ = niveau de travail, arrivée
+   * = le niveau suivant). « Modifier le chemin » d'une rampe rouverte met son identifiant dans `remplace` le temps du tracé.
+   */
+  const [saisieRampe, setSaisieRampe] = useState<SaisieRampeBarre>({ depart: null, arrivee: null, largeur: "", pente: "", palier: "", epaisseur: "", gardeCorps: "aucun" });
+  const [rampeRemplace, setRampeRemplace] = useState<string | null>(null);
+  const departRampe = niveaux.some((n) => n.id === saisieRampe.depart) ? saisieRampe.depart : (niveauTravailValide ?? niveaux[0]?.id ?? null);
+  const altitudeDepartRampe = niveaux.find((n) => n.id === departRampe)?.altitude;
+  const arriveeRampe = niveaux.some((n) => n.id === saisieRampe.arrivee)
+    ? saisieRampe.arrivee
+    : altitudeDepartRampe === undefined
+      ? null
+      : ([...niveaux].filter((n) => n.altitude > altitudeDepartRampe).sort((x, y) => x.altitude - y.altitude)[0]?.id ?? null);
+  const parametresRampe = ((): ParametresOutilRampe | null => {
+    const [largeur, pente, palier, epaisseur] = (["largeur", "pente", "palier", "epaisseur"] as const).map((c) => lireNombreSaisi(saisieRampe[c]));
+    if (!departRampe || !arriveeRampe || departRampe === arriveeRampe || largeur == null || pente == null || palier == null || epaisseur == null) return null;
+    const valeurs = { depart: departRampe, arrivee: arriveeRampe, largeur, pente: pente / 100, palier, epaisseur };
+    if (erreurParametresRampe(valeurs) !== null) return null;
+    const cotes = saisieRampe.gardeCorps === "aucun" ? [] : saisieRampe.gardeCorps === "deux" ? (["gauche", "droite"] as const) : [saisieRampe.gardeCorps];
+    return { valeurs, ...(rampeRemplace ? { remplace: rampeRemplace } : {}), ...(cotes.length > 0 ? { gardeCorps: { cotes, valeurs: parametresGardeCorps?.valeurs ?? null } } : {}) };
+  })();
+  const cleRampe = parametresRampe ? JSON.stringify(parametresRampe) : "";
+  useEffect(() => {
+    rampeRef.current = parametresRampe;
+    rafraichir();
+  }, [cleRampe, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // « Modifier le chemin » ne vaut que pendant l'outil Rampe.
+  useEffect(() => {
+    if (outilId !== "rampe") setRampeRemplace(null);
+  }, [outilId]);
+  // Panneau d'une rampe rouverte (double-clic) : chaque valeur modifiée la régénère en un pas.
+  const [rampeOuverte, setRampeOuverte] = useState<string | null>(null);
+  ouvrirRampeRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setRampeOuverte(id);
+    setPanneau("rampe");
+    setMessage(t("planche.rampe.ouverte", { repere: repereRampe(histRef.current.present.modele, id) }));
+  };
+  const regenererRampe = (id: string, nom: string, changement: Partial<Record<ChampRampe, number>> & { depart?: string; arrivee?: string }) =>
+    operer(nom, (m) => {
+      const r = modifierRampe(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.rampe.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.rampes![id]!;
+      const k = lireRampe(r.modele, g);
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.rampe.modifiee.ok", { repere: repereRampe(r.modele, id), troncons: String(k ? k.morceaux.filter((x) => x.genre === "troncon").length : 0), longueur: ecrireMetres(k?.longueurPlan ?? 0) }) };
+    });
+  const modifierValeurRampe = (id: string, champ: ChampRampe, texte: string) => {
+    const v = lireNombreSaisi(texte.replace("%", "").trim());
+    if (v === null || !(v > 0)) return setMessage(t("planche.rampe.erreur.nombre"));
+    regenererRampe(id, t("planche.rampe.modifier"), { [champ]: champ === "pente" ? v / 100 : v });
+  };
+  const modifierCheminRampe = (id: string) => {
+    const r = histRef.current.present.modele.annotations?.rampes?.[id];
+    if (!r) return;
+    setSaisieRampe({ depart: r.depart, arrivee: r.arrivee, largeur: ecrireMetres(r.largeur), pente: ecrireMetres(r.pente * 100), palier: ecrireMetres(r.palier), epaisseur: ecrireMetres(r.epaisseur), gardeCorps: "aucun" });
+    setRampeRemplace(id);
+    demandeOutilRef.current("rampe");
+    setMessage(t("planche.rampe.chemin.reprendre", { repere: repereRampe(histRef.current.present.modele, id) }));
+  };
+  // « Garde-corps sur une rive… » : l'outil Garde-corps, façon de suivre « Rive de rampe ».
+  const gardeCorpsSurRampe = (id: string) => {
+    setSaisieGardeCorps((s) => ({ ...s, suivre: "rampe" }));
+    setGardeCorpsRemplace(null);
+    demandeOutilRef.current("garde-corps");
+    setMessage(t("planche.rampe.garde-corps.choisir", { repere: repereRampe(histRef.current.present.modele, id) }));
   };
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
@@ -9988,7 +10184,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     // (F16, lot 0) Les baies comptent parmi les objets relus ; la part d'objets génériques est dite.
     const ecrits = x.objets + x.baies;
     const generiques = x.generiques > 0 ? ` ${t("planche.ifc.relu.generiques", { nombre: String(x.generiques), pourcent: String(Math.round((100 * x.generiques) / ecrits)) })}` : "";
-    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
+    setNoteIfc(`${t("planche.ifc.relu", { etages: String(r.etages), objets: String(r.objets + r.baies), triangles: r.triangles.toLocaleString(LOCALE), globalIds: String(ecrits), georef: x.georef ? t("planche.ifc.relu.georef") : "", proprietes: r.jeuxProprietes > 0 ? t("planche.ifc.relu.proprietes", { nombre: String(r.jeuxProprietes) }) : "", classifications: r.classifications > 0 ? t("planche.ifc.relu.classifications", { nombre: String(r.classifications) }) : "" })}${generiques} ${t("planche.ifc.note.ecrit", { nom })}`);
   };
   const lireFichierIfc = async (f: File) => {
     setErreurImportIfc(null);
@@ -13597,6 +13793,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             />
           )}
           {dans !== undefined && volumeDe(hist.present.modele, dans)?.volume.ouvert && <EncartVolumeOuvert sources={sourcesAffichees(hist.present.modele, dans)} />}
+          {outilId === "rampe" && <ProfilRampe modele={hist.present.modele} calcul={vue.rampe?.calcul ?? null} pente={vue.rampe?.pente ?? 0} arrivee={arriveeRampe} ecrire={ecrireMetres} />}
           {variantes.length > 0 && <SelecteurVariante variantes={variantes} active={varianteCourante?.id ?? null} picto={COMMANDE_VARIANTES.picto} lecture={readOnly} onChoisir={choisirVariante} />}
           {comparatifVariantes && (
             <ComparerVariantes
@@ -13635,14 +13832,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         {outilId === ID_ALTITUDE_TERRAIN && vue.inference && (() => {
           // Cas 4, lot C3, étape 1 : altitude du terrain chargé sous le curseur, avec sa source.
           const a = altitudeTerrainSite(hist.present.modele, vue.inference.point.x, vue.inference.point.y);
-          const zero = referenceNiveaux;
+          // Le zéro et le système vertical lus sont ceux du terrain chargé (une seule source pour le même zéro).
+          const zero = a ? a.info.zero : referenceNiveaux;
+          const systeme = a?.info.systemeVertical ?? systemeVerticalTerrain ?? "";
           // Au-dessus du point visé (maquette c3-etape-1b), dans le repère de la vue.
           const ecranVise = vueRef.current?.versEcran(vue.inference.point) ?? null;
           return (
             <p className="planche-terrain-lecture" aria-live="off" style={ecranVise ? { left: ecranVise.x, top: ecranVise.y } : undefined} data-planche-terrain-lecture={a ? a.z : "hors"}>
               {a && zero != null ? (
                 <>
-                  <b>{t("planche.terrain.altitude.etiquette", { produit: t(`planche.terrain.altitude.produit.${a.info.produit}`), ngf: motTerrain(zero + a.z), rel: (a.z >= 0 ? "+" : "") + motTerrain(a.z) })}</b>
+                  <b>{t("planche.terrain.altitude.etiquette", { produit: t(`planche.terrain.altitude.produit.${a.info.produit}`), ngf: motTerrain(zero + a.z), systeme, rel: (a.z >= 0 ? "+" : "") + motTerrain(a.z) })}</b>
                   <br />
                   <span>{t("planche.terrain.altitude.terrain", { version: a.info.sources.map((x) => x.titre ?? x.versionId).join(", "), ref: a.info.referenceVerticale })}</span>
                 </>
@@ -14017,7 +14216,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <button type="button" className="planche-colonne-bascule" onPointerDown={toucherColonne} aria-expanded={!colonneRepliee} onClick={() => setColonneRepliee(!colonneRepliee)} title={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} aria-label={colonneRepliee ? t("planche.colonne.deplier") : t("planche.colonne.replier")} data-planche-colonne-bascule>
         <IconeSandbox nom={colonneRepliee ? "replier" : "deplier"} />
       </button>
-      {/* Famille F02 (lots 0 à 5) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
+      {/* Famille F02 (lots 0 à 6) : panneau de l'outil actif, quand aucun autre panneau n'est ouvert. */}
       {!panneau && outilId === "lire-pente" && <PanneauLirePente vue={vue} sep={SEPARATEUR_DECIMAL} />}
       {!panneau && outilId === "rendre-coplanaire" && (
         <PanneauRendreCoplanaire
@@ -14068,6 +14267,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       )}
       {!panneau && outilId === "deformer" && (
         <PanneauDeformer
+          vue={vue}
+          sep={SEPARATEUR_DECIMAL}
+          configurer={configurerOutil}
+          appliquer={() => {
+            envoyerTouche("Entree", "enfoncee");
+            envoyerTouche("Entree", "relachee");
+          }}
+          lecture={readOnly}
+        />
+      )}
+      {!panneau && outilId === "plier" && (
+        <PanneauPlier
           vue={vue}
           sep={SEPARATEUR_DECIMAL}
           configurer={configurerOutil}
@@ -14469,7 +14680,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           </header>
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
-              <PanneauDebit lignes={lignesDebit} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+              <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
             )}
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
@@ -14650,6 +14861,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   />
                 );
               })()}
+            {panneau === "rampe" &&
+              (() => {
+                const r = rampeOuverte ? hist.present.modele.annotations?.rampes?.[rampeOuverte] : undefined;
+                if (!r || !hist.present.modele.racine.occurrences[r.occurrence]) return <p className="inspecteur-aide" data-planche-rampe-absente>{t("planche.rampe.erreur.absent")}</p>;
+                return (
+                  <PanneauRampe
+                    modele={hist.present.modele}
+                    rampe={r}
+                    niveaux={niveaux}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurRampe(r.id, c, x)}
+                    onNiveau={(c, id) => regenererRampe(r.id, t("planche.rampe.modifier"), { [c]: id })}
+                    onRegenerer={() => regenererRampe(r.id, t("planche.rampe.regenerer.operation"), {})}
+                    onModifierChemin={() => modifierCheminRampe(r.id)}
+                    onGardeCorps={() => gardeCorpsSurRampe(r.id)}
+                  />
+                );
+              })()}
             {panneau === "terrain-site" && (
               <PanneauTerrain
                 saisie={saisieTerrain}
@@ -14657,6 +14887,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 plan={planTerrain.ok ? { nx: planTerrain.nx, ny: planTerrain.ny, triangles: planTerrain.triangles } : null}
                 zero={referenceNiveaux ?? null}
                 systemeVertical={systemeVerticalTerrain}
+                mnsSeul={!terrainCharge && saisieTerrain.produit === "MNT" && mnsSeulCentre}
                 source={terrainCharge?.info.sources[0] ?? sourceTerrainCentre}
                 charge={terrainCharge?.info ?? null}
                 progression={progressionTerrain}
@@ -16015,6 +16246,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           mention={mentionElement("mur")}
         />
       )}
+      {/* (F16, lot 3) Pinceau de propriétés : barre dans la vue, cases de ce qui est recopié. */}
+      {outilId === "pinceau-proprietes" && vue.pinceau && <BarrePinceau modele={vue.pinceau.modele} options={vue.pinceau.options} lecture={readOnly} onOption={(c, coche) => configurerOutil(c, coche ? "oui" : "non")} />}
       {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
       {outilId === "dalle" && (
         <BarreDalle
@@ -16039,6 +16272,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {outilId === "garde-corps" && (
         <BarreGardeCorps saisie={saisieGardeCorps} onSaisie={setSaisieGardeCorps} agences={gardeCorpsAgence(hist.present.modele)} valide={parametresGardeCorps !== null} lecture={readOnly} ecrire={ecrireMetres} />
       )}
+      {outilId === "rampe" && (
+        <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -16048,7 +16284,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>

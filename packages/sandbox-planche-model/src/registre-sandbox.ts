@@ -104,14 +104,17 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   baie: "door",
   dalle: "stack",
   "lire-pente": "fadi:lire-pente",
+  "pinceau-proprietes": "brush",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
   etirer: "fadi:etirer",
   "copier-chemin": "fadi:copier-chemin",
   "projeter-face": "fadi:projeter-face",
   deformer: "fadi:deformer",
+  plier: "fadi:plier",
   toiture: "home",
   escalier: "stairs-up",
   "garde-corps": "fence",
+  rampe: "fadi:rampe",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -205,16 +208,21 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
   "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  // Famille F16 BIM, lot 3 (point 78) : pinceau de propriétés dans la porte Échanges, Maj+C (C : Classer l'objet).
+  "pinceau-proprietes": "Ctrl+Maj+Espace, Maj+I, Maj+C",
   etirer: "Ctrl+Maj+Espace, Maj+Q, E",
   "copier-chemin": "Ctrl+Maj+Espace, Maj+Q, C",
   "projeter-face": "Ctrl+Maj+Espace, Maj+Q, S",
   deformer: "Ctrl+Maj+Espace, Maj+Q, D",
+  plier: "Ctrl+Maj+Espace, Maj+Q, L",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
   // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
+  // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
+  rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -807,6 +815,8 @@ const panneaux: EntreeSandbox[] = [
   p("elevations", "fold", "outils", true),
   // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
   p("garde-corps", "fence", "outils", true),
+  // Famille F07, lot 3 (point 94) : panneau d'une rampe, ouvert par double-clic sur l'objet (hors colonne).
+  p("rampe", "fadi:rampe", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -869,6 +879,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
   ["outil:garde-corps", "panneau:garde-corps"],
+  ["outil:rampe", "panneau:rampe"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
