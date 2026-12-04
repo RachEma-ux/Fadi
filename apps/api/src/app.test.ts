@@ -10,6 +10,7 @@ import { accepterEnBase, exportAccordeEnBase, partager, partagerEnBase } from ".
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import request from "supertest";
+import { BORNES_EXTENSION } from "@parcours/sandbox-planche-model";
 import { createApp } from "./app.js";
 import { resetTestDatabase } from "./testing/guarded-test-pool.js";
 import { pool } from "./db/client.js";
@@ -3154,7 +3155,7 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         };
         await refus({ format: "fadi-addon/1" }, "forme_invalide");
         await refus({ ...paquet(), format: "fadi-addon/9" }, "version_non_prise_en_charge");
-        await refus({ ...paquet(), code: "x".repeat(200_001) }, "hors_bornes");
+        await refus({ ...paquet(), code: "x".repeat(BORNES_EXTENSION.code + 1) }, "hors_bornes");
         const reserve = paquet();
         reserve.fiche.id = "bois";
         await refus(reserve, "identifiant_reserve");
@@ -3379,6 +3380,24 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toEqual([]);
         expect((await user.a.put(`/sandbox/preferences/extensions/${ids()[0]}`).send({ installee: true })).status).toBe(200);
         expect((await user.a.get("/sandbox/preferences/extensions")).body.extensions).toHaveLength(1);
+      });
+
+      it("preuve Escaliers : le paquet doit être actif et exactement identique au dépôt système", async () => {
+        const url = "/sandbox/preferences/extensions/escaliers/preuve";
+        expect((await agent().get(url)).status).toBe(401);
+        const user = await account("preuve-escaliers");
+        expect((await user.a.get(url)).status).toBe(404);
+        const officiel = depot().find(({ paquet }) => paquet.fiche.id === "escaliers");
+        expect(officiel).toBeDefined();
+        await deposerExtensionsDuDepot(depot());
+        expect((await user.a.get(url)).status).toBe(404);
+        expect((await user.a.put("/sandbox/preferences/extensions/escaliers").send({ installee:true })).status).toBe(200);
+        const preuve = await user.a.get(url);
+        expect(preuve.status).toBe(200);
+        expect(preuve.headers["cache-control"]).toContain("no-store");
+        expect(preuve.body).toEqual({ empreinte: officiel!.empreinte });
+        await pool.query("UPDATE addon_packages SET package = jsonb_set(package, '{code}', to_jsonb($1::text)) WHERE addon_id = 'escaliers'", [officiel!.paquet.code + "\n// altéré"]);
+        expect((await user.a.get(url)).status).toBe(404);
       });
 
       it("nouvelle version : le paquet est remplacé, le réglage de l'administrateur gardé ; une extension retirée n'est pas remise", async () => {

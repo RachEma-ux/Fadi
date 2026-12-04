@@ -54,6 +54,8 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     activeParDefaut: true,
     entrees: [
       "outil:profile", "outil:profiles-aretes", "outil:onglet", "outil:coupe-profil", "outil:allonger-piece", "outil:aligner-face",
+      // F08, lot 0 : le panneau, pièce de débit.
+      "outil:panneau", "commande:declarer-panneau",
       "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit",
       "panneau:debit",
     ],
@@ -106,6 +108,16 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     pictogramme: "commande:scripts",
     activeParDefaut: false,
     entrees: ["commande:scripts", "commande:executer-script", "panneau:scripts"],
+  },
+  {
+    // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.
+    id: "fabrication",
+    version: "1.0.0",
+    libelle: "Fabrication",
+    description: "Mise à plat et export de gabarits SVG et DXF pour la découpe (laser, CNC).",
+    pictogramme: "commande:mettre-a-plat",
+    activeParDefaut: false,
+    entrees: ["commande:mettre-a-plat", "commande:exporter-gabarit"],
   },
 ]);
 

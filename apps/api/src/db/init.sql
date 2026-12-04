@@ -1,10 +1,16 @@
 -- Schéma initial. Tenu à la main et volontairement en miroir exact de
 -- schema.ts (voir ce fichier pour la justification de chaque choix,
 -- notamment pourquoi seule `projects.parcel_footprint` est une géométrie
--- PostGIS). `npm run db:migrate` l'exécute avec IF NOT EXISTS, donc il est
--- sûr de le relancer (idempotent) ; ce n'est pas un outil de migrations
--- versionnées — à l'échelle de l'équipe, Drizzle Kit (ou équivalent) devra
--- prendre le relais dès que le schéma évolue après le premier déploiement.
+-- PostGIS). Idempotent (IF NOT EXISTS).
+--
+-- BD-2 (chantier base-donnees, 2026-11-02) : ce fichier est la BASE DE DÉPART GELÉE (version 0000). Il n'est plus
+-- modifié : toute évolution du schéma est un fichier numéroté de `db/migrations/` (voir db/migrations/README.md),
+-- appliqué une seule fois par `db/schema-migrations.ts`. `schema.ts` ne décrit pas tout le SQL (CHECK, une partie des
+-- clés étrangères et index, tables GeoData) : ne jamais l'utiliser avec `drizzle-kit push` ou `generate`.
+
+-- BD-1.1 / #379 (BD-5) : le fichier s'exécute en une seule transaction et reprend des verrous exclusifs sur des tables
+-- chaudes. `db/appliquer-schema.ts` le joue sous `lock_timeout` court (MIGRATION_LOCK_TIMEOUT, 5 s) : un verrou non obtenu
+-- fait échouer l'application (55P03, tout est annulé) au lieu de bloquer le trafic, puis un nouvel essai suit.
 
 CREATE EXTENSION IF NOT EXISTS postgis;
 
@@ -1070,47 +1076,6 @@ CREATE TABLE IF NOT EXISTS sandbox_bibliotheque_elements (
   ajoute_le timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id, version)
 );
--- Tables de classification de la Planche (famille F16, lot 4, point 83 validé le 30.11.2026) : aucune table dans le code ;
--- chaque table (nom + édition) vient d'un fichier sourcé importé par l'administrateur, archivé tel quel avec elle ; une
--- table rangée ne change plus (nouvelle édition = nouvelle table).
-CREATE TABLE IF NOT EXISTS sandbox_classification_tables (
-  id text PRIMARY KEY,
-  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 100),
-  edition text NOT NULL CHECK (length(btrim(edition)) BETWEEN 1 AND 40),
-  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
-  fichier_nom text NOT NULL CHECK (length(fichier_nom) BETWEEN 1 AND 80),
-  taille integer NOT NULL CHECK (taille >= 0),
-  empreinte text NOT NULL CHECK (empreinte ~ '^[0-9a-f]{64}$'),
-  contenu bytea NOT NULL,
-  importe_par text REFERENCES users (id) ON DELETE SET NULL,
-  importe_le timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX IF NOT EXISTS sandbox_classification_tables_nom_edition ON sandbox_classification_tables (lower(nom), lower(edition));
-CREATE TABLE IF NOT EXISTS sandbox_classification_codes (
-  table_id text NOT NULL REFERENCES sandbox_classification_tables (id) ON DELETE RESTRICT,
-  code text NOT NULL CHECK (length(btrim(code)) BETWEEN 1 AND 40),
-  libelle text NOT NULL CHECK (length(btrim(libelle)) BETWEEN 1 AND 200),
-  parent text,
-  rang integer NOT NULL CHECK (rang >= 0),
-  PRIMARY KEY (table_id, code)
-);
--- Exigences BIM de la Planche (famille F16, lot 5, point 87 validé le 30.11.2026) : aucune exigence dans le code ; chaque
--- ensemble (nom + édition) vient d'un fichier sourcé importé par l'administrateur, archivé tel quel avec lui ; les
--- exigences lues (classe, jeu, propriété, table exigée) sont rangées en jsonb ; un ensemble rangé ne change plus.
-CREATE TABLE IF NOT EXISTS sandbox_exigences_ensembles (
-  id text PRIMARY KEY,
-  nom text NOT NULL CHECK (length(btrim(nom)) BETWEEN 1 AND 100),
-  edition text NOT NULL CHECK (length(btrim(edition)) BETWEEN 1 AND 40),
-  source text NOT NULL CHECK (length(btrim(source)) BETWEEN 1 AND 500),
-  exigences jsonb NOT NULL CHECK (jsonb_typeof(exigences) = 'array'),
-  fichier_nom text NOT NULL CHECK (length(fichier_nom) BETWEEN 1 AND 80),
-  taille integer NOT NULL CHECK (taille >= 0),
-  empreinte text NOT NULL CHECK (empreinte ~ '^[0-9a-f]{64}$'),
-  contenu bytea NOT NULL,
-  importe_par text REFERENCES users (id) ON DELETE SET NULL,
-  importe_le timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX IF NOT EXISTS sandbox_exigences_ensembles_nom_edition ON sandbox_exigences_ensembles (lower(nom), lower(edition));
 -- Publications Studio, jamais de suppression (E.4-06) : une DELETE directe d'un évènement du journal est refusée tant
 -- que sa publication existe ; une DELETE directe d'une publication diffusée ou retirée est refusée tant que son projet
 -- existe. Seule la cascade (parent déjà supprimé dans la même instruction, donc invisible) passe ; la route
@@ -4264,6 +4229,17 @@ CREATE TABLE IF NOT EXISTS geodata_terrain_traitements (
   CONSTRAINT geodata_terrain_traitements_echec CHECK (etat <> 'echec' OR motif_echec IS NOT NULL)
 );
 
+-- BD-2 (chantier base-donnees) : suivi des migrations versionnées. `0000` = ce fichier (empreinte SHA-256 de son
+-- contenu) ; les versions suivantes sont les fichiers `db/migrations/NNNN_nom.sql`, appliqués une seule fois par
+-- `db/schema-migrations.ts`. Lecture seule pour l'application.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  version text PRIMARY KEY CHECK (version ~ '^[0-9]{4}$'),
+  name text NOT NULL,
+  checksum text NOT NULL CHECK (checksum ~ '^[0-9a-f]{64}$'),
+  applied_at timestamptz NOT NULL DEFAULT now(),
+  duration_ms integer NOT NULL DEFAULT 0 CHECK (duration_ms >= 0)
+);
+
 -- Terrain haute résolution, lot TER-03 (traitement et porte qualité, Issue #381) : dérivés (COG d'altitude, pente,
 -- ombrage) dans le volume, couverture exacte en WGS 84, courbes de niveau, rapports qualité ; tout en ajout seul.
 ALTER TABLE geodata_terrain_traitements DROP CONSTRAINT IF EXISTS geodata_terrain_traitements_type_check;
@@ -4675,6 +4651,9 @@ BEGIN
     GRANT USAGE, CREATE ON SCHEMA public TO fadi_owner;
     ALTER ROLE fadi_app SET search_path = public, auth, admin;
     ALTER ROLE fadi_migrator SET search_path = public, auth, admin;
+    -- BD-1.2 : filet de sécurité côté serveur, quel que soit le client (API, import GeoData, script) : une transaction
+    -- laissée ouverte sans activité est fermée au bout de 10 minutes au lieu de garder ses verrous indéfiniment.
+    ALTER ROLE fadi_app SET idle_in_transaction_session_timeout = '10min';
   ELSIF NOT pg_has_role(current_user, 'fadi_owner', 'MEMBER') THEN
     RAISE NOTICE 'D-7 : % n''est ni super-utilisateur ni membre de fadi_owner, droits inchangés', current_user;
     RETURN;
@@ -4688,6 +4667,27 @@ BEGIN
   REVOKE ALL ON admin.schema_applications FROM fadi_app;
   -- Lot OP-PONT : `project_members` est une vue de compatibilité en LECTURE ; le partage s'écrit dans les participations.
   REVOKE INSERT, UPDATE, DELETE ON public.project_members FROM fadi_app;
+  -- BD-1.4 (constat S2) : journaux en ajout seul pour l'application. Leurs déclencheurs `*_no_update` refusent déjà la
+  -- modification (et gardent leur message d'erreur) ; la suppression directe est retirée ici. Les suppressions en cascade
+  -- depuis le parent restent possibles : elles s'exécutent avec les droits du propriétaire de la table.
+  -- `studio_access_events` garde DELETE : sa purge de rétention (12 mois, `runStudioAccessRetentionJob`) passe par
+  -- l'application et est elle-même journalisée (`studio_access_purges`).
+  REVOKE DELETE ON public.studio_agent_events, public.studio_revision_events, public.studio_observation_events,
+    public.studio_observation_task_events, public.studio_external_model_events, public.studio_approval_delegation_events,
+    public.com_events, public.com_message_versions, public.collab_demande_events, public.rt_session_events FROM fadi_app;
+  -- Sans déclencheur : ni modification ni suppression directe.
+  REVOKE UPDATE, DELETE ON public.geodata_journal, public.atelier_lock_events FROM fadi_app;
+  -- Table des systèmes de coordonnées de PostGIS : jamais écrite par l'application (une ligne altérée fausserait toutes
+  -- les reprojections). Clé de signature des archives : créée une fois (INSERT … ON CONFLICT DO NOTHING), puis lue.
+  REVOKE INSERT, UPDATE, DELETE ON public.spatial_ref_sys FROM fadi_app;
+  REVOKE UPDATE, DELETE ON public.archive_signing_keys FROM fadi_app;
+  REVOKE INSERT, UPDATE, DELETE ON public.schema_migrations FROM fadi_app;
+  -- BD-9.6 (migration 0011) : catalogues de données en lecture seule pour l'application. Repris ici parce qu'un nouveau
+  -- passage de ce fichier (base de départ modifiée, contrôle de restauration) rend l'écriture par le GRANT général ci-dessus.
+  IF to_regclass('public.catalogues') IS NOT NULL THEN
+    REVOKE INSERT, UPDATE, DELETE ON public.catalogues, public.catalogue_versions FROM fadi_app;
+    REVOKE ALL ON SEQUENCE public.catalogue_versions_id_seq FROM fadi_app;
+  END IF;
   REVOKE ALL ON ALL TABLES IN SCHEMA public, auth, admin FROM fadi_retention;
   GRANT SELECT ON admin.audit_log TO fadi_retention;
   GRANT UPDATE (actor_id, ip, metadata) ON admin.audit_log TO fadi_retention;

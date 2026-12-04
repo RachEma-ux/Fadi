@@ -6,7 +6,8 @@
   // Onglets : un par entrée du catalogue ; boutons : action du code.
   var ONGLETS = [
     { id: "terrain", nom: t("Terrain depuis des points", "Terrain from points"), boutons: [premier({ action: "tracer-terrain", nom: t("Tracer le terrain", "Draw the terrain") }),
-      { action: "charger-releve", nom: t("Charger le relevé", "Load the survey") }] },
+      { action: "charger-releve", nom: t("Charger le relevé", "Load the survey") },
+      { action: "terrain-fini", nom: t("Créer le terrain fini", "Create the finished terrain") }] },
     { id: "courbes", nom: t("Courbes de niveau", "Contour lines"), boutons: [premier({ action: "poser-courbes", nom: t("Poser les courbes", "Lay the contour lines") }),
       { action: "charger-dxf", nom: t("Charger le DXF", "Load the DXF") }] },
     { id: "unite", nom: t("Unité foncière", "Land unit"), boutons: [premier({ action: "declarer-parcelle", nom: t("Déclarer la parcelle", "Declare the parcel") }),
@@ -15,6 +16,35 @@
     { id: "biotope", nom: t("Pleine terre et biotope", "Open ground and biotope"), boutons: [premier({ action: "saisir-coefficients", nom: t("Saisir les coefficients", "Type the factors") })] },
     { id: "volumes", nom: t("Volumes du contexte", "Context volumes"), boutons: [premier({ action: "extruder", nom: t("Extruder la sélection", "Extrude the selection") }),
       { action: "declarer-hauteurs", nom: t("Déclarer la hauteur", "Declare the height") }] },
+    { id: "analyse", nom: t("Analyse du terrain", "Terrain analysis"), boutons: [premier({ action: "colorer-terrain", nom: t("Colorer le terrain", "Colour the terrain") }),
+      { action: "retirer-analyse", nom: t("Retirer les couleurs", "Remove the colours") },
+      { action: "courbes-terrain", nom: t("Tracer les courbes", "Draw the contour lines") },
+      { action: "grille-coordonnees", nom: t("Tracer la grille", "Draw the grid") },
+      { action: "draper-trace", nom: t("Draper une copie du tracé", "Drape a copy of the path") }] },
+    { id: "draper", nom: t("Poser et voirie", "Place and road"), boutons: [premier({ action: "poser-selection", nom: t("Poser la sélection", "Place the selection") }),
+      { action: "profil-voirie", nom: t("Tracer le profil de voirie", "Draw the road profile") }] },
+    { id: "perimetre", nom: t("Périmètre et arbres", "Perimeter and trees"), boutons: [premier({ action: "rogner-perimetre", nom: t("Rogner au périmètre", "Trim to the perimeter") }),
+      { action: "poser-arbres", nom: t("Poser les arbres", "Place the trees") }] },
+    { id: "ratios", nom: t("Ratios d'urbanisme", "Planning ratios"), boutons: [premier({ action: "exporter-ratios", nom: t("Exporter le tableau (CSV)", "Export the table (CSV)") }),
+      { action: "charger-regles-urbanisme", nom: t("Charger la table de règles", "Load the rules table") },
+      { action: "modele-regles-urbanisme", nom: t("Modèle de table", "Table template") }] },
+    { id: "retouches", nom: t("Retouches du terrain", "Terrain edits"), boutons: [premier({ action: "imposer-rupture", nom: t("Imposer la rupture", "Force the breakline") })] },
+    { id: "terrassement", nom: t("Terrassement", "Earthworks"), boutons: [premier({ action: "poser-plateforme", nom: t("Poser la plateforme", "Lay the platform") }),
+      { action: "cote-equilibre", nom: t("Proposer la cote d'équilibre", "Propose the balance level") },
+      { action: "calculer-volumes", nom: t("Calculer les volumes", "Compute the volumes") }] },
+    { id: "disperser", nom: t("Disperser", "Scatter"), boutons: [premier({ action: "disperser", nom: t("Disperser", "Scatter") }),
+      { action: "prendre-composants", nom: t("Prendre les composants", "Take the components") },
+      { action: "prendre-zone", nom: t("Prendre la zone", "Take the zone") },
+      { action: "ajouter-exclusion", nom: t("Ajouter une exclusion", "Add an exclusion") },
+      { action: "vider-exclusions", nom: t("Retirer les exclusions", "Remove the exclusions") },
+      { action: "nouveau-tirage", nom: t("Nouveau tirage", "New draw") },
+      { action: "basculer-dispersion", nom: t("Masquer ou montrer", "Hide or show") }] },
+    { id: "giration", nom: t("Giration", "Swept path"), boutons: [premier({ action: "tracer-giration", nom: t("Tracer la giration", "Draw the swept path") }),
+      { action: "charger-vehicules", nom: t("Charger la table de véhicules", "Load the vehicle table") },
+      { action: "modele-vehicules", nom: t("Modèle de table", "Table template") },
+      { action: "prendre-trace", nom: t("Prendre le tracé", "Take the path") },
+      { action: "prendre-obstacles", nom: t("Prendre les obstacles", "Take the obstacles") },
+      { action: "vider-obstacles", nom: t("Retirer les obstacles", "Remove the obstacles") }] },
   ];
   var onglet = "terrain";
   var choisie = null;
@@ -68,6 +98,9 @@
       x.textContent = b.nom;
       if (b.principal) x.className = "principal";
       if (b.ligne) x.disabled = !choisie;
+      // Action impossible pour l'instant : grisée, avec son motif en titre.
+      var motif = dernier && dernier.inactifs && dernier.inactifs[b.action];
+      if (motif) { x.disabled = true; x.title = motif; }
       x.addEventListener("click", function () {
         if (b.ligne) { if (choisie) appeler(b.action, { id: choisie }); }
         else appeler(b.action).then(function () { formulaireDe = null; appeler("etat"); });
@@ -172,6 +205,13 @@
         if (i > 0 && /^[+−-]?[\d\s,.]+ ?(%|°|m²|m³|m)?$/.test(c)) classe += " n";
         cellule(tr, c, classe.trim());
       });
+      // Légende : pastille de la couleur de la classe devant son numéro (la légende ne repose pas sur la couleur seule).
+      if (l.couleur && /^#[0-9a-f]{6}$/i.test(l.couleur) && tr.firstChild) {
+        var pastille = document.createElement("span");
+        pastille.className = "pastille";
+        pastille.style.background = l.couleur;
+        tr.firstChild.insertBefore(pastille, tr.firstChild.firstChild);
+      }
       if (l.id) {
         tr.tabIndex = 0;
         tr.setAttribute("data-id", l.id);
@@ -200,5 +240,6 @@
   dessinerOnglets();
   dessinerBoutons();
   fadi.surDonnees(montrer);
-  appeler("etat");
+  // À l’ouverture, l’onglet vient du worker (p. ex. une commande clavier), pas du défaut local.
+  fadi.action("etat", { langue: fadi.langue }).then(montrer, erreur);
 })();

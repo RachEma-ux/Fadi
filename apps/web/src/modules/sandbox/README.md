@@ -165,6 +165,25 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
   dialogue à trois choix (garder les deux, garder la mienne, prendre celle du serveur), rien n'est perdu. Hors ligne : envoi en
   attente, repris au retour de la connexion ; le même dessin renvoyé ne change pas la version. Informations › Gérer dit la
   version et la date. Recette `apps/web/e2e/planche-serveur.mjs`.
+- **Mes Planches sur tous mes appareils** (F19, lot 1, D11-F18-053 ; point 28 validé le 29 novembre 2026, maquettes
+  `analyses/familles/F19-Collaboration/maquettes/f19-lot1a-liste.png`, `f19-lot1b-ouverte.png` ; `planche/planches-du-compte.ts`,
+  `planche/empreinte-dessin.ts`) : « Ouvrir une Planche » montre deux groupes, « Dans ce navigateur » (version connue du serveur,
+  badge « plus récente sur le serveur : vN ») puis « Sur votre compte, pas encore dans ce navigateur » (version, date,
+  « serveur »), lus par `GET /sandbox/planches` à chaque ouverture de la liste. Ouvrir une Planche du compte la copie ici à la
+  même version (message, ligne de journal). Une Planche d'ici plus ancienne que le serveur prend la version du serveur si son
+  dessin a la même empreinte que le dernier accepté par le serveur (rien n'a changé ici), avec un message ; sinon le dialogue
+  de conflit s'ouvre. Serveur injoignable : premier groupe seul, « Planches du compte : serveur injoignable ». Supprimer dit
+  « … de ce navigateur et de votre compte ». Écart levé par « Jalons sur le compte » (ci-dessous) : niveau de référence,
+  origine d'une variante et lien d'un brouillon suivent désormais la Planche. Recette
+  `apps/web/e2e/planche-appareils.mjs`.
+- **Jalons sur le compte** (F19, suite du lot 1 ; accord du 30 novembre 2026, rien de visible ; `planche/versions-compte.ts`,
+  modèle `versions-compte.ts`) : informations de la Planche (niveau de référence, origine d'une variante, original d'un
+  brouillon), registre des versions et contenus figés des jalons suivent le dessin sur le serveur
+  (`GET`/`PUT /sandbox/planches/:id/versions`, `GET`/`PUT /sandbox/planches/:id/jalons/:jalon`, tables
+  `sandbox_planches_versions` et `sandbox_planches_jalons`, retirées avec la Planche). Envoi après chaque enregistrement du
+  dessin et chaque changement du registre, sans bloquer ; registres de deux appareils réunis sans rien perdre ; contenu d'un
+  jalon contrôlé par son empreinte, rangé une fois, relu du serveur s'il manque ici. Lève l'écart du lot 1. Recette
+  `apps/web/e2e/planche-jalons-compte.mjs` (deux appareils).
 - **Partager** : fichier IFC via le partage du navigateur (Web Share), sinon téléchargé.
 - **Export IFC** (`echanges-ifc.ts`) : IFC4, un `IfcBuildingElementProxy` par maillage en `IfcTriangulatedFaceSet`, mètres ;
   aucune classe, propriété ni quantité inventée. OBJ et STL : inchangés.
@@ -176,6 +195,37 @@ Exporter en IFC / OBJ / STL, Importer en IFC / OBJ / STL | Informations, Téléc
 - **Historique** (`planche/journal-planche.ts`) : journal des modifications par Planche, dans ce navigateur (200 entrées
   au plus, les 5 dernières affichées : `jj.mm.aaaa hh.mm, auteur, description`). L'auteur est « Vous » : le Sandbox ne peut
   pas lire le compte (frontières). Deux entrées identiques à moins d'une minute sont fusionnées.
+- **Historique d'un objet** (F19, lot 2, point 73 du 30.11.2026 ; `planche/historique-objet.ts`,
+  `planche/section-historique-objet.tsx`, `changementObjet` / `retablirObjet` de `versions-l7.ts`) : section en bas d'Info
+  entité pour un groupe ou un composant de la racine (Ctrl+Maj+Espace, Maj+L, H ; clic droit « Historique de l'objet »).
+  Une ligne par changement : hors session les pas de cette séance (« Vous », sans date), en session de dessin les
+  opérations enregistrées (auteur, couleur, date), puis les jalons ; au-delà du plus ancien jalon où l'objet figure déjà,
+  « non disponible ». « Rétablir cet état » remet l'objet seul (occurrence, définitions, entrées de bâtiment rattachées)
+  en une opération ; en session, un refus dit qui a changé l'objet entre-temps. Écarts déclarés : les lignes de la séance
+  (sans date) viennent avant les jalons quel que soit leur ordre réel ; un composant rétabli change ses autres
+  occurrences (même définition).
+- **Planche du compte en référence ; extraire en Planche liée** (F19, lot 3, point 74 du 30.11.2026 ; `source` des
+  références et `planchesReferencees` de `references.ts`, `extraireObjets` de `versions-l7.ts`). Panneau Références :
+  Ctrl+Maj+Espace, Maj+L, I propose les Planches du compte (pas celle ouverte ; une Planche qui prend celle-ci en
+  référence, directement ou par ses références, est refusée). La prise est affichée d'un bloc, jamais fusionnée ; la fiche
+  dit la version et sa date ; une version plus récente sur le serveur affiche « nouvelle version disponible » et
+  « Recharger la version N » (placement gardé) ; une source retirée du compte reste listée « introuvable », non affichée.
+  Ctrl+Maj+Espace, Maj+L, X (aussi au clic droit) : les groupes ou composants de la racine choisis partent dans une
+  nouvelle Planche du compte, nommée dans Mesures, et sont remplacés ici par sa référence verrouillée, en une opération
+  (50 Planches au plus par compte). Annuler remet les objets ; la Planche extraite reste sur le compte. Écart déclaré : le
+  serveur ne garde que la dernière version d'une Planche, donc le maillage de la version prise est archivé comme un
+  fichier de référence (STL, `/sandbox/references`) et relu à l'ouverture ; la fiche garde la Planche source et sa
+  version. Une seule profondeur : les références de la source ne sont pas affichées.
+
+- **Réserver un objet en session** (F19, lot 4, point 79 du 30.11.2026 ; `reservations-session.ts` du modèle, routes
+  `…/sessions-dessin/:id/reservations`, table `sandbox_sessions_dessin_reservations`). En session de dessin,
+  Ctrl+Maj+Espace, Maj+L, V (aussi au clic droit, et sous le panneau Balises pour la balise courante) réserve le groupe ou
+  composant de la racine choisi ; à nouveau, « Libérer ». Un composant réservé l'est avec sa définition ; une balise
+  réservée couvre les objets qui la portent au moment de chaque opération. Le serveur refuse l'opération d'un autre
+  participant qui touche une entrée réservée (message : qui, depuis quand) ; l'auteur change librement. Cadre à la
+  couleur du participant dans la vue (le sien en pointillé), liste « Réservations » dans le panneau Session de dessin
+  (« Libérer » ; l'hôte : « Retirer la réservation »). Une coupure réseau ne libère rien ; la réservation tombe au départ
+  ou au retrait de son auteur et à l'arrêt de la session.
 
 ## Menu « Sites » (sites de projet, 27 novembre 2026)
 
@@ -217,7 +267,7 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
   Issue #410 ; socle sans interface) : une extension est un **paquet de texte** `fadi-addon/1` (fiche, code JavaScript,
   pages des panneaux — jamais de code compilé), validé strictement par `validerPaquetExtension`
   (`packages/sandbox-planche-model/src/protocole-extensions.ts` : fiche, neuf permissions, commandes avec icône et
-  raccourci obligatoires, bornes de 200 000 caractères de code et 1 Mo par paquet, version du protocole acceptée ou
+  raccourci obligatoires, bornes de 500 000 caractères de code (200 000 jusqu’au 30 novembre 2026) et 1 Mo par paquet, version du protocole acceptée ou
   refusée avec son motif). Le code tourne dans **un Web Worker par extension**, qui reste en vie pendant la séance
   (`planche/extension-planche.worker.ts`, isolé comme celui des scripts par `planche/isolement-worker.ts` et par la même
   politique de contenu) ; l'hôte (`planche/hote-extensions.ts`) le démarre au premier appel, lui adresse demandes et
@@ -406,6 +456,24 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
   - *Protocole 1.10 — calage* (suite du cas 3 : partage avec le BET). `planche.calage.lire()` rend le point de base
     déclaré dans Info planche, tel quel : `{ pointDeBase: { e, n, systeme, systemeVertical, rotation } }`, ou
     `{ pointDeBase: null }` s'il ne l'est pas ; rien n'est deviné ni converti. Lecture seule ; permission `modele.lire`.
+  - *Protocole 1.12 — courbes libres* (F03, lot 3, point 86 validé le 30 novembre 2026). `planche.modele.lire()` donne
+    à la courbe d'une arête de courbe libre (`genre: "libre"`) sa définition `controle` (Bézier `{ type: "bezier",
+    fermee, ancres: [{ point, entree?, sortie? }] }` ou par points `{ type: "points", fermee, points }`) et `bezier`, la
+    même courbe en Bézier exacte, dans les coordonnées de la lecture ; une courbe figée n'en a pas. Nouvelle fonction
+    `planche.modele.courbe(definition, segments?)` (permission `modele.modifier`) : définition « bezier », « points » ou
+    `{ type: "spline", degre, noeuds, points, fermee? }` (B-spline non rationnelle de degré 1 à 3 au vecteur nodal
+    serré, convertie exactement) ; segments 48 par défaut ; refus motivé sinon (degré, nœuds, croisement). Rien ne
+    change pour une extension de protocole plus ancien.
+  - *Protocole 1.13 — disposer* (F09, lot 7). Nouvelle fonction `planche.modele.disposer(objets, origine, poses)`
+    (permission `modele.modifier`) : copies des objets en une opération, une par pose `[x, y, z, angle, échelle]` (angle
+    en degrés autour de la verticale, échelle uniforme > 0) ; l'`origine` des objets va au point de la pose. Les copies
+    d'un composant gardent sa définition : ce sont des instances. 2 000 poses par appel au plus ; refus motivé sinon.
+    Rien ne change pour une extension de protocole plus ancien.
+  - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
+    en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
+    une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle
+    de degré 3 au plus, à points de contrôle, devient une courbe libre exacte ; rationnelle, par points de passage seuls,
+    de degré supérieur ou au vecteur nodal non serré : refusée, comptée avec son motif.
   - *Extension « Échanges DXF »* (cas 3, lot 1, `apps/web/extensions/echanges-dxf/`, protocole 1.1 ; sources, assembleur
     `assembler.mjs` et paquet assemblé, importé par l'administrateur) : trois commandes, chacune avec son icône et son
     raccourci. **Importer un plan DXF** (Ctrl+Alt+Maj+I) : unité lue dans le fichier (`$INSUNITS`, « non indiquée » sinon,

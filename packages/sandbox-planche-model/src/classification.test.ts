@@ -61,6 +61,25 @@ describe("F16 lot 4 : tables de classification", () => {
     expect(c.ok && c.refus.map((r) => [r.ligne, r.motif])).toEqual([[2, "parent-inconnu"], [3, "parent-inconnu"]]);
   });
 
+  it("guillemet non refermé : ligne refusée (en-tête : fichier refusé), jamais lue de travers", () => {
+    const l = lireFichierClassification('code;libelle;parent\nA;"Poteau;Z\nB;Mur;');
+    expect(l).toEqual({ ok: true, codes: [{ code: "B", libelle: "Mur", parent: null }], refus: [{ ligne: 2, code: "A", motif: "guillemets" }], niveaux: 1 });
+    expect(lireFichierClassification('"code;libelle\nA;B')).toMatchObject({ ok: false, erreur: "en-tete" });
+    // Guillemets refermés : lus normalement.
+    expect(lireFichierClassification('code;libelle\nA;"Poteau; béton"')).toMatchObject({ ok: true, codes: [{ code: "A", libelle: "Poteau; béton" }] });
+  });
+
+  it("hiérarchie profonde listée enfant d'abord : profondeur sans récursion, boucle comptée sans fin", () => {
+    const n = 9000;
+    const lignes = ["code;libelle;parent"];
+    for (let i = n; i >= 1; i--) lignes.push(`C${i};Niveau ${i};${i > 1 ? `C${i - 1}` : ""}`);
+    const l = lireFichierClassification(lignes.join("\n"));
+    expect(l.ok && l.niveaux).toBe(n);
+    expect(l.ok && l.refus).toEqual([]);
+    const boucle = lireFichierClassification("code;libelle;parent\nA;a;B\nB;b;A");
+    expect(boucle.ok && boucle.niveaux).toBe(2);
+  });
+
   it("code sur la définition (toutes les occurrences), un par table ; retrait ; relu dans le fichier Planche", () => {
     const { m, a, b } = poteaux();
     expect(classerCode(m, a, { ...CODE, code: "" })).toEqual({ ok: false, erreur: "code" });

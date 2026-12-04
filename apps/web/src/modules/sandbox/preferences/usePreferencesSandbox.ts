@@ -6,7 +6,7 @@
  */
 import { annoncerChangementExtensions, ecouterChangementExtensions } from "./annonce-extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CATALOGUE_LIVRE, PREFERENCES_SANDBOX_DEFAUT, basculerExtension, lireCatalogue, lirePreferencesSandbox, type FicheCatalogue, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
+import { CATALOGUE_LIVRE, PREFERENCES_SANDBOX_DEFAUT, ajouterRecente, basculerExtension, lireCatalogue, lirePreferencesSandbox, type FicheCatalogue, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 import { enregistrerPreferencesServeur, lirePreferencesServeur } from "./client";
 
 /** Copie locale (stockage de l'appareil) de la dernière version reçue, et d'un changement pas encore enregistré. */
@@ -84,8 +84,13 @@ export interface PreferencesSandboxEtat {
   readonly etat: EtatPreferences;
   /** Applique un changement tout de suite et l'enregistre sur le compte. */
   readonly modifier: (p: PreferencesSandbox) => void;
-  /** Retour au profil Standard, sans favori ni regroupement ; « Mes scripts » sont gardés (ce ne sont pas des réglages d'affichage). */
+  /** Retour au profil Standard, sans favori ni regroupement ; « Mes scripts » et les récentes sont gardés (ce ne sont pas des réglages d'affichage). */
   readonly reinitialiser: () => void;
+  /**
+   * Récentes (F20, lot 0) : `<nature>:<id>` lancé vient en tête des récentes du compte, enregistrées comme le reste.
+   * Lit toujours la dernière version (aucune fermeture périmée) ; sans effet si l'entrée y est déjà en tête.
+   */
+  readonly noterRecente: (cle: string) => void;
 }
 
 export function usePreferencesSandbox(): PreferencesSandboxEtat {
@@ -201,6 +206,11 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     if (compteConfirme.current) void envoyer();
     else void synchroniser(() => monte.current);
   }, [envoyer, synchroniser]);
-  const reinitialiser = useCallback(() => modifier({ ...PREFERENCES_SANDBOX_DEFAUT, scripts: courante.current.scripts }), [modifier]);
-  return { preferences, catalogue, etat, modifier, reinitialiser };
+  const reinitialiser = useCallback(() => modifier({ ...PREFERENCES_SANDBOX_DEFAUT, scripts: courante.current.scripts, recentes: courante.current.recentes }), [modifier]);
+  const noterRecente = useCallback((cle: string) => {
+    const p = courante.current;
+    const recentes = ajouterRecente(p.recentes, cle);
+    if (recentes !== p.recentes) modifier({ ...p, recentes });
+  }, [modifier]);
+  return { preferences, catalogue, etat, modifier, reinitialiser, noterRecente };
 }

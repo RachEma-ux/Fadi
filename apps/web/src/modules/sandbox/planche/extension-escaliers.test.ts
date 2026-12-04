@@ -12,6 +12,8 @@ import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 const DOSSIER = "../../../../extensions/escaliers/";
 const lire = (chemin: string) => readFileSync(fileURLToPath(new URL(DOSSIER + chemin, import.meta.url)), "utf8");
 const PAQUET = JSON.parse(lire("escaliers.fadi-addon.json")) as PaquetExtension;
+// Paquet d’origine archivé sans modification depuis befecb9d ; ce n’est pas une reconstruction V2.
+const LEGACY = JSON.parse(readFileSync(new URL("./fixtures/escaliers-1.0.0-protocole-1.2.json", import.meta.url), "utf8")) as PaquetExtension;
 
 /** Le même assemblage que `assembler.mjs`, refait ici à partir des sources. */
 function assembler(): PaquetExtension {
@@ -53,6 +55,8 @@ interface Ligne {
 }
 interface Etat {
   onglet: string;
+  simulation?: { unite: string; marches: unknown[]; coupe?: unknown[][]; previsualisation?: { libelle: string; action?: string } };
+  carteBim?: { titre: string; description?: string } | null;
   regle: string;
   note: string;
   formulaire: { id: string; libelle: string; valeur: string }[];
@@ -68,7 +72,7 @@ interface Etat {
 }
 
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
-function planche(modele: Modele) {
+function planche(modele: Modele, paquet = assembler()) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
   let reponses: (ValeursSaisie | null)[] = [];
   let aOuvrir: { nom: string; texte: string } | null = null;
@@ -87,7 +91,7 @@ function planche(modele: Modele) {
     },
     selectionner: (ids) => void (etat.selection = [...ids]),
   };
-  const h = creerHoteExtension(PAQUET, {
+  const h = creerHoteExtension(paquet, {
     creer: creerFaux,
     acces,
     surAvis: (a) => void etat.avis.push(a),
@@ -194,7 +198,8 @@ describe("extension « Escaliers » — paquet", () => {
   });
 
   it("passe l'import de l'administrateur : forme, une icône et un raccourci par commande (règle d'or)", () => {
-    expect(jugerImportPaquet(PAQUET)).toMatchObject({ ok: true });
+    const jugement = jugerImportPaquet(PAQUET);
+    expect(jugement.ok, jugement.ok ? undefined : jugement.detail).toBe(true);
     const icones = [...PAQUET.fiche.commandes.map((c) => c.icone), ...PAQUET.fiche.panneaux.map((p) => p.icone)];
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
@@ -399,8 +404,27 @@ describe("extension « Escaliers » — commandes et langue", () => {
 });
 
 describe("extension « Escaliers » — archivage en base du fichier chargé (protocole 1.2)", () => {
+  it("importe le paquet historique 1.2 et rouvre son objet sans le réécrire avec V2", async () => {
+    expect(LEGACY.fiche.protocole).toBe("1.2");
+    expect(jugerImportPaquet(LEGACY).ok).toBe(true);
+    const ancien = planche(modeleVide(), LEGACY);
+    await chargerRegles(ancien);
+    expect(ancien.archives).toEqual(["regles.json"]);
+    await ancien.action("generer-escalier", { onglet: "generer", valeurs: VALEURS });
+    const [objet] = occurrences(ancien.etat.modele);
+    expect(objet).toBeDefined();
+
+    const nouveau = planche(ancien.etat.modele, PAQUET);
+    nouveau.etat.selection = [objet!.id];
+    const e = await nouveau.action("etat", { onglet: "rouvrir" });
+    expect(e.formulaire.find((champ) => champ.id === "nombre")?.valeur).toBe(VALEURS.nombre);
+    expect(e.carteBim).toBeNull();
+    expect(nouveau.etat.pas).toEqual([]);
+    expect(occurrences(nouveau.etat.modele)).toEqual([objet]);
+  });
+
   it("le fichier est archivé avant d'être chargé ; sans archive, il n'est pas chargé et le motif est donné", async () => {
-    expect(PAQUET.fiche.protocole).toBe("1.2");
+    expect(PAQUET.fiche.protocole).toBe("1.7");
     expect(PAQUET.code).toContain("{ archiver: true }");
     const p = planche(modeleVide());
     await chargerRegles(p);
@@ -411,5 +435,27 @@ describe("extension « Escaliers » — archivage en base du fichier chargé (pr
     await chargerRegles(q);
     expect(q.derniereAlerte()).toBe("Chargement refusé : le fichier n'a pas pu être archivé en base (connexion requise)");
     expect(q.etat.avis.some((a) => a.texte.startsWith("Règles chargées"))).toBe(false);
+  });
+});
+
+describe("Escaliers V2 : simulation de carte sans nouvelle surface d’outils", () => {
+  it("garde exactement les commandes, raccourcis, panneaux et icônes publics 1.2", () => {
+    expect(PAQUET.fiche.commandes).toEqual(LEGACY.fiche.commandes);
+    expect(PAQUET.fiche.panneaux).toEqual(LEGACY.fiche.panneaux);
+    expect(PAQUET.fiche.outils).toEqual(LEGACY.fiche.outils);
+    expect(PAQUET.fiche.permissions).toEqual(LEGACY.fiche.permissions);
+    for (const e of [...LEGACY.fiche.commandes, ...LEGACY.fiche.panneaux])
+      expect(PAQUET.pages[e.icone]).toBe(LEGACY.pages[e.icone]);
+  });
+
+  it("renvoie un vrai plan et une coupe droite en SI, sans réclamer d’aperçu natif ou modifier le modèle", async () => {
+    const p = planche(modeleVide());
+    const valeurs = { type: "droit", hauteur: "2.4", nombre: "8", giron: "0.27", largeur: "1.1", portee: "" };
+    const a = await p.action("etat", { valeurs });
+    expect(a.simulation?.unite).toBe("m");
+    expect(a.simulation?.marches).toHaveLength(7);
+    expect(a.simulation?.coupe).toHaveLength(1);
+    expect(a.simulation?.previsualisation).toBeUndefined();
+    expect(p.etat.pas).toHaveLength(0);
   });
 });

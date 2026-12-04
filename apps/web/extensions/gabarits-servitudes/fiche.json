@@ -5,7 +5,7 @@
     "fr": "Gabarit constructible en 3D depuis la parcelle et les règles d'un PLU ou du RNU (table sourcée et datée), servitudes et zones de risque posées depuis un GeoJSON en volumes avec plafond et contrôlées, comparaison de scénarios de capacité.",
     "en": "Buildable envelope in 3D from the plot and the rules of a local plan or the national rules (sourced and dated table), easements and risk zones placed from a GeoJSON as volumes with ceiling and checked, comparison of capacity scenarios."
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "auteur": "Fadi",
   "protocole": "1.6",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "evenements", "donnees", "fichiers"],

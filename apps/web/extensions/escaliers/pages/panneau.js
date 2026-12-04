@@ -22,6 +22,194 @@
   var dernier = null;
   var formulaireDe = null;
   var minuterie = null;
+  var vueSimulation = "plan";
+  var requete = 0;
+  var poseEnCours = false;
+  var textePose = "";
+  var PARTIES = [
+    { id: "geometrie", nom: t("Géométrie", "Geometry") },
+    { id: "limites", nom: t("Emprise et objectifs", "Space and targets") },
+    { id: "contexte", nom: t("Matière et contexte", "Material and context") },
+  ];
+  var LIMITE = ["tremie", "tlong", "tlarg", "epaisseur", "epaisseurMarche", "epaisseurPlancher", "longueurDisponible", "largeurDisponible", "foulee", "blondelCible", "ouverture", "dalle", "echappeeCible"];
+  var CONTEXTE = ["matiere", "materiau", "usage", "usageBatiment", "exposition", "niveauDepart", "niveauArrivee", "afficherDalles", "showFloors", "material", "building", "exposure", "fromLevel", "toLevel"];
+  var ICONES = {
+    droit: "M4 26H14V19H24V12H34V5H46",
+    palier: "M4 26H14V20H22V14H34V8H46",
+    l: "M5 28V4H45V14H16V28ZM5 21H16M5 13H16M24 4V14M34 4V14",
+    u: "M4 28V4H46V28H33V15H17V28ZM4 21H17M4 12H17M33 21H46M33 12H46",
+    balance: "M5 28V4H45V14H16V28ZM5 22H16M7 5L16 14M16 4L20 14M31 4V14",
+    helicoidal: "M24 17L11 29A19 19 0 1 1 43 18L29 17A5 5 0 1 0 24 17ZM8 9L20 14M18 1L23 11M31 2L27 12M41 8L29 14",
+    courbe: "M5 27A26 26 0 0 1 45 5L39 14A15 15 0 0 0 16 28ZM9 15L19 21M17 7L25 16M28 3L31 14",
+    divergent: "M4 5H16V14H34V5H46V19H31V28H19V19H4ZM4 12H16M34 12H46M19 24H31",
+  };
+  var svg = function (nom, attrs) {
+    var x = document.createElementNS("http://www.w3.org/2000/svg", nom);
+    Object.keys(attrs).forEach(function (k) { x.setAttribute(k, attrs[k]); });
+    return x;
+  };
+  var iconeType = function (type) {
+    var x = svg("svg", { viewBox: "0 0 50 32", "aria-hidden": "true", focusable: "false" });
+    x.appendChild(svg("path", { d: Object.hasOwn(ICONES, type) ? ICONES[type] : ICONES.droit, fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    return x;
+  };
+  var btn = function (label) {
+    var x = document.createElement("button");
+    x.type = "button";
+    x.textContent = label;
+    return x;
+  };
+  var dessinerTypes = function (champ, select) {
+    var groupe = document.createElement("div");
+    groupe.className = "typologies";
+    groupe.setAttribute("role", "group");
+    groupe.setAttribute("aria-label", champ.libelle);
+    champ.choix.forEach(function (o) {
+      var b = btn(o.libelle);
+      b.prepend(iconeType(o.valeur));
+      b.dataset.typologie = o.valeur;
+      b.setAttribute("aria-pressed", String(o.valeur === select.value));
+      b.disabled = o.inactif === true || typeof o.motif === "string";
+      if (o.motif) {
+        b.title = o.motif;
+        b.setAttribute("aria-label", o.libelle + " — " + o.motif);
+      }
+      b.addEventListener("click", function () {
+        if (select.value === o.valeur) return;
+        select.value = o.valeur;
+        groupe.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.typologie === o.valeur)); });
+        select.dispatchEvent(new Event("change"));
+      });
+      groupe.appendChild(b);
+    });
+    return groupe;
+  };
+  var modeleSchema = function (traits) {
+    // Le worker ne fournit que des coordonnées numériques, jamais du HTML ou des chemins SVG arbitraires.
+    if (!Array.isArray(traits)) return null;
+    var propres = traits.slice(0, 200).filter(function (tr) {
+      return Array.isArray(tr) && tr.length >= 2 && tr.length <= 160 && tr.every(function (p) {
+        return Array.isArray(p) && p.length === 2 && p.every(function (x) { return Number.isFinite(x) && Math.abs(x) < 1000000; });
+      });
+    });
+    if (!propres.length) return null;
+    var minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    propres.forEach(function (tr) { tr.forEach(function (p) {
+      minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]);
+    }); });
+    var taille = Math.max(maxx - minx, maxy - miny);
+    if (!(taille > 0)) return null;
+    var largeur = (maxx - minx) / taille * 84, hauteur = (maxy - miny) / taille * 84;
+    var x = svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true", focusable: "false" });
+    propres.forEach(function (tr) {
+      var points = tr.map(function (p) { return ((100 - largeur) / 2 + (p[0] - minx) / taille * 84) + "," + ((100 - hauteur) / 2 + (maxy - p[1]) / taille * 84); });
+      x.appendChild(svg("polyline", { points: points.join(" "), fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linejoin": "round" }));
+    });
+    return x;
+  };
+  var dessinerSimulation = function (e) {
+    var sec = el("simulation");
+    var champ = e.formulaire.find(function (c) { return c.id === "type"; });
+    sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
+    if (sec.hidden) return;
+    var type = el("champ-type").value;
+    var simulation = e.simulation || {};
+    var apercu = el("apercu-natif");
+    var native = simulation.previsualisation;
+    apercu.textContent = "";
+    var poserDroitDisponible = type === "droit" && onglet === "generer" && Number.isFinite(simulation.largeur) && Number.isFinite(simulation.nombre);
+    apercu.hidden = !native && !poserDroitDisponible;
+    if (native) {
+      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"));
+      lancer.disabled = typeof native.action !== "string" || !native.action || !!native.motif;
+      if (!lancer.disabled) lancer.addEventListener("click", function () { appeler(native.action); });
+      apercu.appendChild(lancer);
+      if (lancer.disabled) {
+        var motif = document.createElement("small");
+        motif.textContent = native.motif || t("Non disponible", "Unavailable");
+        apercu.appendChild(motif);
+      }
+    }
+    if (poserDroitDisponible) {
+      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"));
+      var etatPose = document.createElement("small");
+      poserDroit.dataset.poserDroit = "";
+      etatPose.id = "etat-pose-droit";
+      etatPose.setAttribute("role", "status");
+      poserDroit.disabled = poseEnCours;
+      etatPose.textContent = textePose;
+      poserDroit.addEventListener("click", poserDroitCourant);
+      apercu.appendChild(poserDroit);
+      apercu.appendChild(etatPose);
+    }
+    el("titre-simulation").textContent = t("Simulation", "Simulation");
+    var barre = el("vues-simulation");
+    barre.setAttribute("aria-label", t("Vues de la simulation", "Simulation views"));
+    if (!barre.childElementCount) [
+      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["indicateurs", t("Indicateurs", "Indicators")],
+    ].forEach(function (v) {
+      var b = btn(v[1]);
+      b.dataset.vueSimulation = v[0];
+      b.addEventListener("click", function () { vueSimulation = v[0]; if (dernier) dessinerSimulation(dernier); });
+      barre.appendChild(b);
+    });
+    barre.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.vueSimulation === vueSimulation)); });
+    var zone = el("schema-simulation");
+    zone.textContent = "";
+    var note = el("legende-simulation");
+    if (vueSimulation === "indicateurs") {
+      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : e.resultats;
+      var r = document.createElement("dl"); r.className = "resultats";
+      mesures.forEach(function (m) {
+        var dt = document.createElement("dt"), dd = document.createElement("dd");
+        dt.textContent = m.libelle;
+        dd.textContent = m.valeur || t("Non évalué", "Not assessed");
+        if (m.ton) dd.className = m.ton;
+        r.appendChild(dt); r.appendChild(dd);
+      });
+      zone.appendChild(r);
+      note.textContent = mesures.length ? t("Indicateurs du calcul ; les contrôles non renseignés ne sont pas évalués.", "Calculation indicators; missing checks are not assessed.") : t("Non évalué : renseignez les paramètres.", "Not assessed: enter the parameters.");
+    } else {
+      // Un état asynchrone d'un autre type n'est jamais montré sous la sélection courante.
+      var traits = simulation[vueSimulation];
+      if (vueSimulation === "plan" && !traits && Array.isArray(simulation.marches)) {
+        traits = simulation.marches.slice(0, 200).filter(function (m) { return m && Array.isArray(m.contour) && m.contour.length >= 3 && m.contour.length < 160; })
+          .map(function (m) { return m.contour.concat([m.contour[0]]); });
+      }
+      var figure = (!simulation.type || simulation.type === type) && modeleSchema(traits);
+      if (figure) zone.appendChild(figure);
+      else if (vueSimulation === "plan") zone.appendChild(iconeType(type));
+      note.textContent = figure ? t("Schéma 2D de calcul ; la géométrie 3D reste dans la Planche.", "2D calculation diagram; 3D geometry remains in Planche.")
+        : vueSimulation === "plan" ? t("Pictogramme de typologie, non coté. La géométrie 3D reste dans la Planche.", "Undimensioned type icon. 3D geometry remains in Planche.")
+          : t("Coupe non évaluée avec ces paramètres.", "Section not assessed with these parameters.");
+    }
+  };
+  var dessinerCarteBim = function (carte) {
+    var sec = el("carte-bim");
+    var actions = el("actions-carte-bim");
+    actions.textContent = "";
+    sec.hidden = !carte || !Array.isArray(carte.commandes) || !carte.commandes.length;
+    if (sec.hidden) return;
+    el("titre-carte-bim").textContent = carte.titre || t("Carte objet escalier BIM", "BIM stair object card");
+    var p = el("description-carte-bim");
+    p.textContent = carte.description || "";
+    p.hidden = !carte.description;
+    carte.commandes.forEach(function (commande) {
+      var bloc = document.createElement("div");
+      var b = btn(commande.libelle);
+      b.dataset.commandeBim = commande.id;
+      var dispo = typeof commande.action === "string" && !!commande.action && !commande.motif;
+      b.disabled = !dispo;
+      if (dispo) b.addEventListener("click", function () { appeler(commande.action); });
+      bloc.appendChild(b);
+      if (!dispo) {
+        var indispo = document.createElement("small");
+        indispo.textContent = commande.motif || t("Non disponible", "Unavailable");
+        bloc.appendChild(indispo);
+      }
+      actions.appendChild(bloc);
+    });
+  };
   var erreur = function (e) {
     el("erreur").textContent = e && e.message ? e.message : String(e);
     el("erreur").hidden = false;
@@ -31,13 +219,54 @@
     Array.prototype.forEach.call(el("formulaire").elements, function (c) { if (c.name) v[c.name] = c.value; });
     return v;
   };
+  var etatPoseDroit = function (texte) {
+    textePose = texte;
+    var etiquette = el("etat-pose-droit");
+    if (etiquette) etiquette.textContent = texte;
+    var bouton = el("apercu-natif").querySelector("[data-poser-droit]");
+    if (bouton) bouton.disabled = poseEnCours;
+  };
+  var poserDroitCourant = async function () {
+    if (poseEnCours || onglet !== "generer") return;
+    clearTimeout(minuterie);
+    var valeurs = lireValeurs();
+    if (valeurs.type !== "droit") return;
+    var id = ++requete;
+    poseEnCours = true;
+    etatPoseDroit(t("Vérification des paramètres…", "Checking the parameters…"));
+    var refuse = t("Paramètres de pose invalides ou modifiés. Vérifiez la saisie puis réessayez.", "Placement parameters are invalid or changed. Check the fields and try again.");
+    try {
+      // Recalculer avec la saisie lue au clic, pas avec le schéma précédemment rendu ni le dernier debounce.
+      var courant = await fadi.action("etat", { langue: fadi.langue, onglet: "generer", valeurs: valeurs });
+      var propos = courant && courant.simulation;
+      var champs = courant && courant.formulaire;
+      var correspond = Array.isArray(champs) && ["type", "hauteur", "nombre", "giron", "largeur"].every(function (cle) {
+        return champs.some(function (champ) { return champ.id === cle && champ.valeur === valeurs[cle]; });
+      });
+      if (id !== requete || onglet !== "generer" || JSON.stringify(lireValeurs()) !== JSON.stringify(valeurs) || !correspond || !propos ||
+          !Number.isFinite(propos.largeur) || propos.largeur <= 0 || !Number.isInteger(propos.nombre) || propos.nombre < 2 ||
+          !Number.isFinite(propos.giron) || propos.giron <= 0) {
+        etatPoseDroit(refuse);
+        return;
+      }
+      montrer(courant);
+      var r = await fadi.action("poser-droit-natif", { largeur: propos.largeur, contremarches: propos.nombre, giron: propos.giron });
+      etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
+    } catch (e) {
+      etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
+    } finally {
+      poseEnCours = false;
+      etatPoseDroit(textePose);
+    }
+  };
   var appeler = function (nom, donnees) {
     el("erreur").hidden = true;
     var d = donnees || {};
     d.langue = fadi.langue;
     d.onglet = onglet;
     d.valeurs = lireValeurs();
-    return fadi.action(nom, d).then(montrer, erreur);
+    var id = ++requete;
+    return fadi.action(nom, d).then(function (e) { if (id === requete) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
@@ -50,6 +279,7 @@
       x.textContent = o.nom;
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
+          clearTimeout(minuterie);
         onglet = o.id;
         choisie = null;
         formulaireDe = null;
@@ -64,6 +294,7 @@
     var barre = el("barre");
     barre.textContent = "";
     ONGLETS.filter(function (o) { return o.id === onglet; })[0].boutons.forEach(function (b) {
+      if (onglet === "rouvrir" && droitNatifRelu && b.action === "regenerer-escalier") return;
       var x = document.createElement("button");
       x.type = "button";
       x.textContent = b.nom;
@@ -80,10 +311,28 @@
   // Rouvrir : un autre escalier choisi change la clé, et ses paramètres remplacent ceux du précédent.
   var dessinerFormulaire = function (champs, objet) {
     var f = el("formulaire");
-    var cle = onglet + ":" + (objet || "") + ":" + champs.map(function (c) { return c.id + (c.choix ? c.choix.length : ""); }).join(",");
+    var cle = onglet + ":" + (objet || "") + ":" + champs.map(function (c) {
+      return c.id + ":" + c.libelle + ":" + (c.choix ? c.choix.map(function (o) { return [o.valeur, o.libelle, o.motif, o.inactif].join("/"); }).join(";") : "");
+    }).join(",");
     if (formulaireDe === cle) return;
     formulaireDe = cle;
     f.textContent = "";
+    var carte = onglet === "generer" || onglet === "rouvrir";
+    var parties = {};
+    var partie = function (id) {
+      if (!parties[id]) {
+        var group = document.createElement("section");
+        var titre = document.createElement("h2");
+        titre.textContent = PARTIES.find(function (p) { return p.id === id; }).nom;
+        group.className = "section-parametres";
+        var grille = document.createElement("div");
+        grille.className = "grille-parametres";
+        group.appendChild(titre); group.appendChild(grille);
+        parties[id] = { group: group, grille: grille };
+      }
+      return parties[id].grille;
+    };
+    f.classList.toggle("formulaire-carte", carte);
     champs.forEach(function (c) {
       var l = document.createElement("label");
       l.textContent = c.libelle;
@@ -95,25 +344,196 @@
           var op = document.createElement("option");
           op.value = o.valeur;
           op.textContent = o.libelle;
+          op.disabled = o.inactif === true || typeof o.motif === "string";
           i.appendChild(op);
         });
-        i.addEventListener("change", function () { appeler("etat"); });
+        i.addEventListener("change", function () {
+          clearTimeout(minuterie);
+          appeler("etat");
+        });
       } else {
         i = document.createElement("input");
         i.type = "text";
-        i.inputMode = "decimal";
+        i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
           clearTimeout(minuterie);
+          // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
+          requete++;
           minuterie = setTimeout(function () { appeler("etat"); }, 300);
         });
       }
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
-      f.appendChild(l);
-      f.appendChild(i);
+      var cible = carte ? partie(CONTEXTE.indexOf(c.id) >= 0 ? "contexte" : LIMITE.indexOf(c.id) >= 0 ? "limites" : "geometrie") : f;
+      cible.appendChild(l);
+      cible.appendChild(i);
+      if (carte && c.id === "type" && c.choix) {
+        l.hidden = true;
+        i.hidden = true;
+        cible.appendChild(dessinerTypes(c, i));
+      }
     });
+    if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
+  };
+  var typesEtude = {
+    courbe: t("Courbe", "Curved"),
+    helicoidal: t("Hélicoïdal", "Helical"),
+    divergent: t("Double volée divergente", "Bifurcating"),
+  };
+  var materiauxDeclares = {
+    beton: t("Béton", "Concrete"), bois: t("Bois", "Timber"), acier: t("Acier", "Steel"),
+    mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
+  };
+  var contextesDeclares = { interieur: t("Intérieur", "Interior"), exterieur: t("Extérieur", "Exterior") };
+  var lireDeclarationsEtude = function (r) {
+    var lignes = [];
+    if (Object.hasOwn(materiauxDeclares, r.materiau)) lignes.push(t("Matériau déclaré", "Declared material") + " : " + materiauxDeclares[r.materiau]);
+    if (Object.hasOwn(contextesDeclares, r.contexte)) lignes.push(t("Contexte déclaré", "Declared context") + " : " + contextesDeclares[r.contexte]);
+    if (!lignes.length) return "";
+    return " · " + lignes.join(" · ") + " · " + t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance.");
+  };
+  var usagesDroit = {
+    habitation: t("Habitation", "Residential"), bureaux: t("Bureaux", "Offices"), enseignement: t("Enseignement", "Education"),
+    "commerce-hotellerie": t("Commerce / hôtellerie", "Retail / hospitality"), sante: t("Santé", "Healthcare"),
+    industrie: t("Industrie", "Industrial"), mixte: t("Mixte", "Mixed-use"), autre: t("Autre", "Other"),
+  };
+  var expositionsDroit = {
+    interieur: t("Intérieur", "Interior"), "exterieur-abrite": t("Extérieur abrité", "Sheltered exterior"),
+    "exterieur-expose": t("Extérieur exposé", "Exposed exterior"),
+  };
+  var lireContexteDroit = function (c) {
+    var inconnu = t("Non évalué", "Not assessed");
+    var nonRenseigne = t("Non renseigné", "Not provided");
+    var cote = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 3 });
+    var niveau = function (n) {
+      var nom = n && typeof n.nom === "string" && n.nom ? n.nom : inconnu;
+      return nom + " (" + (n && Number.isFinite(n.solFiniM) ? cote.format(n.solFiniM) + " m" : inconnu) + ")";
+    };
+    var materiau = !c.materiau ? nonRenseigne : c.materiau.nom || inconnu;
+    return [
+      t("Niveau fini de départ", "Start finished level") + " : " + niveau(c.depart),
+      t("Niveau fini d’arrivée", "Arrival finished level") + " : " + niveau(c.arrivee),
+      t("Matériau déclaré", "Declared material") + " : " + materiau,
+      t("Usage du bâtiment", "Building use") + " : " + (Object.hasOwn(usagesDroit, c.usage) ? usagesDroit[c.usage] : nonRenseigne),
+      t("Exposition déclarée", "Declared exposure") + " : " + (Object.hasOwn(expositionsDroit, c.exposition) ? expositionsDroit[c.exposition] : nonRenseigne),
+      t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance."),
+    ].join(" · ");
+  };
+  var etudeChoisie = "courbe";
+  var etudeOnglet = null;
+  var droitNatifRelu = false;
+  var afficherEtudesNatives = function () {
+    var section = el("etudes-natives");
+    section.hidden = onglet !== "generer" && onglet !== "rouvrir";
+    if (section.hidden || etudeOnglet === onglet) return;
+    etudeOnglet = onglet;
+    droitNatifRelu = false;
+    el("titre-etudes-natives").textContent = t("Études natives entre niveaux", "Native studies between levels");
+    el("aide-etudes-natives").textContent = t(
+      "Marches et paliers dans la Planche. Supports et garde-corps non validés. Pas de trémie ni d’IFC pour ces formes.",
+      "Treads and landings in Planche. Supports and guards are not certified. No opening or IFC for these shapes.");
+    var actions = el("actions-etudes-natives");
+    var statut = el("etat-etudes-natives");
+    actions.textContent = "";
+    statut.textContent = "";
+    var estPose = onglet === "generer";
+    var liste;
+    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
+    if (estPose) {
+      var label = document.createElement("label");
+      liste = document.createElement("select");
+      liste.id = "type-etude-native";
+      label.htmlFor = liste.id;
+      label.textContent = t("Forme d’étude", "Study shape");
+      Object.keys(typesEtude).forEach(function (type) {
+        var opt = document.createElement("option");
+        opt.value = type;
+        opt.textContent = typesEtude[type];
+        liste.appendChild(opt);
+      });
+      liste.value = etudeChoisie;
+      liste.addEventListener("change", function () { etudeChoisie = liste.value; });
+      actions.appendChild(label);
+      actions.appendChild(liste);
+    }
+    var modifierDroit;
+    bouton.addEventListener("click", function () {
+      if (modifierDroit) { modifierDroit.remove(); modifierDroit = null; }
+      droitNatifRelu = false;
+      dessinerBoutons();
+      // L'action utilise le choix visible au clic, même si le dernier événement change n'a pas été rendu.
+      var typeCourant = liste && liste.value;
+      if (estPose && (onglet !== "generer" || !liste.isConnected || !Object.hasOwn(typesEtude, typeCourant))) {
+        statut.textContent = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+        return;
+      }
+      bouton.disabled = true;
+      if (liste) {
+        etudeChoisie = typeCourant;
+        liste.disabled = true;
+      }
+      statut.textContent = "";
+      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? { type: typeCourant } : {}).then(function (r) {
+        if (!bouton.isConnected) return;
+        if (estPose) {
+          statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");
+        } else if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
+          droitNatifRelu = true;
+          dessinerBoutons();
+          var coteDroit = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 4 });
+          var cote = function (fr, an, v) {
+            return t(fr, an) + " : " + (Number.isFinite(v) ? coteDroit.format(v) + " m" : t("Non évaluée", "Not assessed"));
+          };
+          statut.textContent = [
+            t("Escalier droit", "Straight stair"),
+            lireContexteDroit(r.contexteDroit),
+            cote("Hauteur posée", "Built rise", r.hauteurM),
+            cote("Hauteur des niveaux actuels", "Current level rise", r.hauteurNiveauxM),
+            cote("Hauteur de contremarche posée", "Built riser height", r.contremarcheM),
+            r.contremarches + " " + t("contremarches", "risers"),
+            cote("Longueur de volée", "Flight run", r.longueurM),
+            cote("Giron", "Going", r.gironM),
+            cote("Largeur", "Width", r.largeurM),
+            cote("Paillasse", "Waist slab", r.paillasseM),
+            r.geometrie === "intacte" ? t("Géométrie intacte", "Geometry intact") : t("Géométrie modifiée", "Geometry changed"),
+          ].join(" · ");
+          if (r.cibleEdition) {
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit.dataset.modifierDroitNatif = "";
+            modifierDroit.addEventListener("click", function () {
+              var action = modifierDroit;
+              bouton.disabled = true;
+              action.disabled = true;
+              fadi.action("modifier-droit-natif", r.cibleEdition).then(function (reponse) {
+                if (!action.isConnected || !reponse || reponse.annule || !reponse.change) return;
+                bouton.disabled = false;
+                bouton.click();
+              }, function (e) {
+                if (action.isConnected) statut.textContent = e && e.message ? e.message : t("Modification refusée", "Edit declined");
+              }).finally(function () {
+                if (action.isConnected) {
+                  action.disabled = false;
+                  bouton.disabled = false;
+                }
+              });
+            });
+            actions.appendChild(modifierDroit);
+          }
+        } else if (r && Object.hasOwn(typesEtude, r.type)) {
+          statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
+            + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
+            + lireDeclarationsEtude(r);
+        }
+      }, function (e) {
+        if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
+      }).finally(function () {
+        bouton.disabled = false;
+        if (liste) liste.disabled = false;
+      });
+    });
+    actions.appendChild(bouton);
   };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
@@ -131,6 +551,9 @@
     choisie = e.choisie || null;
     dessinerOnglets();
     dessinerFormulaire(e.formulaire, e.cleFormulaire);
+    dessinerSimulation(e);
+    dessinerCarteBim(e.carteBim);
+    afficherEtudesNatives();
     var r = el("resultats");
     r.textContent = "";
     e.resultats.forEach(function (x) {

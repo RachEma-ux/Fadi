@@ -7,7 +7,7 @@
  * donner ou retirer le droit de dessiner, retirer, arrêter la session (hôte) ; quitter (invité).
  */
 import { t } from "../messages";
-import type { EtatCanal, FicheSessionDessin, MembreProjet, ParticipantDessin, ProjetDessin } from "./session-dessin";
+import type { EtatCanal, FicheSessionDessin, MembreProjet, ParticipantDessin, ProjetDessin, ReservationVue } from "./session-dessin";
 
 export interface SessionInvitee {
   readonly projet: ProjetDessin;
@@ -45,6 +45,9 @@ export interface PropsPanneauSession {
   readonly onRetirer: (userId: string) => void;
   readonly onArreter: () => void;
   readonly onQuitter: () => void;
+  /** (F19, lot 4) Réservations de la session : nom de l'objet ou de la balise, heure. */
+  readonly reservations?: readonly (ReservationVue & { readonly nom: string; readonly heure: string })[];
+  readonly onLiberer?: (r: ReservationVue) => void;
 }
 
 const texteEtatCanal = (e: EtatCanal) => t(`planche.session.canal.${e}`);
@@ -130,6 +133,43 @@ export function PanneauSessionDessin(p: PropsPanneauSession) {
           })}
         </tbody>
       </table>
+      <h4 className="planche-session-sous-titre">{t("planche.reservation.titre", { nombre: String((p.reservations ?? []).length) })}</h4>
+      {(p.reservations ?? []).length === 0 ? (
+        <p className="planche-session-note" data-planche-session-reservations="0">{t("planche.reservation.aucune")}</p>
+      ) : (
+        <table className="planche-session-reservations" data-planche-session-reservations={(p.reservations ?? []).length}>
+          <thead>
+            <tr>
+              <th>{t("planche.reservation.objet")}</th>
+              <th>{t("planche.reservation.par")}</th>
+              <th>{t("planche.reservation.depuis")}</th>
+              <th aria-label={t("planche.session.actions")} />
+            </tr>
+          </thead>
+          <tbody>
+            {(p.reservations ?? []).map((r) => {
+              const mienne = r.auteurId === e.moi;
+              return (
+                <tr key={`${r.genre}:${r.cible}`} data-planche-session-reservation={`${r.genre}:${r.cible}`} data-planche-session-reservation-auteur={r.auteurId}>
+                  <td>{r.nom}</td>
+                  <td>
+                    <span className={`planche-session-pastille${mienne ? " planche-session-pastille-moi" : ""}`} style={mienne ? undefined : { ["--planche-participant" as string]: p.couleurs.get(r.auteurId) ?? "" }}>{mienne ? t("planche.session.vous") : r.auteur || r.auteurId}</span>
+                  </td>
+                  <td>{r.heure}</td>
+                  <td>
+                    {(mienne || hote) && (
+                      <button type="button" className="planche-bouton-texte" disabled={p.occupe} onClick={() => p.onLiberer?.(r)} data-planche-session-liberer={`${r.genre}:${r.cible}`}>
+                        {mienne ? t("planche.reservation.liberer-court") : t("planche.reservation.retirer")}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="planche-session-note">{t(hote ? "planche.reservation.aide-hote" : "planche.reservation.aide")}</p>
       {hote ? (
         <>
           <div className="planche-session-actions">

@@ -12,9 +12,9 @@
  * Aucune valeur n'est inventée : statut, indice, champs de la fiche et destinataires sont saisis ; les statuts proposés
  * viennent du gabarit de l'agence ou des jalons déjà posés.
  */
-import { REGLAGES_DEFAUT } from "./annotations.js";
+import { ANNOTATIONS_VIDES, REGLAGES_DEFAUT, type Annotations } from "./annotations.js";
 import { sha256Hex } from "./empreinte.js";
-import { type Contexte, type Definition, type Id, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
+import { type Contexte, type Definition, type Id, type Occurrence, effacerEntites, modeleVide, type Matrice4, type Modele, type Resultat, appliquer, composer, matriceMonde, modifierAnnotations } from "./geometrie-libre.js";
 import type { Vec3 } from "./vecteur.js";
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -307,26 +307,29 @@ function contenuDeveloppe(m: Modele, c: Contexte, profondeur = 0): unknown {
 }
 
 /** Objets comparables d'un modèle : occurrences de la racine, cotes, textes et plans de coupe, par identifiant. */
+/** Fiche d'une occurrence de la racine (empreintes par aspect). */
+function ficheOccurrence(m: Modele, id: Id, o: Occurrence): Fiche {
+  const d = m.definitions[o.definition];
+  const { transformation, materiau, balise, nom, donnees, definition: _d, id: _i, ...etat } = o;
+  // Métadonnées de la définition (nom, description, données…) : un composant renommé ou décrit autrement est « modifié ».
+  const { contenu: _c, id: _di, nom: nomDefinition, genre: _g, ...meta } = d ?? ({} as Partial<Definition>);
+  return {
+    nom: nom || d?.nom || id,
+    genre: d?.genre ?? "groupe",
+    aspects: {
+      geometrie: texteCanonique({ t: transformation, contenu: d ? contenuDeveloppe(m, d.contenu) : null }),
+      matiere: texteCanonique(materiau ?? null),
+      balise: texteCanonique(balise ?? null),
+      nom: texteCanonique({ o: nom ?? null, d: nomDefinition ?? null }),
+      donnees: texteCanonique({ o: donnees ?? null, d: meta }),
+      etat: texteCanonique(etat),
+    },
+  };
+}
+
 function objetsDe(m: Modele): Map<Id, Fiche> {
   const r = new Map<Id, Fiche>();
-  for (const [id, o] of Object.entries(m.racine.occurrences)) {
-    const d = m.definitions[o.definition];
-    const { transformation, materiau, balise, nom, donnees, definition: _d, id: _i, ...etat } = o;
-    // Métadonnées de la définition (nom, description, données…) : un composant renommé ou décrit autrement est « modifié ».
-    const { contenu: _c, id: _di, nom: nomDefinition, genre: _g, ...meta } = d ?? ({} as Partial<Definition>);
-    r.set(id, {
-      nom: nom || d?.nom || id,
-      genre: d?.genre ?? "groupe",
-      aspects: {
-        geometrie: texteCanonique({ t: transformation, contenu: d ? contenuDeveloppe(m, d.contenu) : null }),
-        matiere: texteCanonique(materiau ?? null),
-        balise: texteCanonique(balise ?? null),
-        nom: texteCanonique({ o: nom ?? null, d: nomDefinition ?? null }),
-        donnees: texteCanonique({ o: donnees ?? null, d: meta }),
-        etat: texteCanonique(etat),
-      },
-    });
-  }
+  for (const [id, o] of Object.entries(m.racine.occurrences)) r.set(id, ficheOccurrence(m, id, o));
   const a = m.annotations;
   const ajouter = (genre: ObjetCompare["genre"], table: Readonly<Record<Id, { readonly balise?: string; readonly nom?: string; readonly texte?: string }>> | undefined, defaut: string) => {
     for (const [id, x] of Object.entries(table ?? {})) {
@@ -417,5 +420,134 @@ export function segmentsDifferences(depuis: Modele, vers: Modele, c: Comparaison
     ajoutes: c.ajoutes.flatMap((o) => segmentsObjet(vers, o.id)),
     modifies: c.modifies.flatMap((o) => segmentsObjet(vers, o.id)),
     supprimes: c.supprimes.flatMap((o) => segmentsObjet(depuis, o.id)),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// (F19, lot 2 ; D11-F18-068) Historique d'un objet et rétablissement de cet objet seul
+
+/** Ce qui a changé un objet de la racine entre deux états : `"ajoute"` s'il n'était pas dans `avant` (ou `avant` absent
+ * de la comparaison, `null`), la liste des aspects changés sinon (vide = rien), `null` s'il n'est pas dans `apres`. */
+export function changementObjet(avant: Modele | null, apres: Modele, id: Id): "ajoute" | readonly AspectDifference[] | null {
+  const ob = apres.racine.occurrences[id];
+  if (!ob) return null;
+  const oa = avant?.racine.occurrences[id];
+  if (!avant || !oa) return "ajoute";
+  const a = ficheOccurrence(avant, id, oa).aspects;
+  const b = ficheOccurrence(apres, id, ob).aspects;
+  return ASPECTS.filter((x) => a[x] !== b[x]);
+}
+
+/** Même état de l'objet (tous aspects égaux) dans les deux modèles ; absent des deux = même état. */
+export function memeEtatObjet(a: Modele, b: Modele, id: Id): boolean {
+  const oa = a.racine.occurrences[id];
+  const ob = b.racine.occurrences[id];
+  if (!oa || !ob) return !oa && !ob;
+  const x = ficheOccurrence(a, id, oa).aspects;
+  const y = ficheOccurrence(b, id, ob).aspects;
+  return ASPECTS.every((k) => x[k] === y[k]);
+}
+
+/** Nom affiché d'un objet de la racine (comme la comparaison), `null` s'il n'y est pas. */
+export function nomObjet(m: Modele, id: Id): string | null {
+  const o = m.racine.occurrences[id];
+  return o ? ficheOccurrence(m, id, o).nom : null;
+}
+
+const TABLES_PAR_OBJET = ["murs", "dalles", "toitures", "escaliers"] as const;
+
+/**
+ * Remet l'objet `id` de la racine de `cible` dans l'état qu'il a dans `source` : son occurrence, sa définition et les
+ * définitions qu'elle contient, les entrées de bâtiment rattachées à lui (murs, dalles, toitures, escaliers) ; matière,
+ * balise et niveau qu'il porte sont repris de `source` s'ils manquent dans `cible`. Le reste de `cible` ne bouge pas.
+ * `null` si l'objet n'est pas dans `source` ou plus dans `cible`.
+ */
+export function retablirObjet(source: Modele, cible: Modele, id: Id): Modele | null {
+  return cible.racine.occurrences[id] ? poserObjet(source, cible, id) : null;
+}
+
+/**
+ * (F19, lot 3) « Extraire en Planche liée » : les objets `ids` de la racine forment une nouvelle Planche (mêmes
+ * identifiants et positions, numérotation reprise) et quittent celle-ci. `null` si l'un n'est pas un objet de la racine.
+ */
+export function extraireObjets(m: Modele, ids: readonly Id[]): { readonly extrait: Modele; readonly reste: Modele } | null {
+  if (!ids.length || ids.some((id) => !m.racine.occurrences[id])) return null;
+  let extrait: Modele = { ...modeleVide(), prochainId: m.prochainId };
+  for (const id of ids) extrait = poserObjet(m, extrait, id)!;
+  return { extrait, reste: effacerEntites(m, ids).modele };
+}
+
+function poserObjet(source: Modele, cible: Modele, id: Id): Modele | null {
+  const o = source.racine.occurrences[id];
+  if (!o) return null;
+  // Définitions de l'objet, imbriquées comprises (telles que dans `source`).
+  const definitions: Record<Id, Definition> = { ...cible.definitions };
+  const vues = new Set<Id>();
+  const reprendre = (defId: Id, profondeur: number) => {
+    if (profondeur > 32 || vues.has(defId)) return;
+    vues.add(defId);
+    const d = source.definitions[defId];
+    if (!d) return;
+    definitions[defId] = d;
+    for (const x of Object.values(d.contenu.occurrences)) reprendre(x.definition, profondeur + 1);
+  };
+  reprendre(o.definition, 0);
+  const a = cible.annotations;
+  const sa = source.annotations;
+  let annotations = a;
+  if (sa) {
+    const base = a ?? ANNOTATIONS_VIDES;
+    const suite: Record<string, unknown> = { ...base };
+    // Matières, balises et niveaux portés par l'objet et par tout ce que contiennent ses définitions (faces, arêtes,
+    // occurrences imbriquées) : repris de `source` s'ils manquent dans `cible` (revue Codex de #638).
+    const materiaux = new Set<string>();
+    const balises = new Set<string>();
+    const niveaux = new Set<string>();
+    const porte = (x: { readonly materiau?: string; readonly balise?: string; readonly niveau?: Id }) => {
+      if (x.materiau) materiaux.add(x.materiau);
+      if (x.balise) balises.add(x.balise);
+      if (x.niveau) niveaux.add(x.niveau);
+    };
+    porte(o);
+    for (const defId of vues) {
+      const c = source.definitions[defId]?.contenu;
+      if (!c) continue;
+      for (const f of Object.values(c.faces)) {
+        if (f.materiauRecto) materiaux.add(f.materiauRecto);
+        if (f.materiauVerso) materiaux.add(f.materiauVerso);
+        if (f.balise) balises.add(f.balise);
+      }
+      for (const x of Object.values(c.aretes)) if (x.balise) balises.add(x.balise);
+      for (const x of Object.values(c.occurrences)) porte(x);
+    }
+    const manquants = <T,>(ids: Set<string>, de: Readonly<Record<string, T>> | undefined, dans: Readonly<Record<string, T>> | undefined): Record<string, T> | null => {
+      const ajout = Object.fromEntries([...ids].filter((k) => de?.[k] !== undefined && dans?.[k] === undefined).map((k) => [k, de![k]!] as const));
+      return Object.keys(ajout).length ? { ...(dans ?? {}), ...ajout } : null;
+    };
+    const mat = manquants(materiaux, sa.materiaux, base.materiaux);
+    if (mat) suite["materiaux"] = mat;
+    const bal = manquants(balises, sa.balises, base.balises);
+    if (bal) suite["balises"] = bal;
+    const niv = manquants(niveaux, sa.niveaux, base.niveaux);
+    if (niv) suite["niveaux"] = niv;
+    for (const t of TABLES_PAR_OBJET) {
+      const de = (x: Annotations | undefined) => Object.entries((x?.[t] ?? {}) as Readonly<Record<Id, { readonly occurrence?: Id }>>);
+      const avant = de(base);
+      const apres = de(sa);
+      if (!avant.some(([, v]) => v.occurrence === id) && !apres.some(([, v]) => v.occurrence === id)) continue;
+      suite[t] = Object.fromEntries([...avant.filter(([, v]) => v.occurrence !== id), ...apres.filter(([, v]) => v.occurrence === id)]);
+    }
+    // Rien à reprendre : les annotations de `cible` restent les mêmes (aucune différence inutile).
+    const reprises = ["materiaux", "balises", "niveaux", ...TABLES_PAR_OBJET].some((k) => suite[k] !== (base as unknown as Record<string, unknown>)[k]);
+    if (reprises) annotations = suite as unknown as Annotations;
+  }
+  return {
+    ...cible,
+    // Les identifiants repris de `source` peuvent dépasser le compteur de `cible` (objet rétabli d'un état plus récent) :
+    // le compteur couvre les deux, la prochaine création ne réécrit rien (revue Codex de #638).
+    prochainId: Math.max(cible.prochainId, source.prochainId),
+    definitions,
+    racine: { ...cible.racine, occurrences: { ...cible.racine.occurrences, [id]: o } },
+    ...(annotations ? { annotations } : {}),
   };
 }

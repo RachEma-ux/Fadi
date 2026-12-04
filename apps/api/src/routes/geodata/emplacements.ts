@@ -12,7 +12,6 @@ import { newId } from "../../lib/ids.js";
 export const emplacementsRouter = Router();
 
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
-const COLONNES = "id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le";
 const vue = (e: Record<string, unknown>) => ({
   id: e["id"], lieu: e["lieu"], latitude: e["latitude"], longitude: e["longitude"], altitude: e["altitude"] ?? null, nord: e["nord"],
   revision: e["revision"], creeLe: e["cree_le"], modifieLe: e["modifie_le"],
@@ -27,13 +26,13 @@ const MESSAGES = {
 
 emplacementsRouter.get("/emplacements", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lignes = await requete(`SELECT ${COLONNES} FROM geodata_emplacements WHERE espace_id = $1 ORDER BY modifie_le DESC, id LIMIT 500`, [espaceId]);
+  const lignes = await requete(`SELECT id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le FROM geodata_emplacements WHERE espace_id = $1 ORDER BY modifie_le DESC, id LIMIT 500`, [espaceId]);
   res.json({ emplacements: lignes.map(vue) });
 });
 
 emplacementsRouter.get("/emplacements/:id", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const [e] = await requete(`SELECT ${COLONNES} FROM geodata_emplacements WHERE id = $1 AND espace_id = $2`, [req.params.id, espaceId]);
+  const [e] = await requete(`SELECT id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le FROM geodata_emplacements WHERE id = $1 AND espace_id = $2`, [req.params.id, espaceId]);
   if (!e) return introuvable(res);
   res.json(vue(e));
 });
@@ -45,7 +44,7 @@ emplacementsRouter.post("/emplacements", async (req, res) => {
   const id = newId("gdempl");
   const e = v.emplacement;
   const [l] = await requete(
-    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${COLONNES}`,
+    `INSERT INTO geodata_emplacements (id, espace_id, auteur_id, lieu, latitude, longitude, altitude, nord) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le`,
     [id, espaceId, req.user!.id, e.lieu, e.latitude, e.longitude, e.altitude, e.nord],
   );
   await journal(req.user!.id, "emplacement.cree", id, "succes");
@@ -63,7 +62,7 @@ emplacementsRouter.put("/emplacements/:id", async (req, res) => {
   const e = v.emplacement;
   const [l] = await requete(
     `UPDATE geodata_emplacements SET lieu = $4, latitude = $5, longitude = $6, altitude = $7, nord = $8, revision = revision + 1, modifie_le = now()
-      WHERE id = $1 AND espace_id = $2 AND revision = $3 RETURNING ${COLONNES}`,
+      WHERE id = $1 AND espace_id = $2 AND revision = $3 RETURNING id, lieu, latitude, longitude, altitude, nord, revision, cree_le, modifie_le`,
     [req.params.id, espaceId, revisionAttendue, e.lieu, e.latitude, e.longitude, e.altitude, e.nord],
   );
   if (!l) return erreur(res, 409, "revision_conflict", "L'emplacement a été modifié ailleurs : rechargez-le.", { revisionCourante: actuel["revision"] });

@@ -407,6 +407,23 @@ export function geometrieMurIntacte(m: Modele, w: Mur): boolean {
   return s !== null && geometrieSeule(s) === geometrieSeule(w.signature);
 }
 
+/**
+ * (F16, lot 1, Codex #637) Les dimensions du mur sont-elles encore celles de ses paramètres ? Géométrie du groupe
+ * inchangée, à la transformation de l'occurrence près, et cette transformation est un déplacement (rotation, symétrie,
+ * translation : aucune mise à l'échelle). Un mur étiré ou mis à l'échelle n'a plus l'épaisseur de ses couches.
+ */
+export function dimensionsMurConservees(m: Modele, w: Mur): boolean {
+  const s = signatureGroupe(m, w.occurrence);
+  const o = m.racine.occurrences[w.occurrence];
+  if (s === null || !o || geometrieSeule(sansTransformation(s)) !== geometrieSeule(sansTransformation(w.signature))) return false;
+  const T = o.transformation;
+  const col = (i: number) => [T[i]!, T[i + 1]!, T[i + 2]!] as const;
+  const pv = (a: readonly number[], b: readonly number[]) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+  const [a, b, c] = [col(0), col(4), col(8)];
+  const e = (x: number, y: number) => Math.abs(x - y) <= 1e-9;
+  return e(pv(a, a), 1) && e(pv(b, b), 1) && e(pv(c, c), 1) && e(pv(a, b), 0) && e(pv(a, c), 0) && e(pv(b, c), 0) && e(T[3]!, 0) && e(T[7]!, 0) && e(T[11]!, 0) && e(T[15]!, 1);
+}
+
 function validerParametres(p: ParametresMur): ErreurMur | null {
   if (!(Number.isFinite(p.epaisseur) && p.epaisseur > 0)) return "epaisseur";
   if (!(Number.isFinite(p.hauteur) && p.hauteur > 0)) return "hauteur";

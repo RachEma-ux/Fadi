@@ -5,9 +5,9 @@
     "fr": "Escalier paramétrique (droit, à palier, en L, en U, balancé) depuis la hauteur à franchir, solutions classées par confort, vérification, accessibilité et réouverture ; règles chargées d'un fichier sourcé.",
     "en": "Parametric stair (straight, with landing, L, U, winders) from the height to climb, solutions ranked by comfort, check, accessibility and reopening; rules loaded from a sourced file."
   },
-  "version": "1.0.0",
+  "version": "2.0.0",
   "auteur": "Fadi",
-  "protocole": "1.2",
+  "protocole": "1.7",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "evenements", "donnees", "fichiers"],
   "commandes": [
     { "id": "ouvrir-panneau", "libelle": { "fr": "Escaliers", "en": "Stairs" }, "icone": "ouvrir.svg", "raccourci": "Ctrl+Alt+Y" },

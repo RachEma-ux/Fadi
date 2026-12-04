@@ -92,6 +92,12 @@ export interface PropsBoutonOutils {
    * sa barre, ses commandes se rangent dessous.
    */
   famillesExtensions?: readonly FamilleExtension[];
+  /**
+   * F20, lot 0 (point 38, maquettes `f20-lot0-a` et `-b`) : récentes du compte (`<nature>:<id>`, la plus récente
+   * d'abord). Champ de recherche vide, elles forment le groupe « Récentes » en tête de la liste (au plus 8) ; une entrée
+   * masquée ou absente de la liste offerte n'est pas montrée.
+   */
+  recentes?: readonly string[];
 }
 
 /** Famille d'une extension installée : ses commandes, et sa barre (affichée ou masquée par l'étiquette de chaque ligne). */
@@ -110,6 +116,8 @@ export interface CommandeListe {
   readonly image?: string;
   readonly nom: string;
   readonly raccourci: string;
+  /** (Protocole 1.11) Second raccourci d'une commande d'extension, lui aussi actif ; montré « aussi … » dans le menu par familles. */
+  readonly raccourciSecond?: string;
   /** Motif d'indisponibilité (`null` = disponible). */
   readonly motif: string | null;
   readonly executer: () => void;
@@ -141,7 +149,7 @@ export function placementListeOutils(basBouton: number, basZone: number | null, 
   return { haut: telephone ? Math.round(basBouton + 4) : null, hauteurMax: Math.max(88, Math.floor(bas - basBouton - 12)) };
 }
 
-export function BoutonOutils({ outilId, raison, onChoisir, barres, etiquette, onAfficherBarre, onReinitialiser, reinitialisable, onNouvelleBarre, onDupliquerBarre, onModifierBarre, extensions = [], onBasculerExtension, commandes = [], variante = "outils", catalogue = OUTILS, famillesExtensions = [] }: PropsBoutonOutils) {
+export function BoutonOutils({ outilId, raison, onChoisir, barres, etiquette, onAfficherBarre, onReinitialiser, reinitialisable, onNouvelleBarre, onDupliquerBarre, onModifierBarre, extensions = [], onBasculerExtension, commandes = [], variante = "outils", catalogue = OUTILS, famillesExtensions = [], recentes = [] }: PropsBoutonOutils) {
   const [ouvert, setOuvert] = useState(false);
   const [requete, setRequete] = useState("");
   // Groupes dépliés : familles d'outils et groupes de commandes (« groupe », « reperes », « bois »).
@@ -312,6 +320,18 @@ export function BoutonOutils({ outilId, raison, onChoisir, barres, etiquette, on
       </div>
     </div>
   );
+  /** Groupe « Récentes » (F20, lot 0) : outils offerts et commandes de la liste, dans l'ordre des récentes, au plus 8. */
+  const lignesRecentes = recentes.flatMap((cle): { cle: string; nom: string; picto: DescriptionPictogramme; image?: string; raccourci: string | null; motif: string | null; lancer: () => void }[] => {
+    if (cle.startsWith("outil:")) {
+      const o = catalogue.find((x) => x.id === cle.slice(6));
+      if (!o) return [];
+      const motif = raison(o);
+      return [{ cle, nom: nomOutil(o), picto: pictoOutil(o.id), raccourci: raccourciOutil(o), motif, lancer: () => choisir(o.id) }];
+    }
+    const c = commandes.find((x) => `commande:${x.id}` === cle);
+    if (!c) return [];
+    return [{ cle, nom: c.nom, picto: c.picto, ...(c.image ? { image: c.image } : {}), raccourci: c.raccourci, motif: c.motif, lancer: () => { if (c.motif) return; fermer(false); c.executer(); } }];
+  }).slice(0, 8);
   const commandesDe = (g: GroupeCommande) => commandesRetenues.filter((c) => (c.groupe ?? "groupe") === g);
   const commandesCamera = commandesDe("camera");
   // Une famille sans outil retenu garde son groupe si une de ses commandes l'est (Zoom avant / arrière sous « Caméra »).
@@ -418,6 +438,33 @@ export function BoutonOutils({ outilId, raison, onChoisir, barres, etiquette, on
             />
           </div>
           <div id={idListe} className="planche-outils-arbre" role="menu" aria-label={t("outils.menu")}>
+            {!filtre && lignesRecentes.length > 0 && (() => {
+              const deplie = !familles.has("recentes-repliees");
+              return (
+                <div className="planche-outils-groupe" role="group" aria-label={t("outils.recentes")} data-outils-groupe="recentes">
+                  <button type="button" role="menuitem" className="planche-outils-famille" aria-expanded={deplie} data-outils-nav data-outils-famille="recentes" onClick={() => basculerFamille("recentes-repliees")}>
+                    <IconeSandbox nom={deplie ? "menu" : "sousMenu"} className="planche-outils-fleche" />
+                    {t("outils.recentes")}
+                  </button>
+                  {deplie && lignesRecentes.map((r) => (
+                    <div key={r.cle} className="planche-outils-ligne" role="none" data-outils-ligne-recente={r.cle}>
+                      <div className="planche-outils-tete" role="none">
+                        <button type="button" role="menuitem" className={`planche-outils-nom${r.motif ? " est-indisponible" : ""}`} aria-disabled={r.motif ? true : undefined} title={r.motif ? `${r.nom} — ${r.motif}` : r.raccourci ? `${r.nom} (${afficherRaccourci(r.raccourci)})` : r.nom} data-outils-nav data-outils-recente={r.cle} onClick={r.lancer}>
+                          {r.image ? <IconeExtension image={r.image} className="planche-outils-picto" /> : <Pictogramme picto={r.picto} className="planche-outils-picto" />}
+                          <span className="planche-outils-libelle">{r.nom}</span>
+                          {r.raccourci && (
+                            <>
+                              <span aria-hidden="true"> · </span>
+                              <kbd>{afficherRaccourci(r.raccourci)}</kbd>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
             {filtre && groupes.length === 0 && commandesRetenues.length === 0 && famillesRetenues.length === 0 && <p className="inspecteur-aide" role="none">{t("outils.aucun")}</p>}
             {groupesAffiches.map((g) => {
               const deplie = filtre || familles.has(g.famille);

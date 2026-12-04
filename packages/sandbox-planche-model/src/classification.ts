@@ -20,7 +20,7 @@ export interface CodeTable {
   readonly parent: string | null;
 }
 
-export type MotifRefusCode = "code" | "libelle" | "parent-inconnu" | "doublon" | "colonnes";
+export type MotifRefusCode = "code" | "libelle" | "parent-inconnu" | "doublon" | "colonnes" | "guillemets";
 
 export interface RefusLigneCode {
   /** Numéro de la ligne dans le fichier (1 = en-tête). */
@@ -46,7 +46,8 @@ const normaliser = (s: string): string =>
 const CONTROLE = /[\u0000-\u0008\u000b-\u001f]/;
 export const estTexteClassification = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length >= 1 && v.length <= max && !CONTROLE.test(v);
 
-function decouper(ligne: string, sep: string): string[] {
+/** Champs d'une ligne ; `null` si un champ entre guillemets n'est pas refermé (ligne mal formée, jamais devinée). */
+function decouper(ligne: string, sep: string): string[] | null {
   const champs: string[] = [];
   let courant = "";
   let guillemets = false;
@@ -66,6 +67,7 @@ function decouper(ligne: string, sep: string): string[] {
       courant = "";
     } else courant += c;
   }
+  if (guillemets) return null;
   champs.push(courant);
   return champs;
 }
@@ -82,7 +84,9 @@ export function lireFichierClassification(texte: string): LectureFichierClassifi
   if (lignes.length - 1 > BORNES_CLASSIFICATION.lignes) return { ok: false, erreur: "trop-de-lignes", detail: `${BORNES_CLASSIFICATION.lignes} codes au plus` };
   const entete = lignes[0]!;
   const sep = entete.includes(";") ? ";" : ",";
-  const noms = decouper(entete, sep).map(normaliser);
+  const champsEntete = decouper(entete, sep);
+  if (!champsEntete) return { ok: false, erreur: "en-tete", detail: "guillemet non refermé" };
+  const noms = champsEntete.map(normaliser);
   const index = new Map<Colonne, number>();
   for (const [i, n] of noms.entries()) {
     if (!(COLONNES as readonly string[]).includes(n) || index.has(n as Colonne)) return { ok: false, erreur: "en-tete", detail: `colonne inconnue ou répétée : « ${n} » (attendues : code, libellé, parent)` };
@@ -96,6 +100,11 @@ export function lireFichierClassification(texte: string): LectureFichierClassifi
     const brute = lignes[i]!;
     if (brute.trim() === "") continue;
     const champs = decouper(brute, sep);
+    if (!champs) {
+      // Guillemet ouvert sans fermeture : la ligne est refusée, son code lu au mieux pour la nommer.
+      refus.push({ ligne: i + 1, code: (brute.split(sep)[index.get("code")!] ?? "").replace(/"/g, "").trim(), motif: "guillemets" });
+      continue;
+    }
     const v = (c: Colonne): string => (index.has(c) ? (champs[index.get(c)!] ?? "") : "").trim();
     const code = v("code");
     if (champs.length > noms.length) {
@@ -129,18 +138,30 @@ export function lireFichierClassification(texte: string): LectureFichierClassifi
   }
   refus.sort((a, b) => a.ligne - b.ligne);
   const parents = new Map(gardes.map((c) => [c.code, c.parent] as const));
+  // Profondeur calculée sans récursion : on remonte la chaîne des parents jusqu'à un niveau connu (ou une boucle),
+  // puis on redescend en mémorisant ; chaque code n'est parcouru qu'une fois.
   const profondeur = new Map<string, number>();
-  const niveau = (code: string, vus: Set<string>): number => {
-    const connu = profondeur.get(code);
-    if (connu !== undefined) return connu;
-    const p = parents.get(code) ?? null;
-    // Une boucle de parents (A parent de B parent de A) compte comme un niveau ; jamais d'appel sans fin.
-    const n = p === null || vus.has(p) ? 1 : 1 + niveau(p, new Set([...vus, code]));
-    profondeur.set(code, n);
-    return n;
-  };
   let niveaux = 0;
-  for (const c of gardes) niveaux = Math.max(niveaux, niveau(c.code, new Set([c.code])));
+  for (const c of gardes) {
+    const chaine: string[] = [];
+    const dansChaine = new Set<string>();
+    let k: string | null = c.code;
+    let base = 0;
+    while (k !== null) {
+      const connu = profondeur.get(k);
+      if (connu !== undefined) {
+        base = connu;
+        break;
+      }
+      // Une boucle de parents (A parent de B parent de A) compte comme un niveau ; jamais de parcours sans fin.
+      if (dansChaine.has(k)) break;
+      chaine.push(k);
+      dansChaine.add(k);
+      k = parents.get(k) ?? null;
+    }
+    for (let j = chaine.length - 1; j >= 0; j--) profondeur.set(chaine[j]!, ++base);
+    niveaux = Math.max(niveaux, profondeur.get(c.code)!);
+  }
   return { ok: true, codes: gardes.map(({ code, libelle, parent }) => ({ code, libelle, parent })), refus, niveaux };
 }
 

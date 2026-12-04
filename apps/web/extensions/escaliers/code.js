@@ -7,7 +7,7 @@
 // largeur, exigences d'accessibilité) viennent d'un fichier de règles chargé par l'utilisateur, où chaque règle cite sa
 // source ; une règle non relue est marquée « à vérifier ». Sans règle, le critère est « non évaluable ».
 
-var VERSION = "1.0.0";
+var VERSION = "2.0.0";
 var PANNEAU = "escaliers";
 var ONGLETS = ["generer", "solutions", "verifier", "accessibilite", "rouvrir"];
 var FORMAT_REGLES = "fadi-regles-escaliers/1";
@@ -378,11 +378,10 @@ async function prisme(contour, origine, hauteur, nom) {
   m0.faces.forEach(function (f) { avant[f.id] = true; });
   m0.aretes.forEach(function (e) { avant[e.id] = true; });
   var nouveau = function (x) { return !avant[x.id]; };
-  for (var i = 0; i < contour.length; i++) {
-    var a = contour[i];
+  await planche.modele.lignes(contour.map(function (a, i) {
     var b = contour[(i + 1) % contour.length];
-    await planche.modele.ligne([origine[0] + a[0], origine[1] + a[1], origine[2]], [origine[0] + b[0], origine[1] + b[1], origine[2]]);
-  }
+    return [[origine[0] + a[0], origine[1] + a[1], origine[2]], [origine[0] + b[0], origine[1] + b[1], origine[2]]];
+  }));
   var m = await planche.modele.lire();
   var face = m.faces.filter(nouveau)[0];
   if (!face) throw new Error(tx().nombresInvalides);
@@ -412,7 +411,7 @@ async function dessiner(p, origine) {
 function lireParametres() {
   var x = tx();
   var p = { type: TYPES.indexOf(valeurs.type) >= 0 ? valeurs.type : "droit", H: lireNombre(valeurs.hauteur), n: lireNombre(valeurs.nombre), g: lireNombre(valeurs.giron), w: lireNombre(valeurs.largeur), portee: valeurs.portee };
-  if (!(p.H > 0) || !(p.n > 0) || !(p.g > 0) || !(p.w > 0)) return { erreur: x.nombresInvalides };
+  if (![p.H, p.n, p.g, p.w].every(function (v) { return Number.isFinite(v) && v > 0; })) return { erreur: x.nombresInvalides };
   if (p.n !== Math.floor(p.n) || p.n < 2 || p.n > MAX_MARCHES) return { erreur: x.tropDeMarches };
   if (p.type !== "droit" && p.n < 6) return { erreur: x.tropPeuPourType };
   return p;
@@ -531,7 +530,7 @@ async function escalierChoisi() {
   if (sel.length !== 1 || objets.length !== 1) return { erreur: tx().choisirEscalier };
   var d = await planche.donnees.lire(objets[0].id, "escalier");
   if (!d || TYPES.indexOf(d.type) < 0) return { erreur: tx().pasUnEscalier };
-  return { id: objets[0].id, nom: objets[0].nom, p: d };
+  return { id: objets[0].id, nom: objets[0].nom, p: d, v2: await planche.donnees.lire(objets[0].id, "escalier-v2") };
 }
 
 async function regenerer() {
@@ -540,6 +539,12 @@ async function regenerer() {
   if (e.erreur) return alerte(e.erreur);
   var p = lireParametres();
   if (p.erreur) return alerte(p.erreur);
+  // Le service 1.7 ne sait pas remplacer le contenu en gardant l'identité native.
+  if (e.v2) {
+    var certificat = e.v2.etatGeometrie;
+    var actuel = e.v2.format === "fadi-escalier/2" && certificat ? await lireEmpreinte(e.id).catch(function () { return null; }) : null;
+    return alerte(actuel && actuel === certificat.empreinte ? textesV2().miseAJour : textesV2().geometrie);
+  }
   var origine = Array.isArray(e.p.origine) && e.p.origine.length === 3 ? e.p.origine : [(await xMax()) + 2, 0, 0];
   var acces = await planche.donnees.lire(e.id, "accessibilite");
   await planche.operation.ouvrir(x.opRegenerer);
@@ -690,7 +695,7 @@ async function etatGenerer(sep, regles) {
     var ev = evaluer({ h: h, g: p.g, largeur: p.w, echappee: null }, porteeChoisie(regles));
     resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });
   }
-  return { formulaire: champsGenerer(regles), resultats: resultats, encart: encart };
+  return { formulaire: champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : simulationV2(p) };
 }
 
 async function etatSolutions(sep, regles) {
@@ -808,7 +813,63 @@ async function etatRouvrir(sep, regles) {
   }
   var r = await etatGenerer(sep, regles);
   r.resultats.unshift({ libelle: x.resume, valeur: e.nom });
+  var l = textesV2();
+  if (e.v2 && e.v2.format === "fadi-escalier/2") {
+    var courant = await lireEmpreinte(e.id).catch(function () { return null; });
+    var intact = !!(courant && e.v2.etatGeometrie && courant === e.v2.etatGeometrie.empreinte);
+    r.carteBim = { titre: l.carte, description: e.v2.id + " · " + (intact ? l.intact : l.geometrie), commandes: [] };
+  }
   return r;
+}
+
+// ——————————————————————————— Simulation de carte et relecture V2 défensive
+var textesV2 = function () {
+  return langue === "en" ? {
+    geometrie: "Stair geometry changed or could not be checked. Nothing was replaced.",
+    miseAJour: "Replacement must preserve the native object identity. This action is unavailable.",
+    carte: "BIM Stair object", intact: "Geometry matches the saved stair.",
+  } : {
+    geometrie: "Géométrie de l’escalier modifiée ou non vérifiable. Rien n’a été remplacé.",
+    miseAJour: "Le remplacement doit garder l’identité native de l’objet. Cette action est indisponible.",
+    carte: "Objet Escalier BIM", intact: "Géométrie conforme à l’escalier enregistré.",
+  };
+};
+
+/** Simulation SI dérivée des mêmes polygones que le dessin ; pas de coupe développée inventée. */
+function simulationV2(p) {
+  var l = marches(p);
+  var s = {
+    unite: "m", marches: l, encombrement: encombrement(l),
+    hauteur: p.H, giron: p.g, largeur: p.w, nombre: p.n,
+  };
+  if (p.type === "droit") {
+    var profil = [[0, 0]];
+    for (var i = 0; i < l.length; i++) profil.push([i * p.g, l[i].dessus], [(i + 1) * p.g, l[i].dessus]);
+    s.coupe = [profil];
+  }
+  return s;
+}
+
+async function lireEmpreinte(id) {
+  var o = (await planche.objets.lire()).objets.find(function (x) { return x.chemin.length === 1 && x.id === id; });
+  if (!o || o.masque || !o.axes) return null;
+  var axes = [o.axes.x, o.axes.y, o.axes.z];
+  var scalaire = function (a, b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; };
+  if (axes.some(function (a, i) { return axes.some(function (b, j) { return Math.abs(scalaire(a,b) - (i === j ? 1 : 0)) > 1e-6; }); }) ||
+      scalaire(vect(axes[0], axes[1]), axes[2]) < 1 - 1e-6) return null;
+  var lu = await planche.modele.lire({ portee: "monde", details: true });
+  var pt = function (p) { return axes.map(function (a) { return Math.round(scalaire(moins(p, o.origine), a) * 1e6); }); };
+  var lignes = [];
+  [[lu.faces, "f"], [lu.aretes, "a"]].forEach(function (lot) {
+    lot[0].filter(function (e) { return e.chemin[0] === id; }).forEach(function (e) {
+      lignes.push(JSON.stringify([lot[1], e.chemin.slice(1), e.id, e.points.map(pt), (e.contoursTrous || []).map(function (c) { return c.map(pt); })]));
+    });
+  });
+  if (!lignes.length) return null;
+  var body = lignes.sort().join("\n");
+  var h1 = 2166136261, h2 = 2246822507;
+  for (var i = 0; i < body.length; i++) { h1 = Math.imul(h1 ^ body.charCodeAt(i), 16777619); h2 = Math.imul(h2 ^ body.charCodeAt(i), 3266489909); }
+  return "geom-1:" + (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
 }
 
 // ——————————————————————————————————————————————— Panneau
@@ -832,6 +893,8 @@ async function etat() {
     formulaire: e.formulaire || [],
     resultats: e.resultats || [],
     encart: e.encart || null,
+    simulation: e.simulation || null,
+    carteBim: e.carteBim || null,
     colonnes: e.colonnes || [],
     lignes: lignes.slice(page * LIGNES_PAR_PAGE, (page + 1) * LIGNES_PAR_PAGE),
     vide: e.vide || null,

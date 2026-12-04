@@ -6,9 +6,10 @@
  */
 import { texteSource } from "./sections-planche";
 import { type DragEvent as EvenementGlisse, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Scene, type Vec3, provenanceArete } from "@parcours/sandbox-planche-model";
+import { type Emplacement, dateDuRang, positionSoleil, rangDuJour, type Pictogramme as DescriptionPictogramme, type FormatCote, REGLAGES_DEFAUT, controlerCotes, aire, altitudeNGF, contexte, texteCoordonnee, versProjete, type CoordonneesProjetees, dist, estSolide, genreAnnotation, motifNonSolide, nombreOccurrences, niveauxTries, texteAltitude, murDeOccurrence, murIntact, typesMursTries, epaisseurType, type Mur, dalleDeOccurrence, dalleIntacte, surfaceDalle, USAGES_DALLE, type UsageDalle, toitureDeOccurrence, toitureIntacte, escalierDeOccurrence, escalierIntact, courbeLibreDeLaSelection, infoCourbeLibre, calculEscalier, dalleDArrivee, tremiePercee, altitudeFaitage, surfaceRampante, TYPES_TOITURE, type TypeToiture, jonctionsDuMur, longueurAxe, baseDesBaies, lireNombreSaisi, GENRES_BAIE, type BaieMur, type SaisieBaie, volume, type Id, type MetadonneesDefinition, type Modele, type OrigineObjet, type ReglagesPlanche, type Vec3, provenanceArete, COTES_PANNEAU, panneauRedimensionnable, coteDebit, formuleDebit, type CotePanneau } from "@parcours/sandbox-planche-model";
 import { type CleMessage, t } from "../messages";
 import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
+import { ListeMesScenes, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
@@ -229,6 +230,10 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   baie?(mur: Id, baie: Id, changement: Partial<SaisieBaie> | null): void;
   /** (Cas 4, lot C1, étape 4a) Modifie une dalle (épaisseur, usage) ou retire une de ses trémies : reconstruite en un pas. */
   dalle?(dalle: Id, changement: { readonly epaisseur?: string; readonly usage?: UsageDalle | null; readonly retirerTremie?: number }): void;
+  /** (F08, lot 0) Modifie un panneau (cotes en mm, sens du fil, chants) : un pas d'historique par changement. */
+  panneau?(definition: Id, changement: ChangementPanneauSaisi): void;
+  /** (F08, lot 0) Épaisseur (mm) et source de la matière d'un panneau ; vide : effacée. */
+  matierePanneau?(materiau: Id, valeurs: { readonly epaisseur?: string; readonly source?: string }): void;
   /** (Cas 4, lot C1, étape 4b) Modifie une toiture (type, pente, épaisseur) : reconstruite en un pas. */
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
   /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
@@ -244,7 +249,9 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (F16, lot 4) Retire le code d'une table, en un pas. */
   retirerCode?(occurrence: Id, table: string): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
-  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
+  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true; readonly signatureAttendue?: string }): void;
+  /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
+  segmentsCourbe?(courbe: Id, texte: string): void;
 }
 
 /** (Cas 4, niveaux d'étage) Niveau d'un objet de la racine et son altitude (NGF quand le niveau de référence est déclaré). */
@@ -874,6 +881,129 @@ function InfoDalle({ modele, occurrence, separateur, lecture, actions }: { model
   );
 }
 
+/** (F08, lot 0) Changement d'un panneau tel que saisi dans l'Info entité (textes en mm, relus par l'action). */
+export type ChangementPanneauSaisi =
+  | { readonly genre: "cotes"; readonly cote: "longueur" | "largeur" | "epaisseur"; readonly valeur: string }
+  | { readonly genre: "tourner-fil" }
+  | { readonly genre: "verrouiller-fil"; readonly verrouille: boolean }
+  | { readonly genre: "chant"; readonly cote: CotePanneau; readonly epaisseur: string; readonly matiere?: string };
+
+/** Champ texte validé à la sortie ou par Entrée (valeur de départ resynchronisée quand le modèle change). */
+function ChampValide({ valeur, fige, libelle, onValider, ...data }: { valeur: string; fige: boolean; libelle: string; onValider: (v: string) => void; [k: `data-${string}`]: unknown }) {
+  const [texte, setTexte] = useState(valeur);
+  useEffect(() => setTexte(valeur), [valeur]);
+  const valider = () => {
+    if (texte !== valeur) onValider(texte);
+  };
+  return <input value={texte} disabled={fige} aria-label={libelle} onChange={(e) => setTexte(e.target.value)} onBlur={valider} onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") valider(); }} {...data} />;
+}
+
+/**
+ * (F08, lot 0 ; maquette f08-lot0b) Pièce panneau : dimensions propres en mm, matière et sa source, sens du fil (tourner
+ * de 90°, verrouiller), chants par côté, cote finie et cote de débit avec la formule affichée.
+ */
+function InfoPanneau({ modele, definition, materiau, separateur, lecture, actions }: { modele: Modele; definition: Id; materiau: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const p = modele.definitions[definition]?.panneau;
+  if (!p) return null;
+  const fige = lecture || !actions.panneau;
+  const cotesPilotables = panneauRedimensionnable(modele, definition);
+  const mm = (x: number) => (x * 1000).toFixed(1).replace(".", separateur);
+  const mat = materiau ? modele.annotations?.materiaux[materiau] : undefined;
+  const debit = coteDebit(p);
+  const formule = formuleDebit(p, separateur);
+  const changer = (c: ChangementPanneauSaisi) => actions.panneau?.(definition, c);
+  const cote = (cle: "longueur" | "largeur" | "epaisseur", libelle: string) => (
+    <>
+      <dt>{libelle}</dt>
+      <dd>
+        <ChampValide valeur={mm(p[cle])} fige={fige || !cotesPilotables} libelle={libelle} onValider={(v) => changer({ genre: "cotes", cote: cle, valeur: v })} data-planche-info-panneau-cote={cle} /> mm
+      </dd>
+    </>
+  );
+  return (
+    <>
+      <dt>{t("planche.info.panneau")}</dt>
+      <dd data-planche-info-panneau={definition}>{t("planche.info.panneau.note")}</dd>
+      <dt className="planche-info-titre planche-info-large">{t("planche.panneau.dimensions")}</dt>
+      {!cotesPilotables && <dd className="planche-info-large">{t("planche.panneau.erreur.geometrie-modifiee")}</dd>}
+      {cote("longueur", p.fil === "longueur" ? t("planche.panneau.longueur.fil") : t("planche.panneau.longueur"))}
+      {cote("largeur", p.fil === "largeur" ? t("planche.panneau.largeur.fil") : t("planche.panneau.largeur"))}
+      {cote("epaisseur", t("planche.panneau.epaisseur"))}
+      <dt>{t("planche.panneau.matiere")}</dt>
+      <dd data-planche-info-panneau-matiere={materiau ?? ""}>
+        {mat ? (
+          <>
+            <span translate="no">{mat.nom}</span> · {t("planche.panneau.matiere.epaisseur")}{" "}
+            <ChampValide valeur={mat.epaisseur !== undefined ? mm(mat.epaisseur) : ""} fige={lecture || !actions.matierePanneau} libelle={t("planche.panneau.matiere.epaisseur")} onValider={(v) => actions.matierePanneau?.(mat.id, { epaisseur: v })} data-planche-info-panneau-matiere-epaisseur /> mm · {t("planche.panneau.source")}{" "}
+            <ChampValide valeur={mat.source ?? ""} fige={lecture || !actions.matierePanneau} libelle={t("planche.panneau.source")} onValider={(v) => actions.matierePanneau?.(mat.id, { source: v })} data-planche-info-panneau-source />
+          </>
+        ) : (
+          t("planche.panneau.matiere.aucune")
+        )}
+      </dd>
+      <dt>{t("planche.panneau.fil")}</dt>
+      <dd data-planche-info-panneau-fil={p.fil} data-planche-info-panneau-fil-verrouille={p.filVerrouille}>
+        {p.fil === "longueur" ? t("planche.panneau.fil.longueur") : t("planche.panneau.fil.largeur")}{" "}
+        <button type="button" disabled={fige} onClick={() => changer({ genre: "tourner-fil" })} data-planche-info-panneau-tourner>
+          {t("planche.panneau.fil.tourner")}
+        </button>{" "}
+        <button type="button" disabled={fige} aria-pressed={p.filVerrouille} onClick={() => changer({ genre: "verrouiller-fil", verrouille: !p.filVerrouille })} data-planche-info-panneau-verrou>
+          {p.filVerrouille && <IconeSandbox nom="verrou" />} {p.filVerrouille ? t("planche.panneau.fil.verrouille") : t("planche.panneau.fil.deverrouille")}
+        </button>
+      </dd>
+      <dd className="planche-info-large">
+        <table className="planche-info-table" data-planche-info-panneau-chants>
+          <thead>
+            <tr>
+              <th>{t("planche.panneau.chants")}</th>
+              <th>{t("planche.panneau.chants.epaisseur")}</th>
+              <th>{t("planche.panneau.chants.matiere")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {COTES_PANNEAU.map((c) => {
+              const ch = p.chants[c];
+              const libelle = t(`planche.panneau.chant.${c}` as Parameters<typeof t>[0]);
+              return (
+                <tr key={c} data-planche-info-panneau-chant={c}>
+                  <td>{libelle}</td>
+                  <td>
+                    <ChampValide valeur={ch ? mm(ch.epaisseur) : ""} fige={fige} libelle={`${libelle} · ${t("planche.panneau.chants.epaisseur")}`} onValider={(v) => changer({ genre: "chant", cote: c, epaisseur: v, ...(ch?.matiere ? { matiere: ch.matiere } : {}) })} data-planche-info-panneau-chant-epaisseur={c} /> {ch ? "mm" : t("planche.panneau.chant.aucun")}
+                  </td>
+                  <td>{ch ? <ChampValide valeur={ch.matiere ?? ""} fige={fige} libelle={`${libelle} · ${t("planche.panneau.chants.matiere")}`} onValider={(v) => changer({ genre: "chant", cote: c, epaisseur: mm(ch.epaisseur), matiere: v })} data-planche-info-panneau-chant-matiere={c} /> : null}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <table className="planche-info-table" data-planche-info-panneau-cotes>
+          <thead>
+            <tr>
+              <th>{t("planche.panneau.cotes")}</th>
+              <th>{t("planche.panneau.cote.longueur")}</th>
+              <th>{t("planche.panneau.cote.largeur")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.panneau.cote.finie")}</td>
+              <td>{mm(p.longueur)}</td>
+              <td>{mm(p.largeur)}</td>
+            </tr>
+            <tr>
+              <td>{t("planche.panneau.cote.debit")}</td>
+              <td><strong data-planche-info-panneau-debit-longueur={debit.longueur}>{mm(debit.longueur)}</strong></td>
+              <td><strong data-planche-info-panneau-debit-largeur={debit.largeur}>{mm(debit.largeur)}</strong></td>
+            </tr>
+          </tbody>
+        </table>
+        <p className="planche-info-encart" data-planche-info-panneau-formule>{t("planche.panneau.formule", { longueur: formule.longueur, largeur: formule.largeur })}</p>
+        <p className="planche-info-note">{t("planche.panneau.note")}</p>
+      </dd>
+    </>
+  );
+}
+
 /** (Cas 4, lot C1, étape 4b) Toiture reprise de l'Atelier : type, pente, épaisseur, faîtage et surface rampante calculés (maquette c1-etape-4b). */
 function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
   const tt = toitureDeOccurrence(modele, occurrence);
@@ -937,12 +1067,17 @@ function InfoToiture({ modele, occurrence, separateur, lecture, actions }: { mod
 function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { modele: Modele; occurrence: Id; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
   const es = escalierDeOccurrence(modele, occurrence);
   const ecrire = (v: number, n: number) => v.toFixed(n).replace(".", separateur);
+  type Champ = "largeur" | "contremarches" | "paillasse";
+  const saisies = useRef<Partial<Record<Champ, { texte: string; id: Id; signature: string }>>>({});
   const [largeur, setLargeur] = useState(es ? ecrire(es.largeur, 2) : "");
   const [contremarches, setContremarches] = useState(es ? String(es.contremarches) : "");
   const [paillasse, setPaillasse] = useState(es ? ecrire(es.paillasse, 2) : "");
-  useEffect(() => setLargeur(es ? ecrire(es.largeur, 2) : ""), [es?.largeur, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setContremarches(es ? String(es.contremarches) : ""), [es?.contremarches]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setPaillasse(es ? ecrire(es.paillasse, 2) : ""), [es?.paillasse, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    saisies.current = {};
+    setLargeur(es ? ecrire(es.largeur, 2) : "");
+    setContremarches(es ? String(es.contremarches) : "");
+    setPaillasse(es ? ecrire(es.paillasse, 2) : "");
+  }, [es?.id, es?.signature, es?.largeur, es?.contremarches, es?.paillasse, separateur]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!es) return null;
   const intact = escalierIntact(modele, es);
   const fige = lecture || !intact || !actions.escalier;
@@ -951,16 +1086,41 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
   const nomNiveau = (id: Id) => niveaux[id]?.nom ?? id;
   const dalle = dalleDArrivee(modele, es);
   const percee = dalle !== null && tremiePercee(dalle, es);
-  const touche = (valider: () => void) => (e: { key: string; stopPropagation(): void }) => {
-    e.stopPropagation();
-    if (e.key === "Enter") valider();
+  // Consommer le brouillon AVANT l’action : Entrée puis blur, ou Échap puis blur, ne rejouent pas la saisie.
+  const champEscalier = (champ: Champ, actuelle: string, afficher: (texte: string) => void) => {
+    const valider = () => {
+      const saisie = saisies.current[champ];
+      delete saisies.current[champ];
+      if (!saisie) return;
+      if (fige || saisie.id !== es.id || saisie.signature !== es.signature) {
+        afficher(actuelle);
+        return;
+      }
+      if (saisie.texte === actuelle || lireNombreSaisi(saisie.texte) === es[champ]) {
+        afficher(actuelle);
+        return;
+      }
+      // La Planche vérifie une seconde fois le contexte, la sélection et l’empreinte dans son opération.
+      actions.escalier?.(saisie.id, { [champ]: saisie.texte, signatureAttendue: saisie.signature });
+    };
+    return {
+      onChange: (e: { target: { value: string } }) => {
+        const texte = e.target.value;
+        const origine = saisies.current[champ] ?? { id: es.id, signature: es.signature };
+        saisies.current[champ] = { ...origine, texte };
+        afficher(texte);
+      },
+      onBlur: valider,
+      onKeyDown: (e: { key: string; stopPropagation(): void }) => {
+        e.stopPropagation();
+        if (e.key === "Enter") valider();
+        if (e.key === "Escape") {
+          delete saisies.current[champ];
+          afficher(actuelle);
+        }
+      },
+    };
   };
-  const valider = (champ: "largeur" | "contremarches" | "paillasse", saisie: string, actuelle: string) => () => {
-    if (saisie !== actuelle) actions.escalier?.(es.id, { [champ]: saisie });
-  };
-  const validerLargeur = valider("largeur", largeur, ecrire(es.largeur, 2));
-  const validerContremarches = valider("contremarches", contremarches, String(es.contremarches));
-  const validerPaillasse = valider("paillasse", paillasse, ecrire(es.paillasse, 2));
   return (
     <>
       <dt>{t("planche.info.escalier")}</dt>
@@ -971,18 +1131,18 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
       <dd data-planche-info-escalier-hauteur={calcul?.hauteur ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.hauteur.valeur", { valeur: ecrire(calcul.hauteur, 2) })}</dd>
       <dt>{t("planche.info.escalier.contremarches")}</dt>
       <dd>
-        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} onChange={(e) => setContremarches(e.target.value)} onBlur={validerContremarches} onKeyDown={touche(validerContremarches)} data-planche-info-escalier-contremarches={es.contremarches} />
+        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} {...champEscalier("contremarches", String(es.contremarches), setContremarches)} data-planche-info-escalier-contremarches={es.contremarches} />
         {calcul !== null && <span data-planche-info-escalier-contremarche={calcul.contremarche}>{` · ${ecrire(calcul.contremarche, 3)} m`}</span>}
       </dd>
       <dt>{t("planche.info.escalier.giron")}</dt>
       <dd data-planche-info-escalier-giron={calcul?.giron ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.giron.valeur", { valeur: ecrire(calcul.giron, 3) })}</dd>
       <dt>{t("planche.escalier.largeur")}</dt>
       <dd>
-        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} onChange={(e) => setLargeur(e.target.value)} onBlur={validerLargeur} onKeyDown={touche(validerLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
+        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} {...champEscalier("largeur", ecrire(es.largeur, 2), setLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
       </dd>
       <dt>{t("planche.escalier.paillasse")}</dt>
       <dd>
-        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} onChange={(e) => setPaillasse(e.target.value)} onBlur={validerPaillasse} onKeyDown={touche(validerPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
+        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} {...champEscalier("paillasse", ecrire(es.paillasse, 2), setPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
       </dd>
       {dalle === null ? (
         <dd className="planche-info-large" data-planche-info-escalier-tremie="sans-dalle">{t("planche.info.escalier.tremie.sans-dalle")}</dd>
@@ -1059,7 +1219,59 @@ function SectionStyleTexte({ modele, ids, lecture, separateur, actions }: { mode
   );
 }
 
-export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode }) {
+/** Info entité d'une courbe libre (F03, lot 0 ; maquette `f03-lot0-info-entite.png`). */
+function InfoCourbeLibre({ modele, courbe, dans, separateur, lecture, actions }: { modele: Modele; courbe: Id; dans: Id | undefined; separateur: "." | ","; lecture: boolean; actions: ActionsInfoEntite }) {
+  const info = infoCourbeLibre(modele, courbe, dans !== undefined ? { dans } : {});
+  const [segments, setSegments] = useState(info ? String(info.segments) : "");
+  useEffect(() => setSegments(info ? String(info.segments) : ""), [info?.segments, courbe]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!info) return null;
+  const ecrire = (v: number) => v.toFixed(2).replace(".", separateur);
+  const fige = lecture || info.segmentsMin === null || !actions.segmentsCourbe;
+  const valider = () => {
+    if (segments.trim() !== String(info.segments)) actions.segmentsCourbe?.(courbe, segments.trim());
+  };
+  const balise = info.balise === "multiple" ? t("planche.info.multiple") : info.balise === null ? t("planche.info.sans-balise") : (modele.annotations?.balises?.[info.balise]?.nom ?? info.balise);
+  return (
+    <dl className="planche-info" data-planche-info="courbe-libre" data-planche-info-courbe-genre={info.genre}>
+      <dt>{t("planche.info.courbe-libre.genre")}</dt>
+      <dd>{t(`planche.info.courbe-libre.genre.${info.genre}`)}</dd>
+      {info.points && (
+        <>
+          <dt>{t("planche.info.courbe-libre.points")}</dt>
+          <dd data-planche-info-courbe-points={info.points.total}>{t("planche.info.courbe-libre.points.valeur", { total: String(info.points.total), angles: String(info.points.angles), lisses: String(info.points.lisses) })}</dd>
+        </>
+      )}
+      <dt>{t("planche.info.segments")}</dt>
+      <dd>
+        <input
+          value={segments}
+          inputMode="numeric"
+          size={4}
+          disabled={fige}
+          aria-label={t("planche.info.segments")}
+          onChange={(e) => setSegments(e.target.value)}
+          onBlur={valider}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") valider();
+          }}
+          data-planche-info-courbe-segments={info.segments}
+        />
+        {info.segmentsMin !== null && <span className="planche-info-note">{` ${t("planche.info.courbe-libre.bornes", { min: String(info.segmentsMin) })}`}</span>}
+      </dd>
+      <dt>{t("planche.info.longueur")}</dt>
+      <dd data-planche-info-courbe-longueur={info.longueur}>{`${ecrire(info.longueur)} m`}</dd>
+      <dt>{t("planche.info.courbe-libre.plan")}</dt>
+      <dd>{info.plan.altitude === null ? t(`planche.info.courbe-libre.plan.${info.plan.orientation}`) : t("planche.info.courbe-libre.plan.horizontal-altitude", { altitude: ecrire(info.plan.altitude) })}</dd>
+      <dt>{t("planche.info.courbe-libre.fermee")}</dt>
+      <dd data-planche-info-courbe-fermee={info.fermee}>{info.fermee ? t("planche.info.courbe-libre.oui") : t("planche.info.courbe-libre.non")}</dd>
+      <dt>{t("planche.info.balise")}</dt>
+      <dd>{balise}</dd>
+    </dl>
+  );
+}
+
+export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur, precision = 2, actions, referenceNiveaux = null, echelle, coupe, decoupe }: { modele: Modele; selection: readonly Id[]; dans: Id | undefined; lecture: boolean; separateur: "." | ","; precision?: number; actions: ActionsInfoEntite; referenceNiveaux?: number | null; /** (Cas 2, lot 2, n° 47) Remise à l'échelle d'un import, posée par la Planche. */ echelle?: ReactNode; /** (Cas 2, lot 4) Section du plan de coupe choisi, posée par la Planche. */ coupe?: (planId: Id) => ReactNode; /** (F22, lot 1) Rubrique « Découpe » d'un gabarit, posée par la Planche. */ decoupe?: (occurrence: Id) => ReactNode }) {
   const c = contexte(modele, dans);
   const materiaux = Object.values(modele.annotations?.materiaux ?? {});
   const balises = Object.values(modele.annotations?.balises ?? {});
@@ -1085,6 +1297,9 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
     </select>
   );
   if (ids.length === 0) return <p className="inspecteur-aide" data-planche-info="aucune">{t("planche.info.aucune")}</p>;
+  // F03, lot 0 : une courbe libre sélectionnée (toutes ses arêtes) a sa propre Info entité.
+  const courbeLibre = courbeLibreDeLaSelection(modele, ids, dans !== undefined ? { dans } : {});
+  if (courbeLibre) return <InfoCourbeLibre key={courbeLibre} modele={modele} courbe={courbeLibre} dans={dans} separateur={separateur} lecture={lecture} actions={actions} />;
   if (ids.length > 1) {
     const faces = ids.filter((id) => c.faces[id]);
     const recto = new Set(faces.map((id) => c.faces[id]!.materiauRecto ?? ""));
@@ -1199,10 +1414,12 @@ export function PanneauInfoEntite({ modele, selection, dans, lecture, separateur
             <dd data-planche-info-source {...(d.piece.source.genre === "saisie" ? {} : { translate: "no" as const })}>{d.piece.source.genre === "saisie" ? t("planche.info.piece.saisie") : texteSource(d.piece.source)}</dd>
           </>
         )}
+        {d?.panneau && <InfoPanneau modele={modele} definition={occ.definition} materiau={occ.materiau} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoMur modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoDalle modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoToiture modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
         {dans === undefined && <InfoEscalier modele={modele} occurrence={id} separateur={separateur} lecture={lecture} actions={actions} />}
+        {decoupe?.(id)}
         <dt>{t("planche.info.occurrence")}</dt>
         <dd>
           <input value={occ.nom ?? ""} disabled={lecture} placeholder={occ.id} aria-label={t("planche.info.occurrence")} onChange={(e) => actions.renommerOccurrence(id, e.target.value)} data-planche-info-occurrence />
@@ -1529,7 +1746,12 @@ export function PanneauAffichage({ options, onOptions, onReafficher, onSupprimer
 // ---------------------------------------------------------------------------------------------------------------
 // Scènes
 
-export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onAppliquer, onSupprimer, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere }: {
+export function PanneauScenes({ modele, lecture, projection, champDeVision, onAjouter, onMettreAJour, onVueStandard, onProjection, onChampDeVision, rappelerRepere = false, onRappelerRepere, active, edition, onEdition, actions, exclues, onCocher, serie }: {
+  /** F17, lot 1 : scènes décochées de la série d'images (cochées par défaut) ; absent : pas de case. */
+  exclues?: ReadonlySet<Id>;
+  onCocher?: (id: Id, coche: boolean) => void;
+  /** F17, lot 1 : section « Série d'images », sous la liste. */
+  serie?: ReactNode;
   /** Chantier Axes (AX-3) : capturer le repère de travail avec la caméra (option visible, décochée par défaut). */
   rappelerRepere?: boolean;
   onRappelerRepere?: (v: boolean) => void;
@@ -1539,14 +1761,15 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
   champDeVision: number;
   onAjouter: () => void;
   onMettreAJour: (id: Id) => void;
-  onAppliquer: (s: Scene) => void;
-  onSupprimer: (id: Id) => void;
+  /** (F14, lot 1) Scène active, renommage en cours et opérations de la liste « Mes scènes ». */
+  active: Id | null;
+  edition: EditionListe;
+  onEdition: (e: EditionListe) => void;
+  actions: ActionsListeScenes;
   onVueStandard: (v: VueStandard) => void;
   onProjection: (p: "perspective" | "parallele") => void;
   onChampDeVision: (deg: number) => void;
 }) {
-  const scenes = Object.values(modele.annotations?.scenes ?? {});
-  const [active, setActive] = useState<Id | null>(null);
   return (
     <div className="planche-options" data-planche-scenes>
       <div className="barre-groupe">
@@ -1578,26 +1801,8 @@ export function PanneauScenes({ modele, lecture, projection, champDeVision, onAj
       </div>
       <p className="inspecteur-aide">{t("planche.scenes.nord")}</p>
       <h4>{t("planche.scenes.mes")}</h4>
-      {scenes.length === 0 && <p className="inspecteur-aide">{t("planche.scenes.aucune")}</p>}
-      <ul className="planche-liste-panneau">
-        {scenes.map((s) => (
-          <li key={s.id} className={active === s.id ? "est-actif" : undefined} data-planche-scene={s.id}>
-            <button
-              type="button"
-              className="planche-ligne-choix"
-              onClick={() => {
-                setActive(s.id);
-                onAppliquer(s);
-              }}
-            >
-              {s.nom} <span className="inspecteur-aide">{s.projection === "parallele" ? t("planche.scenes.parallele") : `${virgule(s.champDeVision, 0)}°`}{s.repere ? ` · ${t("planche.scenes.repere")}` : ""}</span>
-            </button>
-            {!lecture && (
-              <button type="button" className="canevas-icone" aria-label={t("planche.scenes.supprimer")} title={t("planche.scenes.supprimer")} onClick={() => onSupprimer(s.id)}><IconeSandbox nom="fermer" /></button>
-            )}
-          </li>
-        ))}
-      </ul>
+      <ListeMesScenes modele={modele} lecture={lecture} active={active} edition={edition} onEdition={onEdition} actions={actions} exclues={exclues} onCocher={onCocher} />
+      {serie}
     </div>
   );
 }

@@ -28,6 +28,11 @@
         "de": "modules/geodata",
         "interdits": ["modules/studio", "modules/atelier", "modules/parcours", "modules/sandbox", "modules/projets-sources", "modules/pilotage", "routes/ProjectShell", "lib/api"],
         "motif": "GeoData (9ᵉ module, ADR-GEODATA-01/02) est autonome des projets : il n'importe ni le Studio, ni l'Atelier, ni le Parcours, ni le Sandbox, ni les projets et leur pilotage, ni ProjectShell, ni le client d'API général (son client minimal parle seulement à /geodata/api)"
+      },
+      {
+        "de": "lib/moteur-3d",
+        "interdits": ["modules", "routes", "lib/api", "lib/auth-context", "lib/access"],
+        "motif": "le noyau 3D partagé (ADR-MOTEUR3D-01) n'importe aucun module, aucune route, ni le client d'API ou le contexte d'accès : les modules l'importent, jamais l'inverse"
       }
     ],
     "interfacesPubliques": {

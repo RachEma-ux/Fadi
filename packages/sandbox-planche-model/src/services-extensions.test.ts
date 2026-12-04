@@ -280,6 +280,49 @@ describe("services d'une extension — protocole 1.1 (plans reçus)", () => {
     expect(servir(acces, "modele.modifier", { fonction: "cercle", arguments: [[0, 0, 0], 1, [0, 0, 1], 2] })).toMatchObject({ ok: false, erreur: "argument_invalide" });
   });
 
+  it("(1.12, F03 lot 3) courbe : Bézier, par points ou spline de degré ≤ 3 ; relue avec sa définition et sa Bézier exacte", () => {
+    const { etat, acces } = planche();
+    const bez = { type: "bezier", fermee: false, ancres: [{ point: [0, 0, 0] }, { point: [3, 2, 0], entree: [2, 2, 0], sortie: [4, 2, 0] }, { point: [6, 0, 0] }] };
+    ok(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [bez, 12] }));
+    ok(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [{ type: "points", fermee: true, points: [[10, 0, 0], [14, 0, 0], [14, 3, 0], [10, 3, 0]] }] }));
+    ok(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [{ type: "spline", degre: 3, noeuds: [0, 0, 0, 0, 1, 1, 1, 1], points: [[0, 5, 0], [1, 7, 0], [3, 7, 0], [4, 5, 0]] }, 8] }));
+    const libres = Object.values(etat.modele.racine.courbes).filter((k) => k.genre === "libre");
+    expect(libres.map((k) => k.aretes.length).sort((a, b) => a - b)).toEqual([8, 12, 48]);
+    expect(Object.keys(etat.modele.racine.faces)).toHaveLength(1);
+    const lu = ok(servir(acces, "modele.lire", null)) as ModeleLu;
+    const k = lu.aretes.find((a) => a.courbe?.controle?.type === "bezier" && a.courbe.controle.ancres.length === 3)!.courbe!;
+    expect(k.genre).toBe("libre");
+    expect(k.controle).toEqual(bez);
+    const p = lu.aretes.find((a) => a.courbe?.controle?.type === "points")!.courbe!;
+    expect(p.bezier?.type).toBe("bezier");
+    expect(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [{ type: "spline", degre: 4, noeuds: [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], points: [[0, 0, 0], [1, 1, 0], [2, 0, 0], [3, 1, 0], [4, 0, 0]] }] })).toEqual({ ok: false, erreur: "argument_invalide", detail: "courbe : Spline de degré supérieur à 3 : non lue." });
+    expect(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [{ type: "points", fermee: false, points: [[0, 0, 0]] }] })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    expect(servir(acces, "modele.modifier", { fonction: "courbe", arguments: [bez, 2] })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+  });
+
+  it("(1.13, F09 lot 7) disposer : une copie par pose (position, angle, échelle), instances du même composant, en un pas", () => {
+    const { etat, acces } = planche();
+    ok(servir(acces, "modele.modifier", { fonction: "boite", arguments: [[0, 0, 0], 1, 1, 2] }));
+    const faces = Object.keys(etat.modele.racine.faces);
+    const comp = ok(servir(acces, "modele.modifier", { fonction: "composant", arguments: [faces, "Arbre"] })) as Id;
+    const avant = etat.pas.length;
+    const crees = ok(servir(acces, "modele.modifier", { fonction: "disposer", arguments: [comp, [0.5, 0.5, 0], [[10, 0, 3, 90, 1], [20, 5, 0, 0, 2]]] })) as Id[];
+    const occs = Object.values(etat.modele.racine.occurrences);
+    expect(occs).toHaveLength(3);
+    expect(new Set(occs.map((o) => o.definition)).size).toBe(1);
+    expect(crees).toHaveLength(2);
+    expect(etat.pas.length).toBe(avant + 1);
+    const lu = ok(servir(acces, "modele.lire", { portee: "monde" })) as { faces: { points: number[][]; chemin?: Id[] }[] };
+    const zmax = Math.max(...lu.faces.flatMap((f) => f.points.map((q) => q[2]!)));
+    expect(zmax).toBeCloseTo(5, 9);
+    const xs = lu.faces.flatMap((f) => f.points.map((q) => q[0]!));
+    expect(Math.max(...xs)).toBeCloseTo(21, 9);
+    expect(Math.min(...xs.filter((x) => x > 15))).toBeCloseTo(19, 9);
+    for (const faux of [[comp, [0, 0, 0], []], [comp, [0, 0, 0], [[0, 0, 0, 0, 0]]], [comp, "o", [[0, 0, 0, 0, 1]]], [[], [0, 0, 0], [[0, 0, 0, 0, 1]]]]) {
+      expect(servir(acces, "modele.modifier", { fonction: "disposer", arguments: faux })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    }
+  });
+
   it("balises.creer : une balise visible rendue par son identifiant ; le même nom rend la même balise", () => {
     const { etat, acces } = planche();
     const id = ok(servir(acces, "balises.creer", { nom: " Murs ", couleur: "#AA3300" })) as Id;
@@ -291,6 +334,20 @@ describe("services d'une extension — protocole 1.1 (plans reçus)", () => {
     expect(servir(acces, "balises.creer", { nom: "x", couleur: "rouge" })).toMatchObject({ ok: false, erreur: "argument_invalide" });
     const sans = creerServicesExtension({ id: "essai", permissions: ["modele.lire"] }, acces);
     expect(sans.servir("balises.creer", { nom: "x" })).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.modifier" });
+  });
+
+  it("(1.11) balises.afficher : masque ou montre une balise dans l'opération ; refus motivés", () => {
+    const { etat, acces } = planche();
+    const id = ok(servir(acces, "balises.creer", { nom: "Terrain naturel" })) as Id;
+    expect(ok(servir(acces, "balises.afficher", { id, visible: false }))).toBeNull();
+    expect(etat.modele.annotations?.balises[id]?.visible).toBe(false);
+    expect(ok(servir(acces, "balises.afficher", { id, visible: true }))).toBeNull();
+    expect(etat.modele.annotations?.balises[id]).toEqual({ id, nom: "Terrain naturel", couleur: "#2f7bd6", visible: true });
+    expect(servir(acces, "balises.afficher", { id: "inconnue", visible: false })).toMatchObject({ ok: false, erreur: "objet_introuvable" });
+    expect(servir(acces, "balises.afficher", { id, visible: "non" })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    expect(servir(acces, "balises.afficher", { visible: false })).toMatchObject({ ok: false, erreur: "argument_invalide" });
+    const sans = creerServicesExtension({ id: "essai", permissions: ["modele.lire"] }, acces);
+    expect(sans.servir("balises.afficher", { id, visible: false })).toEqual({ ok: false, erreur: "permission_refusee", detail: "modele.modifier" });
   });
 
   it("modele.lire en portée « monde » : tout le modèle en coordonnées du modèle, chemin et balise hérités", () => {
