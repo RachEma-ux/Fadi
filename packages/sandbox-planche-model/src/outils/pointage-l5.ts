@@ -69,6 +69,41 @@ export const MACHINE_DIAGRAMME_SOLAIRE: MachineOutil<EtatDiagrammeSolaire> = {
 };
 
 /**
+ * Famille F17 « Analyses », socle 0 : pas de la grille d'analyse réglé dans la vue. On glisse la poignée bleue (ou on
+ * clique) : l'interface coupe le rayon par le plan de la première face choisie, le pas est la distance au premier point
+ * de la grille ; on peut aussi le taper dans Mesures. Affichage seul : rien n'est modifié.
+ */
+export const ID_PAS_GRILLE = "pointage-pas-grille";
+export const CONSIGNES_PAS_GRILLE = ["Heures d'ensoleillement : glissez la poignée bleue pour régler le pas de la grille (ou tapez-le dans Mesures). Échap pour finir."] as const;
+export const MACHINE_PAS_GRILLE: MachineOutil<EtatDiagrammeSolaire> = {
+  id: ID_PAS_GRILLE,
+  initial: () => ({ glisse: false, erreur: null }),
+  traiter(etat, ev, ctx): Transition<EtatDiagrammeSolaire> {
+    switch (ev.genre) {
+      case "appui":
+      case "glisser":
+      case "clic": {
+        if (ev.genre === "glisser" && !etat.glisse) return { etat };
+        return { etat: { glisse: ev.genre !== "clic", erreur: null }, rayonPasGrille: ev.rayon };
+      }
+      case "relache":
+        return { etat: { ...etat, glisse: false } };
+      case "saisie": {
+        const res = analyserSaisie(ev.texte, contexteSaisie("longueur", ctx));
+        if (res.genre !== "longueur") return { etat: { ...etat, erreur: res.genre === "erreur" ? res.message : `Saisie « ${ev.texte} » non reconnue.` } };
+        return { etat: { glisse: false, erreur: null }, pasGrille: Math.abs(res.valeur) };
+      }
+      case "echap":
+        return { etat: { glisse: false, erreur: null }, outil: "selection" };
+      default:
+        return { etat };
+    }
+  },
+  vue(etat, ctx): VueOutil {
+    return vueModif({ consigne: CONSIGNES_PAS_GRILLE[0], mesures: mesures("Pas", "", contexteSaisie("longueur", ctx)), ctx, erreur: etat.erreur });
+  },
+};
+/**
  * F06, lot 1 — Cote d'aplatissement du fond DAO relevée sur un point : un clic dans la vue (accroché comme pour les autres
  * outils) donne le point ; le panneau Contrôle en tire la cote, puis l'outil précédent revient. Rien n'est modifié.
  */

@@ -343,6 +343,9 @@ export class VuePlanche {
   /** (F17, lot 2) Diagramme solaire 3D : affichage seul autour du point de base, jamais une donnée du dessin. */
   private readonly groupeDiagrammeSolaire = new THREE.Group();
   private etiquettesDiagrammeSolaire: Etiquette[] = [];
+  /** F17, socle 0 et lot 3 : grille d'analyse (points bleus) ou carte des heures (carrés colorés), poignée du pas. */
+  private readonly groupeAnalyse = new THREE.Group();
+  private etiquettesAnalyse: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
@@ -469,7 +472,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1396,6 +1399,64 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Grille d'analyse et carte des heures d'ensoleillement (F17, socle 0 et lot 3). `grille` : un point bleu par point de
+   * la grille ; `carte` : un carré par point, de l'aire qu'il représente, posé sur sa face, à la couleur de sa classe.
+   * Poignée bleue du pas de la grille. `null` efface. Affichage seul : rien n'entre dans le modèle.
+   */
+  poserAnalyseSolaire(d: {
+    readonly mode: "grille" | "carte";
+    readonly points: readonly { readonly position: Vec3; readonly normale: Vec3; readonly cote: number; readonly couleur?: string }[];
+    readonly poignee: { readonly point: Vec3; readonly texte: string } | null;
+  } | null): void {
+    vider(this.groupeAnalyse);
+    for (const e of this.etiquettesAnalyse) e.el.remove();
+    this.etiquettesAnalyse = [];
+    if (d && d.points.length > 0) {
+      if (d.mode === "grille") {
+        const g = new THREE.BufferGeometry().setFromPoints(d.points.map((q) => v3(q.position)));
+        const p = new THREE.Points(g, new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 6, sizeAttenuation: false, depthTest: true }));
+        p.renderOrder = 2;
+        p.name = "grille-analyse";
+        this.groupeAnalyse.add(p);
+      } else {
+        const positions: number[] = [];
+        const couleurs: number[] = [];
+        const c = new THREE.Color();
+        for (const q of d.points) {
+          const n = new THREE.Vector3(q.normale.x, q.normale.y, q.normale.z).normalize();
+          const u = Math.abs(n.z) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1).cross(n).normalize();
+          const w = new THREE.Vector3().crossVectors(n, u).normalize();
+          const h = q.cote / 2;
+          const o = v3(q.position).addScaledVector(n, 0.01);
+          const coins = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([a, b]) => o.clone().addScaledVector(u, a!).addScaledVector(w, b!));
+          for (const k of [0, 1, 2, 0, 2, 3]) positions.push(coins[k]!.x, coins[k]!.y, coins[k]!.z);
+          c.set(q.couleur ?? COULEUR_NIVEAU);
+          for (let k = 0; k < 6; k++) couleurs.push(c.r, c.g, c.b);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        g.setAttribute("color", new THREE.Float32BufferAttribute(couleurs, 3));
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+        m.renderOrder = 2;
+        m.name = "carte-analyse";
+        this.groupeAnalyse.add(m);
+      }
+    }
+    if (d?.poignee) {
+      const p = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.poignee.point)]), new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 14, sizeAttenuation: false, depthTest: false }));
+      p.renderOrder = 3;
+      p.name = "poignee-pas-grille";
+      this.groupeAnalyse.add(p);
+      const el = document.createElement("div");
+      el.className = "planche-etiquette planche-etiquette-diagramme-rayon";
+      el.textContent = d.poignee.texte;
+      this.etiquettesDom.append(el);
+      this.etiquettesAnalyse.push({ el, point: d.poignee.point });
+    }
+    this.rendre();
+  }
+
   /** Texture d'une hachure : une ligne noire par période, répétée. */
   private textureHachure(): THREE.Texture {
     const deja = this.texturesHachure.get("ligne");
@@ -1935,7 +1996,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

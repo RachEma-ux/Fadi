@@ -1,4 +1,4 @@
-# Famille F17 « Analyses » — socle 0 et lot 3 : heures d'ensoleillement (modèle et calcul hors du fil principal)
+# Famille F17 « Analyses » — socle 0 et lot 3 : heures d'ensoleillement
 
 Feuille de route : `analyses/familles/F17-Analyses/Feuille de Route - F17 Analyses (énergie, soleil, structure).md`
 (dossier partagé du projet). Plan d'exécution intégral (4 décembre 2026) : « F17.0 : vérifier la preuve du socle. Le
@@ -12,7 +12,7 @@ principal pour le soleil ; #653 (lots 1 et 2) ne s'en sert pas. Seules existaien
 Contexte et analyses (#534). Le socle est donc remis en tête de F17 et écrit **une seule fois** ici, comme module partagé
 des lots 3 à 6 ; la palette de l'extension est reprise telle quelle (test d'égalité), pas réécrite autrement.
 
-## Ce qui est livré dans cette branche (sans interface)
+## Ce qui est livré : modèle et calcul
 
 | Lot | Entrée | Où |
 |---|---|---|
@@ -44,16 +44,40 @@ point (un mur vu de près) : le découpage uniforme de l'arête laissait des tra
 hauteur. Le découpage suit désormais la distance au point (pas angulaire au plus d'un quart de tranche, et au plus
 0,5 m). Les tests de la course solaire et de l'étude solaire restent verts.
 
-## Ce qui attend la validation des maquettes
+## Interface (maquettes validées le 4 décembre 2026, n° 95)
 
-`maquettes/f17-lot0-3a-grille-periode.png` et `f17-lot0-3b-carte-heures.png` (dossier partagé F17) : section « Heures
-d'ensoleillement » du panneau Ombres, pas réglé dans la vue, carte et légende, tableau par face, CSV. Commandes
-proposées : `heures-ensoleillement` (Ctrl+Maj+Espace, Maj+T, H) et `exporter-ensoleillement-csv` (Maj+T, Maj+H). Aucune
-interface n'est codée avant l'accord.
+Maquettes `maquettes/f17-lot0-3a-grille-periode.png` et `f17-lot0-3b-carte-heures.png` (dossier partagé F17), validées
+par le coordinateur sous délégation totale (n° 95, 4 décembre 2026, 13 h 37).
+
+| Entrée | Où |
+|---|---|
+| Section « Heures d'ensoleillement » du panneau Ombres : faces choisies (la sélection de la vue, Maj pour en ajouter ; une sélection vide garde les faces), pas de la grille, points sur le plafond, période (du, au, pas en jours ; de, à, pas en minutes ; heure légale ou solaire), jours calculés et instants, « Calculer », avancement et « Annuler », refus motivés | `panneaux-f17.tsx` `SectionHeuresEnsoleillement` ; `Planche.tsx` |
+| Grille dans la vue (points bleus) et poignée du pas : outil `pointage-pas-grille` (glisser, clic, Mesures, Échap) | `outils/pointage-l5.ts` `MACHINE_PAS_GRILLE` ; `heures-ensoleillement-ui.ts` ; `vue-planche.ts` `poserAnalyseSolaire` |
+| Carte des heures par jour (un carré par point, de l'aire qu'il représente, à la couleur de sa classe) et légende commune en surcouche, affichage seul | `vue-planche.ts` `poserAnalyseSolaire` ; `LegendeAnalyse` |
+| Tableau par face (orientation, aire, moyenne, min, max en h/j), hypothèses, « Conformité : non évaluée », seuil saisi avec sa source, « Effacer la carte » | `SectionHeuresEnsoleillement` |
+| CSV (noms d'interface des faces, séparateur décimal de la langue) | `exporterHeuresCsv` |
+
+Règle d'or : famille `emplacement`, porte Site.
+
+| Commande | Icône | Raccourci | Panneau |
+|---|---|---|---|
+| `heures-ensoleillement` — Calculer | `clock-hour-4` | Ctrl+Maj+Espace, Maj+T, H | Ombres |
+| `exporter-ensoleillement-csv` — Exporter le CSV | `file-spreadsheet` | Ctrl+Maj+Espace, Maj+T, Maj+H | Ombres |
+
+## Écarts déclarés par rapport aux maquettes
+
+- L'outil de la poignée s'active en cliquant la valeur du pas dans le panneau (la maquette ne disait pas comment) ;
+  Échap rend l'outil de sélection.
+- Les faces sans objet sont nommées « face 1 », « face 2 »… (la maquette montrait « Façade sud », « Toiture » : Fadi ne
+  devine pas l'usage d'une face) ; une face d'un groupe ou composant porte son nom (« Bâtiment, face 2 »).
+- La légende est en bas à gauche de la vue, pour laisser libres les icônes des panneaux, à droite.
+- Les heures De / À sont des listes d'heures pleines (0:00 à 24:00), pour permettre 24:00.
 
 ## Contrôles
 
-- `packages/sandbox-planche-model` : `ensoleillement.test.ts` (13 tests) ; suite complète verte (2 241 tests).
-- `apps/web` : `ensoleillement-hors-fil.test.ts` (3 tests) ; vérification des types du web et du modèle verte.
-- Non lancé localement : la vérification des types de `apps/api` échoue sur `@aws-sdk/client-s3` absent des modules
-  installés du conteneur (sans lien avec cette branche) ; la CI fera foi.
+- `packages/sandbox-planche-model` : `ensoleillement.test.ts` (13 tests), `registre-sandbox.test.ts` ; suite complète
+  verte (2 241 tests).
+- `apps/web` : `ensoleillement-hors-fil.test.ts`, `heures-ensoleillement-ui.test.ts` ; tests du Sandbox verts ;
+  `npm run typecheck` et `npm run build` verts.
+- Recette `apps/web/e2e/planche-heures-ensoleillement.mjs` (CI, tranche `planche`, reprise par E2E_DEFAUT) : 33
+  contrôles verts en local. `planche-etude-solaire.mjs` et `interface-anglais.mjs` restent verts.
