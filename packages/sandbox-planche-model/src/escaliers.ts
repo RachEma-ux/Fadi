@@ -222,19 +222,33 @@ export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<Par
   const H = hauteurAFranchir(m, e.depart, e.arrivee);
   if (z === null || H === null) return { ok: false, erreur: "non-evaluee" };
   if (!(H > 0 && longueurVolee(e) > 1e-3)) return echec;
-  const ancienne = construire(modeleVide(), e.a, e.b, z, H, e);
   const signature = signatureContenuNatif(d.contenu);
-  if (!ancienne || !signature || signature !== signatureContenuNatif(contexte(ancienne.modele, ancienne.occurrence))) return echec;
+  if (!signature) return echec;
+  // Le nez le plus haut est celui de la dernière marche, à (n - 1) / n de la hauteur
+  // posée. Relire cette hauteur dans le contenu LOCAL authentifié, sans la prendre
+  // dans des niveaux qui ont pu changer depuis la pose. Même précision que hauteurAFranchir.
+  const zHaut = Object.values(d.contenu.sommets).reduce((zMax, sommet) => Math.max(zMax, sommet.position.z), -Infinity);
+  const hauteurPosee = Math.round(((zHaut - e.a.z) * e.contremarches / (e.contremarches - 1)) * 1e9) / 1e9;
+  // À très haute altitude, la soustraction du nez et du sol peut perdre de la
+  // précision. La hauteur courante est aussi recevable si elle restitue EXACTEMENT
+  // l’ancien contenu. Aucun candidat n’est accepté sur la seule base de sa hauteur.
+  const hauteursCandidates = new Set([hauteurPosee, H]);
+  if (![...hauteursCandidates].some((hauteur) => {
+    if (!(Number.isFinite(hauteur) && hauteur > 0)) return false;
+    const ancienne = construire(modeleVide(), e.a, e.b, e.a.z, hauteur, e);
+    return ancienne !== null && signature === signatureContenuNatif(contexte(ancienne.modele, ancienne.occurrence));
+  })) return echec;
   const ids = new Set([...Object.keys(d.contenu.sommets), ...Object.keys(d.contenu.aretes), ...Object.keys(d.contenu.faces)]);
   if (referenceSousEntite(m.annotations, ids) || referenceSousEntite(o.donnees, ids)) return echec;
-  const nouvelle = construire(modeleVide(), e.a, e.b, z, H, p);
+  const aNiveau = { ...e.a, z }, bNiveau = { ...e.b, z };
+  const nouvelle = construire(modeleVide(), aNiveau, bNiveau, z, H, p);
   if (!nouvelle) return { ok: false, erreur: "paillasse" };
   try {
     const modifie = remplacerContenuDefinition(m, o.id, contexte(nouvelle.modele, nouvelle.occurrence)).modele;
     const signature = signatureGroupe(modifie, o.id);
     if (!signature || !estSolide(modifie, o.id)) return echec;
     const modele = modifierAnnotations(modifie, (a) => {
-      a.escaliers[id] = { ...e, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature };
+      a.escaliers[id] = { ...e, a: aNiveau, b: bNiveau, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature };
     }).modele;
     return { ok: true, modele, id };
   } catch {

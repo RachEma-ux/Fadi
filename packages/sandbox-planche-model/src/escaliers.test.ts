@@ -6,8 +6,9 @@ import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { calculEscalier, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, estEscalier, hauteurAFranchir, modifierEscalier, poserEscalier, profilVolee, tremiePercee } from "./escaliers.js";
-import { boiteOccurrence, estSolide, modeleVide, verrouillerOccurrences, volume, type Modele } from "./geometrie-libre.js";
+import { boiteOccurrence, deplacer, estSolide, modeleVide, modifierAnnotations, verrouillerOccurrences, volume, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
+import { signatureGroupe } from "./murs.js";
 import { v3 } from "./vecteur.js";
 
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -116,6 +117,56 @@ describe("escaliers", () => {
     expect(modifierEscalier(faceMasquee, r.id, change)).toEqual({ ok: false, erreur: "construction" });
     expect(ok(modifierEscalier(m1, r.id, {}, esc.signature)).modele).toBe(m1);
     expect(modifierEscalier(m1, r.id, { contremarches: 201 })).toEqual({ ok: false, erreur: "contremarches" });
+  });
+
+
+  it("réédite après un changement de sol fini à l’arrivée puis au départ, sans remplacer la définition", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    const r = ok(poserEscalier(m, v3(0, 0, 0), v3(4.2, 0, 0), P(r1, r2)));
+    const e = r.modele.annotations!.escaliers![r.id]!;
+    const occurrence = r.modele.racine.occurrences[e.occurrence]!;
+    const arrivee = ok(modifierSolFini(r.modele, r2, 0.19)).modele;
+    expect(escalierIntact(arrivee, e)).toBe(true);
+    const r2Fini = ok(modifierEscalier(arrivee, e.id, { contremarches: 17 }, e.signature));
+    const e2 = r2Fini.modele.annotations!.escaliers![e.id]!;
+    expect(r2Fini.modele.racine.occurrences[e2.occurrence]).toEqual(occurrence);
+    expect(boiteOccurrence(r2Fini.modele, e2.occurrence)!.max.z).toBeCloseTo(e2.a.z + 16 * 3.16 / 17, 9);
+
+    const depart = ok(modifierSolFini(r2Fini.modele, r1, 0.12)).modele;
+    expect(escalierIntact(depart, e2)).toBe(true);
+    const r1Fini = ok(modifierEscalier(depart, e.id, { largeur: 1.1 }, e2.signature));
+    const e3 = r1Fini.modele.annotations!.escaliers![e.id]!;
+    expect(r1Fini.modele.racine.occurrences[e3.occurrence]).toEqual(occurrence);
+    expect(e3.a.z).toBeCloseTo(3.02, 9);
+    expect(e3.b.z).toBeCloseTo(3.02, 9);
+    expect(boiteOccurrence(r1Fini.modele, e3.occurrence)!.min.z).toBeCloseTo(3.02, 9);
+    expect(boiteOccurrence(r1Fini.modele, e3.occurrence)!.max.z).toBeCloseTo(3.02 + 16 * 3.07 / 17, 9);
+    expect(ok(modifierEscalier(r1Fini.modele, e.id, { contremarches: 18 }, e3.signature)).modele.annotations?.escaliers?.[e.id]?.occurrence).toBe(occurrence.id);
+  });
+
+
+  it("préserve la transformation d’une occurrence authentifiée et garde les refus après changement de niveau", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    const r = ok(poserEscalier(m, v3(1, 2, 0), v3(5.2, 2, 0), P(r1, r2)));
+    const id = r.modele.annotations!.escaliers![r.id]!.occurrence;
+    const modifieLibrement = deplacer(r.modele, [id], v3(6, -2, 0)).modele;
+    expect(modifierEscalier(modifieLibrement, r.id, { largeur: 1.1 })).toEqual({ ok:false, erreur:"construction" });
+    // Une transformation déjà attestée et enregistrée n’est pas une modification libre.
+    const atteste = modifierAnnotations(modifieLibrement, (an) => {
+      an.escaliers[r.id] = { ...an.escaliers[r.id]!, signature: signatureGroupe(modifieLibrement,id)! };
+    }).modele;
+    const niveau = ok(modifierSolFini(atteste, r2, 0.20)).modele;
+    const occurrence = niveau.racine.occurrences[id]!;
+    const def = niveau.definitions[occurrence.definition]!;
+    const face = Object.values(def.contenu.faces)[0]!;
+    const masquee = { ...niveau, definitions: { ...niveau.definitions, [def.id]: { ...def, contenu: { ...def.contenu, faces: { ...def.contenu.faces, [face.id]: { ...face, masquee:true } } } } } };
+    expect(escalierIntact(masquee, niveau.annotations!.escaliers![r.id]!)).toBe(true);
+    expect(modifierEscalier(masquee, r.id, { largeur:1.1 })).toEqual({ ok:false, erreur:"construction" });
+    expect(modifierEscalier(verrouillerOccurrences(niveau, [id], true).modele, r.id, { largeur:1.1 })).toEqual({ ok:false, erreur:"construction" });
+
+    const r2Fini = ok(modifierEscalier(niveau,r.id,{ largeur:1.1 }));
+    expect(r2Fini.modele.racine.occurrences[id]).toEqual(occurrence);
+    expect(boiteOccurrence(r2Fini.modele,id)!.min.x).toBeCloseTo(7,9);
   });
 
 });
