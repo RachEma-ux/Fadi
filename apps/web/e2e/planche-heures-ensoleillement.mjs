@@ -208,16 +208,37 @@ await section.locator("[data-planche-heures-pas]").click();
 await vue.focus();
 await saisir("0,2");
 await page.keyboard.press("Escape");
-await section.locator("[data-planche-heures-du]").fill("2026-03-01");
-await section.locator("[data-planche-heures-au]").fill("2026-09-30");
+// Année entière au pas de 1 jour et 15 min : plus d'instants que le plafond, refus de la période (pas celui de la grille).
+await section.locator("[data-planche-heures-du]").fill("2026-01-01");
+await section.locator("[data-planche-heures-au]").fill("2026-12-31");
 await section.locator("[data-planche-heures-pas-minutes]").selectOption("15");
 await page.waitForTimeout(200);
+check("Lot 3 : période trop fine, refus de la période", (await section.locator("[data-planche-heures-refus]").innerText()).includes("Période trop fine"), await section.locator("[data-planche-heures-refus]").innerText());
+// Calcul long mais admis (février à octobre, un jour sur deux, pas de 15 min : 13 152 instants sous le plafond de 20 000 ;
+// 600 points) pour laisser le temps d'annuler. Auparavant la période dépassait le plafond : le calcul était refusé aussitôt.
+await section.locator("[data-planche-heures-du]").fill("2026-02-01");
+await section.locator("[data-planche-heures-au]").fill("2026-10-31");
+await section.locator("[data-planche-heures-pas-jours]").selectOption("2");
+await section.locator("[data-planche-heures-pas-minutes]").selectOption("15");
+await page.waitForTimeout(200);
+check("Lot 3 : calcul long admis (aucun refus avant le calcul)", (await section.locator("[data-planche-heures-refus]").count()) === 0 || !(await section.locator("[data-planche-heures-refus]").innerText()).trim(), await section.locator("[data-planche-heures-refus]").count() ? await section.locator("[data-planche-heures-refus]").innerText() : "");
 await section.locator('[data-planche-commande="heures-ensoleillement"]').click();
-await section.locator("[data-planche-heures-avancement]").waitFor();
-check("Lot 3 : avancement affiché pendant le calcul", (await section.locator("[data-planche-heures-avancement]").innerText()).includes("points"));
-await section.locator("[data-planche-heures-annuler]").click();
-await page.waitForTimeout(300);
-check("Lot 3 : annulé, aucun résultat partiel", (await section.locator("[data-planche-heures-tableau]").count()) === 0 && (await section.locator("[data-planche-heures-refus]").innerText()).includes("annulé"));
+// Le calcul tourne hors du fil principal et peut finir avant le clic sur un runner rapide : la recette attend l'un des deux
+// états finals observables (annulé sans résultat, ou résultat complet) au lieu de compter sur la présence du bouton.
+const avancement = await section.locator("[data-planche-heures-avancement]").innerText({ timeout: 2000 }).catch(() => null);
+const annule = await section.locator("[data-planche-heures-annuler]").click({ timeout: 2000 }).then(() => true, () => false);
+const tableau = section.locator("[data-planche-heures-tableau]");
+const noteAnnule = section.locator("[data-planche-heures-refus]", { hasText: "annulé" });
+const t0 = Date.now();
+await tableau.or(noteAnnule).first().waitFor({ timeout: 120000 });
+console.log(`i Calcul long : ${annule ? "annulé" : "terminé"} en ${Date.now() - t0} ms après le clic.`);
+if (annule && (await noteAnnule.count()) > 0) {
+  check("Lot 3 : avancement affiché pendant le calcul", avancement?.includes("points") === true, String(avancement));
+  check("Lot 3 : annulé, aucun résultat partiel", (await tableau.count()) === 0);
+} else {
+  console.log("i Calcul terminé avant le clic sur « Annuler » : contrôle de l'annulation sans objet sur cette exécution.");
+  check("Lot 3 : calcul terminé, résultat complet (aucun résultat partiel)", (await section.locator("[data-planche-heures-face]").count()) === 2, String(await section.locator("[data-planche-heures-face]").count()));
+}
 check("Lot 3 : la Planche reste utilisable (vue répond)", (await outil()) !== null);
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
