@@ -198,14 +198,23 @@ export function matiereIssueDe(m: Modele, id: string): Materiau | undefined {
 
 const memeNom = (a: string, b: string) => a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
 
+/** « Nom (k) », tronqué pour rester dans la longueur d'un nom de matière. */
+const nomNumerote = (nom: string, k: number) => nom.slice(0, NOM_MATIERE_MAX - ` (${k})`.length) + ` (${k})`;
+
 /** Premier nom libre : « Nom », sinon « Nom (2) », « Nom (3) »… (borné à la longueur d'un nom de matière). */
 function nomLibre(pris: readonly string[], nom: string): string {
   if (!pris.some((p) => memeNom(p, nom))) return nom;
   for (let k = 2; ; k++) {
-    const suffixe = ` (${k})`;
-    const essai = nom.slice(0, NOM_MATIERE_MAX - suffixe.length) + suffixe;
+    const essai = nomNumerote(nom, k);
     if (!pris.some((p) => memeNom(p, essai))) return essai;
   }
+}
+
+/** `existant` est `nom` ou l'un de ses renommages « Nom (k) » produits par `nomLibre`, troncature comprise. */
+function memeNomOuRenomme(existant: string, nom: string): boolean {
+  if (memeNom(existant, nom)) return true;
+  const k = /\((\d+)\)\s*$/.exec(existant)?.[1];
+  return k !== undefined && Number(k) >= 2 && memeNom(existant, nomNumerote(nom.trim(), Number(k)));
 }
 
 /** Ce que la Planche garde d'une matière de bibliothèque (la catégorie reste dans la bibliothèque). */
@@ -352,7 +361,7 @@ export function bilanImportPalette(m: Modele, p: Palette): readonly LigneImportP
   const lignes: LigneImportPalette[] = [];
   for (const x of p.matieres) {
     // Même couleur et même nom, ou le nom renommé d'un import précédent (« Nom (2) ») : réimporter ne duplique rien.
-    const identique = (y: { nom: string; couleur: string }) => y.couleur.toLowerCase() === x.couleur && (memeNom(y.nom, x.nom) || memeNom(y.nom.replace(/ \(\d+\)$/, ""), x.nom));
+    const identique = (y: { nom: string; couleur: string }) => y.couleur.toLowerCase() === x.couleur && memeNomOuRenomme(y.nom, x.nom);
     if (existantes.some(identique) || ajoutees.some(identique)) {
       lignes.push({ nom: x.nom, couleur: x.couleur, resultat: "deja", nomFinal: x.nom });
       continue;

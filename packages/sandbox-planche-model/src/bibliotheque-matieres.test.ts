@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ajouterRectangle, modeleVide, modifierAnnotations, peindreFaces, type Modele } from "./geometrie-libre.js";
 import {
+  BORNES_MATIERES,
+  FORMAT_PALETTE,
+  VERSION_PALETTE,
   ajouterDepuisBibliotheque,
   bilanImportPalette,
   categoriesMatieres,
@@ -121,6 +124,18 @@ describe("F12 lot 2 — palettes", () => {
     expect(r.ajoutees).toBe(1);
     const noms = Object.values(r.modele.annotations!.materiaux).map((x) => `${x.nom} ${x.couleur}`);
     expect(noms.sort()).toEqual(["Brique rouge #b5654a", "Enduit blanc #d9c9a0", "Enduit blanc (2) #ece5d3"]);
+    expect(importerPalette(r.modele, p)).toBeNull();
+  });
+
+  it("un nom long tronqué pour « (2) » est reconnu quand la palette est réimportée (relecture Codex #678)", () => {
+    const long = "L".repeat(BORNES_MATIERES.nom);
+    const autre = modifierAnnotations(modeleVide(), (a) => {
+      a.materiaux["x1"] = { id: "x1", nom: long, couleur: "#111111" };
+    }).modele;
+    const p = { format: FORMAT_PALETTE, version: VERSION_PALETTE, matieres: [{ nom: long, couleur: "#222222" }] } as const;
+    const r = importerPalette(autre, p)!;
+    expect(Object.values(r.modele.annotations!.materiaux).map((x) => x.nom)).toContain(`${long.slice(0, BORNES_MATIERES.nom - 4)} (2)`);
+    expect(bilanImportPalette(r.modele, p)).toEqual([{ nom: long, couleur: "#222222", resultat: "deja", nomFinal: long }]);
     expect(importerPalette(r.modele, p)).toBeNull();
   });
 
