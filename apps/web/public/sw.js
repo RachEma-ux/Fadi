@@ -53,7 +53,7 @@ const STATIC = /^\/(assets|parcelle)\//;
 const HASHED = /^\/assets\//;
 // BD-7.6 (chantier base-donnees, constat A7) : copie exacte de `API_PREFIX` (apps/api/src/app.ts) ; le test
 // `src/lib/prefixes-api.test.ts` échoue si les deux listes divergent.
-const API = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
 const MARQUE = `<meta name="fadi-build" content="${BUILD}">`;
 /** Classes du précache dans l'ordre d'installation (coquille et profil, puis facultatif) ; une liste simple reste acceptée. */
 const CLASSES = Array.isArray(PRECACHE)

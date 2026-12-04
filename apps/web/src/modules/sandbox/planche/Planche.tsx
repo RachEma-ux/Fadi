@@ -412,6 +412,11 @@ import {
   poserProprieteIfc,
   retirerProprieteIfc,
   classerCode,
+  choisirEnsembleExigences,
+  verifierExigences,
+  type EcartExigence,
+  type EnsembleExigences,
+  type RubriqueExigence,
   retirerCode,
   type ClassificationObjet,
   type GenreProprieteIfc,
@@ -841,6 +846,7 @@ import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanne
 import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
+import { lireEnsemblesExigences } from "./exigences-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
 import { ErreurFichierReference, archiverFichierReference, lireFichierReference } from "./references-client";
@@ -1418,6 +1424,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [indiceControle, setIndiceControle] = useState(-1);
   // Cas 4, suite C1, point 1 (D4-F5-039) : point courant du parcours de la maquette bâtiment (−1 : aucun).
   const [indiceBatiment, setIndiceBatiment] = useState(-1);
+  // (F16, lot 5) Exigences BIM : ensembles rangés en base (undefined : lecture ; null : échec), écart parcouru.
+  const [ensemblesExigences, setEnsemblesExigences] = useState<readonly EnsembleExigences[] | null | undefined>(undefined);
+  const [indiceExigences, setIndiceExigences] = useState(-1);
   // F06, lot 2 : point parcouru parmi ce qui empêche une face dans le fond DAO (-1 : aucun).
   const [indiceFondDao, setIndiceFondDao] = useState(-1);
   const [optionsFondDao, setOptionsFondDao] = useState<OptionsFondDao>({ aplatir: true, souder: 0.005, faces: true });
@@ -4893,6 +4902,56 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
     v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
   }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  // (F16, lot 5, point 87) Exigences BIM : la liste des ensembles est relue à chaque ouverture du Contrôle ; la
+  // vérification lit l'ensemble copié dans la Planche, jamais le serveur.
+  const controleOuvert = panneau === "controle";
+  useEffect(() => {
+    if (!controleOuvert) return;
+    let vivant = true;
+    setEnsemblesExigences(undefined);
+    void lireEnsemblesExigences().then((l) => {
+      if (vivant) setEnsemblesExigences(l);
+    });
+    return () => {
+      vivant = false;
+    };
+  }, [controleOuvert]);
+  const verificationExigences = useMemo(() => (panneau === "controle" && vueControle === "releve" ? verifierExigences(hist.present.modele) : null), [panneau, vueControle, hist.present.modele]);
+  const decrireEcartExigence = (e: EcartExigence): string => t(`planche.exigences.decrire.${e.rubrique}`, { nom: e.nom, classe: e.classe, detail: e.detail });
+  /** Sélectionne et cadre des objets de la racine ; rien n'est modifié. */
+  const cadrerOccurrences = (ids: readonly string[]) => {
+    const m = histRef.current.present.modele;
+    const boites = ids.map((id) => boiteOccurrence(m, id)).filter((b): b is NonNullable<typeof b> => b !== null);
+    setSelection([...ids]);
+    if (boites.length) {
+      const min = { x: Math.min(...boites.map((b) => b.min.x)), y: Math.min(...boites.map((b) => b.min.y)), z: Math.min(...boites.map((b) => b.min.z)) };
+      const max = { x: Math.max(...boites.map((b) => b.max.x)), y: Math.max(...boites.map((b) => b.max.y)), z: Math.max(...boites.map((b) => b.max.z)) };
+      vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current));
+    }
+    rafraichir();
+  };
+  const montrerEcartExigence = (i: number) => {
+    const liste = verificationExigences?.ecarts ?? [];
+    const e = liste[i];
+    setIndiceExigences(e ? i : -1);
+    if (!e) return;
+    // La géométrie libre (« racine ») n'est pas une occurrence : rien à sélectionner, la note la nomme.
+    if (e.occurrence !== "racine") cadrerOccurrences([e.occurrence]);
+    setMessage(t("planche.exigences.note.point", { n: String(i + 1), total: String(liste.length), description: decrireEcartExigence(e) }));
+  };
+  const selectionnerRubriqueExigences = (r: RubriqueExigence) => {
+    const ids = [...new Set((verificationExigences?.ecarts ?? []).filter((e) => e.rubrique === r && e.occurrence !== "racine").map((e) => e.occurrence))];
+    if (ids.length) cadrerOccurrences(ids);
+  };
+  const choisirExigences = (e: EnsembleExigences | null) =>
+    operer(t(e ? "planche.exigences.choisir" : "planche.exigences.retirer"), (m) => {
+      const r = choisirEnsembleExigences(m, e);
+      return r.ok ? { modele: r.modele } : null;
+    });
+  // Les écarts changent (dessin ou ensemble) : l'écart courant garde sa place s'il existe encore.
+  useEffect(() => {
+    setIndiceExigences((i) => (verificationExigences && i < verificationExigences.ecarts.length ? i : -1));
+  }, [verificationExigences]);
   const classementLourds = useMemo(() => (panneau === "controle" && vueControle === "releve" ? objetsLourds(hist.present.modele, ordreLourds) : null), [panneau, vueControle, hist.present.modele, ordreLourds]);
   /** Un toucher sur une ligne : toutes les occurrences posées à la racine sélectionnées et cadrées. */
   const choisirLourd = (definition: string) => {
@@ -5009,6 +5068,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       });
       // Le relevé change : le défaut suivant prend la même place dans la liste.
       setIndiceControle((i) => Math.min(i, Math.max(-1, defautsControle.length - 2)));
+      return;
+    }
+    if (id === "verifier-exigences-bim") {
+      setNoteControle(null);
+      setVueControle("releve");
+      setPanneau("controle");
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector("[data-planche-exigences]")?.scrollIntoView({ block: "nearest" })));
       return;
     }
     if (id === "objets-lourds") {
@@ -15540,6 +15606,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setPanneau("emplacement");
                 }}
                 onLocaliserManque={localiserManqueSite}
+                exigences={
+                  verificationExigences
+                    ? { verification: verificationExigences, disponibles: ensemblesExigences, onChoisir: choisirExigences, indice: indiceExigences, onParcourir: montrerEcartExigence, onSelectionnerRubrique: selectionnerRubriqueExigences, onSelectionnerPoint: () => montrerEcartExigence(indiceExigences), decrire: decrireEcartExigence }
+                    : null
+                }
                 batiment={
                   pointsBatiment && compteBatiment
                     ? { points: pointsBatiment, compte: compteBatiment, indice: indiceBatiment, onParcourir: montrerPointBatiment, onSelectionnerRubrique: selectionnerRubriqueBatiment, onSelectionnerPoint: () => montrerPointBatiment(indiceBatiment), decrire: decrirePointBatiment }

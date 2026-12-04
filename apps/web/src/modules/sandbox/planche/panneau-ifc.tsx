@@ -119,7 +119,7 @@ export function PanneauIfcStructure({
         <ul className="planche-ifc-constats" data-planche-ifc-constats={constats.map((c) => c.cle).join(" ")}>
           {constats.map((c) => (
             <li key={c.cle} className={`est-${c.niveau}`} data-planche-ifc-constat={c.cle}>
-              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? "" })}
+              <IconeSandbox nom={c.niveau === "ok" ? "constatOk" : "constatAttention"} /> {t(`planche.ifc.controle.${c.cle === "exigences" && c.niveau === "ok" ? "exigences-ok" : c.cle}` as CleMessage, { nombre: String(c.nombre ?? 0), noms: c.noms ?? "", objets: String(c.objets ?? 0) })}
             </li>
           ))}
         </ul>

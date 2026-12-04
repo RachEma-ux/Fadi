@@ -1481,6 +1481,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-classification node apps/web/e2e/planche-classification.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des exigences BIM (F16 BIM, lot 5) — ensemble sourcé jugé puis rangé par l'administrateur, copié dans la Planche, quatre rubriques comptées et parcourues sans rien corriger, constat IFC qui signale sans bloquer (apps/web/e2e/planche-exigences.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-exigences node apps/web/e2e/planche-exigences.mjs 2>&1 | tee -a e2e.log
       - name: Recette des formats des fabricants (cas 4, lot C4, étape 7a) — glTF en objets (composant répété, matière posée, archivé), FBX refusé, relevé PLY en référence verrouillée (apps/web/e2e/planche-fabricants.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

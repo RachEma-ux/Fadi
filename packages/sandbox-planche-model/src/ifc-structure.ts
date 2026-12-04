@@ -28,6 +28,7 @@ import { locauxTries, mesurerLocal } from "./locaux.js";
 import { dimensionsMurConservees, mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { classificationsDe, cleTable } from "./classification.js";
+import { verifierExigences } from "./exigences-bim.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { ClassificationObjet, JeuProprietesIfc } from "./geometrie-libre.js";
 import { traceBaie } from "./baies.js";
@@ -872,6 +873,8 @@ const FINS: Readonly<Record<string, { readonly ifc2x3: string; readonly ifc4: st
   IfcFooting: { ifc2x3: ",.NOTDEFINED.", ifc4: ",.NOTDEFINED." },
   IfcBuildingElementProxy: { ifc2x3: ",$", ifc4: ",.NOTDEFINED." },
 };
+/** (F16, lot 5) Classes que l'écrivain sait écrire (objets et baies) : seules admises dans un fichier d'exigences. */
+export const CLASSES_IFC_ECRITES: readonly string[] = Object.keys(FINS);
 export const CLASSES_EXPORT: readonly string[] = Object.keys(FINS);
 
 const reel = (x: number, decimales = 6): string => {
@@ -1191,12 +1194,14 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes, classifications: l.classifications };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises" | "exigences";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
   readonly nombre?: number;
   readonly noms?: string;
+  /** (F16, lot 5) Objets distincts en écart aux exigences BIM. */
+  readonly objets?: number;
 }
 
 /** Contrôle avant émission : constats sur le modèle et les options ; seul un modèle vide bloque l'export. */
@@ -1233,6 +1238,9 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   const ne2 = rp2.nonEvaluees;
   if (ne2.length > 0) r.push({ cle: "non-evaluees", niveau: "attention", nombre: ne2.length, noms: nomsCourts(ne2) });
   if (rp2.quantitesOmises.length > 0) r.push({ cle: "quantites-omises", niveau: "attention", nombre: rp2.quantitesOmises.length, noms: nomsCourts(rp2.quantitesOmises) });
+  // (F16, lot 5) Exigences BIM de l'ensemble copié dans la Planche : signalées, jamais bloquantes ni corrigées.
+  const v = verifierExigences(m);
+  if (v.ensemble) r.push(v.ecarts.length === 0 ? { cle: "exigences", niveau: "ok", nombre: 0, objets: 0, noms: `${v.ensemble.nom} ${v.ensemble.edition}` } : { cle: "exigences", niveau: "attention", nombre: v.ecarts.length, objets: v.objets, noms: `${v.ensemble.nom} ${v.ensemble.edition}` });
   return r;
 }
 

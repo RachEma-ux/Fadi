@@ -114,6 +114,7 @@ export * from "./ifc-step.js";
 export * from "./ifc-structure.js";
 export * from "./proprietes-ifc.js";
 export * from "./classification.js";
+export * from "./exigences-bim.js";
 export * from "./pinceau-proprietes.js";
 export * from "./zip.js";
 export * from "./compression.js";

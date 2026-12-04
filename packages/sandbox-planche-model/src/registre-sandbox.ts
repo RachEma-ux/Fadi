@@ -388,6 +388,8 @@ const commandes: EntreeSandbox[] = [
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
   c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
+  // F16, lot 5 (point 87) : vérifier les exigences BIM d'un ensemble importé par l'administrateur ; rien n'est corrigé.
+  c("verifier-exigences-bim", "controle", "checklist", "Ctrl+Maj+Espace, Maj+I, X", "panneau-controle", true),
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
