@@ -137,6 +137,8 @@ export * from "./kml.js";
 export * from "./nuage-points.js";
 export * from "./soleil-l5.js";
 export * from "./etude-solaire.js";
+export * from "./analyse-solaire.js";
+export * from "./ensoleillement.js";
 export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";

@@ -7264,6 +7264,93 @@
 .sandbox-planche .planche-f17-refus {
   color: #a1260d;
 }
+/* Famille F17, socle 0 et lot 3 (maquettes validées le 4 décembre 2026, n° 95) : heures d'ensoleillement. */
+.sandbox-planche .planche-f17 .planche-f17-valeur {
+  min-height: 0;
+  box-shadow: none;
+  line-height: inherit;
+  font: inherit;
+  font-weight: 700;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-f17 .planche-f17-valeur[aria-pressed="true"] {
+  border-color: #1a5fd6;
+  color: #1a5fd6;
+}
+.sandbox-planche .planche-f17-avancement {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-f17-avancement progress {
+  flex: 1;
+  min-width: 0;
+}
+.sandbox-planche .planche-f17-tableau {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sandbox-planche .planche-f17-tableau th {
+  text-align: left;
+  font-weight: 600;
+  color: #4b5a52;
+}
+.sandbox-planche .planche-f17-tableau td {
+  border-top: 1px solid #e3e9e4;
+  padding: 2px 4px 2px 0;
+}
+.sandbox-planche .planche-f17-pastille {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+.sandbox-planche .planche-f17-hypotheses {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fff7ed;
+  color: #9a2c1c;
+  font-size: 12.5px;
+}
+.sandbox-planche .planche-f17-champ {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-f17-champ input {
+  width: 55%;
+}
+.sandbox-planche .planche-f17-legende {
+  position: absolute;
+  /* En bas à gauche, après la barre d'outils : les icônes des panneaux, à droite, restent libres. */
+  bottom: 3rem;
+  left: 5rem;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0.5rem 0.75rem;
+  background: #fff;
+  border: 1px solid #b7c9c0;
+  border-radius: 8px;
+  color: #161616;
+  font-size: 13px;
+  pointer-events: none;
+}
+.sandbox-planche .planche-f17-legende small {
+  color: #6b7672;
+}
 .sandbox-planche .planche-etiquette-diagramme-heure {
   transform: translate(4px, -100%);
   font-size: 11px;

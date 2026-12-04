@@ -409,6 +409,10 @@ export interface Transition<E> {
   readonly pointObserve?: Vec3;
   /** (F17, lot 2) Rayon du diagramme solaire 3D réglé par la poignée, un clic ou une saisie (m). */
   readonly rayonDiagrammeSolaire?: number;
+  /** (F17, socle 0) Rayon visé pour régler le pas de la grille d'analyse par la poignée : l'interface le coupe par la face. */
+  readonly rayonPasGrille?: Rayon;
+  /** (F17, socle 0) Pas de la grille d'analyse tapé dans Mesures (m). */
+  readonly pasGrille?: number;
   /** (F06, lot 1) Point désigné (monde) pour une valeur d'un panneau : la cote d'aplatissement du fond DAO. */
   readonly pointDesigne?: Vec3;
 }
