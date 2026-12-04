@@ -5139,20 +5139,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // GeoData injoignable : l'altitude reste non évaluée, dite ci-dessous.
       }
     }
-    if (z === null || zero === null) {
+    // Lue sur le terrain chargé : le zéro et le système vertical sont ceux du chargement (aucune conversion depuis) ;
+    // lue dans GeoData au point : ceux du moment, contrôlés ci-dessus.
+    const zeroCote = a ? a.info.zero : zero;
+    if (z === null || zeroCote === null) {
       setNoteTerrain(null);
       return setErreurTerrain(t("planche.terrain.altitude.hors"));
     }
     if (readOnly) return;
     const p = { x: point.x, y: point.y, z };
-    const systeme = systemeVerticalTerrain?.trim() ?? "";
-    const message = t("planche.terrain.altitude.posee", { ngf: motTerrain(zero + z), systeme, source });
+    const systeme = (a ? (a.info.systemeVertical ?? systemeVerticalTerrain) : systemeVerticalTerrain)?.trim() ?? "";
+    const message = t("planche.terrain.altitude.posee", { ngf: motTerrain(zeroCote + z), systeme, source });
     setErreurTerrain(null);
     setNoteTerrain(message);
     operer(t("planche.terrain.altitude.nom"), (mm) => {
       const r = modifierAnnotations(mm, (an, id) => {
         const cid = id("c");
-        an.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", altitudeZero: zero, ...(systeme ? { systeme } : {}), position: { x: p.x + 1, y: p.y + 1, z: p.z } };
+        an.cotes[cid] = { id: cid, genre: "niveau", point: p, reference: "ngf", altitudeZero: zeroCote, ...(systeme ? { systeme } : {}), position: { x: p.x + 1, y: p.y + 1, z: p.z } };
       });
       return { modele: r.modele, message };
     });
