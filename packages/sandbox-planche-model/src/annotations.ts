@@ -181,6 +181,8 @@ export interface Materiau {
   /** (F08, lot 0) Matière-panneau : épaisseur (m) et source, saisies par l'utilisateur ; absentes = non déclarées. */
   readonly epaisseur?: number;
   readonly source?: string;
+  /** (F12, lot 2) Provenance : matière copiée depuis la bibliothèque de matières (identifiant, version) ; absente = créée dans la Planche. */
+  readonly bibliotheque?: { readonly id: string; readonly version: number };
   /** (F08, lot 1) Format brut de la matière (m), saisi par l'utilisateur ; absent = non évalué. */
   readonly format?: { readonly longueur: number; readonly largeur: number };
 }

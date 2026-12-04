@@ -1444,7 +1444,7 @@ export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "men
  * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
  * pour la Peinture, sinon le panneau s'ouvre et le dit.
  */
-export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette";
 export interface CommandeMatiere {
   readonly id: IdCommandeMatiere;
   readonly picto: Pictogramme;
@@ -1455,6 +1455,9 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
   { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
   { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+  { id: "bibliotheque-materiaux", ...depuisRegistre("bibliotheque-materiaux"), libelle: "planche.matieres.bibliotheque" },
+  { id: "exporter-palette", ...depuisRegistre("exporter-palette"), libelle: "planche.matieres.palette.exporter" },
+  { id: "importer-palette", ...depuisRegistre("importer-palette"), libelle: "planche.matieres.palette.importer" },
 ];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {

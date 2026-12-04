@@ -17,6 +17,7 @@ import { LANGUE_INTERFACE, t } from "../../modules/sandbox/messages";
 import { texteFiche } from "../../modules/sandbox/planche/extensions-installees";
 import { EditeurExtension } from "./EditeurExtension";
 import { AdministrationBibliotheque } from "./AdministrationBibliotheque";
+import { AdministrationBibliothequeMatieres } from "./AdministrationBibliothequeMatieres";
 import { AdministrationClassifications } from "./AdministrationClassifications";
 import { AdministrationExigences } from "./AdministrationExigences";
 
@@ -196,6 +197,7 @@ export function AdministrationExtensions({ onglets }: { onglets: ReactNode }) {
         </div>
       )}
       <AdministrationBibliotheque online={online} />
+      <AdministrationBibliothequeMatieres online={online} />
       <AdministrationClassifications online={online} />
       <AdministrationExigences online={online} />
 

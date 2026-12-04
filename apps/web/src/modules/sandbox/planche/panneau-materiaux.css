@@ -238,3 +238,94 @@
     display: none;
   }
 }
+/* F12, lot 2 (maquettes f12-lot2a à 2d) : onglets, bibliothèque en vignettes, puces de catégorie. */
+.sandbox-planche .planche-matieres-onglets {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.sandbox-planche .planche-matieres-onglets button {
+  min-height: 32px;
+  margin-bottom: -1px;
+  padding: 0.2rem 0.8rem;
+  background: none;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+.sandbox-planche .planche-matieres-onglets button[aria-selected="true"] {
+  background: var(--flottant-fond);
+  border-color: var(--line);
+  color: var(--forest-900);
+  font-weight: 700;
+}
+.sandbox-planche .planche-matieres-bibliotheque input[type="search"] {
+  width: 100%;
+  min-height: 32px;
+  margin-bottom: 0.4rem;
+}
+.sandbox-planche .planche-matieres-puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0 0 0.5rem;
+}
+.sandbox-planche .planche-matieres-puces button {
+  min-height: 28px;
+  padding: 0 0.6rem;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font: inherit;
+  font-size: 0.85rem;
+  color: inherit;
+  cursor: pointer;
+}
+.sandbox-planche .planche-matieres-puces button[aria-pressed="true"] {
+  background: var(--forest-900);
+  border-color: var(--forest-900);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-liste-panneau ul.planche-matieres-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sandbox-planche .planche-liste-panneau ul.planche-matieres-grille li {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.1rem;
+  min-height: 0;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.sandbox-planche .planche-liste-panneau ul.planche-matieres-grille li.est-actif {
+  outline: 2px solid #1a5fd6;
+  background: none;
+}
+.sandbox-planche .planche-matieres-grille small {
+  color: var(--muted);
+}
+.sandbox-planche .planche-matieres-grille small.planche-matieres-dans {
+  color: var(--done);
+  font-weight: 700;
+}
+.sandbox-planche .planche-matieres-vignette-couleur {
+  display: block;
+  height: 3.2rem;
+  margin-bottom: 0.2rem;
+  border: 1px solid rgba(0, 0, 0, 0.13);
+  border-radius: 5px;
+}

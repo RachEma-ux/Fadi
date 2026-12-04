@@ -143,6 +143,7 @@ export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
 export * from "./matieres.js";
+export * from "./bibliotheque-matieres.js";
 export * from "./filtre-selection.js";
 export * from "./terrain-site.js";
 export * from "./agents-mcp.js";

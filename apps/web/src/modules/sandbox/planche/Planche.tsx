@@ -85,6 +85,12 @@ import {
   modifierAnnotations,
   modifierMatiere,
   remplacerMatiere,
+  ajouterDepuisBibliotheque,
+  exporterPalette,
+  importerPalette,
+  lirePalette,
+  textePalette,
+  type Palette,
   supprimerMatiere,
   elementsDeMatiere,
   modifierDefinition,
@@ -826,7 +832,9 @@ import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { PanneauElevations } from "./panneau-elevations";
-import { PanneauMateriaux, type EditionMatiere } from "./panneau-materiaux";
+import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
+import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
+import { lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
@@ -12544,8 +12552,48 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(t("planche.matieres.selectionnes", { n: String(ids.length), nom }));
     rafraichir();
   };
+  // F12, lot 2 (validation #93) : onglet Bibliothèque (lu en base à chaque ouverture, copie gardée hors ligne) et palettes.
+  const [matOnglet, setMatOnglet] = useState<OngletMatieres>("modele");
+  const [matBibliotheque, setMatBibliotheque] = useState<EtatBibliothequeMatieres>({ genre: "chargement" });
+  const [matPalette, setMatPalette] = useState<{ readonly nom: string; readonly palette: Palette } | null>(null);
+  const importPaletteRef = useRef<HTMLInputElement | null>(null);
+  const ongletMatieres = (o: OngletMatieres) => {
+    setMatOnglet(o);
+    if (o !== "bibliotheque") return;
+    setMatBibliotheque({ genre: "chargement" });
+    void lireBibliothequeMatieres().then((l) => setMatBibliotheque(l === null ? { genre: "erreur" } : { genre: "lu", matieres: l.matieres, horsLigne: l.horsLigne }));
+  };
+  const lireFichierPalette = async (f: File) => {
+    const lu = lirePalette(await f.text());
+    setPanneau("materiaux");
+    setMatOnglet("modele");
+    if (!lu.ok) {
+      setMatPalette(null);
+      return setMessage(t(`planche.matieres.palette.refus.${lu.erreur}` as "planche.matieres.palette.refus.json", { rang: lu.detail ?? "" }));
+    }
+    setMatPalette({ nom: f.name.slice(0, 80), palette: lu.palette });
+  };
   const executerMatiere = (id: IdCommandeMatiere) => {
-    if (id === "materiaux") return setPanneau(panneau === "materiaux" ? null : "materiaux");
+    if (id === "materiaux") {
+      if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
+      setMatOnglet("modele");
+      return setPanneau("materiaux");
+    }
+    if (id === "bibliotheque-materiaux") {
+      if (panneau === "materiaux" && matOnglet === "bibliotheque") return setPanneau(null);
+      setPanneau("materiaux");
+      return ongletMatieres("bibliotheque");
+    }
+    if (id === "exporter-palette") {
+      const p = exporterPalette(histRef.current.present.modele);
+      if (!p.matieres.length) return setMessage(t("planche.matieres.palette.vide"));
+      telechargerFichier(new Blob([textePalette(p)], { type: "application/json" }), `${nomFichierPlanche()}.palette.json`);
+      return setMessage(t("planche.matieres.palette.exportee", { n: String(p.matieres.length) }));
+    }
+    if (id === "importer-palette") {
+      if (readOnly) return;
+      return importPaletteRef.current?.click();
+    }
     if (id === "remplacer-materiau" && readOnly) return;
     const courant = materiauRef.current;
     if (!courant || !histRef.current.present.modele.annotations?.materiaux[courant]) {
@@ -13321,7 +13369,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && c.id === "remplacer-materiau" ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerReseaux() })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -14404,7 +14452,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci("Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
@@ -14416,6 +14464,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               dans={dansRef.current}
               chemin={cheminRef.current}
               demande={matDemande}
+              onglet={matOnglet}
+              onOnglet={ongletMatieres}
+              bibliotheque={matBibliotheque}
+              onAjouterBibliotheque={(x, peindre) => {
+                const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x);
+                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
+                setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
+                if (peindre) {
+                  setMateriau(r.id);
+                  if (!readOnly) choisirOutil("peinture");
+                }
+              }}
+              palette={matPalette}
+              onAnnulerPalette={() => setMatPalette(null)}
+              onImporterPalette={() => {
+                if (!matPalette) return;
+                const r = importerPalette(histRef.current.present.modele, matPalette.palette);
+                setMatPalette(null);
+                if (!r) return setMessage(t("planche.matieres.palette.rien"));
+                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.palette"));
+                setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
+              }}
               onSelectionner={selectionnerMatiere}
               onApercu={(ids) => {
                 if (ids === null) {
@@ -14561,6 +14631,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
 
+      {/* F12, lot 2 : palette de matières (Ctrl+Maj+Espace, Maj+M, Maj+I), montée hors du panneau. */}
+      <input
+        ref={importPaletteRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) void lireFichierPalette(f);
+        }}
+        data-planche-palette-fichier
+      />
       {/* F15, lot 1 : fichier SVG (menu Planche > Importer, Ctrl+Maj+Espace, Maj+I, S), monté hors du panneau. */}
       <input
         ref={importSvgRef}
