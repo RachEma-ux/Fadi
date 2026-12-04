@@ -24,6 +24,8 @@
   var minuterie = null;
   var vueSimulation = "plan";
   var requete = 0;
+  var poseEnCours = false;
+  var textePose = "";
   var PARTIES = [
     { id: "geometrie", nom: t("Géométrie", "Geometry") },
     { id: "limites", nom: t("Emprise et objectifs", "Space and targets") },
@@ -131,15 +133,12 @@
     if (poserDroitDisponible) {
       var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"));
       var etatPose = document.createElement("small");
-      poserDroit.addEventListener("click", function () {
-        poserDroit.disabled = true;
-        etatPose.textContent = "";
-        fadi.action("poser-droit-natif", { largeur: simulation.largeur, contremarches: simulation.nombre, giron: simulation.giron }).then(function (r) {
-          if (!r || !r.annule) etatPose.textContent = t("Escalier droit implanté", "Straight stair placed");
-        }, function (e) { etatPose.textContent = e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"); }).finally(function () {
-          poserDroit.disabled = false;
-        });
-      });
+      poserDroit.dataset.poserDroit = "";
+      etatPose.id = "etat-pose-droit";
+      etatPose.setAttribute("role", "status");
+      poserDroit.disabled = poseEnCours;
+      etatPose.textContent = textePose;
+      poserDroit.addEventListener("click", poserDroitCourant);
       apercu.appendChild(poserDroit);
       apercu.appendChild(etatPose);
     }
@@ -219,6 +218,46 @@
     var v = {};
     Array.prototype.forEach.call(el("formulaire").elements, function (c) { if (c.name) v[c.name] = c.value; });
     return v;
+  };
+  var etatPoseDroit = function (texte) {
+    textePose = texte;
+    var etiquette = el("etat-pose-droit");
+    if (etiquette) etiquette.textContent = texte;
+    var bouton = el("apercu-natif").querySelector("[data-poser-droit]");
+    if (bouton) bouton.disabled = poseEnCours;
+  };
+  var poserDroitCourant = async function () {
+    if (poseEnCours || onglet !== "generer") return;
+    clearTimeout(minuterie);
+    var valeurs = lireValeurs();
+    if (valeurs.type !== "droit") return;
+    var id = ++requete;
+    poseEnCours = true;
+    etatPoseDroit(t("Vérification des paramètres…", "Checking the parameters…"));
+    var refuse = t("Paramètres de pose invalides ou modifiés. Vérifiez la saisie puis réessayez.", "Placement parameters are invalid or changed. Check the fields and try again.");
+    try {
+      // Recalculer avec la saisie lue au clic, pas avec le schéma précédemment rendu ni le dernier debounce.
+      var courant = await fadi.action("etat", { langue: fadi.langue, onglet: "generer", valeurs: valeurs });
+      var propos = courant && courant.simulation;
+      var champs = courant && courant.formulaire;
+      var correspond = Array.isArray(champs) && ["type", "hauteur", "nombre", "giron", "largeur"].every(function (cle) {
+        return champs.some(function (champ) { return champ.id === cle && champ.valeur === valeurs[cle]; });
+      });
+      if (id !== requete || onglet !== "generer" || JSON.stringify(lireValeurs()) !== JSON.stringify(valeurs) || !correspond || !propos ||
+          !Number.isFinite(propos.largeur) || propos.largeur <= 0 || !Number.isInteger(propos.nombre) || propos.nombre < 2 ||
+          !Number.isFinite(propos.giron) || propos.giron <= 0) {
+        etatPoseDroit(refuse);
+        return;
+      }
+      montrer(courant);
+      var r = await fadi.action("poser-droit-natif", { largeur: propos.largeur, contremarches: propos.nombre, giron: propos.giron });
+      etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
+    } catch (e) {
+      etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
+    } finally {
+      poseEnCours = false;
+      etatPoseDroit(textePose);
+    }
   };
   var appeler = function (nom, donnees) {
     el("erreur").hidden = true;
@@ -317,6 +356,8 @@
         i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
           clearTimeout(minuterie);
+          // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
+          requete++;
           minuterie = setTimeout(function () { appeler("etat"); }, 300);
         });
       }

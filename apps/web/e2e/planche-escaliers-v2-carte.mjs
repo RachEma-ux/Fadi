@@ -19,12 +19,13 @@ try {
       const name = new URL(route.request().url()).pathname.slice(1);
       const types = { "panneau.html": "text/html", "panneau.js": "text/javascript", "panneau.css": "text/css" };
       if (!Object.hasOwn(types, name)) return route.abort();
-      await route.fulfill({ contentType: types[name], body: readFileSync(new URL(name, pages), "utf8") });
+      await route.fulfill({ contentType: types[name] + "; charset=utf-8", body: readFileSync(new URL(name, pages), "utf8") });
     };
     await page.route(dossier + "**", asset);
     await page.addInitScript((langue) => {
       const t = (fr, en) => langue === "en" ? en : fr;
       window.appels = [];
+      const numero = (s) => Number(String(s).replace(",", "."));
       const types = [
         { valeur: "droit", libelle: t("Droit", "Straight") },
         { valeur: "l", libelle: t("Quart tournant", "Quarter-turn") },
@@ -35,11 +36,14 @@ try {
         formulaire: onglet === "generer" ? [
           { id: "type", libelle: t("Type", "Type"), valeur: valeurs.type || "droit", choix: types },
           { id: "hauteur", libelle: t("Hauteur (m)", "Height (m)"), valeur: valeurs.hauteur || "2,8" },
+          { id: "nombre", libelle: "Nombre", valeur: valeurs.nombre || "16" },
+          { id: "giron", libelle: "Giron", valeur: valeurs.giron || "0,28" },
+          { id: "largeur", libelle: "Largeur", valeur: valeurs.largeur || "1,1" },
           { id: "epaisseur", libelle: t("Épaisseur (m)", "Thickness (m)"), valeur: "0,2" },
           { id: "materiau", libelle: t("Matériau", "Material"), valeur: "bois", choix: [{ valeur: "bois", libelle: t("Bois", "Timber") }] },
         ] : [],
         simulation: {
-          type: valeurs.type || "droit",
+          type: valeurs.type || "droit", largeur: numero(valeurs.largeur || "1,1"), nombre: numero(valeurs.nombre || 16), giron: numero(valeurs.giron || "0,28"),
           marches: [{ contour: [[0, 0], [1, 0], [1, 0.25], [0, 0.25]], dessus: 0.18 }],
           coupe: (valeurs.type || "droit") === "droit" ? [[[0, 0], [0, 0.18], [0.28, 0.18]]] : undefined,
           previsualisation: { libelle: "Voir dans la Planche", motif: "Outil natif requis" },
@@ -51,6 +55,11 @@ try {
         surDonnees(fn) { window.donnees = fn; },
         async action(nom, donnees) {
           window.appels.push({ nom, donnees });
+          if (nom === "poser-droit-natif") return { annule: true };
+          if (window.bloquerCalcul && nom === "etat") {
+            window.bloquerCalcul = false;
+            await new Promise((resolve) => { window.libererCalcul = resolve; });
+          }
           return etat(donnees.onglet, donnees.valeurs);
         },
       };
@@ -62,7 +71,35 @@ try {
     assert.equal(await page.locator("[data-typologie='droit']").getAttribute("aria-pressed"), "true");
     assert.equal(await page.locator("[data-typologie='helicoidal']").isDisabled(), true);
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
-    assert.equal(await page.locator("#apercu-natif button").isDisabled(), true);
+    assert.equal(await page.locator("#apercu-natif button").first().isDisabled(), true);
+    // Saisie et clic le même tour : la temporisation d'affichage ne peut pas fournir l'ancien 1,10 / 16 / 0,28.
+    await page.evaluate(() => {
+      for (const [id, v] of Object.entries({ largeur: "1,35", nombre: "18", giron: "0,31" })) {
+        const champ = document.getElementById("champ-" + id);
+        champ.value = v;
+        champ.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      document.querySelector("#apercu-natif button:last-of-type").click();
+    });
+    await page.waitForFunction(() => window.appels.some((a) => a.nom === "poser-droit-natif"));
+    assert.deepEqual(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-droit-natif").map((a) => a.donnees)), [
+      { largeur: 1.35, contremarches: 18, giron: 0.31 },
+    ]);
+    // Un vieux calcul bloqué ne peut pas passer après une nouvelle saisie, même avant le prochain debounce.
+    await page.waitForFunction(() => !document.querySelector("[data-poser-droit]").disabled);
+    await page.evaluate(() => {
+      window.bloquerCalcul = true;
+      document.querySelector("[data-poser-droit]").click();
+    });
+    await page.waitForFunction(() => typeof window.libererCalcul === "function");
+    await page.evaluate(() => {
+      const champ = document.getElementById("champ-largeur");
+      champ.value = "1,45";
+      champ.dispatchEvent(new Event("input", { bubbles: true }));
+      window.libererCalcul();
+    });
+    await page.waitForFunction(() => /invalides ou modifiés|invalid or changed/.test(document.getElementById("etat-pose-droit").textContent));
+    assert.equal(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-droit-natif").length), 1);
     assert.equal(await page.locator("#carte-bim").isVisible(), false);
     await page.locator("[data-vue-simulation='coupe']").click();
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);

@@ -114,7 +114,15 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await dialogue.waitFor();
     await dialogue.locator("[data-planche-saisie-annuler]").click();
     assert.deepEqual(await etat(), avant);
-    await droit.click();
+    // Une saisie suivie du clic sans attente vérifie les vraies valeurs sur le dialogue puis sur le solide natif.
+    await droit.evaluate((bouton) => {
+      for (const [id, valeur] of Object.entries({ largeur: "1,35", nombre: "18", giron: "0,31" })) {
+        const champ = document.getElementById("champ-" + id);
+        champ.value = valeur;
+        champ.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      bouton.click();
+    });
     await dialogue.waitFor();
     await dialogue.locator('[data-saisie-champ="confirme"]').check();
     await dialogue.locator("[data-planche-saisie-valider]").click();
@@ -123,7 +131,9 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     const native = apres.natives.find((e) => !avant.natives.some((a) => a.id === e.id));
     assert(native);
     assert.equal(apres.pas, avant.pas + 1);
-    assert.equal(native.largeur, 1.1);
+    assert.equal(native.largeur, 1.35);
+    assert.equal(native.contremarches, 18);
+    assert.ok(Math.abs(Math.hypot(native.b.x - native.a.x, native.b.y - native.a.y) / 17 - 0.31) < 1e-9);
     assert.deepEqual(apres.natives.filter((e) => e.id !== native.id), avant.natives);
 
     // L’objet annoté est rouvert via l’Info entité native existante (pas une promesse de conversion SDK).
@@ -132,7 +142,7 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     const info = page.locator('[data-planche-panneau="info-entite"]');
     if (!(await info.isVisible())) await icone.click();
     await info.locator('[data-planche-info-escalier="intact"]').waitFor({ state: "attached" });
-    assert.equal(await info.locator("[data-planche-info-escalier-contremarches]").inputValue(), "16");
+    assert.equal(await info.locator("[data-planche-info-escalier-contremarches]").inputValue(), "18");
     assert.equal(await etat().then((e) => e.pas), avant.pas + 1);
     await vue.focus();
     await page.keyboard.press("Control+z");
