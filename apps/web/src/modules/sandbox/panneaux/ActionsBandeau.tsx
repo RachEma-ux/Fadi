@@ -1,6 +1,6 @@
 /**
  * Barre d'actions intégrée au bandeau d'en-tête de la Planche (ordinateur seulement). Depuis le 26 novembre 2026, le
- * centre du bandeau porte Annuler · Rétablir | Cadrer · Zoom (groupes séparés d'un filet) ; les commandes de groupe
+ * centre du bandeau porte Annuler · Rétablir · Répéter | Cadrer · Zoom (groupes séparés d'un filet) ; les commandes de groupe
  * restent dans la barre « Groupe » de la liste Outils, au clic droit et au clavier. États grisés et infobulles ; sur
  * fenêtre étroite, icônes seules (le nom reste dans l'infobulle et pour le lecteur d'écran). Au téléphone, la barre
  * flottante (`BarreActions`) reste telle quelle.

@@ -36,6 +36,8 @@ import { axeDeToucheFleche, consigneDe, distanceLocale, distancesLocales, echell
 import type { ContexteOutil, EvenementOutil, MachineOutil, OptionOutil, Rayon, Transition, VueOutil } from "./machine.js";
 import { type Cible, idsDuClic, optionsDans, scene } from "./selection.js";
 import { MOTIF_RETOUCHE_VOLUME } from "../volume-compose-refs.js";
+import { type DirectionPousser, type ReglagesPousser, facesAdoucies, pousserClassique, pousserEtendu } from "../pousser-etendu-f02.js";
+import { apercuEtendu, configurerEtendu, consignesEtendu, directionMesure, distanceContexte, optionsEtendu, reglagesDe } from "./pousser-etendu.js";
 
 export const ID_POUSSER_TIRER = "pousser-tirer";
 
@@ -49,7 +51,7 @@ export const CONSIGNE_ARETE_TIRAGE =
 
 type ParamsPT =
   /** `normale` (monde, face cliquée) gardée pour la correction tapée, qui rejoue après `retour` (revue de #134). */
-  | { readonly genre: "face"; readonly face: Id; readonly distance: number; readonly nouvelleFace: boolean; readonly sansFond?: boolean; readonly etirement?: boolean; readonly autres?: readonly Id[]; readonly normale?: Vec3 }
+  | { readonly genre: "face"; readonly face: Id; readonly distance: number; readonly nouvelleFace: boolean; readonly sansFond?: boolean; readonly etirement?: boolean; readonly autres?: readonly Id[]; readonly normale?: Vec3; readonly reglages?: ReglagesPousser; readonly mesure?: Vec3 }
   /** Lot L19 : `vecteur` monde (ramené au contexte d'édition à l'application, EX-MODEL-02). */
   | { readonly genre: "aretes"; readonly aretes: readonly Id[]; readonly vecteur: Vec3; readonly symetrique: boolean; readonly normaleBoucle?: Vec3 }
   /**
@@ -125,6 +127,22 @@ export interface EtatPousserTirer {
   readonly lier: boolean;
   /** (Cas 2, lot 5, n° 70) Ce qu'attend le champ Mesures : distance (défaut), altitude ±0,00 ou altitude NGF (Tab). */
   readonly altitude?: MesureAltitude;
+  /** (F02, lot 4) Dépouille en degrés (barre d'options ; 0 = parois droites). */
+  readonly depouille: number;
+  /** (F02, lot 4) Direction choisie ; `null` : d'office (normale moyenne sur des faces adoucies, sinon normale). */
+  readonly direction: DirectionPousser | null;
+}
+
+/** (F02, lot 4) Direction appliquée : celle choisie, sinon la normale moyenne d'office sur des faces adoucies. */
+function directionEffective(e: EtatPousserTirer, ctx: ContexteOutil): DirectionPousser {
+  if (e.direction !== null) return e.direction;
+  return e.etape === 2 && e.face && e.autres.length > 0 && facesAdoucies(ctx.modele, [e.face, ...e.autres], ctx.dans) ? "moyenne" : "normale";
+}
+
+/** (F02, lot 4) Le geste sort du Pousser/Tirer d'aujourd'hui (dépouille, axe non parallèle, normale moyenne). */
+function etendu(e: EtatPousserTirer, ctx: ContexteOutil): boolean {
+  if (e.etape !== 2 || !e.face || e.sansFond || e.etirement) return false;
+  return !pousserClassique(ctx.modele, [e.face, ...e.autres], reglagesDe(e, directionEffective(e, ctx), ctx), ctx.dans);
 }
 
 export const ERREUR_ALTITUDE_SANS_FACE = "Cliquez d'abord sur la face horizontale à porter à cette altitude.";
@@ -174,6 +192,8 @@ function initial(): EtatPousserTirer {
     sens: 1,
     jusquAFace: false,
     lier: true,
+    depouille: 0,
+    direction: null,
   };
 }
 
@@ -209,7 +229,8 @@ const occurrencesPartagees = (m: Modele, dans: Id | undefined): number => instan
 
 /** Distance signée le long de la normale visée par le rayon, avec l'inférence (accrochage sur les sommets existants). */
 function viseeDistance(e: EtatPousserTirer, ctx: ContexteOutil, r: Rayon, tolerance: number): { distance: number; inference: Inference } {
-  const n = e.normale as Vec3;
+  // F02, lot 4 : selon l'axe imposé (orienté vers l'extérieur de la face), sinon la normale de la face.
+  const n = directionMesure(e.normale as Vec3, directionEffective(e, ctx), ctx) ?? (e.normale as Vec3);
   const o = e.origine as Vec3;
   const i = inferer({ rayon: r, tolerance, geometrie: geometrieVisible(ctx.modele, etatOutil(ctx)), depart: o, verrou: { genre: "direction", direction: n, type: "parallele" }, ...axesDeSaisie(ctx) });
   return { distance: dot(n, sub(i.point, o)), inference: i };
@@ -243,7 +264,15 @@ function appliquer(
     // chacune de la même distance monde le long de sa propre normale (revue de #134 : refus nommé si l'une ne la garde pas).
     const autres = prec ? (prec.autres ?? []) : e.autres;
     const distances = autres.length > 0 ? [d, ...distancesLocales(ctxBase, autres, Math.sign(d) || 1, distance)] : [d];
-    const r = sansFond
+    // F02, lot 4 : dépouille, direction imposée, normale moyenne — réglages gardés avec l'opération (correction tapée).
+    const eff = directionEffective({ ...e, autres }, ctxBase);
+    const reglages = prec ? prec.reglages : sansFond || etirement ? undefined : reglagesDe(e, eff, ctxBase);
+    const mesure = prec ? prec.mesure : nMonde ? (directionMesure(nMonde, eff, ctxBase) ?? undefined) : undefined;
+    const etendue = reglages !== undefined && !pousserClassique(base, [face, ...autres], reglages, ctx.dans);
+    const dEtendue = etendue && mesure ? distanceContexte(ctxBase, mesure, distance) : d;
+    const r = etendue && reglages
+      ? pousserEtendu(base, [face, ...autres], [dEtendue], reglages, { ...optionsDans(ctx), sep: ctx.separateurDecimal, nouvelleFace: e.nouvelleFace })
+      : sansFond
       ? tuberFace(base, face, d, { ...optionsDans(ctx), lier: e.lier })
       : etirement
         ? etirerFace(base, face, d, optionsDans(ctx))
@@ -256,7 +285,7 @@ function appliquer(
     const partage = etirement ? occurrencesPartagees(base, ctx.dans) : 0;
     const avertissement = partage > 1 ? avertissementComposantPartage(partage) : null;
     return {
-      etat: { ...retour(e), texte, erreur: avertissement, derniere: { avant: base, apres: r.modele, params: { genre: "face", face, distance, nouvelleFace: e.nouvelleFace, ...(sansFond ? { sansFond: true } : {}), ...(etirement ? { etirement: true } : {}), ...(autres.length > 0 && !sansFond && !etirement ? { autres } : {}), ...(nMonde ? { normale: nMonde } : {}) } } },
+      etat: { ...retour(e), texte, erreur: avertissement, derniere: { avant: base, apres: r.modele, params: { genre: "face", face, distance, nouvelleFace: e.nouvelleFace, ...(sansFond ? { sansFond: true } : {}), ...(etirement ? { etirement: true } : {}), ...(autres.length > 0 && !sansFond && !etirement ? { autres } : {}), ...(nMonde ? { normale: nMonde } : {}), ...(reglages ? { reglages } : {}), ...(mesure ? { mesure } : {}) } } },
       modele: r.modele,
       selection: encore && !sansFond ? [face, ...autres.filter((f) => contexte(r.modele, ctx.dans).faces[f] !== undefined)] : idsSelectionnables(r.rapport.crees).filter((id) => id.startsWith("f")),
       operation: "Pousser/Tirer",
@@ -541,11 +570,17 @@ export const ERREUR_FACE_HORS_EXTRUSION = "« Jusqu'à une face » ne s'applique
 export const CONSIGNE_JUSQU_A_FACE = "Jusqu'à une face : cliquez sur une face parallèle — la distance signée s'affiche avant de valider.";
 export const ERREUR_SENS_SANS_SOURCE = "Inverser le sens : cliquez d'abord sur la face ou l'arête à pousser ou à tirer.";
 
+export const ERREUR_JUSQU_A_FACE_DIRECTION = "« Jusqu'à une face » suit la normale de la face : remettez la direction à « Normale ».";
+
 function configurerPT(e: EtatPousserTirer, option: string, valeur: string): Transition<EtatPousserTirer> {
+  // F02, lot 4 : Dépouille (champ) et Direction ; une direction autre que la normale quitte « Jusqu'à une face ».
+  const ext = configurerEtendu(e, option, valeur);
+  if (ext) return { etat: ext.direction !== null && ext.direction !== "normale" ? { ...ext, jusquAFace: false } : ext };
   if (option === "lien" && (valeur === "lie" || valeur === "independant")) return { etat: { ...e, lier: valeur === "lie", erreur: null } };
   if (option === "etendue" && (valeur === "distance" || valeur === "face")) {
     // « Jusqu'à une face » ne vaut que pour l'extrusion standard d'une face (V1 : to-face, extrusion seulement).
     if (valeur === "face" && (e.sansFond || e.etirement || e.aretes.length > 0)) return { etat: { ...e, erreur: ERREUR_FACE_HORS_EXTRUSION } };
+    if (valeur === "face" && e.direction !== null && e.direction !== "normale") return { etat: { ...e, erreur: ERREUR_JUSQU_A_FACE_DIRECTION } };
     return { etat: { ...e, jusquAFace: valeur === "face", erreur: null } };
   }
   if (option === "sens" && (valeur === "direct" || valeur === "inverse")) {
@@ -670,7 +705,7 @@ function optionsPT(e: EtatPousserTirer, ctx: ContexteOutil): OptionOutil[] {
       valeur: e.jusquAFace ? "face" : "distance",
       valeurs: [
         { id: "distance", disponible: !surArete },
-        { id: "face", disponible: !surArete && !e.sansFond && !e.etirement },
+        { id: "face", disponible: !surArete && !e.sansFond && !e.etirement && directionEffective(e, ctx) === "normale" },
       ],
     },
     // Lot 10a (EX-NUM-02) : sens de la valeur tapée, une fois la face ou l'arête acquise.
@@ -682,6 +717,8 @@ function optionsPT(e: EtatPousserTirer, ctx: ContexteOutil): OptionOutil[] {
         { id: "inverse", disponible: e.etape === 2 },
       ],
     },
+    // F02, lot 4 : Dépouille et Direction (faces poussées en mode Normal ou Nouvelle face), sans raccourci.
+    ...optionsEtendu(e, directionEffective(e, ctx), !surArete && !e.sansFond && !e.etirement, true),
   ];
 }
 
@@ -885,8 +922,24 @@ function vuePT(etat: EtatPousserTirer, ctx: ContexteOutil): VueOutil {
     const zFace = alt && etat.etape === 2 && etat.origine && horizontale(etat.normale) ? etat.origine.z + etat.distance * etat.normale.z : null;
     const zAffiche = zFace === null ? null : alt === "relative" ? zFace : versNGF(zFace, ctx.referenceNGF ?? null);
     const mesuresAlt = alt ? mesures(LIBELLE_MESURE_ALTITUDE[alt], etat.texte ?? (zAffiche === null ? "" : formaterLongueur(zAffiche, sep)), contexteSaisie("longueur", ctx)) : null;
+    // F02, lot 4 : aperçu de toutes les faces poussées (plusieurs faces, dépouille, direction imposée, normale moyenne) ;
+    // un réglage qui ne tient pas est dit avant de valider (refus motivé du modèle).
+    const eff = directionEffective(etat, ctx);
+    const plusieurs = etat.etape === 2 && etat.face !== null && !etat.sansFond && !etat.etirement && (etat.autres.length > 0 || etendu(etat, ctx));
+    let apercuF02: Apercu | null = null;
+    let refusF02: string | null = null;
+    if (plusieurs && etat.face && etat.normale && Math.abs(etat.distance) > TOL) {
+      const mesure = directionMesure(etat.normale, eff, ctx);
+      try {
+        apercuF02 = apercuEtendu(ctx.modele, [etat.face, ...etat.autres], mesure ? distanceContexte(ctx, mesure, etat.distance) : etat.distance, reglagesDe(etat, eff, ctx), ctx);
+      } catch (err) {
+        refusF02 = messageErreur(err);
+      }
+    }
+    const suiteF02 = etat.etape === 2 && !etat.sansFond && !etat.etirement ? consignesEtendu(etat, eff, 1 + etat.autres.length, sep) : [];
     return vueModif({
-      consigne:
+      consigne: [
+
         etat.etape === 1 && etat.survolArete
           ? CONSIGNE_ARETE_SURVOL
           : etat.etape === 2 && etat.jusquAFace
@@ -896,19 +949,21 @@ function vuePT(etat: EtatPousserTirer, ctx: ContexteOutil): VueOutil {
             : alt
               ? `${consigneDe(ID_POUSSER_TIRER, etat.etape - 1)} · ${CONSIGNE_TAB_ALTITUDE}`
               : consigneDe(ID_POUSSER_TIRER, etat.etape - 1),
+        ...suiteF02,
+      ].join(" · "),
       mesures: mesuresAlt ?? mesures(libelleMesuresDe(ID_POUSSER_TIRER, etat.etape - 1), valeur, contexteSaisie("longueur", ctx)),
       inference: etat.etape === 2 ? etat.inference : null,
-      apercu:
+      apercu: apercuF02 ?? (refusF02 ? { lignes: [], faces: [] } :
         etat.etape === 2 && dep && Math.abs(etat.distance) > TOL
           ? etat.sansFond
             ? apercuFace(etat.contour, etat.trousContour, dep, "tube")
             : etat.etirement
               ? apercuFace(etat.contour, etat.trousContour, dep, "etirement")
               : apercuFace(etat.contour, etat.trousContour, dep, "prisme")
-          : { lignes: [], faces: [] },
+          : { lignes: [], faces: [] }),
       ctx,
       survol: etat.survol ? [etat.survol] : etat.survolArete ? [etat.survolArete] : [],
-      erreur: etat.erreur,
+      erreur: etat.erreur ?? refusF02,
     });
   }
 }

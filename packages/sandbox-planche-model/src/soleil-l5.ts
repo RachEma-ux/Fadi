@@ -288,6 +288,8 @@ export interface CourseDuJour {
   readonly points: readonly PointCourse[];
   /** Périodes masquées (heures de début et de fin). */
   readonly masquees: readonly { readonly de: number; readonly a: number }[];
+  /** (F17, lot 2) `true` : la journée choisie au calendrier (date des Ombres), ajoutée aux trois dates fixes. */
+  readonly choisie?: boolean;
 }
 
 export interface ResultatCourseSolaire {
@@ -316,10 +318,13 @@ export function courseSolaire(o: {
   readonly longitude?: number | null;
   readonly nord?: number;
   readonly decalage?: ((mois: number, jour: number) => number | null) | null;
+  /** (F17, lot 2) Journée choisie au calendrier, ajoutée en quatrième course si elle diffère des trois dates fixes. */
+  readonly journee?: { readonly mois: number; readonly jour: number } | null;
 }): ResultatCourseSolaire {
   const silhouette = silhouetteMasques(o.point, o.maillages, o.nord ?? 0);
   let legale = false;
-  const courses = DATES_COURSES.map(({ mois, jour }) => {
+  const j = o.journee && !DATES_COURSES.some((d) => d.mois === o.journee!.mois && d.jour === o.journee!.jour) ? { ...o.journee, choisie: true } : null;
+  const courses = [...DATES_COURSES.map((d) => ({ ...d, choisie: false })), ...(j ? [j] : [])].map(({ mois, jour, choisie }) => {
     const dec = o.decalage?.(mois, jour) ?? null;
     const points: PointCourse[] = [];
     for (let minute = 0; minute <= 1440; minute += PAS_COURSE_MINUTES) {
@@ -336,7 +341,7 @@ export function courseSolaire(o: {
       if (der && Math.abs(der.a - p.heure) <= PAS_COURSE_MINUTES / 60 + 1e-9) der.a = p.heure;
       else masquees.push({ de: p.heure, a: p.heure });
     }
-    return { mois, jour, points, masquees };
+    return { mois, jour, points, masquees, ...(choisie ? { choisie: true } : {}) };
   });
   return { point: o.point, legale, silhouette, courses };
 }

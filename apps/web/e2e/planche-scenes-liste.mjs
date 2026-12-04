@@ -1,0 +1,238 @@
+/**
+ * Recette « Liste des scènes organisée » de la Planche (F14, lots 0 et 1 ; maquettes
+ * `analyses/familles/F14-Scenes/maquettes/f14-lot0-*` et `f14-lot1-*`, validées le 29.11.2026) :
+ * - Ctrl+Maj+Espace, Maj+M ouvre « Matières et rendu » : rubrique « Scènes » avec R, D, O ;
+ * - panneau Scènes : trois scènes ; menu ⋯ : Renommer (champ en place), Dupliquer (copie juste après, champ ouvert),
+ *   Monter / Descendre ; « Nouveau dossier » (champ en place) ; « Ranger dans… » ; glisser une scène dans le dossier ;
+ *   un dossier se replie ; supprimer le dossier remet ses scènes hors dossier, à sa place ;
+ * - Ctrl+Maj+Espace, Maj+M, R renomme la scène active, D la duplique, O crée un dossier ;
+ * - supprimer une scène citée par une feuille ouvre l'alerte (Annuler garde la scène, Supprimer l'enlève) ;
+ * - au téléphone : menu ⋯ en bas de l'écran avec son titre, sans poignée ;
+ * - aucune erreur JavaScript. Captures dans OUT.
+ *
+ *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-scenes-liste node apps/web/e2e/planche-scenes-liste.mjs
+ */
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+import { inscrireDansLaPage } from "./lib-inscription.mjs";
+
+const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
+const OUT = process.env.OUT ?? "atelier-captures/planche-scenes-liste";
+mkdirSync(OUT, { recursive: true });
+let echecs = 0;
+const check = (nom, ok, detail = "") => {
+  console.log(`${ok ? "✓" : "✗"} ${nom}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) echecs++;
+};
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH" });
+const page = await context.newPage();
+page.setDefaultTimeout(30000);
+const erreurs = [];
+page.on("pageerror", (e) => erreurs.push(e.message));
+await inscrireDansLaPage(page, `scenes-liste-${Date.now()}@example.com`, "planche-scenes-liste-ci-123", BASE);
+await page.waitForURL(/\/(accueil|projets)$/);
+await page.goto(`${BASE}/sandbox`);
+await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
+await page.waitForFunction(() => !!window.fadiPlanche);
+await page.waitForTimeout(800);
+
+const modele = () => page.evaluate(() => window.fadiPlanche.modele());
+const racine = page.locator("[data-sandbox-planche]");
+const hote = page.locator("[data-planche-vue]");
+const scenes = async () => Object.values((await modele()).annotations?.scenes ?? {});
+const dossiers = async () => (await modele()).annotations?.reglages?.dossiersScenes ?? [];
+const ouvrirPanneau = async (id) => {
+  if ((await racine.locator(`[data-planche-panneau='${id}']`).count()) === 0) await racine.locator(`[data-planche-panneau-icone='${id}']`).click();
+  return racine.locator(`[data-planche-panneau='${id}']`);
+};
+// Ordre affiché : noms des lignes, dossier entre crochets suivi de ses scènes.
+const arbre = async () =>
+  page.locator(".planche-liste-scenes-arbre > li").evaluateAll((lis) =>
+    lis.map((li) => {
+      const nom = li.querySelector(".planche-liste-scenes-nom")?.textContent?.trim() ?? li.querySelector("[data-planche-scene-champ-nom]")?.value ?? "";
+      return li.hasAttribute("data-planche-scene-dossier") ? `[${nom}]` : `${li.classList.contains("est-dans-dossier") ? "  " : ""}${nom}`;
+    }),
+  );
+const menu = async (genre, id, action) => {
+  await page.locator(`[data-planche-scene-menu='${genre}:${id}']`).click();
+  await page.locator(`[data-planche-scene-action='${action}']`).click();
+  await page.waitForTimeout(80);
+};
+const nommer = async (nom) => {
+  const champ = page.locator("[data-planche-scene-champ-nom]");
+  await champ.waitFor();
+  await champ.fill(nom);
+  await champ.press("Enter");
+  await page.waitForTimeout(120);
+};
+const troisTemps = async (lettre) => {
+  await hote.focus();
+  await page.keyboard.press("Control+Shift+Space");
+  await page.locator("[data-planche-deux-temps]").waitFor();
+  await page.keyboard.press("Shift+M");
+  await page.waitForTimeout(60);
+  if (lettre) await page.keyboard.press(lettre);
+};
+
+// --- Lot 0 : famille Maj+M « Matières et rendu », rubrique « Scènes » -------------------------------------------------
+await troisTemps(null);
+const popup = page.locator("[data-planche-deux-temps]");
+const rubrique = popup.locator("[data-planche-deux-temps-rubrique='scene']");
+check(
+  "Maj+M : « Matières et rendu », rubrique Scènes avec R, D, O",
+  ((await popup.textContent()) ?? "").includes("Matières et rendu") &&
+    ((await rubrique.locator(".planche-deux-temps-titre").textContent()) ?? "") === "Scènes" &&
+    (await rubrique.locator("[data-planche-deux-temps-commande]").evaluateAll((l) => l.map((x) => x.getAttribute("data-planche-deux-temps-commande")).join(","))) === "renommer-scene,dupliquer-scene,dossier-scenes",
+);
+await popup.screenshot({ path: `${OUT}/1-famille-maj-m.png` });
+await page.keyboard.press("Escape");
+
+// --- Trois scènes -----------------------------------------------------------------------------------------------------
+const panneau = await ouvrirPanneau("scenes");
+for (let i = 0; i < 3; i++) {
+  await panneau.locator("[data-planche-scene-ajouter]").click();
+  await page.waitForTimeout(80);
+}
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.scenes ?? {}).length === 3);
+const [a, b, c] = (await scenes()).map((s) => s.id);
+
+// Renommer (menu ⋯) : champ en place, Entrée valide.
+await menu("scene", a, "renommer");
+await nommer("Vue d'ensemble");
+await menu("scene", b, "renommer");
+await nommer("Façade sud");
+await menu("scene", c, "renommer");
+await nommer("Façade est");
+check("Renommer : nom changé dans le modèle et la liste", (await scenes()).map((s) => s.nom).join("|") === "Vue d'ensemble|Façade sud|Façade est", JSON.stringify(await arbre()));
+
+// Échap annule le renommage.
+await menu("scene", a, "renommer");
+await page.locator("[data-planche-scene-champ-nom]").fill("Perdu");
+await page.locator("[data-planche-scene-champ-nom]").press("Escape");
+await page.waitForTimeout(100);
+check("Échap annule le renommage", (await scenes()).find((s) => s.id === a).nom === "Vue d'ensemble");
+
+// Dupliquer : copie juste après la source, champ ouvert sur la copie.
+await menu("scene", b, "dupliquer");
+await page.locator("[data-planche-scene-champ-nom]").waitFor();
+const copie = (await scenes()).find((s) => s.nom === "Façade sud (copie)");
+check("Dupliquer : « Façade sud (copie) » juste après la source, champ ouvert", !!copie && JSON.stringify(await arbre()).includes('"Façade sud","Façade sud (copie)","Façade est"'), JSON.stringify(await arbre()));
+await page.locator("[data-planche-scene-champ-nom]").press("Escape");
+await menu("scene", copie.id, "supprimer");
+await page.waitForFunction((id) => !window.fadiPlanche.modele().annotations.scenes[id], copie.id);
+check("Supprimer une scène non citée : sans alerte", (await page.locator("[data-planche-scene-supprimer-alerte]").count()) === 0 && (await scenes()).length === 3);
+
+// Monter / Descendre.
+await menu("scene", c, "monter");
+check("Monter : « Façade est » avant « Façade sud »", JSON.stringify(await arbre()) === JSON.stringify(["Vue d'ensemble", "Façade est", "Façade sud"]), JSON.stringify(await arbre()));
+await menu("scene", c, "descendre");
+check("Descendre : ordre rétabli", JSON.stringify(await arbre()) === JSON.stringify(["Vue d'ensemble", "Façade sud", "Façade est"]), JSON.stringify(await arbre()));
+await panneau.screenshot({ path: `${OUT}/2-liste.png` });
+
+// Nouveau dossier (bouton) : créé à la fin, champ en place.
+await panneau.locator("[data-planche-scene-dossier-nouveau]").click();
+await nommer("Façades");
+const d = (await dossiers())[0];
+check("Nouveau dossier « Façades » créé à la fin", !!d && d.nom === "Façades" && (await arbre()).at(-1) === "[Façades]", JSON.stringify(await arbre()));
+
+// Ranger dans… : la scène entre dans le dossier.
+await page.locator(`[data-planche-scene-menu='scene:${b}']`).click();
+await page.locator("[data-planche-scene-action='ranger']").click();
+await page.locator(`[data-planche-scene-ranger='${d.id}']`).click();
+await page.waitForTimeout(100);
+check("Ranger dans « Façades »", (await scenes()).find((s) => s.id === b).dossier === d.id, JSON.stringify(await arbre()));
+
+// Glisser « Façade est » sur le dossier (milieu de la ligne) : rangée dedans.
+await page.locator(`[data-planche-scene='${c}']`).dragTo(page.locator(`[data-planche-scene-dossier='${d.id}']`));
+await page.waitForTimeout(150);
+check("Glisser sur le dossier : rangée dedans", (await scenes()).find((s) => s.id === c).dossier === d.id, JSON.stringify(await arbre()));
+// Glisser le dossier avant « Vue d'ensemble » (moitié haute).
+const cibleHaut = page.locator(`[data-planche-scene='${a}']`);
+await page.locator(`[data-planche-scene-dossier='${d.id}']`).dragTo(cibleHaut, { targetPosition: { x: 40, y: 3 } });
+await page.waitForTimeout(150);
+check("Glisser le dossier en tête de liste", (await arbre())[0] === "[Façades]", JSON.stringify(await arbre()));
+await panneau.screenshot({ path: `${OUT}/3-dossier.png` });
+
+// Replier / déplier le dossier.
+await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
+check("Dossier replié : ses scènes masquées", (await page.locator(`[data-planche-scene='${b}']`).count()) === 0);
+await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
+check("Dossier déplié", (await page.locator(`[data-planche-scene='${b}']`).count()) === 1);
+
+// Scène active dans un dossier replié : Maj+M, R rouvre le dossier et montre le champ.
+await page.locator(`[data-planche-scene-choisir='${b}']`).click();
+await page.waitForTimeout(120);
+await page.locator(`[data-planche-scene-dossier-basculer='${d.id}']`).click();
+await troisTemps("r");
+const champReplie = page.locator("[data-planche-scene-champ-nom]");
+await champReplie.waitFor({ timeout: 5000 }).catch(() => {});
+check("Maj+M, R dans un dossier replié : dossier rouvert, champ visible", (await champReplie.count()) === 1 && (await page.locator(`[data-planche-scene='${b}']`).count()) === 1);
+if (await champReplie.count()) await champReplie.press("Escape");
+
+// Trois temps sur la scène active : R renomme, D duplique, O crée un dossier.
+await page.locator(`[data-planche-scene-choisir='${a}']`).click();
+await page.waitForTimeout(120);
+await troisTemps("r");
+await nommer("Vue générale");
+check("Maj+M, R : renomme la scène active", (await scenes()).find((s) => s.id === a).nom === "Vue générale");
+await troisTemps("d");
+await page.locator("[data-planche-scene-champ-nom]").waitFor();
+await page.locator("[data-planche-scene-champ-nom]").press("Escape");
+check("Maj+M, D : duplique la scène active", (await scenes()).some((s) => s.nom === "Vue générale (copie)"));
+await troisTemps("o");
+await nommer("Intérieurs");
+check("Maj+M, O : nouveau dossier", (await dossiers()).map((x) => x.nom).join("|") === "Façades|Intérieurs");
+
+// Supprimer le dossier « Façades » : ses scènes reviennent hors dossier, à sa place.
+await menu("dossier", d.id, "supprimer");
+await page.waitForTimeout(120);
+const apres = await arbre();
+check("Supprimer le dossier : scènes remises hors dossier, à sa place", JSON.stringify(apres.slice(0, 2)) === JSON.stringify(["Façade sud", "Façade est"]) && (await scenes()).every((s) => !s.dossier) && (await scenes()).length === 4, JSON.stringify(apres));
+
+// --- Scène citée par une feuille : alerte -----------------------------------------------------------------------------
+await hote.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit1");
+await page.locator("[data-planche-feuilles]").waitFor();
+await hote.focus();
+await page.keyboard.press("Control+Alt+Shift+Digit2");
+await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.feuilles ?? {}).length === 1);
+await page.locator("[data-planche-panneau='feuilles'] [data-planche-commande='ajouter-fenetre']").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 1);
+await page.locator("[data-planche-fenetre-champ='scene']").selectOption(b);
+await page.waitForFunction((id) => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres[0].scene === id, b);
+await ouvrirPanneau("scenes");
+await menu("scene", b, "supprimer");
+const alerte = page.locator("[data-planche-scene-supprimer-alerte]");
+await alerte.waitFor();
+check("Scène citée : alerte avec la feuille", ((await alerte.textContent()) ?? "").includes("Façade sud"));
+await alerte.screenshot({ path: `${OUT}/4-alerte.png` });
+await page.locator("[data-planche-scene-supprimer-annuler]").click();
+check("Annuler garde la scène", (await alerte.count()) === 0 && !!(await scenes()).find((s) => s.id === b));
+await menu("scene", b, "supprimer");
+await page.locator("[data-planche-scene-supprimer-confirmer]").click();
+await page.waitForFunction((id) => !window.fadiPlanche.modele().annotations.scenes[id], b);
+check("Supprimer depuis l'alerte enlève la scène", true);
+
+// --- Téléphone : menu en bas de l'écran, avec son titre, sans poignée -------------------------------------------------
+await page.setViewportSize({ width: 390, height: 844 });
+await page.waitForTimeout(400);
+await ouvrirPanneau("scenes");
+await page.locator(`[data-planche-scene-menu='scene:${a}']`).click();
+const feuille = page.locator(".planche-liste-scenes-menu");
+const boite = await feuille.boundingBox();
+check(
+  "Téléphone : menu en bas avec son titre, poignée masquée",
+  !!boite && boite.y + boite.height > 600 && (await page.locator(".planche-liste-scenes-menu-titre").isVisible()) && !(await page.locator(".planche-liste-scenes-poignee").first().isVisible()),
+  JSON.stringify(boite),
+);
+await page.screenshot({ path: `${OUT}/5-telephone.png` });
+
+check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+await browser.close();
+if (echecs) {
+  console.error(`${echecs} échec(s)`);
+  process.exit(1);
+}
+console.log("Recette « Liste des scènes organisée » : tout est vert.");

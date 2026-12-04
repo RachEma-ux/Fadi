@@ -13,7 +13,14 @@ function depuisRegistre(id: string): { readonly picto: Pictogramme; readonly rac
   return { picto: e.pictogramme, raccourci: e.raccourci };
 }
 
-export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe";
+/** Objet unique du contexte ouvert (déclaration en panneau), jamais un objet hors du contexte. */
+export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly string[], dans?: string): string | null {
+  if (selection.length !== 1) return null;
+  const id = selection[0]!;
+  return contexte(m, dans).occurrences[id] ? id : null;
+}
+
+export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection";
 
 export interface CommandeObjet {
   readonly id: IdCommandeObjet;
@@ -39,6 +46,8 @@ export const COMMANDES_OBJETS: readonly CommandeObjet[] = [
   { id: "eclater", ...depuisRegistre("eclater"), libelle: "planche.menu.eclater", court: "planche.objets.court.eclater" },
   { id: "rendre-unique", ...depuisRegistre("rendre-unique"), libelle: "planche.menu.rendre-unique", court: "planche.objets.court.rendre-unique" },
   { id: "diviser-courbe", ...depuisRegistre("diviser-courbe"), libelle: "planche.menu.diviser-courbe", court: "planche.objets.court.diviser-courbe", contextuelle: true },
+  // F05, lot 1 (point 37) : Filtrer la sélection, dans la barre seulement quand la sélection mêle au moins deux types.
+  { id: "filtrer-selection", ...depuisRegistre("filtrer-selection"), libelle: "planche.menu.filtrer-selection", court: "planche.objets.court.filtrer-selection", contextuelle: true },
 ];
 
 export const commandeObjet = (id: IdCommandeObjet): CommandeObjet => COMMANDES_OBJETS.find((c) => c.id === id) as CommandeObjet;
@@ -58,6 +67,8 @@ export interface EtatSelectionObjets {
   readonly aretes?: number;
   /** Courbes touchées par la sélection (Diviser en segments, O-3). */
   readonly courbes?: number;
+  /** (F05, lot 1) Types différents dans la sélection (faces, arêtes, groupes, composants, cotes, textes, guides, plans). */
+  readonly types?: number;
 }
 
 /** Disponibilité et motif (clé du catalogue de messages) quand la commande est grisée. */
@@ -67,6 +78,8 @@ export interface Disponibilite {
 }
 
 export function disponibiliteObjet(id: IdCommandeObjet, s: EtatSelectionObjets): Disponibilite {
+  // Filtrer ne modifie pas le dessin : offert aussi en lecture seule, dès que la sélection mêle deux types.
+  if (id === "filtrer-selection") return (s.types ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.filtrer" };
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
   if (id === "rendre-unique") {
     if (s.objets === 0) return { disponible: false, motif: "planche.objets.motif.eclater" };
@@ -695,7 +708,7 @@ export function disponibiliteFond(id: IdCommandeFond, s: { readonly fond: boolea
  * Références verrouillées (cas 4, lot C4, étape 3) : ouvrir le panneau, charger, recharger, verrouiller, masquer,
  * contrôler le récolement, supprimer (règle d'or : icône, barre, raccourci en deux temps).
  */
-export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference";
+export type IdCommandeReference = "references" | "charger-reference" | "recharger-reference" | "verrouiller-reference" | "afficher-reference" | "controler-recolement" | "supprimer-reference" | "reference-planche" | "extraire-planche-liee";
 export interface CommandeReference {
   readonly id: IdCommandeReference;
   readonly picto: Pictogramme;
@@ -703,7 +716,7 @@ export interface CommandeReference {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
+export const COMMANDES_REFERENCES: readonly CommandeReference[] = (["references", "charger-reference", "recharger-reference", "verrouiller-reference", "afficher-reference", "controler-recolement", "supprimer-reference", "reference-planche", "extraire-planche-liee"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.references.${id}` as CleMessage, court: `planche.references.court.${id}` as CleMessage }));
 
 /**
  * PDF reçu (cas 4, lot C4, étape 4) : ouvrir le panneau, ouvrir un PDF, mesurer, pointer la barre d'échelle, confirmer
@@ -775,19 +788,21 @@ export function disponibiliteTravaux(id: IdCommandeTravaux, s: { readonly objets
 }
 
 /** Disponibilité : ouvrir toujours ; charger hors lecture ; le reste sur la référence choisie ; récolement : chargée et visible. */
-export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibiliteReference(id: IdCommandeReference, s: { readonly reference: boolean; readonly chargee: boolean; readonly lecture: boolean; readonly objets?: boolean }): Disponibilite {
   if (id === "references") return { disponible: true, motif: null };
   if (id === "controler-recolement") {
     if (!s.reference) return { disponible: false, motif: "planche.references.motif.reference" };
     return s.chargee ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.chargee" };
   }
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
-  if (id === "charger-reference") return { disponible: true, motif: null };
+  if (id === "charger-reference" || id === "reference-planche") return { disponible: true, motif: null };
+  // (F19, lot 3) Extraire : un ou plusieurs groupes ou composants de la racine choisis.
+  if (id === "extraire-planche-liee") return s.objets ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.planche.motif-extraire" };
   return s.reference ? { disponible: true, motif: null } : { disponible: false, motif: "planche.references.motif.reference" };
 }
 
 /** Lot L17 : commandes d'édition d'une pièce (bloc de l'Info entité ; règle d'or : icône, barre, raccourci). */
-export type IdCommandePiece = "piece-section" | "piece-rotation";
+export type IdCommandePiece = "piece-section" | "piece-rotation" | "declarer-panneau";
 export interface CommandePiece {
   readonly id: IdCommandePiece;
   readonly picto: Pictogramme;
@@ -798,11 +813,16 @@ export interface CommandePiece {
 export const COMMANDES_PIECE: readonly CommandePiece[] = [
   { id: "piece-section", ...depuisRegistre("piece-section"), libelle: "planche.piece.section", court: "planche.piece.court.section" },
   { id: "piece-rotation", ...depuisRegistre("piece-rotation"), libelle: "planche.piece.rotation", court: "planche.piece.court.rotation" },
+  // F08, lot 0 (maquette f08-lot0c) : une boîte déjà dessinée devient une pièce panneau (porte Bâtiment, Maj+B, 2).
+  { id: "declarer-panneau", ...depuisRegistre("declarer-panneau"), libelle: "planche.panneau.declarer", court: "planche.panneau.court.declarer" },
 ];
+/** Commandes de la barre « Édition de la pièce » (profilé) : la déclaration en panneau vit dans la porte Bâtiment. */
+export const COMMANDES_BARRE_PIECE: readonly CommandePiece[] = COMMANDES_PIECE.filter((c) => c.id !== "declarer-panneau");
 
 /** Disponibilité des commandes de pièce : une seule pièce sélectionnée, hors lecture, une section choisie (section). */
-export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean }): Disponibilite {
+export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boolean; readonly section: boolean; readonly lecture: boolean; readonly objet?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "declarer-panneau") return s.objet ? { disponible: true, motif: null } : { disponible: false, motif: "planche.panneau.motif.selection" };
   if (!s.piece) return { disponible: false, motif: "planche.piece.motif.piece" };
   if (id === "piece-section" && !s.section) return { disponible: false, motif: "planche.piece.motif.section" };
   return { disponible: true, motif: null };
@@ -864,7 +884,8 @@ export function disponibiliteAccrochage(id: IdCommandeAccrochage, s: { readonly 
  * d'agence (panneau « Nouvelle Planche »).
  */
 export type IdCommandeBalise = "verrouiller-balise" | "balises-phase" | "classer-selection" | "vue-etat";
-export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe";
+/** F14, lot 1 : renommer et dupliquer la scène active, nouveau dossier de scènes (famille « Matières et rendu », Maj+M). */
+export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
 export type IdCommandeGabarit = "gabarit" | "importer-gabarit" | "enregistrer-gabarit" | "creer-planche-gabarit";
 export interface CommandeLot4<I extends string> {
   readonly id: I;
@@ -875,11 +896,12 @@ export interface CommandeLot4<I extends string> {
 }
 const lot4 = <I extends string>(famille: "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation") => (id: I): CommandeLot4<I> => ({ id, ...depuisRegistre(id), libelle: `planche.${famille}.${id}` as CleMessage, court: `planche.${famille}.court.${id}` as CleMessage });
 export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["verrouiller-balise", "balises-phase", "classer-selection", "vue-etat"] as const).map(lot4<IdCommandeBalise>("balise"));
-export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe"] as const).map(lot4<IdCommandeScene>("scene"));
+export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
-export type IdCommandeEchange = "exporter-gltf" | "natif-image";
-export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image"] as const).map(lot4<IdCommandeEchange>("echange"));
+/** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
+export type IdCommandeEchange = "exporter-gltf" | "natif-image" | "importer-svg";
+export const COMMANDES_ECHANGE: readonly CommandeLot4<IdCommandeEchange>[] = (["exporter-gltf", "natif-image", "importer-svg"] as const).map(lot4<IdCommandeEchange>("echange"));
 /** Le fichier natif et l'image se lisent et s'écrivent toujours, même en consultation. */
 export const disponibiliteEchange = (_id: IdCommandeEchange): Disponibilite => ({ disponible: true, motif: null });
 /** Cas 2, lot 7 : versions, jalons et brouillon (raccourcis en deux temps : Ctrl+Maj+Espace, puis une touche). */
@@ -967,8 +989,10 @@ export function disponibiliteBalise(id: IdCommandeBalise, s: { readonly lecture:
 }
 
 /** Scènes : scènes types avec un gabarit qui en déclare ; décalage et scène face à la coupe avec un plan de coupe choisi. */
-export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean }): Disponibilite {
+export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "dossier-scenes") return { disponible: true, motif: null };
+  if (id === "renommer-scene" || id === "dupliquer-scene") return s.active ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.active" };
   if (id === "scenes-types") return s.typesGabarit > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.gabarit" };
   return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.plan" };
 }
@@ -1068,7 +1092,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1076,9 +1100,22 @@ export interface CommandeSoleil {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [{ id: "course-solaire", ...depuisRegistre("course-solaire"), libelle: "planche.l5.course-solaire", court: "planche.l5.court.course-solaire" }];
-/** Toujours disponible, consultation comprise : rien n'est modifié ; sans position, la latitude du panneau Ombres sert. */
-export const disponibiliteSoleil = (_id: IdCommandeSoleil): Disponibilite => ({ disponible: true, motif: null });
+export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
+  { id: "course-solaire", ...depuisRegistre("course-solaire"), libelle: "planche.l5.course-solaire", court: "planche.l5.court.course-solaire" },
+  // Famille F17, lots 1 et 2 (29 novembre 2026, point 34).
+  ...(["etude-solaire", "exporter-serie-soleil", "diagramme-solaire-3d", "poser-diagramme-solaire"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
+];
+/**
+ * Course solaire et diagramme 3D : toujours disponibles, consultation comprise (rien n'est modifié ; sans position, la
+ * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
+ * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
+ */
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean } = {}): Disponibilite {
+  if ((id === "etude-solaire" || id === "poser-diagramme-solaire") && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "poser-diagramme-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.motif.sans-emplacement" };
+  if (id === "exporter-serie-soleil" && (s.scenesCochees ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.aucune-scene" };
+  return { disponible: true, motif: null };
+}
 
 export function disponibiliteRedressement(id: IdCommandeRedressement, s: { readonly photo: boolean; readonly points: number; readonly dimensions: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "redresser-photo") return { disponible: true, motif: null };
@@ -1211,6 +1248,40 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
 }
 
 /**
+ * Réseaux électriques (famille F21, lot 0 ; maquettes `analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, point 42) :
+ * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
+ */
+export interface CommandeReseaux {
+  readonly id: "reseaux-electriques";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+
+/**
+ * Extension « Fabrication » (F22, lots 0 et 1, point 29 du 29.11.2026 ; maquettes `analyses/familles/F22-Fabrication/
+ * maquettes/f22-lot*.png`) : mettre à plat les faces choisies en gabarit de découpe, exporter le gabarit en SVG ou DXF.
+ */
+export type IdCommandeFabrication = "mettre-a-plat" | "exporter-gabarit";
+export interface CommandeFabrication {
+  readonly id: IdCommandeFabrication;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+
+export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
+/** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
+export function disponibiliteFabrication(id: IdCommandeFabrication, s: { readonly lecture: boolean; readonly entites: number; readonly gabarit: boolean }): Disponibilite {
+  if (id === "mettre-a-plat") {
+    if (s.lecture) return { disponible: false, motif: "planche.lecture.message" };
+    return s.entites > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.rien" };
+  }
+  return s.gabarit ? { disponible: true, motif: null } : { disponible: false, motif: "planche.fabrication.motif.pas-gabarit" };
+}
+
+/**
  * Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034 ; maquettes `c1-etape-6a-a-plusieurs.png` et
  * `c1-etape-6b-session.png`) : une commande, toujours disponible ; elle ouvre le panneau de la session.
  */
@@ -1220,7 +1291,32 @@ export interface CommandeSessionDessin {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
+/**
+ * Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026 ; maquettes `analyses/familles/F11-Metres/maquettes/`) : une
+ * commande, toujours disponible ; elle ouvre le panneau « Métrés ».
+ */
+export interface CommandeMetres {
+  readonly id: "metres";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_METRES: readonly CommandeMetres[] = [{ id: "metres", ...depuisRegistre("metres"), libelle: "planche.metres.titre" }];
+
 export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id: "session-dessin", ...depuisRegistre("session-dessin"), libelle: "planche.session.titre" }];
+
+/**
+ * Répéter la dernière commande (famille F20, lot 0, point 38 ; maquette `f20-lot0-d-porte-collaboration.png`) : relance
+ * la plus récente des récentes du compte (commande, ou outil repris), toujours disponible ; sans récente, la barre
+ * d'état le dit.
+ */
+export interface CommandeRepeter {
+  readonly id: "repeter-commande";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-commande", ...depuisRegistre("repeter-commande"), libelle: "planche.repeter.titre" }];
 
 /**
  * Agents de la Planche (famille F23, lot 1 ; points 44 et 47 du 29.11.2026) : une commande, toujours disponible, qui
@@ -1228,12 +1324,39 @@ export const COMMANDES_SESSION_DESSIN: readonly CommandeSessionDessin[] = [{ id:
  * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
  */
 export interface CommandeAgents {
-  readonly id: "agents";
+  readonly id: "agents" | "propositions";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
+export const COMMANDES_AGENTS = [
+  { id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" },
+  { id: "propositions", ...depuisRegistre("propositions"), libelle: "panneau.propositions" },
+] as const satisfies readonly CommandeAgents[];
+
+/**
+ * Historique d'un objet (famille F19, lot 2 ; point 73 du 30.11.2026) : ouvre Info entité sur la section « Historique de
+ * cet objet ». Disponible avec un seul groupe ou composant de la racine choisi.
+ */
+export interface CommandeHistorique {
+  readonly id: "historique-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_HISTORIQUE: readonly CommandeHistorique[] = [{ id: "historique-objet", ...depuisRegistre("historique-objet"), libelle: "planche.historique.commande" }];
+
+/**
+ * F19, lot 4 (point 79) : « Réserver » (à nouveau : « Libérer ») le groupe ou composant de la racine choisi, ou la balise
+ * courante du panneau Balises, en session de dessin.
+ */
+export interface CommandeReservation {
+  readonly id: "reserver-objet";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_RESERVATION: readonly CommandeReservation[] = [{ id: "reserver-objet", ...depuisRegistre("reserver-objet"), libelle: "planche.reservation.commande" }];
 
 /** Réduire le maillage (cas 4, lot C1, suite point 4 : D3-F15b-001) : la commande ouvre son panneau. */
 export interface CommandeReductionMaillage {
@@ -1294,6 +1417,33 @@ export function disponibiliteVolumeBatiment(s: { readonly objets: number; readon
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   return s.objets === 1 && s.autres === 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.volume-batiment.motif.selection" };
 }
+
+/** Tableau des menuiseries (famille F07, lot 2 : D4-F5-008) : une commande, toujours disponible ; elle ouvre le panneau. */
+export interface CommandeMenuiseries {
+  readonly id: "menuiseries";
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "menuiseries", ...depuisRegistre("menuiseries"), libelle: "planche.menuiseries.titre" }];
+
+/**
+ * Matières du modèle (famille F12, lot 1 ; maquettes `analyses/familles/F12-Matieres/maquettes/f12-lot1*.png`) : porte
+ * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
+ * pour la Peinture, sinon le panneau s'ouvre et le dit.
+ */
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export interface CommandeMatiere {
+  readonly id: IdCommandeMatiere;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
+  { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
+  { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
+  { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
   if (id === "nuage") return { disponible: true, motif: null };

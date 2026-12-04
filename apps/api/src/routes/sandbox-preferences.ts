@@ -2,14 +2,15 @@
  * Préférences d'outils du Sandbox du compte connecté (lot 5, décision du maître d'ouvrage du 20 octobre 2026), montées
  * sous `/sandbox/preferences` :
  *
- *   GET /  → { profil, barrePersonnelle, favoris, regroupements, extensions, scripts, format, compte, updatedAt, catalogue } — préférences du compte (défaut :
+ *   GET /  → { profil, barrePersonnelle, favoris, regroupements, extensions, scripts, recentes, format, compte, updatedAt, catalogue } — préférences du compte (défaut :
  *            profil Standard, rien de choisi, `updatedAt` null tant que rien n'est enregistré) ; `catalogue` : état et
  *            réglage d'origine de chaque extension, tels que la plateforme les a réglés (`addon_platform_settings`) ;
- *   PUT /  { profil, barrePersonnelle, favoris, regroupements, extensions?, scripts? } → remplace l'ensemble (idempotent) ; forme
+ *   PUT /  { profil, barrePersonnelle, favoris, regroupements, extensions?, scripts?, recentes? } → remplace l'ensemble (idempotent) ; forme
  *            invalide → 400 invalid_input ; entrée absente du registre du Sandbox → 400 unknown_entry (entrées nommées) ;
  *            extension absente de la liste du Sandbox → 400 unknown_extension. `extensions` omis = aucun choix.
  *            `scripts` (« Mes scripts » de l'extension Scripts : texte rangé, jamais exécuté par le serveur) omis = les
  *            scripts déjà enregistrés sont gardés, pour qu'un navigateur resté sur une ancienne version ne les efface pas.
+ *            `recentes` (F20, lot 0 : derniers outils et commandes lancés, au plus 8, entrées du registre) omis = gardées.
  *
  *   GET /extensions → { extensions: [paquet…] } — extensions installées sur la plateforme (protocole des extensions 1.0,
  *            lot 3) : paquets `fadi-addon/1` importés par l'administrateur (`addon_packages`), fiche, code en texte et
@@ -38,6 +39,7 @@ import { lireCorpsPreferencesSandbox, reponsePreferences } from "../lib/sandbox-
 import { lireReglagesPlateforme } from "../lib/addons-lecture.js";
 import { basculerPaquet, extensionSandbox, lireChoixPaquets, reglageEnVigueur, type ChoixPaquets } from "@parcours/sandbox-planche-model";
 import { fichesComptePaquets, paquetsDuCompte } from "../lib/addon-paquets.js";
+import { empreintePaquet, extensionsDuDepot } from "../lib/extensions-depot.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { archiverFichierExtension, BORNES_ARCHIVE, estNomArchive, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
 
@@ -78,6 +80,14 @@ async function versionExtensionLivreeActive(userId: string, id: string): Promise
 
 sandboxPreferencesRouter.get("/extensions", async (req, res) => {
   res.json({ extensions: paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)) });
+});
+
+// Autorité étroite : seule l’empreinte exacte du paquet Escaliers actif et livré est remontée.
+sandboxPreferencesRouter.get("/extensions/escaliers/preuve", async (req, res) => {
+  const actif = paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)).find((p) => p.fiche.id === "escaliers");
+  const officiel = extensionsDuDepot().paquets.find(({ paquet }) => paquet.fiche.id === "escaliers");
+  if (!actif || !officiel || empreintePaquet(actif) !== officiel.empreinte) return void res.status(404).end();
+  res.json({ empreinte: officiel.empreinte });
 });
 
 sandboxPreferencesRouter.get("/extensions/catalogue", async (req, res) => {
@@ -143,9 +153,11 @@ sandboxPreferencesRouter.put("/", async (req, res) => {
     return;
   }
   const valeurs = { ...lu.valeurs, updatedAt: new Date() };
-  const { scripts: _scripts, ...sansScripts } = valeurs;
+  // Un champ omis (navigateur d'une version antérieure) garde ce qui est enregistré : scripts, récentes.
+  const { scripts: _scripts, recent: _recent, ...base } = valeurs;
+  const miseAJour = { ...base, ...(lu.scriptsFournis ? { scripts: valeurs.scripts } : {}), ...(lu.recentesFournies ? { recent: valeurs.recent } : {}) };
   const [ligne] = await db.insert(sandboxToolPreferences).values({ userId: req.user!.id, ...valeurs })
-    .onConflictDoUpdate({ target: sandboxToolPreferences.userId, set: lu.scriptsFournis ? valeurs : sansScripts })
+    .onConflictDoUpdate({ target: sandboxToolPreferences.userId, set: miseAJour })
     .returning();
   res.json(reponsePreferences(req.user!.id, ligne, await lireReglagesPlateforme()));
 });

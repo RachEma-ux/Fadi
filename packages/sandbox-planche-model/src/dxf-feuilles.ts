@@ -50,7 +50,7 @@ interface Hachure {
 }
 
 /** Écrivain DXF R2000 minimal : tables, blocs de l'espace objet et de la présentation, entités, objets. */
-class Dxf {
+export class Dxf {
   // Poignées des entités et des calques au-delà des poignées fixes des tables et des objets (jusqu'à 1A0).
   private h = 0x200;
   private readonly entites: string[] = [];
@@ -61,6 +61,11 @@ class Dxf {
   }
   calque(nom: string, base: CalqueDxf, statut?: StatutTravaux): string {
     if (!this.calques.has(nom)) this.calques.set(nom, { couleur: statut ? COULEURS_STATUT[statut] : 7, epaisseur: EPAISSEUR_CALQUE[base], tirets: base === "FADI_CACHE" });
+    return nom;
+  }
+  /** (F22, lot 1) Calque nommé librement : couleur ACI et épaisseur (1/100 mm), trait continu. */
+  calqueLibre(nom: string, couleur: number, epaisseur: number): string {
+    if (!this.calques.has(nom)) this.calques.set(nom, { couleur, epaisseur, tirets: false });
     return nom;
   }
   private entete(type: string, calque: string, proprietaire: string, extra: string[] = []): string[] {
@@ -75,6 +80,11 @@ class Dxf {
   }
   ligne(calque: string, a: P2, b: P2, couleur?: number, style: readonly string[] = []): void {
     this.entites.push(...this.entete("LINE", calque, "@MS", [...style, ...(couleur ? ["62", String(couleur)] : [])]), "100", "AcDbLine", "10", n(a.x), "20", n(a.y), "30", "0", "11", n(b.x), "21", n(b.y), "31", "0");
+  }
+  /** (F22, lot 1) Polyligne légère (LWPOLYLINE), fermée ou non. */
+  polyligne(calque: string, points: readonly P2[], fermee: boolean): void {
+    this.entites.push(...this.entete("LWPOLYLINE", calque, "@MS"), "100", "AcDbPolyline", "90", String(points.length), "70", fermee ? "1" : "0");
+    for (const p of points) this.entites.push("10", n(p.x), "20", n(p.y));
   }
   texte(calque: string, p: P2, hauteur: number, t: string, ancre: "debut" | "fin" | "milieu" = "debut", couleur?: number): void {
     const h = ancre === "fin" ? 2 : ancre === "milieu" ? 1 : 0;
@@ -161,6 +171,9 @@ class Dxf {
     return `${L.join("\n")}\n`;
   }
 }
+
+/** (F22, lot 1) Écrivain DXF R2000 : unité 4 = millimètres, 6 = mètres. */
+export const ecrivainDxf = (unite: 4 | 6, echelleTirets = 1): Dxf => new Dxf(unite, echelleTirets);
 
 /** Ligne de motif HATCH (angle, origine, décalage d'une ligne à la suivante, tirets), y vers le haut. */
 function familleDxf(f: FamilleHachure, k: number): string[] {
