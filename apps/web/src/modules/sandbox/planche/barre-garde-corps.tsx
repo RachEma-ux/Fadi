@@ -1,7 +1,7 @@
 /**
  * Barre d'options de l'outil Garde-corps (famille F07, lots 0 et 1 ; maquette `analyses/familles/F07-Architecture/
  * maquettes/f07-lot01a-trace.png`, point 45 validé le 29.11.2026) : nom de l'outil et son raccourci, façon de suivre
- * (chemin tracé, rive de dalle, rive d'escalier), hauteur, pas des poteaux, barreau, vide entre barreaux, main courante,
+ * (chemin tracé, rive de dalle, rive d'escalier, rive de rampe au lot 3), hauteur, pas des poteaux, barreau, vide entre barreaux, main courante,
  * composant d'agence (un garde-corps d'agence posé dans la Planche prête ses valeurs). Aucune valeur n'est fournie par
  * Fadi : une valeur absente ou non valable est signalée et bloque la pose.
  */
@@ -47,7 +47,7 @@ export function BarreGardeCorps({ saisie, onSaisie, agences, valide, lecture, ec
       </b>
       <span className="planche-option" role="group" aria-label={t("planche.garde-corps.suivre")} data-planche-option="suivre">
         <span className="planche-option-nom">{t("planche.garde-corps.suivre")}</span>
-        {(["trace", "rive", "escalier"] as const).map((s) => (
+        {(["trace", "rive", "escalier", "rampe"] as const).map((s) => (
           <button key={s} type="button" aria-pressed={saisie.suivre === s} disabled={lecture} onClick={() => onSaisie({ ...saisie, suivre: s })} data-planche-option-valeur={`suivre:${s}`}>
             {t(`planche.garde-corps.suivre.${s}`)}
           </button>

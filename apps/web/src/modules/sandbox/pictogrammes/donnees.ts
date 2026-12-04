@@ -30,6 +30,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "fadi:profile": {"trait":[["path",{"d":"M6 4h12"}],["path",{"d":"M6 20h12"}],["path",{"d":"M12 4v16"}],["path",{"d":"M6 4v2"}],["path",{"d":"M18 4v2"}],["path",{"d":"M6 20v-2"}],["path",{"d":"M18 20v-2"}]]},
   "fadi:projeter-face": {"trait":[["path",{"d":"M4 4h7v7h-7z"}],["path",{"d":"M7.5 11v4"}],["path",{"d":"M5.5 13.5l2 2l2 -2"}],["path",{"d":"M3 17l6 -3l12 3l-6 3z"}]]},
   "fadi:propositions": {"trait":[["path",{"d":"M3 4h14v12H9l-4 4v-4H3z"}],["path",{"d":"M7 8h6"}],["path",{"d":"m12 19 3 2 6-6"}]]},
+  "fadi:rampe": {"trait":[["path",{"d":"M3 19h18v-7h-5z"}],["path",{"d":"M7 17l2 -1"}],["path",{"d":"M11 15l2 -1"}]]},
   "fadi:rapporteur": {"trait":[["path",{"d":"M3 19h18"}],["path",{"d":"M3 19a9 9 0 0 1 18 0"}],["path",{"d":"M12 19l4-6"}],["path",{"d":"M12 10v2"}],["path",{"d":"M7.6 12.6l1.2 1.2"}],["path",{"d":"M16.4 12.6l-1.2 1.2"}]]},
   "fadi:rendre-coplanaire": {"trait":[["path",{"d":"M3 16h12l6-5h-12z"}],["path",{"d":"M8 3v7"}],["path",{"d":"M6 8l2 2l2-2"}],["path",{"d":"M15 21v-3"}],["path",{"d":"M13 20l2-2l2 2"}]]},
   "fadi:repere-actif": {"trait":[["path",{"d":"M4 20h13"}],["path",{"d":"M4 20v-13"}],["path",{"d":"M4 20l5.5 -5.5"}],["path",{"d":"M15 18l2 2l-2 2"}],["path",{"d":"M2 9l2 -2l2 2"}],["path",{"d":"M14 6l3 3l3 -3"}]]},

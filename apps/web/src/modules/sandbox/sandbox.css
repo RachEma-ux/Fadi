@@ -9901,6 +9901,62 @@
 .sandbox-planche .planche-garde-corps-actions {
   margin: 0.5rem 0 0.25rem;
 }
+/* Rampe (famille F07, lot 3, point 94 ; maquettes f07-lot3a-trace.png et f07-lot3b-rouverte.png). */
+.sandbox-planche .planche-panneau[data-planche-panneau="rampe"] {
+  width: min(30rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-rampe-aide {
+  flex-basis: 100%;
+  font-size: 0.75rem;
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-rampe-profil {
+  position: absolute;
+  right: 0.8rem;
+  top: 0.8rem;
+  z-index: 4;
+  width: min(29rem, calc(100% - 1.6rem));
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--atelier-ligne);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--atelier-encre);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.sandbox-planche .planche-rampe-profil h3 {
+  margin: 0 0 0.25rem;
+  font-size: 0.9rem;
+}
+.sandbox-planche .planche-rampe-profil svg {
+  max-width: 100%;
+  height: auto;
+}
+.sandbox-planche .planche-rampe-profil p {
+  margin: 0.2rem 0 0;
+}
+.sandbox-planche .planche-rampe-reste {
+  color: #c53030;
+  font-weight: 700;
+}
+.sandbox-planche .planche-rampe-non-evalue {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: #fff0d8;
+  color: var(--atelier-attention, #7a5a00);
+  font-weight: 700;
+}
+.sandbox-planche .planche-rampe-troncons {
+  margin-top: 0.5rem;
+}
+.sandbox-planche .planche-rampe-troncons th {
+  width: auto;
+}
+.sandbox-planche .planche-rampe-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 /* Tableau des menuiseries (famille F07, lot 2 : D4-F5-008 ; maquette f07-lot2a-tableau.png). */
 .sandbox-planche .planche-panneau[data-planche-panneau="menuiseries"] {
   width: min(42rem, calc(100% - 2rem));
