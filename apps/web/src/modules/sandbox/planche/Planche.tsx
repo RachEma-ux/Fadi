@@ -824,6 +824,7 @@ import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
+import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { ErreurProjection, lireSystemesConnus, projeterVersSysteme, type SystemesConnus } from "./projections-client";
 import { PanneauPdfRecu, fichierImagePdf, type EtatPdf } from "./panneau-pdf-recu";
@@ -4605,10 +4606,51 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const l = listeDebit(m, { portee: reglagesDebit.portee, selection: racine, masseVolumique });
     return reglagesDebit.tri ? trierDebit(l, reglagesDebit.tri.colonne, reglagesDebit.tri.sens) : l;
   }, [hist.present.modele, reglagesDebit, dans, vue.selection]);
+  // F08, lot 1 (validation 92) : onglet Panneaux de la Liste de débit, même portée que les profilés.
+  const lignesPanneaux = useMemo((): LignePanneau[] => {
+    const m = hist.present.modele;
+    const racine = dans === undefined ? (vue.selection ?? []).filter((id) => m.racine.occurrences[id]) : cheminRef.current.slice(0, 1);
+    const l = listeDebitPanneaux(m, { portee: reglagesDebit.portee, selection: racine });
+    return reglagesDebit.triPanneaux ? trierDebitPanneaux(m, l, reglagesDebit.triPanneaux.colonne, reglagesDebit.triPanneaux.sens) : l;
+  }, [hist.present.modele, reglagesDebit.portee, reglagesDebit.triPanneaux, dans, vue.selection]);
+  const ongletPanneaux = reglagesDebit.onglet === "panneaux";
+  const donneesDebitPanneaux = useMemo(() => {
+    const m = hist.present.modele;
+    const mats = m.annotations?.materiaux ?? {};
+    return {
+      lignes: lignesPanneaux,
+      totaux: totauxParMatiere(m, lignesPanneaux),
+      chants: chantsParMatiere(lignesPanneaux),
+      nomMatiere: (id: string) => mats[id]?.nom ?? id,
+      // Format brut « longueur × largeur » en mm (vide = effacé, « non évalué ») ou source, saisis dans les totaux.
+      onMatiere: (id: string, valeurs: { readonly format?: string; readonly source?: string }) =>
+        operer(t("planche.panneau.matiere.modifier"), (mm) => {
+          let format: { longueur: number; largeur: number } | null | undefined;
+          if (valeurs.format !== undefined) {
+            const texte = valeurs.format.trim();
+            const parts = texte === "" ? [] : texte.split(/\s*[×xX*]\s*/);
+            const v = parts.map((x) => lireNombreSaisi(x));
+            if (texte !== "" && (v.length !== 2 || v.some((x) => x === null || !(x > 0)))) {
+              setNoteDebit(t("planche.debit.panneaux.erreur.format"));
+              return null;
+            }
+            format = texte === "" ? null : { longueur: v[0]! / 1000, largeur: v[1]! / 1000 };
+          }
+          const r = definirMatierePanneau(mm, id, { ...(format !== undefined ? { format } : {}), ...(valeurs.source !== undefined ? { source: valeurs.source } : {}) });
+          if (!r.ok) {
+            setNoteDebit(t(`planche.panneau.erreur.${r.erreur}` as CleMessage));
+            return null;
+          }
+          setNoteDebit(null);
+          return { modele: r.modele };
+        }),
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hist.present.modele, lignesPanneaux]);
   const etiquettesPosees = useMemo(() => Object.values(hist.present.modele.annotations?.textes ?? {}).filter((x) => x.genre === "repere" && x.etiquettePiece).length, [hist.present.modele]);
-  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
+  const disponibiliteCommandeDebit = (id: IdCommandeDebit) => disponibiliteDebit(id, { lignes: ongletPanneaux ? lignesPanneaux.length : lignesDebit.length, etiquettes: etiquettesPosees, lecture: readOnly });
   /** Lot L14 : un clic sur une ligne sélectionne exactement ses occurrences du contexte ouvert (aucune extension). */
-  const selectionnerLigneDebit = (l: LigneDebit) => {
+  const selectionnerLigneDebit = (l: { readonly chemins: readonly (readonly string[])[] }) => {
     const chemin = cheminRef.current;
     const ids: string[] = [];
     let ailleurs = 0;
@@ -4627,6 +4669,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setPanneau("debit");
       return;
     }
+    if (id === "exporter-debit" && ongletPanneaux) {
+      // F08, lot 1 : gabarit générique d'un service de découpe (maquette f08-lot1b).
+      telechargerFichier(new Blob([csvDebitPanneaux(hist.present.modele, lignesPanneaux)], { type: "text/csv;charset=utf-8" }), "debit-panneaux.csv");
+      setNoteDebit(t("planche.debit.panneaux.note.exporte", { lignes: String(lignesPanneaux.length), pieces: String(lignesPanneaux.reduce((s, l) => s + l.nombre, 0)) }));
+      return;
+    }
     if (id === "exporter-debit") {
       telechargerFichier(new Blob([csvDebit(lignesDebit)], { type: "text/csv;charset=utf-8" }), `${"planche"}-debit.csv`);
       setNoteDebit(t("planche.debit.note.exporte", { lignes: String(lignesDebit.length) }));
@@ -4638,13 +4686,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         setNoteDebit(t("planche.debit.note.depart"));
         return;
       }
-      operer(t("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperesRenumerotes(lignesDebit, reglagesDebit.prefixe.trim(), depart)).modele, message: t("planche.debit.note.renumerote", { lignes: String(lignesDebit.length) }) }));
+      const reperes = ongletPanneaux ? reperesPanneauxRenumerotes(lignesPanneaux, reglagesDebit.prefixe.trim(), depart) : reperesRenumerotes(lignesDebit, reglagesDebit.prefixe.trim(), depart);
+      const n = ongletPanneaux ? lignesPanneaux.length : lignesDebit.length;
+      operer(t("planche.debit.renumeroter"), (m) => ({ modele: numeroterPieces(m, reperes).modele, message: t("planche.debit.note.renumerote", { lignes: String(n) }) }));
       return;
     }
     if (id === "etiquettes") {
       operer(t("planche.debit.etiquettes"), (m) => {
         // Revue de #128 : une étiquette par pièce physique, retrouvée par son chemin (instances d'un même composant).
-        const etiquettes = etiquettesDebit(m, lignesDebit);
+        const etiquettes = ongletPanneaux ? etiquettesPanneaux(m, lignesPanneaux) : etiquettesDebit(m, lignesDebit);
         return { modele: poserEtiquettesPieces(m, etiquettes).modele, message: t("planche.debit.note.etiquettes", { nombre: String(etiquettes.length) }) };
       });
       return;
@@ -14305,7 +14355,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           </header>
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
-              <PanneauDebit lignes={lignesDebit} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+              <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
             )}
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
