@@ -93,7 +93,7 @@ it("présente les cotes natives recalculées sans rien poser, puis pose exacteme
     expect(Math.max(...sommets.map(p => p.x))).toBeCloseTo(4.5);
     expect(Math.max(...sommets.map(p => p.z))).toBeCloseTo(0.08 + 3.20 - 0.20);
     expect(recap).toEqual([
-      "RDC → R+1", "Hauteur à franchir (niveaux finis) : 3,200 m", "Hauteur simulée dans la carte : 2,850 m",
+      "Départ: RDC", "Arrivée: R+1", "Hauteur à franchir (niveaux finis) : 3,200 m", "Hauteur simulée dans la carte : 2,850 m",
       "Longueur de volée : 4,500 m", "Hauteur de contremarche : 0,200 m", "Giron : 0,300 m", "Largeur : 1,000 m", "2h + g : 0,700 m",
     ]);
     return { confirme: true, arriveeX: 999 }; // Une réponse de confirmation ne peut modifier la proposition.

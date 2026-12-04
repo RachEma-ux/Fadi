@@ -74,7 +74,8 @@ export async function poserEscalierDroitDepuisCarte(o: {
   const mesure = (fr: string, en: string, m: number) => `${t(fr, en)} : ${fmt.format(m)} m`;
   const hauteurSimulee = d?.hauteur;
   const recapitulatif = [
-    `${p.depart} → ${p.arrivee}`,
+    `${t("Départ", "Start")}: ${p.depart}`,
+    `${t("Arrivée", "Arrival")}: ${p.arrivee}`,
     mesure("Hauteur à franchir (niveaux finis)", "Rise (finished levels)", p.hauteur),
     ...(typeof hauteurSimulee === "number" && Number.isFinite(hauteurSimulee) && hauteurSimulee > 0 && hauteurSimulee <= 100
       ? [mesure("Hauteur simulée dans la carte", "Rise simulated in the card", hauteurSimulee)] : []),
