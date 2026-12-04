@@ -376,6 +376,76 @@
     if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
   };
+  var typesEtude = {
+    courbe: t("Courbe", "Curved"),
+    helicoidal: t("Hélicoïdal", "Helical"),
+    divergent: t("Double volée divergente", "Bifurcating"),
+  };
+  var etudeChoisie = "courbe";
+  var etudeOnglet = null;
+  var afficherEtudesNatives = function () {
+    var section = el("etudes-natives");
+    section.hidden = onglet !== "generer" && onglet !== "rouvrir";
+    if (section.hidden || etudeOnglet === onglet) return;
+    etudeOnglet = onglet;
+    el("titre-etudes-natives").textContent = t("Études natives entre niveaux", "Native studies between levels");
+    el("aide-etudes-natives").textContent = t(
+      "Marches et paliers dans la Planche. Supports et garde-corps non validés. Pas de trémie ni d’IFC pour ces formes.",
+      "Treads and landings in Planche. Supports and guards are not certified. No opening or IFC for these shapes.");
+    var actions = el("actions-etudes-natives");
+    var statut = el("etat-etudes-natives");
+    actions.textContent = "";
+    statut.textContent = "";
+    var estPose = onglet === "generer";
+    var liste;
+    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’étude sélectionnée", "Read selected study"));
+    if (estPose) {
+      var label = document.createElement("label");
+      liste = document.createElement("select");
+      liste.id = "type-etude-native";
+      label.htmlFor = liste.id;
+      label.textContent = t("Forme d’étude", "Study shape");
+      Object.keys(typesEtude).forEach(function (type) {
+        var opt = document.createElement("option");
+        opt.value = type;
+        opt.textContent = typesEtude[type];
+        liste.appendChild(opt);
+      });
+      liste.value = etudeChoisie;
+      liste.addEventListener("change", function () { etudeChoisie = liste.value; });
+      actions.appendChild(label);
+      actions.appendChild(liste);
+    }
+    bouton.addEventListener("click", function () {
+      // L'action utilise le choix visible au clic, même si le dernier événement change n'a pas été rendu.
+      var typeCourant = liste && liste.value;
+      if (estPose && (onglet !== "generer" || !liste.isConnected || !Object.hasOwn(typesEtude, typeCourant))) {
+        statut.textContent = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+        return;
+      }
+      bouton.disabled = true;
+      if (liste) {
+        etudeChoisie = typeCourant;
+        liste.disabled = true;
+      }
+      statut.textContent = "";
+      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? { type: typeCourant } : {}).then(function (r) {
+        if (!bouton.isConnected) return;
+        if (estPose) {
+          statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");
+        } else if (r && Object.hasOwn(typesEtude, r.type)) {
+          statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
+            + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"));
+        }
+      }, function (e) {
+        if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
+      }).finally(function () {
+        bouton.disabled = false;
+        if (liste) liste.disabled = false;
+      });
+    });
+    actions.appendChild(bouton);
+  };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
     td.textContent = texte;
@@ -394,6 +464,7 @@
     dessinerFormulaire(e.formulaire, e.cleFormulaire);
     dessinerSimulation(e);
     dessinerCarteBim(e.carteBim);
+    afficherEtudesNatives();
     var r = el("resultats");
     r.textContent = "";
     e.resultats.forEach(function (x) {

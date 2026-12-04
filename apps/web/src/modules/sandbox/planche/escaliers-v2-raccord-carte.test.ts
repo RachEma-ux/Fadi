@@ -1,0 +1,76 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ajouterNiveau, modeleVide, modifierSolFini, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { empreinteEscaliersActifs, lireEtudeEscalierDepuisCarte, poserEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
+
+const paquet = JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json", import.meta.url), "utf8")) as PaquetExtension;
+function ok<T extends { readonly ok: boolean }>(r: T): Extract<T, { ok: true }> {
+  if (!r.ok) throw Error(JSON.stringify(r));
+  return r as Extract<T, { ok: true }>;
+}
+function fixture() {
+  const bas = ok(ajouterNiveau(modeleVide(), { nom:"RDC", altitude:0, hauteur:3 }));
+  const haut = ok(ajouterNiveau(bas.modele, { nom:"R+1", altitude:4.8, hauteur:3 }));
+  const m = ok(modifierSolFini(ok(modifierSolFini(haut.modele, bas.id, 0.08)).modele, haut.id, 0.08)).modele;
+  const canalOfficiel = {};
+  const etat = { planche:{}, modele:m, canalActif:canalOfficiel, revision:1, racine:true, lectureSeule:false };
+  let selection: readonly string[] = [];
+  let panneauActif = true, poses = 0, dialogues = 0;
+  const valeurs: ValeursSaisie = { depart:bas.id, arrivee:haut.id, piedX:12, piedY:-4, orientation:90,
+    contremarches:16, giron:0.3, largeur:1.2, epaisseur:0.1, rayon:1.5, sens:"gauche", materiau:"bois", contexte:"interieur", confirme:true };
+  const o = { paquet, canalOfficiel, donnees:{ type:"courbe", hauteurM:19 }, langue:"fr", lire:() => ({ ...etat }),
+    lirePreuve:() => empreinteEscaliersActifs(paquet),
+    dialoguer:async() => { dialogues++; return valeurs; },
+    appliquerSiCourant:(_avant:unknown, m2:typeof m, occurrence:string) => {
+      etat.modele = m2; selection = [occurrence]; poses++; return true;
+    },
+    selection:() => selection, panneauActif:() => panneauActif,
+  };
+  return { o, m, etat, valeurs, poses:() => poses, dialogues:() => dialogues,
+    fermer:() => { panneauActif = false; }, changerSelection:() => { selection = []; } };
+}
+
+describe("parcours de carte Escaliers - trois études natives sans capacité D", () => {
+  it("calcule la hauteur depuis les niveaux de la Planche, puis relit par la sélection hôte", async () => {
+    const f = fixture();
+    expect(await poserEtudeEscalierDepuisCarte(f.o)).toEqual({ ok:true, resultat:{ annule:false } });
+    expect(f.poses()).toBe(1);
+    const [objet] = Object.values(f.etat.modele.annotations?.escaliersV2 ?? {});
+    expect(objet?.parametres.hauteurM).toBeCloseTo(4.8);
+    expect(objet?.pose.angleRad).toBeCloseTo(Math.PI / 2);
+    expect(await lireEtudeEscalierDepuisCarte(f.o)).toMatchObject({ ok:true, resultat:{ type:"courbe", geometrie:"intacte",
+      supports:"non-evalues", tremie:"non-proposee" } });
+    expect(f.etat.modele.annotations?.escaliers).toBeUndefined();
+    expect(f.etat.modele.annotations?.gardeCorps).toBeUndefined();
+    f.changerSelection();
+    expect(await lireEtudeEscalierDepuisCarte(f.o)).toMatchObject({ ok:false });
+  });
+
+  it("ne fait jamais identifier un droit historique comme étude, ni accepter un faux paquet homonyme", async () => {
+    const f = fixture();
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, donnees:{ type:"droit" } })).toMatchObject({ ok:false });
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, paquet:{ ...paquet, code:paquet.code+"\n// altération" } })).toMatchObject({ ok:false });
+    expect(f.dialogues()).toBe(0);
+    expect(f.etat.modele).toBe(f.m);
+  });
+
+  it("n’écrit pas après l’annulation, sans confirmation, après révision modifiée, ni après retrait de preuve", async () => {
+    const f = fixture();
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, dialoguer:async() => null })).toEqual({ ok:true, resultat:{ annule:true } });
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, dialoguer:async() => ({ ...f.valeurs, confirme:false }) })).toMatchObject({ ok:false });
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, dialoguer:async() => { f.etat.revision++; return f.valeurs; } })).toMatchObject({ ok:false });
+    let preuves = 0;
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, lirePreuve:async() => ++preuves === 1 ? empreinteEscaliersActifs(paquet) : null })).toMatchObject({ ok:false });
+    expect(preuves).toBe(2);
+    expect(f.poses()).toBe(0);
+  });
+
+  it("n’offre pas une lecture retardée si la sélection ou la carte a changé", async () => {
+    const f = fixture();
+    expect((await poserEtudeEscalierDepuisCarte(f.o)).ok).toBe(true);
+    expect(await lireEtudeEscalierDepuisCarte({ ...f.o, lirePreuve:async() => {
+      f.fermer(); return empreinteEscaliersActifs(paquet);
+    } })).toMatchObject({ ok:false });
+    expect(f.poses()).toBe(1);
+  });
+});
