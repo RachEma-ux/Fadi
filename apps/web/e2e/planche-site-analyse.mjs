@@ -48,10 +48,6 @@ const Z = [
 ];
 const releve = ["# points", ...Z.flatMap((ligne, i) => ligne.map((z, j) => `${i * 8 + j + 1};${i * 5};${j * 5};${z.toFixed(2)}`))].join("\n");
 
-// L'extension du dépôt est déposée en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
-const dbUrl = process.env.DATABASE_URL ?? "";
-if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
-  console.log("✗ DATABASE_URL local requis : la recette dépose l'extension « Site et terrain » en base");
 // Les extensions du dépôt sont déposées en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
 const dbUrl = process.env.DATABASE_URL ?? "";
 if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
@@ -61,7 +57,6 @@ if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname
 const pg = (await import("pg")).default;
 const sql = new pg.Client({ connectionString: dbUrl });
 await sql.connect();
-for (const id of ["site"]) {
 for (const id of ["site", "gabarits-servitudes"]) {
   const paquet = JSON.parse(readFileSync(new URL(`../extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8"));
   await sql.query(
@@ -123,22 +118,16 @@ const onglet = async (cadre, nom) => {
   const o = cadre.locator(`button[role="tab"]:has-text("${nom}")`);
   for (let essai = 0; essai < 5; essai++) {
     await o.click();
-    if (await cadre.waitForSelector(`button[role="tab"][aria-selected="true"]:has-text("${nom}")`, { timeout: 3000 }).then(() => true, () => false)) return;
+    if (await cadre.locator(`button[role="tab"][aria-selected="true"]:has-text("${nom}")`).waitFor({ timeout: 3000 }).then(() => true, () => false)) return;
   }
 };
 
 // ——— Panneau « Site et terrain » par la porte (Maj+T, Maj+T), relevé chargé et tracé.
 await porte("Shift+T", "Shift+T");
 const panneauSite = page.locator('[data-planche-panneau="extension:site:site"]');
-const f = panneauSite.frameLocator("iframe[data-planche-panneau-cadre]");
 await page.waitForFunction(() => document.querySelectorAll("iframe").length > 0);
 await page.waitForTimeout(1500);
-// Le cadre du panneau « Site et terrain » (reconnu à son onglet, une autre extension pouvant avoir le sien).
-let f = null;
-for (let i = 0; i < 40 && !f; i++) {
-  for (const x of page.frames()) if (x !== page.mainFrame() && (await x.locator('button[role="tab"]:has-text("Terrain depuis des points")').count().catch(() => 0))) f = x;
-  if (!f) await page.waitForTimeout(300);
-}
+const f = panneauSite.frameLocator("iframe[data-planche-panneau-cadre]");
 await f.locator('button:has-text("Charger le relevé")').click();
 const fen = page.locator('[data-planche-fichier-extension="ouvrir"]');
 await fen.waitFor();
@@ -329,13 +318,13 @@ await page.keyboard.press("Escape");
 await page.keyboard.press(" ");
 const axe = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), avantAxe);
 check("lot 2 : polyligne de deux lignes tracée à la racine", axe.length === 2, `${axe.length} arêtes`);
-await page.evaluate(() => {
-  let e = document.querySelector("iframe");
-  while (e.parentElement && e.parentElement.getBoundingClientRect().width < 700) e = e.parentElement;
-  e.style.visibility = "";
-});
-await f.locator('button[role="tab"]:has-text("Poser et voirie")').click();
-await onglet(f, "Draper et poser");
+// Le drapage (lot 2a) a refermé le panneau : il est rouvert par la porte.
+if (!(await panneauSite.isVisible())) {
+  await porte("Shift+T", "Shift+T");
+  await panneauSite.waitFor();
+  await page.waitForTimeout(1000);
+}
+await onglet(f, "Poser et voirie");
 await page.waitForTimeout(600);
 await f.locator("#champ-chaussee").fill("6");
 await f.locator("#champ-trottoir").fill("1,5");
@@ -361,7 +350,7 @@ for (const q of [{ x: 8, y: 8, z: 431 }, { x: 28, y: 8, z: 431 }, { x: 28, y: 28
 }
 await page.keyboard.press("Escape");
 await page.keyboard.press(" ");
-const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), axe);
+const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), [...avantAxe, ...axe]);
 check("lot 3 : contour de quatre lignes en boucle", boucle.length === 4, `${boucle.length} arêtes`);
 await onglet(f, "Périmètre et arbres");
 await page.waitForTimeout(600);
