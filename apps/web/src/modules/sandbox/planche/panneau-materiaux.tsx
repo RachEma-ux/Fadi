@@ -177,7 +177,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
         </label>
       </div>
       {!lecture && edition && editee && edition.genre === "modifier" && (
-        <EditeurMatiere key={`${edition.id}${editee.couleur}`} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}>
+        <EditeurMatiere key={edition.id} modele={modele} id={edition.id} erreur={erreur} onAnnuler={() => ouvrir(null)} onEnregistrer={(c) => { const e = p.onModifier(edition.id, c); if (e) setErreur(message(e)); else ouvrir(null); }}>
           <ReferenceNuancierMatiere modele={modele} id={edition.id} etat={p.nuanciers} onAssocier={(x, prendre) => p.onAssocier(edition.id, x, prendre)} onRetirer={() => p.onRetirerReference(edition.id)} />
         </EditeurMatiere>
       )}
@@ -273,6 +273,9 @@ function EditeurMatiere({ modele, id, erreur, onAnnuler, onEnregistrer, children
   const [couleur, setCouleur] = useState(m.couleur);
   const [motif, setMotif] = useState<string>(m.motif ?? "");
   const [opacite, setOpacite] = useState(String(Math.round((m.opacite ?? 1) * 100)));
+  // « Associer et prendre la teinte », Remplacer ou Annuler changent la couleur enregistrée : seul le champ couleur suit,
+  // les autres champs en cours de saisie et la section de référence restent tels quels.
+  useEffect(() => setCouleur(m.couleur), [m.couleur]);
   const e = emploiMatieres(modele)[id] ?? { faces: 0, objets: 0 };
   return (
     <form

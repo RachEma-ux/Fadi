@@ -161,11 +161,24 @@ export function teintesAJour(teintes: readonly TeinteNuancier[]): readonly Teint
   return [...derniers.values()].sort((a, b) => a.nuancier.localeCompare(b.nuancier, "fr") || a.code.localeCompare(b.code, "fr", { numeric: true }));
 }
 
-/** Nuanciers présents, avec leur nombre de teintes, rangés par nom. */
+/**
+ * Nuanciers présents, avec leur nombre de teintes, rangés par nom. Un nuancier est identifié sans casse (comme à
+ * l'import) : « Essai » et « essai » sont un seul nuancier, nommé comme sa première occurrence.
+ */
 export function nuanciersDe(teintes: readonly TeinteNuancier[]): readonly { readonly nom: string; readonly n: number }[] {
-  const n = new Map<string, number>();
-  for (const t of teintes) n.set(t.nuancier, (n.get(t.nuancier) ?? 0) + 1);
-  return [...n.entries()].map(([nom, k]) => ({ nom, n: k })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const n = new Map<string, { nom: string; n: number }>();
+  for (const t of teintes) {
+    const k = t.nuancier.trim().toLocaleLowerCase("fr");
+    const e = n.get(k);
+    if (e) e.n++;
+    else n.set(k, { nom: t.nuancier, n: 1 });
+  }
+  return [...n.values()].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Toutes les teintes d'un nuancier, identifié sans casse. */
+export function teintesDuNuancier<T extends TeinteNuancier>(teintes: readonly T[], nuancier: string): readonly T[] {
+  return teintes.filter((t) => meme(t.nuancier, nuancier));
 }
 
 /** Teintes d'un nuancier filtrées par code ou nom (sans accents ni casse). */

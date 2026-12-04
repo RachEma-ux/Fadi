@@ -12,6 +12,7 @@ import {
   lireReferenceNuancier,
   lireTeinteNuancier,
   nuanciersDe,
+  teintesDuNuancier,
   palierDeltaE,
   remplacerParTeintes,
   retirerReference,
@@ -63,6 +64,16 @@ describe("F12 lot 3 — fichier de nuancier", () => {
     expect(nuanciersDe(teintes())).toEqual([{ nom: "Essai", n: 4 }]);
     expect(chercherTeintes(teintes(), "essai", "terre").map((t) => t.code)).toEqual(["NE 140"]);
     expect(chercherTeintes(teintes(), "Essai", "ne 1").map((t) => t.code)).toEqual(["NE 101", "NE 140", "NE 151"]);
+  });
+
+  it("identifie un nuancier sans casse, comme à l'import : liste, teintes du nuancier, teintes du modèle", () => {
+    const melange = teintes().map((t, i) => (i % 2 ? { ...t, nuancier: "essai" } : t));
+    expect(nuanciersDe(melange)).toEqual([{ nom: "Essai", n: 4 }]);
+    expect(teintesDuNuancier(melange, "ESSAI")).toHaveLength(4);
+    const m = creerMatiereDepuisTeinte(modeleVide(), melange[1]!);
+    if (m.deja) throw new Error("création attendue");
+    const [l] = teintesDuModele(m.modele, teintesDuNuancier(melange, "Essai"));
+    expect(l).toMatchObject({ exacte: true, deltaE: 0 });
   });
 });
 

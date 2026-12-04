@@ -18,6 +18,7 @@ import {
   nuanciersDe,
   palierDeltaE,
   teintesDuModele,
+  teintesDuNuancier,
   teintesProches,
   texteDeltaE,
   type LigneTeintesDuModele,
@@ -182,7 +183,7 @@ export function EncartTeintesDuModele(p: { modele: Modele; etat: EtatNuanciers; 
   const teintes = p.etat.genre === "lu" ? p.etat.teintes : [];
   const [nuancier, setNuancier, liste] = useNuancier(teintes);
   const [copie, setCopie] = useState(false);
-  const du = useMemo(() => teintes.filter((x) => x.nuancier === nuancier), [teintes, nuancier]);
+  const du = useMemo(() => teintesDuNuancier(teintes, nuancier), [teintes, nuancier]);
   const lignes = useMemo(() => teintesDuModele(p.modele, du), [p.modele, du]);
   const tresProches = lignes.filter((l) => l.palier === "tres-proche" && !l.exacte);
   const copier = () => {

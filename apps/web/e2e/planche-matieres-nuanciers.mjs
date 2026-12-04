@@ -191,10 +191,15 @@ try {
   await page.waitForTimeout(100);
   let b = await matiere(brique.id);
   check("Associer : la référence est notée en un pas, la couleur reste", b?.nuancier?.code === "RN 140" && b?.couleur === "#b5643e" && (await pas()) === p0 + 1, JSON.stringify(b));
+  const nomEnCours = panneau.locator(`[data-planche-matieres-modifier="${brique.id}"] [data-planche-matieres-modifier-nom]`);
+  await nomEnCours.fill("Brique en cours de saisie");
   await panneau.locator(`[data-planche-matieres-reference="${brique.id}"] [data-planche-matieres-associer-teinte='RN 140']`).click();
   await page.waitForTimeout(100);
   b = await matiere(brique.id);
   check("Associer et prendre la teinte : la couleur devient celle de la teinte", b?.nuancier?.code === "RN 140" && b?.couleur === "#b4623f", JSON.stringify(b));
+  const couleurChamp = await panneau.locator(`[data-planche-matieres-modifier="${brique.id}"] [data-planche-matieres-modifier-couleur]`).inputValue();
+  check("Modifier reste ouvert : le nom en cours de saisie est gardé, seul le champ couleur suit", (await nomEnCours.inputValue()) === "Brique en cours de saisie" && couleurChamp === "#b4623f" && b?.nom === "Brique de recette", couleurChamp);
+  await nomEnCours.fill("Brique de recette");
   await annuler();
   b = await matiere(brique.id);
   check("Annuler rétablit la couleur, la référence associée reste", b?.couleur === "#b5643e" && b?.nuancier?.code === "RN 140", JSON.stringify(b));
