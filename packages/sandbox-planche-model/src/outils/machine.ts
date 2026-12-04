@@ -130,6 +130,8 @@ export interface VueOutil {
     /** (Lot 4) Rapporteur en aperçu : centre, normale, rayon, direction de départ, angle balayé (rad). */
     readonly rapporteur?: { readonly centre: Vec3; readonly normale: Vec3; readonly rayon: number; readonly depart: Vec3; readonly angle: number; readonly couleur: string };
   };
+  /** (F07, lot 3, ajout optionnel) Rampe en cours de tracé : tronçons et paliers jusqu'au curseur, pour le profil en long. */
+  readonly rampe?: { readonly calcul: import("../rampes.js").CalculRampe; readonly pente: number };
   /** Ids sélectionnés / survolés, à surligner. */
   readonly selection: readonly string[];
   readonly survol: readonly string[];
@@ -332,6 +334,8 @@ export interface ContexteOutil {
   readonly parametresEscalier?: import("../escaliers.js").ParametresEscalier;
   /** (Famille F07, lot 1) Façon de suivre, valeurs et niveau de l'outil Garde-corps (barre d'options) ; absent = saisie invalide. */
   readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
+  /** (Famille F07, lot 3, point 94) Valeurs de la barre d'options de l'outil Rampe. */
+  readonly parametresRampe?: import("./rampe.js").ParametresOutilRampe;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   readonly parametresBaie?: { readonly genre: import("../annotations.js").GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 };
   /** (Cas 4, étape 7b) Date du jour « AAAA-MM-JJ » (outil Réserve) ; absent = aucune réserve posée. */

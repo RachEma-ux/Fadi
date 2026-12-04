@@ -21,6 +21,8 @@
  *   GET    /admin/addons                     catalogue des extensions et réglages de la plateforme (routes/admin/addons.ts)
  *   PATCH  /admin/addons/:id                 { etat?, activeParDefaut? } — état et réglage d'origine d'une extension
  *   POST   /admin/addons/bibliotheque        import d'un fichier sourcé de la bibliothèque d'éléments (routes/admin/bibliotheque.ts)
+ *   POST   /admin/addons/classifications     import d'une table de classification sourcée (routes/admin/classifications.ts)
+ *   POST   /admin/addons/exigences           import d'un ensemble d'exigences BIM sourcé (routes/admin/exigences.ts)
  *   GET    /admin/surveillance               règles d'alerte et consommation des noyaux (routes/admin/surveillance.ts, R.5-03)
  *   GET    /admin/invitations                filtres `status`, `hideTest` (UM-31) · DELETE /admin/invitations/:id
  *   « Renvoyer » une invitation de compte = POST /admin/users/invitations sur la même adresse : nouveau jeton (seule
@@ -51,6 +53,8 @@ import { adminSurveillanceRouter } from "./surveillance.js";
 import { adminAddonsRouter } from "./addons.js";
 import { adminBibliothequeRouter } from "./bibliotheque.js";
 import { adminBibliothequeMatieresRouter } from "./bibliotheque-matieres.js";
+import { adminClassificationsRouter } from "./classifications.js";
+import { adminExigencesRouter } from "./exigences.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
 
 export const adminRouter = Router();
@@ -65,6 +69,8 @@ adminRouter.use(adminAddonsRouter);
 // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : import d'un fichier sourcé, derrière la même garde.
 adminRouter.use(adminBibliothequeRouter);
 adminRouter.use(adminBibliothequeMatieresRouter);
+adminRouter.use(adminClassificationsRouter);
+adminRouter.use(adminExigencesRouter);
 
 const notFound = (res: Response) => res.status(404).json({ error: "not_found" });
 

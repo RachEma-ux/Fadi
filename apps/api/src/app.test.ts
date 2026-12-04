@@ -3582,6 +3582,68 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
       });
     });
+    describe("tables de classification de la Planche : import d'une table sourcée, recherche (F16, lot 4, 30 novembre 2026)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      // Table d'essai (aucune table réelle) : code ; libellé ; parent.
+      const FICHIER = ["code;libellé;parent", "B;Gros œuvre;", "B 2;Poteaux;B", "B 2.1;Poteau porteur;B 2", "B 2.2;Poteau non porteur;B 2", "X 9.1;Orphelin;X 9", "B 2;Encore;B"].join("\n");
+      const corps = (x: Record<string, unknown> = {}) => ({ table: "Table d'essai", edition: "2026", source: "Fichier d'essai", fichier: "essai.csv", contenu: b64(FICHIER), ...x });
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_classification_codes");
+        await pool.query("DELETE FROM sandbox_classification_tables");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la recherche exige un compte ; aucune table livrée", async () => {
+        const plain = await account("cls-simple");
+        expect((await plain.a.post("/admin/addons/classifications").send(corps())).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/classifications")).status).toBe(404);
+        expect((await agent().get("/sandbox/classifications?q=B")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/classifications?q=B")).body).toEqual({ tables: 0, resultats: [] });
+      });
+
+      it("essai sans écriture ; import : fichier archivé avec la table, codes rangés, refus motivés, journalisé ; table figée", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/classifications?essai=1").send(corps());
+        expect(essai.status).toBe(200);
+        expect(essai.body).toEqual({ codes: 4, niveaux: 3, refus: [{ ligne: 6, code: "X 9.1", motif: "parent-inconnu" }, { ligne: 7, code: "B 2", motif: "doublon" }] });
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_classification_tables")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/classifications").send(corps());
+        expect(r.status).toBe(201);
+        expect(r.body.table).toMatchObject({ nom: "Table d'essai", edition: "2026", source: "Fichier d'essai", fichier: "essai.csv", codes: 4 });
+        const archive = await boss.a.get(`/admin/addons/classifications/${r.body.table.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.classification.imported", r.body.table.id as string)).toBe(1);
+        // Une table rangée ne change plus : même nom et même édition refusés ; une autre édition est une autre table.
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ table: "TABLE D'ESSAI" }))).body).toMatchObject({ error: "invalid_file", motif: "table-existante" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ edition: "2027" }))).status).toBe(201);
+        expect((await boss.a.get("/admin/addons/classifications")).body.tables.map((t: { edition: string; codes: number }) => [t.edition, t.codes])).toEqual([["2027", 4], ["2026", 4]]);
+
+        const plain = await account("cls-lecteur");
+        const lu = await plain.a.get(`/sandbox/classifications?q=${encodeURIComponent("pote")}`);
+        expect(lu.status).toBe(200);
+        expect(lu.body.tables).toBe(2);
+        expect(lu.body.resultats.filter((x: { edition: string }) => x.edition === "2026")).toEqual([
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2", libelle: "Poteaux", niveau: 2 },
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2.1", libelle: "Poteau porteur", niveau: 3 },
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2.2", libelle: "Poteau non porteur", niveau: 3 },
+        ]);
+        // Par code : ceux qui commencent par le texte d'abord.
+        expect((await plain.a.get("/sandbox/classifications?q=b%202.2")).body.resultats.map((x: { code: string }) => x.code)).toEqual(["B 2.2", "B 2.2"]);
+        expect((await plain.a.get(`/sandbox/classifications?q=${"x".repeat(101)}`)).status).toBe(400);
+      });
+
+      it("fichier illisible, sans code ou entête manquant : 400 avec son motif ; rien n'est écrit", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("") }))).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("nom;couleur") }))).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("code;libelle\n;x") }))).body).toMatchObject({ error: "invalid_file", motif: "aucun-code" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ source: " " }))).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ fichier: "../a.csv" }))).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_classification_tables")).rows[0].n)).toBe(0);
+      });
+    });
   });
 
   describe("10. revue Multi-Arena du module comptes (26 novembre 2026)", () => {

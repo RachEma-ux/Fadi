@@ -15,13 +15,15 @@ les valeurs sont saisies par l'utilisateur ou lues sur un composant d'agence qu'
   - **rive d'escalier** : bord libre d'une volée (gauche ou droit en montant) ; profil = ligne des nez de marche, du
     premier nez (une contremarche au-dessus du départ) au nez de la dalle d'arrivée. Il est relu sur l'escalier à chaque
     régénération : il suit l'escalier s'il change. Un escalier dont la hauteur n'est pas évaluée rend le chemin illisible.
-- Le chemin servira aussi à la rampe (lot 3), à l'escalier (lot 4) et au profil régénérable (lot 7).
+  - **rive de rampe** (lot 3, point 94) : bord gauche ou droit d'une rampe ; profil = dessus des tronçons et des paliers,
+    contournant chaque palier de ce côté ; relu sur la rampe à chaque régénération (voir `ecarts-fadi-rampe.md`).
+- Le chemin servira aussi à l'escalier (lot 4) et au profil régénérable (lot 7).
 
 ## § 1 bis — Outil Garde-corps (lot 1)
 
 - **Raccourci** : Ctrl+Maj+Espace, Maj+B, Maj+A (famille Bâtiment, règle des portes 21a). Icône et entrée dans Outils
   (barre Volumes, Créer).
-- **Barre d'options** : Suivre (Chemin tracé, Rive de dalle, Rive d'escalier) ; Hauteur, Poteaux (pas maximal), Barreau,
+- **Barre d'options** : Suivre (Chemin tracé, Rive de dalle, Rive d'escalier, Rive de rampe) ; Hauteur, Poteaux (pas maximal), Barreau,
   Vide entre barreaux (maximal), Main courante (m) ; Composant d'agence (un garde-corps d'agence posé dans la Planche
   prête sa hauteur, son barreau et sa lisse, reprise comme main courante). Une valeur non valable bloque la pose.
 - **Étapes** : voir la consigne de chaque façon de suivre ; Entrée ou double-clic termine un chemin tracé ou des rives

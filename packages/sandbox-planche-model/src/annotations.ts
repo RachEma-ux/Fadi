@@ -15,6 +15,7 @@ import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-ele
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
 import type { GardeCorps } from "./garde-corps.js";
+import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
@@ -692,6 +693,8 @@ export interface Annotations {
   readonly escaliersV2?: Readonly<Record<Id, ObjetEscalierV2>>;
   /** (Famille F07, lot 1, point 45) Garde-corps le long d'un chemin ; opérations dans `garde-corps.ts`. */
   readonly gardeCorps?: Readonly<Record<Id, GardeCorps>>;
+  /** (Famille F07, lot 3, point 94) Rampes par tronçons ; opérations dans `rampes.ts`. */
+  readonly rampes?: Readonly<Record<Id, Rampe>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -716,6 +719,8 @@ export interface Annotations {
   readonly planDeVol?: PlanDeVol;
   /** (Cas 4, lot C2, volet P, étape 4) Ambiance et sons par plan de la présentation ; absent = réglages par défaut. */
   readonly presentation?: ReglagesPresentation;
+  /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
+  readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -750,6 +755,7 @@ export interface AnnotationsMutables {
   escaliers: Record<Id, Escalier>;
   escaliersV2: Record<Id, ObjetEscalierV2>;
   gardeCorps: Record<Id, GardeCorps>;
+  rampes: Record<Id, Rampe>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
@@ -764,6 +770,7 @@ export interface AnnotationsMutables {
   enveloppe?: ReglagesEnveloppe;
   planDeVol?: PlanDeVol;
   presentation?: ReglagesPresentation;
+  exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

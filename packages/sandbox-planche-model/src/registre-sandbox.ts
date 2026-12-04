@@ -114,6 +114,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   toiture: "home",
   escalier: "stairs-up",
   "garde-corps": "fence",
+  rampe: "fadi:rampe",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -220,6 +221,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
   // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
+  // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
+  rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -385,6 +388,8 @@ const commandes: EntreeSandbox[] = [
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
   c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
+  // F16, lot 5 (point 87) : vérifier les exigences BIM d'un ensemble importé par l'administrateur ; rien n'est corrigé.
+  c("verifier-exigences-bim", "controle", "checklist", "Ctrl+Maj+Espace, Maj+I, X", "panneau-controle", true),
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
@@ -813,6 +818,8 @@ const panneaux: EntreeSandbox[] = [
   p("elevations", "fold", "outils", true),
   // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
   p("garde-corps", "fence", "outils", true),
+  // Famille F07, lot 3 (point 94) : panneau d'une rampe, ouvert par double-clic sur l'objet (hors colonne).
+  p("rampe", "fadi:rampe", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -875,6 +882,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
   ["outil:garde-corps", "panneau:garde-corps"],
+  ["outil:rampe", "panneau:rampe"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
