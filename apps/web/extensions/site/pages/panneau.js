@@ -39,6 +39,12 @@
       { action: "vider-exclusions", nom: t("Retirer les exclusions", "Remove the exclusions") },
       { action: "nouveau-tirage", nom: t("Nouveau tirage", "New draw") },
       { action: "basculer-dispersion", nom: t("Masquer ou montrer", "Hide or show") }] },
+    { id: "giration", nom: t("Giration", "Swept path"), boutons: [premier({ action: "tracer-giration", nom: t("Tracer la giration", "Draw the swept path") }),
+      { action: "charger-vehicules", nom: t("Charger la table de véhicules", "Load the vehicle table") },
+      { action: "modele-vehicules", nom: t("Modèle de table", "Table template") },
+      { action: "prendre-trace", nom: t("Prendre le tracé", "Take the path") },
+      { action: "prendre-obstacles", nom: t("Prendre les obstacles", "Take the obstacles") },
+      { action: "vider-obstacles", nom: t("Retirer les obstacles", "Remove the obstacles") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

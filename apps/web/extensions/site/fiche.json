@@ -5,7 +5,7 @@
     "fr": "Terrain triangulé depuis des points cotés, courbes de niveau DXF posées à leur cote, unité foncière, pleine terre et coefficient de biotope, volumes du contexte à leur hauteur ; rien de fourni par défaut.",
     "en": "Terrain triangulated from spot heights, DXF contour lines laid at their elevation, land unit, open ground and biotope factor, context volumes at their height; nothing provided by default."
   },
-  "version": "1.8.0",
+  "version": "1.9.0",
   "auteur": "Fadi",
   "protocole": "1.13",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "outil", "evenements", "donnees", "fichiers"],
@@ -31,7 +31,8 @@
     { "id": "plateforme", "libelle": { "fr": "Poser une plateforme et ses talus", "en": "Lay a platform and its slopes" }, "icone": "plateforme.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, H" },
     { "id": "volumes-terrassement", "libelle": { "fr": "Volumes de déblai et de remblai", "en": "Cut and fill volumes" }, "icone": "deblais.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, V" },
     { "id": "cote-equilibre", "libelle": { "fr": "Proposer la cote d'équilibre", "en": "Propose the balance level" }, "icone": "equilibre.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+V" },
-    { "id": "disperser-composants", "libelle": { "fr": "Disperser des composants", "en": "Scatter components" }, "icone": "disperser.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, O" }
+    { "id": "disperser-composants", "libelle": { "fr": "Disperser des composants", "en": "Scatter components" }, "icone": "disperser.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, O" },
+    { "id": "giration-vehicule", "libelle": { "fr": "Giration de véhicules", "en": "Vehicle swept path" }, "icone": "giration.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+G" }
   ],
   "outils": [
     { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" },

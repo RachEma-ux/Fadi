@@ -187,16 +187,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17) ; O pour disperser (lot 7).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V", "O"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17) ; O pour disperser (lot 7) ; Maj+G pour la giration (lot 8).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V", "O", "Maj+G"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(34);
+    expect(new Set(actions).size).toBe(40);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1581,5 +1581,96 @@ describe("extension « Site et terrain » — disperser des composants (famille 
     await q.action("basculer-dispersion", { onglet: "disperser", valeurs: reglages });
     expect(q.etat.modele.annotations?.balises[b.id]?.visible).toBe(false);
     expect(avis(q)).toBe("Dispersion masquée (balise « Dispersion »).");
+  }, 30000);
+});
+
+describe("extension « Site et terrain » — giration de véhicules (famille F09, lot 8)", () => {
+  const plat = ["# points", "n;x;y;z", "1;-20;-20;10", "2;60;-20;10", "3;60;60;10", "4;-20;60;10"].join("\n");
+  // Véhicule d'essai : valeurs de la recette, pas une donnée de projet (la Planche n'en fournit aucune).
+  const table = { format: "fadi-vehicules/1", source: "Table d'essai de la recette", date: "2026-12-04", vehicules: [{ nom: "Essai", empattement: 4, porteAFauxAvant: 1, porteAFauxArriere: 2, largeur: 2.5, voie: 2, braquage: 40 }, { nom: "Sans voie", empattement: 4, porteAFauxAvant: 1, porteAFauxArriere: 2, largeur: 2.5, braquage: 40 }] };
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatG = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.map((a) => a.texte);
+  const lignes = (p: P, pts: [number, number][]) => {
+    const ids: Id[] = [];
+    for (let i = 1; i < pts.length; i++) {
+      const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+      p.etat.modele = ajouterSegment(p.etat.modele, v3(pts[i - 1]![0], pts[i - 1]![1], 10), v3(pts[i]![0], pts[i]![1], 10)).modele;
+      ids.push(...Object.keys(p.etat.modele.racine.aretes).filter((k) => !avant.has(k)));
+    }
+    return ids;
+  };
+  const charger = async (p: P, t: unknown = table) => {
+    p.fichierAOuvrir({ nom: "vehicules.json", texte: JSON.stringify(t) });
+    return (await p.action("charger-vehicules", { onglet: "giration" })) as EtatG;
+  };
+
+  it("aucun véhicule fourni : sans table, refus motivé ; la table sourcée est contrôlée, archivée et gardée au projet", async () => {
+    const p = await tracer();
+    let e = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e.inactifs["tracer-giration"]).toBe("Chargez d'abord une table de véhicules sourcée : aucun véhicule n'est fourni.");
+    await charger(p, { ...table, source: "" });
+    expect(avis(p).at(-1)).toMatch(/^Table de véhicules refusée : il faut la source/);
+    await charger(p, { ...table, vehicules: [{ ...table.vehicules[0], braquage: 95 }] });
+    expect(avis(p).at(-1)).toMatch(/véhicule 1 : « braquage »/);
+    e = await charger(p);
+    expect(avis(p).at(-1)).toBe("2 véhicules chargés.");
+    expect(e.resultats).toContainEqual({ libelle: "Source", valeur: "Table d'essai de la recette" });
+    expect(e.formulaire.find((c) => c.id === "vehicule")?.valeur).toBe("Essai");
+    expect(e.inactifs["tracer-giration"]).toBe("Prenez d'abord le tracé.");
+    await p.action("modele-vehicules", { onglet: "giration" });
+    const modele = JSON.parse(p.etat.fichiers.at(-1)!.texte);
+    expect(modele.vehicules[0].empattement).toBeNull();
+  });
+
+  it("ligne droite : l'arrière suit dans l'axe, enveloppe de la largeur du véhicule, aucun empiètement ; un groupe en un pas", async () => {
+    const p = await tracer();
+    await charger(p);
+    p.etat.selection = lignes(p, [[0, 0], [30, 0]]);
+    await p.action("prendre-trace", { onglet: "giration" });
+    const pas = p.etat.pas.length;
+    const e = (await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Essai" } })) as EtatG;
+    expect(p.etat.pas.length).toBe(pas + 1);
+    expect(avis(p).at(-1)).toBe("Giration tracée pour « Essai ».");
+    const v = Object.fromEntries(e.lignes.map((l) => [l.cellules[0], l.cellules[1]]));
+    expect(v["Braquage requis / permis"]).toBe("0,0° / 40,0°");
+    expect(v["Largeur balayée maximale"]).toBe("2,50 m");
+    expect(v["Empiètement"]).toBe("aucun");
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === "Giration — Essai")).toHaveLength(1);
+  }, 30000);
+
+  it("virage serré : braquage requis signalé au-delà du permis ; obstacle à l'intérieur du virage : empiètement signalé", async () => {
+    const p = await tracer();
+    await charger(p);
+    // Quart de cercle de rayon 4,5 m (braquage stable asin(4 / 4,5) ≈ 63°), 12 segments, après 10 m de droite.
+    const arc: [number, number][] = [[0, 0], [10, 0]];
+    for (let k = 1; k <= 12; k++) { const a = (k / 12) * (Math.PI / 2); arc.push([10 + 4.5 * Math.sin(a), 4.5 - 4.5 * Math.cos(a)]); }
+    arc.push([14.5, 20]);
+    p.etat.selection = lignes(p, arc);
+    await p.action("prendre-trace", { onglet: "giration" });
+    // Obstacle : carré de 2 m au coin intérieur du virage, là où l'arrière coupe la courbe.
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(10, 2.5, 10.5), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    p.etat.selection = Object.keys(p.etat.modele.racine.faces).filter((k) => !avant.has(k));
+    await p.action("prendre-obstacles", { onglet: "giration" });
+    const e = (await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Essai" } })) as EtatG;
+    const v = Object.fromEntries(e.lignes.map((l) => [l.cellules[0], l]));
+    expect(v["Braquage requis / permis"]!.ton).toBe("alerte");
+    expect(v["Empiètement"]!.ton).toBe("alerte");
+    expect(avis(p).some((t) => /^Tracé trop serré : braquage requis/.test(t))).toBe(true);
+    expect(avis(p).some((t) => /^Empiètement sur 1 obstacle, de /.test(t))).toBe(true);
+    expect(Number(v["Largeur balayée maximale"]!.cellules[1]!.replace(",", ".").replace(" m", ""))).toBeGreaterThan(2.5);
+    // Sans voie dans la table : traces de roues non évaluées, rien d'inventé ; retracer remplace la giration.
+    await p.action("tracer-giration", { onglet: "giration", valeurs: { vehicule: "Sans voie" } });
+    const e2 = (await p.action("etat", { onglet: "giration" })) as EtatG;
+    expect(e2.lignes.at(-1)!.cellules).toEqual(["Traces de roues", "non évaluées (voie absente de la table)"]);
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Giration"))).toHaveLength(1);
   }, 30000);
 });

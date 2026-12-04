@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.8.0";
+var VERSION = "1.9.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser", "giration"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1", vehicule: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -821,6 +821,98 @@ var T = {
   };
   fr.disperser = R.fr;
   en.disperser = R.en;
+})();
+// ——— Giration de véhicules (famille F09, lot 8) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.giration = "Giration";
+  en.onglets.giration = "Swept path";
+  fr.champs.vehicule = "Véhicule (table chargée)";
+  en.champs.vehicule = "Vehicle (loaded table)";
+  fr.col.giration = ["Contrôle", "Valeur"];
+  en.col.giration = ["Check", "Value"];
+  fr.note.giration = "Chargez une table de véhicules sourcée, choisissez le véhicule, puis le tracé : des lignes ouvertes suivies par le milieu de l'essieu avant. Les obstacles sont des contours (faces ou lignes en boucle) à ne pas empiéter.";
+  en.note.giration = "Load a sourced vehicle table, choose the vehicle, then the path: open lines followed by the middle of the front axle. Obstacles are outlines (faces or lines in a loop) not to be encroached.";
+  fr.encart.giration = "Aucun véhicule n'est fourni : leurs dimensions viennent de la table chargée, avec sa source. L'essieu arrière suit l'avant à l'empattement près (modèle à deux essieux, pas de 20 cm). L'enveloppe est la trace des quatre coins de la caisse ; un empiètement est signalé, jamais corrigé.";
+  en.encart.giration = "No vehicle is provided: their dimensions come from the loaded table, with its source. The rear axle follows the front one at the wheelbase (two-axle model, 20 cm step). The envelope is the trace of the body's four corners; an encroachment is flagged, never corrected.";
+  fr.op.giration = "Tracer la giration";
+  en.op.giration = "Draw the swept path";
+  fr.op.vehicules = "Charger la table de véhicules";
+  en.op.vehicules = "Load the vehicle table";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : la giration se trace à la racine du dessin.",
+      archiveRefusee: "Le fichier n'a pas pu être archivé : la table n'est pas chargée.",
+      tableRefusee: "Table de véhicules refusée : ",
+      erreurs: {
+        json: "le fichier n'est pas un JSON lisible.",
+        format: "format attendu « fadi-vehicules/1 ».",
+        entete: "il faut la source de la table (norme, constructeur ou guide) et sa date AAAA-MM-JJ.",
+        vide: "aucun véhicule.",
+        vehicule: function (i, k) { return "véhicule " + i + " : « " + k + " » manquant ou faux (nombres en mètres plus grands que zéro, braquage en degrés de 1 à 89)."; },
+      },
+      tableChargee: function (n) { return n + (n > 1 ? " véhicules chargés." : " véhicule chargé."); },
+      fichierModele: "modele-vehicules.json",
+      modeleEnregistre: "Modèle de table enregistré : remplissez chaque véhicule et la source, puis chargez-le.",
+      sansTable: "Chargez d'abord une table de véhicules sourcée : aucun véhicule n'est fourni.",
+      sansVehicule: "Choisissez le véhicule dans la table chargée.",
+      sansTrace: "Choisissez le tracé : des lignes ouvertes formant une seule courbe.",
+      tracePris: function (l) { return "Tracé pris : " + l + "."; },
+      sansObstacle: "Choisissez les obstacles : des faces, ou des lignes en boucle.",
+      obstaclesPris: function (n) { return n + (n > 1 ? " obstacles pris." : " obstacle pris."); },
+      obstaclesVides: "Obstacles retirés.",
+      traceAbsent: "Prenez d'abord le tracé.",
+      tropCourt: "Le tracé est plus court que l'empattement : rien n'est tracé.",
+      tracee: function (v) { return "Giration tracée pour « " + v + " »."; },
+      empiete: function (n, de, a) { return "Empiètement sur " + n + (n > 1 ? " obstacles" : " obstacle") + ", de " + de + " à " + a + " du départ."; },
+      tropSerre: function (r, m) { return "Tracé trop serré : braquage requis " + r + ", le véhicule n'en permet que " + m + "."; },
+      nomGroupe: function (v) { return "Giration — " + v; },
+      nomEnveloppe: "Enveloppe balayée",
+      nomRoues: "Traces de roues",
+      nomCaisse: "Caisse au départ et à l'arrivée",
+      balise: "Giration",
+      lignes: { longueur: "Longueur du tracé", braquage: "Braquage requis / permis", largeur: "Largeur balayée maximale", empietement: "Empiètement", aucun: "aucun", roues: "Traces de roues", nonEvaluee: "non évaluées (voie absente de la table)" },
+      res: { table: "Table", source: "Source", vehicule: "Véhicule", trace: "Tracé", obstacles: "Obstacles", aucun: "aucun" },
+      vide: "Chargez une table de véhicules, prenez le tracé, puis tracez la giration.",
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: the swept path is drawn at the drawing's root.",
+      archiveRefusee: "The file could not be archived: the table is not loaded.",
+      tableRefusee: "Vehicle table refused: ",
+      erreurs: {
+        json: "the file is not readable JSON.",
+        format: "expected format « fadi-vehicules/1 ».",
+        entete: "the table needs its source (standard, maker or guide) and its date YYYY-MM-DD.",
+        vide: "no vehicle.",
+        vehicule: function (i, k) { return "vehicle " + i + ": « " + k + " » missing or wrong (numbers in metres greater than zero, steering in degrees from 1 to 89)."; },
+      },
+      tableChargee: function (n) { return n + (n > 1 ? " vehicles loaded." : " vehicle loaded."); },
+      fichierModele: "vehicle-template.json",
+      modeleEnregistre: "Table template saved: fill in each vehicle and the source, then load it.",
+      sansTable: "First load a sourced vehicle table: no vehicle is provided.",
+      sansVehicule: "Choose the vehicle in the loaded table.",
+      sansTrace: "Choose the path: open lines forming a single curve.",
+      tracePris: function (l) { return "Path taken: " + l + "."; },
+      sansObstacle: "Choose the obstacles: faces, or lines in a loop.",
+      obstaclesPris: function (n) { return n + (n > 1 ? " obstacles taken." : " obstacle taken."); },
+      obstaclesVides: "Obstacles removed.",
+      traceAbsent: "First take the path.",
+      tropCourt: "The path is shorter than the wheelbase: nothing is drawn.",
+      tracee: function (v) { return "Swept path drawn for « " + v + " »."; },
+      empiete: function (n, de, a) { return "Encroachment on " + n + (n > 1 ? " obstacles" : " obstacle") + ", from " + de + " to " + a + " from the start."; },
+      tropSerre: function (r, m) { return "Path too tight: steering needed " + r + ", the vehicle allows only " + m + "."; },
+      nomGroupe: function (v) { return "Swept path — " + v; },
+      nomEnveloppe: "Swept envelope",
+      nomRoues: "Wheel tracks",
+      nomCaisse: "Body at start and end",
+      balise: "Swept path",
+      lignes: { longueur: "Path length", braquage: "Steering needed / allowed", largeur: "Greatest swept width", empietement: "Encroachment", aucun: "none", roues: "Wheel tracks", nonEvaluee: "not assessed (track width missing from the table)" },
+      res: { table: "Table", source: "Source", vehicule: "Vehicle", trace: "Path", obstacles: "Obstacles", aucun: "none" },
+      vide: "Load a vehicle table, take the path, then draw the swept path.",
+    },
+  };
+  fr.giration = R.fr;
+  en.giration = R.en;
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -4316,6 +4408,265 @@ async function etatDisperser(sep) {
   return e;
 }
 
+// ——————————————————————————————————————— Giration de véhicules (famille F09, lot 8, mission M9)
+//
+// Aucun véhicule fourni : la table « fadi-vehicules/1 » chargée (archivée telle quelle) donne pour chaque véhicule son
+// empattement, ses porte-à-faux, sa largeur, sa voie (facultative) et son braquage maximal, avec la source de la table.
+// Modèle à deux essieux : le milieu de l'essieu avant suit le tracé, l'arrière le suit à l'empattement (tractrice, pas de
+// 20 cm). L'enveloppe est la trace des quatre coins de la caisse, les traces de roues celles des quatre roues ; un
+// empiètement sur un obstacle (contour) est signalé avec ses abscisses, jamais corrigé.
+
+var FORMAT_VEHICULES = "fadi-vehicules/1";
+var CHAMPS_VEHICULE = ["empattement", "porteAFauxAvant", "porteAFauxArriere", "largeur", "braquage"];
+var PAS_GIRATION = 0.2;
+var MAX_PAS_GIRATION = 20000;
+var giration = { trace: null, obstacles: [], resultat: null };
+
+function lireTableVehicules(brut) {
+  var e = tx().giration.erreurs;
+  var d;
+  try { d = JSON.parse(texte(brut).replace(/^﻿/, "")); } catch (err) { return { erreur: e.json }; }
+  if (!d || d.format !== FORMAT_VEHICULES) return { erreur: e.format };
+  if (typeof d.source !== "string" || !d.source.trim() || typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { erreur: e.entete };
+  if (!Array.isArray(d.vehicules) || !d.vehicules.length) return { erreur: e.vide };
+  var l = [];
+  for (var i = 0; i < d.vehicules.length && i < 50; i++) {
+    var v = d.vehicules[i] || {};
+    if (typeof v.nom !== "string" || !v.nom.trim()) return { erreur: e.vehicule(i + 1, "nom") };
+    var r = { nom: v.nom.trim().slice(0, 60) };
+    for (var k = 0; k < CHAMPS_VEHICULE.length; k++) {
+      var c = CHAMPS_VEHICULE[k], n = v[c];
+      var ok = typeof n === "number" && isFinite(n) && (c === "braquage" ? n >= 1 && n <= 89 : n > 0 || ((c === "porteAFauxAvant" || c === "porteAFauxArriere") && n === 0));
+      if (!ok) return { erreur: e.vehicule(i + 1, c) };
+      r[c] = n;
+    }
+    if (v.voie !== undefined && v.voie !== null) {
+      if (typeof v.voie !== "number" || !(v.voie > 0) || v.voie > r.largeur) return { erreur: e.vehicule(i + 1, "voie") };
+      r.voie = v.voie;
+    } else r.voie = null;
+    l.push(r);
+  }
+  return { table: { source: d.source.trim().slice(0, 160), date: d.date, vehicules: l }, n: l.length };
+}
+
+async function chargerVehicules() {
+  var x = tx(), y = x.giration;
+  var f = await planche.fichiers.ouvrir([".json"], { archiver: true });
+  if (!f) return;
+  if (!f.archive) return alerte(y.archiveRefusee);
+  var r = lireTableVehicules(f.texte);
+  if (r.erreur) return alerte(y.tableRefusee + r.erreur);
+  r.table.archive = { id: f.archive.id, empreinte: f.archive.empreinte, nom: String(f.nom || "").slice(0, 80) };
+  await enUnPas(x.op.vehicules, function () { return planche.donnees.ecrire("projet", "giration.vehicules", r.table); });
+  if (!r.table.vehicules.some(function (v) { return v.nom === valeurs.vehicule; })) valeurs.vehicule = r.table.vehicules[0].nom;
+  return info(y.tableChargee(r.n));
+}
+
+async function enregistrerModeleVehicules() {
+  var y = tx().giration;
+  var modele = { format: FORMAT_VEHICULES, source: "", date: new Date().toISOString().slice(0, 10), unites: "m, degrés", vehicules: [{ nom: "", empattement: null, porteAFauxAvant: null, porteAFauxArriere: null, largeur: null, voie: null, braquage: null }] };
+  if (await planche.fichiers.enregistrer(y.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(y.modeleEnregistre);
+}
+
+var tableVehicules = async function () { return planche.donnees.lire("projet", "giration.vehicules").catch(function () { return null; }); };
+
+async function prendreTrace() {
+  var y = tx().giration;
+  var sep = (await planche.unites.lire()).separateur;
+  if ((await terrains()).dans) return alerte(y.groupeOuvert);
+  var c = await courbeChoisie();
+  if (!c) return alerte(y.sansTrace);
+  var L = 0;
+  for (var i = 1; i < c.points.length; i++) L += Math.hypot(c.points[i][0] - c.points[i - 1][0], c.points[i][1] - c.points[i - 1][1]);
+  giration.trace = { points: c.points, longueur: L };
+  giration.resultat = null;
+  return info(y.tracePris(fixe(L, 2, sep) + " m"));
+}
+
+async function prendreObstacles() {
+  var y = tx().giration;
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  var l = faces.map(function (f) { return f.points.map(function (q) { return [q[0], q[1]]; }); });
+  if (!l.length) {
+    var ct = await contourChoisi();
+    if (ct) l = [ct.points];
+  }
+  if (!l.length) return alerte(y.sansObstacle);
+  giration.obstacles = giration.obstacles.concat(l);
+  giration.resultat = null;
+  return info(y.obstaclesPris(giration.obstacles.length));
+}
+
+async function viderObstacles() {
+  giration.obstacles = [];
+  giration.resultat = null;
+  return info(tx().giration.obstaclesVides);
+}
+
+/** Tracé rééchantillonné au pas : points [x, y, z] et abscisses. */
+function reechantillonner(pts, pas) {
+  var r = [[pts[0][0], pts[0][1], pts[0][2]]], s = [0], reste = 0, cumul = 0;
+  for (var i = 1; i < pts.length; i++) {
+    var a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    var t = pas - reste;
+    while (t <= d + 1e-9) {
+      var u = d > 0 ? t / d : 0;
+      r.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]);
+      s.push(cumul + t);
+      t += pas;
+    }
+    reste = d - (t - pas);
+    cumul += d;
+  }
+  var fin = pts[pts.length - 1], der = r[r.length - 1];
+  if (Math.hypot(fin[0] - der[0], fin[1] - der[1]) > 1e-6) { r.push([fin[0], fin[1], fin[2]]); s.push(cumul); }
+  return { points: r, abscisses: s };
+}
+
+var segmentsCoupes = function (a, b, c, d) {
+  var o = function (p, q, r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
+  var d1 = o(c, d, a), d2 = o(c, d, b), d3 = o(a, b, c), d4 = o(a, b, d);
+  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+};
+/** Deux polygones du plan se touchent : un sommet dans l'autre, ou deux côtés qui se coupent. */
+function polygonesSeTouchent(p, q) {
+  if (p.some(function (a) { return dansPolygone(a, q); }) || q.some(function (a) { return dansPolygone(a, p); })) return true;
+  for (var i = 0; i < p.length; i++) for (var j = 0; j < q.length; j++) if (segmentsCoupes(p[i], p[(i + 1) % p.length], q[j], q[(j + 1) % q.length])) return true;
+  return false;
+}
+
+/**
+ * Simulation : { pas: [{ F, R, h, n, s, braquage }], coins, roues, empietements, braquageMax, largeurMax } ou un motif.
+ * F suit le tracé ; R = F − empattement × (F − R précédent) normalisé (tractrice) ; départ aligné sur le premier pas.
+ */
+function simulerGiration(v, trace, obstacles) {
+  var y = tx().giration;
+  if (trace.longueur <= v.empattement) return { motif: y.tropCourt };
+  var e = reechantillonner(trace.points, PAS_GIRATION);
+  if (e.points.length > MAX_PAS_GIRATION) return { motif: y.tropCourt };
+  var P = e.points, L = v.empattement;
+  var t0 = [P[1][0] - P[0][0], P[1][1] - P[0][1]], l0 = Math.hypot(t0[0], t0[1]);
+  var R = [P[0][0] - (L * t0[0]) / l0, P[0][1] - (L * t0[1]) / l0];
+  var res = { pas: [], braquageMax: 0, largeurMax: 0, touches: {}, empietement: null };
+  var w = v.largeur / 2;
+  for (var i = 0; i < P.length; i++) {
+    var F = P[i];
+    var hx = F[0] - R[0], hy = F[1] - R[1], hl = Math.hypot(hx, hy);
+    if (hl > 1e-12) { R = [F[0] - (L * hx) / hl, F[1] - (L * hy) / hl]; hx /= hl; hy /= hl; }
+    var n = [-hy, hx];
+    // Braquage : angle entre l'axe du véhicule et la tangente du tracé au point avant.
+    var a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], tx_ = b[0] - a[0], ty_ = b[1] - a[1], tl = Math.hypot(tx_, ty_);
+    var br = tl > 1e-12 ? Math.abs(Math.atan2(hx * ty_ - hy * tx_, hx * tx_ + hy * ty_)) * 180 / Math.PI : 0;
+    res.braquageMax = Math.max(res.braquageMax, br);
+    var av = [F[0] + hx * v.porteAFauxAvant, F[1] + hy * v.porteAFauxAvant], ar = [R[0] - hx * v.porteAFauxArriere, R[1] - hy * v.porteAFauxArriere];
+    var coins = [[av[0] + n[0] * w, av[1] + n[1] * w], [av[0] - n[0] * w, av[1] - n[1] * w], [ar[0] - n[0] * w, ar[1] - n[1] * w], [ar[0] + n[0] * w, ar[1] + n[1] * w]];
+    var pas = { F: F, R: R, n: n, s: e.abscisses[i], coins: coins };
+    if (v.voie) { var u = v.voie / 2; pas.roues = [[F[0] + n[0] * u, F[1] + n[1] * u], [F[0] - n[0] * u, F[1] - n[1] * u], [R[0] + n[0] * u, R[1] + n[1] * u], [R[0] - n[0] * u, R[1] - n[1] * u]]; }
+    obstacles.forEach(function (o, k) {
+      if (!polygonesSeTouchent(coins, o)) return;
+      res.touches[k] = true;
+      if (!res.empietement) res.empietement = { de: pas.s, a: pas.s };
+      res.empietement.a = pas.s;
+    });
+    res.pas.push(pas);
+  }
+  // Largeur balayée : à chaque pas, écart latéral extrême des quatre coins de tous les pas voisins, mesuré
+  // perpendiculairement au tracé au point avant (approximation au pas près).
+  res.pas.forEach(function (p) {
+    var mn = Infinity, mx = -Infinity;
+    res.pas.forEach(function (q) {
+      if (Math.abs(q.s - p.s) > v.empattement + v.porteAFauxAvant + v.porteAFauxArriere) return;
+      q.coins.forEach(function (c) {
+        var dx = c[0] - p.F[0], dy = c[1] - p.F[1];
+        if (Math.abs(dx * -p.n[1] + dy * p.n[0]) > PAS_GIRATION / 2) return;
+        var d = dx * p.n[0] + dy * p.n[1];
+        mn = Math.min(mn, d); mx = Math.max(mx, d);
+      });
+    });
+    if (mx > mn) res.largeurMax = Math.max(res.largeurMax, mx - mn);
+  });
+  return res;
+}
+
+async function tracerGiration() {
+  var x = tx(), y = x.giration;
+  var sep = (await planche.unites.lire()).separateur;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var table = await tableVehicules();
+  if (!table) return alerte(y.sansTable);
+  var v = table.vehicules.filter(function (k) { return k.nom === valeurs.vehicule; })[0];
+  if (!v) return alerte(y.sansVehicule);
+  if (!giration.trace) return alerte(y.traceAbsent);
+  var r = simulerGiration(v, giration.trace, giration.obstacles);
+  if (r.motif) return alerte(r.motif);
+  // Cotes : terrain sous le point s'il y en a un, sinon cote du tracé au point avant.
+  var choix = terrainAnalyse(t), idx = null;
+  if (choix) { var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), choix.objet.id); if (tris.length) idx = indexTerrain(tris); }
+  var z = function (q, p) { var k = idx ? coteSous(idx, q) : null; return (k === null ? p.F[2] : k) + 0.02; };
+  var trace = function (ix) {
+    var segs = [];
+    for (var i = 1; i < r.pas.length; i++) {
+      var a = ix(r.pas[i - 1]), b = ix(r.pas[i]);
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-6) continue;
+      segs.push([[a[0], a[1], z(a, r.pas[i - 1])], [b[0], b[1], z(b, r.pas[i])]]);
+    }
+    return segs;
+  };
+  var env = [], roues = [], caisse = [];
+  [0, 1, 2, 3].forEach(function (k) { env = env.concat(trace(function (p) { return p.coins[k]; })); });
+  if (v.voie) [0, 1, 2, 3].forEach(function (k) { roues = roues.concat(trace(function (p) { return p.roues[k]; })); });
+  [r.pas[0], r.pas[r.pas.length - 1]].forEach(function (p) {
+    for (var k = 0; k < 4; k++) { var a = p.coins[k], b = p.coins[(k + 1) % 4]; caisse.push([[a[0], a[1], z(a, p)], [b[0], b[1], z(b, p)]]); }
+  });
+  var anciens = await objetsAnalyse("giration");
+  await enUnPas(x.op.giration, async function () {
+    if (anciens.length) await planche.modele.effacer(anciens.map(function (o) { return o.objet.id; }));
+    var parts = [await groupeDeLignes(env, y.nomEnveloppe), await groupeDeLignes(caisse, y.nomCaisse)];
+    if (roues.length) parts.push(await groupeDeLignes(roues, y.nomRoues));
+    var g = await planche.modele.grouper(parts, y.nomGroupe(v.nom));
+    var b = await planche.balises.creer(y.balise);
+    await planche.balises.appliquer([g], b);
+    await planche.donnees.ecrire(g, "giration", { vehicule: v, source: table.source, longueur: giration.trace.longueur, braquageMax: r.braquageMax, largeurMax: r.largeurMax, empietement: r.empietement, obstaclesTouches: Object.keys(r.touches).length });
+  });
+  giration.resultat = { vehicule: v.nom, braquageMax: r.braquageMax, braquage: v.braquage, largeurMax: r.largeurMax, empietement: r.empietement, touches: Object.keys(r.touches).length, voie: v.voie, longueur: giration.trace.longueur };
+  await info(y.tracee(v.nom));
+  if (r.braquageMax > v.braquage) await alerte(y.tropSerre(fixe(r.braquageMax, 1, sep) + "°", fixe(v.braquage, 1, sep) + "°"));
+  if (r.empietement) await alerte(y.empiete(Object.keys(r.touches).length, fixe(r.empietement.de, 1, sep) + " m", fixe(r.empietement.a, 1, sep) + " m"));
+}
+
+async function etatGiration(sep) {
+  var x = tx(), y = x.giration;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var table = await tableVehicules();
+  var t = await terrains();
+  if (table) {
+    e.formulaire.push({ id: "vehicule", libelle: x.champs.vehicule, valeur: valeurs.vehicule, choix: [{ valeur: "", libelle: "–" }].concat(table.vehicules.map(function (v) { return { valeur: v.nom, libelle: v.nom }; })) });
+    e.resultats.push({ libelle: y.res.table, valeur: (table.archive && table.archive.nom ? table.archive.nom + " · " : "") + table.date });
+    e.resultats.push({ libelle: y.res.source, valeur: table.source });
+  }
+  var v = table ? table.vehicules.filter(function (k) { return k.nom === valeurs.vehicule; })[0] : null;
+  if (v) e.resultats.push({ libelle: y.res.vehicule, valeur: fixe(v.empattement, 2, sep) + " · " + fixe(v.largeur, 2, sep) + " m · " + fixe(v.braquage, 0, sep) + "°" });
+  if (giration.trace) e.resultats.push({ libelle: y.res.trace, valeur: fixe(giration.trace.longueur, 2, sep) + " m" });
+  e.resultats.push({ libelle: y.res.obstacles, valeur: giration.obstacles.length ? String(giration.obstacles.length) : y.res.aucun });
+  e.inactifs["tracer-giration"] = t.dans ? y.groupeOuvert : !table ? y.sansTable : !v ? y.sansVehicule : !giration.trace ? y.traceAbsent : null;
+  e.inactifs["vider-obstacles"] = giration.obstacles.length ? null : y.sansObstacle;
+  var r = giration.resultat;
+  if (r) {
+    e.lignes.push({ genre: "ligne", cellules: [y.lignes.longueur, fixe(r.longueur, 2, sep) + " m"] });
+    e.lignes.push({ genre: "ligne", ton: r.braquageMax > r.braquage ? "alerte" : "ok", cellules: [y.lignes.braquage, fixe(r.braquageMax, 1, sep) + "° / " + fixe(r.braquage, 1, sep) + "°"] });
+    e.lignes.push({ genre: "ligne", cellules: [y.lignes.largeur, fixe(r.largeurMax, 2, sep) + " m"] });
+    e.lignes.push({ genre: "ligne", ton: r.empietement ? "alerte" : "ok", cellules: [y.lignes.empietement, r.empietement ? r.touches + " · " + fixe(r.empietement.de, 1, sep) + " – " + fixe(r.empietement.a, 1, sep) + " m" : y.lignes.aucun] });
+    if (!r.voie) e.lignes.push({ genre: "ligne", cellules: [y.lignes.roues, y.lignes.nonEvaluee] });
+  }
+  if (!table && !giration.trace) e.vide = y.vide;
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -4355,6 +4706,10 @@ async function etat() {
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "disperser") {
     e = await etatDisperser(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "giration") {
+    e = await etatGiration(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "ratios") {
@@ -4468,6 +4823,12 @@ action("ajouter-exclusion", ajouterExclusion);
 action("vider-exclusions", viderExclusions);
 action("nouveau-tirage", nouveauTirage);
 action("basculer-dispersion", basculerDispersion);
+action("tracer-giration", tracerGiration);
+action("charger-vehicules", chargerVehicules);
+action("modele-vehicules", enregistrerModeleVehicules);
+action("prendre-trace", prendreTrace);
+action("prendre-obstacles", prendreObstacles);
+action("vider-obstacles", viderObstacles);
 action("charger-regles-urbanisme", chargerReglesUrbanisme);
 action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
@@ -4524,6 +4885,8 @@ commandeAnalyse("volumes-terrassement", function () { return calculerVolumes(fal
 commandeAnalyse("cote-equilibre", proposerEquilibre, null, "terrassement");
 // Disperser (lot 7) : la commande ouvre l'onglet et disperse si tout est pris et saisi, sinon dit ce qui manque.
 commandeAnalyse("disperser-composants", function () { return disperser(false); }, null, "disperser");
+// Giration (lot 8) : la commande ouvre l'onglet et trace si tout est chargé et pris, sinon dit ce qui manque.
+commandeAnalyse("giration-vehicule", tracerGiration, null, "giration");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);
