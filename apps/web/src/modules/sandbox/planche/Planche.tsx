@@ -852,7 +852,12 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
-import { ACTION_ESCALIER_DROIT_NATIF, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
+import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
+import { prouverCarteEscalierActive } from "./escaliers-v2-bim-hote";
+import type { CibleBimEscalier } from "./escaliers-v2-bim-actions";
+import { lireEscalierNatifParOccurrence, proposerTremieEscalierBim } from "@parcours/sandbox-planche-model";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
@@ -9202,7 +9207,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [outilId, paquetsInstalles]);
   /** Action nommée appelée par la page d'un panneau : une demande adressée à l'extension, comme une commande. */
   const appelerPanneauExtension = (p: PaquetExtension, panneauId: string, titre: string, action: string, donnees: unknown): Promise<ReponseActionPanneau> => {
-    if (action === ACTION_ESCALIER_DROIT_NATIF) {
+    if (action === "regenerer-escalier" && p.fiche.id === "escaliers" && panneauId === "escaliers" && selectionRef.current.length === 1
+      && lireEscalierNatifParOccurrence(histRef.current.present.modele, selectionRef.current[0]!))
+      return traduireReponseEscalierPourCarte({ ok:false, erreur:"action_refusee", detail:"Utilisez la modification de l’escalier natif." }, LANGUE_INTERFACE);
+    if (action === ACTION_ESCALIER_DROIT_NATIF || action === ACTION_POSER_ETUDE_ESCALIER || action === ACTION_LIRE_ETUDE_ESCALIER || action === ACTION_MODIFIER_DROIT_NATIF) {
       const ouvert = panneauExtensionRef.current;
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
       if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
@@ -9214,11 +9222,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           && panneauExtensionRef.current.panneau === panneauId ? canal : null,
         modele: histRef.current.present.modele, lectureSeule: readOnlyRef.current, racine: dansRef.current === undefined,
       });
+      if (action === ACTION_LIRE_ETUDE_ESCALIER) return lireEtudeEscalierDepuisCarte({
+        paquet: p, langue: LANGUE_INTERFACE, lire, lirePreuve: lirePreuveEscaliersOfficiels, selection: () => selectionRef.current,
+        panneauActif: () => plancheMontee.current && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
+          && panneauExtensionRef.current.panneau === panneauId,
+      });
       if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
       poseEscalierHoteEnCours.current = true;
       const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
-      return poserEscalierDroitDepuisCarte({
-        paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
+      const etude = action === ACTION_POSER_ETUDE_ESCALIER;
+      const edition = action === ACTION_MODIFIER_DROIT_NATIF;
+      return (edition ? modifierEscalierDroitDepuisCarte : etude ? poserEtudeEscalierDepuisCarte : poserEscalierDroitDepuisCarte)({
+        paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE, selection: () => selectionRef.current,
         dialoguer: (demande, recapitulatifEscalier, apercuEscalier) => new Promise<ValeursSaisie | null>((resolve) => {
           const cle = ++cleExtensions.current;
           const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande, ...(recapitulatifEscalier ? { recapitulatifEscalier, apercuEscalier } : {}), repondre: (v) => {
@@ -9232,11 +9247,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           setSaisiesExtensions((file) => [...file, saisie]);
         }),
         appliquerSiCourant: (attendu, modele, occurrence) => operer(
-          LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif",
+          edition ? t("planche.escalier.modifier") : etude ? (LANGUE_INTERFACE === "en" ? "Place a native stair study" : "Implanter une étude d’escalier native")
+            : (LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif"),
           () => {
             const courant = lire();
             return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele
-              && courant.canalActif === canal && !courant.lectureSeule && courant.racine ? { modele, selection: [occurrence] } : null;
+              && courant.canalActif === canal && !courant.lectureSeule && courant.racine
+              && (!edition || (selectionRef.current.length === 1 && selectionRef.current[0] === occurrence))
+              ? { modele, selection: [occurrence] } : null;
           },
         ),
       }).finally(() => { poseEscalierHoteEnCours.current = false; });
@@ -9260,6 +9278,61 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Panneaux des extensions installées, à la suite de ceux de la Planche dans la colonne. */
   const panneauxInstalles = paquetsInstalles.flatMap((p) => p.fiche.panneaux.map((x) => ({ paquet: p, id: x.id, cle: clePanneauExtension(p.fiche.id, x.id), titre: texteFiche(x.titre), image: imageIcone(p, x.icone) })));
   const panneauExtensionOuvert = panneauExtension ? (panneauxInstalles.find((x) => x.paquet.fiche.id === panneauExtension.extension && x.id === panneauExtension.panneau) ?? null) : null;
+  // Carte BIM dans le seul panneau Escaliers. Elle ne reçoit aucun message ni donnée du Worker.
+  const rendreCarteEscalierBim = () => {
+    const p = panneauExtensionOuvert?.paquet;
+    if (!p || p.fiche.id !== "escaliers" || panneauExtensionOuvert.id !== "escaliers") return null;
+    const lire = (): CibleBimEscalier | null => {
+      const ouvert = panneauExtensionRef.current;
+      const [occurrence] = selectionRef.current;
+      const modele = histRef.current.present.modele;
+      if (!plancheMontee.current || !paquetsRef.current.includes(p) || ouvert?.extension !== "escaliers" || ouvert.panneau !== "escaliers"
+        || dansRef.current !== undefined || selectionRef.current.length !== 1 || !occurrence || modele.racine.occurrences[occurrence]?.masquee) return null;
+      const natif = lireEscalierNatifParOccurrence(modele, occurrence);
+      if (!natif) return null;
+      return { planche: indexRef.current.courante, occurrence, modele, revision: revisionEscaliersRef.current, lecture: readOnlyRef.current,
+        objetV2Identifie: natif.genre === "v2-etude" };
+    };
+    const cible = lire();
+    if (!cible) return null;
+    const correspond = (c: CibleBimEscalier | null) => c !== null && c.planche === cible.planche && c.occurrence === cible.occurrence
+      && c.modele === cible.modele && c.revision === cible.revision;
+    const dialoguer = (titre: string, libelle: string) => new Promise<boolean>((resolve) => {
+      const cle = ++cleExtensions.current;
+      const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande: {
+        titre, champs: [{ genre: "case", id: "confirme", libelle, valeur: false }],
+      }, repondre: (v) => { setSaisiesExtensions((file) => retirerSaisie(file, cle)); resolve(v?.confirme === true); } };
+      setSaisiesExtensions((file) => [...file, saisie]);
+    });
+    const preuveToujoursActive = async () => correspond(lire()) && await prouverCarteEscalierActive(p, lirePreuveEscaliersOfficiels) && correspond(lire());
+    return <CarteEscalierBimHote key={`${cible.planche}:${cible.occurrence}:${cible.revision}`} paquet={p} cible={cible}
+      lireCible={lire} lirePreuve={lirePreuveEscaliersOfficiels} langue={LANGUE_INTERFACE} services={{
+        ...(webgl === "ok" && vueRef.current ? { cadrerDansVueNative: () => {
+          const boite = boiteSelection();
+          if (!boite || !vueRef.current) return false;
+          vueStandard("iso");
+          vueRef.current.cadrer(boite, margesVue(racineRef.current));
+          return true;
+        } } : {}),
+        demanderConfirmationPercement: async ({ dalle }) => await dialoguer("Confirmer le percement de la trémie",
+          `Percer la dalle d’arrivée (${dalle}).`) && await preuveToujoursActive(),
+        percerTremieNativement: (c, p0) => operer(t("planche.escalier.percer.operation"), (m) => {
+          if (m !== c.modele || !correspond(lire()) || readOnlyRef.current) return null;
+          const valid = proposerTremieEscalierBim(m, c.occurrence);
+          if (valid.etat !== "a-confirmer" || valid.dalle !== p0.dalle || valid.escalier !== p0.escalier) return null;
+          const d = m.annotations?.dalles?.[valid.dalle];
+          if (!d) return null;
+          const r = modifierDalle(m, d.id, { tremies: [...d.tremies, valid.contour] });
+          return r.ok ? { modele: r.modele, selection: [c.occurrence] } : null;
+        }),
+        enregistrerFichierConfirme: async ({ nom, contenu }) => {
+          if (!await dialoguer("Confirmer le téléchargement local",
+            `Télécharger ${nom} uniquement sur cet appareil.`) || !await preuveToujoursActive()) return false;
+          telechargerFichier(new Blob([contenu], { type: nom.endsWith(".json") ? "application/json" : "application/octet-stream" }), nom);
+          return true;
+        },
+      }} />;
+  };
   /** Familles des extensions installées (liste « Outils ») : une par extension qui déclare des commandes. */
   const famillesInstallees: FamilleExtension[] = paquetsInstalles
     .filter((p) => p.fiche.commandes.length + p.fiche.outils.length > 0)
@@ -13972,6 +14045,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             <button type="button" className="canevas-fermer" onClick={() => setPanneauExtension(null)} aria-label={t("panneau.fermer", { titre: panneauExtensionOuvert.titre })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
+            {rendreCarteEscalierBim()}
             <CadrePanneauExtension
               key={panneauExtensionOuvert.cle}
               paquet={panneauExtensionOuvert.paquet}

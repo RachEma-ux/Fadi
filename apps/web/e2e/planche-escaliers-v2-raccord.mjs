@@ -8,6 +8,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
+import { verifierBimEscalierV2 } from "./planche-escaliers-v2-bim.mjs";
+import { verifierReouvertureDroitNatif } from "./planche-escaliers-v2-rouvrir.mjs";
 
 const PREF = "/sandbox/preferences/extensions";
 const PREUVE = PREF + "/escaliers/preuve";
@@ -144,7 +147,9 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await page.waitForFunction(() => window.fadiPlanche.apercuEscalier() === 0);
     assert.deepEqual(await etat(), avant);
     await droit.click();
-    await arriveeX.fill("4,50");
+    // Les 4,50 m restent identiques ; décaler l'axe pour que l'empreinte entre dans la dalle existante [0,6]×[0,4].
+    for (const [id, valeur] of Object.entries({ piedX: "0,50", arriveeX: "5,00", piedY: "2,00", arriveeY: "2,00" }))
+      await dialogue.locator(`[data-saisie-champ="${id}"]`).fill(valeur);
     await dialogue.locator("[data-planche-saisie-valider]").click();
     await recap.waitFor();
     await page.waitForFunction(() => window.fadiPlanche.apercuEscalier() > 0);
@@ -169,11 +174,20 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await info.locator('[data-planche-info-escalier="intact"]').waitFor({ state: "attached" });
     assert.equal(await info.locator("[data-planche-info-escalier-contremarches]").inputValue(), "18");
     assert.equal(await etat().then((e) => e.pas), avant.pas + 1);
+    const iframe = page.locator("iframe[data-planche-panneau-cadre]");
+    await verifierBimEscalierV2({ page, native, ouvrirCarte: async () => {
+      if (!(await iframe.isVisible())) await lancer("ouvrir-panneau");
+    } });
+    await verifierReouvertureDroitNatif({ page, occurrence: native.occurrence });
     await vue.focus();
     await page.keyboard.press("Control+z");
     await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant.pas);
     assert.deepEqual(await etat(), avant);
     console.log("✓ Escaliers V2 : annulation du dialogue, pose annotée en un pas, réouverture native et Undo.");
+
+    await lancer("ouvrir-panneau");
+    await page.frameLocator("iframe[data-planche-panneau-cadre]").getByRole("tab", { name: "Générer" }).click();
+    await verifierEtudeEscalierV2({ page });
 
     // Ne jamais corrompre la base : seule la copie GET consommée par ce navigateur est altérée.
     const motif = `**${PREF}`;

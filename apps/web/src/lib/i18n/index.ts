@@ -39,3 +39,19 @@ export function choisirLangue(l: Langue): void {
   }
   window.location.reload();
 }
+
+let anglais: Promise<import("./traduire").Traducteur> | undefined;
+
+/** Traduit un libellé hors du DOM principal, par exemple une réponse envoyée à un panneau isolé. */
+export async function traduireTexteInterface(texte: string, langue: Langue = LANGUE): Promise<string> {
+  if (langue !== "en") return texte;
+  try {
+    anglais ??= Promise.all([import("./traduire"), import("./en.json")])
+      .then(([{ Traducteur }, { default: dictionnaire }]) => new Traducteur(dictionnaire));
+    return (await anglais).traduire(texte);
+  } catch {
+    // Une traduction indisponible ne doit pas masquer la réponse d’origine.
+    anglais = undefined;
+    return texte;
+  }
+}

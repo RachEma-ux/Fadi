@@ -1,0 +1,247 @@
+/** Raccord hôte, sans UI, accès réseau, renderer ou privilège SDK ajouté. La carte consomme des données uniquement. */
+import {
+  aireSignee, empreinteEscalier, escalierDeOccurrence, escalierIntact, lireEscalierNatifParOccurrence, lireIfcStructure, longueurVolee, maillageDuSolide, rubriqueBim,
+  type Id, type Modele, type Vec3,
+} from "@parcours/sandbox-planche-model";
+
+import type { ProjectionEtudeEscalier } from "./escaliers-v2-bim-etude";
+
+const IDS = ["modele-3d", "plans-coupes", "quantitatifs", "tremies", "ifc-json", "controles"] as const;
+export type IdBimEscalier = (typeof IDS)[number];
+const actionDe = <T extends IdBimEscalier>(id: T): `bim-${T}` => `bim-${id}`;
+export type ActionCarteBim = ReturnType<typeof actionDe>;
+const libelles = {
+  titre: "Objet Escalier BIM", description: "Données et actions de l’escalier sélectionné dans la Planche.",
+  motifs: { vue: "Aucun cadrage natif disponible.", mesures: "Mesures de géométrie indisponibles.", controle: "Aucun contrôle disponible.", tremie: "Trémie native indisponible.", export: "Aucun export vérifié disponible." },
+  commandes: ["Modèle 3D", "Plans et coupes", "Quantitatifs", "Trémies", "IFC/JSON", "Contrôles"],
+} as const;
+
+export interface CarteBimEscalier {
+  readonly titre: string;
+  readonly description: string;
+  readonly commandes: readonly (
+    | { readonly id: IdBimEscalier; readonly libelle: string; readonly action: ActionCarteBim }
+    | { readonly id: IdBimEscalier; readonly libelle: string; readonly motif: string }
+  )[];
+}
+
+type PointCoupe = readonly [distanceM: number, altitudeM: number];
+type SegmentCoupe = readonly [PointCoupe, PointCoupe];
+
+export interface PlansCoupesEscalierBim {
+  readonly unite: "m";
+  /** Emprise exacte de la volée droite vérifiée, pas une coupe à un niveau ni un plan de conformité. */
+  readonly empreinte: readonly Vec3[];
+  readonly aireEmpriseM2: number;
+  /** Segments du maillage effectivement traversé par le plan vertical médian. Le z est monde. */
+  readonly coupeLongitudinale: readonly SegmentCoupe[];
+}
+
+const EPS = 1e-8;
+const cle = (p: PointCoupe) => p.map((x) => Math.round(x / EPS)).join(":");
+
+/**
+ * Une volée native droite dont la signature concorde a une emprise rectangulaire. La coupe est calculée
+ * sur son maillage réel, jamais reconstituée depuis les seules altitudes de niveaux (qui ont pu changer).
+ */
+export function projeterEscalierBimNatif(m: Modele, occurrence: Id): PlansCoupesEscalierBim | null {
+  const e = escalierDeOccurrence(m, occurrence);
+  if (!e || !m.racine.occurrences[occurrence] || !escalierIntact(m, e)) return null;
+  const longueur = longueurVolee(e);
+  if (!Number.isFinite(longueur) || longueur <= EPS) return null;
+  const u = [(e.b.x - e.a.x) / longueur, (e.b.y - e.a.y) / longueur] as const;
+  try {
+    const mesh = maillageDuSolide(m, occurrence);
+    const points = Array.from({ length: mesh.positions.length / 3 }, (_, i) => {
+      const x = mesh.positions[i * 3]! - e.a.x;
+      const y = mesh.positions[i * 3 + 1]! - e.a.y;
+      return { s: x * u[0] + y * u[1], z: mesh.positions[i * 3 + 2]!, d: -x * u[1] + y * u[0] };
+    });
+    const segments = new Map<string, SegmentCoupe>();
+    for (let k = 0; k < mesh.triangles.length; k += 3) {
+      const triangle = [points[mesh.triangles[k]!]!, points[mesh.triangles[k + 1]!]!, points[mesh.triangles[k + 2]!]!] as const;
+      const p = new Map<string, PointCoupe>();
+      const ajouter = (s: number, z: number) => { const q: PointCoupe = [s, z]; p.set(cle(q), q); };
+      for (let i = 0; i < 3; i++) {
+        const a = triangle[i]!;
+        const b = triangle[(i + 1) % 3]!;
+        if (Math.abs(a.d) <= EPS) ajouter(a.s, a.z);
+        if (a.d * b.d < -EPS * EPS && Math.abs(a.d) > EPS && Math.abs(b.d) > EPS) {
+          const t = a.d / (a.d - b.d);
+          ajouter(a.s + t * (b.s - a.s), a.z + t * (b.z - a.z));
+        }
+      }
+      if (p.size === 2) {
+        const [[i, a], [j, b]] = [...p.entries()].sort(([a0], [b0]) => a0.localeCompare(b0)) as [[string, PointCoupe], [string, PointCoupe]];
+        segments.set(`${i}|${j}`, [a, b]);
+      }
+    }
+    const empreinte = empreinteEscalier(e, e.a.z);
+    const aireEmpriseM2 = Math.abs(aireSignee(empreinte.map((p) => ({ x: p.x - e.a.x, y: p.y - e.a.y }))));
+    if (!segments.size || !Number.isFinite(aireEmpriseM2) || aireEmpriseM2 <= 0) return null;
+    return { unite: "m", empreinte, aireEmpriseM2, coupeLongitudinale: [...segments.values()] };
+  } catch { return null; }
+}
+
+export interface CibleBimEscalier {
+  readonly planche: Id;
+  readonly modele: Modele;
+  readonly occurrence: Id;
+  /** Révision de la Planche fournie par l'hôte ; tout changement rend la carte précédente obsolète. */
+  readonly revision: object | string | number;
+  readonly lecture: boolean;
+  /** L’hôte a identifié un objet Escalier V2 (lecture seulement). Ne confère aucun droit d’écriture. */
+  readonly objetV2Identifie?: boolean;
+}
+
+type Donnees = Readonly<Record<string, unknown>>;
+type Fichier = { readonly nom: string; readonly contenu: string };
+type ExportNatif = { readonly ok: true; readonly export: { readonly nomFichier: string; readonly contenu: string }; readonly preuve: { readonly classe: "IfcStair"; readonly globalId: string; readonly triangles: number } } | { readonly ok: false };
+type ExportJson = { readonly ok: true; readonly contenu: string; readonly nom?: "escalier-etude-v1.json" } | { readonly ok: false };
+type Tremie =
+  | { readonly etat: "a-confirmer"; readonly dalle: Id; readonly escalier: Id; readonly contour: readonly Vec3[] }
+  | { readonly etat: "deja-percee"; readonly dalle: Id }
+  | { readonly etat: "indisponible"; readonly raison: string };
+type ProjetTremie = Extract<Tremie, { etat: "a-confirmer" }>;
+type FormatExport = "json" | "ifc";
+
+export interface CapacitesBimEscalier {
+  /** Utilise uniquement la vue déjà montée (sélection/cadrage) ; rien ne remplace le renderer natif. */
+  readonly cadrerDansVueNative?: (id: Id) => boolean;
+  readonly lirePlansCoupes?: (c: CibleBimEscalier) => PlansCoupesEscalierBim | ProjectionEtudeEscalier | null;
+  readonly quantifier?: (c: CibleBimEscalier) => Donnees | null;
+  readonly controler?: (c: CibleBimEscalier) => Donnees | null;
+  readonly proposerTremie?: (c: CibleBimEscalier) => Tremie;
+  /** Ces deux capacités, si absentes, laissent la trémie à l’état de proposition. */
+  readonly demanderConfirmationPercement?: (proposition: ProjetTremie) => Promise<boolean>;
+  readonly percerTremieNativement?: (c: CibleBimEscalier, p: ProjetTremie) => boolean;
+  /** Doit appeler le validateur/émetteur JSON v2 ; pas de fichier arbitraire fourni par une extension. */
+  readonly exporterJsonV2?: (c: CibleBimEscalier) => ExportJson;
+  /** Relit le résultat avec le validateur JSON v2 du modèle. */
+  readonly relireJsonV2?: (contenu: string) => boolean;
+  /** Seulement l'adaptateur natif relu et prouvé IfcStair ; aucune conversion d'une géométrie générique. */
+  readonly exporterIfcNatifProuve?: (c: CibleBimEscalier) => ExportNatif;
+  /** Le service de fichiers hôte présente le contenu/nom et reçoit la confirmation avant l'enregistrement. */
+  readonly enregistrerFichierConfirme?: (fichier: Fichier) => Promise<boolean>;
+}
+
+type Refus = { readonly etat: "refusee"; readonly raison: "perimee" | "indisponible" | "lecture-seule" | "non-confirmee" | "echec" };
+type Reponse =
+  | Refus
+  | { readonly etat: "effectuee" }
+  | { readonly etat: "plans-coupes"; readonly donnees: PlansCoupesEscalierBim | ProjectionEtudeEscalier }
+  | { readonly etat: "quantitatifs" | "controles"; readonly donnees: Donnees }
+  | { readonly etat: "tremie"; readonly proposition: Tremie; readonly confirmable: boolean }
+  | { readonly etat: "choix-export"; readonly formats: readonly FormatExport[] };
+const refus = (raison: Refus["raison"]): Refus => ({ etat: "refusee", raison });
+
+function escalierNatifIntact(c: CibleBimEscalier): boolean {
+  const natif = lireEscalierNatifParOccurrence(c.modele, c.occurrence);
+  return natif?.genre === "droit" && natif.geometrie === "intacte";
+}
+
+export function preparerActionsBimEscalier(cible: CibleBimEscalier, lireCible: () => CibleBimEscalier | null, services: CapacitesBimEscalier) {
+  const occ = cible.modele.racine.occurrences[cible.occurrence];
+  const natif = escalierNatifIntact(cible);
+  if (!occ || occ.masquee || (!cible.objetV2Identifie && !natif)) return null;
+  const formats: FormatExport[] = [];
+  if (services.enregistrerFichierConfirme) {
+    if (services.exporterJsonV2 && services.relireJsonV2) formats.push("json");
+    if (natif && services.exporterIfcNatifProuve && rubriqueBim(cible.modele, cible.occurrence)?.origine === "escalier") formats.push("ifc");
+  }
+  const diagrammeNatif = natif ? projeterEscalierBimNatif(cible.modele, cible.occurrence) : null;
+  const motifs: Record<IdBimEscalier, string | undefined> = {
+    "modele-3d": services.cadrerDansVueNative ? undefined : libelles.motifs.vue,
+    "plans-coupes": diagrammeNatif || services.lirePlansCoupes ? undefined : libelles.motifs.mesures,
+    quantitatifs: services.quantifier ? undefined : libelles.motifs.mesures,
+    tremies: natif && services.proposerTremie ? undefined : libelles.motifs.tremie,
+    "ifc-json": formats.length ? undefined : libelles.motifs.export,
+    controles: services.controler ? undefined : libelles.motifs.controle,
+  };
+  const carte: CarteBimEscalier = {
+    titre: libelles.titre, description: libelles.description,
+    commandes: IDS.map((id, index) => {
+      const motif = motifs[id];
+      const libelle = id === "ifc-json" && formats.length === 1 && formats[0] === "json" ? "JSON" : libelles.commandes[index]!;
+      return motif === undefined ? { id, libelle, action: actionDe(id) } : { id, libelle, motif };
+    }),
+  };
+  const actuel = () => {
+    const c = lireCible();
+    return c && c.planche === cible.planche && c.occurrence === cible.occurrence && c.modele === cible.modele && c.revision === cible.revision ? c : null;
+  };
+  let aConfirmer: ProjetTremie | null = null;
+  let formatsChoisis = false;
+  return {
+    carte,
+    executer(action: string): Reponse {
+      const c = actuel();
+      if (!c) return refus("perimee");
+      const id = IDS.find((i) => actionDe(i) === action);
+      if (!id || motifs[id] !== undefined) return refus("indisponible");
+      aConfirmer = null;
+      formatsChoisis = false;
+      switch (id) {
+        case "modele-3d":
+          return services.cadrerDansVueNative?.(c.occurrence) ? { etat: "effectuee" } : refus("echec");
+        case "plans-coupes": {
+          const p = diagrammeNatif ?? services.lirePlansCoupes?.(c);
+          return p ? { etat: "plans-coupes", donnees: p } : refus("indisponible");
+        }
+        case "quantitatifs":
+        case "controles": {
+          const p = id === "quantitatifs" ? services.quantifier?.(c) : services.controler?.(c);
+          return p ? { etat: id, donnees: p } : refus("indisponible");
+        }
+        case "tremies": {
+          const p = services.proposerTremie?.(c);
+          if (!p) return refus("indisponible");
+          if (!c.lecture && p.etat === "a-confirmer" && services.demanderConfirmationPercement && services.percerTremieNativement) aConfirmer = p;
+          return { etat: "tremie", proposition: p, confirmable: aConfirmer !== null };
+        }
+        case "ifc-json":
+          formatsChoisis = true;
+          return { etat: "choix-export", formats: [...formats] };
+      }
+    },
+    async confirmerTremie(): Promise<Reponse> {
+      const p = aConfirmer;
+      aConfirmer = null; // Pas de double percement après double clic ou refus du dialogue.
+      const avant = actuel();
+      if (!avant) return refus("perimee");
+      if (avant.lecture) return refus("lecture-seule");
+      if (!p || !services.demanderConfirmationPercement || !services.percerTremieNativement) return refus("indisponible");
+      if (!await services.demanderConfirmationPercement(p)) return refus("non-confirmee");
+      const c = actuel();
+      if (!c) return refus("perimee");
+      if (c.lecture) return refus("lecture-seule");
+      return services.percerTremieNativement(c, p) ? { etat: "effectuee" } : refus("echec");
+    },
+    async exporter(format: FormatExport): Promise<Reponse> {
+      const c = actuel();
+      if (!c) return refus("perimee");
+      if (!formatsChoisis || !formats.includes(format) || !services.enregistrerFichierConfirme) return refus("indisponible");
+      formatsChoisis = false;
+      let fichier: Fichier;
+      if (format === "json") {
+        const j = services.exporterJsonV2?.(c);
+        if (!j?.ok) return refus("echec");
+        if (!services.relireJsonV2?.(j.contenu)) return refus("echec");
+        fichier = { nom: j.nom ?? "escalier-v2.json", contenu: j.contenu };
+      } else {
+        const i = services.exporterIfcNatifProuve?.(c);
+        const bim = rubriqueBim(c.modele, c.occurrence);
+        if (!i?.ok || i.preuve.classe !== "IfcStair" || i.preuve.globalId !== bim?.globalId || !(i.preuve.triangles > 0) ||
+          !i.export.nomFichier.endsWith(".ifc") || !i.export.contenu.startsWith("ISO-10303-21;")) return refus("echec");
+        try {
+          const l = lireIfcStructure(i.export.contenu);
+          const s = l.objets[0];
+          if (l.objets.length !== 1 || l.sansForme.length !== 0 || !s || s.classe !== "IfcStair" || s.globalId !== i.preuve.globalId ||
+            s.triangles.length / 3 !== i.preuve.triangles) return refus("echec");
+        } catch { return refus("echec"); }
+        fichier = { nom: i.export.nomFichier, contenu: i.export.contenu };
+      }
+      return await services.enregistrerFichierConfirme(fichier) ? { etat: "effectuee" } : refus("non-confirmee");
+    },
+  };
+}

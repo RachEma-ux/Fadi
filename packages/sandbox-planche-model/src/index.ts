@@ -46,6 +46,9 @@ export * from "./projeter-face-f02.js";
 export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
 export * from "./escaliers.js";
+export * from "./objet-escalier-v2.js";
+export type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";
+export type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 export * from "./chemins.js";
 export * from "./garde-corps.js";
 export * from "./variantes.js";
@@ -147,3 +150,5 @@ export * from "./publication-presentation.js";
 export * from "./proposition-presentation.js";
 export * from "./rendu-presentation.js";
 export * from "./variation.js";
+
+export * from "./escaliers-bim-v2.js";

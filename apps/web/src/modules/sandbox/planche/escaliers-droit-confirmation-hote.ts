@@ -1,5 +1,5 @@
 /** Prototype Planche interne : aucun RPC, aucun export SDK, aucune connexion à un Worker. */
-import { appliquer, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
+import { appliquer, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, poserObjetEscalierV2, estParametresObjetEscalierV2, type ImplantationEscalierV2, type ParametresTypologieEscalierV2, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
 
 declare const marqueConfirmation: unique symbol;
 type Confirmation = Readonly<{ [marqueConfirmation]: true }>;
@@ -13,6 +13,7 @@ export type EtatHote = Readonly<{
 }>;
 type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier }>;
 export type FacesApercuEscalier = readonly Readonly<{ exterieur: readonly Vec3[]; trous: readonly (readonly Vec3[])[] }>[];
+type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2 }>;
 type Proposition = Readonly<{
   confirmation: Confirmation; // Reste dans la fermeture du dialogue natif, jamais dans postMessage.
   hauteur: number;
@@ -52,7 +53,7 @@ export function creerConfirmationEscalierDroitHote(o: {
       if (![ds.altitude + ds.solFini, as.altitude + as.solFini].every(borne)) return null;
       if (!borne(p.largeur) || p.largeur <= 0 || !borne(p.paillasse) || p.paillasse <= 0 ||
           !Number.isInteger(p.contremarches) || p.contremarches < 2 || p.contremarches > 200) return null;
-      const saisie = { pied: { ...s.pied }, arrivee: { ...s.arrivee }, parametres: { ...p } };
+      const saisie = { pied: { ...s.pied }, arrivee: { ...s.arrivee }, parametres: { ...p, ...(p.contexteV2 ? { contexteV2: { ...p.contexteV2 } } : {}) } };
       const empreinte = empreinteEscalier({ a: saisie.pied, b: saisie.arrivee, largeur: p.largeur }, ds.altitude + ds.solFini);
       if (!empreinte.every(({x,y,z}) => [x,y,z].every(borne))) return null;
       const r = poserEscalier(etat.modele, saisie.pied, saisie.arrivee, saisie.parametres);
@@ -71,6 +72,22 @@ export function creerConfirmationEscalierDroitHote(o: {
       ouverte = { jeton, etat, modele: r.modele, id: r.id, occurrence: escalier.occurrence };
       return { confirmation: jeton, hauteur: H, longueur, contremarche: H / p.contremarches,
         giron: longueur / (p.contremarches - 1), largeur: p.largeur, faces, empreinte, depart: ds.nom, arrivee: as.nom };
+    },
+    /** Même canal d'accord hôte, pas une capacité exposée au Worker. */
+    preparerEtudeV2(s: SaisieV2): Readonly<{ confirmation: Confirmation; depart: string; arrivee: string; hauteur: number }> | null {
+      ouverte = null;
+      const etat = o.lire();
+      if (!autorise(etat) || !estParametresObjetEscalierV2(s.parametres)) return null;
+      const p = s.pose;
+      if (![p.xM, p.yM, p.angleRad].every(borne)) return null;
+      const ds = etat.modele.annotations?.niveaux?.[p.depart], as = etat.modele.annotations?.niveaux?.[p.arrivee];
+      const H = hauteurAFranchir(etat.modele, p.depart, p.arrivee);
+      if (!ds || !as || H === null || H <= 0 || !borne(H) || Math.abs(H - s.parametres.hauteurM) > 1e-6) return null;
+      const r = poserObjetEscalierV2(etat.modele, s.parametres, p);
+      if (!r.ok) return null;
+      const jeton = Object.freeze({}) as Confirmation;
+      ouverte = { jeton, etat, modele: r.modele, id: r.id, occurrence: r.occurrence };
+      return { confirmation: jeton, hauteur: H, depart: ds.nom, arrivee: as.nom };
     },
     annuler(): void { ouverte = null; },
     confirmer(jeton: Confirmation): Issue {

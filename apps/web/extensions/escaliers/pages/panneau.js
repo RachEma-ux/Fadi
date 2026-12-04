@@ -294,6 +294,7 @@
     var barre = el("barre");
     barre.textContent = "";
     ONGLETS.filter(function (o) { return o.id === onglet; })[0].boutons.forEach(function (b) {
+      if (onglet === "rouvrir" && droitNatifRelu && b.action === "regenerer-escalier") return;
       var x = document.createElement("button");
       x.type = "button";
       x.textContent = b.nom;
@@ -376,6 +377,164 @@
     if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
   };
+  var typesEtude = {
+    courbe: t("Courbe", "Curved"),
+    helicoidal: t("Hélicoïdal", "Helical"),
+    divergent: t("Double volée divergente", "Bifurcating"),
+  };
+  var materiauxDeclares = {
+    beton: t("Béton", "Concrete"), bois: t("Bois", "Timber"), acier: t("Acier", "Steel"),
+    mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
+  };
+  var contextesDeclares = { interieur: t("Intérieur", "Interior"), exterieur: t("Extérieur", "Exterior") };
+  var lireDeclarationsEtude = function (r) {
+    var lignes = [];
+    if (Object.hasOwn(materiauxDeclares, r.materiau)) lignes.push(t("Matériau déclaré", "Declared material") + " : " + materiauxDeclares[r.materiau]);
+    if (Object.hasOwn(contextesDeclares, r.contexte)) lignes.push(t("Contexte déclaré", "Declared context") + " : " + contextesDeclares[r.contexte]);
+    if (!lignes.length) return "";
+    return " · " + lignes.join(" · ") + " · " + t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance.");
+  };
+  var usagesDroit = {
+    habitation: t("Habitation", "Residential"), bureaux: t("Bureaux", "Offices"), enseignement: t("Enseignement", "Education"),
+    "commerce-hotellerie": t("Commerce / hôtellerie", "Retail / hospitality"), sante: t("Santé", "Healthcare"),
+    industrie: t("Industrie", "Industrial"), mixte: t("Mixte", "Mixed-use"), autre: t("Autre", "Other"),
+  };
+  var expositionsDroit = {
+    interieur: t("Intérieur", "Interior"), "exterieur-abrite": t("Extérieur abrité", "Sheltered exterior"),
+    "exterieur-expose": t("Extérieur exposé", "Exposed exterior"),
+  };
+  var lireContexteDroit = function (c) {
+    var inconnu = t("Non évalué", "Not assessed");
+    var nonRenseigne = t("Non renseigné", "Not provided");
+    var cote = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 3 });
+    var niveau = function (n) {
+      var nom = n && typeof n.nom === "string" && n.nom ? n.nom : inconnu;
+      return nom + " (" + (n && Number.isFinite(n.solFiniM) ? cote.format(n.solFiniM) + " m" : inconnu) + ")";
+    };
+    var materiau = !c.materiau ? nonRenseigne : c.materiau.nom || inconnu;
+    return [
+      t("Niveau fini de départ", "Start finished level") + " : " + niveau(c.depart),
+      t("Niveau fini d’arrivée", "Arrival finished level") + " : " + niveau(c.arrivee),
+      t("Matériau déclaré", "Declared material") + " : " + materiau,
+      t("Usage du bâtiment", "Building use") + " : " + (Object.hasOwn(usagesDroit, c.usage) ? usagesDroit[c.usage] : nonRenseigne),
+      t("Exposition déclarée", "Declared exposure") + " : " + (Object.hasOwn(expositionsDroit, c.exposition) ? expositionsDroit[c.exposition] : nonRenseigne),
+      t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance."),
+    ].join(" · ");
+  };
+  var etudeChoisie = "courbe";
+  var etudeOnglet = null;
+  var droitNatifRelu = false;
+  var afficherEtudesNatives = function () {
+    var section = el("etudes-natives");
+    section.hidden = onglet !== "generer" && onglet !== "rouvrir";
+    if (section.hidden || etudeOnglet === onglet) return;
+    etudeOnglet = onglet;
+    droitNatifRelu = false;
+    el("titre-etudes-natives").textContent = t("Études natives entre niveaux", "Native studies between levels");
+    el("aide-etudes-natives").textContent = t(
+      "Marches et paliers dans la Planche. Supports et garde-corps non validés. Pas de trémie ni d’IFC pour ces formes.",
+      "Treads and landings in Planche. Supports and guards are not certified. No opening or IFC for these shapes.");
+    var actions = el("actions-etudes-natives");
+    var statut = el("etat-etudes-natives");
+    actions.textContent = "";
+    statut.textContent = "";
+    var estPose = onglet === "generer";
+    var liste;
+    var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
+    if (estPose) {
+      var label = document.createElement("label");
+      liste = document.createElement("select");
+      liste.id = "type-etude-native";
+      label.htmlFor = liste.id;
+      label.textContent = t("Forme d’étude", "Study shape");
+      Object.keys(typesEtude).forEach(function (type) {
+        var opt = document.createElement("option");
+        opt.value = type;
+        opt.textContent = typesEtude[type];
+        liste.appendChild(opt);
+      });
+      liste.value = etudeChoisie;
+      liste.addEventListener("change", function () { etudeChoisie = liste.value; });
+      actions.appendChild(label);
+      actions.appendChild(liste);
+    }
+    var modifierDroit;
+    bouton.addEventListener("click", function () {
+      if (modifierDroit) { modifierDroit.remove(); modifierDroit = null; }
+      droitNatifRelu = false;
+      dessinerBoutons();
+      // L'action utilise le choix visible au clic, même si le dernier événement change n'a pas été rendu.
+      var typeCourant = liste && liste.value;
+      if (estPose && (onglet !== "generer" || !liste.isConnected || !Object.hasOwn(typesEtude, typeCourant))) {
+        statut.textContent = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+        return;
+      }
+      bouton.disabled = true;
+      if (liste) {
+        etudeChoisie = typeCourant;
+        liste.disabled = true;
+      }
+      statut.textContent = "";
+      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? { type: typeCourant } : {}).then(function (r) {
+        if (!bouton.isConnected) return;
+        if (estPose) {
+          statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");
+        } else if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
+          droitNatifRelu = true;
+          dessinerBoutons();
+          var coteDroit = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 4 });
+          var cote = function (fr, an, v) {
+            return t(fr, an) + " : " + (Number.isFinite(v) ? coteDroit.format(v) + " m" : t("Non évaluée", "Not assessed"));
+          };
+          statut.textContent = [
+            t("Escalier droit", "Straight stair"),
+            lireContexteDroit(r.contexteDroit),
+            cote("Hauteur posée", "Built rise", r.hauteurM),
+            cote("Hauteur des niveaux actuels", "Current level rise", r.hauteurNiveauxM),
+            cote("Hauteur de contremarche posée", "Built riser height", r.contremarcheM),
+            r.contremarches + " " + t("contremarches", "risers"),
+            cote("Longueur de volée", "Flight run", r.longueurM),
+            cote("Giron", "Going", r.gironM),
+            cote("Largeur", "Width", r.largeurM),
+            cote("Paillasse", "Waist slab", r.paillasseM),
+            r.geometrie === "intacte" ? t("Géométrie intacte", "Geometry intact") : t("Géométrie modifiée", "Geometry changed"),
+          ].join(" · ");
+          if (r.cibleEdition) {
+            modifierDroit = btn(t("Modifier l’escalier natif", "Edit native stair"));
+            modifierDroit.dataset.modifierDroitNatif = "";
+            modifierDroit.addEventListener("click", function () {
+              var action = modifierDroit;
+              bouton.disabled = true;
+              action.disabled = true;
+              fadi.action("modifier-droit-natif", r.cibleEdition).then(function (reponse) {
+                if (!action.isConnected || !reponse || reponse.annule || !reponse.change) return;
+                bouton.disabled = false;
+                bouton.click();
+              }, function (e) {
+                if (action.isConnected) statut.textContent = e && e.message ? e.message : t("Modification refusée", "Edit declined");
+              }).finally(function () {
+                if (action.isConnected) {
+                  action.disabled = false;
+                  bouton.disabled = false;
+                }
+              });
+            });
+            actions.appendChild(modifierDroit);
+          }
+        } else if (r && Object.hasOwn(typesEtude, r.type)) {
+          statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
+            + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
+            + lireDeclarationsEtude(r);
+        }
+      }, function (e) {
+        if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
+      }).finally(function () {
+        bouton.disabled = false;
+        if (liste) liste.disabled = false;
+      });
+    });
+    actions.appendChild(bouton);
+  };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
     td.textContent = texte;
@@ -394,6 +553,7 @@
     dessinerFormulaire(e.formulaire, e.cleFormulaire);
     dessinerSimulation(e);
     dessinerCarteBim(e.carteBim);
+    afficherEtudesNatives();
     var r = el("resultats");
     r.textContent = "";
     e.resultats.forEach(function (x) {
