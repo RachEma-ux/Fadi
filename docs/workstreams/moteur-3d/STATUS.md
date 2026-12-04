@@ -40,6 +40,8 @@ Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification,
 
 ## Incrément 2D des zones GeoData
 
-Implémenté sur branche de travail : aperçu du contour depuis Études, avec référence de zone et révision. Recette P.118 et transfert Studio en attente. Voir [l’audit 8.0](AUDIT-8-0.md).
+Implémenté sur branche de travail : aperçu du contour depuis Études, avec référence de zone et révision. Contour P.118 vérifié sur base jetable. Transfert Studio en attente. Voir [l’audit 8.0](AUDIT-8-0.md).
 
 Tests synthétiques du contrat et du tracé : 4 réussis avec Vitest.
+
+Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL, avec la commande du rapport AUDIT-8-0.md. Typecheck et build réussis.

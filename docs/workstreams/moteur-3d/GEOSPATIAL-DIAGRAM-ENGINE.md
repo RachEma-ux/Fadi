@@ -110,6 +110,6 @@ Issue mère #682 ; sous-Issues/branches courtes et PR par lot, vérifier conflit
 
 ## Incrément 2D des zones GeoData
 
-Le panneau Études ouvre le contour d’une zone enregistrée. Il conserve son identifiant, sa révision, ses trous et ses parties disjointes. La recette P.118 demande encore une zone SIG identifiée et autorisée. Voir [l’audit 8.0](AUDIT-8-0.md).
+Le panneau Études ouvre le contour d’une zone enregistrée. Il conserve son identifiant, sa révision, ses trous et ses parties disjointes. Le test de recette utilise les quatre bornes géographiques du fichier p118-parcel.json, dans l’ordre prescrit par la source. Voir [l’audit 8.0](AUDIT-8-0.md).
 
 Le contrat de vue geospatial-zone-plan/1 rattache le contour au couple identifiant/révision. Le validateur contrôle le couple, le format, le CRS source et la projection. L’échelle graphique est indicative au centre du plan.

@@ -42,6 +42,8 @@ Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire lié
 
 ## Incrément 2D des zones GeoData
 
-Reprendre sur feat/682-diagramme-2d, basée sur aa975a4. Consulter AUDIT-8-0.md. Identifier dans un environnement de recette une zone P.118 autorisée et sa révision avant de qualifier le démonstrateur. Voir [l’audit 8.0](AUDIT-8-0.md).
+Reprendre sur feat/682-diagramme-2d, basée sur aa975a4. Consulter AUDIT-8-0.md. Relancer la recette P.118 sur une base locale jetable avec les bornes géographiques déjà présentes dans le dépôt. Voir [l’audit 8.0](AUDIT-8-0.md).
 
 La PR aval #686 ajoute le test clavier du plan dans la recette GeoData. Les quatre tests du modèle passent.
+
+Preuves locales : typecheck, build, quatre tests de géométrie/contrat et recette Chromium P.118 réussis. La recette générale API exige l’attestation de base DB-3. NEXT-READY : relier une composition versionnée et ses couches consultables à la définition de diagramme après validation CE-01.

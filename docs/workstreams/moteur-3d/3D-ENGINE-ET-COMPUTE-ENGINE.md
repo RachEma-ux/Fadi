@@ -38,3 +38,5 @@ Priorité fonctionnelle demandée le 4 décembre. Les extensions et décisions d
 Le premier adaptateur 2D consomme ZoneRecue de GeoData. Le modèle pur valide le GeoJSON et prépare les chemins en projection Mercator pour affichage. Les mesures restent celles de PostGIS. Le lecteur 3D et les Workers ne sont pas sollicités. Voir [l’audit 8.0](AUDIT-8-0.md).
 
 La barre graphique réutilise le rayon terrestre du module de mesures indicatives. Les aires ellipsoïdales de l’analyse restent du ressort de PostGIS.
+
+La recette P.118 utilise les bornes WGS 84 livrées avec la source et reprend sa notice de précision. Le premier plan natif fonctionne sans WebGL sur écran mobile.
