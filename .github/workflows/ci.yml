@@ -1181,6 +1181,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-f02-lot5 node apps/web/e2e/planche-f02-lot5.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la famille Modification (F02, lot 6) — Plier par angle, par rayon, à la poignée et le long d'une courbe (apps/web/e2e/planche-f02-lot6.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f02-lot6 node apps/web/e2e/planche-f02-lot6.mjs 2>&1 | tee -a e2e.log
       - name: Recette des volumes modifiables (famille F04, lot 1) — case dans la vue de la Soustraction, volume composé ouvert au double-clic (encart, fil d'Ariane, dernier résultat estompé), recalcul à la sortie (Fermer le volume, Échap, clic hors), Annuler, refus de retouche avec Ouvrir le volume et Finaliser (apps/web/e2e/planche-volume-compose.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1596,11 +1601,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-terrain node apps/web/e2e/planche-terrain.mjs 2>&1 | tee -a e2e.log
-      - name: Recette de l'analyse du terrain (famille F09, lot 1) — pente et tranches d'altitude colorées sur une copie, courbes depuis le terrain, grille de coordonnées, outil Lire le terrain (apps/web/e2e/planche-site-analyse.mjs)
+      - name: Recette du terrain du site (famille F09, lots 1 à 4) — pente et altitude colorées sur une copie, courbes, grille, Lire le terrain, draper une copie du tracé, profil de voirie, rogner au périmètre, arbres du relevé, ratios d'urbanisme, gabarit sur parcelle non convexe (apps/web/e2e/planche-site-analyse.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du terrassement (famille F09, lots 5 et 6) — cote d'un sommet, rupture imposée, cote d'équilibre, plateforme et talus, volumes de déblai et de remblai (apps/web/e2e/planche-site-terrassement.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-site-terrassement node apps/web/e2e/planche-site-terrassement.mjs 2>&1 | tee -a e2e.log
       - name: Recette des lots 4 à 6 de la Planche — mesure, annotations, caméra, matières, balises, texte 3D, solides (apps/web/e2e/planche-lots-4-6.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, deplacer, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, resumerChangement, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -70,6 +70,24 @@ interface Etat {
   pages: number;
 }
 
+/** Moteur plan simulé (ratios d'urbanisme, lot 4) : chaque solide vaut son rectangle englobant. */
+const boiteXY = (m: Maillage) => {
+  const xs: number[] = [], ys: number[] = [], zs: number[] = [];
+  for (let i = 0; i < m.positions.length; i += 3) xs.push(m.positions[i]!), ys.push(m.positions[i + 1]!), zs.push(m.positions[i + 2]!);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: Math.min(...zs), z1: Math.max(...zs) };
+};
+const rectXY = (b: ReturnType<typeof boiteXY>): PolygonePlan => ({ exterieur: [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]], trous: [] });
+const MOTEUR: AdaptateurBooleens = {
+  union: (a) => a,
+  difference: (a) => a,
+  intersection: (a) => a,
+  plans: {
+    coupe: (ms, h) => ms.map(boiteXY).filter((b) => b.z0 < h && h < b.z1).map(rectXY),
+    projection: (ms) => ms.map(boiteXY).map(rectXY),
+    union: (ps) => [...ps],
+  },
+};
+
 /** Planche de remplacement : modèle, sélection, pas d'annulation, avis, saisies, fichiers et panneau. */
 function planche(modele: Modele, dans?: Id) {
   const etat = { modele, selection: [] as Id[], pas: [] as string[], avis: [] as AvisExtension[], fichiers: [] as { nom: string; texte: string }[], envois: [] as unknown[], ouverts: [] as string[] };
@@ -86,6 +104,7 @@ function planche(modele: Modele, dans?: Id) {
       return true;
     },
     selectionner: (ids) => void (etat.selection = [...ids]),
+    booleens: () => MOTEUR,
   };
   const h = creerHoteExtension(PAQUET, {
     creer: creerFaux,
@@ -101,6 +120,7 @@ function planche(modele: Modele, dans?: Id) {
         etat.fichiers.push({ nom: d.nom, texte: d.texte });
         return { reponse: Promise.resolve(true), fermer: () => {} };
       },
+      archiver: async () => ({ ok: true, archive: { id: "archive-essai", empreinte: "a".repeat(64), ajouteLe: "2026-11-30T19:00:00.000Z" } }),
     },
     panneau: { envoyer: (_p, d) => (etat.envois.push(d), true), ouvrir: (p) => (etat.ouverts.push(p), true) },
   });
@@ -167,17 +187,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined]);
-    expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(16);
+    expect(new Set(actions).size).toBe(27);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -265,7 +284,7 @@ function dxfCourbes(): string {
   poly("COURBES_MAITRESSES", 500, [[2600000, 1200000], [2600010, 1200002], [2600020, 1200000]]);
   poly("COURBES_INTERMEDIAIRES", 501, [[2600000, 1200005], [2600010, 1200007], [2600020, 1200005]]);
   poly("COURBES_INTERMEDIAIRES", 502, [[2600008, 1200010], [2600012, 1200010], [2600012, 1200014], [2600008, 1200014]], true);
-  l.push(0, "CIRCLE", 8, "0", 10, 0, 20, 0, 40, 1, 0, "ENDSEC", 0, "EOF");
+  l.push(0, "ARC", 8, "0", 10, 0, 20, 0, 40, 1, 50, 0, 51, 90, 0, "ENDSEC", 0, "EOF");
   return l.join("\r\n") + "\r\n";
 }
 
@@ -274,7 +293,7 @@ describe("extension « Site et terrain » — courbes de niveau DXF (n° 26)", (
     const p = planche(modeleVide());
     p.fichierAOuvrir({ nom: "courbes.dxf", texte: dxfCourbes() });
     let e = await p.action("charger-dxf", { onglet: "courbes", valeurs: { recaler: "oui" } });
-    expect(p.etat.avis.map((a) => a.texte)).toEqual(["DXF chargé : 3 polylignes.", "Ignorés : 1 CIRCLE."]);
+    expect(p.etat.avis.map((a) => a.texte)).toEqual(["DXF chargé : 3 polylignes.", "Ignorés : 1 ARC."]);
     expect(e.lignes.map((l) => l.cellules)).toEqual([["COURBES_INTERMEDIAIRES", "2", "501,00 – 502,00 m"], ["COURBES_MAITRESSES", "1", "500,00 m"]]);
     expect(e.resultats).toEqual([
       { libelle: "Fichier", valeur: "courbes.dxf" }, { libelle: "Polylignes", valeur: "3" }, { libelle: "Segments", valeur: "8" },
@@ -312,7 +331,7 @@ describe("extension « Site et terrain » — courbes de niveau DXF (n° 26)", (
     expect(q.derniereAlerte()).toBe("DXF refusé : l'unité des coordonnées n'est pas déclarée et n'a pas été choisie");
     q.repondre([{ unite: "m" }]);
     const f = await q.action("charger-dxf", { onglet: "courbes" });
-    expect(q.etat.avis.at(-1)!.texte).toBe("Ignorés : 1 CIRCLE.");
+    expect(q.etat.avis.at(-1)!.texte).toBe("Ignorés : 1 ARC.");
     expect(q.etat.avis.map((a) => a.texte)).toContain("Coordonnées converties en mètres depuis l'unité choisie : mètre.");
     expect(f.lignes.map((l) => l.cellules[2])).toEqual(["501,00 – 502,00 m", "500,00 m"]);
   });
@@ -804,4 +823,627 @@ describe("extension « Site et terrain » — draper une copie (F09, lot 2a)", (
     expect(p.etat.pas).toEqual([]);
     expect(p.etat.selection).toEqual(choisir ? ids : []);
   });
+});
+
+describe("extension « Site et terrain » — poser et voirie (famille F09, lot 2)", () => {
+  // Terrain de 20 m × 20 m, bosselé au centre (13 m) : 8 triangles non coplanaires.
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatD = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, debut: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith(debut));
+  /** Cote du terrain naturel à la verticale de (x, y), depuis ses faces en coordonnées du dessin. */
+  const zTerrain = (p: P, x: number, y: number): number | null => {
+    const t = occ(p, "Terrain naturel")[0]!;
+    for (const f of monde(p.etat.modele, t.id).faces) {
+      for (let k = 1; k + 1 < f.length; k++) {
+        const [a, b, c] = [f[0]!, f[k]!, f[k + 1]!];
+        const d = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        if (Math.abs(d) < 1e-12) continue;
+        const l1 = ((c[0] - b[0]) * (y - b[1]) - (c[1] - b[1]) * (x - b[0])) / d;
+        const l2 = ((a[0] - c[0]) * (y - c[1]) - (a[1] - c[1]) * (x - c[0])) / d;
+        const l3 = 1 - l1 - l2;
+        if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return l1 * a[2] + l2 * b[2] + l3 * c[2];
+      }
+    }
+    return null;
+  };
+  const segment = (p: P, a: [number, number, number], b: [number, number, number]) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(...a), v3(...b)).modele;
+    return Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!;
+  };
+  const boite = (p: P, x: number, y: number, z: number, nom: string) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, z), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const f = Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+    const r = grouper(p.etat.modele, [f], { nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+
+  it("poser : chaque objet descend (ou monte) jusqu'au relief sous son point d'insertion ; hors du terrain, il reste en place", async () => {
+    const p = await tracer();
+    const dedans = boite(p, 4, 4, 20, "Kiosque");
+    const dehors = boite(p, 40, 4, 20, "Abri");
+    p.etat.selection = [dedans, dehors, occ(p, "Terrain naturel")[0]!.id];
+    const n = p.etat.pas.length;
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(avis(p)).toBe("1 objet posé sur le terrain ; 1 hors du terrain, laissé en place.");
+    expect(p.etat.pas.slice(n)).toEqual(["Poser sur le terrain"]);
+    const bas = (o: Id) => Math.min(...monde(p.etat.modele, o).faces.flat().map((q) => q[2]));
+    expect(arrondi(bas(dedans))).toBe(arrondi(zTerrain(p, 5, 5)!));
+    expect(bas(dehors)).toBe(20);
+    // Déjà posé : rien à faire, dit tel quel.
+    p.etat.selection = [dedans];
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(p.derniereAlerte()).toBe("Les objets choisis sont déjà posés sur le terrain.");
+  });
+
+  it("profil de voirie : balayé le long de l'axe drapé (chaussée en toit, bordures, trottoirs), groupe à part, terrain intact", async () => {
+    const p = await tracer();
+    const t = occ(p, "Terrain naturel")[0]!;
+    const geo = monde(p.etat.modele, t.id);
+    p.etat.selection = [segment(p, [2, 5, 0], [10, 8, 0]), segment(p, [10, 8, 0], [18, 6, 0])];
+    const e = (await p.action("profil-voirie", { onglet: "draper", valeurs: { chaussee: "6", trottoir: "1,5", bordure: "0,15", devers: "2,5" } })) as EtatD;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Profil de voirie balayé sur \d+,\d\d m le long de l'axe drapé ; pente en long jusqu'à \d+,\d %\. Le terrain n'est pas modifié\.$/);
+    expect(p.etat.pas.at(-1)).toBe("Profil de voirie");
+    const [g] = occ(p, "Voirie — chaussée 6 m");
+    const pts = monde(p.etat.modele, g!.id).faces.flat();
+    expect(pts.length).toBeGreaterThan(0);
+    // Largeur totale en plan : 6 + 2 × 1,5 = 9 m (au départ, perpendiculaire au premier segment).
+    const nrm = [-3 / Math.hypot(8, 3), 8 / Math.hypot(8, 3)];
+    const depart = pts.filter((q) => Math.abs((q[0] - 2) * 8 / Math.hypot(8, 3) + (q[1] - 5) * 3 / Math.hypot(8, 3)) < 1e-6);
+    const s = depart.map((q) => (q[0] - 2) * nrm[0]! + (q[1] - 5) * nrm[1]!);
+    expect(arrondi(Math.max(...s) - Math.min(...s))).toBe(9);
+    // Axe au terrain ; bord de chaussée 3 m × 2,5 % plus bas ; trottoir 0,15 m au-dessus du bord.
+    const z0 = zTerrain(p, 2, 5)!;
+    const zs = [...new Set(depart.map((q) => arrondi(q[2])))].sort((a, b) => a - b);
+    expect(zs).toEqual([arrondi(z0 - 0.075), arrondi(z0), arrondi(z0 + 0.075)]);
+    expect(monde(p.etat.modele, t.id)).toEqual(geo);
+    expect(e.resultats.at(-1)?.libelle).toBe("Dernière voirie");
+    // Deux pans teintés pour l'affichage : chaussée et trottoirs (bordures comprises), dans la voie.
+    const m = p.etat.modele;
+    const voie = m.definitions[g!.definition]!;
+    expect(Object.values(voie.contenu.occurrences).map((o) => m.definitions[o.definition]!.nom).sort()).toEqual(["Chaussée", "Trottoirs et bordures"]);
+    expect(Object.values(m.annotations?.balises ?? {}).map((b) => b.nom)).toContain("Voirie");
+  });
+
+  it("refus motivés, rien n'est modifié : sans sélection, cotes du profil, axe en plusieurs morceaux ou hors du terrain, groupe ouvert", async () => {
+    const p = await tracer();
+    const n = p.etat.pas.length;
+    let e = (await p.action("profil-voirie", { onglet: "draper" })) as EtatD;
+    expect(e.inactifs["profil-voirie"]).toBe("Choisissez d'abord la ligne de l'axe de la voie (une suite de lignes bout à bout).");
+    await p.action("poser-selection", { onglet: "draper" });
+    expect(p.derniereAlerte()).toMatch(/^Choisissez d'abord des groupes ou des composants/);
+    p.etat.selection = [segment(p, [2, 5, 0], [8, 5, 0]), segment(p, [12, 5, 0], [18, 5, 0])];
+    for (const [valeurs, motif] of [
+      [{ chaussee: "", trottoir: "1", bordure: "0", devers: "2" }, /largeur de la chaussée/],
+      [{ chaussee: "6", trottoir: "", bordure: "0", devers: "2" }, /largeur de chaque trottoir/],
+      [{ chaussee: "6", trottoir: "0", bordure: "-1", devers: "2" }, /hauteur de bordure/],
+      [{ chaussee: "6", trottoir: "0", bordure: "0", devers: "12" }, /dévers/],
+      [{ chaussee: "6", trottoir: "0", bordure: "0", devers: "2" }, /une seule suite de lignes bout à bout/],
+    ] as const) {
+      await p.action("profil-voirie", { onglet: "draper", valeurs });
+      expect(p.derniereAlerte()).toMatch(motif);
+    }
+    p.etat.selection = [segment(p, [15, 15, 0], [25, 15, 0])];
+    await p.action("profil-voirie", { onglet: "draper" });
+    expect(p.derniereAlerte()).toBe("L'axe de la voie sort du terrain : choisissez un axe entièrement au-dessus du terrain.");
+    expect(p.etat.pas.length).toBe(n);
+    const dans = planche(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    e = (await dans.action("poser-selection", { onglet: "draper" })) as EtatD;
+    expect(dans.derniereAlerte()).toBe("Fermez le groupe ouvert en édition : le drapé et la pose se font à la racine du dessin.");
+    expect(e.inactifs["profil-voirie"]).toBe(dans.derniereAlerte());
+  });
+});
+
+describe("extension « Site et terrain » — périmètre et arbres (famille F09, lot 3)", () => {
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const boite = (p: P, x: number, y: number, nom: string) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, 20), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    const f = Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+    const r = grouper(p.etat.modele, [f], { nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+  const perimetre = (p: P) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(5, 5, 0), v3(10, 0, 0), v3(0, 10, 0)).modele;
+    return Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+  };
+
+  it("rogner avec un terrain fini : le terrain naturel verrouillé est coupé aussi, et reste verrouillé", async () => {
+    const p = await tracer();
+    await p.action("terrain-fini", { onglet: "terrain" });
+    const [t0] = occ(p, "Terrain naturel");
+    expect(contexte(p.etat.modele, undefined).occurrences[t0!.id]!.verrouille).toBe(true);
+    p.etat.selection = [perimetre(p)];
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "masquer" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Périmètre appliqué : 2 terrains coupés/);
+    const [t] = occ(p, "Terrain naturel");
+    expect(t!.id).not.toBe(t0!.id);
+    expect(contexte(p.etat.modele, undefined).occurrences[t!.id]!.verrouille).toBe(true);
+    expect(occ(p, "Terrain fini")).toHaveLength(1);
+  });
+
+  it("une face trouée est refusée comme contour : rien n'est modifié", async () => {
+    const p = await tracer();
+    const f = perimetre(p);
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(8, 8, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    expect(contexte(p.etat.modele, undefined).faces[f]!.trous.length).toBe(1);
+    p.etat.selection = [f];
+    const n = p.etat.pas.length;
+    await p.action("rogner-perimetre", { onglet: "perimetre" });
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
+  it("rogner (masquer) : terrain coupé au contour en un pas, part hors périmètre et objets dehors sur une balise masquée", async () => {
+    const p = await tracer();
+    boite(p, 8, 8, "Dedans");
+    const dehors = boite(p, 40, 4, "Dehors");
+    boite(p, 14, 14, "A cheval");
+    p.etat.selection = [perimetre(p)];
+    const n = p.etat.pas.length;
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "masquer" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("Périmètre appliqué : 1 terrain coupé, 1 objet hors du périmètre masqué (balise « Hors périmètre ») ; 1 à cheval, gardé.");
+    expect(p.etat.pas.slice(n)).toEqual(["Rogner selon un périmètre"]);
+    const m = p.etat.modele;
+    const [t] = occ(p, "Terrain naturel");
+    const pts = monde(m, t!.id).faces.flat();
+    expect(Math.min(...pts.map((q) => q[0]))).toBeCloseTo(5, 9);
+    expect(Math.max(...pts.map((q) => q[1]))).toBeCloseTo(15, 9);
+    // Surface en plan gardée : 10 × 10 m dedans, le reste (400 − 100) hors du périmètre.
+    const surf = (o: Id) => monde(m, o).faces.reduce((s, f) => { let a = 0; for (let i = 0; i < f.length; i++) a += f[i]![0] * f[(i + 1) % f.length]![1] - f[(i + 1) % f.length]![0] * f[i]![1]; return s + Math.abs(a) / 2; }, 0);
+    expect(arrondi(surf(t!.id))).toBe(100);
+    const [h] = occ(p, "Terrain naturel — hors périmètre");
+    expect(arrondi(surf(h!.id))).toBe(300);
+    const hors = Object.values(m.annotations?.balises ?? {}).find((b) => b.nom === "Hors périmètre")!;
+    expect(hors.visible).toBe(false);
+    const place = contexte(m, undefined).occurrences;
+    expect(place[h!.id]!.balise).toBe(hors.id);
+    expect(place[dehors]!.balise).toBe(hors.id);
+    // Le terrain refait reste reconnu (ses données sont gardées) : l'analyse le colore.
+    await p.action("colorer-terrain", { onglet: "analyse", valeurs: { analyse: "altitude", tranche: "1" } });
+    expect(p.derniereAlerte()).toBe("");
+    const l: (string | number)[] = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES", 0, "CIRCLE", 8, "ARBRES", 10, 10, 20, 10, 30, 0, 40, 2, 0, "ENDSEC", 0, "EOF"];
+    p.fichierAOuvrir({ nom: "a.dxf", texte: l.join("\r\n") + "\r\n" });
+    await p.action("charger-dxf", { onglet: "courbes" });
+    await p.action("poser-arbres", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES" } });
+    expect(avis(p)).toBe("Aucun arbre dimensionné ; 1 non dimensionné (texte à leur place).");
+  });
+
+  it("rogner (effacer) : objets dehors effacés, aucune part hors périmètre gardée ; sans contour, refus motivé", async () => {
+    const p = await tracer();
+    const dehors = boite(p, 40, 4, "Dehors");
+    await p.action("rogner-perimetre", { onglet: "perimetre" });
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.");
+    p.etat.selection = [perimetre(p)];
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "effacer" } });
+    expect(avis(p)).toBe("Périmètre appliqué : 1 terrain coupé, 1 objet hors du périmètre effacé.");
+    expect(contexte(p.etat.modele, undefined).occurrences[dehors]).toBeUndefined();
+    expect(occ(p, "Terrain naturel — hors périmètre")).toEqual([]);
+  });
+
+  it("arbres du relevé : taille lue dans les attributs (ou le cercle), posés à la cote du terrain ; non dimensionnés marqués d'un texte", async () => {
+    const p = await tracer();
+    const l: (string | number)[] = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES"];
+    l.push(0, "INSERT", 8, "ARBRES", 66, 1, 2, "ARBRE", 10, 5, 20, 5, 30, 0);
+    l.push(0, "ATTRIB", 8, "ARBRES", 2, "HOUPPIER", 1, "4", 0, "ATTRIB", 8, "ARBRES", 2, "Hauteur", 1, "8", 0, "ATTRIB", 8, "ARBRES", 2, "TRONC", 1, "0,3", 0, "SEQEND");
+    l.push(0, "CIRCLE", 8, "ARBRES", 10, 15, 20, 15, 30, 0, 40, 2);
+    l.push(0, "POINT", 8, "ARBRES", 10, 50, 20, 50, 30, 0);
+    l.push(0, "LINE", 8, "LIMITE", 10, 0, 20, 0, 30, 0, 11, 20, 21, 0, 31, 0, 0, "ENDSEC", 0, "EOF");
+    p.fichierAOuvrir({ nom: "arbres.dxf", texte: l.join("\r\n") + "\r\n" });
+    await p.action("charger-dxf", { onglet: "courbes", valeurs: { recaler: "non" } });
+    expect(p.etat.avis.at(-1)?.texte).toBe("DXF chargé : 1 polylignes, 3 points, cercles ou blocs.");
+    const e = await p.action("etat", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES", recaler: "non" } });
+    expect(e.lignes.map((k) => k.cellules)).toEqual([["1", "4,00 m", "8,00 m", "0,30 m"], ["2", "4,00 m", "non évalué", "non évalué"], ["3", "non évalué", "non évalué", "non évalué"]]);
+    const n = p.etat.pas.length;
+    await p.action("poser-arbres", { onglet: "perimetre", valeurs: { calqueArbres: "ARBRES", recaler: "non" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("1 arbre posé à la cote du terrain ; 1 non dimensionné (texte à leur place) ; 1 hors du terrain, non posé.");
+    expect(p.etat.pas.slice(n)).toEqual(["Arbres existants"]);
+    const m = p.etat.modele;
+    const [a] = occurrences(m).filter((o) => nomDefinition(m, o.id) === "Arbres existants");
+    const pts = monde(m, a!.id).faces.flat();
+    // Sol au pied de l'arbre (5 ; 5) : 11,25 m sur ce terrain ; cime à 8 m au-dessus.
+    const sol = Math.min(...pts.map((q) => q[2]));
+    expect(arrondi(Math.max(...pts.map((q) => q[2])) - sol)).toBe(8);
+    expect(Object.values(m.annotations?.textes ?? {}).map((t) => (t as { texte: string }).texte)).toEqual(["Arbre non dimensionné"]);
+  });
+});
+
+describe("extension « Site et terrain » — ratios d'urbanisme (famille F09, lot 4)", () => {
+  const SOURCE = "Essai, pas un texte réglementaire";
+  /** Parcelle 20 × 15 m, pleine terre 10 × 9 m peinte à part, bâtiment 10 × 10 × 6 m balisé « Projet » (posé à part pour ne pas découper la parcelle), deux niveaux. */
+  function projet() {
+    const base = rectangles([[0, 0, 20, 15], [40, 0, 10, 9]]);
+    const r = modifierAnnotations(base.modele, (a, id) => { const m = id("m"); a.materiaux[m] = { id: m, nom: "Pleine terre", couleur: "#cde5c8" }; return m; });
+    let m = peindreFaces(r.modele, [base.faces[1]!], r.extra).modele;
+    const f = creerFonctionsPlanche(m);
+    const g = f.api.grouper(f.api.boite([60, 0, 0], 10, 10, 6) as Id[], "Bâtiment") as Id;
+    m = f.modele();
+    const an = m.annotations ?? ANNOTATIONS_VIDES;
+    m = { ...m, annotations: { ...an, balises: { ...an.balises, bp: { id: "bp", nom: "Projet", couleur: "#888888", visible: true } } } };
+    m = baliserOccurrences(m, [g], "bp").modele;
+    for (const [nom, altitude] of [["RDC", 0], ["R+1", 3]] as const) {
+      const n = ajouterNiveau(m, { nom, altitude, hauteur: 3 });
+      if (!n.ok) throw new Error(n.erreur);
+      m = n.modele;
+    }
+    return { modele: m, parcelle: base.faces[0]!, pleine: r.extra };
+  }
+  const TABLE = {
+    format: "fadi-regles-urbanisme/1", commune: "Essai", zone: "UA", version: "2", date: "2026-11-30",
+    regles: { emprise: { valeur: 30, source: SOURCE, relu: true }, densite: { valeur: 1, source: SOURCE, relu: true }, pleineTerre: { valeur: 20, source: SOURCE }, hauteurCoupe: { valeur: 1, source: SOURCE, relu: true } },
+  };
+
+  it("sans unité foncière, sans table : rien n'est évalué, c'est dit ; la commande Maj+T, I ouvre l'onglet", async () => {
+    const p = planche(projet().modele);
+    const r = await p.h.appeler("demande", "commande.ratios-urbanisme", { langue: "fr" });
+    expect(r.genre).toBe("fini");
+    const e = p.etat.envois.at(-1) as Etat;
+    expect(e.onglet).toBe("ratios");
+    expect(e.vide).toBe("Déclarez d'abord l'unité foncière (onglet « Unité foncière »).");
+    expect(e.resultats.map((x) => x.valeur)).toEqual(["non évaluée", "non évaluée (choisissez la balise des volumes du projet)", "non évaluée (choisissez la balise des volumes du projet)", "non évaluée (revêtement de pleine terre non désigné (onglet « Pleine terre et biotope »))", "aucune chargée"]);
+  });
+
+  it("table sourcée : chaque ratio comparé à sa règle, badge conforme / hors règle, export CSV avec les sources", async () => {
+    const pr = projet();
+    const p = planche(pr.modele);
+    p.repondre([{ reference: "123", contenance: "300" }, { c0: "1", pleine: pr.pleine, article: "", seuil: "" }]);
+    p.etat.selection = [pr.parcelle];
+    await p.action("declarer-parcelle", { onglet: "unite" });
+    await p.action("saisir-coefficients", { onglet: "biotope" });
+    let e = await p.action("etat", { onglet: "ratios", valeurs: { baliseProjet: "bp" } });
+    expect(e.colonnes).toEqual(["Ratio", "Projet", "Règle", "État"]);
+    // Sans table : la surface coupée attend la hauteur de coupe ; aucun badge.
+    expect(e.lignes.map((l) => l.cellules)).toEqual([["Emprise au sol / terrain", "33,3 %", "–", "Non évalué"], ["Surface coupée des niveaux / terrain", "non évalué", "–", "Non évalué"], ["Pleine terre / terrain", "30,0 %", "–", "Non évalué"]]);
+    p.fichierAOuvrir({ nom: "regles.json", texte: JSON.stringify(TABLE) });
+    e = await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+    expect(p.derniereAlerte()).toBe("");
+    expect(e.lignes.map((l) => [...l.cellules, l.ton])).toEqual([
+      ["Emprise au sol / terrain", "33,3 %", "≤ 30,0 %", "Hors règle", "alerte"],
+      ["Surface coupée des niveaux / terrain", "0,67", "≤ 1,00", "Conforme", "ok"],
+      ["Pleine terre / terrain", "30,0 %", "≥ 20,0 % · non relue", "Conforme", "ok"],
+    ]);
+    expect(e.resultats.map((x) => x.valeur)).toEqual(["300,0 m²", "100,0 m²", "200,0 m²", "90,0 m²", "Essai · UA · v2 · 2026-11-30"]);
+    await p.action("exporter-ratios", { onglet: "ratios" });
+    const csv = p.etat.fichiers.at(-1)!;
+    expect(csv.nom).toBe("ratios-urbanisme.csv");
+    expect(csv.texte.split("\n").slice(0, 4)).toEqual([
+      "Ratio;Projet;Règle;Source;Relue;État",
+      `Emprise au sol / terrain;33,3 %;≤ 30,0 %;${SOURCE};oui;Hors règle`,
+      `Surface coupée des niveaux / terrain;0,67;≤ 1,00;${SOURCE};oui;Conforme`,
+      `Pleine terre / terrain;30,0 %;≥ 20,0 %;${SOURCE};non;Conforme`,
+    ]);
+    expect(csv.texte).toContain("Terrain (unité foncière mesurée) (m²);300,00");
+  });
+
+  it("table refusée : format, règle sans source, pourcentage au-delà de 100 ; le modèle ne contient aucune valeur", async () => {
+    const p = planche(projet().modele);
+    const essais: [unknown, string][] = [
+      [{ ...TABLE, format: "autre" }, "le format attendu est « fadi-regles-urbanisme/1 »."],
+      [{ ...TABLE, regles: { emprise: { valeur: 30, source: "" } } }, "la règle « emprise » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."],
+      [{ ...TABLE, regles: { pleineTerre: { valeur: 120, source: SOURCE } } }, "la règle « pleineTerre » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."],
+      [{ ...TABLE, date: "30.11.2026" }, "commune, version et date (AAAA-MM-JJ) sont obligatoires."],
+    ];
+    for (const [t, motif] of essais) {
+      p.fichierAOuvrir({ nom: "r.json", texte: JSON.stringify(t) });
+      await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+      expect(p.derniereAlerte()).toBe(`Table de règles refusée : ${motif}`);
+    }
+    await p.action("modele-regles-urbanisme", { onglet: "ratios" });
+    const modele = JSON.parse(p.etat.fichiers.at(-1)!.texte);
+    expect(modele.format).toBe("fadi-regles-urbanisme/1");
+    expect(Object.values(modele.regles).every((r) => (r as { valeur: unknown }).valeur === null)).toBe(true);
+    // Le modèle vide rechargé tel quel : aucune règle n'a de valeur.
+    p.fichierAOuvrir({ nom: "m.json", texte: JSON.stringify({ ...modele, commune: "Essai" }) });
+    await p.action("charger-regles-urbanisme", { onglet: "ratios" });
+    expect(p.derniereAlerte()).toBe("Table de règles refusée : aucune règle n'a de valeur.");
+  });
+});
+
+describe("extension « Site et terrain » — retouches du terrain (famille F09, lot 5)", () => {
+  // Terrain de 20 m × 20 m, bosselé au centre (13 m).
+  const releve = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const tracer = async (fini = true) => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    if (fini) await p.action("terrain-fini", { onglet: "terrain" });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatR = Etat & { inactifs: Record<string, string | null> };
+  type Apercu = { apercu: { textes: { texte: string }[]; segments: unknown[]; points: unknown[] }; etat: string };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const sommets = (p: P, nom: string) => {
+    const vus = new Map<string, number[]>();
+    for (const f of monde(p.etat.modele, occ(p, nom)[0]!.id).faces) for (const q of f) vus.set(`${arrondi(q[0])},${arrondi(q[1])}`, q.map(arrondi));
+    return vus;
+  };
+  const outil = async (p: P, ev: string, point?: number[]) => {
+    const r = await p.h.appeler("demande", `outil.retoucher-terrain.${ev}`, { langue: "fr", ...(point ? { point } : {}) });
+    expect(r.genre).toBe("fini");
+    return (r as { resultat: Apercu }).resultat;
+  };
+  const segment = (p: P, a: [number, number, number], b: [number, number, number]) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+    p.etat.modele = ajouterSegment(p.etat.modele, v3(...a), v3(...b)).modele;
+    return Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!;
+  };
+  /** Cote d'une surface triangulée à la verticale de (x, y). */
+  const zSous = (p: P, nom: string, x: number, y: number) => {
+    for (const [a, b, c] of monde(p.etat.modele, occ(p, nom)[0]!.id).faces as [number, number, number][][]) {
+      const d = (b![0] - a![0]) * (c![1] - a![1]) - (b![1] - a![1]) * (c![0] - a![0]);
+      if (Math.abs(d) < 1e-12) continue;
+      const l1 = ((c![0] - b![0]) * (y - b![1]) - (c![1] - b![1]) * (x - b![0])) / d;
+      const l2 = ((a![0] - c![0]) * (y - c![1]) - (a![1] - c![1]) * (x - c![0])) / d;
+      if (l1 >= -1e-9 && l2 >= -1e-9 && 1 - l1 - l2 >= -1e-9) return l1 * a![2] + l2 * b![2] + (1 - l1 - l2) * c![2];
+    }
+    return null;
+  };
+
+  it("sans terrain fini : refus motivés, boutons grisés ; le terrain naturel n'est jamais retouché", async () => {
+    const vide = planche(modeleVide());
+    let e = (await vide.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    expect(vide.derniereAlerte()).toBe("Aucun terrain : tracez d'abord le terrain depuis les points.");
+    const p = await tracer(false);
+    const n = p.etat.pas.length;
+    e = (await p.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    const motif = "Créez d'abord le terrain fini (Maj+T, Maj+F) : le terrain naturel n'est jamais retouché.";
+    expect(p.derniereAlerte()).toBe(motif);
+    expect(e.inactifs["imposer-rupture"]).toBe(motif);
+    expect(e.vide).toBe(motif);
+    expect((await outil(p, "activation")).etat).toBe("Aucun terrain fini à retoucher.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
+  it("cote d'un sommet au pointage : aperçu de la cote, saisie, groupe refait en un pas ; terrain naturel intact", async () => {
+    const p = await tracer();
+    const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    const balise = contexte(p.etat.modele, undefined).occurrences[occ(p, "Terrain fini")[0]!.id]!.balise;
+    expect((await outil(p, "activation")).etat).toBe("Cliquez un sommet du terrain fini pour saisir sa cote.");
+    expect((await outil(p, "deplacement", [9.2, 9.5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["sommet · z 13,00 m"]);
+    expect((await outil(p, "deplacement", [40, 0, 0])).etat).toBe("Survolez le terrain fini.");
+    const n = p.etat.pas.length;
+    p.repondre([{ cote: "14,5" }]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.titres.at(-1)).toBe("Cote du sommet");
+    expect(avis(p)).toBe("Sommet porté de 13,00 m à 14,50 m.");
+    expect(p.etat.pas.slice(n)).toEqual(["Cote d'un sommet du terrain"]);
+    expect(sommets(p, "Terrain fini").get("10,10")).toEqual([10, 10, 14.5]);
+    expect(occ(p, "Terrain fini")).toHaveLength(1);
+    expect(contexte(p.etat.modele, undefined).occurrences[occ(p, "Terrain fini")[0]!.id]!.balise).toBe(balise);
+    expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+    // Saisie invalide ou abandonnée : rien ne change.
+    p.repondre([{ cote: "haut" }]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.derniereAlerte()).toBe("Saisissez la cote du sommet : un nombre de mètres.");
+    p.repondre([null]);
+    await outil(p, "clic", [9.2, 9.5, 0]);
+    expect(p.etat.pas.length).toBe(n + 1);
+  });
+
+  it("retourner une arête : arête intérieure retournée en un pas ; arête du bord refusée", async () => {
+    const p = await tracer();
+    await p.action("etat", { onglet: "retouches", valeurs: { retouche: "arete" } });
+    expect((await outil(p, "activation")).etat).toBe("Cliquez une arête du terrain fini pour la retourner.");
+    const bord = await outil(p, "deplacement", [5, 0.2, 0]);
+    expect(bord.apercu.textes.map((t) => t.texte)).toEqual(["Arête du bord du terrain : elle ne se retourne pas."]);
+    const n = p.etat.pas.length;
+    await outil(p, "clic", [5, 0.2, 0]);
+    expect(p.derniereAlerte()).toBe("Arête du bord du terrain : elle ne se retourne pas.");
+    expect(p.etat.pas.length).toBe(n);
+    // La diagonale du carré au sud-ouest, visée en son milieu.
+    const cle = (f: [number, number, number][]) => f.map((q) => q.map(arrondi).join(",")).sort().join("|");
+    const avant = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id).faces.map(cle).sort();
+    expect((await outil(p, "deplacement", [5, 5, 0])).apercu.textes.map((t) => t.texte)).toEqual(["retourner cette arête"]);
+    await outil(p, "clic", [5, 5, 0]);
+    expect(avis(p)).toBe("Arête retournée.");
+    expect(p.etat.pas.slice(n)).toEqual(["Retourner une arête du terrain"]);
+    const apres = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id).faces.map(cle).sort();
+    // Les deux triangles retournés deviennent coplanaires ici : la Planche les réunit en une face.
+    expect(apres).not.toEqual(avant);
+  });
+
+  it("rupture imposée à la cote des lignes, en un pas ; refusée si elle sort du terrain", async () => {
+    const p = await tracer();
+    p.etat.selection = [segment(p, [2, 5, 12], [18, 5, 12])];
+    let e = (await p.action("imposer-rupture", { onglet: "retouches", })) as EtatR;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toBe("Segment de rupture imposé, à la cote des lignes.");
+    expect(p.etat.pas.at(-1)).toBe("Imposer une rupture");
+    const s = sommets(p, "Terrain fini");
+    expect(s.get("2,5")).toEqual([2, 5, 12]);
+    // Vers x = 20, le terrain est à 12 m lui aussi : les faces coplanaires sont réunies, le sommet (18, 5) s'efface.
+    // La rupture est une suite d'arêtes du terrain : la cote suit la droite entre ses extrémités.
+    for (const x of [2, 4, 8, 12, 16, 18]) expect(zSous(p, "Terrain fini", x, 5)).toBeCloseTo(12, 6);
+    expect(e.resultats[0]).toEqual({ libelle: "Terrain retouché", valeur: "Terrain fini" });
+    const q = await tracer();
+    // Hors du terrain : refus, rien ne change.
+    const n = q.etat.pas.length;
+    q.etat.selection = [segment(q, [5, 5, 0], [30, 5, 0])];
+    e = (await q.action("imposer-rupture", { onglet: "retouches" })) as EtatR;
+    expect(q.derniereAlerte()).toBe("Une extrémité des lignes choisies est hors du terrain fini : une rupture reste sur le terrain.");
+    expect(q.etat.pas.length).toBe(n);
+    q.etat.selection = [];
+    e = (await q.action("etat", { onglet: "retouches" })) as EtatR;
+    expect(e.inactifs["imposer-rupture"]).toBe("Choisissez d'abord les lignes de la rupture dans le dessin.");
+  });
+});
+
+describe("extension « Site et terrain » — terrassement (famille F09, lot 6)", () => {
+  const bosse = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
+  const tracer = async (releve: string) => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("terrain-fini", { onglet: "terrain" });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatT = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const emprise = (p: P, x: number, y: number, a: number, b: number) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, 0), v3(a, 0, 0), v3(0, b, 0)).modele;
+    p.etat.selection = [Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!];
+  };
+  // Les faces coplanaires sont fusionnées par la Planche : un polygone plan (non convexe au besoin) ; sa cote se lit
+  // sur son plan, au point s'il est dedans (en plan).
+  const zSous = (p: P, nom: string, x: number, y: number) => {
+    for (const f of monde(p.etat.modele, occ(p, nom)[0]!.id).faces as [number, number, number][][]) {
+      let dedans = false;
+      for (let i = 0, j = f.length - 1; i < f.length; j = i++) {
+        const [xi, yi] = f[i]!, [xj, yj] = f[j]!;
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+      }
+      const sur = f.some((q, i) => {
+        const r = f[(i + 1) % f.length]!;
+        const l = Math.hypot(r[0] - q[0], r[1] - q[1]);
+        return l > 0 && Math.abs((r[0] - q[0]) * (y - q[1]) - (r[1] - q[1]) * (x - q[0])) / l < 1e-9 && (x - q[0]) * (x - r[0]) + (y - q[1]) * (y - r[1]) <= 1e-12;
+      });
+      if (!dedans && !sur) continue;
+      const n: [number, number, number] = [0, 0, 0];
+      f.forEach((a, i) => {
+        const b = f[(i + 1) % f.length]!;
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      });
+      if (Math.abs(n[2]!) < 1e-12) continue;
+      const c = f.reduce((s, q) => [s[0]! + q[0] / f.length, s[1]! + q[1] / f.length, s[2]! + q[2] / f.length], [0, 0, 0]);
+      return c[2]! - (n[0]! * (x - c[0]!) + n[1]! * (y - c[1]!)) / n[2]!;
+    }
+    return null;
+  };
+  const volumes = (e: EtatT) => Object.fromEntries(e.lignes.map((l) => [l.cellules[0], Number(l.cellules[1]!.replace(/\s|\u202f|\u00a0/g, "").replace(",", "."))]));
+
+  it("refus motivés : sans emprise, talus ou cote ; emprise hors du terrain ; rien n'est modifié", async () => {
+    const p = await tracer(bosse);
+    const n = p.etat.pas.length;
+    let e = (await p.action("poser-plateforme", { onglet: "terrassement" })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord l'emprise de la plateforme : une face sans trou, ou des lignes en boucle.");
+    emprise(p, 6, 6, 8, 8);
+    e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Saisissez la base des talus en déblai et en remblai pour 1 m de haut : des nombres plus grands que zéro.");
+    e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.");
+    expect(e.inactifs["poser-plateforme"]).toBe("Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.");
+    expect(e.inactifs["cote-equilibre"]).toBeNull();
+    emprise(p, 15, 15, 10, 10);
+    await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12" } });
+    expect(p.derniereAlerte()).toBe("L'emprise sort du terrain fini : une plateforme se pose sur le terrain.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
+  it("plateforme : emprise à la cote, talus raccordés au terrain ; terrain naturel intact ; un pas ; volumes affichés", async () => {
+    const p = await tracer(bosse);
+    const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    emprise(p, 6, 6, 8, 8);
+    const n = p.etat.pas.length;
+    const avantPlateforme = p.etat.modele;
+    const e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("");
+    expect(p.etat.avis.map((a) => a.texte)).toContain("Plateforme posée à 12,00 m (64,0 m²), talus raccordés au terrain fini.");
+    expect(p.etat.pas.slice(n)).toEqual(["Poser une plateforme"]);
+    for (const [x, y] of [[6, 6], [10, 10], [14, 7], [8, 13.5]] as [number, number][]) expect(zSous(p, "Terrain fini", x, y)).toBeCloseTo(12, 6);
+    // Chaque sommet du terrain fini hors de l'emprise suit le talus ou reste sur le terrain naturel.
+    const fini = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id);
+    const dist = (x: number, y: number) => Math.hypot(Math.max(6 - x, 0, x - 14), Math.max(6 - y, 0, y - 14));
+    for (const q of fini.faces.flat()) {
+      const d = dist(q[0], q[1]);
+      if (d < 1e-6) continue;
+      const z = zSous(p, "Terrain naturel", q[0], q[1])!;
+      const attendu = z < 12 ? Math.max(z, 12 - d / 2) : Math.min(z, 12 + d / 1.5);
+      expect(q[2]).toBeCloseTo(attendu, 6);
+    }
+    expect(zSous(p, "Terrain fini", 0.5, 19.5)).toBeCloseTo(zSous(p, "Terrain naturel", 0.5, 19.5)!, 6);
+    expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+    expect(e.resultats).toEqual([{ libelle: "Dernière plateforme", valeur: "12,00 m · 64,0 m²" }, { libelle: "Talus déblai / remblai", valeur: "1,50 / 2,00" }]);
+    const v = volumes(e);
+    expect(v["Déblai"]).toBeGreaterThan(0);
+    expect(v["Remblai"]).toBeGreaterThan(0);
+    // Le terrain fini change (ici, le dessin d'avant la plateforme revient, comme après une annulation) : les résultats
+    // d'avant ne sont plus affichés.
+    p.etat.modele = avantPlateforme;
+    const apres = (await p.action("etat", { onglet: "terrassement" })) as EtatT;
+    expect(apres.lignes).toEqual([]);
+    expect(apres.resultats).toEqual([]);
+    expect(apres.vide).toBe("Volumes non calculés : lancez le calcul.");
+  });
+
+  it("terrassement : déplacement du terrain fini à ID identique et annulation invalident les volumes", async () => {
+    const p = await tracer(plat);
+    const id = occ(p, "Terrain fini")[0]!.id;
+    const avant = p.etat.modele;
+    const mouvement = deplacer(avant, [id], v3(0, 0, 1));
+    expect(mouvement.modele.racine.occurrences[id]).toBeDefined();
+    const calculer = async () => volumes((await p.action("calculer-volumes", { onglet: "terrassement" })) as EtatT);
+    expect((await calculer())["Remblai"]).toBe(0);
+    for (const [modele, origine, attendu] of [[mouvement.modele, "utilisateur", 1600], [avant, "annulation", 0]] as const) {
+      const changement = resumerChangement(p.etat.modele, modele, origine);
+      expect(changement?.modifies).toContain(id);
+      p.etat.modele = modele;
+      const issue = await p.h.appeler("evenement", "modele.change", changement);
+      expect(issue.genre).toBe("fini");
+      const e = (await p.action("etat", { onglet: "terrassement" })) as EtatT;
+      expect(e.lignes).toEqual([]);
+      expect(e.vide).toBe("Volumes non calculés : lancez le calcul.");
+      expect((await calculer())["Remblai"]).toBeCloseTo(attendu, 1);
+    }
+  });
+
+  it("volumes exacts : plateforme d'1 m sur un terrain plat, talus de 2 pour 1 (tronc de pyramide aux angles arrondis)", async () => {
+    const p = await tracer(plat);
+    emprise(p, 15, 15, 10, 10);
+    const e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "11", talusDeblai: "2", talusRemblai: "2" } })) as EtatT;
+    // 100 m³ sous la plateforme, 4 × 10 m³ de talus droits, un cône de rayon 2 m et de hauteur 1 m aux angles.
+    const exact = 100 + 40 + (Math.PI * 4) / 3;
+    const v = volumes(e);
+    expect(v["Déblai"]).toBe(0);
+    expect(Math.abs(v["Remblai"]! - exact)).toBeLessThan(0.1);
+    expect(e.lignes.at(-1)!.cellules[0]).toBe("Solde (remblai − déblai)");
+  }, 30000);
+
+  it("cote d'équilibre : proposée au centimètre et placée dans le champ ; posée, déblais et remblais s'égalisent", async () => {
+    const p = await tracer(bosse);
+    emprise(p, 6, 6, 8, 8);
+    let e = (await p.action("cote-equilibre", { onglet: "terrassement", valeurs: { cotePlateforme: "", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Cote d'équilibre proposée : 1[0-3],\d\d m\. Elle est placée dans le champ ; posez la plateforme pour l'appliquer\.$/);
+    const cote = e.formulaire.find((c) => c.id === "cotePlateforme")!.valeur;
+    expect(avis(p)).toContain(cote);
+    e = (await p.action("poser-plateforme", { onglet: "terrassement" })) as EtatT;
+    const v = volumes(e);
+    // Au centimètre près : 64 m² d'emprise × 1 cm, talus compris, reste sous 1 m³.
+    expect(Math.abs(v["Remblai"]! - v["Déblai"]!)).toBeLessThan(1);
+   }, 30000);
 });

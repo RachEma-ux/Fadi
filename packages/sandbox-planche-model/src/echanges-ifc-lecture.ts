@@ -147,6 +147,8 @@ export interface ObjetIfc {
   readonly triangles: readonly (readonly [Vec3, Vec3, Vec3])[];
   /** Jeux de propriétés et de quantités, valeurs telles qu'écrites. */
   readonly proprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** (F16, lot 2) Type IFC de chaque valeur (IFCLABEL, IFCLENGTHMEASURE, IFCQUANTITYLENGTH…), pour la réécrire telle quelle. */
+  readonly typesProprietes: Readonly<Record<string, Readonly<Record<string, string>>>>;
   /** Une courbe (cercle) a été approchée par des segments. */
   readonly approche: boolean;
   /** Classes des représentations non lues de cet objet. */
@@ -506,6 +508,50 @@ function echelleIfc(e: Map<number, EntiteStep>): number {
   return 1;
 }
 
+/** (F16, lot 2) Genre d'unité et puissance du mètre de chaque mesure lue. */
+const MESURES_UNITE: Readonly<Record<string, { readonly genre: string; readonly puissance: number }>> = {
+  IFCLENGTHMEASURE: { genre: "LENGTHUNIT", puissance: 1 }, IFCPOSITIVELENGTHMEASURE: { genre: "LENGTHUNIT", puissance: 1 },
+  IFCNONNEGATIVELENGTHMEASURE: { genre: "LENGTHUNIT", puissance: 1 }, IFCQUANTITYLENGTH: { genre: "LENGTHUNIT", puissance: 1 },
+  IFCAREAMEASURE: { genre: "AREAUNIT", puissance: 2 }, IFCQUANTITYAREA: { genre: "AREAUNIT", puissance: 2 },
+  IFCVOLUMEMEASURE: { genre: "VOLUMEUNIT", puissance: 3 }, IFCQUANTITYVOLUME: { genre: "VOLUMEUNIT", puissance: 3 },
+};
+const NOMS_SI_METRE: Readonly<Record<string, number>> = { METRE: 1, SQUARE_METRE: 2, CUBIC_METRE: 3 };
+
+/**
+ * (F16, lot 2) Facteur vers le mètre (m, m², m³) d'une unité déclarée de puissance `puissance` ;
+ * `null` si l'unité n'est pas une longueur, une aire ou un volume lisible de cette puissance.
+ */
+function facteurUnite(L: Lecteur, u: EntiteStep | undefined, puissance: number, n = 0): number | null {
+  if (!u || n > 4) return null;
+  if (u.type === "IFCSIUNIT") {
+    const f = FACTEURS_SI[(u.args[2] as EnumStep | null)?.enum ?? ""];
+    const p = NOMS_SI_METRE[(u.args[3] as EnumStep | null)?.enum ?? ""];
+    return f === undefined || p !== puissance ? null : f ** puissance;
+  }
+  if (u.type === "IFCCONVERSIONBASEDUNIT") {
+    const mesure = L.get(u.args[3]);
+    const valeur = mesure?.args[0];
+    const k = typeof valeur === "number" ? valeur : valeur && typeof valeur === "object" && "type" in valeur && typeof valeur.valeur === "number" ? valeur.valeur : Number.NaN;
+    const base = facteurUnite(L, L.get(mesure?.args[1]), puissance, n + 1);
+    return Number.isFinite(k) && base !== null ? k * base : null;
+  }
+  return null;
+}
+
+/** (F16, lot 2) Unités d'aire et de volume du projet (IfcUnitAssignment) ; absentes : unités SI (m², m³). */
+function unitesProjet(L: Lecteur): Record<string, number | null> {
+  const r: Record<string, number | null> = { LENGTHUNIT: L.echelle, AREAUNIT: 1, VOLUMEUNIT: 1 };
+  for (const x of L.e.values()) {
+    if (x.type !== "IFCUNITASSIGNMENT") continue;
+    for (const ref of Array.isArray(x.args[0]) ? (x.args[0] as ValeurStep[]) : []) {
+      const u = L.get(ref);
+      const genre = (u?.args[1] as EnumStep | null)?.enum ?? "";
+      if (genre === "AREAUNIT" || genre === "VOLUMEUNIT") r[genre] = facteurUnite(L, u, genre === "AREAUNIT" ? 2 : 3);
+    }
+  }
+  return r;
+}
+
 /** Valeur d'une propriété telle qu'écrite (texte, nombre, booléen, énuméré). */
 function texteValeur(v: ValeurStep | undefined): string | null {
   if (v === null || v === undefined) return null;
@@ -547,23 +593,46 @@ export function lireIfcComplet(texte: string): LectureIfc {
   };
   // Propriétés et quantités.
   const proprietes = new Map<number, Record<string, Record<string, string>>>();
+  const typesProprietes = new Map<number, Record<string, Record<string, string>>>();
+  // (F16, lot 2) Longueurs, aires et volumes ramenés au mètre, chacun par son unité : celle de la propriété ou de la
+  // quantité si elle en déclare une, sinon celle du projet. Une unité illisible : valeur non reprise (non évaluée).
+  const unites = unitesProjet(L);
+  const enMetres = (type: string, v: number, unite: ValeurStep | undefined): number | null => {
+    const m = MESURES_UNITE[type];
+    if (!m) return v;
+    const f = unite !== null && unite !== undefined ? facteurUnite(L, L.get(unite), m.puissance) : unites[m.genre];
+    return f === null || f === undefined ? null : v * f;
+  };
   for (const x of e.values()) {
     if (x.type !== "IFCRELDEFINESBYPROPERTIES") continue;
     const jeu = L.get(x.args[5]);
     if (!jeu) continue;
     const valeurs: Record<string, string> = {};
+    const types: Record<string, string> = {};
     if (jeu.type === "IFCPROPERTYSET") {
       for (const r of Array.isArray(jeu.args[4]) ? (jeu.args[4] as ValeurStep[]) : []) {
         const p = L.get(r);
         if (p?.type === "IFCPROPERTYSINGLEVALUE" && typeof p.args[0] === "string") {
-          const t = texteValeur(p.args[2]);
-          if (t !== null) valeurs[p.args[0]] = t;
+          const brut = p.args[2];
+          const tv = brut && typeof brut === "object" && "type" in brut && "valeur" in brut ? brut : null;
+          const type = tv ? tv.type : null;
+          const mesure = tv && typeof tv.valeur === "number" ? enMetres(tv.type, tv.valeur, p.args[3]) : null;
+          const t = tv && typeof tv.valeur === "number" ? (mesure === null ? null : String(mesure)) : texteValeur(brut);
+          if (t !== null) {
+            valeurs[p.args[0]] = t;
+            if (type) types[p.args[0]] = type;
+          }
         }
       }
     } else if (jeu.type === "IFCELEMENTQUANTITY") {
       for (const r of Array.isArray(jeu.args[5]) ? (jeu.args[5] as ValeurStep[]) : []) {
         const q = L.get(r);
-        if (q && q.type.startsWith("IFCQUANTITY") && typeof q.args[0] === "string" && typeof q.args[3] === "number") valeurs[q.args[0]] = String(q.args[3]);
+        if (q && q.type.startsWith("IFCQUANTITY") && typeof q.args[3] === "number" && typeof q.args[0] === "string") {
+          const mesure = enMetres(q.type, q.args[3], q.args[2]);
+          if (mesure === null) continue;
+          valeurs[q.args[0]] = String(mesure);
+          types[q.args[0]] = q.type;
+        }
       }
     } else continue;
     const nomJeu = typeof jeu.args[2] === "string" ? jeu.args[2] : classeIfc(jeu.type);
@@ -572,6 +641,9 @@ export function lireIfcComplet(texte: string): LectureIfc {
       const p = proprietes.get(r.ref) ?? {};
       p[nomJeu] = { ...(p[nomJeu] ?? {}), ...valeurs };
       proprietes.set(r.ref, p);
+      const ty = typesProprietes.get(r.ref) ?? {};
+      ty[nomJeu] = { ...(ty[nomJeu] ?? {}), ...types };
+      typesProprietes.set(r.ref, ty);
     }
   }
   const lues: Record<GenreRepresentation, number> = { triangulation: 0, "faces-polygonales": 0, extrusion: 0, brep: 0 };
@@ -612,6 +684,7 @@ export function lireIfcComplet(texte: string): LectureIfc {
       etage,
       triangles: lu.triangles,
       proprietes: proprietes.get(x.id) ?? {},
+      typesProprietes: typesProprietes.get(x.id) ?? {},
       approche: lu.approche,
       nonLues: lu.nonLues,
     });
