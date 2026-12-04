@@ -227,6 +227,11 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   );
   const typeNom = type === "courbe" ? t("courbe", "curved") : type === "helicoidal" ? t("hélicoïdal", "helical") : t("à double volée divergente", "bifurcating");
   const sim=simulationEtude(type,design);
+  // Ne jamais remplacer silencieusement une rotation refusée par un giron de secours.
+  if ("erreur" in sim && sim.erreur === "rotation") return refus(t(
+    "Étude non posée : corrigez la rotation dans le Calculateur-Designer, puis recalculez. Rien n’a été créé.",
+    "Study not placed: adjust the rotation in Calculator-Designer, then recalculate. Nothing was created.",
+  ));
   const gSim="giron" in sim&&typeof sim.giron==="number"?sim.giron:type==="helicoidal"?0.32:0.30;
   const v = await o.dialoguer({ titre: t(`Confirmer l’étude : escalier ${typeNom}`, `Confirm study: ${typeNom} stair`), champs: [
     { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:niveauxChoix.some(x=>x.valeur===design.depart)?design.depart!:niveauxChoix[0]!.valeur, choix:niveauxChoix },
@@ -295,8 +300,14 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
     if(d?.conception){
       const fmt=new Intl.NumberFormat(o.langue==="en"?"en":"fr",{maximumFractionDigits:3});
       const mesure=(fr:string,en:string,x:number)=>t(fr,en)+": "+fmt.format(x)+" m";
+      const rotationReelle = parametres.type === "divergent" ? [] : [
+        t("Rotation réelle", "Actual rotation") + ": " + fmt.format(
+          (parametres.contremarches - 1) * parametres.gironM /
+          (parametres.rayonInterieurM + (parametres.fouleeM ?? parametres.largeurM / 2)) * 180 / Math.PI,
+        ) + "°",
+      ];
       const accord=await o.dialoguer({titre:t("Confirmer l’aperçu de l’escalier","Confirm stair preview"),champs:[{genre:"case",id:"confirme",libelle:t("Valider l’implantation native","Confirm native placement"),valeur:false}]},
-        [p.depart+" / "+p.arrivee,mesure("Hauteur réelle","Actual rise",p.hauteur),mesure("Contremarche","Riser",p.hauteur/commun.contremarches),mesure("Giron","Going",commun.gironM),mesure("Largeur","Width",commun.largeurM)],
+        [p.depart+" / "+p.arrivee,mesure("Hauteur réelle","Actual rise",p.hauteur),mesure("Contremarche","Riser",p.hauteur/commun.contremarches),mesure("Giron","Going",commun.gironM),mesure("Largeur","Width",commun.largeurM), ...rotationReelle],
         {faces:p.faces,courant});
       if(!accord)return {ok:true,resultat:{annule:true}};
       if(accord.confirme!==true)return refus(t("Confirmez la pose.","Confirm placement."));

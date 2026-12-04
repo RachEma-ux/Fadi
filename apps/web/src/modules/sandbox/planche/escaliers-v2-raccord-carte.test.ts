@@ -148,3 +148,39 @@ it.each([
   expect(s.coupe.at(-1)?.at(-1)?.[1]).toBeCloseTo(2.8);
   expect(f.poses()).toBe(0);
 });
+
+it.each([
+  ["200° explicites", { hauteur:"2.85", nombre:"16", largeur:"1.05", foulee:"0.525", rotation:"200", giron:"0.30" }],
+  ["P.118 transposé en courbe", { hauteur:"5.5", nombre:"32", largeur:"1.50", giron:"0.28625" }],
+] as const)("refuse la pose de la simulation hors rotation : %s", async (_cas, donnees) => {
+  const f = fixture();
+  const conception = { rayon:"1.5", epaisseurMarche:"0.04", materiau:"bois", ...donnees };
+  expect(await poserEtudeEscalierDepuisCarte({ ...f.o, donnees:{type:"courbe",mode:"simulation",conception} }))
+    .toEqual({ok:true,resultat:{erreur:"rotation"}});
+  expect(await poserEtudeEscalierDepuisCarte({ ...f.o, donnees:{type:"courbe",conception} }))
+    .toMatchObject({ok:false,detail:expect.stringContaining("rotation")});
+  expect(f.dialogues()).toBe(0);
+  expect(f.etat.modele).toBe(f.m);
+});
+
+it("propose la rotation calculée à 120° puis indique la rotation réelle de l’aperçu", async () => {
+  const f = fixture();
+  const conception = { hauteur:"2.85", nombre:"16", largeur:"1.05", rayon:"1.5", foulee:"0.525", rotation:"120", giron:"0.30", epaisseurMarche:"0.04", materiau:"bois" };
+  let confirmations = 0;
+  const v = await poserEtudeEscalierDepuisCarte({ ...f.o, donnees:{type:"courbe",conception},
+    dialoguer:async (demande, recapitulatif, apercu): Promise<ValeursSaisie | null> => {
+      if (recapitulatif) {
+        confirmations++;
+        expect(recapitulatif).toContain("Rotation réelle: 120°");
+        expect(apercu?.faces.length).toBeGreaterThan(0);
+        return { confirme:true };
+      }
+      const giron = demande.champs.find(c => c.id === "giron")!.valeur as number;
+      expect(giron).toBeCloseTo(0.282743,6);
+      return { ...f.valeurs, largeur:1.05, rayon:1.5, foulee:0.525, giron };
+    },
+  });
+  expect(v).toEqual({ok:true,resultat:{annule:false}});
+  expect(confirmations).toBe(1);
+  expect(f.poses()).toBe(1);
+});

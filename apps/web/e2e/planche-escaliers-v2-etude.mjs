@@ -96,7 +96,19 @@ export async function verifierEtudeEscalierV2({ page }) {
     await dialogue.locator("[data-planche-saisie-valider]").click();
   };
   await demanderGarde("0,01");
-  await statut.getByText(/Rien n’a été créé/).waitFor();
+  try {
+    await statut.getByText(/Rien n’a été créé/).waitFor();
+  } catch (cause) {
+    const vueHote = await etat();
+    const diag = await page.evaluate(() => ({
+      dialogue: document.querySelector("[data-planche-saisie-extension]")?.textContent?.slice(0, 1600),
+      confirmation: !!document.querySelector("[data-planche-confirmer-escalier]"),
+      aperçu: window.fadiPlanche.apercuEscalier(),
+    }));
+    const recu = await carte.locator("#etat-etudes-natives").textContent({ timeout: 1000 }).catch(() => null);
+    const type = await choix.inputValue({ timeout: 1000 }).catch(() => null);
+    throw new Error(JSON.stringify({ ...diag, reçu: recu, type, historiqueAvant: avant.pas, historiqueAprès: vueHote.pas }), { cause });
+  }
   assert.deepEqual(await etat(), avant);
   await demanderGarde("0,10");
   await dialogue.getByRole("heading", { name: "Confirmer l’aperçu de l’escalier" }).waitFor();
