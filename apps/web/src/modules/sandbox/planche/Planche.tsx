@@ -86,6 +86,10 @@ import {
   modifierMatiere,
   remplacerMatiere,
   ajouterDepuisBibliotheque,
+  associerReference,
+  creerMatiereDepuisTeinte,
+  remplacerParTeintes,
+  retirerReference,
   exporterPalette,
   importerPalette,
   lirePalette,
@@ -835,6 +839,8 @@ import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
+import { lireNuanciers } from "./nuanciers-client";
+import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
@@ -12557,8 +12563,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [matBibliotheque, setMatBibliotheque] = useState<EtatBibliothequeMatieres>({ genre: "chargement" });
   const [matPalette, setMatPalette] = useState<{ readonly nom: string; readonly palette: Palette } | null>(null);
   const importPaletteRef = useRef<HTMLInputElement | null>(null);
+  // F12, lot 3 (validation 98) : nuanciers (lus en base, copie gardée hors ligne) et encart « Teintes du modèle ».
+  const [matNuanciers, setMatNuanciers] = useState<EtatNuanciers>({ genre: "chargement" });
+  const [matTeintes, setMatTeintes] = useState(false);
+  const chargerNuanciers = () => {
+    setMatNuanciers({ genre: "chargement" });
+    void lireNuanciers().then((l) => setMatNuanciers(l === null ? { genre: "erreur" } : { genre: "lu", teintes: l.teintes, horsLigne: l.horsLigne }));
+  };
+  // La section « Référence de nuancier » de Modifier lit les teintes : elles sont relues à chaque ouverture du panneau.
+  useEffect(() => {
+    if (panneau === "materiaux") chargerNuanciers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panneau]);
   const ongletMatieres = (o: OngletMatieres) => {
     setMatOnglet(o);
+    if (o === "nuanciers") return chargerNuanciers();
     if (o !== "bibliotheque") return;
     setMatBibliotheque({ genre: "chargement" });
     void lireBibliothequeMatieres().then((l) => setMatBibliotheque(l === null ? { genre: "erreur" } : { genre: "lu", matieres: l.matieres, horsLigne: l.horsLigne }));
@@ -12583,6 +12602,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (panneau === "materiaux" && matOnglet === "bibliotheque") return setPanneau(null);
       setPanneau("materiaux");
       return ongletMatieres("bibliotheque");
+    }
+    if (id === "nuanciers") {
+      if (panneau === "materiaux" && matOnglet === "nuanciers") return setPanneau(null);
+      setPanneau("materiaux");
+      return ongletMatieres("nuanciers");
+    }
+    if (id === "teintes-du-modele") {
+      if (panneau === "materiaux" && matOnglet === "modele" && matTeintes) return setMatTeintes(false);
+      setPanneau("materiaux");
+      setMatOnglet("modele");
+      setMatTeintes(true);
+      return chargerNuanciers();
     }
     if (id === "exporter-palette") {
       const p = exporterPalette(histRef.current.present.modele);
@@ -14452,7 +14483,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : matOnglet === "nuanciers" ? "Ctrl+Maj+Espace, Maj+M, Maj+N" : matTeintes ? "Ctrl+Maj+Espace, Maj+M, Maj+T" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
@@ -14475,6 +14506,39 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   setMateriau(r.id);
                   if (!readOnly) choisirOutil("peinture");
                 }
+              }}
+              nuanciers={matNuanciers}
+              onCreerDepuisTeinte={(x, peindre) => {
+                const r = creerMatiereDepuisTeinte(histRef.current.present.modele, x);
+                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.nuanciers.op.creer"));
+                const nom = histRef.current.present.modele.annotations?.materiaux[r.id]?.nom ?? x.nom;
+                setMessage(t(r.deja ? "planche.nuanciers.deja" : "planche.nuanciers.creee", { nom }));
+                if (peindre) {
+                  setMateriau(r.id);
+                  if (!readOnly) choisirOutil("peinture");
+                }
+              }}
+              onAssocier={(id, x, prendre) => {
+                const m = associerReference(histRef.current.present.modele, id, x, prendre);
+                if (!m) return;
+                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.associer"));
+                setMessage(t(prendre ? "planche.nuanciers.associee-teinte" : "planche.nuanciers.associee", { code: x.code }));
+              }}
+              onRetirerReference={(id) => {
+                const m = retirerReference(histRef.current.present.modele, id);
+                if (m) appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.retirer"));
+              }}
+              teintesOuvert={matTeintes}
+              onTeintes={setMatTeintes}
+              onRemplacerTeintes={(lignes) => {
+                const m = remplacerParTeintes(histRef.current.present.modele, lignes);
+                if (!m) return;
+                appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.remplacer"));
+                setMessage(t("planche.nuanciers.remplacees", { n: String(lignes.filter((l) => !l.exacte).length) }));
+              }}
+              onExporterTeintes={(csv, nuancier) => {
+                telechargerFichier(new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8" }), `${nomFichierPlanche()}.teintes-${nuancier.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 40)}.csv`);
+                setMessage(t("planche.nuanciers.teintes.exporte"));
               }}
               palette={matPalette}
               onAnnulerPalette={() => setMatPalette(null)}

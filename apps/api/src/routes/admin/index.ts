@@ -53,6 +53,7 @@ import { adminSurveillanceRouter } from "./surveillance.js";
 import { adminAddonsRouter } from "./addons.js";
 import { adminBibliothequeRouter } from "./bibliotheque.js";
 import { adminBibliothequeMatieresRouter } from "./bibliotheque-matieres.js";
+import { adminNuanciersRouter } from "./nuanciers.js";
 import { adminClassificationsRouter } from "./classifications.js";
 import { adminExigencesRouter } from "./exigences.js";
 import { anonymisationAt, anonymiseNowRefusal, deletionRequester, DELETION_GRACE_DAYS, type AnonymiseNowRefusal } from "../../lib/security/deletion.js";
@@ -69,6 +70,7 @@ adminRouter.use(adminAddonsRouter);
 // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : import d'un fichier sourcé, derrière la même garde.
 adminRouter.use(adminBibliothequeRouter);
 adminRouter.use(adminBibliothequeMatieresRouter);
+adminRouter.use(adminNuanciersRouter);
 adminRouter.use(adminClassificationsRouter);
 adminRouter.use(adminExigencesRouter);
 

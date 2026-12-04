@@ -185,6 +185,16 @@ export interface Materiau {
   readonly bibliotheque?: { readonly id: string; readonly version: number };
   /** (F08, lot 1) Format brut de la matière (m), saisi par l'utilisateur ; absent = non évalué. */
   readonly format?: { readonly longueur: number; readonly largeur: number };
+  /** (F12, lot 3) Référence de nuancier (teinte d'un nuancier chargé par l'administrateur) ; absente = aucune. */
+  readonly nuancier?: ReferenceNuancier;
+}
+
+/** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */
+export interface ReferenceNuancier {
+  readonly nuancier: string;
+  readonly code: string;
+  readonly nom: string;
+  readonly source: string;
 }
 
 export interface Balise {
