@@ -465,7 +465,7 @@ var T = {
   en.op.arbres = "Existing trees";
   fr.perimetre = {
     groupeOuvert: "Fermez le groupe ouvert en édition : le périmètre et les arbres se traitent à la racine du dessin.",
-    sansContour: "Choisissez d'abord le contour du périmètre : une face, ou des lignes formant une seule boucle fermée.",
+    sansContour: "Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.",
     rienDehors: "Rien ne dépasse du périmètre : ni terrain ni objet à rogner.",
     terrainDehors: "Le terrain est entièrement hors du périmètre : choisissez un contour qui le recoupe.",
     rogne: function (t, o, c, m) { return "Périmètre appliqué : " + t + (t > 1 ? " terrains coupés" : " terrain coupé") + ", " + o + (o > 1 ? " objets" : " objet") + " hors du périmètre " + (m ? "masqué" + (o > 1 ? "s" : "") + " (balise « Hors périmètre »)" : "effacé" + (o > 1 ? "s" : "")) + (c ? " ; " + c + " à cheval, gardé" + (c > 1 ? "s" : "") : "") + "."; },
@@ -490,7 +490,7 @@ var T = {
   };
   en.perimetre = {
     groupeOuvert: "Close the group open for editing: the perimeter and the trees are handled at the root of the drawing.",
-    sansContour: "Choose the perimeter's outline first: a face, or lines forming a single closed loop.",
+    sansContour: "Choose the perimeter's outline first: a face without holes, or lines forming a single closed loop.",
     rienDehors: "Nothing extends beyond the perimeter: no terrain or object to trim.",
     terrainDehors: "The terrain lies entirely outside the perimeter: choose an outline that overlaps it.",
     rogne: function (t, o, c, m) { return "Perimeter applied: " + t + (t > 1 ? " terrains cut" : " terrain cut") + ", " + o + (o > 1 ? " objects" : " object") + " outside the perimeter " + (m ? "hidden (« Outside the perimeter » tag)" : "erased") + (c ? "; " + c + " straddling, kept" : "") + "."; },
@@ -693,7 +693,7 @@ var T = {
   en.op.plateforme = "Lay a platform";
   var R = {
     fr: {
-      sansEmprise: "Choisissez d'abord l'emprise de la plateforme : une face, ou des lignes en boucle.",
+      sansEmprise: "Choisissez d'abord l'emprise de la plateforme : une face sans trou, ou des lignes en boucle.",
       coteAbsente: "Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.",
       talusAbsent: "Saisissez la base des talus en déblai et en remblai pour 1 m de haut : des nombres plus grands que zéro.",
       emprisDehors: "L'emprise sort du terrain fini : une plateforme se pose sur le terrain.",
@@ -707,7 +707,7 @@ var T = {
       res: { plateforme: "Dernière plateforme", talus: "Talus déblai / remblai", nonCalcule: "Volumes non calculés : lancez le calcul." },
     },
     en: {
-      sansEmprise: "Choose the platform footprint first: a face, or lines in a loop.",
+      sansEmprise: "Choose the platform footprint first: a face without holes, or lines in a loop.",
       coteAbsente: "Type the platform level, or have the balance level proposed.",
       talusAbsent: "Type the run of the cut and fill slopes per 1 m of rise: numbers greater than zero.",
       emprisDehors: "The footprint leaves the finished terrain: a platform is laid on the terrain.",
@@ -2796,13 +2796,17 @@ var MAX_ARBRES = 150;
 var COULEUR_HOUPPIER = "#5f8f4e";
 var COULEUR_TRONC = "#7a5a3c";
 
-/** Contour choisi : une face (son contour extérieur) ou des lignes formant une seule boucle fermée ; null sinon. */
+/**
+ * Contour choisi : une face sans trou (son contour) ou des lignes formant une seule boucle fermée ; null sinon. Une face
+ * trouée est refusée : rogner ou terrasser sur son seul contour extérieur changerait la géométrie choisie.
+ */
 async function contourChoisi() {
   var sel = await planche.selection.lire();
   var pris = {};
   sel.forEach(function (id) { pris[id] = true; });
   var m = await planche.modele.lire();
   var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  if (faces.length === 1 && faces[0].trous > 0) return null;
   if (faces.length === 1) return { points: faces[0].points.map(function (q) { return [q[0], q[1]]; }), faces: [faces[0].id], aretes: [] };
   if (faces.length > 1) return null;
   var lignes = m.aretes.filter(function (e) { return pris[e.id]; });
@@ -2934,6 +2938,10 @@ async function rognerPerimetre() {
         await planche.balises.appliquer([h], bHors);
       }
     }
+    // Un terrain verrouillé (le naturel l'est dès que le terrain fini existe) est déverrouillé le temps de l'effacer ;
+    // sa part gardée reprend son verrou plus bas.
+    var verrouilles = coupesUtiles.filter(function (k) { return k.objet.verrouille; }).map(function (k) { return k.objet.id; });
+    if (verrouilles.length) await planche.objets.verrouiller(verrouilles, false);
     await planche.modele.effacer(coupesUtiles.map(function (k) { return k.objet.id; }));
     // Le terrain fini garde le lien vers son terrain naturel refait.
     for (var f in nouveaux) {
@@ -3329,6 +3337,7 @@ async function refaireTerrainFini(fini, M, op) {
     var g = await groupeDeTriangles(trianglesDuMaillage(M), o.nom, o.matiere || null);
     for (var cle in donnees) await planche.donnees.ecrire(g, cle, cle === "terrain-fini" ? Object.assign({}, donnees[cle], { triangles: M.T.length }) : donnees[cle]);
     if (o.balise) await planche.balises.appliquer([g], o.balise);
+    if (o.verrouille) await planche.objets.verrouiller([o.id], false);
     await planche.modele.effacer([o.id]);
     if (o.verrouille) await planche.objets.verrouiller([g], true);
     return g;

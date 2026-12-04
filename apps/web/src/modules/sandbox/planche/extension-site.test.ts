@@ -972,6 +972,33 @@ describe("extension « Site et terrain » — périmètre et arbres (famille F09
     return Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
   };
 
+  it("rogner avec un terrain fini : le terrain naturel verrouillé est coupé aussi, et reste verrouillé", async () => {
+    const p = await tracer();
+    await p.action("terrain-fini", { onglet: "terrain" });
+    const [t0] = occ(p, "Terrain naturel");
+    expect(contexte(p.etat.modele, undefined).occurrences[t0!.id]!.verrouille).toBe(true);
+    p.etat.selection = [perimetre(p)];
+    await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "masquer" } });
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Périmètre appliqué : 2 terrains coupés/);
+    const [t] = occ(p, "Terrain naturel");
+    expect(t!.id).not.toBe(t0!.id);
+    expect(contexte(p.etat.modele, undefined).occurrences[t!.id]!.verrouille).toBe(true);
+    expect(occ(p, "Terrain fini")).toHaveLength(1);
+  });
+
+  it("une face trouée est refusée comme contour : rien n'est modifié", async () => {
+    const p = await tracer();
+    const f = perimetre(p);
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(8, 8, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+    expect(contexte(p.etat.modele, undefined).faces[f]!.trous.length).toBe(1);
+    p.etat.selection = [f];
+    const n = p.etat.pas.length;
+    await p.action("rogner-perimetre", { onglet: "perimetre" });
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
   it("rogner (masquer) : terrain coupé au contour en un pas, part hors périmètre et objets dehors sur une balise masquée", async () => {
     const p = await tracer();
     boite(p, 8, 8, "Dedans");
@@ -1012,7 +1039,7 @@ describe("extension « Site et terrain » — périmètre et arbres (famille F09
     const p = await tracer();
     const dehors = boite(p, 40, 4, "Dehors");
     await p.action("rogner-perimetre", { onglet: "perimetre" });
-    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face, ou des lignes formant une seule boucle fermée.");
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.");
     p.etat.selection = [perimetre(p)];
     await p.action("rogner-perimetre", { onglet: "perimetre", valeurs: { horsPerimetre: "effacer" } });
     expect(avis(p)).toBe("Périmètre appliqué : 1 terrain coupé, 1 objet hors du périmètre effacé.");
@@ -1323,7 +1350,7 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     const p = await tracer(bosse);
     const n = p.etat.pas.length;
     let e = (await p.action("poser-plateforme", { onglet: "terrassement" })) as EtatT;
-    expect(p.derniereAlerte()).toBe("Choisissez d'abord l'emprise de la plateforme : une face, ou des lignes en boucle.");
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord l'emprise de la plateforme : une face sans trou, ou des lignes en boucle.");
     emprise(p, 6, 6, 8, 8);
     e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "", talusRemblai: "2" } })) as EtatT;
     expect(p.derniereAlerte()).toBe("Saisissez la base des talus en déblai et en remblai pour 1 m de haut : des nombres plus grands que zéro.");
