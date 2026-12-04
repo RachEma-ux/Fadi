@@ -849,6 +849,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
+import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
@@ -1349,6 +1350,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** (Cas 4, lot C4, étape 7f) Clic de l'outil Sélection sur un point mesuré, panneau du nuage ouvert : le choisit. */
   const choisirPointNuageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const choisirCoupeRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const captureEscalierRef = useRef<{
+    cle: number; z: readonly [number, number]; etat: EtatCaptureEscalier;
+    courant: () => boolean; finir: (points: ImplantationEscalier | null) => void;
+  } | null>(null);
   const executerEditionMurRef = useRef<(id: "scinder-mur" | "joindre-murs") => void>(() => {});
   const [balise, setBaliseEtat] = useState<string | null>(null);
   // Lot L12 : section des outils Profilé (catalogue sourcé du projet, dimensions saisies ou face), passée aux machines.
@@ -3436,6 +3441,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     try {
       v = new VuePlanche(hote, {
         evenement: (ev) => {
+          const capture = captureEscalierRef.current;
+          if (capture) {
+            if (!capture.courant()) capture.finir(null);
+            else {
+              const avance = avancerCaptureEscalier(capture.etat, ev, capture.z);
+              capture.etat = avance.etat;
+              if (avance.points) capture.finir(avance.points);
+            }
+            return; // Aucun appui, survol, relâchement ni clic de capture n'atteint l'outil actif.
+          }
           if (ev.genre === "survol" && texteRef.current?.statut === "valide") setTexte(null);
           // Saisie de texte ouverte (§4.31) : un clic dans le dessin valide le texte tapé et ferme la zone ; ce clic ne va pas
           // à l'outil (il « termine », il ne commence pas une autre annotation).
@@ -3447,7 +3462,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
         },
-        outilCamera: () => (estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
+        // La capture a son propre clic de dessin ; elle ne change pas l'identité de l'outil choisi.
+        outilCamera: () => (!captureEscalierRef.current && estOutilCamera(outilRef.current) ? (outilRef.current as OutilCamera) : null),
         loupe: () => outilRef.current === "cotation" || outilRef.current === "texte" || outilRef.current === "courbe-bezier" || outilRef.current === "courbe-points" || outilRef.current === "modifier-courbe",
         navigation: () => navigationRef.current,
         tactile: () => setTactile(true),
@@ -4057,6 +4073,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // --- Clavier (fenêtre) : touches d'état, annuler / rétablir, Échap, Entrée, frappe au champ Mesures, raccourcis.
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
+      if (captureEscalierRef.current) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          captureEscalierRef.current.finir(null);
+        }
+        return;
+      }
       // Le dialogue suspend les raccourcis même si le focus revient à la fenêtre qui a détaché la Planche.
       if (filtreOuvertRef.current) return;
       // Lot 9 (EX-CMD-04) : toute touche passe par le suivi des frappes seules, même dans un champ (elle consomme alors).
@@ -8824,6 +8847,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [saisiesExtensions, setSaisiesExtensions] = useState<readonly SaisieOuverte[]>([]);
   // Rien n’entre dans l’historique ou dans le modèle de rendu : seul le dialogue natif de tête possède l’aperçu.
   useLayoutEffect(() => {
+    const capture = captureEscalierRef.current;
+    if (capture && (saisiesExtensions[0]?.cle !== capture.cle || !capture.courant())) capture.finir(null);
     const apercu = saisiesExtensions[0]?.apercuEscalier;
     vueRef.current?.poserApercuEscalier(apercu?.courant() ? apercu.faces : null);
   });
@@ -8840,6 +8865,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const hotes = hotesExtensions.current;
     return () => {
       plancheMontee.current = false;
+      captureEscalierRef.current?.finir(null);
       for (const { hote } of hotes.values()) hote.arreter();
       hotes.clear();
     };
@@ -9222,7 +9248,31 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE, selection: () => selectionRef.current,
         dialoguer: (demande, recapitulatifEscalier, apercuEscalier) => new Promise<ValeursSaisie | null>((resolve) => {
           const cle = ++cleExtensions.current;
-          const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande, ...(recapitulatifEscalier ? { recapitulatifEscalier, apercuEscalier } : {}), repondre: (v) => {
+          const captureEscalier: SaisieOuverte["captureEscalier"] = etude || edition || recapitulatifEscalier ? undefined : {
+            choisir: (depart, arrivee) => new Promise((resolve) => {
+              const avant = lire();
+              const altitude = (id: string) => {
+                const n = avant.modele.annotations?.niveaux?.[id];
+                return n?.solFini === undefined ? NaN : n.altitude + n.solFini;
+              };
+              const z = [altitude(depart), altitude(arrivee)] as const;
+              if (captureEscalierRef.current || !avant.canalActif || avant.lectureSeule || !avant.racine
+                || !z.every(Number.isFinite) || z[1] <= z[0]) return resolve(null);
+              const courant = () => {
+                const maintenant = lire();
+                return maintenant.planche === avant.planche && maintenant.revision === avant.revision
+                  && maintenant.modele === avant.modele && maintenant.canalActif === canal && !maintenant.lectureSeule && maintenant.racine;
+              };
+              captureEscalierRef.current = { cle, z, etat: captureEscalierInitiale, courant, finir: (points) => {
+                if (captureEscalierRef.current?.cle !== cle) return;
+                captureEscalierRef.current = null;
+                resolve(points);
+              } };
+            }),
+            annuler: () => { if (captureEscalierRef.current?.cle === cle) captureEscalierRef.current.finir(null); },
+          };
+          const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande, captureEscalier, ...(recapitulatifEscalier ? { recapitulatifEscalier, apercuEscalier } : {}), repondre: (v) => {
+            captureEscalier?.annuler();
             if (apercuEscalier) vueRef.current?.poserApercuEscalier(null);
             setSaisiesExtensions((file) => retirerSaisie(file, cle));
             if (apercuEscalier || v === null) cadreOrigine?.ownerDocument.defaultView?.requestAnimationFrame(() => {
