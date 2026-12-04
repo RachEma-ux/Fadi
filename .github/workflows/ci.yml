@@ -1601,6 +1601,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-terrassement node apps/web/e2e/planche-site-terrassement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la dispersion et de la giration (famille F09, lots 7 et 8) — composants dispersés sur une zone avec exclusion, nouveau tirage, balise masquée ; table de véhicules chargée, giration tracée, empiètement signalé (apps/web/e2e/planche-site-dispersion.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-site-dispersion node apps/web/e2e/planche-site-dispersion.mjs 2>&1 | tee -a e2e.log
       - name: Recette des lots 4 à 6 de la Planche — mesure, annotations, caméra, matières, balises, texte 3D, solides (apps/web/e2e/planche-lots-4-6.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
