@@ -70,13 +70,13 @@ describe("propositions locales de la Planche", () => {
     const ids = [...Object.keys(m.racine.faces), ...Object.keys(m.racine.aretes), ...Object.keys(m.racine.sommets)];
     const enlever = fichier([{ action: "effacer", params: { elements: Object.keys(m.racine.faces) } }]);
     const s = creerSessionPropositionsLocales();
-    expect(s.lire(enlever, { ...e, modele: m })).toMatchObject({ raison: "execution" });
+    expect(s.lire(enlever, { ...e, modele: m })).toMatchObject({ raison: "execution", refus: { genre: "hors_portee" } });
     expect(s.lire(enlever, { ...e, modele: m, portee: ids })).toMatchObject({ ok: true });
   });
 
   it("refuse les actions hors catalogue, les fichiers trop grands et une liste d'actions vide", () => {
     const s = creerSessionPropositionsLocales();
-    expect(s.lire(fichier([{ action: "capture", params: {} }]), contexte())).toMatchObject({ raison: "invalide" });
+    expect(s.lire(fichier([{ action: "capture", params: {} }]), contexte())).toMatchObject({ raison: "invalide", code: "action_inconnue", action: 0, detail: expect.stringContaining("n'est pas au catalogue") });
     expect(s.lire(" ".repeat(MAX_OCTETS_PROPOSITION_LOCALE + 1), contexte())).toMatchObject({ raison: "fichier" });
     expect(s.lire(fichier([]), contexte())).toMatchObject({ ok: false });
   });
