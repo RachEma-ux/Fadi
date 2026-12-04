@@ -1,8 +1,9 @@
 import { escalierIntact, niveauFini, type Escalier } from "./escaliers.js";
 /** Objet natif d'étude distinct de l'Escalier droit et de tout groupe historique. */
+import type { ParametresGardeEtudeV2, RiveGardeEscalierV2 } from "./escaliers-garde-corps-v2.js";
 import { construireGeometrieEscalierV2, type ImplantationEscalierV2, type ResultatGeometrieEscalierV2 } from "./escaliers-geometrie-v2.js";
 import { concevoirEscalierV2, type ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
-import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
+import { contexte, modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
 import { signatureGroupe } from "./murs.js";
 
 export interface ObjetEscalierV2 {
@@ -12,6 +13,13 @@ export interface ObjetEscalierV2 {
   readonly signature: string;
   readonly pose: ImplantationEscalierV2;
   readonly parametres: ParametresTypologieEscalierV2;
+  readonly gardeEtude?: GardeEtudeEscalierV2;
+}
+export interface GardeEtudeEscalierV2 {
+  readonly version: 1;
+  readonly occurrence: Id;
+  readonly rive: RiveGardeEscalierV2;
+  readonly parametres: ParametresGardeEtudeV2;
 }
 
 const objet = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -39,11 +47,25 @@ export function estParametresObjetEscalierV2(p: unknown): p is ParametresTypolog
     && concevoirEscalierV2(p as ParametresTypologieEscalierV2).ok;
 }
 
+function estGardeEtude(g: unknown, p: ParametresTypologieEscalierV2): g is GardeEtudeEscalierV2 {
+  if (!objet(g) || !champs(g, ["version", "occurrence", "rive", "parametres"]) || g.version !== 1 || !identifiant(g.occurrence)) return false;
+  const r = g.rive, m = g.parametres;
+  if (!objet(r) || !objet(m) || !champs(m, ["hauteurM", "retraitM", "sectionM"])) return false;
+  if (!(r.volee === "palier-arriere"
+    ? p.type === "divergent" && champs(r, ["volee"])
+    : champs(r, ["volee", "cote"]) && (r.cote === "gauche" || r.cote === "droite")
+      && (r.volee === "principale" || (p.type === "divergent" && (r.volee === "gauche" || r.volee === "droite"))))) return false;
+  const { hauteurM, retraitM, sectionM } = m;
+  return borne(hauteurM) && borne(retraitM) && borne(sectionM) && sectionM > 1e-6
+    && hauteurM > sectionM && hauteurM <= 10 && retraitM > sectionM/Math.sqrt(2) && retraitM < p.largeurM/2;
+}
+
 export function estObjetEscalierV2(id: Id, v: unknown): v is ObjetEscalierV2 {
-  return objet(v) && champs(v, ["id", "version", "occurrence", "signature", "pose", "parametres"])
+  return objet(v) && champs(v, ["id", "version", "occurrence", "signature", "pose", "parametres", "gardeEtude"])
     && identifiant(v.id) && v.id === id && v.version === 1 && identifiant(v.occurrence)
     && typeof v.signature === "string" && v.signature.length > 0 && v.signature.length <= 200_000
-    && estPoseV2(v.pose) && estParametresObjetEscalierV2(v.parametres);
+    && estPoseV2(v.pose) && estParametresObjetEscalierV2(v.parametres)
+    && (v.gardeEtude === undefined || (estGardeEtude(v.gardeEtude, v.parametres) && v.gardeEtude.occurrence !== v.occurrence));
 }
 
 type ResultatObjetV2 = Extract<ResultatGeometrieEscalierV2, { ok: false }>
@@ -68,7 +90,7 @@ export function poserObjetEscalierV2(m: Modele, parametres: ParametresTypologieE
 
 /** Sélection racine seulement; les marches et les axes ne sont pas des objets Escalier. */
 export function ouvrirObjetEscalierV2(m: Modele, occurrence: Id): Readonly<{
-  objet: ObjetEscalierV2; geometrie: "intacte" | "modifiee"; supports: "non-evalues"; tremie: "non-proposee";
+  objet: ObjetEscalierV2; geometrie: "intacte" | "modifiee"; gardeEtude: "absent" | "pose-etude" | "modifiee"; supports: "non-evalues"; tremie: "non-proposee";
 }> | null {
   if (!m.racine.occurrences[occurrence]) return null;
   const objets = Object.values(m.annotations?.escaliersV2 ?? {}).filter(x => x.occurrence === occurrence);
@@ -77,11 +99,15 @@ export function ouvrirObjetEscalierV2(m: Modele, occurrence: Id): Readonly<{
   const occ = m.racine.occurrences[occurrence]!;
   const z0 = niveauFini(m.annotations?.niveaux?.[objet.pose.depart]);
   const z1 = niveauFini(m.annotations?.niveaux?.[objet.pose.arrivee]);
-  const intact = z0 !== null && z1 !== null && occ.niveau === objet.pose.depart
+  const gardeLue = objet.gardeEtude?.occurrence;
+  const gardeValide = gardeLue === undefined || (!!contexte(m,occurrence).occurrences[gardeLue]
+    && Object.keys(contexte(m,gardeLue).faces).length > 0);
+  const intact = gardeValide && z0 !== null && z1 !== null && occ.niveau === objet.pose.depart
     && Math.abs((occ.transformation[11] ?? NaN) - z0) <= 1e-6
     && Math.abs((z1 - z0) - objet.parametres.hauteurM) <= 1e-6
     && signatureGroupe(m, occurrence) === objet.signature;
-  return { objet, geometrie: intact ? "intacte" : "modifiee", supports: "non-evalues", tremie: "non-proposee" };
+  return { objet, geometrie: intact ? "intacte" : "modifiee",
+    gardeEtude: gardeLue === undefined ? "absent" : intact ? "pose-etude" : "modifiee", supports: "non-evalues", tremie: "non-proposee" };
 }
 
 

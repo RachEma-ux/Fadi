@@ -47,6 +47,8 @@ export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
 export * from "./escaliers.js";
 export * from "./objet-escalier-v2.js";
+export * from "./poser-garde-etude-escalier-v2.js";
+export type { RiveGardeEscalierV2, ParametresGardeEtudeV2 } from "./escaliers-garde-corps-v2.js";
 export type { ImplantationEscalierV2 } from "./escaliers-geometrie-v2.js";
 export type { ParametresTypologieEscalierV2 } from "./escaliers-typologies-v2.js";
 export * from "./chemins.js";

@@ -43,6 +43,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   assert.equal(apres.occurrences.length, avant.occurrences.length + 1);
   assert(apres.occurrences.includes(etude.occurrence));
   assert.equal(etude.parametres.type, "courbe");
+  assert.equal(etude.gardeEtude, undefined, "aucun tronçon par défaut");
   assert.equal(etude.parametres.largeurM, 1.05);
   assert.equal(apres.pas, avant.pas + 1);
   assert.deepEqual(apres.droits, avant.droits);
@@ -55,4 +56,46 @@ export async function verifierEtudeEscalierV2({ page }) {
   await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant.pas);
   assert.deepEqual(await etat(), avant);
   console.log("✓ Escaliers V2 C : dernier type courant, consentement, étude courbe native en un pas et Undo.");
+
+  // Un tronçon reste facultatif. Un retrait qui ne peut pas porter le pied ne crée même pas l'escalier.
+  const demanderGarde = async (retrait) => {
+    await poser.click();
+    await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
+    const rive = dialogue.locator('[data-saisie-champ="gardeRive"]');
+    assert.equal(await rive.inputValue(), "aucune");
+    await rive.selectOption("principale-g");
+    await dialogue.locator('[data-saisie-champ="gardeHauteur"]').fill("1,04");
+    await dialogue.locator('[data-saisie-champ="gardeRetrait"]').fill(retrait);
+    await dialogue.locator('[data-saisie-champ="confirme"]').check();
+    await dialogue.locator("[data-planche-saisie-valider]").click();
+  };
+  await demanderGarde("0,01");
+  await statut.getByText(/Rien n’a été créé/).waitFor();
+  assert.deepEqual(await etat(), avant);
+  await demanderGarde("0,10");
+  await statut.getByText("Étude implantée").waitFor();
+  const avecGarde = await etat();
+  const e11 = avecGarde.etudes.find((e) => !avant.etudes.some((a) => a.id === e.id));
+  assert(e11?.gardeEtude, "la main courante d’étude est liée à l’annotation native");
+  assert.equal(e11.gardeEtude.parametres.hauteurM, 1.04);
+  assert.deepEqual(e11.gardeEtude.rive, { volee:"principale", cote:"gauche" });
+  assert.equal(avecGarde.pas, avant.pas + 1);
+  assert.equal(avecGarde.occurrences.length, avant.occurrences.length + 1);
+  assert.deepEqual(avecGarde.gardes, avant.gardes);
+  assert.deepEqual(avecGarde.dalles, avant.dalles);
+  const rail = await page.evaluate(({ esc, id }) => {
+    const m = window.fadiPlanche.modele();
+    const racine = m.racine.occurrences[esc], o = racine && m.definitions[racine.definition]?.contenu.occurrences[id];
+    return { racine: !!m.racine.occurrences[id], faces: o ? Object.keys(m.definitions[o.definition].contenu.faces).length : 0 };
+  }, { esc:e11.occurrence, id:e11.gardeEtude.occurrence });
+  assert.equal(rail.racine, false);
+  assert(rail.faces > 0);
+  await carte.getByRole("tab", { name:"Rouvrir" }).click();
+  await section.getByRole("button", { name:"Lire l’escalier natif sélectionné" }).click();
+  await statut.getByText(/main courante d’étude, sans remplissage/).waitFor();
+  await vue.focus();
+  await page.keyboard.press("Control+z");
+  await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant.pas);
+  assert.deepEqual(await etat(), avant);
+  console.log("✓ Escaliers V2 E11 : appui insuffisant refusé sans effet, tronçon d’étude lié et annulé avec son escalier.");
 }

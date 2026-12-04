@@ -15522,5 +15522,21 @@
 "Modifier cet objet sans le remplacer": "Edit this object without replacing it",
 "Confirmez la modification de l’objet.": "Confirm the change to the object.",
 "Vérifiez les dimensions de l’escalier.": "Check the stair dimensions.",
-"Édition refusée : la géométrie n’est plus modifiable ou les dimensions ne conviennent pas.": "Editing was declined: the stair is no longer editable or the dimensions do not fit."
+"Édition refusée : la géométrie n’est plus modifiable ou les dimensions ne conviennent pas.": "Editing was declined: the stair is no longer editable or the dimensions do not fit.",
+"Volée principale, côté gauche": "Main flight, left",
+"Volée principale, côté droit": "Main flight, right",
+"Volée gauche, côté gauche": "Left flight, left",
+"Volée gauche, côté droit": "Left flight, right",
+"Volée droite, côté gauche": "Right flight, left",
+"Volée droite, côté droit": "Right flight, right",
+"Arrière du palier": "Back of landing",
+"Main courante et poteaux d’étude, sans remplissage": "Study handrail and posts, no infill",
+"Aucun tronçon": "No rail segment",
+"Si tronçon choisi : hauteur": "If a rail is chosen: height",
+"Si tronçon choisi : retrait du bord": "If a rail is chosen: edge setback",
+"Si tronçon choisi : section carrée": "If a rail is chosen: square section",
+"Rive de tronçon invalide.": "Invalid rail segment side.",
+"Étude non posée : vérifiez les dimensions et l’appui du tronçon. Rien n’a été créé.": "Study not placed: check dimensions and the rail contact. Nothing was created.",
+"main courante d’étude, sans remplissage": "study handrail, no infill",
+"tronçon d’étude modifié ou absent": "study rail segment modified or missing"
 }

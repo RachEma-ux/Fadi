@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ajouterNiveau, modeleVide, modifierSolFini, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { traduireTexteInterface } from "../../../lib/i18n";
 import { empreinteEscaliersActifs, lireEtudeEscalierDepuisCarte, poserEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 
 const paquet = JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json", import.meta.url), "utf8")) as PaquetExtension;
@@ -63,6 +64,27 @@ describe("parcours de carte Escaliers - trois études natives sans capacité D",
     expect(await poserEtudeEscalierDepuisCarte({ ...f.o, lirePreuve:async() => ++preuves === 1 ? empreinteEscaliersActifs(paquet) : null })).toMatchObject({ ok:false });
     expect(preuves).toBe(2);
     expect(f.poses()).toBe(0);
+  });
+
+  it.each([
+    ["fr", "Main courante et poteaux d’étude, sans remplissage", "main courante d’étude, sans remplissage", "Rien n’a été créé."],
+    ["en", "Study handrail and posts, no infill", "study handrail, no infill", "Nothing was created."],
+  ] as const)("E11 : catalogue, refus et retour de l’iframe en %s", async (langue, libelle, retour, refus) => {
+    const f = fixture();
+    const v = { ...f.valeurs, gardeRive:"principale-g", gardeHauteur:1.04, gardeRetrait:0.10, gardeSection:0.04 };
+    const r = await poserEtudeEscalierDepuisCarte({ ...f.o, langue,
+      dialoguer:async () => ({ ...v, gardeRetrait:0.01 }) });
+    expect(r).toMatchObject({ ok:false, detail:expect.stringContaining(refus) });
+    expect(f.poses()).toBe(0);
+    expect(await poserEtudeEscalierDepuisCarte({ ...f.o, langue, dialoguer:async (d) => {
+      const option = d.champs.find(c => c.id === "gardeRive");
+      expect(option?.valeur).toBe("aucune");
+      expect(await traduireTexteInterface(option!.libelle,langue)).toBe(libelle);
+      return v;
+    } })).toMatchObject({ ok:true });
+    expect(f.poses()).toBe(1);
+    expect(await lireEtudeEscalierDepuisCarte({ ...f.o, langue }))
+      .toMatchObject({ ok:true, resultat:{ gardeEtude:"pose-etude", libelleGarde:retour, supports:"non-evalues" } });
   });
 
   it("n’offre pas une lecture retardée si la sélection ou la carte a changé", async () => {

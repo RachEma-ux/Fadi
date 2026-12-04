@@ -1,7 +1,8 @@
-import { calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
+import { calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type RiveGardeEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
+import { traduireTexteInterface } from "../../../lib/i18n";
 
 export const ACTION_ESCALIER_DROIT_NATIF = "poser-droit-natif";
 export const ACTION_POSER_ETUDE_ESCALIER = "poser-etude-native";
@@ -160,6 +161,18 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
     ({ genre: "nombre" as const, id, libelle, valeur, min, max, unite });
   const choix = (id: string, libelle: string, options: readonly (readonly [string, string])[]) =>
     ({ genre: "choix" as const, id, libelle, valeur: options[0]![0], choix: options.map(([valeur, libelle]) => ({ valeur, libelle })) });
+  // Choix facultatif : un seul tronçon, sans défaut de rive ni droit générique côté Worker.
+  const rives: { readonly id: string; readonly libelle: string; readonly rive: RiveGardeEscalierV2 }[] = [
+    { id:"principale-g", libelle:"Volée principale, côté gauche", rive:{ volee:"principale", cote:"gauche" } },
+    { id:"principale-d", libelle:"Volée principale, côté droit", rive:{ volee:"principale", cote:"droite" } },
+  ];
+  if (type === "divergent") rives.push(
+    { id:"gauche-g", libelle:"Volée gauche, côté gauche", rive:{ volee:"gauche", cote:"gauche" } },
+    { id:"gauche-d", libelle:"Volée gauche, côté droit", rive:{ volee:"gauche", cote:"droite" } },
+    { id:"droite-g", libelle:"Volée droite, côté gauche", rive:{ volee:"droite", cote:"gauche" } },
+    { id:"droite-d", libelle:"Volée droite, côté droit", rive:{ volee:"droite", cote:"droite" } },
+    { id:"palier", libelle:"Arrière du palier", rive:{ volee:"palier-arriere" } },
+  );
   const typeNom = type === "courbe" ? t("courbe", "curved") : type === "helicoidal" ? t("hélicoïdal", "helical") : t("à double volée divergente", "bifurcating");
   const v = await o.dialoguer({ titre: t(`Confirmer l’étude : escalier ${typeNom}`, `Confirm study: ${typeNom} stair`), champs: [
     { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:niveauxChoix[0]!.valeur, choix:niveauxChoix },
@@ -183,6 +196,11 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
       choix("sens",t("Sens de montée","Direction of ascent"), [["gauche",t("Gauche","Left")],["droite",t("Droite","Right")]]),
       ...(type === "helicoidal" ? [nombre("degagement",t("Dégagement demandé entre tours", "Requested clearance between turns"), 2, 0.01, 20)] : []),
     ]),
+    choix("gardeRive", "Main courante et poteaux d’étude, sans remplissage",
+      [["aucune","Aucun tronçon"], ...rives.map(r => [r.id,r.libelle] as const)]),
+    nombre("gardeHauteur", "Si tronçon choisi : hauteur", 1, 0.01, 10),
+    nombre("gardeRetrait", "Si tronçon choisi : retrait du bord", 0.10, 0.001, 5),
+    nombre("gardeSection", "Si tronçon choisi : section carrée", 0.04, 0.001, 1),
     { genre:"case", id:"confirme", libelle:t("Créer une étude sans support ni garde-corps validés, sans trémie ni IFC", "Create a study without certified supports or guards, opening or IFC"), valeur:false },
   ] });
   if (v === null) return { ok: true, resultat: { annule: true } };
@@ -205,11 +223,17 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   const parametres: ParametresTypologieEscalierV2 = type === "divergent"
     ? { ...commun, type, contremarchesAvantPalier:lireNombre(v.palierRang), profondeurPalierM:lireNombre(v.palierProfondeur) }
     : type === "helicoidal" ? { ...commun, ...radial, type, degagementEntreToursM:lireNombre(v.degagement) } : { ...commun, ...radial, type };
+  const refusGarde = (detail: string) => traduireReponseEscalierPourCarte(refus(detail), o.langue);
+  const rive = rives.find(r => r.id === v.gardeRive)?.rive;
+  if (v.gardeRive !== undefined && v.gardeRive !== "aucune" && !rive) return refusGarde("Rive de tronçon invalide.");
   const confirmation = creerConfirmationEscalierDroitHote(o);
   const p = confirmation.preparerEtudeV2({ parametres, pose: { depart, arrivee, xM:lireNombre(v.piedX), yM:lireNombre(v.piedY),
-    angleRad:lireNombre(v.orientation) * Math.PI / 180 } });
-  if (!p || !confirmation.confirmer(p.confirmation).ok) return refus(t("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.",
-    "Study declined: check the levels, going, radius or landing."));
+    angleRad:lireNombre(v.orientation) * Math.PI / 180 }, ...(rive ? { gardeEtude:{
+      rive, parametres:{ hauteurM:lireNombre(v.gardeHauteur), retraitM:lireNombre(v.gardeRetrait), sectionM:lireNombre(v.gardeSection) },
+    } } : {}) });
+  if (!p || !confirmation.confirmer(p.confirmation).ok) return rive
+    ? refusGarde("Étude non posée : vérifiez les dimensions et l’appui du tronçon. Rien n’a été créé.")
+    : refus(t("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.", "Study declined: check the levels, going, radius or landing."));
   return { ok:true, resultat:{ annule:false } };
 }
 
@@ -225,10 +249,14 @@ export async function lireEtudeEscalierDepuisCarte(o: {
   if (s.length !== 1 || !initial.racine || !o.panneauActif()) return refus(t("Sélectionnez un escalier natif à la racine.", "Select one native stair at the root."));
   const [empreinte, preuve] = await Promise.all([empreinteEscaliersActifs(o.paquet), o.lirePreuve()]);
   if (!empreinte || preuve !== empreinte) return refus(t("Le paquet Escaliers officiel actif ne peut pas être vérifié.", "The active official stairs package could not be verified."));
-  const apres = o.lire(), ids = o.selection();
-  if (!o.panneauActif() || !apres.racine || apres.planche !== initial.planche || apres.modele !== initial.modele
-    || apres.revision !== initial.revision || ids.length !== 1 || ids[0] !== s[0])
-    return refus(t("La sélection ou la Planche a changé. Réessayez.", "The selection or drawing changed. Try again."));
+  const stale = () => refus(t("La sélection ou la Planche a changé. Réessayez.", "The selection or drawing changed. Try again."));
+  const selectionCourante = (e: EtatHote) => {
+    const ids = o.selection();
+    return o.panneauActif() && e.racine && e.planche === initial.planche && e.modele === initial.modele
+      && e.revision === initial.revision && ids.length === 1 && ids[0] === s[0];
+  };
+  const apres = o.lire();
+  if (!selectionCourante(apres)) return stale();
   const r = lireEscalierNatifParOccurrence(apres.modele, s[0]!);
   if (!r || apres.modele.racine.occurrences[s[0]!]!.masquee) return refus(t("La sélection n’est pas un escalier natif.", "The selection is not a native stair."));
   if (r.genre === "droit") {
@@ -245,8 +273,12 @@ export async function lireEtudeEscalierDepuisCarte(o: {
       ...(eDroitModifiable(apres, e.occurrence) ? { cibleEdition:{ occurrence:e.occurrence, revision:apres.revision } } : {}) } };
   }
   const p = r.objet.parametres;
+  const garde = r.gardeEtude === "pose-etude" ? "main courante d’étude, sans remplissage"
+    : r.gardeEtude === "modifiee" ? "tronçon d’étude modifié ou absent" : "";
+  const libelleGarde = garde && await traduireTexteInterface(garde, o.langue === "en" ? "en" : "fr");
+  if (!selectionCourante(o.lire())) return stale();
   return { ok:true, resultat: { type:p.type, hauteurM:p.hauteurM, contremarches:p.contremarches, gironM:p.gironM, largeurM:p.largeurM,
-    materiau:p.materiau, contexte:p.contexte, geometrie:r.geometrie, supports:r.supports, tremie:r.tremie } };
+    materiau:p.materiau, contexte:p.contexte, geometrie:r.geometrie, gardeEtude:r.gardeEtude, libelleGarde, supports:r.supports, tremie:r.tremie } };
 }
 
 

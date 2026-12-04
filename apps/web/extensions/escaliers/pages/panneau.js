@@ -524,7 +524,8 @@
         } else if (r && Object.hasOwn(typesEtude, r.type)) {
           statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
             + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
-            + lireDeclarationsEtude(r);
+            + lireDeclarationsEtude(r)
+            + (typeof r.libelleGarde === "string" && r.libelleGarde ? " · " + r.libelleGarde : "");
         }
       }, function (e) {
         if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
