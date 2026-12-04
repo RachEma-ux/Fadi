@@ -1369,6 +1369,7 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
     emprise(p, 6, 6, 8, 8);
     const n = p.etat.pas.length;
+    const avantPlateforme = p.etat.modele;
     const e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
     expect(p.derniereAlerte()).toBe("");
     expect(p.etat.avis.map((a) => a.texte)).toContain("Plateforme posée à 12,00 m (64,0 m²), talus raccordés au terrain fini.");
@@ -1390,6 +1391,13 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     const v = volumes(e);
     expect(v["Déblai"]).toBeGreaterThan(0);
     expect(v["Remblai"]).toBeGreaterThan(0);
+    // Le terrain fini change (ici, le dessin d'avant la plateforme revient, comme après une annulation) : les résultats
+    // d'avant ne sont plus affichés.
+    p.etat.modele = avantPlateforme;
+    const apres = (await p.action("etat", { onglet: "terrassement" })) as EtatT;
+    expect(apres.lignes).toEqual([]);
+    expect(apres.resultats).toEqual([]);
+    expect(apres.vide).toBe("Volumes non calculés : lancez le calcul.");
   });
 
   it("volumes exacts : plateforme d'1 m sur un terrain plat, talus de 2 pour 1 (tronc de pyramide aux angles arrondis)", async () => {

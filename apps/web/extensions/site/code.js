@@ -3834,11 +3834,17 @@ async function poserLaPlateforme() {
   await refaireTerrainFini(r.fini, M, x.op.plateforme);
   var s = 0;
   for (var i = 0; i < g.poly.length; i++) { var a = g.poly[i], b = g.poly[(i + 1) % g.poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
-  terrassement.plateforme = { cote: g.c, aire: Math.abs(s) / 2, hD: g.hD, hR: g.hR };
+  terrassement.plateforme = { cote: g.c, aire: Math.abs(s) / 2, hD: g.hD, hR: g.hR, cle: cleTerrains(await terrains()) };
   terrassement.volumes = null;
   await info(y.posee(fixe(g.c, 2, sep) + " m", aire(Math.abs(s) / 2, sep)));
   await calculerVolumes(true);
 }
+
+/**
+ * Clé des terrains d'où viennent les résultats : chaque retouche refait le terrain fini (nouvel objet), une annulation
+ * rend l'ancien. Un résultat dont la clé n'est plus celle des terrains présents n'est plus affiché.
+ */
+var cleTerrains = function (t) { return (t.finis[0] ? t.finis[0].objet.id : "") + "|" + (t.naturels[0] ? t.naturels[0].objet.id : ""); };
 
 async function calculerVolumes(silencieux) {
   var y = tx().terrassement;
@@ -3846,6 +3852,7 @@ async function calculerVolumes(silencieux) {
   var d = await deuxTerrains();
   if (d.motif) { terrassement.volumes = null; return silencieux ? null : alerte(d.motif); }
   terrassement.volumes = volumesEntre(d.naturel, trianglesDuMaillage(d.maillage));
+  terrassement.volumes.cle = cleTerrains(await terrains());
   if (!silencieux) await info(y.volumes(fixe(terrassement.volumes.deblai, 1, sep) + " m³", fixe(terrassement.volumes.remblai, 1, sep) + " m³"));
 }
 
@@ -3892,12 +3899,12 @@ async function etatTerrassement(sep) {
   e.inactifs["cote-equilibre"] = emprise || talus || (!t.naturels.length ? y.sansNaturel : null);
   e.inactifs["calculer-volumes"] = motif || (!t.naturels.length ? y.sansNaturel : null);
   if (motif) { e.vide = motif; return e; }
-  var p = terrassement.plateforme;
+  var p = terrassement.plateforme && terrassement.plateforme.cle === cleTerrains(t) ? terrassement.plateforme : null;
   if (p) {
     e.resultats.push({ libelle: y.res.plateforme, valeur: fixe(p.cote, 2, sep) + " m · " + aire(p.aire, sep) });
     e.resultats.push({ libelle: y.res.talus, valeur: fixe(p.hD, 2, sep) + " / " + fixe(p.hR, 2, sep) });
   }
-  var v = terrassement.volumes;
+  var v = terrassement.volumes && terrassement.volumes.cle === cleTerrains(t) ? terrassement.volumes : null;
   if (!v) { e.vide = y.res.nonCalcule; return e; }
   e.lignes.push({ genre: "ligne", cellules: [y.lignes.deblai, fixe(v.deblai, 1, sep)] });
   e.lignes.push({ genre: "ligne", cellules: [y.lignes.remblai, fixe(v.remblai, 1, sep)] });
