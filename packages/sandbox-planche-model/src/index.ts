@@ -43,6 +43,7 @@ export * from "./copier-chemin-f02.js";
 export * from "./pousser-etendu-f02.js";
 export * from "./deformer-f02.js";
 export * from "./projeter-face-f02.js";
+export * from "./plier-f02.js";
 export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
 export * from "./escaliers.js";

@@ -223,6 +223,27 @@ export interface VueOutil {
     readonly composantPartage: boolean;
     readonly pret: boolean;
   };
+  /** (F02, lot 6) Panneau « Plier ». */
+  readonly plier?: {
+    readonly mode: import("../plier-f02.js").ModePlier;
+    readonly valeur: string;
+    readonly charniere: import("../deformer-f02.js").AxeDeformer | null;
+    readonly charniereParDefaut: boolean;
+    readonly longueurAxe: import("../deformer-f02.js").AxeDeformer | null;
+    readonly longueur: number | null;
+    readonly segments: string;
+    readonly pointFixeClique: boolean;
+    readonly angle: number | null;
+    readonly rayon: number | null;
+    readonly courbeChoisie: boolean;
+    readonly courbe: number | null;
+    readonly courbeAretes: number;
+    readonly courbeFermee: boolean;
+    readonly sommets: number | null;
+    /** Faces longues redécoupées en segments ; `null` sans coupe. */
+    readonly longues: number | null;
+    readonly pret: boolean;
+  };
   readonly coplanaire?: {
     readonly mode: import("../modification-f02.js").ModePlan;
     readonly altitude: string;
