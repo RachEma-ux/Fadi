@@ -1,10 +1,12 @@
-import { hauteurAFranchir, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
+import { calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
+import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
 
 export const ACTION_ESCALIER_DROIT_NATIF = "poser-droit-natif";
 export const ACTION_POSER_ETUDE_ESCALIER = "poser-etude-native";
 export const ACTION_LIRE_ETUDE_ESCALIER = "lire-etude-native";
+export const ACTION_MODIFIER_DROIT_NATIF = "modifier-droit-natif";
 
 // Même contrat JSON canonique que le registre système de livraison API, jamais un hash fourni par le Worker.
 function canonique(v: unknown): string {
@@ -56,22 +58,46 @@ export async function poserEscalierDroitDepuisCarte(o: ContextePose): Promise<Re
   if (niveaux.length < 2 || niveaux.length > 40) return refus(t("Deux à quarante niveaux finis sont nécessaires pour choisir le départ et l’arrivée.", "Two to forty finished levels are required to choose the start and arrival."));
   const choix = niveaux.map(({ id, nom }) => ({ valeur: id, libelle: nom.slice(0,60) }));
   const nombre = (id: string, libelle: string, valeur: number, min = -1e6, max = 1e6) => ({ genre:"nombre" as const, id, libelle, valeur, min, max, unite:"m" });
+  const matieres = Object.values(initial.modele.annotations?.materiaux ?? {})
+    .sort((a,b) => a.nom.localeCompare(b.nom, o.langue === "en" ? "en" : "fr") || a.id.localeCompare(b.id))
+    .map(m => ({ valeur: m.id, libelle: m.nom.slice(0,60) }));
+  const nonRenseigne = { valeur: "", libelle: t("Non renseigné", "Not specified") };
+  const choixFacultatif = (id: string, libelle: string, options: readonly (readonly [string, string])[]) =>
+    ({ genre: "choix" as const, id, libelle, valeur: "", choix: [nonRenseigne, ...options.map(([valeur, libelle]) => ({ valeur, libelle }))] });
   const v = await o.dialoguer({ titre: t("Préparer la pose d’un droit natif", "Prepare native straight stair placement"), champs: [
     { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:choix[0]!.valeur, choix },
     { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:choix[1]!.valeur, choix },
     nombre("piedX","X (départ / start)",0), nombre("piedY","Y (départ / start)",0),
     nombre("arriveeX","X (arrivée / arrival)",(n-1)*g), nombre("arriveeY","Y (arrivée / arrival)",0),
     nombre("paillasse",t("Paillasse","Waist slab"),0.18,0.01,10),
+    { genre:"choix", id:"materiau", libelle:t("Matière déclarée du projet (sans peinture)", "Declared project material (no paint)"), valeur:"", choix:[nonRenseigne, ...matieres] },
+    choixFacultatif("usage", t("Usage déclaré du bâtiment", "Declared building use"), [
+      ["habitation", t("Habitation", "Residential")], ["bureaux", t("Bureaux", "Office")], ["enseignement", t("Enseignement", "Education")],
+      ["commerce-hotellerie", t("Commerce / hôtellerie", "Retail / hospitality")], ["sante", t("Santé", "Healthcare")],
+      ["industrie", t("Industrie", "Industrial")], ["mixte", t("Mixte", "Mixed")], ["autre", t("Autre", "Other")],
+    ]),
+    choixFacultatif("exposition", t("Exposition déclarée", "Declared exposure"), [
+      ["interieur",t("Intérieur","Interior")], ["exterieur-abrite",t("Extérieur abrité","Sheltered exterior")],
+      ["exterieur-expose",t("Extérieur exposé","Exposed exterior")],
+    ]),
   ] });
   if (v === null) return { ok: true, resultat: { annule:true } };
   if (!courant()) return horsContexte();
   if (await o.lirePreuve() !== empreinte) return preuveRefusee();
   if (!courant()) return horsContexte();
   const lireNombre = (x: unknown) => typeof x === "number" && Number.isFinite(x) ? x : NaN;
+  const lireDeclaration = (x: string | number | boolean | undefined) => x === "" ? undefined : x;
+  const materiau = lireDeclaration(v.materiau), usage = lireDeclaration(v.usage), exposition = lireDeclaration(v.exposition);
+  const declare = materiau !== undefined || usage !== undefined || exposition !== undefined;
+  const contexteV2 = { format: FORMAT_CONTEXTE_ESCALIER_DROIT,
+    ...(materiau !== undefined ? { materiau } : {}), ...(usage !== undefined ? { usage } : {}), ...(exposition !== undefined ? { exposition } : {}) };
+  if (declare && (!estContexteEscalierDroitV2(contexteV2) || (contexteV2.materiau !== undefined && !Object.hasOwn(initial.modele.annotations?.materiaux ?? {}, contexteV2.materiau))))
+    return refus(t("Vérifiez la matière du projet, l’usage et l’exposition déclarés.", "Check the declared project material, use and exposure."));
   const pose = creerConfirmationEscalierDroitHote(o);
   const p = pose.preparer({
     pied:v3(lireNombre(v.piedX),lireNombre(v.piedY),0), arrivee:v3(lireNombre(v.arriveeX),lireNombre(v.arriveeY),0),
-    parametres:{ depart:String(v.depart ?? ""), arrivee:String(v.arrivee ?? ""), largeur:w, contremarches:n, paillasse:lireNombre(v.paillasse) },
+    parametres:{ depart:String(v.depart ?? ""), arrivee:String(v.arrivee ?? ""), largeur:w, contremarches:n, paillasse:lireNombre(v.paillasse),
+      ...(declare && estContexteEscalierDroitV2(contexteV2) ? { contexteV2 } : {}) },
   });
   if (!p) return refus(t("Pose refusée : vérifiez les niveaux, la volée et la paillasse.", "Placement declined: check the levels, flight and waist slab."));
   const fmt = new Intl.NumberFormat(o.langue === "en" ? "en" : "fr", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
@@ -196,7 +222,7 @@ export async function lireEtudeEscalierDepuisCarte(o: {
   const refus = (detail: string): ReponseActionPanneau => ({ ok: false, erreur: "etude_native_indisponible", detail });
   const initial = o.lire();
   const s = o.selection();
-  if (s.length !== 1 || !initial.racine || !o.panneauActif()) return refus(t("Sélectionnez une étude d’escalier à la racine.", "Select one stair study at the root."));
+  if (s.length !== 1 || !initial.racine || !o.panneauActif()) return refus(t("Sélectionnez un escalier natif à la racine.", "Select one native stair at the root."));
   const [empreinte, preuve] = await Promise.all([empreinteEscaliersActifs(o.paquet), o.lirePreuve()]);
   if (!empreinte || preuve !== empreinte) return refus(t("Le paquet Escaliers officiel actif ne peut pas être vérifié.", "The active official stairs package could not be verified."));
   const apres = o.lire(), ids = o.selection();
@@ -204,8 +230,75 @@ export async function lireEtudeEscalierDepuisCarte(o: {
     || apres.revision !== initial.revision || ids.length !== 1 || ids[0] !== s[0])
     return refus(t("La sélection ou la Planche a changé. Réessayez.", "The selection or drawing changed. Try again."));
   const r = lireEscalierNatifParOccurrence(apres.modele, s[0]!);
-  if (r?.genre !== "v2-etude") return refus(t("La sélection n’est pas une étude d’escalier native.", "The selection is not a native stair study."));
+  if (!r || apres.modele.racine.occurrences[s[0]!]!.masquee) return refus(t("La sélection n’est pas un escalier natif.", "The selection is not a native stair."));
+  if (r.genre === "droit") {
+    const e = r.objet;
+    const c = calculEscalier(apres.modele, e);
+    // La dernière marche représente (n-1)/n de la hauteur réellement posée. Les niveaux actuels sont lus séparément.
+    const zHaut = r.geometrie === "intacte" ? Object.values(contexte(apres.modele, e.occurrence).sommets)
+      .reduce((z, s) => Math.max(z, s.position.z), -Infinity) : -Infinity;
+    const h = (zHaut - e.a.z) / (e.contremarches - 1);
+    return { ok:true, resultat:{ type:"droit", hauteurM:Number.isFinite(h) && h > 0 ? h * e.contremarches : null,
+      hauteurNiveauxM:c?.hauteur ?? null, contremarches:e.contremarches,
+      contremarcheM:Number.isFinite(h) && h > 0 ? h : null, longueurM:longueurVolee(e), gironM:longueurVolee(e) / (e.contremarches - 1),
+      largeurM:e.largeur, paillasseM:e.paillasse, geometrie:r.geometrie, contexteDroit:lireContexteEscalierDroit(apres.modele,e),
+      ...(eDroitModifiable(apres, e.occurrence) ? { cibleEdition:{ occurrence:e.occurrence, revision:apres.revision } } : {}) } };
+  }
   const p = r.objet.parametres;
   return { ok:true, resultat: { type:p.type, hauteurM:p.hauteurM, contremarches:p.contremarches, gironM:p.gironM, largeurM:p.largeurM,
     materiau:p.materiau, contexte:p.contexte, geometrie:r.geometrie, supports:r.supports, tremie:r.tremie } };
+}
+
+
+function eDroitModifiable(e: EtatHote, occurrence: Id) {
+  if (e.lectureSeule || !e.racine) return null;
+  const r = lireEscalierNatifParOccurrence(e.modele, occurrence);
+  const o = e.modele.racine.occurrences[occurrence];
+  if (r?.genre !== "droit" || r.geometrie !== "intacte" || !o || o.verrouille || o.masquee
+    || (o.balise && e.modele.annotations?.balises?.[o.balise]?.verrouillee)) return null;
+  return r.objet;
+}
+
+/** Le Worker ne fournit aucune cote d’édition : le seul chemin passe par la sélection hôte et un accord natif. */
+export async function modifierEscalierDroitDepuisCarte(o: ContextePose & { selection: () => readonly Id[] }): Promise<ReponseActionPanneau> {
+  const refus = (detail: string) => traduireReponseEscalierPourCarte({ ok:false, erreur:"edition_native_indisponible", detail }, o.langue);
+  const stale = () => refus("Relisez le droit natif sélectionné sur cette Planche en édition.");
+  const preuveRefusee = () => refus("Le paquet Escaliers officiel actif ne peut pas être vérifié.");
+  const initial = o.lire(), selection = o.selection(), id = selection[0];
+  const demande = o.donnees as { occurrence?: unknown; revision?: unknown } | null;
+  if (selection.length !== 1 || !id || demande?.occurrence !== id || demande.revision !== initial.revision) return stale();
+  const cible = eDroitModifiable(initial, id);
+  if (!cible) return stale();
+  const courant = () => {
+    const e = o.lire(), ids = o.selection();
+    return e.canalActif === o.canalOfficiel && !e.lectureSeule && e.racine && e.planche === initial.planche
+      && e.revision === initial.revision && e.modele === initial.modele && ids.length === 1 && ids[0] === id;
+  };
+  if (!courant()) return stale();
+  const [empreinte, preuve] = await Promise.all([empreinteEscaliersActifs(o.paquet), o.lirePreuve()]);
+  if (!empreinte || preuve !== empreinte) return preuveRefusee();
+  if (!courant()) return stale();
+  const v = await o.dialoguer({
+    titre: "Modifier le droit natif sélectionné",
+    champs: [
+      { genre:"nombre", id:"largeur", libelle:"Largeur", valeur:cible.largeur, min:0.01, max:100, unite:"m" },
+      { genre:"nombre", id:"contremarches", libelle:"Contremarches", valeur:cible.contremarches, min:2, max:200, unite:null },
+      { genre:"nombre", id:"paillasse", libelle:"Paillasse", valeur:cible.paillasse, min:0.01, max:10, unite:"m" },
+      { genre:"case", id:"confirme", libelle:"Modifier cet objet sans le remplacer", valeur:false },
+    ],
+  });
+  if (!v) return { ok:true, resultat:{ annule:true } };
+  if (v.confirme !== true) return refus("Confirmez la modification de l’objet.");
+  if (!courant()) return stale();
+  if (await o.lirePreuve() !== empreinte) return preuveRefusee();
+  if (!courant()) return stale();
+  const dansBornes = (x: unknown, min: number, max: number): x is number => typeof x === "number" && Number.isFinite(x) && x >= min && x <= max;
+  const { largeur, contremarches, paillasse } = v;
+  if (!dansBornes(largeur,0.01,100) || !dansBornes(contremarches,2,200) || !Number.isInteger(contremarches) || !dansBornes(paillasse,0.01,10))
+    return refus("Vérifiez les dimensions de l’escalier.");
+  const r = modifierEscalier(initial.modele, cible.id, { largeur, contremarches, paillasse }, cible.signature);
+  if (!r.ok) return refus("Édition refusée : la géométrie n’est plus modifiable ou les dimensions ne conviennent pas.");
+  if (r.modele === initial.modele) return { ok:true, resultat:{ annule:false, change:false } };
+  if (!o.appliquerSiCourant(initial, r.modele, cible.occurrence)) return stale();
+  return { ok:true, resultat:{ annule:false, change:true } };
 }

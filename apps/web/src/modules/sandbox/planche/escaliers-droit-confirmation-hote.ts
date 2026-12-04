@@ -53,7 +53,7 @@ export function creerConfirmationEscalierDroitHote(o: {
       if (![ds.altitude + ds.solFini, as.altitude + as.solFini].every(borne)) return null;
       if (!borne(p.largeur) || p.largeur <= 0 || !borne(p.paillasse) || p.paillasse <= 0 ||
           !Number.isInteger(p.contremarches) || p.contremarches < 2 || p.contremarches > 200) return null;
-      const saisie = { pied: { ...s.pied }, arrivee: { ...s.arrivee }, parametres: { ...p } };
+      const saisie = { pied: { ...s.pied }, arrivee: { ...s.arrivee }, parametres: { ...p, ...(p.contexteV2 ? { contexteV2: { ...p.contexteV2 } } : {}) } };
       const empreinte = empreinteEscalier({ a: saisie.pied, b: saisie.arrivee, largeur: p.largeur }, ds.altitude + ds.solFini);
       if (!empreinte.every(({x,y,z}) => [x,y,z].every(borne))) return null;
       const r = poserEscalier(etat.modele, saisie.pied, saisie.arrivee, saisie.parametres);
