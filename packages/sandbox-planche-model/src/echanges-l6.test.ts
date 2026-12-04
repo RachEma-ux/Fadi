@@ -14,6 +14,7 @@ import {
   objetsNonAffiches,
   ouvrirEnveloppeNatif,
   poserTraces,
+  poserTracesGroupes,
   preparerExport,
   rapportCollage,
   rapportExport,
@@ -355,6 +356,14 @@ describe("cas 2, lot 6 — coller un tracé (n° 112)", () => {
     expect(l.unite).toBe("mm");
     expect(l.traces.map((t) => [t.points.length, t.ferme])).toEqual([[2, false], [3, true]]);
     expect(l.refuses).toBe(1);
+  });
+  it("(F03, lot 3) SVG ouvert avec ses groupes : la Bézier d'un groupe y devient une courbe libre", () => {
+    const l = lireTraceColle('<svg><g id="Courbes"><path d="M0 0 C 0 10 10 10 10 0 S 20 -10 20 0"/></g></svg>')!;
+    const r = poserTracesGroupes(modeleVide(), l, { metresParUnite: 1, echelle: 1, repere: REPERE_DU_MODELE, garderGroupes: true, nomFichier: "plan" });
+    const libres = Object.values(r.modele.definitions).flatMap((d) => Object.values(d.contenu.courbes)).filter((k) => k.genre === "libre");
+    expect(r.groupes).toBe(1);
+    expect(libres).toHaveLength(1);
+    expect(libres[0]!.controle?.type === "bezier" && libres[0]!.controle.ancres).toHaveLength(3);
   });
   it("(F03, lot 3) DXF : SPLINE de degré ≤ 3 lue en courbe libre exacte ; rationnelle ou de degré 5 refusée", () => {
     const spline = (deg: number, noeuds: number[], pts: number[][], poids: number[] = []) => ["0", "SPLINE", "70", "8", "71", String(deg), "72", String(noeuds.length), "73", String(pts.length), ...noeuds.flatMap((k) => ["40", String(k)]), ...poids.flatMap((w) => ["41", String(w)]), ...pts.flatMap(([x, y]) => ["10", String(x), "20", String(y), "30", "0"])];
