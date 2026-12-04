@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { appliquerDeltaPlanche, differencePlanche } from "./delta.js";
 import { modifierDalle, poserDalle } from "./dalles.js";
 import { calculEscalier, dalleDArrivee, empreinteEscalier, escalierDeOccurrence, escalierIntact, estEscalier, hauteurAFranchir, modifierEscalier, poserEscalier, profilVolee, tremiePercee } from "./escaliers.js";
-import { boiteOccurrence, estSolide, modeleVide, volume, type Modele } from "./geometrie-libre.js";
+import { boiteOccurrence, estSolide, modeleVide, verrouillerOccurrences, volume, type Modele } from "./geometrie-libre.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
 import { v3 } from "./vecteur.js";
 
@@ -84,10 +84,38 @@ describe("escaliers", () => {
     const x = e.modele.annotations!.escaliers![r.id]!;
     expect(Object.keys(e.modele.annotations!.escaliers!)).toEqual([r.id]);
     expect(x.contremarches).toBe(17);
+    const origine = r.modele.annotations!.escaliers![r.id]!.occurrence;
+    expect(x.occurrence).toBe(origine);
+    expect(e.modele.racine.occurrences[origine]).toEqual(r.modele.racine.occurrences[origine]);
+    const deuxieme = ok(modifierEscalier(e.modele, r.id, { largeur: 1.1 }, x.signature));
+    expect(deuxieme.modele.annotations?.escaliers?.[r.id]?.occurrence).toBe(origine);
     expect(boiteOccurrence(e.modele, x.occurrence)!.max.y).toBeCloseTo(0.6, 9);
     const delta = differencePlanche(modeleVide(), e.modele)!;
     expect(appliquerDeltaPlanche(modeleVide(), delta)?.annotations?.escaliers?.[r.id]).toEqual(x);
     expect(estEscalier(r.id, x)).toBe(true);
     expect(estEscalier(r.id, { ...x, contremarches: 1.5 })).toBe(false);
   });
+
+  it("refuse un modèle non natif, une empreinte périmée, un groupe partagé ou verrouillé, ou une face modifiée", () => {
+    const { m, r1, r2 } = deuxNiveaux();
+    const r = ok(poserEscalier(m, v3(0, 0, 0), v3(4.2, 0, 0), P(r1, r2)));
+    const m1 = r.modele;
+    const esc = m1.annotations!.escaliers![r.id]!;
+    const occ = m1.racine.occurrences[esc.occurrence]!;
+    const def = m1.definitions[occ.definition]!;
+    const cleFace = Object.keys(def.contenu.faces)[0]!;
+    const face = def.contenu.faces[cleFace]!;
+    const change = { largeur: 1.2 };
+    expect(modifierEscalier(m1, occ.id, change)).toEqual({ ok: false, erreur: "absent" });
+    expect(modifierEscalier(m1, r.id, change, "ancienne-signature")).toEqual({ ok: false, erreur: "construction" });
+    expect(modifierEscalier(verrouillerOccurrences(m1, [occ.id], true).modele, r.id, change)).toEqual({ ok: false, erreur: "construction" });
+    const partage = { ...m1, racine: { ...m1.racine, occurrences: { ...m1.racine.occurrences, copie: { ...occ, id: "copie" } } } };
+    expect(modifierEscalier(partage, r.id, change)).toEqual({ ok: false, erreur: "construction" });
+    const faceMasquee = { ...m1, definitions: { ...m1.definitions, [def.id]: { ...def, contenu: { ...def.contenu, faces: { ...def.contenu.faces, [cleFace]: { ...face, masquee: true } } } } } };
+    expect(escalierIntact(faceMasquee, esc)).toBe(true); // L’empreinte historique ne voit pas cet attribut.
+    expect(modifierEscalier(faceMasquee, r.id, change)).toEqual({ ok: false, erreur: "construction" });
+    expect(ok(modifierEscalier(m1, r.id, {}, esc.signature)).modele).toBe(m1);
+    expect(modifierEscalier(m1, r.id, { contremarches: 201 })).toEqual({ ok: false, erreur: "contremarches" });
+  });
+
 });

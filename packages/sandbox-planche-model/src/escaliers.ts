@@ -15,8 +15,8 @@
  */
 import type { Niveau } from "./annotations.js";
 import { aireSignee, dallesDuModele, type Dalle } from "./dalles.js";
-import { type Id, type Modele, ajouterSegments, contexte, effacerEntites, estSolide, grouperVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, volume } from "./geometrie-libre.js";
-import { reprendreAttributs, signatureGroupe } from "./murs.js";
+import { type Contexte, type Id, type Modele, ajouterSegments, contexte, estSolide, grouperVide, modeleVide, modifierAnnotations, pousserTirer, rattacherOccurrencesNiveau, remplacerContenuDefinition, volume } from "./geometrie-libre.js";
+import { signatureGroupe } from "./murs.js";
 import type { Vec3 } from "./vecteur.js";
 
 export interface Escalier {
@@ -170,28 +170,76 @@ export function escalierIntact(m: Modele, e: Pick<Escalier, "occurrence" | "sign
   return signatureGroupe(m, e.occurrence) === e.signature;
 }
 
-/** Modifie un escalier (largeur, contremarches, paillasse) : reconstruit sous le même identifiant, attributs du groupe repris. */
-export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<ParametresEscalier, "largeur" | "contremarches" | "paillasse">>): ResultatEscalier {
+/** Forme topologique et attributs des sous-entités, sans les identifiants alloués par le noyau. */
+function signatureContenuNatif(c: Contexte): string | null {
+  if (Object.keys(c.occurrences).length || Object.keys(c.courbes).length) return null;
+  const points = Object.values(c.sommets).map((s) => [s.id, JSON.stringify(s.position)] as const);
+  const aretes = Object.values(c.aretes);
+  const faces = Object.values(c.faces);
+  // La construction native est bornée à 200 contremarches. Refuser les contenus démesurés avant de comparer leurs boucles.
+  if (points.length > 1600 || aretes.length > 2600 || faces.length > 1000 || faces.some((f) => f.trous.length || f.exterieur.length > 900)) return null;
+  const positions = new Map(points);
+  if (new Set(positions.values()).size !== points.length ||
+      aretes.some((a) => !positions.has(a.a) || !positions.has(a.b)) ||
+      faces.some((f) => f.exterieur.some((id) => !positions.has(id)))) return null;
+  const couronne = (ids: readonly Id[]): string => {
+    const q = ids.map((id) => positions.get(id) ?? "inconnu");
+    return q.map((_, i) => [...q.slice(i), ...q.slice(0, i)].join(";")).sort()[0] ?? "";
+  };
+  return JSON.stringify([
+    points.map(([, p]) => p).sort(),
+    aretes.map(({ id: _id, a, b, ...attributs }) => JSON.stringify([[positions.get(a), positions.get(b)].sort(), attributs])).sort(),
+    faces.map(({ id: _id, exterieur, trous, ...attributs }) => JSON.stringify([couronne(exterieur), trous.map(couronne).sort(), attributs])).sort(),
+  ]);
+}
+
+/** Des cotes et autres annotations peuvent viser une sous-entité : ne pas rendre leur ancrage orphelin. */
+function referenceSousEntite(valeur: unknown, ids: ReadonlySet<Id>): boolean {
+  if (typeof valeur === "string") return ids.has(valeur);
+  if (Array.isArray(valeur)) return valeur.some((x) => referenceSousEntite(x, ids));
+  if (valeur === null || typeof valeur !== "object") return false;
+  return Object.entries(valeur).some(([k, v]) => ids.has(k) || referenceSousEntite(v, ids));
+}
+
+/** Met à jour la volée droite d’une annotation native, sans remplacer son occurrence ni sa définition. */
+export function modifierEscalier(m: Modele, id: Id, changement: Partial<Pick<ParametresEscalier, "largeur" | "contremarches" | "paillasse">>, signatureAttendue?: string): ResultatEscalier {
   const e = m.annotations?.escaliers?.[id];
   if (!e) return { ok: false, erreur: "absent" };
-  if (!escalierIntact(m, e)) return { ok: false, erreur: "construction" };
+  const echec = { ok: false, erreur: "construction" } as const;
+  if ((signatureAttendue !== undefined && signatureAttendue !== e.signature) || !escalierIntact(m, e)) return echec;
+  const o = m.racine.occurrences[e.occurrence];
+  const d = o ? m.definitions[o.definition] : undefined;
+  if (!o || !d || d.genre !== "groupe" || o.verrouille || (o.balise && m.annotations?.balises?.[o.balise]?.verrouillee)) return echec;
+  const contextes = [m.racine, ...Object.values(m.definitions).map((x) => x.contenu)];
+  if (contextes.flatMap((c) => Object.values(c.occurrences)).filter((i) => i.definition === d.id).length !== 1) return echec;
   const p: ParametresEscalier = { depart: e.depart, arrivee: e.arrivee, largeur: changement.largeur ?? e.largeur, contremarches: changement.contremarches ?? e.contremarches, paillasse: changement.paillasse ?? e.paillasse };
-  const ancienne = m.racine.occurrences[e.occurrence];
-  const ancienneDef = ancienne ? m.definitions[ancienne.definition] : undefined;
-  const sans = effacerEntites(m, [e.occurrence]).modele;
-  const r = poserEscalier(sans, e.a, e.b, p);
-  if (!r.ok) return r;
-  const nouveau = r.modele.annotations!.escaliers![r.id]!;
-  const repris = reprendreAttributs(r.modele, nouveau.occurrence, ancienne, ancienneDef);
-  const signature = signatureGroupe(repris, nouveau.occurrence) ?? "";
-  return {
-    ok: true,
-    id,
-    modele: modifierAnnotations(repris, (a) => {
-      delete a.escaliers[r.id];
-      a.escaliers[id] = { ...nouveau, id, signature };
-    }).modele,
-  };
+  const invalide = valider(p);
+  if (invalide) return { ok: false, erreur: invalide };
+  if (p.largeur > 1e6) return { ok: false, erreur: "largeur" };
+  if (p.paillasse > 1e6) return { ok: false, erreur: "paillasse" };
+  if (p.largeur === e.largeur && p.contremarches === e.contremarches && p.paillasse === e.paillasse) return { ok: true, modele: m, id };
+  const z = niveauFini(m.annotations?.niveaux?.[e.depart]);
+  const H = hauteurAFranchir(m, e.depart, e.arrivee);
+  if (z === null || H === null) return { ok: false, erreur: "non-evaluee" };
+  if (!(H > 0 && longueurVolee(e) > 1e-3)) return echec;
+  const ancienne = construire(modeleVide(), e.a, e.b, z, H, e);
+  const signature = signatureContenuNatif(d.contenu);
+  if (!ancienne || !signature || signature !== signatureContenuNatif(contexte(ancienne.modele, ancienne.occurrence))) return echec;
+  const ids = new Set([...Object.keys(d.contenu.sommets), ...Object.keys(d.contenu.aretes), ...Object.keys(d.contenu.faces)]);
+  if (referenceSousEntite(m.annotations, ids) || referenceSousEntite(o.donnees, ids)) return echec;
+  const nouvelle = construire(modeleVide(), e.a, e.b, z, H, p);
+  if (!nouvelle) return { ok: false, erreur: "paillasse" };
+  try {
+    const modifie = remplacerContenuDefinition(m, o.id, contexte(nouvelle.modele, nouvelle.occurrence)).modele;
+    const signature = signatureGroupe(modifie, o.id);
+    if (!signature || !estSolide(modifie, o.id)) return echec;
+    const modele = modifierAnnotations(modifie, (a) => {
+      a.escaliers[id] = { ...e, largeur: p.largeur, contremarches: p.contremarches, paillasse: p.paillasse, signature };
+    }).modele;
+    return { ok: true, modele, id };
+  } catch {
+    return echec;
+  }
 }
 
 /**

@@ -238,7 +238,7 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
   classerIfc?(occurrence: Id, classe: string, type: string): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
-  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true }): void;
+  escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true; readonly signatureAttendue?: string }): void;
   /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
   segmentsCourbe?(courbe: Id, texte: string): void;
 }
@@ -872,7 +872,7 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
     if (e.key === "Enter") valider();
   };
   const valider = (champ: "largeur" | "contremarches" | "paillasse", saisie: string, actuelle: string) => () => {
-    if (saisie !== actuelle) actions.escalier?.(es.id, { [champ]: saisie });
+    if (saisie !== actuelle) actions.escalier?.(es.id, { [champ]: saisie, signatureAttendue: es.signature });
   };
   const validerLargeur = valider("largeur", largeur, ecrire(es.largeur, 2));
   const validerContremarches = valider("contremarches", contremarches, String(es.contremarches));
@@ -887,18 +887,18 @@ function InfoEscalier({ modele, occurrence, separateur, lecture, actions }: { mo
       <dd data-planche-info-escalier-hauteur={calcul?.hauteur ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.hauteur.valeur", { valeur: ecrire(calcul.hauteur, 2) })}</dd>
       <dt>{t("planche.info.escalier.contremarches")}</dt>
       <dd>
-        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} onChange={(e) => setContremarches(e.target.value)} onBlur={validerContremarches} onKeyDown={touche(validerContremarches)} data-planche-info-escalier-contremarches={es.contremarches} />
+        <input value={contremarches} inputMode="numeric" disabled={fige} aria-label={t("planche.info.escalier.contremarches")} onChange={(e) => setContremarches(e.target.value)} onKeyDown={(e) => { touche(validerContremarches)(e); if (e.key === "Escape") setContremarches(String(es.contremarches)); }} data-planche-info-escalier-contremarches={es.contremarches} />
         {calcul !== null && <span data-planche-info-escalier-contremarche={calcul.contremarche}>{` · ${ecrire(calcul.contremarche, 3)} m`}</span>}
       </dd>
       <dt>{t("planche.info.escalier.giron")}</dt>
       <dd data-planche-info-escalier-giron={calcul?.giron ?? ""}>{calcul === null ? t("planche.info.escalier.non-evaluee") : t("planche.info.escalier.giron.valeur", { valeur: ecrire(calcul.giron, 3) })}</dd>
       <dt>{t("planche.escalier.largeur")}</dt>
       <dd>
-        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} onChange={(e) => setLargeur(e.target.value)} onBlur={validerLargeur} onKeyDown={touche(validerLargeur)} data-planche-info-escalier-largeur={es.largeur} /> m
+        <input value={largeur} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.largeur")} onChange={(e) => setLargeur(e.target.value)} onKeyDown={(e) => { touche(validerLargeur)(e); if (e.key === "Escape") setLargeur(ecrire(es.largeur, 2)); }} data-planche-info-escalier-largeur={es.largeur} /> m
       </dd>
       <dt>{t("planche.escalier.paillasse")}</dt>
       <dd>
-        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} onChange={(e) => setPaillasse(e.target.value)} onBlur={validerPaillasse} onKeyDown={touche(validerPaillasse)} data-planche-info-escalier-paillasse={es.paillasse} /> m
+        <input value={paillasse} inputMode="decimal" disabled={fige} aria-label={t("planche.escalier.paillasse")} onChange={(e) => setPaillasse(e.target.value)} onKeyDown={(e) => { touche(validerPaillasse)(e); if (e.key === "Escape") setPaillasse(ecrire(es.paillasse, 2)); }} data-planche-info-escalier-paillasse={es.paillasse} /> m
       </dd>
       {dalle === null ? (
         <dd className="planche-info-large" data-planche-info-escalier-tremie="sans-dalle">{t("planche.info.escalier.tremie.sans-dalle")}</dd>
