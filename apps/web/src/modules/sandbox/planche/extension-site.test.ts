@@ -167,9 +167,9 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ».
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
@@ -722,6 +722,23 @@ describe("extension « Site et terrain » — draper une copie (F09, lot 2a)", (
     const ids = Object.keys(dessin.racine.aretes);
     return { dessin, terrain, ids };
   }
+
+  it("la commande du manifeste drape la sélection par le même traitement et affiche l’analyse", async () => {
+    const { dessin, ids } = fixture([[2, 4], [8, 4]]);
+    const p = planche(dessin);
+    const lancer = () => p.h.appeler("demande", "commande.draper-trace", { langue: "fr" });
+    expect(await lancer()).toMatchObject({ genre: "fini" });
+    expect(p.derniereAlerte()).toMatch(/Sélectionnez un tracé continu/);
+    expect(p.etat.pas).toEqual([]);
+    expect(p.etat.modele).toEqual(dessin);
+    p.etat.selection = ids;
+    expect(await lancer()).toMatchObject({ genre: "fini" });
+    expect(p.etat.pas).toEqual(["Draper une copie sur le terrain"]);
+    expect(p.etat.modele.racine.aretes).toEqual(dessin.racine.aretes);
+    expect(nomDefinition(p.etat.modele, p.etat.selection[0]!)).toBe("Tracé drapé");
+    expect(p.etat.ouverts.at(-1)).toBe("site");
+    expect(p.etat.envois.at(-1)).toMatchObject({ onglet: "analyse" });
+  });
 
   it("suit les deux pentes sans raccourci à la crête, conserve l’original et le terrain, réouvre la copie", async () => {
     const { dessin, terrain, ids } = fixture([[2, 4], [8, 4]]);

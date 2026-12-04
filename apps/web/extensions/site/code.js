@@ -2174,6 +2174,7 @@ commandeAnalyse("couleurs-pente", colorerTerrain, "pente");
 commandeAnalyse("couleurs-altitude", colorerTerrain, "altitude");
 commandeAnalyse("courbes-terrain", tracerCourbesTerrain, null);
 commandeAnalyse("grille-coordonnees", tracerGrille, null);
+commandeAnalyse("draper-trace", draperTrace, null);
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);

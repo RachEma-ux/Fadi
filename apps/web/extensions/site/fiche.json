@@ -20,7 +20,8 @@
     { "id": "couleurs-pente", "libelle": { "fr": "Colorer le terrain selon la pente", "en": "Colour the terrain by slope" }, "icone": "couleurs-pente.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, P" },
     { "id": "couleurs-altitude", "libelle": { "fr": "Colorer le terrain par tranches d'altitude", "en": "Colour the terrain by altitude band" }, "icone": "couleurs-altitude.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Z" },
     { "id": "courbes-terrain", "libelle": { "fr": "Courbes de niveau depuis le terrain", "en": "Contour lines from the terrain" }, "icone": "courbes-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+C" },
-    { "id": "grille-coordonnees", "libelle": { "fr": "Grille de coordonnées", "en": "Coordinate grid" }, "icone": "grille.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Q" }
+    { "id": "grille-coordonnees", "libelle": { "fr": "Grille de coordonnées", "en": "Coordinate grid" }, "icone": "grille.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Q" },
+    { "id": "draper-trace", "libelle": { "fr": "Draper une copie du tracé", "en": "Drape a copy of the path" }, "icone": "draper-trace.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, R" }
   ],
   "outils": [
     { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" }
