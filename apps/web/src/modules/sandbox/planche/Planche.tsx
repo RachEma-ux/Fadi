@@ -4918,11 +4918,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const e = liste[i];
     setIndiceExigences(e ? i : -1);
     if (!e) return;
-    cadrerOccurrences([e.occurrence]);
+    // La géométrie libre (« racine ») n'est pas une occurrence : rien à sélectionner, la note la nomme.
+    if (e.occurrence !== "racine") cadrerOccurrences([e.occurrence]);
     setMessage(t("planche.exigences.note.point", { n: String(i + 1), total: String(liste.length), description: decrireEcartExigence(e) }));
   };
   const selectionnerRubriqueExigences = (r: RubriqueExigence) => {
-    const ids = [...new Set((verificationExigences?.ecarts ?? []).filter((e) => e.rubrique === r).map((e) => e.occurrence))];
+    const ids = [...new Set((verificationExigences?.ecarts ?? []).filter((e) => e.rubrique === r && e.occurrence !== "racine").map((e) => e.occurrence))];
     if (ids.length) cadrerOccurrences(ids);
   };
   const choisirExigences = (e: EnsembleExigences | null) =>

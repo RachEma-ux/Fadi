@@ -3,7 +3,7 @@
  * code), ensemble copié dans la Planche, quatre rubriques d'écarts, constat IFC qui signale sans bloquer.
  */
 import { describe, expect, it } from "vitest";
-import { type Id, type Modele, ajouterRectangle, grouper, modeleVide, pousserTirer, renommerOccurrence } from "./geometrie-libre.js";
+import { type Id, type Modele, ajouterRectangle, definirDonneesOccurrence, grouper, modeleVide, pousserTirer, renommerOccurrence } from "./geometrie-libre.js";
 import { classerObjetIfc, controlerAvantEmissionIfc } from "./ifc-structure.js";
 import { poserProprieteIfc } from "./proprietes-ifc.js";
 import { classerCode } from "./classification.js";
@@ -122,6 +122,27 @@ describe("F16 lot 5 : exigences BIM", () => {
     y = ok(classerCode(y, p1, CODE)).modele;
     expect(controlerAvantEmissionIfc(y, { schema: "IFC2X3", georef: false, reference: null }).find((z) => z.cle === "exigences")).toEqual({ cle: "exigences", niveau: "ok", nombre: 0, objets: 0, noms: "Exigences d'exemple 2026" });
     expect(ids["P1"]).toBeDefined();
+  });
+
+  it("données d'extension écrites en jeu Fadi_<extension> : une exigence qui les vise est tenue (vide = non évaluée)", () => {
+    const l = lireFichierExigences("Classe;Jeu;Propriété;Table exigée\nIfcColumn;Fadi_thermique;U;\nIfcColumn;Fadi_thermique;Source;\n");
+    if (!l.ok) throw new Error("lecture");
+    let m = bloc(modeleVide(), 0, "P1").m;
+    const p1 = Object.keys(m.racine.occurrences)[0]! as Id;
+    m = ok(classerObjetIfc(m, p1, "IfcColumn", "")).modele;
+    m = definirDonneesOccurrence(m, p1, { thermique: { U: 0.25, Source: "" } }).modele;
+    const v = verifierExigences(ok(choisirEnsembleExigences(m, { nom: "Ext", edition: "1", source: "Essai", exigences: l.exigences })).modele);
+    expect(v.ecarts.map((e) => [e.rubrique, e.detail])).toEqual([["non-evaluee", "Fadi_thermique.Source"]]);
+  });
+
+  it("géométrie libre écrite en IfcBuildingElementProxy : vérifiée elle aussi, jamais tue", () => {
+    const l = lireFichierExigences("Classe;Jeu;Propriété;Table exigée\nIfcBuildingElementProxy;Pset_Essai;Ref;Table d'exemple\n");
+    if (!l.ok) throw new Error("lecture");
+    const m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
+    const x = ok(choisirEnsembleExigences(m, { nom: "Libre", edition: "1", source: "Essai", exigences: l.exigences })).modele;
+    const v = verifierExigences(x);
+    expect(v.ecarts.map((e) => [e.rubrique, e.occurrence, e.detail])).toEqual([["generiques", "racine", ""], ["code", "racine", "Table d'exemple"], ["propriete", "racine", "Pset_Essai.Ref"]]);
+    expect(controlerAvantEmissionIfc(x, { schema: "IFC4", georef: false, reference: null }).find((c) => c.cle === "exigences")).toMatchObject({ niveau: "attention", nombre: 3, objets: 1 });
   });
 
   it("aucune exigence dans le code : pas de jeu ni de propriété normalisée écrite dans le module", async () => {

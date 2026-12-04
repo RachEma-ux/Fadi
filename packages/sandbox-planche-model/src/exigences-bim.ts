@@ -13,7 +13,7 @@
  */
 import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js";
 import { classeurIfc, CLASSES_IFC_ECRITES } from "./ifc-structure.js";
-import { jeuxProprietesDe } from "./proprietes-ifc.js";
+import { donneesExtensions, jeuxProprietesDe } from "./proprietes-ifc.js";
 import { classificationsDe } from "./classification.js";
 import { maillagesPlanche } from "./representation.js";
 
@@ -222,17 +222,27 @@ export function verifierExigences(m: Modele): VerificationExigences {
   const ensemble = m.annotations?.exigencesBim ?? null;
   const classeDe = classeurIfc(m);
   const parRubrique: Record<RubriqueExigence, EcartExigence[]> = { generiques: [], code: [], propriete: [], "non-evaluee": [] };
+  // Tout ce qu'écrit l'export : objets de la racine et géométrie libre (« racine », écrite en IfcBuildingElementProxy,
+  // sans définition : ni code ni jeu ; ses exigences sont donc relevées manquantes, jamais tues).
   const objets = maillagesPlanche(m)
-    .filter((x) => x.triangles.length > 0 && x.id !== "racine" && m.racine.occurrences[x.id])
+    .filter((x) => x.triangles.length > 0 && (x.id === "racine" || m.racine.occurrences[x.id]))
     .map((x) => ({ id: x.id, nom: x.nom }))
     .sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.id.localeCompare(b.id));
   for (const o of objets) {
     const classe = classeDe(o.id).classe;
     if (classe === "IfcBuildingElementProxy") parRubrique.generiques.push({ rubrique: "generiques", occurrence: o.id, nom: o.nom, classe, detail: "" });
     if (!ensemble) continue;
-    const def = m.racine.occurrences[o.id]!.definition;
-    const codes = classificationsDe(m, def);
-    const jeux = jeuxProprietesDe(m, def);
+    const def = m.racine.occurrences[o.id]?.definition;
+    const codes = def ? classificationsDe(m, def) : [];
+    // Jeux écrits : ceux de la définition, puis les données d'extension, écrites en jeu « Fadi_<extension> » par l'export.
+    const jeux: readonly { readonly nom: string; readonly proprietes: readonly { readonly nom: string; readonly valeur: unknown }[] }[] = def
+      ? [
+          ...jeuxProprietesDe(m, def),
+          ...donneesExtensions(m, o.id)
+            .filter((x) => x.valeurs.length > 0)
+            .map((x) => ({ nom: `Fadi_${x.extension}`, proprietes: x.valeurs.map(([nom, v]) => ({ nom, valeur: v === "" ? null : v })) })),
+        ]
+      : [];
     for (const e of ensemble.exigences) {
       if (e.classe !== classe) continue;
       if (e.table && !codes.some((c) => sansCasse(c.table, e.table!))) parRubrique.code.push({ rubrique: "code", occurrence: o.id, nom: o.nom, classe, detail: e.table });
