@@ -456,6 +456,24 @@ pose sa position comme Emplacement (un pas d'historique) et active l'extension a
   - *Protocole 1.10 — calage* (suite du cas 3 : partage avec le BET). `planche.calage.lire()` rend le point de base
     déclaré dans Info planche, tel quel : `{ pointDeBase: { e, n, systeme, systemeVertical, rotation } }`, ou
     `{ pointDeBase: null }` s'il ne l'est pas ; rien n'est deviné ni converti. Lecture seule ; permission `modele.lire`.
+  - *Protocole 1.12 — courbes libres* (F03, lot 3, point 86 validé le 30 novembre 2026). `planche.modele.lire()` donne
+    à la courbe d'une arête de courbe libre (`genre: "libre"`) sa définition `controle` (Bézier `{ type: "bezier",
+    fermee, ancres: [{ point, entree?, sortie? }] }` ou par points `{ type: "points", fermee, points }`) et `bezier`, la
+    même courbe en Bézier exacte, dans les coordonnées de la lecture ; une courbe figée n'en a pas. Nouvelle fonction
+    `planche.modele.courbe(definition, segments?)` (permission `modele.modifier`) : définition « bezier », « points » ou
+    `{ type: "spline", degre, noeuds, points, fermee? }` (B-spline non rationnelle de degré 1 à 3 au vecteur nodal
+    serré, convertie exactement) ; segments 48 par défaut ; refus motivé sinon (degré, nœuds, croisement). Rien ne
+    change pour une extension de protocole plus ancien.
+  - *Protocole 1.13 — disposer* (F09, lot 7). Nouvelle fonction `planche.modele.disposer(objets, origine, poses)`
+    (permission `modele.modifier`) : copies des objets en une opération, une par pose `[x, y, z, angle, échelle]` (angle
+    en degrés autour de la verticale, échelle uniforme > 0) ; l'`origine` des objets va au point de la pose. Les copies
+    d'un composant gardent sa définition : ce sont des instances. 2 000 poses par appel au plus ; refus motivé sinon.
+    Rien ne change pour une extension de protocole plus ancien.
+  - *Extension « Échanges DXF » 1.2* (protocole 1.12, F03 lot 3) : à l'export, la case « Arcs, cercles et courbes libres
+    en vraies courbes » écrit chaque courbe libre entière en SPLINE exacte de degré 3 (marqueurs de sous-classe écrits) ;
+    une courbe figée, ou dont une partie seulement est exportée, s'écrit en traits. À l'import, une SPLINE non rationnelle
+    de degré 3 au plus, à points de contrôle, devient une courbe libre exacte ; rationnelle, par points de passage seuls,
+    de degré supérieur ou au vecteur nodal non serré : refusée, comptée avec son motif.
   - *Extension « Échanges DXF »* (cas 3, lot 1, `apps/web/extensions/echanges-dxf/`, protocole 1.1 ; sources, assembleur
     `assembler.mjs` et paquet assemblé, importé par l'administrateur) : trois commandes, chacune avec son icône et son
     raccourci. **Importer un plan DXF** (Ctrl+Alt+Maj+I) : unité lue dans le fichier (`$INSUNITS`, « non indiquée » sinon,

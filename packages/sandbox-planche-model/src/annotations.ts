@@ -103,6 +103,13 @@ export type Cote =
       readonly sommet?: Id;
       readonly reference: "projet" | "ngf";
       readonly position: Vec3;
+      /**
+       * (Cas 4, C3, recette F09) Altitude du ±0,00 dans laquelle la cote a été posée (terrain GeoData) : elle l'emporte
+       * sur l'altitude de l'Emplacement, pour qu'une cote d'altitude lise le même zéro que le terrain qu'elle cote.
+       */
+      readonly altitudeZero?: number;
+      /** (Cas 4, C3, recette F09) Système vertical déclaré (point de base), affiché à la place de « NGF ». */
+      readonly systeme?: string;
     })
   /** (Cas 2, lot 1) Cote de pente entre deux points : dénivelé / distance horizontale en %, flèche dans le sens de la descente. */
   | (ChampsCote & {
@@ -175,6 +182,8 @@ export interface Materiau {
   readonly source?: string;
   /** (F12, lot 2) Provenance : matière copiée depuis la bibliothèque de matières (identifiant, version) ; absente = créée dans la Planche. */
   readonly bibliotheque?: { readonly id: string; readonly version: number };
+  /** (F08, lot 1) Format brut de la matière (m), saisi par l'utilisateur ; absent = non évalué. */
+  readonly format?: { readonly longueur: number; readonly largeur: number };
 }
 
 export interface Balise {
