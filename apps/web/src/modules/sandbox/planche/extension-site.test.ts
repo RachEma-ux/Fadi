@@ -6,8 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, ajouterSegment, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
-import { ANNOTATIONS_VIDES, ajouterNiveau, ajouterRectangle, ajouterSegment, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, grouper, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterNiveau, ajouterRectangle, ajouterSegment, ajouterSegments, ANNOTATIONS_VIDES, appliquer, baliserOccurrences, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, grouper, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AdaptateurBooleens, type AvisExtension, type ExecutantExtension, type Id, type Maillage, type Modele, type PaquetExtension, type PolygonePlan, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -188,16 +187,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M.
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(24);
+    expect(new Set(actions).size).toBe(27);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1270,4 +1269,125 @@ describe("extension « Site et terrain » — retouches du terrain (famille F09,
     e = (await q.action("etat", { onglet: "retouches" })) as EtatR;
     expect(e.inactifs["imposer-rupture"]).toBe("Choisissez d'abord les lignes de la rupture dans le dessin.");
   });
+});
+
+describe("extension « Site et terrain » — terrassement (famille F09, lot 6)", () => {
+  const bosse = ["# points", "n;x;y;z", "1;0;0;10", "2;10;0;11", "3;20;0;12", "4;0;10;11", "5;10;10;13", "6;20;10;12", "7;0;20;10", "8;10;20;11", "9;20;20;12"].join("\n");
+  const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
+  const tracer = async (releve: string) => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: releve });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("terrain-fini", { onglet: "terrain" });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatT = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const occ = (p: P, nom: string) => occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id) === nom);
+  const emprise = (p: P, x: number, y: number, a: number, b: number) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, 0), v3(a, 0, 0), v3(0, b, 0)).modele;
+    p.etat.selection = [Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!];
+  };
+  // Les faces coplanaires sont fusionnées par la Planche : un polygone plan (non convexe au besoin) ; sa cote se lit
+  // sur son plan, au point s'il est dedans (en plan).
+  const zSous = (p: P, nom: string, x: number, y: number) => {
+    for (const f of monde(p.etat.modele, occ(p, nom)[0]!.id).faces as [number, number, number][][]) {
+      let dedans = false;
+      for (let i = 0, j = f.length - 1; i < f.length; j = i++) {
+        const [xi, yi] = f[i]!, [xj, yj] = f[j]!;
+        if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) dedans = !dedans;
+      }
+      const sur = f.some((q, i) => {
+        const r = f[(i + 1) % f.length]!;
+        const l = Math.hypot(r[0] - q[0], r[1] - q[1]);
+        return l > 0 && Math.abs((r[0] - q[0]) * (y - q[1]) - (r[1] - q[1]) * (x - q[0])) / l < 1e-9 && (x - q[0]) * (x - r[0]) + (y - q[1]) * (y - r[1]) <= 1e-12;
+      });
+      if (!dedans && !sur) continue;
+      const n: [number, number, number] = [0, 0, 0];
+      f.forEach((a, i) => {
+        const b = f[(i + 1) % f.length]!;
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+      });
+      if (Math.abs(n[2]!) < 1e-12) continue;
+      const c = f.reduce((s, q) => [s[0]! + q[0] / f.length, s[1]! + q[1] / f.length, s[2]! + q[2] / f.length], [0, 0, 0]);
+      return c[2]! - (n[0]! * (x - c[0]!) + n[1]! * (y - c[1]!)) / n[2]!;
+    }
+    return null;
+  };
+  const volumes = (e: EtatT) => Object.fromEntries(e.lignes.map((l) => [l.cellules[0], Number(l.cellules[1]!.replace(/\s|\u202f|\u00a0/g, "").replace(",", "."))]));
+
+  it("refus motivés : sans emprise, talus ou cote ; emprise hors du terrain ; rien n'est modifié", async () => {
+    const p = await tracer(bosse);
+    const n = p.etat.pas.length;
+    let e = (await p.action("poser-plateforme", { onglet: "terrassement" })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Choisissez d'abord l'emprise de la plateforme : une face, ou des lignes en boucle.");
+    emprise(p, 6, 6, 8, 8);
+    e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Saisissez la base des talus en déblai et en remblai pour 1 m de haut : des nombres plus grands que zéro.");
+    e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.");
+    expect(e.inactifs["poser-plateforme"]).toBe("Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.");
+    expect(e.inactifs["cote-equilibre"]).toBeNull();
+    emprise(p, 15, 15, 10, 10);
+    await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12" } });
+    expect(p.derniereAlerte()).toBe("L'emprise sort du terrain fini : une plateforme se pose sur le terrain.");
+    expect(p.etat.pas.length).toBe(n);
+  });
+
+  it("plateforme : emprise à la cote, talus raccordés au terrain ; terrain naturel intact ; un pas ; volumes affichés", async () => {
+    const p = await tracer(bosse);
+    const naturel = monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id);
+    emprise(p, 6, 6, 8, 8);
+    const n = p.etat.pas.length;
+    const e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "12", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("");
+    expect(p.etat.avis.map((a) => a.texte)).toContain("Plateforme posée à 12,00 m (64,0 m²), talus raccordés au terrain fini.");
+    expect(p.etat.pas.slice(n)).toEqual(["Poser une plateforme"]);
+    for (const [x, y] of [[6, 6], [10, 10], [14, 7], [8, 13.5]] as [number, number][]) expect(zSous(p, "Terrain fini", x, y)).toBeCloseTo(12, 6);
+    // Chaque sommet du terrain fini hors de l'emprise suit le talus ou reste sur le terrain naturel.
+    const fini = monde(p.etat.modele, occ(p, "Terrain fini")[0]!.id);
+    const dist = (x: number, y: number) => Math.hypot(Math.max(6 - x, 0, x - 14), Math.max(6 - y, 0, y - 14));
+    for (const q of fini.faces.flat()) {
+      const d = dist(q[0], q[1]);
+      if (d < 1e-6) continue;
+      const z = zSous(p, "Terrain naturel", q[0], q[1])!;
+      const attendu = z < 12 ? Math.max(z, 12 - d / 2) : Math.min(z, 12 + d / 1.5);
+      expect(q[2]).toBeCloseTo(attendu, 6);
+    }
+    expect(zSous(p, "Terrain fini", 0.5, 19.5)).toBeCloseTo(zSous(p, "Terrain naturel", 0.5, 19.5)!, 6);
+    expect(monde(p.etat.modele, occ(p, "Terrain naturel")[0]!.id)).toEqual(naturel);
+    expect(e.resultats).toEqual([{ libelle: "Dernière plateforme", valeur: "12,00 m · 64,0 m²" }, { libelle: "Talus déblai / remblai", valeur: "1,50 / 2,00" }]);
+    const v = volumes(e);
+    expect(v["Déblai"]).toBeGreaterThan(0);
+    expect(v["Remblai"]).toBeGreaterThan(0);
+  });
+
+  it("volumes exacts : plateforme d'1 m sur un terrain plat, talus de 2 pour 1 (tronc de pyramide aux angles arrondis)", async () => {
+    const p = await tracer(plat);
+    emprise(p, 15, 15, 10, 10);
+    const e = (await p.action("poser-plateforme", { onglet: "terrassement", valeurs: { cotePlateforme: "11", talusDeblai: "2", talusRemblai: "2" } })) as EtatT;
+    // 100 m³ sous la plateforme, 4 × 10 m³ de talus droits, un cône de rayon 2 m et de hauteur 1 m aux angles.
+    const exact = 100 + 40 + (Math.PI * 4) / 3;
+    const v = volumes(e);
+    expect(v["Déblai"]).toBe(0);
+    expect(Math.abs(v["Remblai"]! - exact)).toBeLessThan(0.1);
+    expect(e.lignes.at(-1)!.cellules[0]).toBe("Solde (remblai − déblai)");
+  }, 30000);
+
+  it("cote d'équilibre : proposée au centimètre et placée dans le champ ; posée, déblais et remblais s'égalisent", async () => {
+    const p = await tracer(bosse);
+    emprise(p, 6, 6, 8, 8);
+    let e = (await p.action("cote-equilibre", { onglet: "terrassement", valeurs: { cotePlateforme: "", talusDeblai: "1,5", talusRemblai: "2" } })) as EtatT;
+    expect(p.derniereAlerte()).toBe("");
+    expect(avis(p)).toMatch(/^Cote d'équilibre proposée : 1[0-3],\d\d m\. Elle est placée dans le champ ; posez la plateforme pour l'appliquer\.$/);
+    const cote = e.formulaire.find((c) => c.id === "cotePlateforme")!.valeur;
+    expect(avis(p)).toContain(cote);
+    e = (await p.action("poser-plateforme", { onglet: "terrassement" })) as EtatT;
+    const v = volumes(e);
+    // Au centimètre près : 64 m² d'emprise × 1 cm, talus compris, reste sous 1 m³.
+    expect(Math.abs(v["Remblai"]! - v["Déblai"]!)).toBeLessThan(1);
+   }, 30000);
 });
