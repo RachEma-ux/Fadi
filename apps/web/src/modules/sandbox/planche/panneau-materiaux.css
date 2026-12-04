@@ -329,3 +329,102 @@
   border: 1px solid rgba(0, 0, 0, 0.13);
   border-radius: 5px;
 }
+
+/* F12, lot 3 (validation 98) : nuanciers, référence de nuancier, teintes du modèle. Variables seulement. */
+.sandbox-planche .planche-liste-panneau ul.planche-nuanciers-grille {
+  grid-template-columns: repeat(auto-fill, minmax(4.6rem, 1fr));
+}
+.sandbox-planche .planche-nuanciers-grille .planche-matieres-vignette-couleur {
+  height: 2.2rem;
+}
+.sandbox-planche .planche-nuanciers-ref {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--forest-900);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.sandbox-planche .planche-nuanciers-reference {
+  margin: 0.4rem 0;
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.sandbox-planche .planche-nuanciers-delta {
+  font-weight: 700;
+  white-space: nowrap;
+}
+.sandbox-planche .planche-nuanciers-delta.est-tres-proche {
+  color: var(--done);
+}
+.sandbox-planche .planche-nuanciers-delta.est-proche {
+  color: var(--gold);
+}
+.sandbox-planche .planche-nuanciers-delta.est-visible {
+  color: var(--danger, #a12626);
+}
+.sandbox-planche .planche-nuanciers-tableau td {
+  vertical-align: middle;
+}
+.sandbox-planche .planche-nuanciers-tableau button {
+  margin: 0.1rem 0;
+}
+/* Teintes du modèle (maquette f12-lot3c) : cinq colonnes, panneau plus large sur grand écran comme le panneau Métrés ;
+   tableau resserré, boutons empilés. */
+@media (min-width: 64rem) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="materiaux"]:has(.planche-nuanciers-teintes) {
+    width: min(34rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
+.sandbox-planche .planche-nuanciers-tableau {
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-nuanciers-tableau td:last-child button {
+  display: block;
+  width: 100%;
+}
+/* Téléphone (maquette f12-lot3e) : onglets visibles en entier, teintes du modèle en rangées empilées. */
+@media (max-width: 600px) {
+  .sandbox-planche .planche-matieres-onglets {
+    flex-wrap: wrap;
+  }
+  .sandbox-planche .planche-matieres-onglets button {
+    padding: 0.2rem 0.45rem;
+    white-space: nowrap;
+  }
+  .sandbox-planche .planche-nuanciers-teintes h4 {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .sandbox-planche .planche-nuanciers-teintes label,
+  .sandbox-planche .planche-nuanciers .planche-matieres-outils label {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .sandbox-planche .planche-nuanciers-teintes select,
+  .sandbox-planche .planche-nuanciers select {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .sandbox-planche .planche-nuanciers-tableau,
+  .sandbox-planche .planche-nuanciers-tableau tbody {
+    display: block;
+  }
+  .sandbox-planche .planche-nuanciers-tableau thead {
+    display: none;
+  }
+  .sandbox-planche .planche-nuanciers-tableau tr {
+    display: block;
+    padding: 0.3rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .sandbox-planche .planche-nuanciers-tableau td {
+    display: block;
+    padding: 0.05rem 0;
+    border: 0;
+  }
+}

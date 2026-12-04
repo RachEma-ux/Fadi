@@ -617,6 +617,9 @@ const commandes: EntreeSandbox[] = [
   c("bibliotheque-materiaux", "matiere", "library", "Ctrl+Maj+Espace, Maj+M, Maj+M", "outils", true),
   c("exporter-palette", "matiere", "transfer-out", "Ctrl+Maj+Espace, Maj+M, Maj+P", "outils", true),
   c("importer-palette", "matiere", "transfer-in", "Ctrl+Maj+Espace, Maj+M, Maj+I", "outils", true),
+  // F12 lot 3 (validation 98) : nuanciers chargés par l'administrateur, teintes du modèle (ΔE 2000).
+  c("nuanciers", "matiere", "book-2", "Ctrl+Maj+Espace, Maj+M, Maj+N", "outils", true),
+  c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

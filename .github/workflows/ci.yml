@@ -1706,6 +1706,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres-bibliotheque node apps/web/e2e/planche-matieres-bibliotheque.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 3, nuanciers et teintes du modèle — fichier sourcé jugé avant l'ajout, onglet Nuanciers, Créer et peindre sans doublon, Associer / Associer et prendre la teinte, Teintes du modèle (ΔE 2000, Remplacer, CSV), Annuler, réouverture avec référence (apps/web/e2e/planche-matieres-nuanciers.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres-nuanciers node apps/web/e2e/planche-matieres-nuanciers.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

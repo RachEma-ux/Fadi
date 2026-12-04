@@ -162,3 +162,4 @@ export * from "./rendu-presentation.js";
 export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
+export * from "./nuanciers.js";
