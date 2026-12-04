@@ -849,7 +849,7 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
-import { ACTION_ESCALIER_DROIT_NATIF, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
@@ -9188,7 +9188,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [outilId, paquetsInstalles]);
   /** Action nommée appelée par la page d'un panneau : une demande adressée à l'extension, comme une commande. */
   const appelerPanneauExtension = (p: PaquetExtension, panneauId: string, titre: string, action: string, donnees: unknown): Promise<ReponseActionPanneau> => {
-    if (action === ACTION_ESCALIER_DROIT_NATIF) {
+    if (action === ACTION_ESCALIER_DROIT_NATIF || action === ACTION_POSER_ETUDE_ESCALIER || action === ACTION_LIRE_ETUDE_ESCALIER) {
       const ouvert = panneauExtensionRef.current;
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
       if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
@@ -9200,10 +9200,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           && panneauExtensionRef.current.panneau === panneauId ? canal : null,
         modele: histRef.current.present.modele, lectureSeule: readOnlyRef.current, racine: dansRef.current === undefined,
       });
+      if (action === ACTION_LIRE_ETUDE_ESCALIER) return lireEtudeEscalierDepuisCarte({
+        paquet: p, langue: LANGUE_INTERFACE, lire, lirePreuve: lirePreuveEscaliersOfficiels, selection: () => selectionRef.current,
+        panneauActif: () => plancheMontee.current && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
+          && panneauExtensionRef.current.panneau === panneauId,
+      });
       if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
       poseEscalierHoteEnCours.current = true;
       const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
-      return poserEscalierDroitDepuisCarte({
+      const etude = action === ACTION_POSER_ETUDE_ESCALIER;
+      return (etude ? poserEtudeEscalierDepuisCarte : poserEscalierDroitDepuisCarte)({
         paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
         dialoguer: (demande, recapitulatifEscalier, apercuEscalier) => new Promise<ValeursSaisie | null>((resolve) => {
           const cle = ++cleExtensions.current;
@@ -9218,7 +9224,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           setSaisiesExtensions((file) => [...file, saisie]);
         }),
         appliquerSiCourant: (attendu, modele, occurrence) => operer(
-          LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif",
+          etude ? (LANGUE_INTERFACE === "en" ? "Place a native stair study" : "Implanter une étude d’escalier native")
+            : (LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif"),
           () => {
             const courant = lire();
             return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { teteExtension } from "./lib-extensions-liste.mjs";
+import { verifierEtudeEscalierV2 } from "./planche-escaliers-v2-etude.mjs";
 
 const PREF = "/sandbox/preferences/extensions";
 const PREUVE = PREF + "/escaliers/preuve";
@@ -174,6 +175,9 @@ export async function verifierRaccordEscaliersV2({ base, page }) {
     await page.waitForFunction((n) => window.fadiPlanche.pas() === n, avant.pas);
     assert.deepEqual(await etat(), avant);
     console.log("✓ Escaliers V2 : annulation du dialogue, pose annotée en un pas, réouverture native et Undo.");
+
+    await lancer("ouvrir-panneau");
+    await verifierEtudeEscalierV2({ page });
 
     // Ne jamais corrompre la base : seule la copie GET consommée par ce navigateur est altérée.
     const motif = `**${PREF}`;
