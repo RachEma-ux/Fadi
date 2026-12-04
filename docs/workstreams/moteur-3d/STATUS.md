@@ -37,3 +37,7 @@ Mis à jour : 2026-12-04 (UTC).
 - [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
 
 Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification, complément moteur et mandat soumis en PR documentaire. Aucun code applicatif ni test exécuté pour ce lot. L'implémentation n'est pas livrée. Confirmer HEAD/CI et approbations avant reprise.
+
+## Incrément 2D des zones GeoData
+
+Implémenté sur branche de travail : aperçu du contour depuis Études, avec référence de zone et révision. Recette P.118 et transfert Studio en attente. Voir [l’audit 8.0](AUDIT-8-0.md).

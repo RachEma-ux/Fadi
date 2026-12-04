@@ -32,3 +32,7 @@ GeoData possède et qualifie les sources, Studio construit l'étude métier, Ate
 ## Gouvernance et référence
 
 Priorité fonctionnelle demandée le 4 décembre. Les extensions et décisions de frontière restent à documenter et à faire valider selon AGENTS.md/ADR. Pas de modification du périmètre des PR 2–5. Le mandat de réalisation est dans [CODEX-MISSION-GEOSPATIAL-DIAGRAM.md](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md). Actualiser les concepts complets et leurs paires MD/DOCX si leur publication officielle est autorisée ; conserver les versions antérieures. 
+
+## Incrément 2D des zones GeoData
+
+Le premier adaptateur 2D consomme ZoneRecue de GeoData. Le modèle pur valide le GeoJSON et prépare les chemins en projection Mercator pour affichage. Les mesures restent celles de PostGIS. Le lecteur 3D et les Workers ne sont pas sollicités. Voir [l’audit 8.0](AUDIT-8-0.md).

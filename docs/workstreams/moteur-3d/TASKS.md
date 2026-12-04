@@ -33,3 +33,7 @@
 
 - [ ] GDE-8.1–8.3 : contrats, calques sémantiques, premier flux 2D et gabarits après validation des dépendances.
 - [ ] GDE-8.4–8.11 : lecteur partagé/SIG, axonométrie, éclaté, styles, catalogue, C2, exports, intégration et recette, selon dépendances et autorisations.
+
+## Incrément 2D des zones GeoData
+
+Suivi 8.3 : contour de zone consultable dans Études. Restent échelle, couches versionnées, composition enregistrée et export autorisé. Voir [l’audit 8.0](AUDIT-8-0.md).
