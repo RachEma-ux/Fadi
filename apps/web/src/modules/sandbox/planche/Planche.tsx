@@ -849,7 +849,8 @@ import { lancerScript, type ExecutionScript } from "./scripts-execution";
 import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
-import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive } from "../preferences/client";
+import { ACTION_ESCALIER_DROIT_NATIF, poserEscalierDroitDepuisCarte } from "./escaliers-droit-raccord-hote";
+import { archiverFichierExtension, basculerExtensionAjouteeServeur, listerFichiersArchives, lireFichierArchive, lirePreuveEscaliersOfficiels } from "../preferences/client";
 import { annoncerChangementExtensions } from "../preferences/annonce-extensions";
 import {
   EXTENSION_GABARIT,
@@ -1746,6 +1747,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
   const niveauTravailRef = useRef<string | null>(null);
+  const revisionEscaliersRef = useRef(0);
+  const poseEscalierHoteEnCours = useRef(false);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean } = {}) => {
     const avantHist = histRef.current;
     // Niveau de travail : une opération nouvelle (ni annulation ni rétablissement, ni chargement) rattache les objets
@@ -1807,6 +1810,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const changeModele = h.present.modele !== avantHist.present.modele;
     histRef.current = h;
+    revisionEscaliersRef.current++;
     setHist(h);
     if (changeModele) {
       vueRef.current?.majModele(h.present.modele);
@@ -9143,6 +9147,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   passerOutilExtensionRef.current = (avant, apres, etatQuitte) => {
     if (avant === apres) return;
+    revisionEscaliersRef.current++;
     const pause = outilEnPauseRef.current;
     if (lireCleOutilExtension(avant)) {
       // Un outil de caméra ne fait que suspendre l'outil : son état est gardé pour la reprise.
@@ -9176,6 +9181,40 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [outilId, paquetsInstalles]);
   /** Action nommée appelée par la page d'un panneau : une demande adressée à l'extension, comme une commande. */
   const appelerPanneauExtension = (p: PaquetExtension, panneauId: string, titre: string, action: string, donnees: unknown): Promise<ReponseActionPanneau> => {
+    if (action === ACTION_ESCALIER_DROIT_NATIF) {
+      const ouvert = panneauExtensionRef.current;
+      const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
+      if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
+      const lire = () => ({
+        planche: indexRef.current,
+        revision: revisionEscaliersRef.current,
+        canalActif: plancheMontee.current
+          && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
+          && panneauExtensionRef.current.panneau === panneauId ? canal : null,
+        modele: histRef.current.present.modele, lectureSeule: readOnlyRef.current, racine: dansRef.current === undefined,
+      });
+      if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
+      poseEscalierHoteEnCours.current = true;
+      return poserEscalierDroitDepuisCarte({
+        paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
+        dialoguer: (demande) => new Promise<ValeursSaisie | null>((resolve) => {
+          const cle = ++cleExtensions.current;
+          const saisie: SaisieOuverte = { cle, extension: texteFiche(p.fiche.nom), demande, repondre: (v) => {
+            setSaisiesExtensions((file) => retirerSaisie(file, cle));
+            resolve(v);
+          } };
+          setSaisiesExtensions((file) => [...file, saisie]);
+        }),
+        appliquerSiCourant: (attendu, modele, occurrence) => operer(
+          LANGUE_INTERFACE === "en" ? "Place a native straight stair" : "Implanter un escalier droit natif",
+          () => {
+            const courant = lire();
+            return courant.planche === attendu.planche && courant.revision === attendu.revision && courant.modele === attendu.modele
+              && courant.canalActif === canal && !courant.lectureSeule && courant.racine ? { modele, selection: [occurrence] } : null;
+          },
+        ),
+      }).finally(() => { poseEscalierHoteEnCours.current = false; });
+    }
     const nomAppel = nomAppelPanneau(panneauId, action);
     if (nomAppel === null) return Promise.resolve({ ok: false, erreur: "argument_invalide", detail: "action" });
     const nom = texteFiche(p.fiche.nom);

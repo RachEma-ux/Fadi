@@ -1,0 +1,100 @@
+/**
+ * Recette autonome du panneau Escaliers V2 dans Chromium, sans API ni base.
+ * Le Worker Planche est remplacé par les états contractuels ci-dessous ; aucun dessin natif n'est simulé.
+ * CHROMIUM_PATH=/usr/bin/chromium node apps/web/e2e/planche-escaliers-v2-carte.mjs
+ */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { chromium } from "playwright";
+
+const pages = new URL("../extensions/escaliers/pages/", import.meta.url);
+const dossier = "https://escaliers.test/";
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+try {
+  for (const [langue, largeur] of [["fr", 320], ["en", 230]]) {
+    const page = await browser.newPage({ viewport: { width: largeur, height: 1000 } });
+    const erreurs = [];
+    page.on("pageerror", (e) => erreurs.push(e.message));
+    const asset = async (route) => {
+      const name = new URL(route.request().url()).pathname.slice(1);
+      const types = { "panneau.html": "text/html", "panneau.js": "text/javascript", "panneau.css": "text/css" };
+      if (!Object.hasOwn(types, name)) return route.abort();
+      await route.fulfill({ contentType: types[name], body: readFileSync(new URL(name, pages), "utf8") });
+    };
+    await page.route(dossier + "**", asset);
+    await page.addInitScript((langue) => {
+      const t = (fr, en) => langue === "en" ? en : fr;
+      window.appels = [];
+      const types = [
+        { valeur: "droit", libelle: t("Droit", "Straight") },
+        { valeur: "l", libelle: t("Quart tournant", "Quarter-turn") },
+        { valeur: "helicoidal", libelle: t("Hélicoïdal", "Spiral"), motif: t("Pas disponible", "Unavailable") },
+      ];
+      const etat = (onglet, valeurs = {}, carteBim) => ({
+        onglet, note: "Note conservée", resultats: [{ libelle: "Giron", valeur: "0,28 m" }], encart: "Règle conservée",
+        formulaire: onglet === "generer" ? [
+          { id: "type", libelle: t("Type", "Type"), valeur: valeurs.type || "droit", choix: types },
+          { id: "hauteur", libelle: t("Hauteur (m)", "Height (m)"), valeur: valeurs.hauteur || "2,8" },
+          { id: "epaisseur", libelle: t("Épaisseur (m)", "Thickness (m)"), valeur: "0,2" },
+          { id: "materiau", libelle: t("Matériau", "Material"), valeur: "bois", choix: [{ valeur: "bois", libelle: t("Bois", "Timber") }] },
+        ] : [],
+        simulation: {
+          type: valeurs.type || "droit",
+          marches: [{ contour: [[0, 0], [1, 0], [1, 0.25], [0, 0.25]], dessus: 0.18 }],
+          coupe: (valeurs.type || "droit") === "droit" ? [[[0, 0], [0, 0.18], [0.28, 0.18]]] : undefined,
+          previsualisation: { libelle: "Voir dans la Planche", motif: "Outil natif requis" },
+        },
+        carteBim, lignes: [], colonnes: [], page: 0, pages: 1,
+      });
+      window.fadi = {
+        langue,
+        surDonnees(fn) { window.donnees = fn; },
+        async action(nom, donnees) {
+          window.appels.push({ nom, donnees });
+          return etat(donnees.onglet, donnees.valeurs);
+        },
+      };
+      window.etatEscaliers = etat;
+    }, langue);
+    await page.goto(dossier + "panneau.html");
+    await page.locator("[data-typologie='droit']").waitFor();
+    assert.equal(await page.getByRole("tab").count(), 5);
+    assert.equal(await page.locator("[data-typologie='droit']").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("[data-typologie='helicoidal']").isDisabled(), true);
+    assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
+    assert.equal(await page.locator("#apercu-natif button").isDisabled(), true);
+    assert.equal(await page.locator("#carte-bim").isVisible(), false);
+    await page.locator("[data-vue-simulation='coupe']").click();
+    assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
+    await page.locator("#champ-hauteur").fill("3,1");
+    await page.locator("[data-typologie='l']").click();
+    await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.type === "l");
+    assert.equal(await page.locator("[data-typologie='l']").getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator("#champ-hauteur").inputValue(), "3,1");
+    assert.equal(await page.locator("#schema-simulation polyline").count(), 0);
+    const appel = await page.evaluate(() => window.appels.at(-1));
+    assert.equal(appel.donnees.valeurs.hauteur, "3,1");
+    assert.equal(appel.donnees.valeurs.materiau, "bois");
+    await page.locator("[data-vue-simulation='indicateurs']").click();
+    assert.equal(await page.locator("#schema-simulation dd").textContent(), "0,28 m");
+    await page.evaluate(() => window.donnees(window.etatEscaliers("generer", { type: "l" }, { titre: "Carte BIM", commandes: [
+      { id: "modele-3d", libelle: "Modèle 3D", action: "modele-natif" },
+      { id: "tremies", libelle: "Trémies", motif: "Dalle d’arrivée absente" },
+    ] })));
+    assert.equal(await page.locator("[data-commande-bim='tremies']").isDisabled(), true);
+    assert.equal(await page.locator("#actions-carte-bim small").textContent(), "Dalle d’arrivée absente");
+    assert.equal(await page.locator("canvas,iframe").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.locator("[data-commande-bim='modele-3d']").click();
+    await page.waitForFunction(() => window.appels.at(-1).nom === "modele-natif");
+    await page.getByRole("tab").nth(2).click();
+    await page.locator("#simulation").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#encart").textContent(), "Règle conservée");
+    assert.equal(await page.locator("#note").textContent(), "Note conservée");
+    assert.deepEqual(erreurs, []);
+    await page.close();
+    console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");
+  }
+} finally {
+  await browser.close();
+}

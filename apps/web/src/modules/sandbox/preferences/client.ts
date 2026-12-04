@@ -65,6 +65,18 @@ export async function lireExtensionsServeur(): Promise<readonly PaquetExtension[
   return lirePaquetsInstalles(((await r.json()) as { extensions?: unknown }).extensions);
 }
 
+/** Preuve éphémère dédiée à l’action hôte Escaliers ; absence ou perte réseau = refus, jamais de cache. */
+export async function lirePreuveEscaliersOfficiels(): Promise<string | null> {
+  try {
+    const r = await fetch(`${ADRESSE_EXTENSIONS}/escaliers/preuve`, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+    if (!r.ok) return null;
+    const { empreinte } = await r.json() as { empreinte?: unknown };
+    return typeof empreinte === "string" && /^[a-f0-9]{64}$/.test(empreinte) ? empreinte : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Fiches, sans code, des extensions ajoutées que la plateforme propose au compte, activées ou non. */
 export async function lireCatalogueExtensionsServeur(): Promise<readonly FichePaquetCompte[]> {
   let r: Response;

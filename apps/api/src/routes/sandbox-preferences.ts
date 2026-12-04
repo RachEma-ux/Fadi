@@ -39,6 +39,7 @@ import { lireCorpsPreferencesSandbox, reponsePreferences } from "../lib/sandbox-
 import { lireReglagesPlateforme } from "../lib/addons-lecture.js";
 import { basculerPaquet, extensionSandbox, lireChoixPaquets, reglageEnVigueur, type ChoixPaquets } from "@parcours/sandbox-planche-model";
 import { fichesComptePaquets, paquetsDuCompte } from "../lib/addon-paquets.js";
+import { empreintePaquet, extensionsDuDepot } from "../lib/extensions-depot.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
 import { archiverFichierExtension, BORNES_ARCHIVE, estNomArchive, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
 
@@ -79,6 +80,14 @@ async function versionExtensionLivreeActive(userId: string, id: string): Promise
 
 sandboxPreferencesRouter.get("/extensions", async (req, res) => {
   res.json({ extensions: paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)) });
+});
+
+// Autorité étroite : seule l’empreinte exacte du paquet Escaliers actif et livré est remontée.
+sandboxPreferencesRouter.get("/extensions/escaliers/preuve", async (req, res) => {
+  const actif = paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)).find((p) => p.fiche.id === "escaliers");
+  const officiel = extensionsDuDepot().paquets.find(({ paquet }) => paquet.fiche.id === "escaliers");
+  if (!actif || !officiel || empreintePaquet(actif) !== officiel.empreinte) return void res.status(404).end();
+  res.json({ empreinte: officiel.empreinte });
 });
 
 sandboxPreferencesRouter.get("/extensions/catalogue", async (req, res) => {
