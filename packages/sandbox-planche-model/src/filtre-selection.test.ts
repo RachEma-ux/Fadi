@@ -1,7 +1,7 @@
 /** F05, lot 1 : Filtrer la sélection — comptes par type, état, matière et balise ; garder et retirer ; faces retournées. */
 import { describe, expect, it } from "vitest";
 import { compterPourFiltre, facesRetournees, filtrerSelection, typesDeLaSelection } from "./filtre-selection.js";
-import { type Modele, adoucirAretes, ajouterRectangle, contexte, copier, grouper, inverserFaces, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, verrouillerOccurrences } from "./geometrie-libre.js";
+import { type Modele, adoucirAretes, ajouterRectangle, appliquer, contexte, copier, grouper, inverserFaces, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, rotation, verrouillerOccurrences } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
 
 /** Pavé fermé de 1 × 1 × 1 m posé en `x` (6 faces, 12 arêtes), à la racine. */
@@ -34,6 +34,27 @@ function scene(): { m: Modele; groupe: string; composants: string[] } {
 }
 
 describe("Filtrer la sélection (F05, lot 1)", () => {
+  it("n’inverse pas le diagnostic d’une petite coque géoréférencée", () => {
+    const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(0.01, 0, 0), v3(0, 0.01, 0)).modele;
+    const m = pousserTirer(a, Object.keys(a.racine.faces)[0]!, 0.01).modele;
+    const selection = Object.keys(m.racine.faces);
+    expect(selection).toHaveLength(6);
+    const face = selection[2]!;
+    const inversee = inverserFaces(m, [face]).modele;
+    // Coordonnées locales à la racine d’une géométrie importée, et non un simple décalage d’affichage.
+    const tourner = rotation(v3(0, 0, 0), v3(1, 2, 3), 0.713);
+    const sommets = Object.fromEntries(Object.entries(inversee.racine.sommets).map(([id, s]) => {
+      const p = appliquer(tourner, s.position);
+      return [id, { ...s, position: v3(p.x + 4_500_000, p.y + 3_600_000, p.z + 700) }];
+    }));
+    const lointaine = { ...inversee, racine: { ...inversee.racine, sommets } };
+    const critere = { genre: "etat", etat: "retournees" } as const;
+    expect(filtrerSelection(inversee, selection, critere, true)).toEqual([face]);
+    expect(filtrerSelection(lointaine, selection, critere, true)).toEqual([face]);
+    expect(filtrerSelection(lointaine, selection, critere, false)).toEqual(selection.filter((id) => id !== face));
+    expect(compterPourFiltre(lointaine, selection).etats.retournees).toBe(1);
+  });
+
   it("compte la sélection par type, sans compter deux fois ni les identifiants inconnus", () => {
     const { m } = scene();
     const sel = [...tout(m), "inconnu", Object.keys(m.racine.faces)[0]!];
