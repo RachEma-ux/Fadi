@@ -206,7 +206,18 @@ export type StatistiquesTerrainRecues =
   | { statistiques: { cellulesZone: number; cellulesValides: number; min: number | null; max: number | null; moyenne: number | null; ecartType: number | null }; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: SourceTerrainRecue }
   | { indisponible: true; motif: string };
 
+export interface SourceDocumentaire {
+  id: string; producteur: string; jeu_ou_service: string; territoire_declare: string; url_documentaire: string | null;
+  niveau_preuve: string; preuve: string; acces: string; formats: string; licence_indicative: string;
+  limites: string; statut: string; verification_connecteur: string; couverture_effective: string; stockage_effectif: string;
+  droits: Record<string, string>; autorisation_exploitation: false; taxonomie: string[]; politique_candidate: string[];
+}
+export interface RegistreDocumentaire {
+  schema: string; sources: SourceDocumentaire[];
+  taxonomie: { domaines: Record<string, string>; familles: Record<string, string>; sous_familles: { code: string; nom: string; famille: string; pistes_ordonnees: string[] }[] };
+}
 export const api = {
+  registreSources: () => appeler<{ registre: RegistreDocumentaire | null }>("/registre-sources"),
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */

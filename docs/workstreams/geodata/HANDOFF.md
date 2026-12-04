@@ -208,3 +208,11 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 ## Arrêt sûr
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
+
+
+## Checkpoint 2026-12-05 — Source universelle (#687)
+- P1 : 66 candidats revus, 31 nouvelles preuves documentaires, 35 à approfondir; aucune autorisation supplémentaire.
+- P2 : registre documentaire V2 (109 références, 7 domaines, 33 familles, 267 sous-familles, 737 liens) livré sous docs/geodata/sources/registre. Lecture prévue depuis l'archive en base; pas de publication automatique.
+- P3 : prototype hors ligne testé Chromium, KML synthétique local, mobile 390 px.
+- P4 : onglet Source avant Cartes thématiques, carte conservée, lecture API distincte du catalogue publié. Code proposé sur feat/687-geodata-source-registre; CI et exécution en base à confirmer. Aucune fusion ni livraison.
+- P5–P7 : non achevés; qualification individuelle, connecteurs autorisés, moteurs, recette privée P.118. Coordination avec #682 et PR #686.
