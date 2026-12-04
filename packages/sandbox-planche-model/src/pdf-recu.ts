@@ -953,7 +953,30 @@ export function accrocherPdf(page: PagePdf, p: PointPdf, tol: number): { readonl
     essai({ x: a.centre.x + a.rayon * Math.cos(a.debut + a.angle), y: a.centre.y + a.rayon * Math.sin(a.debut + a.angle) });
     essai(a.centre);
   }
+  // (F03, lot 3) Ancres des courbes libres.
+  for (const c of page.courbes ?? []) for (const a of c.ancres) essai(a.point);
   return best ? { point: best, accroche: true } : { point: p, accroche: false };
+}
+
+/** Page vectorielle : au moins un trait, un arc ou une courbe libre. */
+export const estPageVectorielle = (page: PagePdf): boolean => page.traits.length + page.arcs.length + (page.courbes?.length ?? 0) > 0;
+
+/** Chemin SVG (mm papier) des courbes libres d'une page, `max` courbes au plus. */
+export function cheminCourbesPdf(page: PagePdf, max = Infinity): string {
+  const f = (q: PointPdf) => `${q.x.toFixed(2)} ${q.y.toFixed(2)}`;
+  let d = "";
+  for (const c of (page.courbes ?? []).slice(0, max)) {
+    const A = c.ancres;
+    if (!A.length) continue;
+    d += `M${f(A[0]!.point)}`;
+    const n = c.fermee ? A.length : A.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = A[i]!, z = A[(i + 1) % A.length]!;
+      d += `C${f(a.sortie ?? a.point)} ${f(z.entree ?? z.point)} ${f(z.point)}`;
+    }
+    if (c.fermee) d += "Z";
+  }
+  return d;
 }
 
 export const estCercleComplet = (a: ArcPdf): boolean => Math.abs(Math.abs(a.angle) - 2 * Math.PI) < 1e-9;

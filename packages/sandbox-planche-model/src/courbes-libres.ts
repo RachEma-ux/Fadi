@@ -458,6 +458,8 @@ export function bezierDeSpline(degre: number, noeuds: readonly number[], points:
   const interieurs = [...new Set(U.slice(p + 1, U.length - p - 1).map((u) => u))];
   for (const u of interieurs) {
     let mult = U.filter((x) => Math.abs(x - u) <= 1e-12).length;
+    // Multiplicité intérieure au-delà du degré : courbe en morceaux disjoints, refusée avec son motif.
+    if (mult > p) throw new RangeError(MSG_SPLINE_NOEUDS);
     while (mult < p) {
       let k = -1;
       for (let i = 0; i < U.length - 1; i++) if (U[i]! <= u + 1e-12 && u + 1e-12 < U[i + 1]!) k = i;
@@ -493,12 +495,20 @@ export function bezierDeSpline(degre: number, noeuds: readonly number[], points:
     return [s[0]!, add(s[0]!, scale(sub(s[1]!, s[0]!), 2 / 3)), add(s[2]!, scale(sub(s[1]!, s[2]!), 2 / 3)), s[2]!];
   };
   const cs = segs.map(cubique);
+  const ferme = fermee || dist(cs[0]![0], cs[cs.length - 1]![3]) <= 1e-9;
+  // Courbe fermée de moins de trois morceaux : le premier est coupé en deux (de Casteljau, t = ½), comme en SVG et en
+  // PDF, pour garder trois ancres et tout le tracé.
+  while (ferme && cs.length < 3) {
+    const [a, b, c, d] = cs.shift()!;
+    const m = (u: Vec3, v: Vec3) => scale(add(u, v), 0.5);
+    const ab = m(a, b), bc = m(b, c), cd = m(c, d), abc = m(ab, bc), bcd = m(bc, cd), x = m(abc, bcd);
+    cs.unshift([a, ab, abc, x], [x, bcd, cd, d]);
+  }
   const ancres: { point: Vec3; entree?: Vec3; sortie?: Vec3 }[] = [{ point: cs[0]![0] }];
   for (const [, c1, c2, q] of cs) {
     ancres[ancres.length - 1]!.sortie = c1;
     ancres.push({ point: q, entree: c2 });
   }
-  const ferme = fermee || dist(ancres[0]!.point, ancres[ancres.length - 1]!.point) <= 1e-9;
   if (ferme && ancres.length > 2) {
     const der = ancres.pop()!;
     ancres[0]!.entree = der.entree!;

@@ -2,7 +2,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { versPlan } from "./fonds.js";
 import { modeleVide } from "./geometrie-libre.js";
-import { MM_PAR_POINT, accrocherPdf, arcDeBezier, echelleDeLaBarre, echellesDuTexte, estCercleComplet, insererPagePdf, lirePdfRecu, lirePdfRecuAsync, mesurePdf, poseImagePdf, type PagePdf } from "./pdf-recu.js";
+import { MM_PAR_POINT, accrocherPdf, arcDeBezier, cheminCourbesPdf, echelleDeLaBarre, echellesDuTexte, estCercleComplet, estPageVectorielle, insererPagePdf, lirePdfRecu, lirePdfRecuAsync, mesurePdf, poseImagePdf, type PagePdf } from "./pdf-recu.js";
 
 const inflate = (o: Uint8Array): Uint8Array | null => {
   try {
@@ -111,6 +111,13 @@ describe("Lecture d'un PDF reçu", () => {
     expect(p!.courbes[0]!.ancres).toHaveLength(2);
     expect(p!.courbes[0]!.segments).toBeGreaterThanOrEqual(4);
     expect(p!.traits).toHaveLength(1);
+    // Une page faite seulement de courbes libres reste vectorielle, s'affiche et s'accroche à leurs ancres.
+    const seule: PagePdf = { ...p!, traits: [], arcs: [] };
+    expect(estPageVectorielle(seule)).toBe(true);
+    expect(estPageVectorielle({ ...seule, courbes: [] })).toBe(false);
+    expect(cheminCourbesPdf(seule)).toMatch(/^M[-\d. ]+C[-\d. ]+$/);
+    const a0 = p!.courbes[0]!.ancres[0]!.point;
+    expect(accrocherPdf(seule, { x: a0.x + 0.2, y: a0.y }, 1)).toEqual({ point: a0, accroche: true });
     expect(arcDeBezier([{ x: 0, y: 0 }, { x: 5, y: 20 }, { x: 15, y: -20 }, { x: 20, y: 0 }])).toBeNull();
     // Coordonnées arrondies dans le fichier (deux décimales) : le cercle reste un cercle complet.
     const arrondi = cerclePt(300.123, 300.456, 50.789).replace(/-?\d+\.\d+/g, (v) => Number(v).toFixed(2));

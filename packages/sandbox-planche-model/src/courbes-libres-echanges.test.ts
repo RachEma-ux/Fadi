@@ -66,5 +66,20 @@ describe("conversions exactes (échanges)", () => {
     const P = [v3(0, 0, 0), v3(1, 1, 0), v3(2, 0, 0), v3(3, 1, 0), v3(4, 0, 0)];
     expect(() => bezierDeSpline(4, [0, 0, 0, 0, 0, 1, 1, 1, 1, 1], P)).toThrow(MSG_SPLINE_DEGRE);
     expect(() => bezierDeSpline(3, [0, 1, 2, 3, 4, 5, 6, 7, 8], P)).toThrow(MSG_SPLINE_NOEUDS);
+    // Nœud intérieur de multiplicité 4 (> degré) : deux morceaux disjoints, refusés plutôt que recousus.
+    const P8 = [v3(0, 0, 0), v3(1, 1, 0), v3(2, 1, 0), v3(3, 0, 0), v3(10, 0, 0), v3(11, 1, 0), v3(12, 1, 0), v3(13, 0, 0)];
+    expect(() => bezierDeSpline(3, [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2], P8)).toThrow(MSG_SPLINE_NOEUDS);
+  });
+
+  it("spline fermée de deux morceaux : les deux gardés, le premier coupé en deux", () => {
+    // Lentille : aller par le haut, retour par le bas.
+    const P = [v3(0, 0, 0), v3(1, 2, 0), v3(3, 2, 0), v3(4, 0, 0), v3(3, -2, 0), v3(1, -2, 0), v3(0, 0, 0)];
+    const b = bezierDeSpline(3, [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2], P);
+    expect(b.fermee).toBe(true);
+    expect(b.ancres).toHaveLength(3);
+    expect(b.ancres.map((a) => [a.point.x, a.point.y])).toEqual([[0, 0], [2, 1.5], [4, 0]]);
+    // Le retour par le bas est conservé : poignées de la dernière travée.
+    expect(b.ancres[2]!.sortie).toEqual(v3(3, -2, 0));
+    expect(b.ancres[0]!.entree).toEqual(v3(1, -2, 0));
   });
 });
