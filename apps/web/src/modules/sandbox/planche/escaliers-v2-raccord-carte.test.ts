@@ -112,7 +112,7 @@ it("V3 et E11 : le tronçon natif attend l’accord de l’aperçu et ne crée q
     const r = await poserEtudeEscalierDepuisCarte({
       ...f.o,
       donnees: { type: "courbe", conception: {} },
-      dialoguer: async (_demande, _mesures, apercu) => {
+      dialoguer: async (_demande, _mesures, apercu): Promise<ValeursSaisie | null> => {
         dialogues++;
         expect(f.etat.modele).toBe(f.m);
         if (dialogues === 1) return { ...f.valeurs, gardeRive: "principale-g", gardeHauteur: 1.04, gardeRetrait: 0.10, gardeSection: 0.04 };

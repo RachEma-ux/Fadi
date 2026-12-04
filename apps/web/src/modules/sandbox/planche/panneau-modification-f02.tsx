@@ -698,3 +698,136 @@ export function PanneauDeformer({ vue, sep, configurer, appliquer, lecture }: { 
     </section>
   );
 }
+
+const AXES_CHARNIERE = ["y", "x", "z"] as const;
+
+/** « Plier » (F02, lot 6, point 89) : mode, longueur et charnière, point fixe, segments, aperçu. */
+export function PanneauPlier({ vue, sep, configurer, appliquer, lecture }: { vue: VueOutil; sep: "." | ","; configurer: (option: string, valeur: string) => void; appliquer: () => void; lecture: boolean }) {
+  const p = vue.plier;
+  if (!p) return null;
+  const longueur = p.longueur === null ? "—" : `${deux(p.longueur, sep)} m`;
+  const redecoupees = p.longues === null ? "—" : t("planche.f02.plier.redecoupees.n", { n: String(p.longues), s: p.segments });
+  const apercu: [string, ReactNode, string][] =
+    p.mode === "courbe"
+      ? [
+          [
+            t("planche.f02.plier.courbe"),
+            p.courbe === null ? "—" : (
+              <>
+                <b>{deux(p.courbe, sep)} m</b> · {t("planche.f02.plier.courbe.aretes", { n: String(p.courbeAretes) })} · {t(p.courbeFermee ? "planche.f02.plier.courbe.fermee" : "planche.f02.plier.courbe.ouverte")}
+              </>
+            ),
+            "courbe",
+          ],
+          [t("planche.f02.plier.suivie"), p.courbe === null ? "—" : t("planche.f02.plier.suivie.valeur", { l: longueur, c: `${deux(p.courbe, sep)} m` }), "suivie"],
+        ]
+      : p.mode === "angle"
+        ? [
+            [t("planche.f02.plier.angle"), <b key="a">{p.angle === null ? "—" : `${dixieme(p.angle, sep)}°`}</b>, "angle"],
+            [t("planche.f02.plier.rayon-deduit"), p.rayon === null ? "—" : `${deux(p.rayon, sep)} m`, "rayon"],
+          ]
+        : [
+            [t("planche.f02.plier.rayon"), <b key="r">{p.rayon === null ? "—" : `${deux(p.rayon, sep)} m`}</b>, "rayon"],
+            [t("planche.f02.plier.angle-deduit"), p.angle === null ? "—" : `${dixieme(p.angle, sep)}°`, "angle"],
+          ];
+  return (
+    <section className="planche-panneau planche-f02" aria-label={t("planche.f02.plier.titre")} data-planche-panneau="plier" data-planche-plier-mode={p.mode}>
+      <Tete id="plier" />
+      <div className="canevas-panneau-corps">
+        <p className="planche-f02-aide">{t("planche.f02.plier.aide")}</p>
+        <Choix titre={t("planche.f02.plier.mode")} nom="plier-mode" valeurs={["angle", "rayon", "courbe"] as const} courant={p.mode} defaut="angle" libelle={(v) => t(`planche.f02.plier.mode.${v}` as CleMessage)} configurer={configurer} option="mode" lecture={lecture} data="plier-choix" />
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.plier.longueur-charniere")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>{t("planche.f02.plier.longueur")}</td>
+              <td data-planche-plier-longueur={p.longueur ?? undefined}>
+                {p.longueur === null || p.longueurAxe === null ? "—" : (
+                  <>
+                    <b>{longueur}</b> {t("planche.f02.plier.longueur.selon", { axe: t(`planche.f02.plier.axe.${p.longueurAxe}` as CleMessage) })}
+                  </>
+                )}
+              </td>
+            </tr>
+            {p.mode === "courbe" ? (
+              <tr>
+                <td>{t("planche.f02.plier.plan")}</td>
+                <td>
+                  <b>{t("planche.f02.plier.plan.courbe")}</b>
+                </td>
+              </tr>
+            ) : (
+              <tr>
+                <td>{t("planche.f02.plier.charniere")}</td>
+                <td>
+                  {AXES_CHARNIERE.filter((a) => a !== p.longueurAxe).map((a) => (
+                    <label key={a} className="planche-f02-choix">
+                      <input type="radio" name="planche-f02-plier-charniere" checked={p.charniere === a} disabled={lecture} onChange={() => configurer("charniere", a)} data-planche-plier-charniere={a} />
+                      {p.charniere === a ? <b>{t(`planche.f02.deformer.axe.${a}` as CleMessage)}</b> : t(`planche.f02.deformer.axe.${a}` as CleMessage)}
+                    </label>
+                  ))}
+                  {p.charniereParDefaut && <span className="planche-f02-vide"> {t("planche.f02.plier.charniere.defaut")}</span>}
+                </td>
+              </tr>
+            )}
+            <tr>
+              <td>{t("planche.f02.deformer.point-fixe")}</td>
+              <td data-planche-plier-point-fixe={p.pointFixeClique ? "clic" : "defaut"}>
+                {p.mode === "courbe" ? (
+                  <>
+                    {t("planche.f02.plier.point-fixe.courbe")} <span className="planche-f02-vide">· {t("planche.f02.plier.point-fixe.courbe.aide")}</span>
+                  </>
+                ) : (
+                  <>
+                    {t(p.pointFixeClique ? "planche.f02.deformer.point-fixe.clic" : "planche.f02.plier.point-fixe.defaut")} <span className="planche-f02-vide">· {t("planche.f02.chemin.base.aide")}</span>
+                  </>
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td>{t("planche.f02.plier.segments")}</td>
+              <td>
+                <label className="planche-f02-altitude">
+                  <input value={p.segments} inputMode="numeric" disabled={lecture} aria-label={t("planche.f02.plier.segments")} onKeyDown={arreter} onChange={(ev) => configurer("segments", ev.target.value)} data-planche-plier-segments />
+                </label>{" "}
+                <span className="planche-f02-vide">{t("planche.f02.deformer.tranches.aide")}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table className="planche-f02-table">
+          <thead>
+            <tr>
+              <th colSpan={2}>{t("planche.f02.etirer.apercu")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {apercu.map(([libelle, valeur, cle]) => (
+              <tr key={cle}>
+                <td>{libelle}</td>
+                <td data-planche-plier-apercu={cle}>{valeur}</td>
+              </tr>
+            ))}
+            <tr>
+              <td>{t("planche.f02.deformer.redecoupees")}</td>
+              <td data-planche-plier-redecoupees={p.longues ?? undefined}>{redecoupees}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div className="planche-f02-actions">
+          <button type="button" className="planche-f02-appliquer" disabled={!p.pret} onClick={appliquer} data-planche-plier-appliquer>
+            {t("planche.f02.plier.appliquer")}
+          </button>
+          <button type="button" onClick={() => configurer("annuler", "")} data-planche-plier-annuler>
+            {t("planche.f02.etirer.annuler")}
+          </button>
+        </div>
+        <p className="planche-f02-note">{t("planche.f02.plier.note")}</p>
+      </div>
+    </section>
+  );
+}
