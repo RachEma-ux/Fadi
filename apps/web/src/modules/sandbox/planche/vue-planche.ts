@@ -15,6 +15,7 @@ import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
+import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
 import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
@@ -319,6 +320,7 @@ export class VuePlanche {
   private readonly groupeAnnotations = new THREE.Group();
   /** Poché de la matière coupée (cas 4, étape 5), posé sur le plan de coupe actif. */
   private readonly groupeCoupe = new THREE.Group();
+  private denominateurPoche = echellePoche();
   /** (Cas 2, lot 7, n° 48) Différences entre deux états : ajoutés, modifiés, supprimés (en pointillé). */
   private readonly groupeDifferences = new THREE.Group();
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
@@ -731,6 +733,7 @@ export class VuePlanche {
     vider(this.groupeModele);
     vider(this.groupeSelection);
     vider(this.groupeApercu);
+    this.viderPoche();
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();
@@ -1027,7 +1030,7 @@ export class VuePlanche {
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
     const p = this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
-    vider(this.groupeCoupe);
+    this.viderPoche();
     if (!p) {
       this.moteur.clippingPlanes = [];
       return;
@@ -1040,9 +1043,30 @@ export class VuePlanche {
     this.majPoche(modele, p);
   }
 
+  /** L'aplat et ses hachures partagent la même géométrie, libérée une seule fois. */
+  private viderPoche(): void {
+    const geos = new Set<THREE.BufferGeometry>();
+    for (const enfant of this.groupeCoupe.children) {
+      const mesh = enfant as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      geos.add(mesh.geometry);
+      mesh.material.dispose();
+    }
+    this.groupeCoupe.clear();
+    for (const g of geos) g.dispose();
+  }
+
+  /** Échelle nominale mémorisée de la scène (F10 lot 2), jamais son zoom instantané. */
+  poserEchellePoche(n?: number): void {
+    const e = echellePoche(n);
+    if (e === this.denominateurPoche) return;
+    this.denominateurPoche = e;
+    if (this.modele) this.majCoupe(this.modele);
+    this.rendre();
+  }
+
   /**
-   * Poché en direct (cas 4, étape 5) : la matière coupée par le plan actif est fermée par un aplat gris, ou hachurée selon
-   * le motif de sa matière (première famille du motif, à l'échelle 1:50 dans la vue 3D). Posé à 1 mm du côté conservé.
+   * Poché en direct : un aplat gris sans motif de matière, sinon toutes ses familles à l'échelle nominale.
+   * Un décalage de 1 mm du côté conservé conserve l'effet des plans de rognage.
    */
   private majPoche(modele: Modele, p: NonNullable<Modele["annotations"]>["plansDeCoupe"][string]): void {
     const o = v3(p.origine);
@@ -1064,8 +1088,7 @@ export class VuePlanche {
       // Pair-impair : une boucle contenue dans un nombre impair d'autres est un trou de la plus petite qui la contient.
       const profondeur = boucles.map((b, i) => boucles.filter((c, j) => j !== i && dans(b[0]!, c)).length);
       const aire = (b: THREE.Vector2[]) => Math.abs(THREE.ShapeUtils.area(b));
-      const motifId = s.materiau ? modele.annotations?.materiaux[s.materiau]?.motif : undefined;
-      const famille = motifId ? modele.annotations?.motifs?.[motifId]?.familles[0] : undefined;
+      const motif = motifPoche(modele, s.materiau);
       boucles.forEach((exterieur, i) => {
         if (profondeur[i]! % 2 === 1) return;
         const trous = boucles.filter((b, j) => profondeur[j] === profondeur[i]! + 1 && dans(b[0]!, exterieur) && aire(b) < aire(exterieur));
@@ -1074,23 +1097,25 @@ export class VuePlanche {
         const plats = tous.flat();
         const positions: number[] = [];
         const uvs: number[] = [];
-        // Hachure : pas papier (mm) × 50 / 1000 = pas en mètres à 1:50 ; les lignes suivent l'angle du motif.
-        const pas = famille ? Math.max(Math.abs(famille.dy) * 0.05, 0.005) : 1;
-        const a = famille ? (famille.angle * Math.PI) / 180 : 0;
         for (const t of triangles)
           for (const k of t) {
             const q = plats[k]!;
             const m3 = o.clone().addScaledVector(u, q.x).addScaledVector(w, q.y).add(decale);
             positions.push(m3.x, m3.y, m3.z);
-            uvs.push((Math.cos(a) * q.x + Math.sin(a) * q.y) / pas, (-Math.sin(a) * q.x + Math.cos(a) * q.y) / pas);
+            uvs.push(q.x, q.y);
           }
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
         g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const materiau = new THREE.MeshBasicMaterial({ color: famille ? 0xffffff : 0xd9d9d9, map: famille ? this.textureHachure() : null, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const materiau = new THREE.MeshBasicMaterial({ color: motif ? 0xffffff : 0xd9d9d9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
         const mesh = new THREE.Mesh(g, materiau);
         mesh.renderOrder = 1;
         this.groupeCoupe.add(mesh);
+        for (const f of motif?.familles ?? []) {
+          const trame = new THREE.Mesh(g, materiauFamillePoche(f, this.denominateurPoche));
+          trame.renderOrder = 2;
+          this.groupeCoupe.add(trame);
+        }
       });
     }
   }
