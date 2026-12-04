@@ -80,6 +80,15 @@ try {
     assert.equal(await page.locator("[data-typologie='helicoidal']").isDisabled(), true);
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
     assert.equal(await page.locator("#apercu-natif button").first().isDisabled(), true);
+    assert.equal(await page.locator(".regulateur input[type=range]").count(), 4);
+    assert.equal(await page.locator("[data-typologie='droit'] svg polygon").count() > 10, true);
+    await page.locator("#regulateur-largeur").evaluate((input) => { input.value = "1.25"; input.dispatchEvent(new Event("input", { bubbles:true })); });
+    await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.largeur === "1.25");
+    assert.equal(await page.locator("#champ-largeur").inputValue(), "1.25");
+    await page.locator(".regulateurs>button").click();
+    await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.hauteur === "5.50");
+    assert.equal(await page.locator("#champ-nombre").inputValue(), "32");
+    assert.equal(await page.locator("#champ-giron").inputValue(), "0.28625");
     // Saisie et clic le même tour : la temporisation d'affichage ne peut pas fournir l'ancien 1,10 / 16 / 0,28.
     await page.evaluate(() => {
       for (const [id, v] of Object.entries({ largeur: "1,35", nombre: "18", giron: "0,31" })) {

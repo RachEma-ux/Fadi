@@ -53,6 +53,41 @@
     x.appendChild(svg("path", { d: Object.hasOwn(ICONES, type) ? ICONES[type] : ICONES.droit, fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" }));
     return x;
   };
+  // Illustrations axonométriques autonomes : aucun moteur 3D ni chargement réseau.
+  var vignetteType = function (type) {
+    var x = svg("svg", { viewBox: "0 0 120 96", "aria-hidden": "true", focusable: "false", class: "vignette-escalier" });
+    var marches = [];
+    var rect = function (a,b,w,d,z) { marches.push({ p:[[a,b],[a+w,b],[a+w,b+d],[a,b+d]], z:z }); };
+    var vol = function (a,b,n,dx,dy,z) {
+      for (var i=0;i<n;i++) rect(a+i*dx,b+i*dy,dx===0?2.4:Math.abs(dx),dy===0?2.4:Math.abs(dy),z+i*.46);
+    };
+    if (type==="droit") vol(0,0,9,.64,0,.46);
+    else if (type==="palier") {vol(0,0,4,.64,0,.46);rect(2.56,0,1.6,2.4,1.84);vol(4.16,0,4,.64,0,2.3);}
+    else if (type==="l" || type==="balance") {
+      vol(0,0,4,.64,0,.46);
+      if(type==="balance") {
+        for(var i=0;i<3;i++){var a=i*Math.PI/6,b=(i+1)*Math.PI/6; marches.push({p:[[2.56,2.4],[2.56+2.4*Math.sin(a),2.4-2.4*Math.cos(a)],[2.56+2.4*Math.sin(b),2.4-2.4*Math.cos(b)]],z:2.3+i*.46});}
+        vol(2.56,2.4,4,0,.64,3.68);
+      } else {rect(2.56,0,2.4,2.4,1.84);vol(2.56,2.4,4,0,.64,2.3);}
+    } else if (type==="u") {vol(0,0,4,.64,0,.46);rect(2.56,0,1.5,4.8,1.84);vol(1.92,2.4,4,-.64,0,2.3);}
+    else if(type==="helicoidal"||type==="courbe"){
+      var r=type==="helicoidal"?.35:1.65, R=type==="helicoidal"?2.5:3.6;
+      for(var j=0;j<10;j++){var a=j*.34,b=a+.34; marches.push({p:[[r*Math.cos(a),r*Math.sin(a)],[R*Math.cos(a),R*Math.sin(a)],[R*Math.cos(b),R*Math.sin(b)],[r*Math.cos(b),r*Math.sin(b)]],z:.46*(j+1)});}
+    } else {vol(0,2.4,4,.64,0,.46);rect(2.56,0,1.5,7.2,1.84);vol(4.06,0,4,.64,0,2.3);vol(4.06,4.8,4,.64,0,2.3);}
+    var projection=function(p,z){return [p[0]*.88-p[1]*.75,(p[0]+p[1])*.32-z];};
+    var all=[]; marches.forEach(function(m){m.p.forEach(function(p){all.push(projection(p,m.z),projection(p,m.z-.24));});});
+    var minX=Math.min.apply(null,all.map(function(p){return p[0];})),maxX=Math.max.apply(null,all.map(function(p){return p[0];}));
+    var minY=Math.min.apply(null,all.map(function(p){return p[1];})),maxY=Math.max.apply(null,all.map(function(p){return p[1];}));
+    var k=Math.min(104/(maxX-minX),80/(maxY-minY));
+    var point=function(p,z){var q=projection(p,z);return [60+(q[0]-(minX+maxX)/2)*k,48+(q[1]-(minY+maxY)/2)*k].join(",");};
+    var polygon=function(points,fill){x.appendChild(svg("polygon",{points:points.join(" "),fill:fill,stroke:"#4b5157","stroke-width":".65","stroke-linejoin":"round"}));};
+    marches.sort(function(a,b){return a.p.reduce(function(s,p){return s+p[0]+p[1];},0)/a.p.length-b.p.reduce(function(s,p){return s+p[0]+p[1];},0)/b.p.length;});
+    marches.forEach(function(m){
+      for(var i=0;i<m.p.length;i++){var a=m.p[i],b=m.p[(i+1)%m.p.length];polygon([point(a,m.z),point(b,m.z),point(b,m.z-.24),point(a,m.z-.24)],i%2?"#69737d":"#9aa1a8");}
+      polygon(m.p.map(function(p){return point(p,m.z);}),"#d3c0a6");
+    });
+    return x;
+  };
   var btn = function (label) {
     var x = document.createElement("button");
     x.type = "button";
@@ -66,7 +101,7 @@
     groupe.setAttribute("aria-label", champ.libelle);
     champ.choix.forEach(function (o) {
       var b = btn(o.libelle);
-      b.prepend(iconeType(o.valeur));
+      b.prepend(vignetteType(o.valeur));
       b.dataset.typologie = o.valeur;
       b.setAttribute("aria-pressed", String(o.valeur === select.value));
       b.disabled = o.inactif === true || typeof o.motif === "string";
@@ -100,18 +135,74 @@
     var taille = Math.max(maxx - minx, maxy - miny);
     if (!(taille > 0)) return null;
     var largeur = (maxx - minx) / taille * 84, hauteur = (maxy - miny) / taille * 84;
-    var x = svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true", focusable: "false" });
+    var x = svg("svg", { viewBox: "0 0 100 112", "aria-hidden": "true", focusable: "false" });
     propres.forEach(function (tr) {
       var points = tr.map(function (p) { return ((100 - largeur) / 2 + (p[0] - minx) / taille * 84) + "," + ((100 - hauteur) / 2 + (maxy - p[1]) / taille * 84); });
       x.appendChild(svg("polyline", { points: points.join(" "), fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linejoin": "round" }));
     });
+    var texteCote=function(a,b,c){var txt=svg("text",{x:a,y:b,"font-size":"5","text-anchor":"middle",fill:"#30363b"});txt.textContent=c;return txt;};
+    var cote=function(v){return v.toLocaleString(en?"en":"fr",{maximumFractionDigits:3})+" m";};
+    var gauche=(100-largeur)/2,droite=gauche+largeur,bas=(100+hauteur)/2;
+    x.appendChild(svg("path",{d:"M"+gauche+" "+(bas+3)+"H"+droite+" M"+gauche+" "+(bas+1)+"v4 M"+droite+" "+(bas+1)+"v4",stroke:"#59636b","stroke-width":".5",fill:"none"}));
+    x.appendChild(texteCote(50,bas+9,cote(maxx-minx)));
+    x.appendChild(texteCote(50,108,t("Hauteur / profondeur : ","Height / depth: ")+cote(maxy-miny)));
     return x;
+  };
+  var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
+  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50" };
+  var exempleInitialise = false;
+  var regulateurs = null;
+  var synchroniserRegulateurs = function () {
+    if (!regulateurs) return;
+    var h=el("champ-hauteur"),n=el("champ-nombre"),g=el("champ-giron"),w=el("champ-largeur");
+    if(!h||!n||!g||!w)return;
+    var valeurs=[numeroSimulation(h.value),numeroSimulation(n.value),100*(2*numeroSimulation(h.value)/numeroSimulation(n.value)+numeroSimulation(g.value)),numeroSimulation(w.value)];
+    regulateurs.forEach(function(r,i){
+      var v=valeurs[i];
+      r.sortie.textContent=Number.isFinite(v)&&v>0?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:i===1?0:2})+(i===1?"":i===2?" cm":" m"):"—";
+      if(Number.isFinite(v)&&v>0){r.input.min=String(Math.min(r.min,v));r.input.max=String(Math.max(r.max,v));r.input.value=String(v);}
+    });
+  };
+  var ajouterRegulateurs = function(f) {
+    var spec=[
+      ["hauteur",t("Hauteur à franchir","Total rise"),.5,6,.01],
+      ["nombre",t("Nombre de contremarches","Risers"),2,60,1],
+      ["blondel",t("Valeur de Blondel","Blondel value"),50,75,.25],
+      ["largeur",t("Largeur de l’escalier","Stair width"),.5,3,.05]
+    ];
+    var sec=document.createElement("section");sec.className="section-parametres regulateurs";
+    var titre=document.createElement("h2");titre.textContent=t("Réglages interactifs","Interactive controls");sec.appendChild(titre);
+    var note=document.createElement("p");note.className="aide";note.textContent=t("Exemple modifiable : les valeurs de simulation ne sont ni des données du projet ni des règles. Les niveaux réels sont confirmés lors de la pose.","Editable example: simulation values are neither project data nor rules. Actual levels are confirmed at placement.");sec.appendChild(note);
+    regulateurs=spec.map(function(s){
+      var row=document.createElement("div");row.className="regulateur";
+      var label=document.createElement("label");label.textContent=s[1];label.htmlFor="regulateur-"+s[0];
+      var sortie=document.createElement("output");sortie.htmlFor=label.htmlFor;
+      var input=document.createElement("input");input.type="range";input.id=label.htmlFor;input.min=s[2];input.max=s[3];input.step=s[4];
+      input.addEventListener("input",function(){
+        var H=el("champ-hauteur"),N=el("champ-nombre"),G=el("champ-giron"),W=el("champ-largeur");
+        var oldB=100*(2*numeroSimulation(H.value)/numeroSimulation(N.value)+numeroSimulation(G.value));
+        var v=Number(input.value),B=s[0]==="blondel"?v:oldB;
+        if(s[0]==="hauteur")H.value=String(v);
+        if(s[0]==="nombre")N.value=String(v);
+        if(s[0]==="largeur")W.value=String(v);
+        if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
+        synchroniserRegulateurs();
+        clearTimeout(minuterie);requete++;
+        minuterie=setTimeout(function(){appeler("etat");},60);
+      });
+      row.appendChild(label);row.appendChild(sortie);row.appendChild(input);sec.appendChild(row);
+      return {input:input,sortie:sortie,min:s[2],max:s[3]};
+    });
+    var reset=btn(t("Réinitialiser l’exemple","Reset example"));
+    reset.addEventListener("click",function(){Object.keys(exempleSimulation).forEach(function(k){el("champ-"+k).value=exempleSimulation[k];});synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
+    sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
   var dessinerSimulation = function (e) {
     var sec = el("simulation");
     var champ = e.formulaire.find(function (c) { return c.id === "type"; });
     sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
     if (sec.hidden) return;
+    synchroniserRegulateurs();
     var type = el("champ-type").value;
     var simulation = e.simulation || {};
     var apercu = el("apercu-natif");
@@ -178,8 +269,8 @@
       }
       var figure = (!simulation.type || simulation.type === type) && modeleSchema(traits);
       if (figure) zone.appendChild(figure);
-      else if (vueSimulation === "plan") zone.appendChild(iconeType(type));
-      note.textContent = figure ? t("Schéma 2D de calcul ; la géométrie 3D reste dans la Planche.", "2D calculation diagram; 3D geometry remains in Planche.")
+      else if (vueSimulation === "plan") zone.appendChild(vignetteType(type));
+      note.textContent = figure ? t("Schéma 2D coté du calcul ; la géométrie 3D reste dans la Planche.", "Dimensioned 2D calculation diagram; 3D geometry remains in Planche.")
         : vueSimulation === "plan" ? t("Pictogramme de typologie, non coté. La géométrie 3D reste dans la Planche.", "Undimensioned type icon. 3D geometry remains in Planche.")
           : t("Coupe non évaluée avec ces paramètres.", "Section not assessed with these parameters.");
     }
@@ -317,6 +408,7 @@
     if (formulaireDe === cle) return;
     formulaireDe = cle;
     f.textContent = "";
+    regulateurs = null;
     var carte = onglet === "generer" || onglet === "rouvrir";
     var parties = {};
     var partie = function (id) {
@@ -359,6 +451,7 @@
           clearTimeout(minuterie);
           // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
           requete++;
+          synchroniserRegulateurs();
           minuterie = setTimeout(function () { appeler("etat"); }, 300);
         });
       }
@@ -376,6 +469,17 @@
     });
     if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
+    if (onglet === "generer" && ["hauteur","nombre","giron","largeur"].every(function(k){return !!el("champ-"+k);})) {
+      if (!exempleInitialise) {
+        exempleInitialise=true;
+        if (Object.keys(exempleSimulation).every(function(k){return !el("champ-"+k).value.trim();})) {
+          Object.keys(exempleSimulation).forEach(function(k){el("champ-"+k).value=exempleSimulation[k];});
+          // Calcul uniquement, jamais une commande de création.
+          clearTimeout(minuterie);minuterie=setTimeout(function(){if(onglet==="generer")appeler("etat");},0);
+        }
+      }
+      ajouterRegulateurs(f);
+    }
   };
   var typesEtude = {
     courbe: t("Courbe", "Curved"),
