@@ -1153,7 +1153,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1190,9 +1190,11 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
   const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));
   if (horsPlan.length > 0) r.push({ cle: "baies-hors-plan", niveau: "attention", nombre: horsPlan.length, noms: nomsCourts(horsPlan) });
-  // (F16, lot 2) Propriétés non évaluées : écrites sans valeur, nommées « objet : propriété ».
-  const ne2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom }))).nonEvaluees;
+  // (F16, lot 2) Propriétés non évaluées : écrites sans valeur ; quantités non évaluées : omises. Nommées « objet : nom ».
+  const rp2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom })));
+  const ne2 = rp2.nonEvaluees;
   if (ne2.length > 0) r.push({ cle: "non-evaluees", niveau: "attention", nombre: ne2.length, noms: nomsCourts(ne2) });
+  if (rp2.quantitesOmises.length > 0) r.push({ cle: "quantites-omises", niveau: "attention", nombre: rp2.quantitesOmises.length, noms: nomsCourts(rp2.quantitesOmises) });
   return r;
 }
 

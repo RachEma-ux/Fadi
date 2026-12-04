@@ -34,6 +34,8 @@ export const estJeuQuantites = (j: JeuProprietesIfc): boolean => j.proprietes.le
 function valeurImportee(texte: string, genre: GenreProprieteIfc): ProprieteIfc["valeur"] {
   if (genre === "booleen") return texte === "vrai" ? true : texte === "faux" ? false : null;
   if (genre === "nombre" || genre === "longueur") {
+    // Une valeur vide reste non évaluée (Number("") vaudrait 0 : valeur inventée).
+    if (!texte.trim()) return null;
     const n = Number(texte);
     return Number.isFinite(n) ? n : texte;
   }
@@ -185,8 +187,10 @@ export interface ReleveProprietesIfc {
   /** Objets qui portent au moins un jeu. */
   readonly objets: number;
   readonly proprietes: number;
-  /** Propriétés non évaluées, nommées « objet : propriété ». */
+  /** Propriétés non évaluées, écrites sans valeur, nommées « objet : propriété ». */
   readonly nonEvaluees: readonly string[];
+  /** Quantités non évaluées, omises de l'export (une quantité IFC exige sa valeur), nommées « objet : quantité ». */
+  readonly quantitesOmises: readonly string[];
 }
 
 /** Relevé pour des objets de la racine (id, nom) : un jeu de définition compte une fois, partagé par ses occurrences. */
@@ -196,21 +200,25 @@ export function releveProprietesIfc(m: Modele, objets: readonly { readonly id: I
   let nb = 0;
   let porteurs = 0;
   const nonEvaluees: string[] = [];
+  const quantitesOmises: string[] = [];
   for (const o of objets) {
     const occ = m.racine.occurrences[o.id];
     if (!occ) continue;
+    const tous = jeuxProprietesDe(m, occ.definition);
     // Comme l'export : un jeu de quantités sans aucune valeur et une extension sans donnée ne s'écrivent pas.
-    const js = jeuxProprietesDe(m, occ.definition).filter((j) => !estJeuQuantites(j) || j.proprietes.some((p) => p.valeur !== null));
+    const js = tous.filter((j) => !estJeuQuantites(j) || j.proprietes.some((p) => p.valeur !== null));
     const ext = donneesExtensions(m, o.id).filter((x) => x.valeurs.length > 0);
     if (js.length + ext.length > 0) porteurs++;
     if (!defsVues.has(occ.definition)) {
       defsVues.add(occ.definition);
-      for (const j of js) for (const p of j.proprietes) if (p.valeur === null) nonEvaluees.push(`${o.nom} : ${p.nom}`);
+      // Relevé sur tous les jeux, avant le filtre : une quantité non évaluée n'est pas écrite (omise), une propriété
+      // non évaluée s'écrit sans valeur ; les deux sont nommées.
+      for (const j of tous) for (const p of j.proprietes) if (p.valeur === null) (estJeuQuantites(j) ? quantitesOmises : nonEvaluees).push(`${o.nom} : ${p.nom}`);
       jeux += js.length;
-      nb += js.reduce((s, j) => s + j.proprietes.length, 0);
+      nb += js.reduce((s, j) => s + (estJeuQuantites(j) ? j.proprietes.filter((p) => p.valeur !== null).length : j.proprietes.length), 0);
     }
     jeux += ext.length;
     nb += ext.reduce((s, x) => s + x.valeurs.length, 0);
   }
-  return { jeux, objets: porteurs, proprietes: nb, nonEvaluees };
+  return { jeux, objets: porteurs, proprietes: nb, nonEvaluees, quantitesOmises };
 }
