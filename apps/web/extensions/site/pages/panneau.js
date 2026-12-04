@@ -19,7 +19,8 @@
     { id: "analyse", nom: t("Analyse du terrain", "Terrain analysis"), boutons: [premier({ action: "colorer-terrain", nom: t("Colorer le terrain", "Colour the terrain") }),
       { action: "retirer-analyse", nom: t("Retirer les couleurs", "Remove the colours") },
       { action: "courbes-terrain", nom: t("Tracer les courbes", "Draw the contour lines") },
-      { action: "grille-coordonnees", nom: t("Tracer la grille", "Draw the grid") }] },
+      { action: "grille-coordonnees", nom: t("Tracer la grille", "Draw the grid") },
+      { action: "draper-trace", nom: t("Draper une copie du tracé", "Drape a copy of the path") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

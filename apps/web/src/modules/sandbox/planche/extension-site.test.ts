@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { ajouterRectangle, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, jugerImportPaquet, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { ajouterRectangle, ajouterSegments, appliquer, contexte, creerExecutantExtension, creerFonctionsPlanche, creerGroupeDepuisFaces, definirDonneesOccurrence, jugerImportPaquet, lireModelePlanche, modeleVide, modifierAnnotations, peindreFaces, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/site/";
@@ -167,9 +167,9 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ».
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined]);
     expect(PAQUET.fiche.outils?.map((o) => o.raccourci)).toEqual(["Ctrl+Maj+Espace, Maj+T, L"]);
   });
 
@@ -177,7 +177,7 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(15);
+    expect(new Set(actions).size).toBe(16);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -703,5 +703,105 @@ describe("extension « Site et terrain » — analyse du terrain (famille F09, l
     // Hors du terrain : seul le dénivelé mesuré reste ; Échap recommence.
     expect((await outil("deplacement", [40, 0, 0])).apercu.textes).toHaveLength(1);
     expect((await outil("annulation")).apercu.segments).toEqual([]);
+  });
+});
+
+describe("extension « Site et terrain » — draper une copie (F09, lot 2a)", () => {
+  // Deux pentes se raccordent à x=5 ; le tracé passe aussi par les diagonales de triangulation.
+  function fixture(trace: [number, number][], trou = false) {
+    const cote = (x: number) => x <= 5 ? 10 + x * 0.2 : 11 + (x - 5) * 0.6;
+    const bande = (a: number, b: number) => {
+      const p = v3(a, 0, cote(a)), q = v3(b, 0, cote(b)), r = v3(b, 10, cote(b)), s = v3(a, 10, cote(a));
+      return [[[p, q, r]], [[p, r, s]]];
+    };
+    const surface = creerGroupeDepuisFaces(modeleVide(), [...bande(0, trou ? 4 : 5), ...bande(trou ? 6 : 5, 10)], { nom: "Terrain naturel" });
+    const terrain = surface.occurrence;
+    const m = definirDonneesOccurrence(surface.modele, terrain, { site: { terrain: { fichier: "essai" } } }).modele;
+    const pts = trace.map(([x, y]) => v3(x, y, 20));
+    const dessin = ajouterSegments(m, pts.slice(1).map((p, i) => [pts[i]!, p] as const)).modele;
+    const ids = Object.keys(dessin.racine.aretes);
+    return { dessin, terrain, ids };
+  }
+
+  it("la commande du manifeste drape la sélection par le même traitement et affiche l’analyse", async () => {
+    const { dessin, ids } = fixture([[2, 4], [8, 4]]);
+    const p = planche(dessin);
+    const lancer = () => p.h.appeler("demande", "commande.draper-trace", { langue: "fr" });
+    expect(await lancer()).toMatchObject({ genre: "fini" });
+    expect(p.derniereAlerte()).toMatch(/Sélectionnez un tracé continu/);
+    expect(p.etat.pas).toEqual([]);
+    expect(p.etat.modele).toEqual(dessin);
+    p.etat.selection = ids;
+    expect(await lancer()).toMatchObject({ genre: "fini" });
+    expect(p.etat.pas).toEqual(["Draper une copie sur le terrain"]);
+    expect(p.etat.modele.racine.aretes).toEqual(dessin.racine.aretes);
+    expect(nomDefinition(p.etat.modele, p.etat.selection[0]!)).toBe("Tracé drapé");
+    expect(p.etat.ouverts.at(-1)).toBe("site");
+    expect(p.etat.envois.at(-1)).toMatchObject({ onglet: "analyse" });
+  });
+
+  it("suit les deux pentes sans raccourci à la crête, conserve l’original et le terrain, réouvre la copie", async () => {
+    const { dessin, terrain, ids } = fixture([[2, 4], [8, 4]]);
+    const p = planche(dessin);
+    p.etat.selection = ids;
+    await p.action("draper-trace", { onglet: "analyse" });
+    expect(p.derniereAlerte()).toBe("");
+    expect(p.etat.pas).toEqual(["Draper une copie sur le terrain"]);
+    expect(p.etat.modele.racine.aretes).toEqual(dessin.racine.aretes);
+    expect(p.etat.modele.racine.sommets).toEqual(dessin.racine.sommets);
+    expect(monde(p.etat.modele, terrain)).toEqual(monde(dessin, terrain));
+    const [copie] = p.etat.selection;
+    expect(copie).toBeDefined();
+    expect(nomDefinition(p.etat.modele, copie!)).toBe("Tracé drapé");
+    const geom = monde(p.etat.modele, copie!);
+    expect(geom.faces).toEqual([]);
+    const noeuds = geom.aretes.flat().map((q) => q.map(arrondi).join(","));
+    expect(noeuds).toEqual(expect.arrayContaining(["2,4,10.4", "5,4,11", "8,4,12.8"]));
+    const rouvert = lireModelePlanche(JSON.parse(JSON.stringify(p.etat.modele)));
+    expect(rouvert).not.toBeNull();
+    expect(monde(rouvert!, copie!)).toEqual(geom);
+    const q = planche(rouvert!);
+    q.etat.selection = ids;
+    await q.action("draper-trace", { onglet: "analyse" });
+    expect(q.etat.pas).toEqual(["Draper une copie sur le terrain"]);
+    expect(occurrences(q.etat.modele)).toHaveLength(3);
+  });
+
+  it("projette une vraie polyligne, y compris un tronçon sur le bord du terrain", async () => {
+    const { dessin, ids } = fixture([[0, 3], [0, 6], [9, 6]]);
+    const p = planche(dessin);
+    p.etat.selection = ids;
+    await p.action("draper-trace", { onglet: "analyse" });
+    expect(p.derniereAlerte()).toBe("");
+    const pts = monde(p.etat.modele, p.etat.selection[0]!).aretes.flat().map((q) => q.map(arrondi).join(","));
+    expect(pts).toEqual(expect.arrayContaining(["0,3,10", "0,6,10", "5,6,11", "9,6,13.4"]));
+  });
+
+  it("utilise le terrain fini s’il est choisi dans le panneau", async () => {
+    const { dessin, terrain, ids } = fixture([[2, 4], [8, 4]]);
+    const a = v3(0, 0, 15), b = v3(10, 0, 15), c = v3(10, 10, 15), d = v3(0, 10, 15);
+    const fini = creerGroupeDepuisFaces(dessin, [[[a, b, c]], [[a, c, d]]], { nom: "Terrain fini" });
+    const p = planche(definirDonneesOccurrence(fini.modele, fini.occurrence, { site: { "terrain-fini": { source: terrain } } }).modele);
+    p.etat.selection = ids;
+    await p.action("draper-trace", { onglet: "analyse", valeurs: { terrainAnalyse: "fini" } });
+    expect(p.derniereAlerte()).toBe("");
+    const z = monde(p.etat.modele, p.etat.selection[0]!).aretes.flat().map((q) => arrondi(q[2]));
+    expect(z.length).toBeGreaterThan(0);
+    expect([...new Set(z)]).toEqual([15]);
+  });
+
+  it.each([
+    { cas: "trou entre deux extrémités couvertes", trace: [[2, 4], [8, 4]], trou: true, choisir: true, motif: /traverse une lacune/ },
+    { cas: "extrémité extérieure", trace: [[1, 4], [11, 4]], trou: false, choisir: true, motif: /sort du terrain actif/ },
+    { cas: "absence de sélection", trace: [[2, 4], [8, 4]], trou: false, choisir: false, motif: /Sélectionnez un tracé continu/ },
+  ])("refuse sans écriture ni historique : $cas", async ({ trace, trou, choisir, motif }) => {
+    const { dessin, ids } = fixture(trace as [number, number][], trou);
+    const p = planche(dessin);
+    if (choisir) p.etat.selection = ids;
+    await p.action("draper-trace", { onglet: "analyse" });
+    expect(p.derniereAlerte()).toMatch(motif);
+    expect(p.etat.modele).toBe(dessin);
+    expect(p.etat.pas).toEqual([]);
+    expect(p.etat.selection).toEqual(choisir ? ids : []);
   });
 });
