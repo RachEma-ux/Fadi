@@ -5,10 +5,10 @@
     "fr": "Terrain triangulé depuis des points cotés, courbes de niveau DXF posées à leur cote, unité foncière, pleine terre et coefficient de biotope, volumes du contexte à leur hauteur ; rien de fourni par défaut.",
     "en": "Terrain triangulated from spot heights, DXF contour lines laid at their elevation, land unit, open ground and biotope factor, context volumes at their height; nothing provided by default."
   },
-  "version": "1.1.0",
+  "version": "1.3.0",
   "auteur": "Fadi",
   "protocole": "1.11",
-  "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "evenements", "donnees", "fichiers"],
+  "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "outil", "evenements", "donnees", "fichiers"],
   "commandes": [
     { "id": "ouvrir-panneau", "libelle": { "fr": "Site et terrain", "en": "Site and terrain" }, "icone": "ouvrir.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+T", "raccourciSecond": "Ctrl+Alt+G" },
     { "id": "terrain", "libelle": { "fr": "Terrain depuis des points", "en": "Terrain from points" }, "icone": "terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, T", "raccourciSecond": "Ctrl+Maj+F10" },
@@ -16,9 +16,16 @@
     { "id": "unite-fonciere", "libelle": { "fr": "Unité foncière", "en": "Land unit" }, "icone": "unite.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, U", "raccourciSecond": "Ctrl+Alt+Maj+J" },
     { "id": "biotope", "libelle": { "fr": "Pleine terre et biotope", "en": "Open ground and biotope" }, "icone": "biotope.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, B", "raccourciSecond": "Ctrl+Alt+Maj+K" },
     { "id": "volumes", "libelle": { "fr": "Volumes du contexte", "en": "Context volumes" }, "icone": "volumes.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, X", "raccourciSecond": "Ctrl+Alt+Maj+Y" },
-    { "id": "terrain-fini", "libelle": { "fr": "Créer le terrain fini", "en": "Create the finished terrain" }, "icone": "terrain-fini.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+F" }
+    { "id": "terrain-fini", "libelle": { "fr": "Créer le terrain fini", "en": "Create the finished terrain" }, "icone": "terrain-fini.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+F" },
+    { "id": "couleurs-pente", "libelle": { "fr": "Colorer le terrain selon la pente", "en": "Colour the terrain by slope" }, "icone": "couleurs-pente.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, P" },
+    { "id": "couleurs-altitude", "libelle": { "fr": "Colorer le terrain par tranches d'altitude", "en": "Colour the terrain by altitude band" }, "icone": "couleurs-altitude.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Z" },
+    { "id": "courbes-terrain", "libelle": { "fr": "Courbes de niveau depuis le terrain", "en": "Contour lines from the terrain" }, "icone": "courbes-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+C" },
+    { "id": "grille-coordonnees", "libelle": { "fr": "Grille de coordonnées", "en": "Coordinate grid" }, "icone": "grille.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Q" },
+    { "id": "draper-trace", "libelle": { "fr": "Draper une copie du tracé", "en": "Drape a copy of the path" }, "icone": "draper-trace.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, R" }
   ],
-  "outils": [],
+  "outils": [
+    { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" }
+  ],
   "panneaux": [
     { "id": "site", "titre": { "fr": "Site et terrain", "en": "Site and terrain" }, "page": "panneau.html", "icone": "panneau.svg" }
   ],

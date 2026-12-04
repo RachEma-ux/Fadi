@@ -1,3 +1,4 @@
+import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote";
 /**
  * Extensions installées dans la Planche (protocole 1.0, lot 3) — ce que la Planche montre pour elles :
  *
@@ -92,6 +93,9 @@ export interface SaisieOuverte {
   readonly cle: number;
   readonly extension: string;
   readonly demande: DemandeSaisie;
+  /** Récapitulatif fourni exclusivement par le dialogue hôte Escaliers, pas par le protocole. */
+  readonly recapitulatifEscalier?: readonly string[];
+  readonly apercuEscalier?: ApercuConfirmationEscalier;
   /** Valeurs validées, ou `null` si l'utilisateur annule. */
   readonly repondre: (valeurs: ValeursSaisie | null) => void;
 }
@@ -122,7 +126,11 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
     racine.current?.querySelector<HTMLElement>(`[data-saisie-champ="${r.champ}"]`)?.focus();
   };
   return (
-    <div className="planche-recherche-fond" onPointerDown={(e) => e.target === e.currentTarget && saisie.repondre(null)}>
+    <div
+      className="planche-recherche-fond"
+      data-planche-confirmer-escalier={saisie.apercuEscalier ? "" : undefined}
+      onPointerDown={(e) => e.target === e.currentTarget && saisie.repondre(null)}
+    >
       <form
         ref={racine}
         className="planche-recherche planche-dialogue planche-saisie-extension"
@@ -145,6 +153,11 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
       >
         <h3>{demande.titre}</h3>
         <p className="inspecteur-aide" data-planche-saisie-origine>{t("extensions.saisie.demandee", { extension: saisie.extension })}</p>
+        {saisie.recapitulatifEscalier && (
+          <ul data-planche-recapitulatif-escalier>
+            {saisie.recapitulatifEscalier.map((ligne, i) => <li key={i}>{ligne}</li>)}
+          </ul>
+        )}
         {demande.champs.map((c) =>
           c.genre === "case" ? (
             <label key={c.id} className="planche-saisie-case">

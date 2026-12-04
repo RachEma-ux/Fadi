@@ -23,9 +23,9 @@ export const FORMAT_PAQUET_EXTENSION = "fadi-addon/1";
 /** Version du protocole que parle cette Planche : `majeur.mineur`. Le mineur augmente quand on ajoute, le majeur quand on retire. */
 export const VERSION_PROTOCOLE = "1.12";
 
-/** Bornes arrêtées le 25 novembre 2026 : caractères de code, caractères du paquet entier, durées par commande et par événement. */
+/** Bornes arrêtées le 25 novembre 2026 (code porté à 500 000 caractères le 30 novembre 2026 : extension « Site et terrain », famille F09) : caractères de code, caractères du paquet entier, durées par commande et par événement. */
 export const BORNES_EXTENSION = {
-  code: 200_000,
+  code: 500_000,
   paquet: 1_000_000,
   delaiCommandeMs: 5000,
   delaiEvenementMs: 1000,

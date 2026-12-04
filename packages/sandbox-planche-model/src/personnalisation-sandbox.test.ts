@@ -1,7 +1,7 @@
 /** Personnalisation du Sandbox (lot 5) : profils, barre gauche effective, validation stricte contre le registre. */
 import { describe, expect, it } from "vitest";
 import { BARRE_GAUCHE_SANDBOX, entreeOutil } from "./registre-sandbox.js";
-import { CLES_PERSONNALISABLES, PREFERENCES_SANDBOX_DEFAUT, PROFILS_METIER, barreGaucheSandbox, idRegroupement, lirePreferencesSandbox, validerPreferencesSandbox } from "./personnalisation-sandbox.js";
+import { CLES_PERSONNALISABLES, MAX_RECENTES, PREFERENCES_SANDBOX_DEFAUT, ajouterRecente, estRecenteValide, PROFILS_METIER, barreGaucheSandbox, idRegroupement, lirePreferencesSandbox, validerPreferencesSandbox } from "./personnalisation-sandbox.js";
 
 const prefs = (p: Record<string, unknown> = {}) => ({ profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [], ...p });
 
@@ -64,5 +64,31 @@ describe("Préférences du Sandbox — « Mes scripts »", () => {
     expect(validerPreferencesSandbox({ ...base, scripts: [{ id: "A", nom: "A", code: "" }] })).toMatchObject({ ok: false, erreur: "forme_invalide" });
     expect(lirePreferencesSandbox({ ...base, scripts: "x" })).toBe(PREFERENCES_SANDBOX_DEFAUT);
     expect(PREFERENCES_SANDBOX_DEFAUT.scripts).toEqual([]);
+  });
+});
+
+describe("Préférences du Sandbox — récentes (F20, lot 0)", () => {
+  const base = { profil: "standard", barrePersonnelle: [], favoris: [], regroupements: [] };
+  it("ajouterRecente : en tête, sans doublon, au plus 8 ; même liste si déjà en tête ou entrée inconnue", () => {
+    const l1 = ajouterRecente([], "outil:ligne");
+    expect(l1).toEqual(["outil:ligne"]);
+    expect(ajouterRecente(l1, "outil:ligne")).toBe(l1);
+    expect(ajouterRecente(l1, "outil:fantome")).toBe(l1);
+    expect(ajouterRecente(["outil:ligne", "outil:rectangle"], "outil:rectangle")).toEqual(["outil:rectangle", "outil:ligne"]);
+    const outils = ["ligne", "rectangle", "cercle", "pousser-tirer", "deplacer", "faire-pivoter", "decalage", "gomme", "metre"];
+    const pleine = outils.reduce<readonly string[]>((l, id) => ajouterRecente(l, `outil:${id}`), []);
+    expect(pleine).toHaveLength(MAX_RECENTES);
+    expect(pleine[0]).toBe("outil:metre");
+    expect(pleine).not.toContain("outil:ligne");
+    expect(ajouterRecente(pleine, "commande:repeter-commande")[0]).toBe("commande:repeter-commande");
+    expect(estRecenteValide("panneau:scripts")).toBe(false);
+  });
+  it("validation : facultative, bornée, sans doublon, entrées du registre ; relecture tolérante qui oublie l'entrée disparue", () => {
+    expect(validerPreferencesSandbox(base)).toMatchObject({ ok: true, preferences: { recentes: [] } });
+    expect(validerPreferencesSandbox({ ...base, recentes: ["outil:ligne", "commande:repeter-commande"] })).toMatchObject({ ok: true, preferences: { recentes: ["outil:ligne", "commande:repeter-commande"] } });
+    expect(validerPreferencesSandbox({ ...base, recentes: ["outil:ligne", "outil:ligne"] })).toMatchObject({ ok: false, erreur: "forme_invalide" });
+    expect(validerPreferencesSandbox({ ...base, recentes: ["outil:fantome"] })).toMatchObject({ ok: false, erreur: "entree_inconnue", inconnues: ["outil:fantome"] });
+    expect(lirePreferencesSandbox({ ...base, profil: "personnel", recentes: ["outil:fantome", "outil:ligne", 3] })).toMatchObject({ profil: "personnel", recentes: ["outil:ligne"] });
+    expect(PREFERENCES_SANDBOX_DEFAUT.recentes).toEqual([]);
   });
 });

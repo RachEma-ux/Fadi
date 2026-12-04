@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.1.0";
+var VERSION = "1.3.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -36,8 +36,8 @@ var dxf = null;
 
 var T = {
   fr: {
-    onglets: { terrain: "Terrain depuis des points", courbes: "Courbes de niveau", unite: "Unité foncière", biotope: "Pleine terre et biotope", volumes: "Volumes du contexte" },
-    champs: { recaler: "Recaler à l'origine", calque: "Calque", source: "Hauteur lue dans", etage: "Hauteur d'étage (m)", hauteur: "Hauteur unique (m)" },
+    onglets: { terrain: "Terrain depuis des points", courbes: "Courbes de niveau", unite: "Unité foncière", biotope: "Pleine terre et biotope", volumes: "Volumes du contexte", analyse: "Analyse du terrain" },
+    champs: { recaler: "Recaler à l'origine", calque: "Calque", source: "Hauteur lue dans", etage: "Hauteur d'étage (m)", hauteur: "Hauteur unique (m)", terrainAnalyse: "Terrain analysé", analyse: "Couleur selon", classes: "Limites des classes de pente (%)", tranche: "Hauteur des tranches (m)", equidistance: "Équidistance des courbes (m)", pasGrille: "Pas de la grille (m)" },
     oui: "oui", non: "non",
     tousCalques: "tous les calques",
     sources: { attribut: "l'attribut déclaré", niveaux: "le nombre de niveaux", unique: "une hauteur unique" },
@@ -47,6 +47,7 @@ var T = {
       unite: ["Parcelle", "Surface mesurée", "Contenance", "Écart"],
       biotope: ["Revêtement", "Surface", "Coefficient", "Pondérée"],
       volumes: ["Emprise", "Aire", "Source", "Hauteur"],
+      analyse: ["Classe", "Intervalle", "Surface en plan", "Part"],
     },
     note: {
       terrain: "Fichier texte ou CSV : sections « # points » (x y z, ou n° x y z), « # ruptures » et « # contour » (numéros de points). Séparateur point-virgule, tabulation ou espace.",
@@ -54,6 +55,7 @@ var T = {
       unite: "Sélectionnez la face d'une parcelle, déclarez-la avec sa référence et sa contenance cadastrale, puis réunissez les parcelles en une unité foncière.",
       biotope: "Peignez chaque surface horizontale d'une matière (pleine terre, dalle végétalisée, bâti…), puis saisissez les coefficients du règlement local.",
       volumes: "Sélectionnez les emprises (faces horizontales) : chacune est extrudée à sa propre hauteur, dans un groupe. Une emprise sans hauteur est signalée, jamais extrudée.",
+      analyse: "Colorez le terrain selon la pente ou par tranches d'altitude (légende ci-dessous), tracez ses courbes de niveau, ou une grille de coordonnées dans le système du projet (axes locaux s'il n'est pas déclaré). « Lire le terrain » donne au pointage le dénivelé et l'orientation.",
     },
     encart: {
       terrain: "Les altitudes sont celles du fichier, sans conversion ; un recalage à l'origine est noté avec son décalage.",
@@ -61,6 +63,7 @@ var T = {
       unite: "La surface mesurée vient du dessin, la contenance de l'acte ou du cadastre : les deux restent séparées.",
       biotope: "Les coefficients sont saisis depuis le règlement local, avec la référence de l'article ; rien n'est fourni par défaut.",
       volumes: "La hauteur vient d'un attribut déclaré ou d'une valeur saisie ; aucune hauteur n'est supposée.",
+      analyse: "Classes et pas sont saisis ; rien n'est fourni par défaut. Les altitudes sont celles du dessin (z, en m), les pentes celles de chaque triangle du terrain.",
     },
     vide: {
       terrain: "Aucun relevé chargé : « Charger le relevé ».",
@@ -68,10 +71,11 @@ var T = {
       unite: "Aucune parcelle déclarée : sélectionnez sa face, puis « Déclarer la parcelle ».",
       biotope: "Aucune surface horizontale peinte d'une matière dans ce contexte.",
       volumes: "Sélectionnez une ou plusieurs emprises (faces horizontales).",
+      analyse: "Tracez d'abord le terrain (onglet « Terrain depuis des points »), puis colorez-le, tracez ses courbes ou une grille de coordonnées.",
     },
     res: {
       fichier: "Fichier", points: "Points", ruptures: "Lignes de rupture", contour: "Contour", altitudes: "Altitudes", decalage: "Décalage appliqué",
-      triangles: "Triangles", naturel: "Terrain naturel", fini: "Terrain fini", respectees: "Lignes de rupture respectées", airePlan: "Aire en plan", sansFace: "Triangles restés sans face",
+      triangles: "Triangles", naturel: "Terrain naturel", fini: "Terrain fini", analyse: "Analyse affichée", terrainAnalyse: "Terrain analysé", altitudesTerrain: "Altitudes du terrain", courbesTerrain: "Courbes du terrain", grille: "Grille de coordonnées", aucune: "aucune", respectees: "Lignes de rupture respectées", airePlan: "Aire en plan", sansFace: "Triangles restés sans face",
       polylignes: "Polylignes", segments: "Segments", repere: "Repère horizontal", referenceVerticale: "Référence verticale", source: "Source", equidistance: "Équidistance",
       unite: "Unité foncière", mesuree: "Surface mesurée cumulée", contenance: "Contenance cadastrale cumulée",
       pleineTerre: "Pleine terre", biotope: "Coefficient de biotope", seuil: function (a) { return a ? "Seuil saisi (" + a + ")" : "Seuil saisi"; },
@@ -93,11 +97,47 @@ var T = {
     alignes: "Les points sont alignés : aucun triangle.",
     terrainTrace: function (t) { return "Terrain tracé : " + t + " triangles."; },
     nomTerrain: "Terrain naturel",
+    // Analyse du terrain (famille F09, lot 1)
+    naturel: "terrain naturel", fini: "terrain fini",
+    valeursAnalyse: { pente: "la pente", altitude: "l'altitude" },
+    sansTerrain: "Aucun terrain : tracez d'abord le terrain depuis les points.",
+    classesVides: "Saisissez les limites des classes de pente, en %, séparées par des points-virgules (par exemple 5 ; 10 ; 20).",
+    classesInvalides: "Limites des classes : nombres positifs croissants, en %, séparés par des points-virgules.",
+    trancheInvalide: "Hauteur des tranches : un nombre positif, en mètres.",
+    tropDeClasses: function (n) { return "Plus de " + n + " classes : augmentez la hauteur des tranches ou réduisez le nombre de limites."; },
+    equidistanceInvalide: "Équidistance : un nombre positif, en mètres.",
+    pasInvalide: "Pas de la grille : un nombre positif, en mètres.",
+    tropDeCourbes: function (n) { return "Plus de " + n + " segments de courbes : augmentez l'équidistance."; },
+    tropDeTriangles: function (n) { return "Plus de " + n + " triangles : le terrain est trop lourd pour cette analyse."; },
+    tropDeLignes: function (n) { return "Plus de " + n + " lignes de grille : augmentez le pas."; },
+    aucuneCourbe: "Aucune courbe à cette équidistance dans l'étendue des altitudes du terrain.",
+    colore: function (n, v) { return "Terrain coloré selon " + v + " : " + n + " classes, légende dans le panneau. Le terrain analysé est masqué le temps de l'analyse."; },
+    rienARetirer: "Aucune analyse du terrain à retirer.",
+    retireeAnalyse: "Analyse retirée : le terrain analysé est de nouveau visible.",
+    courbesTracees: function (n, e) { return n + " courbes tracées depuis le terrain, équidistance " + e + "."; },
+    grilleTracee: function (n, local) { return "Grille tracée : " + n + " lignes, " + (local ? "axes locaux du dessin (système du projet non déclaré)." : "coordonnées du système du projet."); },
+    nomAnalyse: function (v) { return "Analyse du terrain — " + v; },
+    nomClasse: function (k, i) { return "Classe " + k + " — " + i; },
+    nomCourbesTerrain: function (e) { return "Courbes du terrain — " + e; },
+    nomGrille: function (p) { return "Grille de coordonnées — " + p; },
+    baliseAnalyse: "Analyse du terrain", baliseCourbes: "Courbes du terrain", baliseGrille: "Grille de coordonnées",
+    sous: function (b) { return "moins de " + b; }, dela: function (b) { return b + " et plus"; },
+    nonEvaluee: "non évaluée",
+    nordAbsent: "orientation non évaluée",
+    nordManquant: "Orientation non évaluée : nord non renseigné dans l'Emplacement.",
+    horsTerrain: "Hors du terrain analysé.",
+    lireConsigne: "Survolez le terrain : altitude, pente et orientation. Cliquez deux points pour le dénivelé ; Échap recommence.",
+    lirePoint: function (z, p, o) { return "z " + z + " · pente " + p + " · " + o; },
+    lireDenivele: function (dz, d, p) { return "dénivelé " + dz + " · distance " + d + " · pente " + p; },
+    orientation: function (s, a) { return "orientée " + s + " (" + a + ")"; },
+    plat: "plat",
+    resumeCourbes: function (n, e) { return n + " courbes, équidistance " + e; },
     nomFini: "Terrain fini",
     baliseNaturel: "Terrain naturel",
     baliseFini: "Terrain fini",
     sansNaturel: "Aucun terrain naturel : tracez d'abord le terrain depuis les points.",
     groupeOuvert: "Fermez le groupe ouvert en édition : le terrain fini se crée à la racine du dessin.",
+    groupeOuvertAnalyse: "Fermez le groupe ouvert en édition : l'analyse du terrain se dessine à la racine du dessin.",
     finiExiste: "Le terrain fini existe déjà.",
     naturelVide: "Le terrain naturel n'a aucune face : rien à copier.",
     finiCree: function (n) { return "Terrain fini créé : copie du terrain naturel (" + n + " triangles). Le terrain naturel est verrouillé et sa balise masquée ; les outils de terrassement agiront sur le terrain fini."; },
@@ -158,11 +198,11 @@ var T = {
     srcAttribut: "attribut", srcNiveaux: function (n) { return n + " niveaux"; }, srcUnique: "saisie",
     attributAbsent: "non évaluée (attribut absent)",
     avecCour: "non extrudée (emprise avec une ouverture)",
-    op: { terrain: "Tracer le terrain", fini: "Créer le terrain fini", courbes: "Poser les courbes de niveau", parcelle: "Déclarer une parcelle", unite: "Réunir les parcelles", retirer: "Retirer une parcelle", biotope: "Coefficients de biotope", hauteur: "Déclarer la hauteur des emprises", volumes: "Extruder le contexte" },
+    op: { terrain: "Tracer le terrain", fini: "Créer le terrain fini", colorer: "Colorer le terrain", retirerAnalyse: "Retirer l'analyse du terrain", courbesTerrain: "Courbes depuis le terrain", grille: "Grille de coordonnées", courbes: "Poser les courbes de niveau", parcelle: "Déclarer une parcelle", unite: "Réunir les parcelles", retirer: "Retirer une parcelle", biotope: "Coefficients de biotope", hauteur: "Déclarer la hauteur des emprises", volumes: "Extruder le contexte" },
   },
   en: {
-    onglets: { terrain: "Terrain from points", courbes: "Contour lines", unite: "Land unit", biotope: "Open ground and biotope", volumes: "Context volumes" },
-    champs: { recaler: "Move to the origin", calque: "Layer", source: "Height read from", etage: "Storey height (m)", hauteur: "Single height (m)" },
+    onglets: { terrain: "Terrain from points", courbes: "Contour lines", unite: "Land unit", biotope: "Open ground and biotope", volumes: "Context volumes", analyse: "Terrain analysis" },
+    champs: { recaler: "Move to the origin", calque: "Layer", source: "Height read from", etage: "Storey height (m)", hauteur: "Single height (m)", terrainAnalyse: "Analysed terrain", analyse: "Colour by", classes: "Slope class limits (%)", tranche: "Band height (m)", equidistance: "Contour interval (m)", pasGrille: "Grid spacing (m)" },
     oui: "yes", non: "no",
     tousCalques: "all layers",
     sources: { attribut: "the declared attribute", niveaux: "the number of levels", unique: "a single height" },
@@ -172,6 +212,7 @@ var T = {
       unite: ["Parcel", "Measured area", "Legal area", "Difference"],
       biotope: ["Surface type", "Area", "Factor", "Weighted"],
       volumes: ["Footprint", "Area", "Source", "Height"],
+      analyse: ["Class", "Interval", "Plan area", "Share"],
     },
     note: {
       terrain: "Text or CSV file: sections « # points » (x y z, or no. x y z), « # ruptures » and « # contour » (point numbers). Semicolon, tab or space separator.",
@@ -179,6 +220,7 @@ var T = {
       unite: "Select a parcel's face, declare it with its cadastral reference and legal area, then join the parcels into a land unit.",
       biotope: "Paint each horizontal surface with a material (open ground, green roof slab, built…), then type the factors of the local regulation.",
       volumes: "Select the footprints (horizontal faces): each one is extruded to its own height, in a group. A footprint without a height is reported, never extruded.",
+      analyse: "Colour the terrain by slope or by altitude band (legend below), draw contour lines from the terrain, or a coordinate grid in the project system (local axes when it is not declared). « Read the terrain » gives the height difference and orientation by pointing.",
     },
     encart: {
       terrain: "Elevations are those of the file, unconverted; moving to the origin is noted with its offset.",
@@ -186,6 +228,7 @@ var T = {
       unite: "The measured area comes from the drawing, the legal area from the deed or the cadastre: the two stay separate.",
       biotope: "The factors are typed from the local regulation, with the article reference; nothing is provided by default.",
       volumes: "The height comes from a declared attribute or a typed value; no height is assumed.",
+      analyse: "Classes and spacings are typed; nothing is provided by default. Altitudes are the drawing's (z, in m), slopes come from each triangle of the terrain.",
     },
     vide: {
       terrain: "No survey loaded: « Load the survey ».",
@@ -193,10 +236,11 @@ var T = {
       unite: "No parcel declared: select its face, then « Declare the parcel ».",
       biotope: "No horizontal surface painted with a material in this context.",
       volumes: "Select one or more footprints (horizontal faces).",
+      analyse: "Draw the terrain first (« Terrain from points » tab), then colour it, draw its contour lines or a coordinate grid.",
     },
     res: {
       fichier: "File", points: "Points", ruptures: "Breaklines", contour: "Boundary", altitudes: "Elevations", decalage: "Offset applied",
-      triangles: "Triangles", naturel: "Natural terrain", fini: "Finished terrain", respectees: "Breaklines kept", airePlan: "Plan area", sansFace: "Triangles left without a face",
+      triangles: "Triangles", naturel: "Natural terrain", fini: "Finished terrain", analyse: "Analysis shown", terrainAnalyse: "Analysed terrain", altitudesTerrain: "Terrain altitudes", courbesTerrain: "Terrain contour lines", grille: "Coordinate grid", aucune: "none", respectees: "Breaklines kept", airePlan: "Plan area", sansFace: "Triangles left without a face",
       polylignes: "Polylines", segments: "Segments", repere: "Horizontal coordinate system", referenceVerticale: "Vertical datum", source: "Source", equidistance: "Interval",
       unite: "Land unit", mesuree: "Total measured area", contenance: "Total legal area",
       pleineTerre: "Open ground", biotope: "Biotope factor", seuil: function (a) { return a ? "Threshold typed (" + a + ")" : "Threshold typed"; },
@@ -218,11 +262,47 @@ var T = {
     alignes: "The points are aligned: no triangle.",
     terrainTrace: function (t) { return "Terrain drawn: " + t + " triangles."; },
     nomTerrain: "Natural terrain",
+    // Terrain analysis (family F09, lot 1)
+    naturel: "natural terrain", fini: "finished terrain",
+    valeursAnalyse: { pente: "slope", altitude: "altitude" },
+    sansTerrain: "No terrain: first draw the terrain from the points.",
+    classesVides: "Type the slope class limits, in %, separated by semicolons (for example 5; 10; 20).",
+    classesInvalides: "Class limits: increasing positive numbers, in %, separated by semicolons.",
+    trancheInvalide: "Band height: a positive number, in metres.",
+    tropDeClasses: function (n) { return "More than " + n + " classes: increase the band height or reduce the number of limits."; },
+    equidistanceInvalide: "Contour interval: a positive number, in metres.",
+    pasInvalide: "Grid spacing: a positive number, in metres.",
+    tropDeCourbes: function (n) { return "More than " + n + " contour segments: increase the interval."; },
+    tropDeTriangles: function (n) { return "More than " + n + " triangles: the terrain is too heavy for this analysis."; },
+    tropDeLignes: function (n) { return "More than " + n + " grid lines: increase the spacing."; },
+    aucuneCourbe: "No contour line at this interval within the terrain's altitude range.",
+    colore: function (n, v) { return "Terrain coloured by " + v + ": " + n + " classes, legend in the panel. The analysed terrain is hidden while the analysis is shown."; },
+    rienARetirer: "No terrain analysis to remove.",
+    retireeAnalyse: "Analysis removed: the analysed terrain is visible again.",
+    courbesTracees: function (n, e) { return n + " contour lines drawn from the terrain, interval " + e + "."; },
+    grilleTracee: function (n, local) { return "Grid drawn: " + n + " lines, " + (local ? "local drawing axes (project system not declared)." : "project system coordinates."); },
+    nomAnalyse: function (v) { return "Terrain analysis — " + v; },
+    nomClasse: function (k, i) { return "Class " + k + " — " + i; },
+    nomCourbesTerrain: function (e) { return "Terrain contour lines — " + e; },
+    nomGrille: function (p) { return "Coordinate grid — " + p; },
+    baliseAnalyse: "Terrain analysis", baliseCourbes: "Terrain contour lines", baliseGrille: "Coordinate grid",
+    sous: function (b) { return "under " + b; }, dela: function (b) { return b + " and over"; },
+    nonEvaluee: "not evaluated",
+    nordAbsent: "orientation not evaluated",
+    nordManquant: "Orientation not evaluated: north not set in the Location.",
+    horsTerrain: "Outside the analysed terrain.",
+    lireConsigne: "Hover the terrain: altitude, slope and orientation. Click two points for the height difference; Esc starts again.",
+    lirePoint: function (z, p, o) { return "z " + z + " · slope " + p + " · " + o; },
+    lireDenivele: function (dz, d, p) { return "height difference " + dz + " · distance " + d + " · slope " + p; },
+    orientation: function (s, a) { return "facing " + s + " (" + a + ")"; },
+    plat: "flat",
+    resumeCourbes: function (n, e) { return n + " lines, interval " + e; },
     nomFini: "Finished terrain",
     baliseNaturel: "Natural terrain",
     baliseFini: "Finished terrain",
     sansNaturel: "No natural terrain: first draw the terrain from the points.",
     groupeOuvert: "Close the group open for editing: the finished terrain is created at the root of the drawing.",
+    groupeOuvertAnalyse: "Close the group open for editing: the terrain analysis is drawn at the root of the drawing.",
     finiExiste: "The finished terrain already exists.",
     naturelVide: "The natural terrain has no face: nothing to copy.",
     finiCree: function (n) { return "Finished terrain created: copy of the natural terrain (" + n + " triangles). The natural terrain is locked and its tag hidden; the earthwork tools will act on the finished terrain."; },
@@ -283,7 +363,7 @@ var T = {
     srcAttribut: "attribute", srcNiveaux: function (n) { return n + " levels"; }, srcUnique: "typed",
     attributAbsent: "not assessed (attribute missing)",
     avecCour: "not extruded (footprint with an opening)",
-    op: { terrain: "Draw the terrain", fini: "Create the finished terrain", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
+    op: { terrain: "Draw the terrain", fini: "Create the finished terrain", colorer: "Colour the terrain", retirerAnalyse: "Remove the terrain analysis", courbesTerrain: "Contour lines from the terrain", grille: "Coordinate grid", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
   },
 };
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
@@ -1318,6 +1398,631 @@ async function etatVolumes(sep) {
   return e;
 }
 
+// ——————————————————————————————————————————————— Analyse du terrain (famille F09, lot 1, mission M7)
+// Couleurs selon la pente ou par tranches d'altitude (légende), courbes de niveau depuis le terrain triangulé, grille de
+// coordonnées dans le système du projet, et lecture au pointage (outil « Lire le terrain »). Classes, tranches,
+// équidistance et pas sont saisis : rien n'est fourni par défaut. Le terrain analysé n'est jamais modifié : les
+// couleurs sont posées sur une copie (une classe par groupe, sur la balise « Analyse du terrain »), le terrain analysé
+// est masqué le temps de l'analyse et réaffiché quand elle est retirée.
+
+var MAX_CLASSES = 12;
+var MAX_LIGNES_GRILLE = 200;
+var MAX_TRIANGLES_ANALYSE = 20000;
+// Palette séquentielle lisible par les daltoniens (« viridis »), interpolée selon le nombre de classes ; la légende
+// donne aussi le numéro et l'intervalle de chaque classe (elle ne repose pas sur la couleur seule).
+var VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]];
+var SECTEURS_FR = ["nord", "nord-est", "est", "sud-est", "sud", "sud-ouest", "ouest", "nord-ouest"];
+var SECTEURS_EN = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+
+function couleurs(n) {
+  var hex = function (v) { var h = Math.round(v).toString(16); return h.length < 2 ? "0" + h : h; };
+  var r = [];
+  for (var i = 0; i < n; i++) {
+    var t = n === 1 ? 0.5 : i / (n - 1);
+    var u = t * (VIRIDIS.length - 1), k = Math.min(VIRIDIS.length - 2, Math.floor(u)), f = u - k;
+    var a = VIRIDIS[k], b = VIRIDIS[k + 1];
+    r.push("#" + hex(a[0] + (b[0] - a[0]) * f) + hex(a[1] + (b[1] - a[1]) * f) + hex(a[2] + (b[2] - a[2]) * f));
+  }
+  return r;
+}
+
+var lireNombreSaisi = function (s) {
+  var t = String(s || "").trim().replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
+  if (!/^\d+(\.\d+)?$/.test(t)) return null;
+  var v = Number(t);
+  return isFinite(v) && v > 0 ? v : null;
+};
+/** Limites de classes saisies « 5 ; 10 ; 20 » : nombres positifs strictement croissants, ou un motif de refus. */
+function lireLimites(texte) {
+  var x = tx();
+  var bruts = String(texte || "").split(";").map(function (b) { return b.trim(); }).filter(Boolean);
+  if (!bruts.length) return { erreur: x.classesVides };
+  var l = bruts.map(lireNombreSaisi);
+  if (l.some(function (v) { return v === null; })) return { erreur: x.classesInvalides };
+  for (var i = 1; i < l.length; i++) if (l[i] <= l[i - 1]) return { erreur: x.classesInvalides };
+  if (l.length + 1 > MAX_CLASSES) return { erreur: x.tropDeClasses(MAX_CLASSES) };
+  return { limites: l };
+}
+
+/** Terrain analysé : le terrain fini quand il existe et qu'il est choisi, sinon le terrain naturel. */
+function terrainAnalyse(t) {
+  var fini = t.finis[0] || null, naturel = t.naturels[0] || null;
+  if (fini && (valeurs.terrainAnalyse === "fini" || !naturel)) return { objet: fini.objet, genre: "fini" };
+  return naturel ? { objet: naturel.objet, genre: "naturel" } : null;
+}
+
+/** Triangles (coordonnées du modèle) d'un objet, lus en portée « monde » ; une face plus grande est découpée en éventail. */
+function trianglesDe(monde, id) {
+  var tris = [];
+  monde.faces.forEach(function (f) {
+    if (f.chemin.indexOf(id) < 0 || f.points.length < 3) return;
+    for (var k = 1; k + 1 < f.points.length; k++) tris.push([f.points[0], f.points[k], f.points[k + 1]]);
+  });
+  return tris;
+}
+var aireEnPlan = function (tr) { return Math.abs(orient(tr[0], tr[1], tr[2])) / 2; };
+/** Pente d'un triangle, en % (montée / course × 100) ; `null` s'il est vertical. */
+function penteTriangle(tr) {
+  var u = [tr[1][0] - tr[0][0], tr[1][1] - tr[0][1], tr[1][2] - tr[0][2]], v = [tr[2][0] - tr[0][0], tr[2][1] - tr[0][1], tr[2][2] - tr[0][2]];
+  var n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  var h = Math.hypot(n[0], n[1]), z = Math.abs(n[2]);
+  if (z < EPS * Math.max(1, h)) return { pente: null, descente: null };
+  // Descente : sens horizontal de la plus grande pente (-gradient de z).
+  var s = n[2] > 0 ? 1 : -1;
+  return { pente: (h / z) * 100, descente: h < EPS ? null : [s * n[0] / h, s * n[1] / h] };
+}
+/** Partie d'un polygone (sommets 3D) comprise entre les cotes a et b (Sutherland-Hodgman sur deux demi-espaces). */
+function entreCotes(poly, a, b) {
+  var couper = function (p, garde, cote) {
+    var r = [];
+    for (var i = 0; i < p.length; i++) {
+      var A = p[i], B = p[(i + 1) % p.length], ga = garde(A[2]), gb = garde(B[2]);
+      if (ga) r.push(A);
+      if (ga !== gb) {
+        var t = (cote - A[2]) / (B[2] - A[2]);
+        r.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, cote]);
+      }
+    }
+    return r;
+  };
+  var p = couper(poly, function (z) { return z >= a; }, a);
+  if (p.length < 3) return [];
+  p = couper(p, function (z) { return z <= b; }, b);
+  return p.length < 3 ? [] : p;
+}
+// Découpe en éventail d'un polygone découpé ; les éclats d'aire quasi nulle (sommet sur une cote de tranche) sont laissés
+// de côté : la Planche refuse un triangle sans normale, et leur surface est négligeable (moins de 1 mm² en plan).
+var eventail = function (p) {
+  var r = [];
+  for (var k = 1; k + 1 < p.length; k++) {
+    var a = p[0], b = p[k], c = p[k + 1];
+    var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    if (Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) >= 2e-6) r.push([a, b, c]);
+  }
+  return r;
+};
+
+/** Classes de l'analyse : triangles, intervalle lisible et surface en plan de chacune. */
+function classesAnalyse(tris, sep) {
+  var x = tx();
+  var u = function (v, unite) { return fixe(v, v === Math.round(v) ? 0 : 2, sep) + " " + unite; };
+  var r = [];
+  if (valeurs.analyse === "altitude") {
+    var pas = lireNombreSaisi(valeurs.tranche);
+    if (pas === null) return { erreur: x.trancheInvalide };
+    var zmin = Infinity, zmax = -Infinity;
+    tris.forEach(function (tr) { tr.forEach(function (q) { zmin = Math.min(zmin, q[2]); zmax = Math.max(zmax, q[2]); }); });
+    var k0 = Math.floor(zmin / pas + 1e-9), k1 = Math.max(k0 + 1, Math.ceil(zmax / pas - 1e-9));
+    if (k1 - k0 > MAX_CLASSES) return { erreur: x.tropDeClasses(MAX_CLASSES) };
+    for (var k = k0; k < k1; k++) {
+      var a = k * pas, b = (k + 1) * pas, part = [];
+      tris.forEach(function (tr) { part = part.concat(eventail(entreCotes(tr, a, b))); });
+      r.push({ intervalle: u(a, "m") + " – " + u(b, "m"), tris: part });
+    }
+  } else {
+    var l = lireLimites(valeurs.classes);
+    if (l.erreur) return { erreur: l.erreur };
+    var bornes = l.limites;
+    for (var c = 0; c <= bornes.length; c++) r.push({ intervalle: c === 0 ? x.sous(u(bornes[0], "%")) : c === bornes.length ? x.dela(u(bornes[c - 1], "%")) : u(bornes[c - 1], "%") + " – " + u(bornes[c], "%"), tris: [] });
+    tris.forEach(function (tr) {
+      var p = penteTriangle(tr).pente;
+      if (p === null) return;
+      var c2 = 0;
+      while (c2 < bornes.length && p >= bornes[c2]) c2++;
+      r[c2].tris.push(tr);
+    });
+  }
+  var total = 0;
+  r.forEach(function (cl) { cl.aire = cl.tris.reduce(function (s, tr) { return s + aireEnPlan(tr); }, 0); total += cl.aire; });
+  var pal = couleurs(r.length);
+  r.forEach(function (cl, i) { cl.numero = i + 1; cl.couleur = pal[i]; cl.part = total > 0 ? cl.aire / total : 0; });
+  return { classes: r };
+}
+
+/** Objets posés par l'analyse (donnée « analyse-terrain », « courbes-terrain » ou « grille »), à la racine. */
+async function objetsAnalyse(cle) {
+  var lus = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null; });
+  var r = [];
+  for (var i = 0; i < lus.length; i++) {
+    var d = await planche.donnees.lire(lus[i].id, cle).catch(function () { return null; });
+    if (d) r.push({ objet: lus[i], donnee: d });
+  }
+  return r;
+}
+
+/** Balise du terrain analysé : celle qu'il porte, sinon celle de son genre, posée maintenant (dans l'opération). */
+async function baliseDuTerrain(choix) {
+  var x = tx();
+  var balises = (await planche.balises.lire()) || [];
+  var b = choix.objet.balise ? balises.filter(function (k) { return k.id === choix.objet.balise; })[0] : null;
+  if (b) return b;
+  var id = await planche.balises.creer(choix.genre === "fini" ? x.baliseFini : x.baliseNaturel);
+  await planche.balises.appliquer([choix.objet.id], id);
+  return { id: id, visible: true };
+}
+
+/** Dessine des triangles à côté du dessin, peint leurs faces, les groupe et ramène le groupe ; rend son identifiant. */
+async function groupeDeTriangles(tris, nom, matiere) {
+  var b = await bordDroit();
+  var minx = Infinity;
+  tris.forEach(function (tr) { tr.forEach(function (q) { minx = Math.min(minx, q[0]); }); });
+  var ecart = Math.max(0, b.x - minx);
+  var avant = {};
+  b.modele.faces.forEach(function (f) { avant[f.id] = true; });
+  for (var i = 0; i < tris.length; i += MAX_TRIANGLES_PAR_APPEL) {
+    await planche.modele.triangles(tris.slice(i, i + MAX_TRIANGLES_PAR_APPEL).map(function (tr) { return tr.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+  }
+  var nouvelles = (await planche.modele.lire()).faces.filter(function (f) { return !avant[f.id]; }).map(function (f) { return f.id; });
+  if (matiere) await planche.matieres.appliquer(nouvelles, matiere);
+  var g = await planche.modele.grouper(nouvelles, nom);
+  if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+  return g;
+}
+
+/** Garde-fous communs : racine du dessin, terrain présent ; rend { terrains, choix, monde, tris } ou null (alerte posée). */
+async function preparerAnalyse() {
+  var x = tx();
+  var t = await terrains();
+  if (t.dans) { await alerte(x.groupeOuvertAnalyse); return null; }
+  var choix = terrainAnalyse(t);
+  if (!choix) { await alerte(x.sansTerrain); return null; }
+  var monde = await planche.modele.lire({ portee: "monde" });
+  var tris = trianglesDe(monde, choix.objet.id);
+  if (!tris.length) { await alerte(x.naturelVide); return null; }
+  if (tris.length > MAX_TRIANGLES_ANALYSE) { await alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE)); return null; }
+  return { terrains: t, choix: choix, monde: monde, tris: tris };
+}
+
+async function colorerTerrain() {
+  var x = tx();
+  var sep = (await planche.unites.lire()).separateur;
+  var p = await preparerAnalyse();
+  if (!p) return;
+  var c = classesAnalyse(p.tris, sep);
+  if (c.erreur) return alerte(c.erreur);
+  var anciennes = await objetsAnalyse("analyse-terrain");
+  var valeur = valeurs.analyse === "altitude" ? "altitude" : "pente";
+  await enUnPas(x.op.colorer, async function () {
+    // Une analyse déjà affichée est remplacée ; la visibilité d'origine de sa source est gardée.
+    var visibleAvant = null;
+    for (var i = 0; i < anciennes.length; i++) {
+      if (anciennes[i].donnee.source === p.choix.objet.id && visibleAvant === null) visibleAvant = anciennes[i].donnee.visibleAvant;
+      if (anciennes[i].donnee.source !== p.choix.objet.id && anciennes[i].donnee.balise) await planche.balises.afficher(anciennes[i].donnee.balise, anciennes[i].donnee.visibleAvant !== false);
+    }
+    if (anciennes.length) await planche.modele.effacer(anciennes.map(function (a) { return a.objet.id; }));
+    var groupes = [];
+    for (var k = 0; k < c.classes.length; k++) {
+      var cl = c.classes[k];
+      if (!cl.tris.length) continue;
+      var mat = await planche.matieres.creer(x.nomClasse(cl.numero, cl.intervalle).slice(0, 60), cl.couleur);
+      groupes.push(await groupeDeTriangles(cl.tris, x.nomClasse(cl.numero, cl.intervalle), mat));
+    }
+    var g = await planche.modele.grouper(groupes, x.nomAnalyse(x.valeursAnalyse[valeur]));
+    await planche.balises.appliquer([g], await planche.balises.creer(x.baliseAnalyse));
+    var bt = await baliseDuTerrain(p.choix);
+    var legende = c.classes.map(function (cl) { return { numero: cl.numero, intervalle: cl.intervalle, couleur: cl.couleur, aire: cl.aire, part: cl.part }; });
+    await planche.donnees.ecrire(g, "analyse-terrain", { source: p.choix.objet.id, genre: p.choix.genre, valeur: valeur, balise: bt.id, visibleAvant: visibleAvant === null ? bt.visible !== false : visibleAvant, legende: legende });
+    await planche.balises.afficher(bt.id, false);
+  });
+  return info(x.colore(c.classes.length, x.valeursAnalyse[valeur]));
+}
+
+async function retirerAnalyse() {
+  var x = tx();
+  var t = await terrains();
+  if (t.dans) return alerte(x.groupeOuvertAnalyse);
+  var anciennes = await objetsAnalyse("analyse-terrain");
+  if (!anciennes.length) return alerte(x.rienARetirer);
+  await enUnPas(x.op.retirerAnalyse, async function () {
+    await planche.modele.effacer(anciennes.map(function (a) { return a.objet.id; }));
+    for (var i = 0; i < anciennes.length; i++) if (anciennes[i].donnee.balise) await planche.balises.afficher(anciennes[i].donnee.balise, anciennes[i].donnee.visibleAvant !== false);
+  });
+  return info(x.retireeAnalyse);
+}
+
+/** Segments des courbes de niveau d'un ensemble de triangles, aux cotes multiples de l'équidistance. */
+function segmentsCourbes(tris, e) {
+  var zmin = Infinity, zmax = -Infinity;
+  tris.forEach(function (tr) { tr.forEach(function (q) { zmin = Math.min(zmin, q[2]); zmax = Math.max(zmax, q[2]); }); });
+  var segs = [], cotes = {};
+  for (var k = Math.ceil(zmin / e - 1e-9); k * e <= zmax + 1e-9; k++) {
+    var z = k * e;
+    tris.forEach(function (tr) {
+      var pts = [];
+      for (var i = 0; i < 3; i++) {
+        var A = tr[i], B = tr[(i + 1) % 3];
+        var da = A[2] - z, db = B[2] - z;
+        // Un sommet exactement à la cote compte une fois (côté « au-dessus ») ; une arête à la cote est ignorée.
+        if ((da >= 0) !== (db >= 0)) {
+          var t = da / (da - db);
+          pts.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, z]);
+        }
+      }
+      if (pts.length === 2 && Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) > 1e-6) { segs.push(pts); cotes[k] = true; }
+    });
+  }
+  return { segments: segs, courbes: Object.keys(cotes).length, zmin: zmin, zmax: zmax };
+}
+
+async function tracerCourbesTerrain() {
+  var x = tx();
+  var sep = (await planche.unites.lire()).separateur;
+  var e = lireNombreSaisi(valeurs.equidistance);
+  if (e === null) return alerte(x.equidistanceInvalide);
+  var p = await preparerAnalyse();
+  if (!p) return;
+  var s = segmentsCourbes(p.tris, e);
+  if (!s.segments.length) return alerte(x.aucuneCourbe);
+  if (s.segments.length > MAX_SEGMENTS) return alerte(x.tropDeCourbes(MAX_SEGMENTS));
+  var anciennes = (await objetsAnalyse("courbes-terrain")).filter(function (a) { return a.donnee.source === p.choix.objet.id; });
+  var texteE = fixe(e, e === Math.round(e) ? 0 : 2, sep) + " m";
+  await enUnPas(x.op.courbesTerrain, async function () {
+    if (anciennes.length) await planche.modele.effacer(anciennes.map(function (a) { return a.objet.id; }));
+    var b = await bordDroit();
+    var minx = Infinity;
+    s.segments.forEach(function (sg) { minx = Math.min(minx, sg[0][0], sg[1][0]); });
+    var ecart = Math.max(0, b.x - minx);
+    var avantF = {}, avantA = {};
+    b.modele.faces.forEach(function (f) { avantF[f.id] = true; });
+    b.modele.aretes.forEach(function (a) { avantA[a.id] = true; });
+    await lignesEnLots(s.segments.map(function (sg) { return sg.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+    // Une courbe fermée forme une face : on l'efface, la courbe reste (ses arêtes).
+    var m2 = await planche.modele.lire();
+    var faces = m2.faces.filter(function (f) { return !avantF[f.id]; }).map(function (f) { return f.id; });
+    if (faces.length) await planche.modele.effacer(faces);
+    var m3 = await planche.modele.lire();
+    var g = await planche.modele.grouper(m3.aretes.filter(function (a) { return !avantA[a.id]; }).map(function (a) { return a.id; }), x.nomCourbesTerrain(texteE));
+    if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+    await planche.balises.appliquer([g], await planche.balises.creer(x.baliseCourbes));
+    await planche.donnees.ecrire(g, "courbes-terrain", { source: p.choix.objet.id, equidistance: e, courbes: s.courbes, segments: s.segments.length });
+  });
+  return info(x.courbesTracees(s.courbes, texteE));
+}
+
+/** Axes de la grille : système du projet (point de base déclaré) ou axes locaux du dessin. */
+function axesGrille(pb) {
+  if (!pb) return { local: true, vers: function (q) { return [q[0], q[1]]; }, depuis: function (e, n) { return [e, n]; } };
+  var r = (pb.rotation * Math.PI) / 180, si = Math.sin(r), co = Math.cos(r);
+  var est = [co, -si], nord = [si, co];
+  return {
+    local: false,
+    systeme: pb.systeme,
+    vers: function (q) { return [pb.e + est[0] * q[0] + est[1] * q[1], pb.n + nord[0] * q[0] + nord[1] * q[1]]; },
+    depuis: function (e, n) { var de = e - pb.e, dn = n - pb.n; return [est[0] * de + nord[0] * dn, est[1] * de + nord[1] * dn]; },
+  };
+}
+
+async function tracerGrille() {
+  var x = tx();
+  var sep = (await planche.unites.lire()).separateur;
+  var pas = lireNombreSaisi(valeurs.pasGrille);
+  if (pas === null) return alerte(x.pasInvalide);
+  var p = await preparerAnalyse();
+  if (!p) return;
+  var pb = ((await planche.calage.lire()) || {}).pointDeBase || null;
+  var ax = axesGrille(pb);
+  var e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity, zmin = Infinity;
+  p.tris.forEach(function (tr) { tr.forEach(function (q) { var c = ax.vers(q); e0 = Math.min(e0, c[0]); e1 = Math.max(e1, c[0]); n0 = Math.min(n0, c[1]); n1 = Math.max(n1, c[1]); zmin = Math.min(zmin, q[2]); }); });
+  var ke0 = Math.floor(e0 / pas), ke1 = Math.ceil(e1 / pas), kn0 = Math.floor(n0 / pas), kn1 = Math.ceil(n1 / pas);
+  var nLignes = (ke1 - ke0 + 1) + (kn1 - kn0 + 1);
+  if (nLignes > MAX_LIGNES_GRILLE) return alerte(x.tropDeLignes(MAX_LIGNES_GRILLE));
+  var segs = [], etiquettes = [];
+  var pt = function (e, n) { var q = ax.depuis(e, n); return [q[0], q[1], zmin]; };
+  var nombre = function (v) { return fixe(v, v === Math.round(v) ? 0 : 2, sep); };
+  for (var i = ke0; i <= ke1; i++) {
+    var E = i * pas;
+    segs.push([pt(E, kn0 * pas), pt(E, kn1 * pas)]);
+    etiquettes.push({ ancre: pt(E, kn0 * pas), texte: (ax.local ? "x " : "E ") + nombre(E) });
+  }
+  for (var j = kn0; j <= kn1; j++) {
+    var N = j * pas;
+    segs.push([pt(ke0 * pas, N), pt(ke1 * pas, N)]);
+    etiquettes.push({ ancre: pt(ke0 * pas, N), texte: (ax.local ? "y " : "N ") + nombre(N) });
+  }
+  var anciennes = (await objetsAnalyse("grille")).filter(function (a) { return a.donnee.source === p.choix.objet.id; });
+  var texteP = nombre(pas) + " m";
+  await enUnPas(x.op.grille, async function () {
+    if (anciennes.length) {
+      await planche.modele.effacer(anciennes.map(function (a) { return a.objet.id; }));
+      var vieux = [];
+      anciennes.forEach(function (a) { vieux = vieux.concat(a.donnee.textes || []); });
+      var existants = {};
+      ((await planche.annotations.lire()).textes || []).forEach(function (t2) { existants[t2.id] = true; });
+      vieux = vieux.filter(function (id) { return existants[id]; });
+      if (vieux.length) await planche.annotations.effacer(vieux);
+    }
+    var b = await bordDroit();
+    var minx = Infinity;
+    segs.forEach(function (sg) { minx = Math.min(minx, sg[0][0], sg[1][0]); });
+    var ecart = Math.max(0, b.x - minx);
+    var avantF = {}, avantA = {};
+    b.modele.faces.forEach(function (f) { avantF[f.id] = true; });
+    b.modele.aretes.forEach(function (a) { avantA[a.id] = true; });
+    await lignesEnLots(segs.map(function (sg) { return sg.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+    // Les lignes qui se croisent ferment des cases : ces faces sont effacées, la grille reste (ses arêtes).
+    var m2 = await planche.modele.lire();
+    var faces = m2.faces.filter(function (f) { return !avantF[f.id]; }).map(function (f) { return f.id; });
+    if (faces.length) await planche.modele.effacer(faces);
+    var m3 = await planche.modele.lire();
+    var g = await planche.modele.grouper(m3.aretes.filter(function (a) { return !avantA[a.id]; }).map(function (a) { return a.id; }), x.nomGrille(texteP));
+    if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+    var bal = await planche.balises.creer(x.baliseGrille);
+    await planche.balises.appliquer([g], bal);
+    var textes = [];
+    for (var k = 0; k < etiquettes.length; k++) {
+      var a = etiquettes[k].ancre;
+      textes.push(await planche.textes.creer(a, [a[0] - pas * 0.15, a[1] - pas * 0.15, a[2]], etiquettes[k].texte, bal));
+    }
+    await planche.donnees.ecrire(g, "grille", { source: p.choix.objet.id, pas: pas, local: ax.local, systeme: ax.local ? null : ax.systeme, lignes: segs.length, textes: textes });
+  });
+  return info(x.grilleTracee(segs.length, ax.local));
+}
+
+// ——————————————————————————————— Draper une copie du tracé (F09, lot 2a)
+
+var DRAPAGE = {
+  fr: { selection: "Sélectionnez un tracé continu à la racine (une arête ou une polyligne, sans branche).", vertical: "Le tracé contient une arête sans longueur en plan.", hors: "Le tracé sort du terrain actif ou traverse une lacune. Aucune copie créée.", continuite: "Le terrain actif présente une discontinuité d’altitude sous le tracé. Aucune copie créée.", limite: "Le tracé ou sa projection est trop complexe. Aucune copie créée.", nom: "Tracé drapé", operation: "Draper une copie sur le terrain", succes: "Copie drapée sur le terrain actif ; tracé original conservé." },
+  en: { selection: "Select a continuous path at the drawing root (an edge or a polyline, without branches).", vertical: "The path contains an edge with no plan length.", hors: "The path leaves the active terrain or crosses a gap. No copy was created.", continuite: "The active terrain has an elevation discontinuity under the path. No copy was created.", limite: "The path or its projection is too complex. No copy was created.", nom: "Draped path", operation: "Drape a copy on the terrain", succes: "The copy was draped onto the active terrain; the original path was kept." },
+};
+
+var DRAPAGE_TOL = 1e-7; // mètres, tolérance de raccord ; pas d'extrapolation à travers les lacunes
+var DRAPAGE_MAX_INTERSECTIONS = 1000000;
+
+/** Une sélection d'arêtes seules, formant une chaîne (ouverte ou fermée) sans branche. */
+function traceSelectionne(m, ids) {
+  if (!ids.length) return null;
+  var ens = new Set(ids);
+  var aretes = m.aretes.filter(function (a) { return ens.has(a.id); });
+  if (aretes.length !== ens.size) return null;
+  var parSommet = new Map();
+  var ajouter = function (q, i) {
+    var k = q.join(",");
+    var l = parSommet.get(k) || [];
+    l.push(i);
+    parSommet.set(k, l);
+    return k;
+  };
+  var sommets = aretes.map(function (a, i) { return [ajouter(a.points[0], i), ajouter(a.points[1], i)]; });
+  if (Array.from(parSommet.values()).some(function (l) { return l.length > 2; })) return null;
+  var visites = new Set([0]), file = [0];
+  for (var k = 0; k < file.length; k++) {
+    sommets[file[k]].forEach(function (v) {
+      parSommet.get(v).forEach(function (j) { if (!visites.has(j)) { visites.add(j); file.push(j); } });
+    });
+  }
+  return visites.size === aretes.length ? aretes : null;
+}
+
+/** Paramètres d'entrée/sortie de la projection XY dans un triangle, avec altitudes barycentriques aux deux bouts. */
+function intervalleDrapage(a, b, tr) {
+  var p = tr[0], q = tr[1], r = tr[2], d = orient(p, q, r);
+  if (Math.abs(d) <= EPS) return null;
+  var poids = function (s) {
+    var u = orient(q, r, s) / d, v = orient(r, p, s) / d;
+    return [u, v, 1 - u - v];
+  };
+  var wa = poids(a), wb = poids(b), lo = 0, hi = 1;
+  for (var k = 0; k < 3; k++) {
+    var w = wa[k], v = wb[k];
+    if (w < -EPS && v < -EPS) return null;
+    if (w < -EPS) lo = Math.max(lo, w / (w - v));
+    else if (v < -EPS) hi = Math.min(hi, w / (w - v));
+  }
+  if (hi <= lo) return null;
+  var za = wa[0] * p[2] + wa[1] * q[2] + wa[2] * r[2];
+  var zb = wb[0] * p[2] + wb[1] * q[2] + wb[2] * r[2];
+  return { lo: lo, hi: hi, z: function (t) { return za + (zb - za) * t; } };
+}
+
+/** Assemble les intervalles couverts, sans relier deux triangles par-dessus une lacune. */
+function projeterAreteDrapage(a, b, tris) {
+  var dx = b[0] - a[0], dy = b[1] - a[1], longueur = Math.hypot(dx, dy);
+  if (longueur <= DRAPAGE_TOL) return { erreur: "vertical" };
+  var tol = DRAPAGE_TOL / longueur;
+  var intervalles = tris.map(function (tr) { return intervalleDrapage(a, b, tr); }).filter(Boolean);
+  intervalles.sort(function (u, v) { return u.lo - v.lo || v.hi - u.hi; });
+  var fin = 0, segments = [];
+  for (var k = 0; k < intervalles.length && fin < 1; k++) {
+    var i = intervalles[k];
+    if (i.hi <= fin) continue;
+    if (i.lo > fin + tol) return { erreur: "hors" };
+    var t = i.hi > 1 - tol ? 1 : i.hi;
+    var point = function (u) { return [a[0] + dx * u, a[1] + dy * u, i.z(u)]; };
+    var p = point(fin), q = point(t);
+    var precedent = segments.length ? segments[segments.length - 1][1] : null;
+    if (precedent) {
+      if (Math.abs(precedent[2] - p[2]) > DRAPAGE_TOL) return { erreur: "continuite" };
+      p = precedent;
+    }
+    segments.push([p, q]);
+    fin = t;
+  }
+  return fin === 1 ? { segments: segments } : { erreur: "hors" };
+}
+
+async function draperTrace() {
+  var x = DRAPAGE[langue] || DRAPAGE.fr;
+  var m = await planche.modele.lire();
+  var aretes = traceSelectionne(m, await planche.selection.lire());
+  if (m.dans || !aretes) return alerte(x.selection);
+  var p = await preparerAnalyse();
+  if (!p) return;
+  if (aretes.length * p.tris.length > DRAPAGE_MAX_INTERSECTIONS) return alerte(x.limite);
+  var segments = [], minx = Infinity;
+  for (var i = 0; i < aretes.length; i++) {
+    var a = aretes[i].points;
+    var projete = projeterAreteDrapage(a[0], a[1], p.tris);
+    if (projete.erreur) return alerte(x[projete.erreur]);
+    for (var k = 0; k < projete.segments.length; k++) {
+      var s = projete.segments[k];
+      minx = Math.min(minx, s[0][0], s[1][0]);
+      segments.push(s);
+    }
+    if (segments.length > MAX_SEGMENTS) return alerte(x.limite);
+  }
+  var b = await bordDroit();
+  var ecart = Math.max(0, b.x - minx);
+  var anciennesAretes = new Set(b.modele.aretes.map(function (a) { return a.id; }));
+  var anciennesFaces = new Set(b.modele.faces.map(function (f) { return f.id; }));
+  var groupe = await enUnPas(x.operation, async function () {
+    // On trace hors du dessin avant de grouper et ramener : aucune fusion avec l'original ou le terrain.
+    await lignesEnLots(segments.map(function (s) { return s.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+    var copie = await planche.modele.lire();
+    var faces = copie.faces.filter(function (f) { return !anciennesFaces.has(f.id); });
+    if (faces.length) await planche.modele.effacer(faces.map(function (f) { return f.id; }));
+    var nouvelles = (await planche.modele.lire()).aretes.filter(function (a) { return !anciennesAretes.has(a.id); });
+    var g = await planche.modele.grouper(nouvelles.map(function (a) { return a.id; }), x.nom);
+    if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+    return g;
+  });
+  await planche.selection.definir([groupe]).catch(function () {});
+  return info(x.succes);
+}
+
+async function etatAnalyse(sep) {
+  var x = tx();
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [] };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  e.inactifs = {};
+  var motif = t.dans ? x.groupeOuvertAnalyse : !choix ? x.sansTerrain : null;
+  ["colorer-terrain", "retirer-analyse", "courbes-terrain", "grille-coordonnees", "draper-trace"].forEach(function (a) { e.inactifs[a] = motif; });
+  if (t.naturels.length && t.finis.length) e.formulaire.push({ id: "terrainAnalyse", libelle: x.champs.terrainAnalyse, valeur: choix && choix.genre === "fini" ? "fini" : "naturel", choix: [{ valeur: "naturel", libelle: x.naturel }, { valeur: "fini", libelle: x.fini }] });
+  e.formulaire.push({ id: "analyse", libelle: x.champs.analyse, valeur: valeurs.analyse, choix: [{ valeur: "pente", libelle: x.valeursAnalyse.pente }, { valeur: "altitude", libelle: x.valeursAnalyse.altitude }] });
+  if (valeurs.analyse === "altitude") e.formulaire.push({ id: "tranche", libelle: x.champs.tranche, valeur: valeurs.tranche });
+  else e.formulaire.push({ id: "classes", libelle: x.champs.classes, valeur: valeurs.classes });
+  e.formulaire.push({ id: "equidistance", libelle: x.champs.equidistance, valeur: valeurs.equidistance }, { id: "pasGrille", libelle: x.champs.pasGrille, valeur: valeurs.pasGrille });
+  if (!choix) { e.vide = x.vide.analyse; return e; }
+  var r = x.res;
+  e.resultats.push({ libelle: r.terrainAnalyse, valeur: choix.genre === "fini" ? x.fini : x.naturel });
+  var analyses = t.dans ? [] : await objetsAnalyse("analyse-terrain");
+  var a = analyses.filter(function (k) { return k.donnee.source === choix.objet.id; })[0] || analyses[0] || null;
+  if (!a) e.inactifs["retirer-analyse"] = x.rienARetirer;
+  e.resultats.push({ libelle: r.analyse, valeur: a ? x.valeursAnalyse[a.donnee.valeur] : r.aucune });
+  if (a) {
+    e.lignes = a.donnee.legende.map(function (l) { return { genre: "ligne", couleur: l.couleur, cellules: [String(l.numero), l.intervalle, aire(l.aire, sep), fixe(l.part * 100, 1, sep) + " %"] }; });
+  }
+  var courbes = t.dans ? [] : (await objetsAnalyse("courbes-terrain")).filter(function (k) { return k.donnee.source === choix.objet.id; });
+  if (courbes.length) e.resultats.push({ libelle: r.courbesTerrain, valeur: x.resumeCourbes(courbes[0].donnee.courbes, fixe(courbes[0].donnee.equidistance, 2, sep) + " m") });
+  var grilles = t.dans ? [] : (await objetsAnalyse("grille")).filter(function (k) { return k.donnee.source === choix.objet.id; });
+  if (grilles.length) e.resultats.push({ libelle: r.grille, valeur: fixe(grilles[0].donnee.pas, 2, sep) + " m · " + (grilles[0].donnee.local ? "x / y" : "E / N " + (grilles[0].donnee.systeme || "")) });
+  return e;
+}
+
+// ——————————————————————————————— Outil « Lire le terrain » : altitude, pente, orientation ; dénivelé entre deux points
+
+var lecture = { tris: null, nord: null, a: null, b: null, sep: ",", choix: null };
+
+async function activerLecture(d) {
+  retenirLangue(d);
+  lecture.a = null;
+  lecture.b = null;
+  lecture.sep = (await planche.unites.lire()).separateur;
+  var t = await terrains();
+  lecture.choix = t.dans ? null : terrainAnalyse(t);
+  lecture.tris = lecture.choix ? trianglesDe(await planche.modele.lire({ portee: "monde" }), lecture.choix.objet.id) : [];
+  var site = await planche.site.lire();
+  lecture.nord = site && site.emplacement && typeof site.emplacement.nord === "number" ? site.emplacement.nord : null;
+  var x = tx();
+  if (t.dans) await alerte(x.groupeOuvertAnalyse);
+  else if (!lecture.choix) await alerte(x.sansTerrain);
+  return { apercu: { segments: [], pointilles: [], points: [], contours: [], textes: [] }, etat: x.lireConsigne, curseur: "cible" };
+}
+
+/** Triangle du terrain sous un point (en plan) et altitude du terrain à sa verticale. */
+function sousLePoint(q) {
+  var tris = lecture.tris || [];
+  for (var i = 0; i < tris.length; i++) {
+    var tr = tris[i], a = tr[0], b = tr[1], c = tr[2];
+    var d = orient(a, b, c);
+    if (Math.abs(d) < EPS) continue;
+    var l1 = orient(b, c, q) / d, l2 = orient(c, a, q) / d, l3 = 1 - l1 - l2;
+    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return { tri: tr, z: l1 * a[2] + l2 * b[2] + l3 * c[2] };
+  }
+  return null;
+}
+
+function texteOrientation(desc) {
+  var x = tx();
+  if (!desc) return x.plat;
+  if (lecture.nord === null) return x.nordAbsent;
+  var az = (Math.atan2(desc[0], desc[1]) * 180) / Math.PI - lecture.nord;
+  az = ((az % 360) + 360) % 360;
+  var s = (langue === "en" ? SECTEURS_EN : SECTEURS_FR)[Math.round(az / 45) % 8];
+  return x.orientation(s, fixe(az, 0, lecture.sep) + "°");
+}
+
+function apercuLecture(q) {
+  var x = tx();
+  var sep = lecture.sep;
+  var vide = { segments: [], pointilles: [], points: [], contours: [], textes: [] };
+  var ici = q ? sousLePoint(q) : null;
+  var pt = ici ? [q[0], q[1], ici.z] : null;
+  var textes = [], segments = [], points = [];
+  if (pt) {
+    var pe = penteTriangle(ici.tri);
+    textes.push({ point: pt, texte: x.lirePoint(fixe(ici.z, 2, sep) + " m", pe.pente === null ? x.nonEvaluee : fixe(pe.pente, 1, sep) + " %", texteOrientation(pe.descente)).slice(0, 80) });
+    points.push(pt);
+  }
+  var fin = lecture.b || pt;
+  if (lecture.a) {
+    points.push(lecture.a);
+    // Le second point confondu avec le premier ne donne aucun dénivelé (rien à mesurer).
+    if (fin && Math.hypot(fin[0] - lecture.a[0], fin[1] - lecture.a[1], fin[2] - lecture.a[2]) > EPS) {
+      segments.push([lecture.a, fin]);
+      var dz = fin[2] - lecture.a[2], dh = Math.hypot(fin[0] - lecture.a[0], fin[1] - lecture.a[1]);
+      var milieu = [(lecture.a[0] + fin[0]) / 2, (lecture.a[1] + fin[1]) / 2, (lecture.a[2] + fin[2]) / 2];
+      textes.push({ point: milieu, texte: x.lireDenivele((dz >= 0 ? "+" : "−") + fixe(Math.abs(dz), 2, sep) + " m", fixe(dh, 2, sep) + " m", dh > EPS ? fixe((Math.abs(dz) / dh) * 100, 1, sep) + " %" : x.nonEvaluee).slice(0, 80) });
+      if (lecture.b) points.push(lecture.b);
+    }
+  }
+  vide.segments = segments;
+  vide.points = points;
+  vide.textes = textes;
+  return { apercu: vide, etat: (pt || lecture.a ? x.lireConsigne : x.horsTerrain) + (lecture.nord === null ? " " + x.nordManquant : ""), curseur: "cible" };
+}
+
+var pointDe = function (d) { var p = d && (d.point || d.vise); return Array.isArray(p) && p.length === 3 ? p : null; };
+
+planche.outil.sur("lire-terrain", "activation", activerLecture);
+planche.outil.sur("lire-terrain", "deplacement", function (d) { retenirLangue(d); return apercuLecture(pointDe(d)); });
+planche.outil.sur("lire-terrain", "clic", function (d) {
+  retenirLangue(d);
+  var q = pointDe(d);
+  var ici = q ? sousLePoint(q) : null;
+  if (!ici) return apercuLecture(q);
+  var pt = [q[0], q[1], ici.z];
+  if (!lecture.a || lecture.b) { lecture.a = pt; lecture.b = null; }
+  else lecture.b = pt;
+  return apercuLecture(q);
+});
+planche.outil.sur("lire-terrain", "annulation", function (d) {
+  retenirLangue(d);
+  lecture.a = null;
+  lecture.b = null;
+  return apercuLecture(null);
+});
+
 // ——————————————————————————————————————————————— Panneau
 
 async function etat() {
@@ -1341,6 +2046,10 @@ async function etat() {
     e = await etatUnite(sep);
   } else if (onglet === "biotope") {
     e = await etatBiotope(sep);
+  } else if (onglet === "analyse") {
+    e = await etatAnalyse(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else {
     formulaire.push({ id: "source", libelle: x.champs.source, valeur: valeurs.source, choix: ["attribut", "niveaux", "unique"].map(function (k) { return { valeur: k, libelle: x.sources[k] }; }) });
     if (valeurs.source === "niveaux") formulaire.push({ id: "etage", libelle: x.champs.etage, valeur: valeurs.etage });
@@ -1423,6 +2132,11 @@ action("saisir-coefficients", saisirCoefficients);
 action("declarer-hauteurs", declarerHauteurs);
 action("extruder", extruder);
 action("terrain-fini", creerTerrainFini);
+action("colorer-terrain", colorerTerrain);
+action("retirer-analyse", retirerAnalyse);
+action("courbes-terrain", tracerCourbesTerrain);
+action("grille-coordonnees", tracerGrille);
+action("draper-trace", draperTrace);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -1439,6 +2153,28 @@ commande("courbes", "courbes");
 commande("unite-fonciere", "unite");
 commande("biotope", "biotope");
 commande("volumes", "volumes");
+// Analyse du terrain (lot 1) : la commande ouvre l'onglet, choisit la valeur et lance le calcul ; un réglage absent est
+// dit par son motif, le panneau ouvert sur le champ à remplir.
+var commandeAnalyse = function (nom, fn, valeur) {
+  planche.sur("commande." + nom, async function (d) {
+    retenirLangue(d);
+    if (onglet !== "analyse") { page = 0; choisie = null; }
+    onglet = "analyse";
+    if (valeur) valeurs.analyse = valeur;
+    try {
+      await fn();
+    } catch (e) {
+      await alerte(e && e.message ? e.message : String(e));
+    }
+    await planche.panneau.ouvrir(PANNEAU);
+    await rafraichir();
+  });
+};
+commandeAnalyse("couleurs-pente", colorerTerrain, "pente");
+commandeAnalyse("couleurs-altitude", colorerTerrain, "altitude");
+commandeAnalyse("courbes-terrain", tracerCourbesTerrain, null);
+commandeAnalyse("grille-coordonnees", tracerGrille, null);
+commandeAnalyse("draper-trace", draperTrace, null);
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);

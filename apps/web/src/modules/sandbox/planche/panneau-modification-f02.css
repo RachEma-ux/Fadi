@@ -125,3 +125,20 @@
   color: var(--atelier-doux, #5b7468);
   white-space: nowrap;
 }
+.sandbox-planche .planche-f02-axe-x {
+  color: #b42318;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-axe-y {
+  color: #2f7d3a;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-axe-z {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.sandbox-planche .planche-f02-vers {
+  width: 0.9em;
+  height: 0.9em;
+  vertical-align: -0.1em;
+}

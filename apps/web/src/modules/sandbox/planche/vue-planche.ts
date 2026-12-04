@@ -1,3 +1,4 @@
+import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
  * dessine le maillage libre (faces recto blanches / verso bleu-gris, arêtes noires), la sélection en trame de points bleus, l'aperçu
@@ -15,6 +16,7 @@ import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../navigation";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
+import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
 import { type PreferencesTriade, type SegmentTriade, TAILLE_TRIADE, TRIADE_DEFAUT, placerTriade, placerTriadeAncree, segmentsTriade } from "./triade";
 
 /** Réserves de la triade (px) : menu ☰ en haut, rail d'outils à gauche, colonne à droite, pied en bas. */
@@ -37,6 +39,8 @@ const DOUBLE_PX = 6;
 export const CHAMP_DE_VISION_INITIAL = 35;
 
 /** Couleurs d'affichage (choix Fadi d'après SketchUp : recto blanc — `apparence-faces.ts` —, verso bleu-gris). */
+const COULEUR_FIL_PANNEAU = "#c2410c";
+const COULEUR_CHANT_PANNEAU = "#7c3aed";
 const COULEUR_VERSO = "#a7b4c6";
 const COULEUR_ARETE = "#000000";
 /** Objets O-2 : géométrie hors du contexte ouvert (délavée) et boîte pointillée de l'objet ouvert. */
@@ -317,6 +321,7 @@ export class VuePlanche {
   private readonly groupeAnnotations = new THREE.Group();
   /** Poché de la matière coupée (cas 4, étape 5), posé sur le plan de coupe actif. */
   private readonly groupeCoupe = new THREE.Group();
+  private denominateurPoche = echellePoche();
   /** (Cas 2, lot 7, n° 48) Différences entre deux états : ajoutés, modifiés, supprimés (en pointillé). */
   private readonly groupeDifferences = new THREE.Group();
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
@@ -335,14 +340,27 @@ export class VuePlanche {
   private nuage: NuageVue | null = null;
   private geometriesReferences = new Map<string, { cle: string; geometrie: THREE.BufferGeometry }>();
   private etiquettesEnveloppe: Etiquette[] = [];
+  /** (F17, lot 2) Diagramme solaire 3D : affichage seul autour du point de base, jamais une donnée du dessin. */
+  private readonly groupeDiagrammeSolaire = new THREE.Group();
+  private etiquettesDiagrammeSolaire: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
   /** Dessiner à plusieurs (cas 4, lot C1, étape 6) : tracés en cours des autres participants, et leurs curseurs nommés. */
   private readonly groupeParticipants = new THREE.Group();
+  /** (F19, lot 4) Objets réservés en session : cadre à la couleur du participant et étiquette. */
+  private readonly groupeReservations = new THREE.Group();
+  private etiquettesReservations: Etiquette[] = [];
+  /** F08, lot 0 : repères du panneau sélectionné (fil en tirets orange, chants en violet). */
+  private readonly groupePanneau = new THREE.Group();
   private curseursParticipants: Etiquette[] = [];
   private readonly groupePlanDeVol = new THREE.Group();
   private stationsVol: Etiquette[] = [];
+  /** (F07, lot 2 : D4-F5-008) Baie montrée depuis le tableau des menuiseries : contour du trou et repère, en bleu. */
+  private readonly groupeApercuEscalier = new THREE.Group();
+  private facesApercuEscalier: FacesApercuEscalier | null = null;
+  private readonly groupeBaieMontree = new THREE.Group();
+  private marqueBaie: Etiquette[] = [];
   private readonly texturesHachure = new Map<string, THREE.Texture>();
   private groupeAxes: THREE.Group;
   private readonly etiquettesDom: HTMLDivElement;
@@ -451,7 +469,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeParticipants, this.groupePlanDeVol);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -532,6 +550,11 @@ export class VuePlanche {
    * cible hors écran de `largeur` × `hauteur` pixels, puis relu ; fond transparent en option (alpha gardé), sinon PNG opaque. La vue à
    * l'écran n'est pas touchée. `null` si le navigateur refuse une cible de cette taille.
    */
+  /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
+  tailleVue(): { largeur: number; hauteur: number } {
+    return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
   async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {
     const max = this.moteur.capabilities.maxTextureSize;
     if (!(largeur > 0 && hauteur > 0) || largeur > max || hauteur > max) return null;
@@ -707,12 +730,38 @@ export class VuePlanche {
     return { bords: n("bords"), proches: n("proches"), multiples: n("multiples"), isolees: n("isolees"), retournees: n("retournees") };
   }
 
+  /** Faces exactes du seul objet proposé ; groupe transitoire hors du picking et du modèle. */
+  poserApercuEscalier(faces: FacesApercuEscalier | null): void {
+    if (faces === this.facesApercuEscalier) return;
+    this.facesApercuEscalier = faces;
+    vider(this.groupeApercuEscalier);
+    if (faces?.length) {
+      const polygones: FaceVisible[] = faces.map(({ exterieur, trous }, i) => ({
+        id: `apercu-escalier-${i}`, exterieur, trous, normale: normaleNewell(exterieur),
+      }));
+      this.groupeApercuEscalier.add(this.maillageApercu(polygones));
+    }
+    this.rendre();
+  }
+
+  apercuEscalierAffiche(): number {
+    const mesh = this.groupeApercuEscalier.children[0] as THREE.Mesh | undefined;
+    return (mesh?.geometry.getAttribute("position")?.count ?? 0);
+  }
+
+  private maillageApercu(faces: readonly FaceVisible[]): THREE.Mesh {
+    return new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({ color: "#7d98c4", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }));
+  }
+
   detruire(): void {
     this.observateur?.disconnect();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
     vider(this.groupeApercu);
+    vider(this.groupeApercuEscalier);
+    this.facesApercuEscalier = null;
+    this.viderPoche();
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();
@@ -1009,7 +1058,7 @@ export class VuePlanche {
   private majCoupe(modele: Modele): void {
     const actifs = Object.values(modele.annotations?.plansDeCoupe ?? {}).filter((p) => p.actif);
     const p = this.rappels.coupeEtage?.() ?? actifs[actifs.length - 1];
-    vider(this.groupeCoupe);
+    this.viderPoche();
     if (!p) {
       this.moteur.clippingPlanes = [];
       return;
@@ -1022,9 +1071,30 @@ export class VuePlanche {
     this.majPoche(modele, p);
   }
 
+  /** L'aplat et ses hachures partagent la même géométrie, libérée une seule fois. */
+  private viderPoche(): void {
+    const geos = new Set<THREE.BufferGeometry>();
+    for (const enfant of this.groupeCoupe.children) {
+      const mesh = enfant as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+      geos.add(mesh.geometry);
+      mesh.material.dispose();
+    }
+    this.groupeCoupe.clear();
+    for (const g of geos) g.dispose();
+  }
+
+  /** Échelle nominale mémorisée de la scène (F10 lot 2), jamais son zoom instantané. */
+  poserEchellePoche(n?: number): void {
+    const e = echellePoche(n);
+    if (e === this.denominateurPoche) return;
+    this.denominateurPoche = e;
+    if (this.modele) this.majCoupe(this.modele);
+    this.rendre();
+  }
+
   /**
-   * Poché en direct (cas 4, étape 5) : la matière coupée par le plan actif est fermée par un aplat gris, ou hachurée selon
-   * le motif de sa matière (première famille du motif, à l'échelle 1:50 dans la vue 3D). Posé à 1 mm du côté conservé.
+   * Poché en direct : un aplat gris sans motif de matière, sinon toutes ses familles à l'échelle nominale.
+   * Un décalage de 1 mm du côté conservé conserve l'effet des plans de rognage.
    */
   private majPoche(modele: Modele, p: NonNullable<Modele["annotations"]>["plansDeCoupe"][string]): void {
     const o = v3(p.origine);
@@ -1046,8 +1116,7 @@ export class VuePlanche {
       // Pair-impair : une boucle contenue dans un nombre impair d'autres est un trou de la plus petite qui la contient.
       const profondeur = boucles.map((b, i) => boucles.filter((c, j) => j !== i && dans(b[0]!, c)).length);
       const aire = (b: THREE.Vector2[]) => Math.abs(THREE.ShapeUtils.area(b));
-      const motifId = s.materiau ? modele.annotations?.materiaux[s.materiau]?.motif : undefined;
-      const famille = motifId ? modele.annotations?.motifs?.[motifId]?.familles[0] : undefined;
+      const motif = motifPoche(modele, s.materiau);
       boucles.forEach((exterieur, i) => {
         if (profondeur[i]! % 2 === 1) return;
         const trous = boucles.filter((b, j) => profondeur[j] === profondeur[i]! + 1 && dans(b[0]!, exterieur) && aire(b) < aire(exterieur));
@@ -1056,23 +1125,25 @@ export class VuePlanche {
         const plats = tous.flat();
         const positions: number[] = [];
         const uvs: number[] = [];
-        // Hachure : pas papier (mm) × 50 / 1000 = pas en mètres à 1:50 ; les lignes suivent l'angle du motif.
-        const pas = famille ? Math.max(Math.abs(famille.dy) * 0.05, 0.005) : 1;
-        const a = famille ? (famille.angle * Math.PI) / 180 : 0;
         for (const t of triangles)
           for (const k of t) {
             const q = plats[k]!;
             const m3 = o.clone().addScaledVector(u, q.x).addScaledVector(w, q.y).add(decale);
             positions.push(m3.x, m3.y, m3.z);
-            uvs.push((Math.cos(a) * q.x + Math.sin(a) * q.y) / pas, (-Math.sin(a) * q.x + Math.cos(a) * q.y) / pas);
+            uvs.push(q.x, q.y);
           }
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
         g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-        const materiau = new THREE.MeshBasicMaterial({ color: famille ? 0xffffff : 0xd9d9d9, map: famille ? this.textureHachure() : null, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+        const materiau = new THREE.MeshBasicMaterial({ color: motif ? 0xffffff : 0xd9d9d9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
         const mesh = new THREE.Mesh(g, materiau);
         mesh.renderOrder = 1;
         this.groupeCoupe.add(mesh);
+        for (const f of motif?.familles ?? []) {
+          const trame = new THREE.Mesh(g, materiauFamillePoche(f, this.denominateurPoche));
+          trame.renderOrder = 2;
+          this.groupeCoupe.add(trame);
+        }
       });
     }
   }
@@ -1259,6 +1330,68 @@ export class VuePlanche {
           etiquette(s.texte, { x: max.x, y: min.y, z: s.z }, "planche-etiquette-seuil");
         }
       }
+    }
+    this.rendre();
+  }
+
+  /**
+   * Diagramme solaire 3D (F17, lot 2) : courses (la journée choisie en pointillé), lignes des heures et cercle d'horizon
+   * en pointillé fin, points cardinaux, soleil du moment relié au centre, poignée bleue du rayon. Les textes sont
+   * traduits par l'interface. `null` efface. Affichage seul : rien n'entre dans le modèle.
+   */
+  poserDiagrammeSolaire(d: {
+    readonly centre: Vec3;
+    readonly horizon: readonly Vec3[];
+    readonly courses: readonly { readonly points: readonly Vec3[]; readonly couleur: string; readonly pointille: boolean; readonly texte: string }[];
+    readonly heures: readonly { readonly points: readonly Vec3[]; readonly texte: string; readonly etiquette: Vec3 }[];
+    readonly cardinaux: readonly { readonly texte: string; readonly point: Vec3 }[];
+    readonly soleil: { readonly point: Vec3; readonly texte: string } | null;
+    readonly poignee: { readonly point: Vec3; readonly texte: string };
+  } | null): void {
+    vider(this.groupeDiagrammeSolaire);
+    for (const e of this.etiquettesDiagrammeSolaire) e.el.remove();
+    this.etiquettesDiagrammeSolaire = [];
+    if (d) {
+      const etiquette = (texte: string, point: Vec3, classe: string, couleur?: string): void => {
+        const el = document.createElement("div");
+        el.className = `planche-etiquette ${classe}`;
+        el.textContent = texte;
+        if (couleur) el.style.color = couleur;
+        this.etiquettesDom.append(el);
+        this.etiquettesDiagrammeSolaire.push({ el, point });
+      };
+      const pas = this.metresParPixel(v3(d.centre));
+      const ligne = (pts: readonly Vec3[], couleur: string, pointille: boolean, largeur = 1): void => {
+        if (pts.length < 2) return;
+        const g = new THREE.BufferGeometry().setFromPoints(pts.map(v3));
+        const l = new THREE.Line(g, pointille ? new THREE.LineDashedMaterial({ color: couleur, dashSize: pas * 7, gapSize: pas * 5, linewidth: largeur }) : new THREE.LineBasicMaterial({ color: couleur, linewidth: largeur }));
+        if (pointille) l.computeLineDistances();
+        l.frustumCulled = false;
+        this.groupeDiagrammeSolaire.add(l);
+      };
+      ligne(d.horizon, "#8a8f8c", false);
+      for (const h of d.heures) {
+        ligne(h.points, "#8a8f8c", true);
+        etiquette(h.texte, h.etiquette, "planche-etiquette-diagramme-heure");
+      }
+      for (const c of d.courses) {
+        ligne(c.points, c.couleur, c.pointille, 2);
+        const haut = c.points.reduce<Vec3 | null>((a, b) => (!a || b.z > a.z ? b : a), null);
+        if (haut) etiquette(c.texte, haut, "planche-etiquette-diagramme-course", c.couleur);
+      }
+      for (const k of d.cardinaux) etiquette(k.texte, k.point, "planche-etiquette-diagramme-cardinal");
+      if (d.soleil) {
+        ligne([d.centre, d.soleil.point], "#e0a800", true);
+        const s = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.soleil.point)]), new THREE.PointsMaterial({ color: "#f5c518", size: 18, sizeAttenuation: false, depthTest: false }));
+        s.renderOrder = 3;
+        this.groupeDiagrammeSolaire.add(s);
+        etiquette(d.soleil.texte, d.soleil.point, "planche-etiquette-diagramme-soleil");
+      }
+      const p = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.poignee.point)]), new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 14, sizeAttenuation: false, depthTest: false }));
+      p.renderOrder = 3;
+      p.name = "poignee-diagramme-solaire";
+      this.groupeDiagrammeSolaire.add(p);
+      etiquette(d.poignee.texte, d.poignee.point, "planche-etiquette-diagramme-rayon");
     }
     this.rendre();
   }
@@ -1496,6 +1629,38 @@ export class VuePlanche {
   }
 
   /**
+   * F19, lot 4 (maquettes `f19-lot4a-reserve-chez-un-autre.png`, `f19-lot4b-hote.png`) : chaque objet réservé en session
+   * encadré à la couleur de son participant, avec « Réservé par … · depuis … » ; le sien en pointillé. Liste vide : rien.
+   */
+  poserReservations(liste: readonly { readonly objet: string; readonly couleur: string; readonly texte: string; readonly mien: boolean }[]): void {
+    vider(this.groupeReservations);
+    for (const e of this.etiquettesReservations) e.el.remove();
+    this.etiquettesReservations = [];
+    for (const q of liste) {
+      const b = this.modele ? boiteOccurrence(this.modele, q.objet) : null;
+      if (!b) continue;
+      const boite = new THREE.Box3(new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z));
+      const aide = new THREE.Box3Helper(boite, new THREE.Color(q.couleur));
+      if (q.mien) {
+        aide.material = new THREE.LineDashedMaterial({ color: new THREE.Color(q.couleur), dashSize: 0.2, gapSize: 0.12, depthTest: false });
+        aide.computeLineDistances();
+      } else (aide.material as THREE.LineBasicMaterial).depthTest = false;
+      aide.renderOrder = 4;
+      aide.name = `reservation:${q.objet}`;
+      this.groupeReservations.add(aide);
+      const el = document.createElement("div");
+      el.className = "planche-reservation-etiquette";
+      el.style.setProperty("--planche-participant", q.couleur);
+      el.dataset["plancheReservation"] = q.objet;
+      el.dataset["plancheReservationMienne"] = q.mien ? "oui" : "non";
+      el.textContent = q.texte;
+      this.etiquettesDom.append(el);
+      this.etiquettesReservations.push({ el, point: { x: b.min.x, y: b.max.y, z: b.max.z } });
+    }
+    this.rendre();
+  }
+
+  /**
    * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; maquette `c1-etape-6a-a-plusieurs.png`) : le curseur de
    * chaque autre participant, nommé et coloré, avec l'inférence qu'il vise et ce qu'il tape dans Mesures ; son tracé en
    * cours en tirets à sa couleur, son volume en cours en transparence. Liste vide : rien.
@@ -1554,6 +1719,41 @@ export class VuePlanche {
       this.curseursParticipants.push({ el, point: q.point });
     }
     this.rendre();
+  }
+
+  /**
+   * F08, lot 0 (maquette `f08-lot0b-info-entite.png`) : sur le panneau sélectionné seul, le sens du fil en tirets orange
+   * au milieu de la face du dessus et chaque chant posé en violet. `null` : rien.
+   */
+  poserReperesPanneau(r: { readonly fil: readonly [Vec3, Vec3]; readonly chants: readonly { readonly cote: string; readonly face: readonly Vec3[] }[] } | null): void {
+    vider(this.groupePanneau);
+    if (r) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const longueur = r.fil[0] && r.fil[1] ? v(r.fil[0]).distanceTo(v(r.fil[1])) : 1;
+      const fil = new THREE.Line(new THREE.BufferGeometry().setFromPoints(r.fil.map(v)), new THREE.LineDashedMaterial({ color: COULEUR_FIL_PANNEAU, dashSize: longueur / 14, gapSize: longueur / 22, depthTest: false }));
+      fil.computeLineDistances();
+      fil.renderOrder = 6;
+      fil.name = "panneau:fil";
+      this.groupePanneau.add(fil);
+      for (const c of r.chants) {
+        if (c.face.length < 3) continue;
+        const position: number[] = [];
+        for (let i = 1; i + 1 < c.face.length; i++) for (const p of [c.face[0]!, c.face[i]!, c.face[i + 1]!]) position.push(p.x, p.y, p.z);
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+        const f = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COULEUR_CHANT_PANNEAU, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, depthTest: false }));
+        f.renderOrder = 6;
+        f.name = `panneau:chant:${c.cote}`;
+        this.groupePanneau.add(f);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Repères du panneau affichés (recette) : fil présent, côtés des chants marqués. */
+  reperesPanneauAffiches(): { readonly fil: boolean; readonly chants: readonly string[] } {
+    const noms = this.groupePanneau.children.map((c) => c.name);
+    return { fil: noms.includes("panneau:fil"), chants: noms.filter((n) => n.startsWith("panneau:chant:")).map((n) => n.slice("panneau:chant:".length)) };
   }
 
   /**
@@ -1692,6 +1892,33 @@ export class VuePlanche {
     return { curseurs: this.curseursParticipants.map((e) => e.el.textContent ?? ""), traces: this.groupeParticipants.children.filter((c) => c instanceof THREE.Line).length };
   }
 
+  /**
+   * (F07, lot 2 : D4-F5-008) Montre une baie choisie dans le tableau des menuiseries : contour de son trou (et ses
+   * diagonales) à la couleur de la sélection, repère posé au centre ; `null` efface. Rien n'entre dans le modèle.
+   */
+  poserBaieMontree(b: { readonly trou: readonly Vec3[]; readonly repere: string } | null): void {
+    for (const o of [...this.groupeBaieMontree.children]) {
+      this.groupeBaieMontree.remove(o);
+      if (o instanceof THREE.Line) o.geometry.dispose();
+    }
+    for (const e of this.marqueBaie) e.el.remove();
+    this.marqueBaie = [];
+    if (b && b.trou.length === 4) {
+      const materiau = new THREE.LineBasicMaterial({ color: COULEUR_SELECTION, depthTest: false });
+      const [a, c, d, e] = b.trou as [Vec3, Vec3, Vec3, Vec3];
+      this.groupeBaieMontree.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(b.trou.map(v3)), materiau));
+      this.groupeBaieMontree.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([v3(a), v3(d), v3(c), v3(e)]), materiau));
+      const centre = { x: (a.x + c.x + d.x + e.x) / 4, y: (a.y + c.y + d.y + e.y) / 4, z: (a.z + c.z + d.z + e.z) / 4 };
+      const el = document.createElement("div");
+      el.className = "planche-marque-baie";
+      el.textContent = b.repere;
+      el.dataset["plancheBaieMontree"] = b.repere;
+      this.etiquettesDom.append(el);
+      this.marqueBaie.push({ el, point: centre });
+    }
+    this.rendre();
+  }
+
   private ajouterPastille(point: Vec3, variante?: "gras", couleur?: string): void {
     if (this.pastilles.some((q) => Math.hypot(q.point.x - point.x, q.point.y - point.y, q.point.z - point.z) < 1e-9)) return;
     const el = document.createElement("div");
@@ -1708,7 +1935,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.marquesJonctions, ...this.marquesControle, ...this.curseursParticipants, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
@@ -1820,7 +2047,7 @@ export class VuePlanche {
         const faces: FaceVisible[] = vue.apercu.faces
           .map((f, i) => ({ id: `apercu-${i}`, exterieur: f, trous: (trous[i] ?? []).filter((b) => b.length >= 3), normale: normaleNewell(f) }))
           .filter((f) => f.exterieur.length >= 3);
-        this.groupeApercu.add(new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({ color: "#7d98c4", transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })));
+        this.groupeApercu.add(this.maillageApercu(faces));
       }
       // Ligne d'inférence pointillée (depuis le point de départ ou un point de référence).
       const inf = this.inference;

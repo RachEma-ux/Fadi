@@ -14,6 +14,7 @@ import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { inscrireDansLaPage } from "./lib-inscription.mjs";
 import { pointVisiblePlanche } from "./lib-cible-planche.mjs";
+import { verifierRaccordEscaliersV2 } from "./planche-escaliers-v2-raccord.mjs";
 
 const BASE = (process.env.BASE_URL ?? "http://localhost:3001").replace(/\/$/, "");
 const OUT = process.env.OUT ?? "atelier-captures/planche-escalier";
@@ -165,8 +166,23 @@ const pas2 = await pas();
 const cm = info.locator("[data-planche-info-escalier-contremarches]");
 await cm.fill("17");
 await cm.press("Enter");
+await cm.blur();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.escaliers)[0].contremarches === 17);
-check("contremarches modifiées : 17, en un pas, même escalier", (await pas()) === pas2 + 1 && (await escaliers())[0].id === esc.id);
+check("Entrée puis blur : 17 contremarches, un seul pas et même occurrence", (await pas()) === pas2 + 1 && (await escaliers())[0].id === esc.id && (await escaliers())[0].occurrence === esc.occurrence);
+const largeurInfo = info.locator("[data-planche-info-escalier-largeur]");
+await largeurInfo.fill("1,10");
+await largeurInfo.blur();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.escaliers)[0].largeur === 1.1);
+check("blur historique : largeur modifiée en un pas, même occurrence", (await pas()) === pas2 + 2 && (await escaliers())[0].occurrence === esc.occurrence);
+await largeurInfo.fill("1,100");
+await largeurInfo.blur();
+check("blur d’une valeur numérique équivalente : aucun pas", (await pas()) === pas2 + 2);
+const paillasseInfo = info.locator("[data-planche-info-escalier-paillasse]");
+await paillasseInfo.fill("0,22");
+await paillasseInfo.press("Escape");
+await paillasseInfo.blur();
+check("Échap puis blur : paillasse restaurée, aucun pas", (await pas()) === pas2 + 2 && (await paillasseInfo.inputValue()) === "0,18");
+
 const pas3 = await pas();
 await info.locator("[data-planche-info-escalier-percer]").click();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.dalles)[0].tremies.length === 1);
@@ -180,7 +196,13 @@ await page.keyboard.press("Control+z");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.dalles)[0].tremies.length === 0);
 check("Annuler : la trémie disparaît", true);
 
-check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
-await browser.close();
+try {
+  await verifierRaccordEscaliersV2({ base: BASE, page });
+} catch (e) {
+  check("Escaliers V2 : raccord officiel", false, e instanceof Error ? e.stack ?? e.message : String(e));
+} finally {
+  check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
+  await browser.close();
+}
 console.log(echecs === 0 ? "\nRecette Escalier : tout est conforme." : `\nRecette Escalier : ${echecs} échec(s).`);
 process.exit(echecs === 0 ? 0 : 1);

@@ -73,6 +73,7 @@ import {
   validerSection,
   versLocal,
 } from "./profiles.js";
+import type { MetadonneesPanneau } from "./panneaux-bois.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -216,7 +217,24 @@ export interface MetadonneesDefinition {
   readonly composantAgence?: ComposantAgenceDefinition;
   /** (Famille F04, lot 0) Volume composé : booléen qui garde ses volumes sources (`volume-compose.ts`). */
   readonly volumeCompose?: VolumeCompose;
+  /**
+   * (Famille F16, lot 1) Classe IFC choisie à la main pour un objet qui n'en a pas d'office (ni mur, dalle, toiture,
+   * escalier, ni objet importé) ; posée sur la définition : toutes les occurrences d'un composant changent ensemble.
+   */
+  readonly classeIfc?: ClasseIfcDefinition;
+  /** (F08, lot 0) Pièce panneau : cotes finies, sens du fil, chants ; la géométrie reste celle de la définition. */
+  readonly panneau?: MetadonneesPanneau;
 }
+
+/** (F16, lot 1) Classe IFC d'une définition et nom de type facultatif (écrit en ObjectType, PredefinedType USERDEFINED). */
+export interface ClasseIfcDefinition {
+  readonly classe: string;
+  readonly type?: string;
+}
+
+/** Classe IFC de définition reçue (document, delta) : une classe non vide, un type texte s'il y en a un. */
+export const estClasseIfcDefinition = (v: unknown): v is ClasseIfcDefinition =>
+  typeof v === "object" && v !== null && typeof (v as { classe?: unknown }).classe === "string" && (v as { classe: string }).classe.length > 0 && ((v as { type?: unknown }).type === undefined || typeof (v as { type?: unknown }).type === "string");
 
 /** (Cas 2, lot 8) Fenêtre, porte, baie ou garde-corps lu d'un fichier d'agence, avec les valeurs de l'occurrence posée. */
 export interface ComposantAgenceDefinition {
@@ -702,7 +720,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "panneau"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];
@@ -746,7 +764,7 @@ class Travail {
   constructor(private readonly modele: Modele) {
     this.prochain = modele.prochainId;
     const a = modele.annotations ?? ANNOTATIONS_VIDES;
-    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, variantes: { ...(a.variantes ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
+    this.annotations = { guides: { ...a.guides }, cotes: { ...a.cotes }, textes: { ...a.textes }, plansDeCoupe: { ...a.plansDeCoupe }, materiaux: { ...a.materiaux }, balises: { ...a.balises }, scenes: { ...(a.scenes ?? {}) }, extrusions: { ...(a.extrusions ?? {}) }, pieces: { ...(a.pieces ?? {}) }, reperes: { ...(a.reperes ?? {}) }, correspondances: { ...(a.correspondances ?? {}) }, niveaux: { ...(a.niveaux ?? {}) }, locaux: { ...(a.locaux ?? {}) }, murs: { ...(a.murs ?? {}) }, dalles: { ...(a.dalles ?? {}) }, toitures: { ...(a.toitures ?? {}) }, escaliers: { ...(a.escaliers ?? {}) }, variantes: { ...(a.variantes ?? {}) }, gardeCorps: { ...(a.gardeCorps ?? {}) }, typesMurs: { ...(a.typesMurs ?? {}) }, motifs: { ...(a.motifs ?? {}) }, notes: { ...(a.notes ?? {}) }, feuilles: { ...(a.feuilles ?? {}) }, reserves: { ...(a.reserves ?? {}) }, fonds: { ...(a.fonds ?? {}) }, references: { ...(a.references ?? {}) }, circuits: { ...(a.circuits ?? {}) }, appareils: { ...(a.appareils ?? {}) }, cables: { ...(a.cables ?? {}) }, ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}), ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}), ...(a.presentation ? { presentation: a.presentation } : {}), ...(a.repere ? { repere: a.repere } : {}), ...(a.reglages ? { reglages: a.reglages } : {}) };
     this.racine = versCtx(modele.racine);
     this.origines.set(this.racine, modele.racine);
     this.definitions = new Map();
@@ -865,6 +883,7 @@ class Travail {
       ...(Object.keys(a.dalles).length ? { dalles: Object.freeze({ ...a.dalles }) } : {}),
       ...(Object.keys(a.toitures).length ? { toitures: Object.freeze({ ...a.toitures }) } : {}),
       ...(Object.keys(a.escaliers).length ? { escaliers: Object.freeze({ ...a.escaliers }) } : {}),
+      ...(Object.keys(a.gardeCorps).length ? { gardeCorps: Object.freeze({ ...a.gardeCorps }) } : {}),
       ...(Object.keys(a.variantes).length ? { variantes: Object.freeze({ ...a.variantes }) } : {}),
       ...(Object.keys(a.typesMurs).length ? { typesMurs: Object.freeze({ ...a.typesMurs }) } : {}),
       ...(Object.keys(a.motifs).length ? { motifs: Object.freeze({ ...a.motifs }) } : {}),
@@ -873,6 +892,9 @@ class Travail {
       ...(Object.keys(a.reserves).length ? { reserves: Object.freeze({ ...a.reserves }) } : {}),
       ...(Object.keys(a.fonds).length ? { fonds: Object.freeze({ ...a.fonds }) } : {}),
       ...(Object.keys(a.references).length ? { references: Object.freeze({ ...a.references }) } : {}),
+      ...(Object.keys(a.circuits).length ? { circuits: Object.freeze({ ...a.circuits }) } : {}),
+      ...(Object.keys(a.appareils).length ? { appareils: Object.freeze({ ...a.appareils }) } : {}),
+      ...(Object.keys(a.cables).length ? { cables: Object.freeze({ ...a.cables }) } : {}),
       ...(a.enveloppe ? { enveloppe: a.enveloppe } : {}),
       ...(a.planDeVol ? { planDeVol: a.planDeVol } : {}),
       ...(a.presentation ? { presentation: a.presentation } : {}),
@@ -941,7 +963,7 @@ function aplatir(m: Modele): Map<Id, string> {
   }
   const a = m.annotations;
   if (a) {
-    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.variantes ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}]) {
+    for (const rec of [a.guides, a.cotes, a.textes, a.plansDeCoupe, a.materiaux, a.balises, a.scenes ?? {}, a.extrusions ?? {}, a.pieces ?? {}, a.reperes ?? {}, a.correspondances ?? {}, a.niveaux ?? {}, a.locaux ?? {}, a.murs ?? {}, a.dalles ?? {}, a.toitures ?? {}, a.escaliers ?? {}, a.variantes ?? {}, a.gardeCorps ?? {}, a.typesMurs ?? {}, a.motifs ?? {}, a.notes ?? {}, a.feuilles ?? {}, a.reserves ?? {}, a.fonds ?? {}, a.references ?? {}, a.circuits ?? {}, a.appareils ?? {}, a.cables ?? {}]) {
       for (const [id, v] of Object.entries(rec)) r.set(id, JSON.stringify(v));
     }
     if (a.repere) r.set("repere", JSON.stringify(a.repere));
@@ -3668,6 +3690,35 @@ function trouverOccurrenceDeDefinition(m: Modele, ctx: Ctx, t: Travail): Id | un
   return undefined;
 }
 
+/**
+ * Isole les groupes du chemin d'édition en conservant les identifiants de la branche éditée (sélection,
+ * sous-contextes). Une définition de composant reste partagée : tout groupe qui la précède est hors de portée.
+ * Le chemin explicite distingue les copies imbriquées qui partagent encore les mêmes identifiants.
+ */
+export function isolerGroupesEdition(m: Modele, dans: Id, chemin?: readonly Id[]): Modele {
+  const ch = chemin?.[chemin.length - 1] === dans ? chemin : cheminVers(m, dans);
+  let c = m.racine;
+  let debut = 0;
+  let aIsoler = false;
+  for (let i = 0; i < ch.length; i++) {
+    const o = c.occurrences[ch[i]!];
+    const d = o && m.definitions[o.definition];
+    if (!d) return m;
+    if (d.genre === "composant") {
+      debut = i + 1;
+      aIsoler = false;
+    } else if (nombreOccurrences(m, d.id) > 1) aIsoler = true;
+    c = d.contenu;
+  }
+  if (!aIsoler) return m;
+  const t = new Travail(m);
+  for (const id of ch.slice(debut)) {
+    const { occ } = t.occurrence(id);
+    if (t.nombreOccurrences(occ.definition) > 1) t.rendreUnique(id, true);
+  }
+  return t.fermer();
+}
+
 /** Rendre unique (Make Unique) : l'occurrence reçoit une copie privée de sa définition. */
 export function rendreUnique(m: Modele, occurrence: Id): Resultat {
   const t = new Travail(m);
@@ -5646,6 +5697,116 @@ export function poserPiece(m: Modele, segment: SegmentPiece, section: SectionPro
 }
 
 /**
+ * (F08, lot 0) Contenu d'une boîte L × l × e en repère local : coin à l'origine, arêtes le long de x, y, z ; six faces
+ * dont la normale sort de la boîte.
+ */
+function contenuBoite(t: Travail, L: number, l: number, e: number): Ctx {
+  const c: Ctx = { sommets: new Map(), aretes: new Map(), faces: new Map(), courbes: new Map(), occurrences: new Map() };
+  const S = [v3(0, 0, 0), v3(L, 0, 0), v3(L, l, 0), v3(0, l, 0), v3(0, 0, e), v3(L, 0, e), v3(L, l, e), v3(0, l, e)].map((p) => {
+    const id = t.id("s");
+    c.sommets.set(id, { id, position: p });
+    return id;
+  });
+  const vu = new Set<string>();
+  const face = (k: readonly number[], n: Vec3): void => {
+    const ids = k.map((i) => S[i] as Id);
+    for (let j = 0; j < 4; j++) {
+      const a = ids[j] as Id;
+      const b = ids[(j + 1) % 4] as Id;
+      if (vu.has(cle(a, b))) continue;
+      vu.add(cle(a, b));
+      const id = t.id("a");
+      c.aretes.set(id, { id, a, b });
+    }
+    const id = t.id("f");
+    c.faces.set(id, { id, exterieur: ids, trous: [], normale: n });
+  };
+  face([0, 3, 2, 1], v3(0, 0, -1));
+  face([4, 5, 6, 7], v3(0, 0, 1));
+  face([0, 1, 5, 4], v3(0, -1, 0));
+  face([2, 3, 7, 6], v3(0, 1, 0));
+  face([1, 2, 6, 5], v3(1, 0, 0));
+  face([3, 0, 4, 7], v3(-1, 0, 0));
+  return t.salir(c);
+}
+
+/**
+ * (F08, lot 0) Pose un panneau : une boîte longueur × largeur × épaisseur dans son propre groupe, posée par `repere`
+ * (colonnes x = longueur, y = largeur, z = épaisseur ; orthonormé direct), avec ses métadonnées de panneau.
+ */
+export function poserBoitePanneau(m: Modele, repere: Matrice4, panneau: MetadonneesPanneau, o: OptionsContexte & { readonly nom: string; readonly materiau?: Id }): ResultatGroupe {
+  const r = operer(m, o.dans, (t, c) => {
+    const contenu = contenuBoite(t, panneau.longueur, panneau.largeur, panneau.epaisseur);
+    const def = t.id("d");
+    t.definitions.set(def, { id: def, nom: o.nom, genre: "groupe", contenu, panneau });
+    const occ = t.id("o");
+    c.occurrences.set(occ, { id: occ, definition: def, transformation: repere, ...(o.materiau ? { materiau: o.materiau } : {}) });
+    return { occ, def };
+  });
+  return { modele: r.modele, rapport: r.rapport, occurrence: r.extra.occ, definition: r.extra.def };
+}
+
+/** Métadonnées du panneau, sans modifier son contenu. `undefined` retire la déclaration. */
+export function definirPanneau(m: Modele, definition: Id, panneau: MetadonneesPanneau | undefined): Resultat {
+  const t = new Travail(m);
+  const d = t.definitions.get(definition);
+  if (!d) throw new Error(`Définition inconnue : ${definition}`);
+  const { panneau: _ancien, ...reste } = d;
+  t.definitions.set(definition, { ...reste, ...(panneau ? { panneau } : {}) });
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
+}
+
+/** Repère inverse si le contenu ne s'écarte pas de la boîte déclarée ; sinon les cotes ne sont plus pilotables. */
+function inverseBoitePanneau(d: Definition | undefined): Matrice4 | null {
+  const p = d?.panneau;
+  if (!d || !p) return null;
+  const c = d.contenu;
+  const sommets = Object.values(c.sommets);
+  const faces = Object.values(c.faces);
+  if (sommets.length !== 8 || Object.keys(c.aretes).length !== 12 || faces.length !== 6 ||
+      faces.some((f) => f.exterieur.length !== 4 || f.trous.length > 0) ||
+      Object.keys(c.courbes).length > 0 || Object.keys(c.occurrences).length > 0) return null;
+  const I = inverserMatrice(p.repere ?? IDENTITE);
+  if (!I) return null;
+  const coins = new Set<number>();
+  const bout = (x: number, d: number): number =>
+    Math.abs(x) <= TOL ? 0 : Math.abs(x - d) <= TOL ? 1 : -1;
+  for (const s of sommets) {
+    const q = appliquer(I, s.position);
+    const x = bout(q.x, p.longueur), y = bout(q.y, p.largeur), z = bout(q.z, p.epaisseur);
+    if (x < 0 || y < 0 || z < 0) return null;
+    coins.add(x + 2 * y + 4 * z);
+  }
+  return coins.size === 8 ? I : null;
+}
+
+export function panneauRedimensionnable(m: Modele, definition: Id): boolean {
+  return inverseBoitePanneau(m.definitions[definition]) !== null;
+}
+
+/** Change uniquement les sommets : faces, matériaux, arêtes et références gardent leurs identifiants. */
+export function redimensionnerBoitePanneau(m: Modele, definition: Id, p: MetadonneesPanneau): Resultat | null {
+  const d = m.definitions[definition];
+  const I = inverseBoitePanneau(d);
+  if (!d?.panneau || !I) return null;
+  const avant = d.panneau;
+  const R = avant.repere ?? IDENTITE;
+  const t = new Travail(m);
+  const def = t.definitions.get(definition)!;
+  const c = t.salir(def.contenu);
+  for (const s of c.sommets.values()) {
+    const q = appliquer(I, s.position);
+    const position = appliquer(R, v3(q.x * (p.longueur / avant.longueur), q.y * (p.largeur / avant.largeur), q.z * (p.epaisseur / avant.epaisseur)));
+    c.sommets.set(s.id, { ...s, position });
+  }
+  t.definitions.set(definition, { ...def, panneau: p });
+  actualiserPieces(t);
+  const modele = t.fermer();
+  return { modele, rapport: differences(m, modele) };
+}
+
+/**
  * Pièces sur une chaîne d'arêtes continues (lot L11) : une pièce par arête, onglets aux sommets partagés (option, plans
  * bissecteurs comme Suivez-moi). Sur une boucle plane, la position centre / extérieur / intérieur place la section du
  * côté demandé (la hauteur suit alors la normale de la boucle, tournée vers +Z) ; une boucle non plane refuse extérieur
@@ -6365,6 +6526,144 @@ export function epaissir(m: Modele, faces: readonly Id[], e: number | readonly n
       arete(y, copie.get(y) as Id);
       const id = t.id("f");
       c.faces.set(id, { id, exterieur: quad, trous: [], normale: normalize(newell(quad.map((s) => pos(c, s)))), ...(f.materiauRecto ? { materiauRecto: f.materiauRecto } : {}), ...(f.materiauVerso ? { materiauVerso: f.materiauVerso } : {}) });
+    }
+  });
+}
+
+// ————————————————————————————————————————————————————————————— F02, lot 4 : nappes poussées
+
+/** Une nappe : faces jointives (ou une face) et position d'arrivée de chacun de leurs sommets (contexte d'édition). */
+export interface NappePoussee {
+  readonly faces: readonly Id[];
+  readonly arrivee: ReadonlyMap<Id, Vec3>;
+  /** +1 : la nappe avance du côté de ses normales ; −1 : elle recule (creuse). */
+  readonly sens: 1 | -1;
+}
+
+export interface OptionsPousserNappes extends OptionsContexte {
+  /** Épaissir : les faces d'origine restent (coque fermée), même reliées à d'autres faces. */
+  readonly garderOrigine?: boolean;
+}
+
+export const ERREUR_NAPPE_NON_VARIETE = "Une arête est partagée par plus de deux des faces poussées (surface non variété).";
+export const ERREUR_NAPPE_TROU_GAUCHE = "Une face trouée ne resterait pas plane une fois poussée : remettez la direction à « Normale ».";
+export const ERREUR_NAPPE_DEGENEREE = "Une face poussée deviendrait plate (sommets confondus ou alignés).";
+
+/**
+ * F02, lot 4 (dépouille, direction imposée, normale moyenne) : pousse chaque nappe en donnant à ses sommets leur position
+ * d'arrivée. Les faces d'arrivée remplacent les faces d'origine — gardées (retournées si la nappe avance) quand la
+ * nappe est isolée ou avec `garderOrigine` —, une paroi ferme chaque arête de bord ; une face ou une paroi gauche est
+ * coupée en triangles (diagonales adoucies). Une arête de bord entre deux faces devenues coplanaires disparaît. Une seule
+ * opération, atomique.
+ */
+export function pousserNappes(m: Modele, nappes: readonly NappePoussee[], o: OptionsPousserNappes = {}): Resultat {
+  return operer(m, o.dans, (t, c) => {
+    const segments: SegmentSource[] = [];
+    const sources: Source[] = [];
+    const aNettoyer: Id[] = [];
+    const bordsFusion: [Id, Id][] = [];
+    for (const nappe of nappes) {
+      const F = nappe.faces.map((id) => {
+        const f = c.faces.get(id);
+        if (!f) throw erreurPlanche("EX_SOURCE_INVALID", `Face inconnue : ${id}`);
+        return f;
+      });
+      const siennes = new Set(nappe.faces);
+      const usage = new Map<string, { x: Id; y: Id; n: number; f: Face }>();
+      for (const f of F) for (const b of [f.exterieur, ...f.trous]) b.forEach((x, i) => {
+        const y = b[(i + 1) % b.length] as Id;
+        const u = usage.get(cle(x, y));
+        if (u) u.n++;
+        else usage.set(cle(x, y), { x, y, n: 1, f });
+      });
+      if ([...usage.values()].some((u) => u.n > 2)) throw erreurPlanche("EX_SOURCE_INVALID", ERREUR_NAPPE_NON_VARIETE);
+      const bords = [...usage.values()].filter((u) => u.n === 1);
+      const isolee = !bords.some((u) => {
+        const a = areteEntre(c, u.x, u.y);
+        return a !== undefined && facesDeArete(c, a).some((g) => !siennes.has(g.id));
+      });
+      const garder = isolee || o.garderOrigine === true;
+      const matiere = garder || nappe.sens > 0;
+      const P = (s: Id): Vec3 => {
+        const p = nappe.arrivee.get(s);
+        if (!p) throw new Error(`Sommet sans position d'arrivée : ${s}`);
+        return p;
+      };
+      const douce = (x: Id, y: Id): boolean => areteEntre(c, x, y)?.adoucie === true;
+      // Sommets touchés par une arête adoucie intérieure à la nappe : leurs montants restent adoucis (surface lisse).
+      const doux = new Set<Id>();
+      for (const u of usage.values()) if (u.n === 2 && douce(u.x, u.y)) doux.add(u.x).add(u.y);
+      for (const u of usage.values()) {
+        const a = areteEntre(c, u.x, u.y);
+        if (a) aNettoyer.push(a.id);
+        if (u.n === 1) bordsFusion.push([u.x, u.y]);
+      }
+      for (const f of F) {
+        if (!garder) c.faces.delete(f.id);
+        else if (nappe.sens > 0) {
+          const { materiauRecto: _r, materiauVerso: _v, ...reste } = f;
+          c.faces.set(f.id, { ...reste, ...inverser(f) });
+        }
+      }
+      // Polygone source orienté du côté de `ref` ; coupé en triangles s'il est gauche.
+      const ajouter = (pts: readonly Vec3[], ref: Vec3, mat: { materiauRecto?: string | undefined; materiauVerso?: string | undefined }, idPrefere?: Id): void => {
+        const nw = newell(pts);
+        if (len(nw) < EPS) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_NAPPE_DEGENEREE);
+        const n = dot(nw, ref) < 0 ? scale(normalize(nw), -1) : normalize(nw);
+        if (pts.every((p) => Math.abs(dot(n, sub(p, pts[0] as Vec3))) <= TOL)) {
+          sources.push({ exterieur: pts, trous: [], normale: n, ...mat, role: "face", ...(idPrefere ? { idPrefere } : {}) });
+          return;
+        }
+        for (let i = 1; i + 1 < pts.length; i++) {
+          const tri = [pts[0] as Vec3, pts[i] as Vec3, pts[i + 1] as Vec3];
+          const nt = newell(tri);
+          if (len(nt) < EPS) continue;
+          sources.push({ exterieur: tri, trous: [], normale: dot(nt, ref) < 0 ? scale(normalize(nt), -1) : normalize(nt), ...mat, role: "face" });
+          if (i > 1) segments.push({ a: pts[0] as Vec3, b: pts[i] as Vec3, adoucie: true });
+        }
+      };
+      const montes = new Set<Id>();
+      for (const u of bords) for (const s of [u.x, u.y]) {
+        if (montes.has(s)) continue;
+        montes.add(s);
+        if (dist(pos(c, s), P(s)) > TOL) segments.push({ a: pos(c, s), b: P(s), ...(doux.has(s) ? { adoucie: true } : {}) });
+      }
+      for (const u of usage.values()) segments.push({ a: P(u.x), b: P(u.y), ...(u.n === 2 && douce(u.x, u.y) ? { adoucie: true } : {}) });
+      for (const f of F) {
+        const mat = { materiauRecto: f.materiauRecto, materiauVerso: f.materiauVerso };
+        const ref = garder && nappe.sens < 0 ? scale(f.normale, -1) : f.normale;
+        if (f.trous.length > 0) {
+          const ext = f.exterieur.map(P);
+          const trous = f.trous.map((b) => b.map(P));
+          const nw = newell(ext);
+          if (len(nw) < EPS) throw erreurPlanche("EX_SELF_INTERSECTION", ERREUR_NAPPE_DEGENEREE);
+          const n = dot(nw, ref) < 0 ? scale(normalize(nw), -1) : normalize(nw);
+          if ([ext, ...trous].flat().some((p) => Math.abs(dot(n, sub(p, ext[0] as Vec3))) > TOL)) throw erreurPlanche("EX_SOURCE_INVALID", ERREUR_NAPPE_TROU_GAUCHE);
+          sources.push({ exterieur: ext, trous, normale: n, ...mat, role: "face", ...(garder ? {} : { idPrefere: f.id }) });
+        } else ajouter(f.exterieur.map(P), ref, mat, garder ? undefined : f.id);
+      }
+      // Parois le long des arêtes de bord, du côté de la matière (comme Pousser/Tirer).
+      for (const u of bords) {
+        const A = pos(c, u.x);
+        const B = pos(c, u.y);
+        const quad = [A, B, P(u.y), P(u.x)].filter((p, i, q) => i === 0 || dist(p, q[i - 1] as Vec3) > TOL).filter((p, i, q) => i < q.length - 1 || dist(p, q[0] as Vec3) > TOL);
+        if (quad.length < 3) continue;
+        ajouter(quad, scale(normalize(cross(sub(B, A), u.f.normale)), matiere ? 1 : -1), {});
+      }
+    }
+    insererGeometrie(t, c, segments, sources, false);
+    // Arêtes d'origine restées sans face (intérieur d'une nappe remplacée) ; arêtes entre deux faces devenues coplanaires.
+    const orphelines = aNettoyer.filter((id) => {
+      const a = c.aretes.get(id);
+      return a !== undefined && facesDeArete(c, a).length === 0;
+    });
+    if (orphelines.length) effacerAretesInterne(t, c, orphelines);
+    for (const [x, y] of bordsFusion) {
+      const a = areteEntre(c, x, y);
+      if (!a) continue;
+      const fs = facesDeArete(c, a);
+      const [f1, f2] = fs;
+      if (fs.length === 2 && f1 && f2 && memePlan(planDeFace(c, f1), planDeFace(c, f2))) effacerAretesInterne(t, c, [a.id]);
     }
   });
 }

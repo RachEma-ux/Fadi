@@ -8,9 +8,13 @@
  * - n° 90, 95 : export préparé — objets masqués et balises éteintes déclarés, inclus au choix (`preparerExport`).
  * - n° 112 : coller un tracé SVG, DXF ou une liste de sommets (`lireTraceColle`, `poserTraces`) ; l'unité absente est
  *   demandée, jamais devinée.
+ * - F15, lot 1 (29 novembre 2026, point 32 validé par Roch) : ouvrir un fichier SVG avec ses groupes. Chaque `<g>` du
+ *   SVG est relevé (nom : `id`, `inkscape:label` ou `data-name`, sinon « Groupe n ») ; `poserTracesGroupes` pose les
+ *   groupes en groupes imbriqués, dans un groupe englobant nommé d'après le fichier ; les couleurs de remplissage sont
+ *   ignorées et comptées.
  */
 import type { Repere } from "./annotations.js";
-import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, modifierAnnotations, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
+import { ajouterCourbeControlee, ajouterSegments, ajouterTriangles, grouper, grouperVide, modifierAnnotations, type Id, type Modele, type Occurrence, type Resultat } from "./geometrie-libre.js";
 import { SEGMENTS_LIBRE_MAX, bezierDeSpline, echantillonner, segmentsMinimum, type AncreBezier, type ControleCourbe } from "./courbes-libres.js";
 import { sha256Hex } from "./empreinte.js";
 import type { ExportMaillage } from "./echanges.js";
@@ -32,6 +36,7 @@ export type CleLigneRapport =
   | "surfaces-ouvertes"
   | "traces"
   | "sommets"
+  | "remplissages"
   | "matieres"
   | "composants"
   | "courbes-libres";
@@ -73,6 +78,7 @@ const LIBELLES_LIGNES: Readonly<Record<CleLigneRapport, string>> = {
   "surfaces-ouvertes": "Surfaces ouvertes",
   traces: "Tracés",
   sommets: "Sommets",
+  remplissages: "Couleurs de remplissage",
   matieres: "Matières",
   composants: "Composants",
   "courbes-libres": "Courbes libres",
@@ -377,11 +383,22 @@ export interface TraceColle {
    * `ferme` restent la forme approchée du tracé (comptes, aperçu).
    */
   readonly morceaux?: readonly MorceauColle[];
+  /** (F15, lot 1) Groupe du SVG qui porte le tracé (indice dans `LectureColle.groupes`) ; absent : hors de tout groupe. */
+  readonly groupe?: number;
 }
 
 export type MorceauColle =
   | { readonly genre: "lignes"; readonly points: readonly Vec3[] }
   | { readonly genre: "courbe"; readonly ancres: readonly AncreBezier[]; readonly fermee: boolean; readonly segments: number };
+
+/** (F15, lot 1) Groupe `<g>` d'un SVG : son nom et son parent (indice, `null` au premier niveau), dans l'ordre du fichier. */
+export interface GroupeColle {
+  readonly nom: string;
+  readonly parent: number | null;
+}
+
+/** (F15, lot 1) Genre d'un élément refusé, dit à l'utilisateur. */
+export type GenreRefuse = "texte" | "image" | "reference" | "objet";
 
 export interface LectureColle {
   readonly type: TypeColle;
@@ -394,6 +411,12 @@ export interface LectureColle {
   readonly refuses: number;
   /** Unité déclarée par le contenu ; `null` = absente (demandée). */
   readonly unite: UniteColle | null;
+  /** (F15, lot 1, SVG) Groupes du fichier, parents avant enfants. */
+  readonly groupes?: readonly GroupeColle[];
+  /** (F15, lot 1, SVG) Éléments dessinés portant une couleur de remplissage : ignorée, comptée. */
+  readonly remplissages?: number;
+  /** (F15, lot 1, SVG) Genres des éléments refusés, sans doublon, dans l'ordre de rencontre. */
+  readonly genresRefuses?: readonly GenreRefuse[];
 }
 
 const SEGMENTS_COURBE = 12;
@@ -639,6 +662,18 @@ function cheminSvg(d: string): { traces: Trace2[]; approchees: number; courbes: 
 }
 
 const UNITES_SVG: Readonly<Record<string, UniteColle>> = { mm: "mm", cm: "cm", m: "m" };
+/** (F15, lot 1) Éléments dont la couleur de remplissage est comptée (une ligne n'a pas de remplissage). */
+const DESSINES_SVG: ReadonlySet<string> = new Set(["path", "polyline", "polygon", "rect", "circle", "ellipse"]);
+/**
+ * (F15, lot 1) Remplissage déclaré par un élément (attribut `fill` ou propriété `fill` de `style`) : `true` couleur,
+ * `false` « none » ou « transparent », `null` non déclaré (hérité du groupe). Le noir implicite du SVG n'est pas compté.
+ */
+function remplissageSvg(a: string): boolean | null {
+  const style = /(?:^|;)\s*fill\s*:\s*([^;]+)/i.exec(attr(a, "style") ?? "")?.[1];
+  const v = (style ?? attr(a, "fill"))?.trim().toLowerCase();
+  if (v === undefined || v === "" || v === "inherit") return null;
+  return v !== "none" && v !== "transparent";
+}
 const NON_DESSINES_SVG: ReadonlySet<string> = new Set(["defs", "clippath", "mask", "symbol", "pattern", "marker", "lineargradient", "radialgradient", "filter"]);
 
 function lireSvg(texte: string): LectureColle {
@@ -648,6 +683,13 @@ function lireSvg(texte: string): LectureColle {
   let unite: UniteColle | null = null;
   const pile: Mat2[] = [ID2];
   const haut = () => pile[pile.length - 1] as Mat2;
+  // (F15, lot 1) Groupes ouverts, parallèles à la pile des transformations : indice du groupe et remplissage hérité.
+  const groupes: GroupeColle[] = [];
+  const pileGroupes: { readonly groupe: number | null; readonly rempli: boolean }[] = [{ groupe: null, rempli: false }];
+  const groupeCourant = () => (pileGroupes[pileGroupes.length - 1] as { groupe: number | null; rempli: boolean });
+  let sansNom = 0;
+  let remplissages = 0;
+  const genresRefuses: GenreRefuse[] = [];
   let courbes = 0;
   // SVG : y vers le bas ; la Planche : y vers le haut.
   const V = (M: Mat2, [a, b]: [number, number]): Vec3 => {
@@ -657,7 +699,9 @@ function lireSvg(texte: string): LectureColle {
   const pousser = (p: [number, number][], ferme: boolean, M: Mat2, morceaux?: readonly Morceau2[]) => {
     if (p.length < 2) return;
     const points = p.map((q) => V(M, q));
-    if (!morceaux) return void traces.push({ points, ferme });
+    const g = groupeCourant().groupe;
+    const groupe = g !== null ? { groupe: g } : {};
+    if (!morceaux) return void traces.push({ points, ferme, ...groupe });
     traces.push({
       points,
       ferme,
@@ -666,6 +710,7 @@ function lireSvg(texte: string): LectureColle {
           ? { genre: "lignes", points: m.points.map((q) => V(M, q)) }
           : { genre: "courbe", fermee: m.fermee, segments: m.segments, ancres: m.ancres.map((a) => ({ point: V(M, a.p), ...(a.e ? { entree: V(M, a.e) } : {}), ...(a.s ? { sortie: V(M, a.s) } : {}) })) },
       ),
+      ...groupe,
     });
   };
   // Sous-arbres jamais dessinés (définitions, découpes, masques, symboles, motifs, marqueurs) : ignorés ; ce qu'ils portent
@@ -687,11 +732,23 @@ function lireSvg(texte: string): LectureColle {
       continue;
     }
     if (nom === "g") {
-      if (ferme) pile.length > 1 && pile.pop();
-      else if (!auto) pile.push(mul2(haut(), transformSvg(attr(a, "transform"))));
+      if (ferme) {
+        if (pile.length > 1) pile.pop();
+        if (pileGroupes.length > 1) pileGroupes.pop();
+      } else if (!auto) {
+        pile.push(mul2(haut(), transformSvg(attr(a, "transform"))));
+        const nomGroupe = (attr(a, "inkscape:label") ?? attr(a, "data-name") ?? attr(a, "id") ?? "").trim();
+        groupes.push({ nom: nomGroupe || `Groupe ${++sansNom}`, parent: groupeCourant().groupe });
+        const r = remplissageSvg(a);
+        pileGroupes.push({ groupe: groupes.length - 1, rempli: r === null ? groupeCourant().rempli : r });
+      }
       continue;
     }
     if (ferme) continue;
+    if (DESSINES_SVG.has(nom)) {
+      const r = remplissageSvg(a);
+      if (r === null ? groupeCourant().rempli : r) remplissages++;
+    }
     const M = mul2(haut(), transformSvg(attr(a, "transform")));
     if (nom === "path") {
       const c = cheminSvg(attr(a, "d") ?? "");
@@ -715,9 +772,13 @@ function lireSvg(texte: string): LectureColle {
         pousser(p, true, M);
         approchees++;
       }
-    } else if (["text", "image", "use", "foreignobject", "tspan"].includes(nom)) refuses++;
+    } else if (["text", "image", "use", "foreignobject", "tspan"].includes(nom)) {
+      refuses++;
+      const genre: GenreRefuse = nom === "text" || nom === "tspan" ? "texte" : nom === "image" ? "image" : nom === "use" ? "reference" : "objet";
+      if (!genresRefuses.includes(genre)) genresRefuses.push(genre);
+    }
   }
-  return { type: "svg", traces, courbesApprochees: approchees, ...(courbes ? { courbesLibres: courbes } : {}), refuses, unite };
+  return { type: "svg", traces, courbesApprochees: approchees, ...(courbes ? { courbesLibres: courbes } : {}), refuses, unite, groupes, remplissages, genresRefuses };
 }
 
 const UNITES_DXF: Readonly<Record<string, UniteColle>> = { "4": "mm", "5": "cm", "6": "m" };
@@ -858,19 +919,20 @@ export function lireEchelleColle(s: string): number | null {
 export const sommetsColles = (l: LectureColle): number => l.traces.reduce((n, t) => n + t.points.length, 0);
 export const aretesCollees = (l: LectureColle): number => l.traces.reduce((n, t) => n + t.points.length - (t.ferme ? 0 : 1), 0);
 
-/** Pose les tracés sur le plan `repere` : (x, y, z) du tracé × mètres par unité × échelle, dans les axes du repère. */
-export function poserTraces(m: Modele, l: LectureColle, o: { readonly metresParUnite: number; readonly echelle: number; readonly repere: Repere; readonly dans?: Id }): Resultat {
-  const k = o.metresParUnite * o.echelle;
-  const P = (p: Vec3): Vec3 => add(o.repere.origine, add(scale(o.repere.x, p.x * k), add(scale(o.repere.y, p.y * k), scale(o.repere.z, p.z * k))));
-  const dans = o.dans ? { dans: o.dans } : {};
+/**
+ * Pose des tracés (déjà dans le repère, par `P`) dans le contexte `dans`, en une suite d'opérations du modèle.
+ * (F03, lot 3) Les droites d'un tracé à morceaux n'ont pas de fermeture implicite ; chaque suite de Bézier devient une
+ * courbe libre, ou des segments si le modèle la refuse telle quelle (croisement, fermée non plane).
+ */
+function poserTracesDans(m: Modele, traces: readonly TraceColle[], P: (p: Vec3) => Vec3, dans: Id | undefined): Resultat {
+  const o = dans !== undefined ? { dans } : {};
   const segments: [Vec3, Vec3][] = [];
   const courbes: { controle: ControleCourbe; segments: number }[] = [];
   const polyligne = (q: readonly Vec3[]) => {
     for (let i = 0; i + 1 < q.length; i++) segments.push([q[i] as Vec3, q[i + 1] as Vec3]);
   };
-  for (const t of l.traces) {
+  for (const t of traces) {
     if (t.morceaux) {
-      // (F03, lot 3) Droites sans fermeture implicite ; chaque suite de Bézier devient une courbe libre.
       for (const x of t.morceaux) {
         if (x.genre === "lignes") polyligne(x.points.map(P));
         else {
@@ -885,25 +947,114 @@ export function poserTraces(m: Modele, l: LectureColle, o: { readonly metresParU
     polyligne(q);
     if (t.ferme && q.length > 2) segments.push([q[q.length - 1] as Vec3, q[0] as Vec3]);
   }
-  let r: Resultat = segments.length ? ajouterSegments(m, segments, dans) : { modele: m, rapport: { crees: [], supprimes: [], modifies: [] } };
+  let r: Resultat = segments.length ? ajouterSegments(m, segments, o) : { modele: m, rapport: { crees: [], supprimes: [], modifies: [] } };
   const crees = [...r.rapport.crees];
   for (const c of courbes) {
     let s: Resultat;
     try {
-      s = ajouterCourbeControlee(r.modele, c.controle, c.segments, dans);
+      s = ajouterCourbeControlee(r.modele, c.controle, c.segments, o);
     } catch {
-      // Courbe refusée telle quelle (croisement, fermée non plane) : posée en segments, comme avant le lot 3.
       const q = echantillonner(c.controle, c.segments);
       const segs: [Vec3, Vec3][] = [];
       for (let i = 0; i + 1 < q.length; i++) segs.push([q[i] as Vec3, q[i + 1] as Vec3]);
       if (c.controle.fermee) segs.push([q[q.length - 1] as Vec3, q[0] as Vec3]);
-      s = ajouterSegments(r.modele, segs, dans);
+      s = ajouterSegments(r.modele, segs, o);
     }
     crees.push(...s.rapport.crees);
     r = { modele: s.modele, rapport: { crees, supprimes: [...r.rapport.supprimes, ...s.rapport.supprimes], modifies: [...r.rapport.modifies, ...s.rapport.modifies] } };
   }
   return { modele: r.modele, rapport: { ...r.rapport, crees } };
 }
+
+/** Pose les tracés sur le plan `repere` : (x, y, z) du tracé × mètres par unité × échelle, dans les axes du repère. */
+export function poserTraces(m: Modele, l: LectureColle, o: { readonly metresParUnite: number; readonly echelle: number; readonly repere: Repere; readonly dans?: Id }): Resultat {
+  const k = o.metresParUnite * o.echelle;
+  const P = (p: Vec3): Vec3 => add(o.repere.origine, add(scale(o.repere.x, p.x * k), add(scale(o.repere.y, p.y * k), scale(o.repere.z, p.z * k))));
+  return poserTracesDans(m, l.traces, P, o.dans);
+}
+
+/**
+ * (F15, lot 1) Groupes d'une lecture qui portent au moins un tracé (directement ou par un groupe enfant) : seuls ceux-là
+ * sont posés et montrés. Rend, pour chaque groupe, son nombre de tracés directs (`null` : groupe vide, écarté).
+ */
+export function groupesUtiles(l: LectureColle): readonly (number | null)[] {
+  const g = l.groupes ?? [];
+  const directs: (number | null)[] = g.map(() => null);
+  for (const t of l.traces) {
+    if (t.groupe === undefined || t.groupe >= g.length) continue;
+    directs[t.groupe] = (directs[t.groupe] ?? 0) + 1;
+    for (let p = g[t.groupe]?.parent ?? null; p !== null && directs[p] === null; p = g[p]?.parent ?? null) directs[p] = 0;
+  }
+  return directs;
+}
+
+/** (F15, lot 1) Groupes posés et groupes imbriqués (dont le parent est un groupe du fichier). */
+export function compterGroupes(l: LectureColle): { readonly groupes: number; readonly imbriques: number } {
+  const u = groupesUtiles(l);
+  let groupes = 0;
+  let imbriques = 0;
+  (l.groupes ?? []).forEach((g, i) => {
+    if (u[i] === null) return;
+    groupes++;
+    if (g.parent !== null) imbriques++;
+  });
+  return { groupes, imbriques };
+}
+
+/**
+ * (F15, lot 1) Pose d'un tracé avec ses groupes, en une seule opération de l'appelant. Avec `nomFichier`, tout va dans
+ * un groupe englobant nommé d'après le fichier ; avec `garderGroupes`, chaque groupe du SVG qui porte un tracé devient un
+ * groupe nommé, imbriqué comme dans le fichier, et ses tracés y sont posés (faces automatiques sur les contours fermés).
+ * Les groupes ont la transformation identité : les coordonnées restent celles du contexte `dans`. Rend les objets à
+ * sélectionner (le groupe englobant, sinon les groupes de premier niveau et les arêtes et faces hors groupe).
+ */
+export function poserTracesGroupes(
+  m: Modele,
+  l: LectureColle,
+  o: { readonly metresParUnite: number; readonly echelle: number; readonly repere: Repere; readonly dans?: Id; readonly garderGroupes: boolean; readonly nomFichier?: string },
+): { readonly modele: Modele; readonly crees: readonly Id[]; readonly groupes: number } {
+  const groupes = o.garderGroupes ? (l.groupes ?? []) : [];
+  const utiles = o.garderGroupes ? groupesUtiles(l) : [];
+  const k = o.metresParUnite * o.echelle;
+  const P = (p: Vec3): Vec3 => add(o.repere.origine, add(scale(o.repere.x, p.x * k), add(scale(o.repere.y, p.y * k), scale(o.repere.z, p.z * k))));
+  let modele = m;
+  const crees: Id[] = [];
+  let base = o.dans;
+  if (o.nomFichier !== undefined) {
+    const g0 = grouperVide(modele, { nom: o.nomFichier, ...(o.dans !== undefined ? { dans: o.dans } : {}) });
+    modele = g0.modele;
+    base = g0.occurrence;
+    crees.push(g0.occurrence);
+  }
+  const defs: (Id | undefined)[] = [];
+  let poses = 0;
+  groupes.forEach((g, i) => {
+    if (utiles[i] === null || utiles[i] === undefined) return;
+    const parent = g.parent !== null ? defs[g.parent] : base;
+    const r = grouperVide(modele, { nom: g.nom, ...(parent !== undefined ? { dans: parent } : {}) });
+    modele = r.modele;
+    defs[i] = r.occurrence;
+    poses++;
+    if (o.nomFichier === undefined && g.parent === null) crees.push(r.occurrence);
+  });
+  // Tracés rangés par contexte d'arrivée, dans l'ordre du fichier ; (F03, lot 3) les Bézier restent des courbes libres.
+  const parContexte = new Map<Id | undefined, TraceColle[]>();
+  for (const t of l.traces) {
+    const cible = o.garderGroupes && t.groupe !== undefined && defs[t.groupe] !== undefined ? defs[t.groupe] : base;
+    const liste = parContexte.get(cible) ?? [];
+    liste.push(t);
+    parContexte.set(cible, liste);
+  }
+  for (const [cible, traces] of parContexte) {
+    const r = poserTracesDans(modele, traces, P, cible);
+    modele = r.modele;
+    if (o.nomFichier === undefined && cible === base) crees.push(...r.rapport.crees);
+  }
+  return { modele, crees, groupes: poses };
+}
+
+/** (F15, lot 1) Nom du groupe d'un fichier SVG ouvert : le nom du fichier sans son extension. */
+export const nomGroupeFichier = (fichier: string): string => fichier.replace(/\.svg$/i, "") || fichier;
 
 /** Rapport du collage : tracés et sommets écrits, courbes approchées, éléments refusés. */
 export function rapportCollage(l: LectureColle, date: string): RapportEchange {
@@ -912,7 +1063,7 @@ export function rapportCollage(l: LectureColle, date: string): RapportEchange {
     format: l.type,
     fichier: "presse-papiers",
     date,
-    lignes: [ligne("traces", l.traces.length, null, l.courbesApprochees, l.refuses), ligne("sommets", sommetsColles(l)), ...(l.courbesLibres ? [ligne("courbes-libres", l.courbesLibres)] : [])],
+    lignes: [ligne("traces", l.traces.length, null, l.courbesApprochees, l.refuses), ligne("sommets", sommetsColles(l)), ...(l.courbesLibres ? [ligne("courbes-libres", l.courbesLibres)] : []), ...(l.remplissages ? [ligne("remplissages", null, l.remplissages)] : [])],
     nonLues: [],
   };
 }

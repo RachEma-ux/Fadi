@@ -22,6 +22,194 @@
   var dernier = null;
   var formulaireDe = null;
   var minuterie = null;
+  var vueSimulation = "plan";
+  var requete = 0;
+  var poseEnCours = false;
+  var textePose = "";
+  var PARTIES = [
+    { id: "geometrie", nom: t("Géométrie", "Geometry") },
+    { id: "limites", nom: t("Emprise et objectifs", "Space and targets") },
+    { id: "contexte", nom: t("Matière et contexte", "Material and context") },
+  ];
+  var LIMITE = ["tremie", "tlong", "tlarg", "epaisseur", "epaisseurMarche", "epaisseurPlancher", "longueurDisponible", "largeurDisponible", "foulee", "blondelCible", "ouverture", "dalle", "echappeeCible"];
+  var CONTEXTE = ["matiere", "materiau", "usage", "usageBatiment", "exposition", "niveauDepart", "niveauArrivee", "afficherDalles", "showFloors", "material", "building", "exposure", "fromLevel", "toLevel"];
+  var ICONES = {
+    droit: "M4 26H14V19H24V12H34V5H46",
+    palier: "M4 26H14V20H22V14H34V8H46",
+    l: "M5 28V4H45V14H16V28ZM5 21H16M5 13H16M24 4V14M34 4V14",
+    u: "M4 28V4H46V28H33V15H17V28ZM4 21H17M4 12H17M33 21H46M33 12H46",
+    balance: "M5 28V4H45V14H16V28ZM5 22H16M7 5L16 14M16 4L20 14M31 4V14",
+    helicoidal: "M24 17L11 29A19 19 0 1 1 43 18L29 17A5 5 0 1 0 24 17ZM8 9L20 14M18 1L23 11M31 2L27 12M41 8L29 14",
+    courbe: "M5 27A26 26 0 0 1 45 5L39 14A15 15 0 0 0 16 28ZM9 15L19 21M17 7L25 16M28 3L31 14",
+    divergent: "M4 5H16V14H34V5H46V19H31V28H19V19H4ZM4 12H16M34 12H46M19 24H31",
+  };
+  var svg = function (nom, attrs) {
+    var x = document.createElementNS("http://www.w3.org/2000/svg", nom);
+    Object.keys(attrs).forEach(function (k) { x.setAttribute(k, attrs[k]); });
+    return x;
+  };
+  var iconeType = function (type) {
+    var x = svg("svg", { viewBox: "0 0 50 32", "aria-hidden": "true", focusable: "false" });
+    x.appendChild(svg("path", { d: Object.hasOwn(ICONES, type) ? ICONES[type] : ICONES.droit, fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" }));
+    return x;
+  };
+  var btn = function (label) {
+    var x = document.createElement("button");
+    x.type = "button";
+    x.textContent = label;
+    return x;
+  };
+  var dessinerTypes = function (champ, select) {
+    var groupe = document.createElement("div");
+    groupe.className = "typologies";
+    groupe.setAttribute("role", "group");
+    groupe.setAttribute("aria-label", champ.libelle);
+    champ.choix.forEach(function (o) {
+      var b = btn(o.libelle);
+      b.prepend(iconeType(o.valeur));
+      b.dataset.typologie = o.valeur;
+      b.setAttribute("aria-pressed", String(o.valeur === select.value));
+      b.disabled = o.inactif === true || typeof o.motif === "string";
+      if (o.motif) {
+        b.title = o.motif;
+        b.setAttribute("aria-label", o.libelle + " — " + o.motif);
+      }
+      b.addEventListener("click", function () {
+        if (select.value === o.valeur) return;
+        select.value = o.valeur;
+        groupe.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", String(x.dataset.typologie === o.valeur)); });
+        select.dispatchEvent(new Event("change"));
+      });
+      groupe.appendChild(b);
+    });
+    return groupe;
+  };
+  var modeleSchema = function (traits) {
+    // Le worker ne fournit que des coordonnées numériques, jamais du HTML ou des chemins SVG arbitraires.
+    if (!Array.isArray(traits)) return null;
+    var propres = traits.slice(0, 200).filter(function (tr) {
+      return Array.isArray(tr) && tr.length >= 2 && tr.length <= 160 && tr.every(function (p) {
+        return Array.isArray(p) && p.length === 2 && p.every(function (x) { return Number.isFinite(x) && Math.abs(x) < 1000000; });
+      });
+    });
+    if (!propres.length) return null;
+    var minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+    propres.forEach(function (tr) { tr.forEach(function (p) {
+      minx = Math.min(minx, p[0]); maxx = Math.max(maxx, p[0]); miny = Math.min(miny, p[1]); maxy = Math.max(maxy, p[1]);
+    }); });
+    var taille = Math.max(maxx - minx, maxy - miny);
+    if (!(taille > 0)) return null;
+    var largeur = (maxx - minx) / taille * 84, hauteur = (maxy - miny) / taille * 84;
+    var x = svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true", focusable: "false" });
+    propres.forEach(function (tr) {
+      var points = tr.map(function (p) { return ((100 - largeur) / 2 + (p[0] - minx) / taille * 84) + "," + ((100 - hauteur) / 2 + (maxy - p[1]) / taille * 84); });
+      x.appendChild(svg("polyline", { points: points.join(" "), fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linejoin": "round" }));
+    });
+    return x;
+  };
+  var dessinerSimulation = function (e) {
+    var sec = el("simulation");
+    var champ = e.formulaire.find(function (c) { return c.id === "type"; });
+    sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
+    if (sec.hidden) return;
+    var type = el("champ-type").value;
+    var simulation = e.simulation || {};
+    var apercu = el("apercu-natif");
+    var native = simulation.previsualisation;
+    apercu.textContent = "";
+    var poserDroitDisponible = type === "droit" && onglet === "generer" && Number.isFinite(simulation.largeur) && Number.isFinite(simulation.nombre);
+    apercu.hidden = !native && !poserDroitDisponible;
+    if (native) {
+      var lancer = btn(native.libelle || t("Prévisualiser dans la Planche", "Preview in Planche"));
+      lancer.disabled = typeof native.action !== "string" || !native.action || !!native.motif;
+      if (!lancer.disabled) lancer.addEventListener("click", function () { appeler(native.action); });
+      apercu.appendChild(lancer);
+      if (lancer.disabled) {
+        var motif = document.createElement("small");
+        motif.textContent = native.motif || t("Non disponible", "Unavailable");
+        apercu.appendChild(motif);
+      }
+    }
+    if (poserDroitDisponible) {
+      var poserDroit = btn(t("Poser un droit lié aux niveaux", "Place a straight stair between levels"));
+      var etatPose = document.createElement("small");
+      poserDroit.dataset.poserDroit = "";
+      etatPose.id = "etat-pose-droit";
+      etatPose.setAttribute("role", "status");
+      poserDroit.disabled = poseEnCours;
+      etatPose.textContent = textePose;
+      poserDroit.addEventListener("click", poserDroitCourant);
+      apercu.appendChild(poserDroit);
+      apercu.appendChild(etatPose);
+    }
+    el("titre-simulation").textContent = t("Simulation", "Simulation");
+    var barre = el("vues-simulation");
+    barre.setAttribute("aria-label", t("Vues de la simulation", "Simulation views"));
+    if (!barre.childElementCount) [
+      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["indicateurs", t("Indicateurs", "Indicators")],
+    ].forEach(function (v) {
+      var b = btn(v[1]);
+      b.dataset.vueSimulation = v[0];
+      b.addEventListener("click", function () { vueSimulation = v[0]; if (dernier) dessinerSimulation(dernier); });
+      barre.appendChild(b);
+    });
+    barre.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.vueSimulation === vueSimulation)); });
+    var zone = el("schema-simulation");
+    zone.textContent = "";
+    var note = el("legende-simulation");
+    if (vueSimulation === "indicateurs") {
+      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : e.resultats;
+      var r = document.createElement("dl"); r.className = "resultats";
+      mesures.forEach(function (m) {
+        var dt = document.createElement("dt"), dd = document.createElement("dd");
+        dt.textContent = m.libelle;
+        dd.textContent = m.valeur || t("Non évalué", "Not assessed");
+        if (m.ton) dd.className = m.ton;
+        r.appendChild(dt); r.appendChild(dd);
+      });
+      zone.appendChild(r);
+      note.textContent = mesures.length ? t("Indicateurs du calcul ; les contrôles non renseignés ne sont pas évalués.", "Calculation indicators; missing checks are not assessed.") : t("Non évalué : renseignez les paramètres.", "Not assessed: enter the parameters.");
+    } else {
+      // Un état asynchrone d'un autre type n'est jamais montré sous la sélection courante.
+      var traits = simulation[vueSimulation];
+      if (vueSimulation === "plan" && !traits && Array.isArray(simulation.marches)) {
+        traits = simulation.marches.slice(0, 200).filter(function (m) { return m && Array.isArray(m.contour) && m.contour.length >= 3 && m.contour.length < 160; })
+          .map(function (m) { return m.contour.concat([m.contour[0]]); });
+      }
+      var figure = (!simulation.type || simulation.type === type) && modeleSchema(traits);
+      if (figure) zone.appendChild(figure);
+      else if (vueSimulation === "plan") zone.appendChild(iconeType(type));
+      note.textContent = figure ? t("Schéma 2D de calcul ; la géométrie 3D reste dans la Planche.", "2D calculation diagram; 3D geometry remains in Planche.")
+        : vueSimulation === "plan" ? t("Pictogramme de typologie, non coté. La géométrie 3D reste dans la Planche.", "Undimensioned type icon. 3D geometry remains in Planche.")
+          : t("Coupe non évaluée avec ces paramètres.", "Section not assessed with these parameters.");
+    }
+  };
+  var dessinerCarteBim = function (carte) {
+    var sec = el("carte-bim");
+    var actions = el("actions-carte-bim");
+    actions.textContent = "";
+    sec.hidden = !carte || !Array.isArray(carte.commandes) || !carte.commandes.length;
+    if (sec.hidden) return;
+    el("titre-carte-bim").textContent = carte.titre || t("Carte objet escalier BIM", "BIM stair object card");
+    var p = el("description-carte-bim");
+    p.textContent = carte.description || "";
+    p.hidden = !carte.description;
+    carte.commandes.forEach(function (commande) {
+      var bloc = document.createElement("div");
+      var b = btn(commande.libelle);
+      b.dataset.commandeBim = commande.id;
+      var dispo = typeof commande.action === "string" && !!commande.action && !commande.motif;
+      b.disabled = !dispo;
+      if (dispo) b.addEventListener("click", function () { appeler(commande.action); });
+      bloc.appendChild(b);
+      if (!dispo) {
+        var indispo = document.createElement("small");
+        indispo.textContent = commande.motif || t("Non disponible", "Unavailable");
+        bloc.appendChild(indispo);
+      }
+      actions.appendChild(bloc);
+    });
+  };
   var erreur = function (e) {
     el("erreur").textContent = e && e.message ? e.message : String(e);
     el("erreur").hidden = false;
@@ -31,13 +219,54 @@
     Array.prototype.forEach.call(el("formulaire").elements, function (c) { if (c.name) v[c.name] = c.value; });
     return v;
   };
+  var etatPoseDroit = function (texte) {
+    textePose = texte;
+    var etiquette = el("etat-pose-droit");
+    if (etiquette) etiquette.textContent = texte;
+    var bouton = el("apercu-natif").querySelector("[data-poser-droit]");
+    if (bouton) bouton.disabled = poseEnCours;
+  };
+  var poserDroitCourant = async function () {
+    if (poseEnCours || onglet !== "generer") return;
+    clearTimeout(minuterie);
+    var valeurs = lireValeurs();
+    if (valeurs.type !== "droit") return;
+    var id = ++requete;
+    poseEnCours = true;
+    etatPoseDroit(t("Vérification des paramètres…", "Checking the parameters…"));
+    var refuse = t("Paramètres de pose invalides ou modifiés. Vérifiez la saisie puis réessayez.", "Placement parameters are invalid or changed. Check the fields and try again.");
+    try {
+      // Recalculer avec la saisie lue au clic, pas avec le schéma précédemment rendu ni le dernier debounce.
+      var courant = await fadi.action("etat", { langue: fadi.langue, onglet: "generer", valeurs: valeurs });
+      var propos = courant && courant.simulation;
+      var champs = courant && courant.formulaire;
+      var correspond = Array.isArray(champs) && ["type", "hauteur", "nombre", "giron", "largeur"].every(function (cle) {
+        return champs.some(function (champ) { return champ.id === cle && champ.valeur === valeurs[cle]; });
+      });
+      if (id !== requete || onglet !== "generer" || JSON.stringify(lireValeurs()) !== JSON.stringify(valeurs) || !correspond || !propos ||
+          !Number.isFinite(propos.largeur) || propos.largeur <= 0 || !Number.isInteger(propos.nombre) || propos.nombre < 2 ||
+          !Number.isFinite(propos.giron) || propos.giron <= 0) {
+        etatPoseDroit(refuse);
+        return;
+      }
+      montrer(courant);
+      var r = await fadi.action("poser-droit-natif", { largeur: propos.largeur, contremarches: propos.nombre, giron: propos.giron });
+      etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
+    } catch (e) {
+      etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
+    } finally {
+      poseEnCours = false;
+      etatPoseDroit(textePose);
+    }
+  };
   var appeler = function (nom, donnees) {
     el("erreur").hidden = true;
     var d = donnees || {};
     d.langue = fadi.langue;
     d.onglet = onglet;
     d.valeurs = lireValeurs();
-    return fadi.action(nom, d).then(montrer, erreur);
+    var id = ++requete;
+    return fadi.action(nom, d).then(function (e) { if (id === requete) montrer(e); }, function (e) { if (id === requete) erreur(e); });
   };
   var dessinerOnglets = function () {
     var barre = el("onglets");
@@ -50,6 +279,7 @@
       x.textContent = o.nom;
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
+          clearTimeout(minuterie);
         onglet = o.id;
         choisie = null;
         formulaireDe = null;
@@ -80,10 +310,28 @@
   // Rouvrir : un autre escalier choisi change la clé, et ses paramètres remplacent ceux du précédent.
   var dessinerFormulaire = function (champs, objet) {
     var f = el("formulaire");
-    var cle = onglet + ":" + (objet || "") + ":" + champs.map(function (c) { return c.id + (c.choix ? c.choix.length : ""); }).join(",");
+    var cle = onglet + ":" + (objet || "") + ":" + champs.map(function (c) {
+      return c.id + ":" + c.libelle + ":" + (c.choix ? c.choix.map(function (o) { return [o.valeur, o.libelle, o.motif, o.inactif].join("/"); }).join(";") : "");
+    }).join(",");
     if (formulaireDe === cle) return;
     formulaireDe = cle;
     f.textContent = "";
+    var carte = onglet === "generer" || onglet === "rouvrir";
+    var parties = {};
+    var partie = function (id) {
+      if (!parties[id]) {
+        var group = document.createElement("section");
+        var titre = document.createElement("h2");
+        titre.textContent = PARTIES.find(function (p) { return p.id === id; }).nom;
+        group.className = "section-parametres";
+        var grille = document.createElement("div");
+        grille.className = "grille-parametres";
+        group.appendChild(titre); group.appendChild(grille);
+        parties[id] = { group: group, grille: grille };
+      }
+      return parties[id].grille;
+    };
+    f.classList.toggle("formulaire-carte", carte);
     champs.forEach(function (c) {
       var l = document.createElement("label");
       l.textContent = c.libelle;
@@ -95,24 +343,37 @@
           var op = document.createElement("option");
           op.value = o.valeur;
           op.textContent = o.libelle;
+          op.disabled = o.inactif === true || typeof o.motif === "string";
           i.appendChild(op);
         });
-        i.addEventListener("change", function () { appeler("etat"); });
+        i.addEventListener("change", function () {
+          clearTimeout(minuterie);
+          appeler("etat");
+        });
       } else {
         i = document.createElement("input");
         i.type = "text";
-        i.inputMode = "decimal";
+        i.inputMode = CONTEXTE.indexOf(c.id) >= 0 ? "text" : "decimal";
         i.addEventListener("input", function () {
           clearTimeout(minuterie);
+          // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
+          requete++;
           minuterie = setTimeout(function () { appeler("etat"); }, 300);
         });
       }
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
-      f.appendChild(l);
-      f.appendChild(i);
+      var cible = carte ? partie(CONTEXTE.indexOf(c.id) >= 0 ? "contexte" : LIMITE.indexOf(c.id) >= 0 ? "limites" : "geometrie") : f;
+      cible.appendChild(l);
+      cible.appendChild(i);
+      if (carte && c.id === "type" && c.choix) {
+        l.hidden = true;
+        i.hidden = true;
+        cible.appendChild(dessinerTypes(c, i));
+      }
     });
+    if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
   };
   var cellule = function (tr, texte, classe, entete) {
@@ -131,6 +392,8 @@
     choisie = e.choisie || null;
     dessinerOnglets();
     dessinerFormulaire(e.formulaire, e.cleFormulaire);
+    dessinerSimulation(e);
+    dessinerCarteBim(e.carteBim);
     var r = el("resultats");
     r.textContent = "";
     e.resultats.forEach(function (x) {

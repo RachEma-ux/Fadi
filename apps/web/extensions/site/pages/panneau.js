@@ -16,6 +16,11 @@
     { id: "biotope", nom: t("Pleine terre et biotope", "Open ground and biotope"), boutons: [premier({ action: "saisir-coefficients", nom: t("Saisir les coefficients", "Type the factors") })] },
     { id: "volumes", nom: t("Volumes du contexte", "Context volumes"), boutons: [premier({ action: "extruder", nom: t("Extruder la sélection", "Extrude the selection") }),
       { action: "declarer-hauteurs", nom: t("Déclarer la hauteur", "Declare the height") }] },
+    { id: "analyse", nom: t("Analyse du terrain", "Terrain analysis"), boutons: [premier({ action: "colorer-terrain", nom: t("Colorer le terrain", "Colour the terrain") }),
+      { action: "retirer-analyse", nom: t("Retirer les couleurs", "Remove the colours") },
+      { action: "courbes-terrain", nom: t("Tracer les courbes", "Draw the contour lines") },
+      { action: "grille-coordonnees", nom: t("Tracer la grille", "Draw the grid") },
+      { action: "draper-trace", nom: t("Draper une copie du tracé", "Drape a copy of the path") }] },
   ];
   var onglet = "terrain";
   var choisie = null;
@@ -176,6 +181,13 @@
         if (i > 0 && /^[+−-]?[\d\s,.]+ ?(%|°|m²|m³|m)?$/.test(c)) classe += " n";
         cellule(tr, c, classe.trim());
       });
+      // Légende : pastille de la couleur de la classe devant son numéro (la légende ne repose pas sur la couleur seule).
+      if (l.couleur && /^#[0-9a-f]{6}$/i.test(l.couleur) && tr.firstChild) {
+        var pastille = document.createElement("span");
+        pastille.className = "pastille";
+        pastille.style.background = l.couleur;
+        tr.firstChild.insertBefore(pastille, tr.firstChild.firstChild);
+      }
       if (l.id) {
         tr.tabIndex = 0;
         tr.setAttribute("data-id", l.id);
@@ -204,5 +216,6 @@
   dessinerOnglets();
   dessinerBoutons();
   fadi.surDonnees(montrer);
-  appeler("etat");
+  // À l’ouverture, l’onglet vient du worker (p. ex. une commande clavier), pas du défaut local.
+  fadi.action("etat", { langue: fadi.langue }).then(montrer, erreur);
 })();
