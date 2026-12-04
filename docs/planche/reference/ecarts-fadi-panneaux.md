@@ -1,0 +1,53 @@
+# Écarts Fadi — panneaux de bois (famille F08, lot 0)
+
+Référence de l'outil Panneau, de la commande « Déclarer en panneau » et de l'Info entité d'un panneau (famille F08
+« Bois, menuiserie, mobilier, agencement », lot 0 ; entrées D5-F6-002, D5-F6-005, D5-F6-006 et D5-F6-028 du catalogue des
+extensions ; maquettes `f08-lot0a-panneau.png`, `f08-lot0b-info-entite.png` et `f08-lot0c-porte-batiment.png`, validées par
+le maître d'ouvrage le 29 novembre 2026, point 26). SketchUp n'a pas d'outil Panneau : l'outil est **déclaré** au catalogue
+avec le statut `fadi`. Fadi ne fournit **aucune** valeur : épaisseurs, chants et matières sont saisis par l'utilisateur.
+
+## § 1 — Outil Panneau
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+B, 1 (famille Bâtiment du menu par familles, règle 21a du 29.11.2026). Icône propre
+  (`fadi:panneau`), entrée dans Outils (Créer) et dans l'extension « Bois et menuiserie ».
+- **Trois clics** : l'origine (plan de la face survolée, sinon plan de travail), la direction de la longueur, la largeur
+  (de part et d'autre de la longueur). Aperçu de la boîte et de ses cotes en millimètres.
+- **Champ Mesures** : « longueur ; largeur ; épaisseur » (séparateur de liste du projet), ou une valeur seule pour l'étape
+  en cours ; à la première étape, une valeur seule est l'épaisseur. « retrait x » recule les quatre chants de x.
+- **Tab** inverse le côté de l'épaisseur (par défaut : du côté de la normale de la face cliquée).
+- **Panneau suivant** : après la pose, l'outil reste actif et reprend l'épaisseur, le retrait et le côté. La matière est
+  celle de la palette active ; son épaisseur déclarée sert d'épaisseur tant qu'aucune n'est tapée.
+- **Résultat** : le panneau est posé dans son propre groupe, en un pas d'historique « Panneau », et sélectionné. Fil le
+  long de la longueur (clic 1 → 2), **verrouillé** par défaut ; aucun chant.
+- **Refus** : épaisseur absente (« tapez d'abord l'épaisseur »), cote nulle ou négative, retrait qui annule une cote.
+
+## § 2 — Déclarer en panneau
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+B, 2. Icône propre (`fadi:declarer-panneau`).
+- Un seul groupe ou composant sélectionné, dont la géométrie est une **boîte** (huit sommets, six faces rectangulaires,
+  angles droits), devient une pièce panneau : sa plus petite cote devient l'épaisseur, la plus grande la longueur (sens du
+  fil), la moyenne la largeur. La géométrie ne bouge pas. Un composant posé plusieurs fois devient panneau partout.
+- **Refus, avec leur motif** : sélection vide ou multiple, déjà un panneau, pièce de profilé, objet qui n'est pas une boîte,
+  objet mis à l'échelle.
+
+## § 3 — Info entité d'un panneau
+
+- Dimensions propres en millimètres (longueur, largeur, épaisseur), **modifiables** : la boîte est refaite aux nouvelles
+  cotes, coin d'origine et axes inchangés.
+- Matière : celle de l'objet, avec sa **source** (« saisie » tant qu'aucune n'est déclarée) ; la matière-panneau porte aussi
+  une épaisseur et une source (champs de la matière).
+- Sens du fil : « Tourner de 90° » le fait passer de la longueur à la largeur ; « verrouillé » (par défaut) dit que le
+  débit et l'optimisation ne tourneront jamais la pièce.
+- Chants par côté : L1 (avant) et L2 (arrière) le long de la longueur, l1 (gauche) et l2 (droite) aux bouts ; épaisseur
+  (mm) et matière (texte) ; vide = aucun chant.
+- **Cote de débit** = cote finie moins les chants des deux côtés concernés, formule affichée ; aucune surcote ni affleurage
+  supposés. Un chant qui rendrait une cote de débit nulle est refusé.
+- Dans la vue, le panneau sélectionné montre son sens du fil (tirets orange) et ses chants (faces violettes).
+- Chaque changement est un pas d'historique.
+
+## § 4 — Écarts déclarés par rapport à la maquette
+
+- **Épaisseur de la matière** : la maquette ne montre pas où elle se saisit ; elle se saisit dans l'Info entité, à côté de
+  la source de la matière. Elle ne change pas l'épaisseur des panneaux déjà posés.
+- **Panneau dans un groupe ouvert** : il est posé dans le groupe ouvert (contexte d'édition), comme les autres outils.
+- **Débit** : les panneaux n'entrent pas encore dans la liste de débit (onglet Panneaux, lot 1 de F08).

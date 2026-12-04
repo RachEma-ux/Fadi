@@ -225,6 +225,12 @@ describe("F16 lot 1 : classe choisie, type et types de murs", () => {
     // Un IfcWallType perdu est relevé à la relecture.
     const tronque = x.contenu.replace(/#\d+=IFCWALLTYPE\([^;]*;\n/, "");
     expect(relireIfcStructure(x, schema, tronque).ecarts).toContainEqual({ cle: "types", attendu: "1", lu: "0" });
+    // (Codex #637) Mis à l'échelle, le mur n'a plus l'épaisseur de ses couches : plus de rattachement à son type.
+    const grand = transformer(t.modele, [w.occurrence], echelle(v3(0, 0, 0), v3(2, 2, 2))).modele;
+    const xg = exporterIfcStructure(grand, { schema, georef: false, nom: "Maison", maintenant: DATE, reference: null });
+    expect(xg.contenu).not.toContain("IFCRELDEFINESBYTYPE(");
+    expect(rubriqueBim(grand, w.occurrence)!.typeMur).toBeNull();
+    expect(relireIfcStructure(xg, schema, xg.contenu).ecarts).toEqual([]);
   });
 
   it("rubrique BIM : classe fixe du mur avec son type et ses baies ; objet générique modifiable ; rien sans occurrence", () => {

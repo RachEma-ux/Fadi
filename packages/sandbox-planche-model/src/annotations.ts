@@ -11,7 +11,10 @@
 import type { Reserve } from "./reserves.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
+import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-electriques.js";
+import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
+import type { GardeCorps } from "./garde-corps.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
@@ -167,6 +170,9 @@ export interface Materiau {
   readonly motif?: Id;
   /** (Protocole 1.6) Opacité de rendu, de 0,05 à 1 exclu (gabarits, servitudes en volumes) ; absente = opaque. */
   readonly opacite?: number;
+  /** (F08, lot 0) Matière-panneau : épaisseur (m) et source, saisies par l'utilisateur ; absentes = non déclarées. */
+  readonly epaisseur?: number;
+  readonly source?: string;
 }
 
 export interface Balise {
@@ -218,6 +224,10 @@ export interface Scene {
   readonly echelle?: number;
   /** (Cas 2, lot 4) Date et heure du soleil rappelées par la scène (heure locale du projet, saisie). */
   readonly soleil?: import("./balises-l4.js").SoleilScene;
+  /** (F14, lot 1) Rang dans son conteneur de la liste « Mes scènes » ; absent = après les scènes rangées, ordre de création. */
+  readonly ordre?: number;
+  /** (F14, lot 1) Dossier de scènes (`reglages.dossiersScenes`) ; absent = premier niveau. */
+  readonly dossier?: Id;
 }
 
 /**
@@ -279,6 +289,8 @@ export interface ReglagesPlanche {
   readonly revision?: import("./versions-l7.js").Revision;
   /** (Cas 2, lot 7) Fiche d'identité du projet, saisie une fois, reprise dans les pièces émises ; champ absent = non renseigné. */
   readonly ficheProjet?: import("./versions-l7.js").FicheProjet;
+  /** (F14, lot 1) Dossiers de la liste « Mes scènes » (un seul niveau), avec leur rang ; absent = aucun. */
+  readonly dossiersScenes?: readonly import("./scenes-liste.js").DossierScenes[];
   /** (C2, D1a) Table des échelles du gabarit d'agence (unité de cote, précision, plumes par échelle) ; absent = aucune. */
   readonly echellesAgence?: readonly import("./echelles.js").LigneEchelle[];
   /** (C2, D2b) Table de plumes de l'agence : couleur de balise vers plume et gris ; absente = aucune (rien n'est fourni par Fadi). */
@@ -666,6 +678,9 @@ export interface Annotations {
   readonly toitures?: Readonly<Record<Id, Toiture>>;
   /** (Cas 4, lot C1, étape 4c, D4-F5-053) Escaliers droits repris de l'Atelier ; opérations dans `escaliers.ts`. */
   readonly escaliers?: Readonly<Record<Id, Escalier>>;
+  readonly escaliersV2?: Readonly<Record<Id, ObjetEscalierV2>>;
+  /** (Famille F07, lot 1, point 45) Garde-corps le long d'un chemin ; opérations dans `garde-corps.ts`. */
+  readonly gardeCorps?: Readonly<Record<Id, GardeCorps>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -680,6 +695,10 @@ export interface Annotations {
   readonly fonds?: Readonly<Record<Id, Fond>>;
   /** (Cas 4, lot C4, étape 3) Références verrouillées (maquettes reçues, non fusionnées) ; absent = aucune. */
   readonly references?: Readonly<Record<Id, Reference>>;
+  /** (F21, lot 0) Circuits électriques, appareils posés, câbles tracés ; opérations dans `reseaux-electriques.ts`. */
+  readonly circuits?: Readonly<Record<Id, Circuit>>;
+  readonly appareils?: Readonly<Record<Id, AppareilElectrique>>;
+  readonly cables?: Readonly<Record<Id, CableElectrique>>;
   /** (Cas 4, étape 7c) Enveloppe désignée, contrôle actif, règles de hauteur saisies ; absent = aucune. */
   readonly enveloppe?: ReglagesEnveloppe;
   /** (Cas 4, lot C2, volet P, étape 1) Plan de vol accepté de la présentation 3D ; absent = aucun. */
@@ -718,12 +737,17 @@ export interface AnnotationsMutables {
   dalles: Record<Id, Dalle>;
   toitures: Record<Id, Toiture>;
   escaliers: Record<Id, Escalier>;
+  escaliersV2: Record<Id, ObjetEscalierV2>;
+  gardeCorps: Record<Id, GardeCorps>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;
   notes: Record<Id, import("./reperage-feuille.js").NoteProjet>;
   feuilles: Record<Id, Feuille>;
   reserves: Record<Id, Reserve>;
+  circuits: Record<Id, Circuit>;
+  appareils: Record<Id, AppareilElectrique>;
+  cables: Record<Id, CableElectrique>;
   fonds: Record<Id, Fond>;
   references: Record<Id, Reference>;
   enveloppe?: ReglagesEnveloppe;

@@ -25,7 +25,7 @@ import { axesQuadrillage, type PointDeBase } from "./point-de-base.js";
 import { nonEtanchesDe } from "./echanges.js";
 import { ecrireZipCompresse, estZip, lireZip } from "./zip.js";
 import { locauxTries, mesurerLocal } from "./locaux.js";
-import { mursDuModele } from "./murs.js";
+import { dimensionsMurConservees, mursDuModele } from "./murs.js";
 import { murConformeAuType } from "./types-murs.js";
 import { donneesExtensions, estJeuQuantites, jeuxProprietesDe, quantiteStep, releveProprietesIfc, valeurDonneeStep, valeurStep, type ValeurDonnee } from "./proprietes-ifc.js";
 import type { JeuProprietesIfc } from "./geometrie-libre.js";
@@ -818,10 +818,13 @@ export function rubriqueBim(m: Modele, occurrence: Id): RubriqueBim | null {
   };
 }
 
-/** (F16, lot 1) Occurrence de mur → type de mur, pour les murs encore conformes à leur type. */
+/**
+ * (F16, lot 1) Occurrence de mur → type de mur, pour les murs encore conformes à leur type : mêmes couches, et géométrie
+ * aux dimensions posées (un mur mis à l'échelle n'a plus l'épaisseur des couches de son type : sans type, Codex #637).
+ */
 function typesDesMurs(m: Modele): Map<Id, Id> {
   const r = new Map<Id, Id>();
-  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type] && murConformeAuType(m, w) === true) r.set(w.occurrence, w.type);
+  for (const w of mursDuModele(m)) if (w.type && m.annotations?.typesMurs?.[w.type] && murConformeAuType(m, w) === true && dimensionsMurConservees(m, w)) r.set(w.occurrence, w.type);
   return r;
 }
 
@@ -1150,7 +1153,7 @@ export function relireIfcStructure(x: ExportIfcStructure, schema: SchemaIfc, don
   return { identique: ecarts.length === 0, ecarts, etages: l.etages.length, objets: l.objets.length, baies: baiesLues.length, triangles: tri, jeuxProprietes: l.jeuxProprietes };
 }
 
-export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees";
+export type CleControleIfc = "georef-declare" | "georef-absent" | "reference-absente" | "objets-niveau" | "objets-sans-niveau" | "non-etanches" | "niveaux-vides" | "vide" | "classes-ramenees" | "georef-2x3" | "generiques" | "baies-hors-plan" | "non-evaluees" | "quantites-omises";
 export interface ConstatIfc {
   readonly cle: CleControleIfc;
   readonly niveau: "ok" | "attention" | "bloquant";
@@ -1187,9 +1190,11 @@ export function controlerAvantEmissionIfc(m: Modele, o: { readonly schema: Schem
   // Baies d'un mur incliné ou déformé hors du plan : non écrites, nommées par leur repère.
   const horsPlan = baiesHorsPlanIfc(m, new Set(maillages.map((x) => x.id)));
   if (horsPlan.length > 0) r.push({ cle: "baies-hors-plan", niveau: "attention", nombre: horsPlan.length, noms: nomsCourts(horsPlan) });
-  // (F16, lot 2) Propriétés non évaluées : écrites sans valeur, nommées « objet : propriété ».
-  const ne2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom }))).nonEvaluees;
+  // (F16, lot 2) Propriétés non évaluées : écrites sans valeur ; quantités non évaluées : omises. Nommées « objet : nom ».
+  const rp2 = releveProprietesIfc(m, maillages.filter((x) => x.id !== "racine").map((x) => ({ id: x.id, nom: x.nom })));
+  const ne2 = rp2.nonEvaluees;
   if (ne2.length > 0) r.push({ cle: "non-evaluees", niveau: "attention", nombre: ne2.length, noms: nomsCourts(ne2) });
+  if (rp2.quantitesOmises.length > 0) r.push({ cle: "quantites-omises", niveau: "attention", nombre: rp2.quantitesOmises.length, noms: nomsCourts(rp2.quantitesOmises) });
   return r;
 }
 

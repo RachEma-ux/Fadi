@@ -187,7 +187,8 @@ export function lireBrouillonPaquet(v: unknown): PaquetExtension | null {
   const tableau = <T,>(x: unknown): readonly T[] => (Array.isArray(x) ? (x as T[]) : []);
   const entree = (e: unknown): PaquetExtension["fiche"]["commandes"][number] => {
     const o = (e && typeof e === "object" ? e : {}) as Record<string, unknown>;
-    return { id: texteDe(o["id"]), libelle: bilingueDe(o["libelle"]), icone: texteDe(o["icone"]), raccourci: texteDe(o["raccourci"]) };
+    // (1.11) Le second raccourci est gardé tel quel : relire un paquet dans l'éditeur ne le perd pas.
+    return { id: texteDe(o["id"]), libelle: bilingueDe(o["libelle"]), icone: texteDe(o["icone"]), raccourci: texteDe(o["raccourci"]), ...(typeof o["raccourciSecond"] === "string" ? { raccourciSecond: o["raccourciSecond"] } : {}) };
   };
   const pages: Record<string, string> = {};
   if (p["pages"] && typeof p["pages"] === "object" && !Array.isArray(p["pages"])) for (const [nom, contenu] of Object.entries(p["pages"] as Record<string, unknown>)) if (typeof contenu === "string") pages[nom] = contenu;

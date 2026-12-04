@@ -13,6 +13,7 @@ import { type Id, type Modele, type PointDeBase, type ResultatCourseSolaire, enc
 import { useEffect, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 import type { SystemesConnus } from "./projections-client";
+import { couleurCourse, nomDateF17 } from "./panneaux-f17";
 
 const arreter = (e: { stopPropagation(): void }) => e.stopPropagation();
 const separateur = (): "," | "." => (LANGUE_INTERFACE === "en" ? "." : ",");
@@ -158,8 +159,8 @@ export function DiagrammeCourseSolaire({ resultat, reference, onFermer }: { resu
   const masque = s.intervalles
     .flatMap((liste, k) => liste.map(([lo, hi]) => `M${pt(xy(k * s.pas, lo))}L${pt(xy((k + 1) * s.pas, lo))}L${pt(xy((k + 1) * s.pas, hi))}L${pt(xy(k * s.pas, hi))}Z`))
     .join("");
-  // Couleurs déjà en usage dans la Planche (aucune couleur nouvelle) : juin, mars, décembre.
-  const couleurs = ["#e0a800", "#b54708", "#1f1f1f"];
+  // Couleurs déjà en usage dans la Planche (aucune couleur nouvelle) : juin, mars, décembre ; journée choisie en bleu
+  // pointillé (F17, lot 2).
   const p = resultat.point;
   const ngf = versNGF(p.z, reference);
   return (
@@ -181,14 +182,14 @@ export function DiagrammeCourseSolaire({ resultat, reference, onFermer }: { resu
         <text x={C - 4} y={C + R + 16}>S</text>
         <text x={C - R - 18} y={C + 4}>O</text>
         {masque && <path d={masque} fill="currentColor" fillOpacity={0.25} stroke="none" data-planche-course-masque />}
-        {resultat.courses.map((c, i) => (
-          <polyline key={`${c.mois}-${c.jour}`} points={c.points.map((q) => xy(q.azimut, q.hauteur).map((v) => v.toFixed(1)).join(",")).join(" ")} fill="none" stroke={couleurs[i]} strokeWidth={2.4} data-planche-course-jour={`${c.mois}-${c.jour}`} />
+        {resultat.courses.map((c) => (
+          <polyline key={`${c.mois}-${c.jour}`} points={c.points.map((q) => xy(q.azimut, q.hauteur).map((v) => v.toFixed(1)).join(",")).join(" ")} fill="none" stroke={couleurCourse(c)} strokeWidth={2.4} {...(c.choisie ? { strokeDasharray: "6 4" } : {})} data-planche-course-jour={`${c.mois}-${c.jour}`} />
         ))}
       </svg>
       <ul className="planche-course-solaire-liste">
-        {resultat.courses.map((c, i) => (
+        {resultat.courses.map((c) => (
           <li key={`${c.mois}-${c.jour}`} data-planche-course-masquees={c.masquees.length}>
-            <span style={{ color: couleurs[i] }}>{t(`planche.l5.course.date-${c.mois}` as "planche.l5.course.date-6")}</span>
+            <span style={{ color: couleurCourse(c) }}>{c.choisie ? t("planche.f17.diagramme.choisie", { date: nomDateF17(c.mois, c.jour) }) : t(`planche.l5.course.date-${c.mois}` as "planche.l5.course.date-6")}</span>
             {" : "}
             {c.points.length === 0 ? t("planche.l5.course.nuit") : c.masquees.length === 0 ? t("planche.l5.course.aucun-masque") : c.masquees.map((m) => t("planche.l5.course.masque", { de: texteHeure(m.de), a: texteHeure(m.a) })).join(" ; ")}
           </li>

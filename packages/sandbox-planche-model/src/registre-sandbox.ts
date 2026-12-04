@@ -19,7 +19,7 @@ import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-ou
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
-export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose";
+export type FamilleCommandeSandbox = "objet" | "contexte" | "lien" | "navigateur" | "vue" | "debit" | "piece" | "repere" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveau" | "local" | "numerotation" | "mur" | "plan" | "feuille" | "reserve" | "enveloppe" | "consultation" | "fond" | "reference" | "pdf" | "accrochage" | "dxf" | "travaux" | "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation" | "ifc" | "fabricant" | "kml" | "redressement" | "visionneuse" | "lot" | "nuage" | "telemetre" | "bibliotheque" | "elevation" | "type-mur" | "menuiserie" | "edition-mur" | "session" | "plan-de-vol" | "scene-presentation" | "agent" | "reduction-maillage" | "volume-batiment" | "murs-scan" | "conge" | "lecteur" | "publication" | "volume-compose" | "historique" | "reservation" | "metre" | "matiere" | "productivite" | "reseau" | "fabrication";
 export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
 /**
  * Emplacement par défaut : `barre` barre verticale gauche ; `grille` « ⋯ Plus d'outils » ; `menu-contextuel` clic droit ;
@@ -93,6 +93,9 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "arc-2-points": "vector-bezier-2",
   "arc-3-points": "vector-bezier-circle",
   secteur: "chart-pie",
+  "courbe-bezier": "vector-bezier",
+  "courbe-points": "ease-in-out-control-points",
+  "modifier-courbe": "ease-in-control-point",
   "texte-3d": "badge-3d",
   profile: "fadi:profile",
   "profiles-aretes": "frame",
@@ -103,13 +106,20 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "lire-pente": "fadi:lire-pente",
   "pinceau-proprietes": "brush",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
+  etirer: "fadi:etirer",
+  "copier-chemin": "fadi:copier-chemin",
+  "projeter-face": "fadi:projeter-face",
+  deformer: "fadi:deformer",
   toiture: "home",
   escalier: "stairs-up",
+  "garde-corps": "fence",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
   "allonger-piece": "fadi:allonger",
   "aligner-face": "fadi:aligner",
+  // F08, lot 0 : panneau de bois (dessin sur mesure : panneau en perspective, fil marqué).
+  panneau: "fadi:panneau",
   epaissir: "fadi:epaissir",
   interagir: "hand-click",
   "pousser-tirer": "fadi:pousser",
@@ -198,10 +208,21 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
   // Famille F16 BIM, lot 3 (point 78) : pinceau de propriétés dans la porte Échanges, Maj+C (C : Classer l'objet).
   "pinceau-proprietes": "Ctrl+Maj+Espace, Maj+I, Maj+C",
+  etirer: "Ctrl+Maj+Espace, Maj+Q, E",
+  "copier-chemin": "Ctrl+Maj+Espace, Maj+Q, C",
+  "projeter-face": "Ctrl+Maj+Espace, Maj+Q, S",
+  deformer: "Ctrl+Maj+Espace, Maj+Q, D",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
+  // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
+  "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
+  // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
+  // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
+  "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
+  "courbe-points": "Ctrl+Maj+Espace, Maj+Q, T",
+  "modifier-courbe": "Ctrl+Maj+Espace, Maj+Q, K",
   // Cas 4, étape 7b : réserves de chantier. Un outil se tape Maj (+ Alt ou Ctrl) + lettre (la maquette disait
   // Ctrl+Alt+Maj+9, forme refusée aux outils) ; parmi les lettres libres de Ctrl+Maj, V est la seule que le navigateur
   // ne garde pas (A, O, P et Q ouvrent ou ferment une fenêtre du navigateur).
@@ -213,6 +234,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "coupe-profil": "Alt+Maj+B",
   "allonger-piece": "Alt+Maj+A",
   "aligner-face": "Alt+Maj+F",
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026) : famille Bâtiment du menu par familles (règle 21a), 1 (G et T sont pris par l'extension « Sécurité et accessibilité »).
+  panneau: "Ctrl+Maj+Espace, Maj+B, 1",
   // Lot L21 (D-202) : outil propre à Fadi.
   epaissir: "Alt+Maj+J",
   // Phase 1, lot 1 : outil de l'extension « Composants dynamiques » (Interact de SketchUp n'a pas de raccourci par
@@ -297,6 +320,9 @@ const commandes: EntreeSandbox[] = [
   // Lot 6 : la commande Diviser, doublon de l'outil Diviser, a disparu ; la barre d'actions et le clic droit lancent
   // l'outil (Maj+D), qui prend l'arête sélectionnée et demande le nombre de segments, comme SketchUp.
   c("diviser-courbe", "objet", "line-dashed", "Alt+Maj+C", "actions"),
+  // Famille F05, lot 1 (point 37, 29 novembre 2026) : Filtrer la sélection, porte « Modification » (Maj+Q), touche N ;
+  // dans la barre d'actions seulement quand la sélection mêle au moins deux types.
+  c("filtrer-selection", "objet", "filter", "Ctrl+Maj+Espace, Maj+Q, N", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
   c("fermer", "contexte", "arrow-back-up", "Maj+Échap", "fil-ariane"),
   c("fermer-tout", "contexte", "arrow-bar-to-up", "Maj+Origine", "fil-ariane"),
@@ -369,6 +395,12 @@ const commandes: EntreeSandbox[] = [
   c("point-de-base", "emplacement", "current-location", "Ctrl+Maj+B", "panneau-emplacement", true),
   // Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point cliqué, barre du panneau Ombres.
   c("course-solaire", "emplacement", "sunset-2", "Ctrl+Maj+Espace, Maj+T, S", "panneau-ombres", true),
+  // Famille F17 « Analyses », lots 1 et 2 (29 novembre 2026, point 34) : étude solaire en scènes, série d'images, diagramme
+  // solaire 3D et sa pose dans le modèle ; famille Site du menu par familles (règle 21a, touches convenues avec F09).
+  c("etude-solaire", "emplacement", "calendar-time", "Ctrl+Maj+Espace, Maj+T, E", "panneau-ombres", true),
+  c("exporter-serie-soleil", "emplacement", "library-photo", "Ctrl+Maj+Espace, Maj+T, Maj+E", "panneau-scenes", true),
+  c("diagramme-solaire-3d", "emplacement", "sunrise", "Ctrl+Maj+Espace, Maj+T, D", "panneau-ombres", true),
+  c("poser-diagramme-solaire", "emplacement", "sun-high", "Ctrl+Maj+Espace, Maj+T, Maj+D", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -537,6 +569,9 @@ const commandes: EntreeSandbox[] = [
   // F15, lot 4b : exporter la Planche en glTF binaire (.glb), famille Échanges (Maj+I) ; B comme « binaire ». Ouvre le
   // panneau Exporter au format glTF (même chemin que Planche > Exporter > glTF).
   c("exporter-gltf", "echange", "package-export", "Ctrl+Maj+Espace, Maj+I, B", "outils", true),
+  // Ouvrir un fichier SVG avec ses groupes (F15 Import/export, lot 1, point 32 validé par Roch le 29.11.2026), famille
+  // Échanges (Maj+I) : S comme « SVG ». Le panneau est celui de « Coller un tracé ».
+  c("importer-svg", "echange", "file-code-2", "Ctrl+Maj+Espace, Maj+I, S", "outils", true),
   // Présentation 3D (cas 4, lot C2, volet P, étape 1 : plan de vol), famille « Matières et rendu » (Maj+M).
   c("plan-de-vol", "plan-de-vol", "route", "Ctrl+Maj+Espace, Maj+M, F", "outils", true),
   c("lire-plan-de-vol", "plan-de-vol", "presentation", "Ctrl+Maj+Espace, Maj+M, J", "panneau-plan-de-vol", true),
@@ -559,6 +594,11 @@ const commandes: EntreeSandbox[] = [
   // Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032), famille Bâtiment (Maj+B) : un à trois murs
   // raccordés, déroulés et cotés, posés sur une feuille. V comme « vue développée ».
   c("elevations", "elevation", "fold", "Ctrl+Maj+Espace, Maj+B, N", "outils", true),
+  // Famille F12 « Matières, textures », lot 1 (29.11.2026, point 31) : porte Maj+M « Matières et rendu », partagée avec
+  // les scènes (F14 : R, D, O, L, P, I, V). M ouvre le panneau Matériaux, E remplace une matière, S sélectionne ses faces.
+  c("materiaux", "matiere", "color-swatch", "Ctrl+Maj+Espace, Maj+M, M", "outils", true),
+  c("remplacer-materiau", "matiere", "arrows-exchange", "Ctrl+Maj+Espace, Maj+M, E", "outils", true),
+  c("selectionner-materiau", "matiere", "select-all", "Ctrl+Maj+Espace, Maj+M, S", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -566,6 +606,14 @@ const commandes: EntreeSandbox[] = [
   // leur place, raccords recalculés, cotes qui ne suivent pas « à réparer ». K comme « couper », J comme « joindre ».
   c("scinder-mur", "edition-mur", "scissors", "Ctrl+Maj+Espace, Maj+B, K", "outils", true),
   c("joindre-murs", "edition-mur", "arrows-join", "Ctrl+Maj+Espace, Maj+B, J", "outils", true),
+  // Réseaux électriques (famille F21, lot 0, point 42 validé le 29.11.2026), famille Bâtiment (Maj+B) en Maj+lettre
+  // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
+  c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
+  // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
+  // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
+  // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
+  c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
+  c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin
   // ouverte sur la Planche, membres du projet invités. M comme « multi » (maquette 6b).
   c("session-dessin", "session", "users", "Ctrl+Maj+Espace, Maj+B, M", "outils", true),
@@ -573,6 +621,18 @@ const commandes: EntreeSandbox[] = [
   // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
+  c("propositions", "agent", "fadi:propositions", "Ctrl+Maj+Espace, Maj+L, P", "outils", true),
+  // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
+  // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
+  c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),
+  // Planche du compte en référence liée et « Extraire en Planche liée » (famille F19, lot 3 ; point 74 validé le 30.11.2026) :
+  // panneau Références ; famille Collaboration (Maj+L), I comme « inclure », X comme « extraire ». Extraire est aussi au
+  // clic droit sur les objets.
+  c("reference-planche", "reference", "file-symlink", "Ctrl+Maj+Espace, Maj+L, I", "panneau-references", true),
+  c("extraire-planche-liee", "reference", "squares-diagonal", "Ctrl+Maj+Espace, Maj+L, X", "outils", true),
+  // Réserver un groupe, un composant ou une balise en session de dessin (famille F19, lot 4 ; point 79 validé le
+  // 30.11.2026) : à nouveau, « Libérer » ; V comme « verrou ». Aussi au clic droit et dans le panneau Balises.
+  c("reserver-objet", "reservation", "lock-share", "Ctrl+Maj+Espace, Maj+L, V", "outils", true),
   // Réduire le maillage d'un objet importé (cas 4, lot C1, suite point 4 : D3-F15b-001), famille Échanges (Maj+I) : part des
   // faces gardées, écart maximal admis, arêtes vives préservées ; un composant change partout. R comme « réduire ».
   c("reduire-maillage", "reduction-maillage", "cube-3d-sphere", "Ctrl+Maj+Espace, Maj+I, R", "outils", true),
@@ -585,6 +645,18 @@ const commandes: EntreeSandbox[] = [
   // Congé et chanfrein (cas 4, lot C1, suite point 6 : D2-F1-001, D1-F2-035), famille Modification (Maj+Q) : arêtes d'un
   // volume, angles d'une face ou deux arêtes concourantes. W, lettre réservée au point 6 (P et R sont au fil F02).
   c("conge", "conge", "border-corner-rounded", "Ctrl+Maj+Espace, Maj+Q, W", "outils", true),
+  // Tableau des menuiseries (famille F07, lot 2 : D4-F5-008, point 25), famille Bâtiment (Maj+B) : une ligne par baie des
+  // murs, tri, filtres, baie montrée dans la vue, export CSV. Maj+M comme « Menuiseries » (règle des portes 21a).
+  c("menuiseries", "menuiserie", "table", "Ctrl+Maj+Espace, Maj+B, Maj+M", "outils", true),
+  // F08, lot 0 (maquette f08-lot0c, validée le 29.11.2026), famille Bâtiment (Maj+B, règle 21a) : une boîte déjà dessinée
+  // devient une pièce panneau (plus petite cote = épaisseur, plus grande = longueur et sens du fil).
+  c("declarer-panneau", "piece", "fadi:declarer-panneau", "Ctrl+Maj+Espace, Maj+B, 2", "outils", true),
+  // Métrés (famille F11, lots 0 et 1, point 41 du 29.11.2026), famille Bâtiment (Maj+B) : panneau « Métrés », métré de la
+  // sélection ou de tout le modèle. Z : dernière lettre libre de Bâtiment (règle des portes 21a). Bâtons encadrés.
+  c("metres", "metre", "fadi:metres", "Ctrl+Maj+Espace, Maj+B, Z", "outils", true),
+  // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
+  // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
+  c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.
@@ -609,6 +681,11 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
+  // partagée avec F12 (règle 21a), rubrique « Scènes ».
+  c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
+  c("dupliquer-scene", "scene", "squares", "Ctrl+Maj+Espace, Maj+M, D", "panneau-scenes", true),
+  c("dossier-scenes", "scene", "folders", "Ctrl+Maj+Espace, Maj+M, O", "panneau-scenes", true),
   c("gabarit", "gabarit", "file-settings", "Ctrl+Maj+9", "panneau-gabarit", true),
   c("importer-gabarit", "gabarit", "file-arrow-left", "Ctrl+Maj+0", "panneau-gabarit", true),
   c("enregistrer-gabarit", "gabarit", "file-pencil", "Alt+7", "panneau-gabarit", true),
@@ -688,6 +765,8 @@ const panneaux: EntreeSandbox[] = [
   p("niveaux", "stack-2", "colonne", true),
   // Locaux (cas 4, étape 3) : pièces appuyées sur une face de sol, mesures calculées ; fonction du noyau.
   p("locaux", "layout-board-split", "colonne", true),
+  // Métrés (famille F11, point 41) : sous Locaux dans la colonne (maquette f11-lots-0-1-a).
+  p("metres", "fadi:metres", "colonne", true),
   // Plan vectoriel (cas 4, étape 5) : dessin 2D de la vue, coupe pochée, motifs de hachure ; fonction du noyau.
   p("plan-vectoriel", "background", "colonne", true),
   // Feuilles (cas 4, étape 6) : hors de la colonne (pleine), ouvert depuis Plan vectoriel, Outils ▾ et son raccourci.
@@ -726,16 +805,21 @@ const panneaux: EntreeSandbox[] = [
   p("variantes", "arrows-split-2", "outils", true),
   p("bibliotheque", "books", "outils", true),
   p("elevations", "fold", "outils", true),
+  // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
+  p("garde-corps", "fence", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
+  p("reseaux-electriques", "bolt", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
+  p("propositions", "fadi:propositions", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
   p("volume-batiment", "building-plus", "outils", true),
   p("murs-scan", "line-scan", "outils", true),
   p("conge", "border-corner-rounded", "outils", true),
+  p("menuiseries", "table", "outils", true),
   // Extension « Scripts » : scripts personnels écrits par la personne, exécutés sur une copie du dessin.
   p("scripts", "code", "colonne", true),
   // Cas 2, lot 1 : numérotation en série des locaux, menuiseries ou composants (préfixes, ordre de lecture, niveaux).
@@ -784,16 +868,21 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:variantes", "panneau:variantes"],
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
+  ["outil:garde-corps", "panneau:garde-corps"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
+  ["commande:reseaux-electriques", "panneau:reseaux-electriques"],
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],
+  ["commande:propositions", "panneau:propositions"],
   ["commande:reduire-maillage", "panneau:reduire-maillage"],
   ["commande:volume-batiment", "panneau:volume-batiment"],
   ["commande:murs-scan", "panneau:murs-scan"],
   ["commande:conge", "panneau:conge"],
+  ["commande:menuiseries", "panneau:menuiseries"],
+  ["commande:metres", "panneau:metres"],
 ] as const);
 
 /** Le registre : outils (ordre du catalogue relevé), commandes, panneaux. */
