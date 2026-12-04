@@ -32,6 +32,13 @@
     { id: "terrassement", nom: t("Terrassement", "Earthworks"), boutons: [premier({ action: "poser-plateforme", nom: t("Poser la plateforme", "Lay the platform") }),
       { action: "cote-equilibre", nom: t("Proposer la cote d'équilibre", "Propose the balance level") },
       { action: "calculer-volumes", nom: t("Calculer les volumes", "Compute the volumes") }] },
+    { id: "disperser", nom: t("Disperser", "Scatter"), boutons: [premier({ action: "disperser", nom: t("Disperser", "Scatter") }),
+      { action: "prendre-composants", nom: t("Prendre les composants", "Take the components") },
+      { action: "prendre-zone", nom: t("Prendre la zone", "Take the zone") },
+      { action: "ajouter-exclusion", nom: t("Ajouter une exclusion", "Add an exclusion") },
+      { action: "vider-exclusions", nom: t("Retirer les exclusions", "Remove the exclusions") },
+      { action: "nouveau-tirage", nom: t("Nouveau tirage", "New draw") },
+      { action: "basculer-dispersion", nom: t("Masquer ou montrer", "Hide or show") }] },
   ];
   var onglet = "terrain";
   var choisie = null;

@@ -3366,6 +3366,27 @@ export function copier(
   return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
 }
 
+/**
+ * (Protocole 1.13, famille F09, lot 7 — disperser) Copies des entités, une par pose, en un pas : chaque pose place
+ * l'`origine` des entités au point donné, tournée de `angle` degrés autour de la verticale et mise à l'échelle uniforme
+ * `echelle`. Une occurrence copiée garde sa définition : les copies d'un composant en sont des instances.
+ */
+export interface PoseDisperser {
+  readonly position: Vec3;
+  readonly angle: number;
+  readonly echelle: number;
+}
+export function matricePose(origine: Vec3, p: PoseDisperser): Matrice4 {
+  const e = p.echelle;
+  return composer(translation(p.position), composer(rotation(v3(0, 0, 0), v3(0, 0, 1), (p.angle * Math.PI) / 180), composer(echelle(v3(0, 0, 0), v3(e, e, e)), translation(scale(origine, -1)))));
+}
+export function disposer(m: Modele, entites: readonly Id[], origine: Vec3, poses: readonly PoseDisperser[], o: OptionsContexte = {}): Resultat {
+  if (poses.length === 0) throw new RangeError("Aucune pose : rien n'a été copié.");
+  for (const p of poses) if (!(p.echelle > 0) || !Number.isFinite(p.echelle) || !Number.isFinite(p.angle)) throw new RangeError("Pose invalide : échelle positive et angle fini attendus.");
+  const ms = poses.map((p) => matricePose(origine, p));
+  return operer(m, o.dans, (t, c) => copierTransforme(t, c, entites, ms));
+}
+
 export interface OptionsRotation extends OptionsContexte {
   readonly copie?: boolean;
   /** Réseau polaire : nombre de copies supplémentaires (« x5 »), implique `copie`. */

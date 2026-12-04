@@ -187,16 +187,16 @@ describe("extension « Site et terrain » — paquet", () => {
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
     // (F09 lot 0, point 35) Sous la porte « Site » (Maj+T) ; les anciens raccourcis restent en second raccourci.
-    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17).
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
-    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
+    // (F09 lot 1, point 77) P, Z, Maj+C, Q pour l'analyse du terrain ; L pour l'outil « Lire le terrain ». R pour draper le tracé (lot 2a) ; Maj+P, Maj+R (lot 2) ; K, W ; I ; Maj+M ; H, V, Maj+V (E et Maj+E sont à l'étude solaire, F17) ; O pour disperser (lot 7).
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourci)).toEqual(["Maj+T", "T", "C", "U", "B", "X", "Maj+F", "P", "Z", "Maj+C", "Q", "R", "Maj+P", "Maj+R", "K", "W", "I", "Maj+M", "H", "V", "Maj+V", "O"].map((k) => `Ctrl+Maj+Espace, Maj+T, ${k}`));
+    expect(PAQUET.fiche.commandes.map((c) => c.raccourciSecond)).toEqual(["Ctrl+Alt+G", "Ctrl+Maj+F10", "Ctrl+Alt+Maj+E", "Ctrl+Alt+Maj+J", "Ctrl+Alt+Maj+K", "Ctrl+Alt+Maj+Y", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined]);
   });
 
   it("aucun nom de produit tiers, aucun coefficient ni hauteur dans le code ; chaque bouton a son action", () => {
     expect(JSON.stringify(PAQUET)).not.toMatch(/sketchup/i);
     expect(PAQUET.code).not.toMatch(/coefficients\s*=\s*\{\s*[^}]/);
     const actions = [...PAQUET.pages["panneau.js"]!.matchAll(/action: "([a-z-]+)"/g)].map((m) => m[1]);
-    expect(new Set(actions).size).toBe(27);
+    expect(new Set(actions).size).toBe(34);
     for (const a of actions) expect(PAQUET.code).toContain(`action("${a}"`);
   });
 });
@@ -1446,4 +1446,140 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     // Au centimètre près : 64 m² d'emprise × 1 cm, talus compris, reste sous 1 m³.
     expect(Math.abs(v["Remblai"]! - v["Déblai"]!)).toBeLessThan(1);
    }, 30000);
+});
+
+describe("extension « Site et terrain » — disperser des composants (famille F09, lot 7)", () => {
+  // Terrain plat de 40 m × 40 m à la cote 10 ; composant « Arbre » (carré de 1 m, origine du dessin) posé hors du terrain.
+  const plat = ["# points", "n;x;y;z", "1;0;0;10", "2;40;0;10", "3;40;40;10", "4;0;40;10"].join("\n");
+  const tracer = async () => {
+    const p = planche(modeleVide());
+    p.fichierAOuvrir({ nom: "releve.csv", texte: plat });
+    await p.action("charger-releve", { onglet: "terrain", valeurs: { recaler: "non" } });
+    await p.action("tracer-terrain", { onglet: "terrain", valeurs: { recaler: "non" } });
+    return p;
+  };
+  type P = Awaited<ReturnType<typeof tracer>>;
+  type EtatX = Etat & { inactifs: Record<string, string | null> };
+  const avis = (p: P) => p.etat.avis.at(-1)?.texte;
+  const nouvelleFace = (p: P, x: number, y: number, a: number, b: number, z = 0) => {
+    const avant = new Set(Object.keys(p.etat.modele.racine.faces));
+    p.etat.modele = ajouterRectangle(p.etat.modele, v3(x, y, z), v3(a, 0, 0), v3(0, b, 0)).modele;
+    return Object.keys(p.etat.modele.racine.faces).find((k) => !avant.has(k))!;
+  };
+  const composant = (p: P, nom: string, x: number) => {
+    const f = nouvelleFace(p, x, 100, 1, 1);
+    const r = grouper(p.etat.modele, [f], { genre: "composant", nom });
+    p.etat.modele = r.modele;
+    return r.occurrence;
+  };
+  /** Places (translation de la transformation au monde) des occurrences d'une définition, à tous les niveaux. */
+  const instances = (p: P, def: Id) => {
+    const l: { x: number; y: number; z: number }[] = [];
+    const parcourir = (occs: Record<Id, { definition: Id; transformation: readonly number[] }>, M: readonly number[]) => {
+      for (const o of Object.values(occs)) {
+        const T = composer4(M, o.transformation);
+        if (o.definition === def) {
+          // Centre du bas de la boîte de la définition, porté au monde.
+          const ps = Object.values(p.etat.modele.definitions[def]!.contenu.sommets).map((k) => k.position);
+          const c = v3((Math.min(...ps.map((q) => q.x)) + Math.max(...ps.map((q) => q.x))) / 2, (Math.min(...ps.map((q) => q.y)) + Math.max(...ps.map((q) => q.y))) / 2, Math.min(...ps.map((q) => q.z)));
+          const w = appliquer(T, c);
+          l.push({ x: arrondi(w.x), y: arrondi(w.y), z: arrondi(w.z) });
+        }
+        else parcourir(p.etat.modele.definitions[o.definition]!.contenu.occurrences, T);
+      }
+    };
+    parcourir(contexte(p.etat.modele, undefined).occurrences, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+    return l;
+  };
+  const reglages = { densite: "10", distanceMin: "0", rotationMax: "360", echelleMin: "0,8", echelleMax: "1,2", proportions: "", graine: "1" };
+  const preparer = async () => {
+    const p = await tracer();
+    const arbre = composant(p, "Arbre", 100);
+    p.etat.selection = [arbre];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    p.etat.selection = [nouvelleFace(p, 5, 5, 20, 20)];
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const def = contexte(p.etat.modele, undefined).occurrences[arbre]!.definition;
+    return { p, arbre, def };
+  };
+
+  it("disperse sur la zone à la densité saisie : instances du même composant, à la cote du terrain, en un pas, reproductibles", async () => {
+    const { p, def } = await preparer();
+    const pas = p.etat.pas.length;
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: reglages })) as EtatX;
+    expect(avis(p)).toBe("40 instances posées.");
+    expect(p.etat.pas.length).toBe(pas + 1);
+    const l = instances(p, def);
+    // L'original plus 40 instances, toutes dans la zone et à la cote 10 du terrain.
+    expect(l).toHaveLength(41);
+    const posees = l.filter((q) => q.x < 50);
+    expect(posees).toHaveLength(40);
+    expect(posees.every((q) => q.x >= 5 && q.x <= 25 && q.y >= 5 && q.y <= 25 && Math.abs(q.z - 10) < 1e-9)).toBe(true);
+    expect(e.resultats).toContainEqual({ libelle: "Dernière dispersion", valeur: "40 instances · graine 1" });
+    expect(e.lignes).toEqual([{ genre: "ligne", cellules: ["Arbre", "100 %", "40"] }]);
+    // Même graine, mêmes réglages : la même dispersion (nouveau tirage à graine fixée puis retour à la graine 1).
+    const avant = posees.map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "0" } });
+    expect(instances(p, def).filter((q) => q.x < 50)).toHaveLength(40);
+    expect(occurrences(p.etat.modele).filter((o) => nomDefinition(p.etat.modele, o.id).startsWith("Dispersion"))).toHaveLength(1);
+    const apres = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    expect(apres).toEqual(avant);
+    await p.action("nouveau-tirage", { onglet: "disperser", valeurs: { ...reglages, graine: "1" } });
+    const autre = instances(p, def).filter((q) => q.x < 50).map((q) => `${q.x.toFixed(6)},${q.y.toFixed(6)}`).sort();
+    expect(autre).not.toEqual(avant);
+  }, 30000);
+
+  it("exclusions et distance minimale : aucune instance dans une exclusion, ni plus près que la distance saisie", async () => {
+    const { p, def } = await preparer();
+    p.etat.selection = [nouvelleFace(p, 10, 10, 10, 10, 0.5)];
+    await p.action("ajouter-exclusion", { onglet: "disperser" });
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, densite: "20", distanceMin: "1" } })) as EtatX;
+    const l = instances(p, def).filter((q) => q.x < 50);
+    expect(l.length).toBeGreaterThan(10);
+    expect(l.some((q) => q.x > 10 && q.x < 20 && q.y > 10 && q.y < 20)).toBe(false);
+    for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) expect(Math.hypot(l[i]!.x - l[j]!.x, l[i]!.y - l[j]!.y)).toBeGreaterThanOrEqual(1 - 1e-9);
+    expect(e.resultats).toContainEqual({ libelle: "Exclusions", valeur: "1 · 100,0 m²" });
+  }, 30000);
+
+  it("le long d'une courbe : une instance à l'espacement saisi depuis le début de la courbe ; mélange selon les proportions", async () => {
+    const p = await tracer();
+    const a = composant(p, "Arbre", 100), b = composant(p, "Lampadaire", 110);
+    p.etat.selection = [a, b];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    const segs: Id[] = [];
+    for (const [u, v] of [[[0, 5, 0], [20, 5, 0]], [[20, 5, 0], [20, 15, 0]]] as const) {
+      const avant = new Set(Object.keys(p.etat.modele.racine.aretes));
+      p.etat.modele = ajouterSegment(p.etat.modele, v3(u[0], u[1], u[2]), v3(v[0], v[1], v[2])).modele;
+      segs.push(Object.keys(p.etat.modele.racine.aretes).find((k) => !avant.has(k))!);
+    }
+    p.etat.selection = segs;
+    await p.action("prendre-zone", { onglet: "disperser" });
+    const e = (await p.action("disperser", { onglet: "disperser", valeurs: { ...reglages, espacement: "5", proportions: "1 ; 1", rotationMax: "0", echelleMin: "1", echelleMax: "1" } })) as EtatX;
+    expect(avis(p)).toBe("7 instances posées.");
+    const da = contexte(p.etat.modele, undefined).occurrences[a]!.definition, db = contexte(p.etat.modele, undefined).occurrences[b]!.definition;
+    const toutes = [...instances(p, da), ...instances(p, db)].filter((q) => q.x < 50).map((q) => `${q.x},${q.y},${q.z}`).sort();
+    expect(toutes).toEqual(["0,5,10", "10,5,10", "15,5,10", "20,10,10", "20,15,10", "20,5,10", "5,5,10"]);
+    expect(e.lignes.map((l) => l.cellules[1])).toEqual(["50 %", "50 %"]);
+  }, 30000);
+
+  it("refus nommés : un groupe n'est pas un composant ; densité absente ; trop d'instances ; masquer la dispersion", async () => {
+    const p = await tracer();
+    const f = nouvelleFace(p, 100, 100, 1, 1);
+    const g = grouper(p.etat.modele, [f], { nom: "Bloc" });
+    p.etat.modele = g.modele;
+    p.etat.selection = [g.occurrence];
+    await p.action("prendre-composants", { onglet: "disperser" });
+    expect(avis(p)).toMatch(/^Seuls des composants se dispersent/);
+    const { p: q } = await preparer();
+    const e = (await q.action("etat", { onglet: "disperser", valeurs: { ...reglages, densite: "" } })) as EtatX;
+    expect(e.inactifs["disperser"]).toBe("Saisissez la densité : un nombre d'instances pour 100 m², plus grand que zéro.");
+    await q.action("disperser", { onglet: "disperser", valeurs: { ...reglages, densite: "1000" } });
+    expect(avis(q)).toMatch(/dépasseraient le plafond de 2000 par dispersion/);
+    await q.action("disperser", { onglet: "disperser", valeurs: reglages });
+    const b = Object.values(q.etat.modele.annotations?.balises ?? {}).find((k) => k.nom === "Dispersion")!;
+    expect(b.visible).toBe(true);
+    await q.action("basculer-dispersion", { onglet: "disperser", valeurs: reglages });
+    expect(q.etat.modele.annotations?.balises[b.id]?.visible).toBe(false);
+    expect(avis(q)).toBe("Dispersion masquée (balise « Dispersion »).");
+  }, 30000);
 });

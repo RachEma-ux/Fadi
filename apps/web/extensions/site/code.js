@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.7.0";
+var VERSION = "1.8.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement", "disperser"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "", densite: "", espacement: "", distanceMin: "0", rotationMax: "360", echelleMin: "1", echelleMax: "1", proportions: "", graine: "1" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -723,6 +723,104 @@ var T = {
   };
   fr.terrassement = R.fr;
   en.terrassement = R.en;
+})();
+// ——— Disperser des composants (famille F09, lot 7) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.disperser = "Disperser";
+  en.onglets.disperser = "Scatter";
+  fr.champs.densite = "Densité (instances pour 100 m²)";
+  en.champs.densite = "Density (instances per 100 m²)";
+  fr.champs.espacement = "Espacement le long de la courbe (m)";
+  en.champs.espacement = "Spacing along the curve (m)";
+  fr.champs.distanceMin = "Distance minimale entre instances (m)";
+  en.champs.distanceMin = "Minimum distance between instances (m)";
+  fr.champs.rotationMax = "Rotation aléatoire, étendue (degrés)";
+  en.champs.rotationMax = "Random rotation, range (degrees)";
+  fr.champs.echelleMin = "Échelle minimale";
+  en.champs.echelleMin = "Minimum scale";
+  fr.champs.echelleMax = "Échelle maximale";
+  en.champs.echelleMax = "Maximum scale";
+  fr.champs.proportions = "Proportions du mélange (ex. 2 ; 1)";
+  en.champs.proportions = "Mix proportions (e.g. 2 ; 1)";
+  fr.champs.graine = "Graine du tirage";
+  en.champs.graine = "Draw seed";
+  fr.col.disperser = ["Composant", "Part", "Instances"];
+  en.col.disperser = ["Component", "Share", "Instances"];
+  fr.note.disperser = "Prenez les composants à disperser, puis la zone : une face ou des lignes en boucle (surface), ou des lignes ouvertes (le long d'une courbe). Les exclusions sont d'autres contours. Le même réglage et la même graine redonnent la même dispersion.";
+  en.note.disperser = "Take the components to scatter, then the zone: a face or lines in a loop (area), or open lines (along a curve). Exclusions are other outlines. The same settings and seed give the same scatter again.";
+  fr.encart.disperser = "Chaque instance est une copie du composant choisi (même définition) posée à la cote du terrain, tournée et mise à l'échelle au hasard dans les étendues saisies. La dispersion entière porte la balise « Dispersion », qui se masque d'un geste.";
+  en.encart.disperser = "Each instance is a copy of the chosen component (same definition) placed at the terrain's level, turned and scaled at random within the typed ranges. The whole scatter carries the « Scatter » tag, which can be hidden in one move.";
+  fr.op.disperser = "Disperser des composants";
+  en.op.disperser = "Scatter components";
+  fr.op.retirage = "Nouveau tirage de la dispersion";
+  en.op.retirage = "New scatter draw";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : la dispersion se fait à la racine du dessin.",
+      sansComposant: "Choisissez d'abord un ou plusieurs composants dans le dessin, puis « Prendre les composants ».",
+      pasComposant: "Seuls des composants se dispersent (instances d'une même définition) : un groupe ou une géométrie libre n'est pas pris.",
+      composantsPris: function (n) { return n + (n > 1 ? " composants pris" : " composant pris") + " pour la dispersion."; },
+      sansZone: "Choisissez la zone : une face sans trou, des lignes en boucle, ou des lignes ouvertes formant une seule courbe.",
+      zonePrise: function (genre, v) { return genre === "courbe" ? "Courbe prise : " + v + "." : "Zone prise : " + v + "."; },
+      sansExclusion: "Choisissez le contour à exclure : une face sans trou ou des lignes en boucle.",
+      exclusionAjoutee: function (n) { return n + (n > 1 ? " exclusions" : " exclusion") + " dans la zone."; },
+      exclusionsVidees: "Exclusions retirées.",
+      zoneAbsente: "Prenez d'abord la zone de dispersion.",
+      composantsAbsents: "Prenez d'abord les composants à disperser.",
+      composantDisparu: "Un composant pris n'est plus dans le dessin : reprenez les composants.",
+      densiteAbsente: "Saisissez la densité : un nombre d'instances pour 100 m², plus grand que zéro.",
+      espacementAbsent: "Saisissez l'espacement le long de la courbe, en mètres, plus grand que zéro.",
+      echelleFausse: "Saisissez des échelles plus grandes que zéro, la minimale au plus égale à la maximale.",
+      rotationFausse: "Saisissez l'étendue de rotation, de 0 à 360 degrés.",
+      proportionsFausses: function (n) { return "Proportions : " + n + " nombres plus grands que zéro, séparés par « ; », un par composant pris (ou laissez vide pour des parts égales)."; },
+      graineFausse: "La graine est un nombre entier positif.",
+      trop: function (n, max) { return n + " instances dépasseraient le plafond de " + max + " par dispersion : baissez la densité ou réduisez la zone."; },
+      aucune: "Aucune instance ne tombe dans la zone hors exclusions et au-dessus du terrain : rien n'est posé.",
+      posee: function (n, h) { return n + (n > 1 ? " instances posées" : " instance posée") + (h ? " ; " + h + " hors du terrain, non posée" + (h > 1 ? "s" : "") : "") + "."; },
+      sansDerniere: "Aucune dispersion à refaire : dispersez d'abord.",
+      masquee: "Dispersion masquée (balise « Dispersion »).",
+      montree: "Dispersion montrée.",
+      nomGroupe: function (n) { return "Dispersion — " + n + " instances"; },
+      balise: "Dispersion",
+      res: { composants: "Composants pris", zone: "Zone", courbe: "Courbe", exclusions: "Exclusions", derniere: "Dernière dispersion", aucune: "aucune" },
+      resume: function (n, g) { return n + " instances · graine " + g; },
+      vide: "Prenez les composants et la zone pour disperser.",
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: scattering happens at the drawing's root.",
+      sansComposant: "First choose one or more components in the drawing, then « Take the components ».",
+      pasComposant: "Only components are scattered (instances of one definition): a group or loose geometry is not taken.",
+      composantsPris: function (n) { return n + (n > 1 ? " components taken" : " component taken") + " for the scatter."; },
+      sansZone: "Choose the zone: a face without holes, lines in a loop, or open lines forming a single curve.",
+      zonePrise: function (genre, v) { return genre === "courbe" ? "Curve taken: " + v + "." : "Zone taken: " + v + "."; },
+      sansExclusion: "Choose the outline to exclude: a face without holes or lines in a loop.",
+      exclusionAjoutee: function (n) { return n + (n > 1 ? " exclusions" : " exclusion") + " in the zone."; },
+      exclusionsVidees: "Exclusions removed.",
+      zoneAbsente: "First take the scatter zone.",
+      composantsAbsents: "First take the components to scatter.",
+      composantDisparu: "A taken component is no longer in the drawing: take the components again.",
+      densiteAbsente: "Type the density: a number of instances per 100 m², greater than zero.",
+      espacementAbsent: "Type the spacing along the curve, in metres, greater than zero.",
+      echelleFausse: "Type scales greater than zero, the minimum no greater than the maximum.",
+      rotationFausse: "Type the rotation range, from 0 to 360 degrees.",
+      proportionsFausses: function (n) { return "Proportions: " + n + " numbers greater than zero, separated by « ; », one per taken component (or leave empty for equal shares)."; },
+      graineFausse: "The seed is a positive whole number.",
+      trop: function (n, max) { return n + " instances would exceed the cap of " + max + " per scatter: lower the density or shrink the zone."; },
+      aucune: "No instance falls in the zone outside the exclusions and above the terrain: nothing is placed.",
+      posee: function (n, h) { return n + (n > 1 ? " instances placed" : " instance placed") + (h ? "; " + h + " outside the terrain, not placed" : "") + "."; },
+      sansDerniere: "No scatter to redo: scatter first.",
+      masquee: "Scatter hidden (« Scatter » tag).",
+      montree: "Scatter shown.",
+      nomGroupe: function (n) { return "Scatter — " + n + " instances"; },
+      balise: "Scatter",
+      res: { composants: "Components taken", zone: "Zone", courbe: "Curve", exclusions: "Exclusions", derniere: "Last scatter", aucune: "none" },
+      resume: function (n, g) { return n + " instances · seed " + g; },
+      vide: "Take the components and the zone to scatter.",
+    },
+  };
+  fr.disperser = R.fr;
+  en.disperser = R.en;
 })();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
@@ -3912,6 +4010,312 @@ async function etatTerrassement(sep) {
   return e;
 }
 
+// ——————————————————————————————————————— Disperser des composants (famille F09, lot 7, mission M10)
+//
+// Les composants pris sont copiés (instances de la même définition) en un pas par « modele.disposer » (protocole 1.13) :
+// sur une zone en plan, à la densité saisie (tirage uniforme reproductible par sa graine, distance minimale facultative,
+// exclusions) ; ou le long d'une courbe, à l'espacement saisi. Chaque instance est posée à la cote du terrain (sinon à
+// celle de la zone), tournée autour de la verticale et mise à l'échelle au hasard dans les étendues saisies. Rien n'est
+// fourni : densité, espacement, étendues et proportions sont saisis.
+
+var MAX_INSTANCES = 2000;
+var MAX_CANDIDATS = 200000;
+var dispersion = { composants: [], zone: null, exclusions: [], derniere: null, baliseVisible: true };
+
+/** Tirage pseudo-aléatoire reproductible (mulberry32) : même graine, même suite. */
+function tirage(graine) {
+  var a = graine >>> 0;
+  return function () {
+    a = (a + 0x6d2b79f5) >>> 0;
+    var t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+var airePolygone = function (poly) {
+  var s = 0;
+  for (var i = 0; i < poly.length; i++) { var a = poly[i], b = poly[(i + 1) % poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return Math.abs(s) / 2;
+};
+
+/** Lignes choisies formant une seule courbe ouverte, ordonnée : points [x, y, z], ou null. */
+async function courbeChoisie() {
+  var sel = await planche.selection.lire();
+  var m = await planche.modele.lire();
+  var aretes = traceSelectionne(m, sel);
+  if (!aretes || !aretes.length) return null;
+  var cle = function (q) { return q.map(function (v) { return v.toFixed(6); }).join(","); };
+  var deg = {};
+  aretes.forEach(function (e) { e.points.forEach(function (q) { deg[cle(q)] = (deg[cle(q)] || 0) + 1; }); });
+  var bout = null;
+  aretes.forEach(function (e) { e.points.forEach(function (q) { if (deg[cle(q)] === 1 && !bout) bout = q; }); });
+  if (!bout) return null;
+  var pts = [bout], pris = {}, courant = cle(bout);
+  for (var n = 0; n < aretes.length; n++) {
+    var i = -1;
+    for (var k = 0; k < aretes.length; k++) if (!pris[k] && (cle(aretes[k].points[0]) === courant || cle(aretes[k].points[1]) === courant)) { i = k; break; }
+    if (i < 0) return null;
+    pris[i] = true;
+    var e = aretes[i];
+    var b = cle(e.points[0]) === courant ? e.points[1] : e.points[0];
+    pts.push(b);
+    courant = cle(b);
+  }
+  return { points: pts, aretes: aretes.map(function (a) { return a.id; }) };
+}
+
+/** Cote d'un point du plan sur le contour de la zone (plan de Newell), pour une zone sans terrain. */
+function plandeContour(pts3) {
+  var n = [0, 0, 0], c = [0, 0, 0];
+  for (var i = 0; i < pts3.length; i++) {
+    var a = pts3[i], b = pts3[(i + 1) % pts3.length];
+    n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+    n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+    n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    c[0] += a[0] / pts3.length; c[1] += a[1] / pts3.length; c[2] += a[2] / pts3.length;
+  }
+  if (Math.abs(n[2]) < EPS) return function () { return c[2]; };
+  return function (q) { return c[2] - (n[0] * (q[0] - c[0]) + n[1] * (q[1] - c[1])) / n[2]; };
+}
+
+async function prendreComposants() {
+  var y = tx().disperser;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var l = await objetsChoisis(t);
+  if (!l.length) return alerte(y.sansComposant);
+  if (l.some(function (o) { return o.genre !== "composant"; })) return alerte(y.pasComposant);
+  dispersion.composants = l.map(function (o) { return { id: o.id, nom: o.nom }; });
+  return info(y.composantsPris(l.length));
+}
+
+async function prendreZone() {
+  var y = tx().disperser;
+  var sep = (await planche.unites.lire()).separateur;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var ct = await contourChoisi();
+  if (ct) {
+    var m = await planche.modele.lire();
+    var pts3 = ct.faces.length ? m.faces.filter(function (f) { return f.id === ct.faces[0]; })[0].points : null;
+    dispersion.zone = { genre: "surface", poly: ct.points, pts3: pts3 || null, aire: airePolygone(ct.points) };
+    if (!pts3) {
+      var z = {};
+      m.aretes.forEach(function (e) { if (ct.aretes.indexOf(e.id) >= 0) e.points.forEach(function (q) { z[q[0].toFixed(6) + "," + q[1].toFixed(6)] = q[2]; }); });
+      dispersion.zone.pts3 = ct.points.map(function (q) { var k = z[q[0].toFixed(6) + "," + q[1].toFixed(6)]; return [q[0], q[1], k === undefined ? 0 : k]; });
+    }
+    dispersion.exclusions = [];
+    return info(y.zonePrise("surface", aire(dispersion.zone.aire, sep)));
+  }
+  var c = await courbeChoisie();
+  if (!c) return alerte(y.sansZone);
+  var L = 0;
+  for (var i = 1; i < c.points.length; i++) L += Math.hypot(c.points[i][0] - c.points[i - 1][0], c.points[i][1] - c.points[i - 1][1]);
+  dispersion.zone = { genre: "courbe", points: c.points, longueur: L };
+  dispersion.exclusions = [];
+  return info(y.zonePrise("courbe", fixe(L, 2, sep) + " m"));
+}
+
+async function ajouterExclusion() {
+  var y = tx().disperser;
+  var ct = await contourChoisi();
+  if (!ct) return alerte(y.sansExclusion);
+  dispersion.exclusions.push(ct.points);
+  return info(y.exclusionAjoutee(dispersion.exclusions.length));
+}
+
+async function viderExclusions() {
+  dispersion.exclusions = [];
+  return info(tx().disperser.exclusionsVidees);
+}
+
+/** Réglages lus et contrôlés : { densite | espacement, dmin, rot, e0, e1, parts, graine } ou un motif. */
+function reglagesDispersion() {
+  var y = tx().disperser;
+  if (!dispersion.zone) return { motif: y.zoneAbsente };
+  if (!dispersion.composants.length) return { motif: y.composantsAbsents };
+  var r = {};
+  if (dispersion.zone.genre === "surface") {
+    r.densite = lireNombreSaisi(valeurs.densite);
+    if (r.densite === null) return { motif: y.densiteAbsente };
+  } else {
+    r.espacement = lireNombreSaisi(valeurs.espacement);
+    if (r.espacement === null) return { motif: y.espacementAbsent };
+  }
+  r.dmin = lireNombreSaisi(valeurs.distanceMin, true);
+  if (r.dmin === null) r.dmin = 0;
+  r.rot = lireNombreSaisi(valeurs.rotationMax, true);
+  if (r.rot === null || r.rot > 360) return { motif: y.rotationFausse };
+  r.e0 = lireNombreSaisi(valeurs.echelleMin);
+  r.e1 = lireNombreSaisi(valeurs.echelleMax);
+  if (r.e0 === null || r.e1 === null || r.e0 > r.e1) return { motif: y.echelleFausse };
+  var n = dispersion.composants.length;
+  var brut = String(valeurs.proportions || "").trim();
+  if (!brut) r.parts = dispersion.composants.map(function () { return 1; });
+  else {
+    r.parts = brut.split(";").map(function (b) { return lireNombreSaisi(b.trim()); });
+    if (r.parts.length !== n || r.parts.some(function (v) { return v === null; })) return { motif: y.proportionsFausses(n) };
+  }
+  var g = String(valeurs.graine || "").trim();
+  if (!/^\d{1,9}$/.test(g) || Number(g) < 1) return { motif: y.graineFausse };
+  r.graine = Number(g);
+  return r;
+}
+
+/** Points tirés en plan (sans cote) : sur la zone à la densité, ou le long de la courbe à l'espacement. */
+function tirerPoints(r, hasard) {
+  var z = dispersion.zone, l = [];
+  if (z.genre === "courbe") {
+    var p = z.points, reste = 0;
+    l.push([p[0][0], p[0][1], p[0][2]]);
+    for (var i = 1; i < p.length; i++) {
+      var a = p[i - 1], b = p[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      var s = r.espacement - reste;
+      while (s <= d + 1e-9) {
+        var u = d > 0 ? s / d : 0;
+        l.push([a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]);
+        s += r.espacement;
+      }
+      reste = d - (s - r.espacement);
+    }
+    return { points: l };
+  }
+  var xs = z.poly.map(function (q) { return q[0]; }), ys = z.poly.map(function (q) { return q[1]; });
+  var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+  // Tirage uniforme sur la boîte de la zone : la densité attendue est la même partout dans la zone.
+  var k = Math.round((r.densite * (x1 - x0) * (y1 - y0)) / 100);
+  if (k > MAX_CANDIDATS) return { trop: Math.round((r.densite * z.aire) / 100) };
+  for (var j = 0; j < k; j++) {
+    var q = [x0 + hasard() * (x1 - x0), y0 + hasard() * (y1 - y0)];
+    if (!dansPolygone(q, z.poly)) continue;
+    if (dispersion.exclusions.some(function (e) { return dansPolygone(q, e); })) continue;
+    if (r.dmin > 0 && l.some(function (o) { return Math.hypot(o[0] - q[0], o[1] - q[1]) < r.dmin; })) continue;
+    l.push(q);
+    if (l.length > MAX_INSTANCES) return { trop: l.length };
+  }
+  return { points: l };
+}
+
+/** Poses par composant : [[x, y, z, angle, échelle]…] ; cote du terrain, sinon de la zone. */
+async function posesDispersion(r) {
+  var hasard = tirage(r.graine);
+  var tp = tirerPoints(r, hasard);
+  if (tp.trop) return { trop: tp.trop };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  var idx = null;
+  if (choix) {
+    var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), choix.objet.id);
+    if (tris.length) idx = indexTerrain(tris);
+  }
+  var cote = dispersion.zone.genre === "surface" ? plandeContour(dispersion.zone.pts3) : null;
+  var total = r.parts.reduce(function (a, b) { return a + b; }, 0);
+  var parComposant = dispersion.composants.map(function () { return []; });
+  var hors = 0;
+  tp.points.forEach(function (q) {
+    var z = idx ? coteSous(idx, q) : q.length > 2 ? q[2] : cote(q);
+    // Le tirage avance toujours de trois nombres par point : un point hors du terrain ne décale pas les suivants.
+    var u = hasard() * total, a = (hasard() - 0.5) * r.rot, e = r.e0 + hasard() * (r.e1 - r.e0);
+    if (z === null) { hors++; return; }
+    var c = 0;
+    while (c < r.parts.length - 1 && u >= r.parts[c]) { u -= r.parts[c]; c++; }
+    parComposant[c].push([q[0], q[1], z, Math.round(a * 100) / 100, Math.round(e * 1000) / 1000]);
+  });
+  return { poses: parComposant, hors: hors };
+}
+
+async function dernieresDispersions() {
+  return objetsAnalyse("dispersion");
+}
+
+async function disperser(refaire) {
+  var x = tx(), y = x.disperser;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var r = reglagesDispersion();
+  if (r.motif) return alerte(r.motif);
+  var places = (await planche.objets.lire()).objets;
+  var origines = {};
+  places.forEach(function (o) { origines[o.id] = o; });
+  if (dispersion.composants.some(function (c) { return !origines[c.id]; })) return alerte(y.composantDisparu);
+  var anciennes = refaire ? await dernieresDispersions() : [];
+  if (refaire && !anciennes.length) return alerte(y.sansDerniere);
+  var p = await posesDispersion(r);
+  if (p.trop) return alerte(y.trop(p.trop, MAX_INSTANCES));
+  var n = p.poses.reduce(function (a, l) { return a + l.length; }, 0);
+  if (n > MAX_INSTANCES) return alerte(y.trop(n, MAX_INSTANCES));
+  if (!n) return alerte(y.aucune);
+  var parts = dispersion.composants.map(function (c, i) { return { nom: c.nom, part: r.parts[i], instances: p.poses[i].length }; });
+  await enUnPas(refaire ? x.op.retirage : x.op.disperser, async function () {
+    if (refaire) await planche.modele.effacer([anciennes[anciennes.length - 1].objet.id]);
+    var avant = {};
+    (await planche.objets.lire()).objets.forEach(function (o) { avant[o.id] = true; });
+    // Point d'insertion : centre du bas de la boîte du composant (un composant créé garde souvent l'origine du dessin).
+    var monde = await planche.modele.lire({ portee: "monde" });
+    for (var i = 0; i < dispersion.composants.length; i++) {
+      if (!p.poses[i].length) continue;
+      var o = origines[dispersion.composants[i].id];
+      await planche.modele.disposer([o.id], pointInsertion({ genre: "groupe", id: o.id, origine: o.origine }, monde), p.poses[i]);
+    }
+    var nouveaux = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && !avant[o.id]; }).map(function (o) { return o.id; });
+    var g = await planche.modele.grouper(nouveaux, y.nomGroupe(n));
+    var b = await planche.balises.creer(y.balise);
+    await planche.balises.appliquer([g], b);
+    await planche.donnees.ecrire(g, "dispersion", { graine: r.graine, instances: n, hors: p.hors, mode: dispersion.zone.genre, densite: r.densite === undefined ? null : r.densite, espacement: r.espacement === undefined ? null : r.espacement, distanceMin: r.dmin, rotation: r.rot, echelle: [r.e0, r.e1], composants: parts, balise: b });
+    dispersion.baliseVisible = true;
+    await planche.balises.afficher(b, true);
+  });
+  dispersion.derniere = { instances: n, graine: r.graine, parts: parts };
+  return info(y.posee(n, p.hors));
+}
+
+async function nouveauTirage() {
+  var g = Number(String(valeurs.graine || "").trim());
+  valeurs.graine = String(isFinite(g) && g >= 1 ? Math.floor(g) + 1 : 1);
+  return disperser(true);
+}
+
+async function basculerDispersion() {
+  var y = tx().disperser;
+  var l = await dernieresDispersions();
+  if (!l.length) return alerte(y.sansDerniere);
+  var b = l[l.length - 1].donnee.balise;
+  dispersion.baliseVisible = !dispersion.baliseVisible;
+  await enUnPas(y.balise, function () { return planche.balises.afficher(b, dispersion.baliseVisible); });
+  return info(dispersion.baliseVisible ? y.montree : y.masquee);
+}
+
+async function etatDisperser(sep) {
+  var x = tx(), y = x.disperser;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var courbe = dispersion.zone && dispersion.zone.genre === "courbe";
+  if (courbe) e.formulaire.push({ id: "espacement", libelle: x.champs.espacement, valeur: valeurs.espacement });
+  else {
+    e.formulaire.push({ id: "densite", libelle: x.champs.densite, valeur: valeurs.densite });
+    e.formulaire.push({ id: "distanceMin", libelle: x.champs.distanceMin, valeur: valeurs.distanceMin });
+  }
+  ["rotationMax", "echelleMin", "echelleMax", "proportions", "graine"].forEach(function (k) { e.formulaire.push({ id: k, libelle: x.champs[k], valeur: valeurs[k] }); });
+  var t = await terrains();
+  var r = reglagesDispersion();
+  var dernieres = await dernieresDispersions();
+  e.inactifs["disperser"] = t.dans ? y.groupeOuvert : r.motif || null;
+  e.inactifs["nouveau-tirage"] = t.dans ? y.groupeOuvert : r.motif || (!dernieres.length ? y.sansDerniere : null);
+  e.inactifs["basculer-dispersion"] = !dernieres.length ? y.sansDerniere : null;
+  e.inactifs["vider-exclusions"] = !dispersion.exclusions.length ? y.sansExclusion : null;
+  if (dispersion.composants.length) e.resultats.push({ libelle: y.res.composants, valeur: String(dispersion.composants.length) });
+  if (dispersion.zone) e.resultats.push(courbe ? { libelle: y.res.courbe, valeur: fixe(dispersion.zone.longueur, 2, sep) + " m" } : { libelle: y.res.zone, valeur: aire(dispersion.zone.aire, sep) });
+  if (dispersion.zone && !courbe) e.resultats.push({ libelle: y.res.exclusions, valeur: dispersion.exclusions.length ? dispersion.exclusions.length + " · " + aire(dispersion.exclusions.reduce(function (a, p) { return a + airePolygone(p); }, 0), sep) : y.res.aucune });
+  if (dernieres.length) { var d = dernieres[dernieres.length - 1].donnee; e.resultats.push({ libelle: y.res.derniere, valeur: y.resume(d.instances, d.graine) }); }
+  var parts = dernieres.length ? dernieres[dernieres.length - 1].donnee.composants || [] : [];
+  var total = parts.reduce(function (a, c) { return a + c.part; }, 0);
+  if (parts.length) parts.forEach(function (c) { e.lignes.push({ genre: "ligne", cellules: [c.nom, fixe((c.part / total) * 100, 0, sep) + " %", String(c.instances)] }); });
+  else dispersion.composants.forEach(function (c) { e.lignes.push({ genre: "ligne", cellules: [c.nom, "–", "–"] }); });
+  if (!e.lignes.length && !e.resultats.length) e.vide = y.vide;
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -3947,6 +4351,10 @@ async function etat() {
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "terrassement") {
     e = await etatTerrassement(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "disperser") {
+    e = await etatDisperser(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else if (onglet === "ratios") {
@@ -4053,6 +4461,13 @@ action("imposer-rupture", imposerRupture);
 action("poser-plateforme", poserLaPlateforme);
 action("calculer-volumes", function () { return calculerVolumes(false); });
 action("cote-equilibre", proposerEquilibre);
+action("disperser", function () { return disperser(false); });
+action("prendre-composants", prendreComposants);
+action("prendre-zone", prendreZone);
+action("ajouter-exclusion", ajouterExclusion);
+action("vider-exclusions", viderExclusions);
+action("nouveau-tirage", nouveauTirage);
+action("basculer-dispersion", basculerDispersion);
 action("charger-regles-urbanisme", chargerReglesUrbanisme);
 action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
@@ -4107,6 +4522,8 @@ commandeAnalyse("imposer-rupture", imposerRupture, null, "retouches");
 commandeAnalyse("plateforme", poserLaPlateforme, null, "terrassement");
 commandeAnalyse("volumes-terrassement", function () { return calculerVolumes(false); }, null, "terrassement");
 commandeAnalyse("cote-equilibre", proposerEquilibre, null, "terrassement");
+// Disperser (lot 7) : la commande ouvre l'onglet et disperse si tout est pris et saisi, sinon dit ce qui manque.
+commandeAnalyse("disperser-composants", function () { return disperser(false); }, null, "disperser");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);

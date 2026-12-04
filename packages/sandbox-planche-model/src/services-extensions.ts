@@ -17,7 +17,7 @@
 import { changerDonneesExtension, estCleDonnee, lireCibleDonnees, lireDonneesExtension, lireValeurDonnee, BORNES_DONNEES, type MotifDonnees } from "./donnees-extensions.js";
 import type { Cote, DirectionCote, FormatCote } from "./annotations.js";
 import { reglagesDe } from "./cotes.js";
-import { ajouterArc, ajouterCourbeControlee, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
+import { ajouterArc, ajouterCourbeControlee, disposer, ajouterPolygone, ajouterSegments, ajouterTriangles, appliquer, baliserOccurrences, composer, contexte, IDENTITE, modifierAnnotations, peindreFaces, peindreOccurrences, positionsFace, verrouillerOccurrences, type Contexte, type Id, type Matrice4, type Modele } from "./geometrie-libre.js";
 import { arcParTroisPoints, formaterNombre, pointsArc } from "./outils/commun-formes.js";
 import { estMotif, NOM_MOTIF_MAX } from "./plan-vectoriel.js";
 import { formaterAire } from "./outils/metre.js";
@@ -99,6 +99,8 @@ export const MAX_SELECTION_EXTENSION = 10_000;
 export const MAX_SEGMENTS_APPEL = 20_000;
 /** (1.6) Triangles d'un seul appel « triangles » (l'insertion fusionne les coplanaires : coût croissant, borne prudente). */
 export const MAX_TRIANGLES_APPEL = 5_000;
+/** (1.13) Poses d'un appel à « disposer » : borne le travail d'un appel, pas un seuil métier. */
+export const MAX_POSES_APPEL = 2_000;
 /** (1.6) Rayons d'un seul appel `geometrie.rayon`. */
 export const MAX_RAYONS_APPEL = 2_000;
 export const COTES_ARC_DEFAUT = 12;
@@ -486,7 +488,7 @@ function lireControle(v: unknown): ControleCourbe | string {
   return c && estControleCourbe(c) ? c : "courbe : définition « bezier », « points » ou « spline » attendue, points [x, y, z]";
 }
 
-function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles" | "courbe", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
+function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles" | "courbe" | "disposer", args: readonly unknown[]): string | ((m: Modele, dans: Id | undefined) => ReturnType<typeof ajouterSegments>) {
   const cotes = (v: unknown, defaut: number): number | null => (v === undefined ? defaut : typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 999 ? v : null);
   const o = (dans: Id | undefined) => (dans !== undefined ? { dans } : {});
   if (fonction === "lignes") {
@@ -508,6 +510,16 @@ function lireCourbe(fonction: "lignes" | "arc" | "cercle" | "triangles" | "courb
     });
     if (plat >= 0) return `triangles : le triangle ${plat + 1} est d'aire nulle`;
     return (m, dans) => ajouterTriangles(m, tris, o(dans));
+  }
+  if (fonction === "disposer") {
+    // (1.13, F09 lot 7) disposer(objets, origine, poses) : poses [[x, y, z, angle en degrés, échelle], …].
+    const [objets, origine, poses] = args;
+    const l = typeof objets === "string" ? [objets] : objets;
+    if (!Array.isArray(l) || l.length === 0 || !l.every((x) => typeof x === "string")) return "disposer : identifiants des objets à copier attendus";
+    if (!estPoint(origine)) return "disposer : origine [x, y, z] attendue";
+    if (!Array.isArray(poses) || poses.length === 0 || poses.length > MAX_POSES_APPEL || !poses.every((q) => Array.isArray(q) && q.length === 5 && q.every((x) => typeof x === "number" && Number.isFinite(x)) && (q[4] as number) > 0)) return `disposer : liste de 1 à ${MAX_POSES_APPEL} poses [x, y, z, angle, échelle > 0] attendue`;
+    const ps = (poses as number[][]).map((q) => ({ position: v3(q[0]!, q[1]!, q[2]!), angle: q[3]!, echelle: q[4]! }));
+    return (m, dans) => disposer(m, [...new Set(l as Id[])], versVec(origine), ps, o(dans));
   }
   if (fonction === "courbe") {
     const ctl = lireControle(args[0]);
@@ -626,7 +638,7 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
     const fonction = donnees["fonction"] as FonctionModification;
     // Fonctions de 1.1 : arguments lus ici, avant toute opération (un argument faux n'ouvre rien).
     let courbe: ((m: Modele, dans: Id | undefined) => { readonly modele: Modele; readonly rapport: { readonly crees: readonly Id[]; readonly supprimes: readonly Id[]; readonly modifies: readonly Id[] } }) | null = null;
-    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle" || fonction === "triangles" || fonction === "courbe") {
+    if (fonction === "lignes" || fonction === "arc" || fonction === "cercle" || fonction === "triangles" || fonction === "courbe" || fonction === "disposer") {
       const lu = lireCourbe(fonction, args);
       if (typeof lu === "string") return refus("argument_invalide", lu);
       courbe = lu;
