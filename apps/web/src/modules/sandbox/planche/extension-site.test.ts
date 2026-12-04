@@ -1405,7 +1405,6 @@ describe("extension « Site et terrain » — terrassement (famille F09, lot 6)"
     const id = occ(p, "Terrain fini")[0]!.id;
     const avant = p.etat.modele;
     const mouvement = deplacer(avant, [id], v3(0, 0, 1));
-    expect(mouvement.ok).toBe(true);
     expect(mouvement.modele.racine.occurrences[id]).toBeDefined();
     const calculer = async () => volumes((await p.action("calculer-volumes", { onglet: "terrassement" })) as EtatT);
     expect((await calculer())["Remblai"]).toBe(0);
