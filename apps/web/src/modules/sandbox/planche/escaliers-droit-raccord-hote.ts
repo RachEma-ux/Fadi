@@ -1,5 +1,5 @@
 import { type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
-import { creerConfirmationEscalierDroitHote, type EtatHote } from "./escaliers-droit-confirmation-hote";
+import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 
 export const ACTION_ESCALIER_DROIT_NATIF = "poser-droit-natif";
@@ -23,10 +23,12 @@ export async function empreinteEscaliersActifs(p: PaquetExtension): Promise<stri
   }
 }
 
+export type ApercuConfirmationEscalier = Readonly<{ faces: FacesApercuEscalier; courant: () => boolean }>;
+
 export async function poserEscalierDroitDepuisCarte(o: {
   paquet: PaquetExtension; canalOfficiel: object; donnees: unknown; langue: string; lire: () => EtatHote;
   lirePreuve: () => Promise<string | null>;
-  dialoguer: (d: DemandeSaisie) => Promise<ValeursSaisie | null>;
+  dialoguer: (d: DemandeSaisie, recapitulatif?: readonly string[], apercu?: ApercuConfirmationEscalier) => Promise<ValeursSaisie | null>;
   appliquerSiCourant: (attendu: EtatHote, suivant: Modele, occurrence: Id) => boolean;
 }): Promise<ReponseActionPanneau> {
   const t = (fr: string, en: string) => o.langue === "en" ? en : fr;
@@ -50,16 +52,14 @@ export async function poserEscalierDroitDepuisCarte(o: {
   if (niveaux.length < 2 || niveaux.length > 40) return refus(t("Deux à quarante niveaux finis sont nécessaires pour choisir le départ et l’arrivée.", "Two to forty finished levels are required to choose the start and arrival."));
   const choix = niveaux.map(({ id, nom }) => ({ valeur: id, libelle: nom.slice(0,60) }));
   const nombre = (id: string, libelle: string, valeur: number, min = -1e6, max = 1e6) => ({ genre:"nombre" as const, id, libelle, valeur, min, max, unite:"m" });
-  const v = await o.dialoguer({ titre: t("Confirmer la pose d’un droit natif", "Confirm native straight stair placement"), champs: [
+  const v = await o.dialoguer({ titre: t("Préparer la pose d’un droit natif", "Prepare native straight stair placement"), champs: [
     { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:choix[0]!.valeur, choix },
     { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:choix[1]!.valeur, choix },
     nombre("piedX","X (départ / start)",0), nombre("piedY","Y (départ / start)",0),
     nombre("arriveeX","X (arrivée / arrival)",(n-1)*g), nombre("arriveeY","Y (arrivée / arrival)",0),
     nombre("paillasse",t("Paillasse","Waist slab"),0.18,0.01,10),
-    { genre:"case", id:"confirme", libelle:t("Créer un nouvel objet natif (sans percer de trémie)", "Create a new native object (without cutting an opening)"), valeur:false },
   ] });
   if (v === null) return { ok: true, resultat: { annule:true } };
-  if (v.confirme !== true) return refus(t("Cochez la confirmation de création dans la Planche.", "Confirm creation in Planche."));
   if (!courant()) return horsContexte();
   if (await o.lirePreuve() !== empreinte) return preuveRefusee();
   if (!courant()) return horsContexte();
@@ -69,6 +69,33 @@ export async function poserEscalierDroitDepuisCarte(o: {
     pied:v3(lireNombre(v.piedX),lireNombre(v.piedY),0), arrivee:v3(lireNombre(v.arriveeX),lireNombre(v.arriveeY),0),
     parametres:{ depart:String(v.depart ?? ""), arrivee:String(v.arrivee ?? ""), largeur:w, contremarches:n, paillasse:lireNombre(v.paillasse) },
   });
-  if (!p || !pose.confirmer(p.confirmation).ok) return refus(t("Pose refusée : vérifiez les niveaux, la volée et la paillasse.", "Placement declined: check the levels, flight and waist slab."));
-  return { ok: true, resultat: { annule:false } };
+  if (!p) return refus(t("Pose refusée : vérifiez les niveaux, la volée et la paillasse.", "Placement declined: check the levels, flight and waist slab."));
+  const fmt = new Intl.NumberFormat(o.langue === "en" ? "en" : "fr", { minimumFractionDigits: 3, maximumFractionDigits: 4 });
+  const mesure = (fr: string, en: string, m: number) => `${t(fr, en)} : ${fmt.format(m)} m`;
+  const hauteurSimulee = d?.hauteur;
+  const recapitulatif = [
+    `${p.depart} → ${p.arrivee}`,
+    mesure("Hauteur à franchir (niveaux finis)", "Rise (finished levels)", p.hauteur),
+    ...(typeof hauteurSimulee === "number" && Number.isFinite(hauteurSimulee) && hauteurSimulee > 0 && hauteurSimulee <= 100
+      ? [mesure("Hauteur simulée dans la carte", "Rise simulated in the card", hauteurSimulee)] : []),
+    mesure("Longueur de volée", "Flight run", p.longueur),
+    mesure("Hauteur de contremarche", "Riser height", p.contremarche),
+    mesure("Giron", "Going", p.giron),
+    mesure("Largeur", "Width", p.largeur),
+    mesure("2h + g", "2h + g", 2 * p.contremarche + p.giron),
+  ];
+  try {
+    const accord = await o.dialoguer({
+      titre: t("Confirmer la pose d’un droit natif", "Confirm native straight stair placement"),
+      champs: [{ genre:"case", id:"confirme", libelle:t("Créer un nouvel objet natif (sans percer de trémie)", "Create a new native object (without cutting an opening)"), valeur:false }],
+    }, recapitulatif, { faces: p.faces, courant });
+    if (accord === null) return { ok: true, resultat: { annule:true } };
+    if (accord.confirme !== true) return refus(t("Cochez la confirmation de création dans la Planche.", "Confirm creation in Planche."));
+    if (!courant()) return horsContexte();
+    if (await o.lirePreuve() !== empreinte) return preuveRefusee();
+    if (!courant() || !pose.confirmer(p.confirmation).ok) return horsContexte();
+    return { ok: true, resultat: { annule:false } };
+  } finally {
+    pose.annuler();
+  }
 }

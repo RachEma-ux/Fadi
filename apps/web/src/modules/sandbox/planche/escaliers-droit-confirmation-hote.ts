@@ -1,5 +1,5 @@
 /** Prototype Planche interne : aucun RPC, aucun export SDK, aucune connexion à un Worker. */
-import { empreinteEscalier, hauteurAFranchir, poserEscalier, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
+import { appliquer, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
 
 declare const marqueConfirmation: unique symbol;
 type Confirmation = Readonly<{ [marqueConfirmation]: true }>;
@@ -12,21 +12,27 @@ export type EtatHote = Readonly<{
   racine: boolean;
 }>;
 type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier }>;
+export type FacesApercuEscalier = readonly Readonly<{ exterieur: readonly Vec3[]; trous: readonly (readonly Vec3[])[] }>[];
 type Proposition = Readonly<{
   confirmation: Confirmation; // Reste dans la fermeture du dialogue natif, jamais dans postMessage.
   hauteur: number;
+  longueur: number;
+  contremarche: number;
+  giron: number;
+  largeur: number;
+  faces: FacesApercuEscalier;
   empreinte: readonly Vec3[]; // Mètres, utile au seul aperçu natif existant.
   depart: string;
   arrivee: string;
 }>;
-type Issue = Readonly<{ ok: true; id: Id }> | Readonly<{ ok: false; motif: "confirmation_absente" | "contexte_change" | "pose_refusee" }>;
+type Issue = Readonly<{ ok: true; id: Id }> | Readonly<{ ok: false; motif: "confirmation_absente" | "contexte_change" }>;
 
 export function creerConfirmationEscalierDroitHote(o: {
   canalOfficiel: object; // Référence créée par le code hôte officiel, jamais déduite de fiche.id.
   lire: () => EtatHote;
   appliquerSiCourant: (attendu: EtatHote, suivant: Modele, occurrence: Id) => boolean;
 }) {
-  let ouverte: { jeton: Confirmation; etat: EtatHote; saisie: Saisie } | null = null;
+  let ouverte: { jeton: Confirmation; etat: EtatHote; modele: Modele; id: Id; occurrence: Id } | null = null;
   const autorise = (e: EtatHote): boolean => e.canalActif === o.canalOfficiel && e.racine && !e.lectureSeule;
   const atomique = (a: EtatHote, b: EtatHote): boolean => a.planche === b.planche && a.revision === b.revision && a.modele === b.modele && a.canalActif === b.canalActif;
   const borne = (n: number) => Number.isFinite(n) && Math.abs(n) <= 1e6;
@@ -36,7 +42,8 @@ export function creerConfirmationEscalierDroitHote(o: {
       const etat = o.lire();
       if (!autorise(etat)) return null;
       if (![s.pied.x, s.pied.y, s.pied.z, s.arrivee.x, s.arrivee.y, s.arrivee.z].every(borne)) return null;
-      if (Math.hypot(s.arrivee.x - s.pied.x, s.arrivee.y - s.pied.y) <= 1e-3) return null;
+      const longueur = Math.hypot(s.arrivee.x - s.pied.x, s.arrivee.y - s.pied.y);
+      if (longueur <= 1e-3) return null;
       const p = s.parametres;
       const ds = etat.modele.annotations?.niveaux?.[p.depart];
       const as = etat.modele.annotations?.niveaux?.[p.arrivee];
@@ -48,23 +55,32 @@ export function creerConfirmationEscalierDroitHote(o: {
       const saisie = { pied: { ...s.pied }, arrivee: { ...s.arrivee }, parametres: { ...p } };
       const empreinte = empreinteEscalier({ a: saisie.pied, b: saisie.arrivee, largeur: p.largeur }, ds.altitude + ds.solFini);
       if (!empreinte.every(({x,y,z}) => [x,y,z].every(borne))) return null;
+      const r = poserEscalier(etat.modele, saisie.pied, saisie.arrivee, saisie.parametres);
+      if (!r.ok) return null;
+      const escalier = r.modele.annotations?.escaliers?.[r.id];
+      if (!escalier) return null;
+      const occurrence = r.modele.racine.occurrences[escalier.occurrence];
+      if (!occurrence) return null;
+      const c = contexte(r.modele, occurrence.id);
+      const enMonde = (points: readonly Vec3[]) => points.map((pt) => appliquer(occurrence.transformation, pt));
+      const faces = Object.values(c.faces).map((face) => {
+        const { exterieur, trous } = positionsFace(c, face);
+        return { exterieur: enMonde(exterieur), trous: trous.map(enMonde) };
+      });
       const jeton = Object.freeze({}) as Confirmation;
-      ouverte = { jeton, etat, saisie };
-      return { confirmation: jeton, hauteur: H, empreinte, depart: ds.nom, arrivee: as.nom };
+      ouverte = { jeton, etat, modele: r.modele, id: r.id, occurrence: escalier.occurrence };
+      return { confirmation: jeton, hauteur: H, longueur, contremarche: H / p.contremarches,
+        giron: longueur / (p.contremarches - 1), largeur: p.largeur, faces, empreinte, depart: ds.nom, arrivee: as.nom };
     },
     annuler(): void { ouverte = null; },
     confirmer(jeton: Confirmation): Issue {
       if (!ouverte || ouverte.jeton !== jeton) return { ok: false, motif: "confirmation_absente" };
-      const { etat, saisie } = ouverte;
+      const { etat, modele, id, occurrence } = ouverte;
       ouverte = null; // Un usage réel au plus, y compris en cas de refus.
       const courant = o.lire();
       if (!autorise(courant) || !atomique(etat, courant)) return { ok: false, motif: "contexte_change" };
-      const r = poserEscalier(courant.modele, saisie.pied, saisie.arrivee, saisie.parametres);
-      if (!r.ok) return { ok: false, motif: "pose_refusee" };
-      const escalier = r.modele.annotations?.escaliers?.[r.id];
-      if (!escalier) return { ok: false, motif: "pose_refusee" };
-      if (!o.appliquerSiCourant(courant, r.modele, escalier.occurrence)) return { ok: false, motif: "contexte_change" };
-      return { ok: true, id: r.id };
+      if (!o.appliquerSiCourant(etat, modele, occurrence)) return { ok: false, motif: "contexte_change" };
+      return { ok: true, id };
     },
   };
 }
