@@ -9673,6 +9673,81 @@
   pointer-events: none;
 }
 
+/* Réseaux électriques (F21, lot 0 ; maquette f21-lot0b-panneau.png) */
+.sandbox-planche .planche-panneau[data-planche-panneau="reseaux-electriques"] {
+  width: min(32rem, calc(100% - 2rem));
+}
+.sandbox-planche .planche-reseaux-onglets {
+  display: flex;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--atelier-ligne);
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-reseaux-onglets button {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 0.4rem 0.4rem 0 0;
+  background: none;
+  padding: 0.3rem 0.7rem;
+  color: var(--atelier-doux);
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-onglets button.actif {
+  border-color: var(--atelier-ligne);
+  background: var(--flottant-fond);
+  color: inherit;
+  font-weight: 700;
+  margin-bottom: -1px;
+}
+.sandbox-planche .planche-reseaux-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 0.5rem;
+}
+.sandbox-planche .planche-reseaux-table th {
+  text-align: left;
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--atelier-doux);
+  padding: 0.25rem 0.4rem;
+}
+.sandbox-planche .planche-reseaux-table td {
+  padding: 0.35rem 0.4rem;
+  border-top: 1px solid var(--atelier-ligne);
+}
+.sandbox-planche .planche-reseaux-table .n {
+  text-align: right;
+}
+.sandbox-planche .planche-reseaux-table tr.sel td {
+  background: rgba(37, 99, 235, 0.12);
+}
+.sandbox-planche .planche-reseaux-table input {
+  width: 100%;
+  min-width: 4rem;
+  font: inherit;
+}
+.sandbox-planche .planche-reseaux-vide {
+  color: var(--atelier-doux);
+}
+.sandbox-planche .planche-reseaux-boutons {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
+}
+.sandbox-planche .planche-reseaux-boutons button.primaire {
+  background: var(--forest-900);
+  border-color: var(--forest-900);
+  color: var(--flottant-fond);
+}
+.sandbox-planche .planche-reseaux-encart {
+  background: var(--home-wash);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.85rem;
+  color: var(--ink);
+}
+
 /* F22 Fabrication, lot 1 (maquettes f22-lot1a-mettre-a-plat.png, f22-lot1b-exporter.png) : rubrique « Découpe » et fenêtre « Exporter le gabarit ». */
 .sandbox-planche .planche-fab-pastille {
   display: inline-block;

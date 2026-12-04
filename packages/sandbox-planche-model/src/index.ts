@@ -44,6 +44,7 @@ export * from "./pousser-etendu-f02.js";
 export * from "./deformer-f02.js";
 export * from "./projeter-face-f02.js";
 export * from "./toitures.js";
+export * from "./reseaux-electriques.js";
 export * from "./escaliers.js";
 export * from "./chemins.js";
 export * from "./garde-corps.js";
