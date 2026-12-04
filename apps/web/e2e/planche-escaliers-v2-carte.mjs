@@ -94,6 +94,18 @@ try {
     await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.hauteur === "5.50");
     assert.equal(await page.locator("#champ-nombre").inputValue(), "32");
     assert.equal(await page.locator("#champ-giron").inputValue(), "0.28625");
+    const maximumWorker = Number(readFileSync(new URL("../extensions/escaliers/code.js", import.meta.url), "utf8")
+      .match(/var MAX_MARCHES = (\d+);/)?.[1]);
+    const curseurNombre = page.locator("#regulateur-nombre");
+    assert.equal(Number(await curseurNombre.getAttribute("max")), maximumWorker);
+    await page.locator("#champ-nombre").fill("45");
+    assert.equal(Number(await curseurNombre.getAttribute("max")), maximumWorker);
+    await curseurNombre.press("Home");
+    await curseurNombre.press("End");
+    await page.waitForFunction((n) => window.appels.at(-1)?.donnees.valeurs.nombre === String(n), maximumWorker);
+    assert.equal(await page.locator("#champ-nombre").inputValue(), String(maximumWorker));
+    await page.locator(".regulateurs>button").click();
+    await page.waitForFunction(() => window.appels.at(-1)?.donnees.valeurs.nombre === "32");
     // Saisie et clic le même tour : la temporisation d'affichage ne peut pas fournir l'ancien 1,10 / 16 / 0,28.
     await page.evaluate(() => {
       for (const [id, v] of Object.entries({ largeur: "1,35", nombre: "18", giron: "0,31" })) {

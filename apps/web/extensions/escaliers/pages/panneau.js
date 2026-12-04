@@ -174,13 +174,19 @@
     regulateurs.forEach(function(r,i){
       var v=valeurs[i];
       r.sortie.textContent=Number.isFinite(v)&&v>0?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:i===1?0:2})+(i===1?"":i===2?" cm":" m"):"—";
-      if(Number.isFinite(v)&&v>0){r.input.min=String(Math.min(r.min,v));r.input.max=String(Math.max(r.max,v));r.input.value=String(v);}
+      if(Number.isFinite(v)&&v>0){
+        // Le curseur de contremarches reste dans la plage prise en charge par le Worker,
+        // même si une saisie manuelle ou le calcul par hauteur cible dépasse cette plage.
+        r.input.min=String(i===1?r.min:Math.min(r.min,v));
+        r.input.max=String(i===1?r.max:Math.max(r.max,v));
+        r.input.value=String(v);
+      }
     });
   };
   var ajouterRegulateurs = function(f) {
     var spec=[
       ["hauteur",t("Hauteur à franchir","Total rise"),.5,6,.01],
-      ["nombre",t("Nombre de contremarches","Risers"),2,60,1],
+      ["nombre",t("Nombre de contremarches","Risers"),2,40,1],
       ["blondel",t("Valeur de Blondel","Blondel value"),50,75,.25],
       ["largeur",t("Largeur de l’escalier","Stair width"),.5,3,.05]
     ];
