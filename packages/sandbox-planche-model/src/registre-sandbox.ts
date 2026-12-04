@@ -618,6 +618,7 @@ const commandes: EntreeSandbox[] = [
   // de l'assistant de la personne et journal de ce qu'il a lu. Ouverte par le bouton « Agents » du coin bas droit de la
   // vue ; famille Collaboration (Maj+L), A comme « agents », gardé sans être mis en avant (règle d'or).
   c("agents", "agent", "robot", "Ctrl+Maj+Espace, Maj+L, A", "outils", true),
+  c("propositions", "agent", "fadi:propositions", "Ctrl+Maj+Espace, Maj+L, P", "outils", true),
   // Historique d'un objet (famille F19, lot 2 ; point 73 validé le 30.11.2026) : section d'Info entité, rétablir cet objet
   // seul ; famille Collaboration (Maj+L), H comme « historique ». Aussi au clic droit sur l'objet.
   c("historique-objet", "historique", "history-toggle", "Ctrl+Maj+Espace, Maj+L, H", "outils", true),
@@ -810,6 +811,7 @@ const panneaux: EntreeSandbox[] = [
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
+  p("propositions", "fadi:propositions", "outils", true),
   p("reduire-maillage", "cube-3d-sphere", "outils", true),
   p("volume-batiment", "building-plus", "outils", true),
   p("murs-scan", "line-scan", "outils", true),
@@ -871,6 +873,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],
+  ["commande:propositions", "panneau:propositions"],
   ["commande:reduire-maillage", "panneau:reduire-maillage"],
   ["commande:volume-batiment", "panneau:volume-batiment"],
   ["commande:murs-scan", "panneau:murs-scan"],

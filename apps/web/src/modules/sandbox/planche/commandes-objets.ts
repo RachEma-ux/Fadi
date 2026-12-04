@@ -1324,12 +1324,15 @@ export const COMMANDES_REPETER: readonly CommandeRepeter[] = [{ id: "repeter-com
  * droit de la vue l'appelle ; son raccourci reste offert sans être mis en avant.
  */
 export interface CommandeAgents {
-  readonly id: "agents";
+  readonly id: "agents" | "propositions";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_AGENTS: readonly CommandeAgents[] = [{ id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" }];
+export const COMMANDES_AGENTS = [
+  { id: "agents", ...depuisRegistre("agents"), libelle: "planche.agents.titre" },
+  { id: "propositions", ...depuisRegistre("propositions"), libelle: "panneau.propositions" },
+] as const satisfies readonly CommandeAgents[];
 
 /**
  * Historique d'un objet (famille F19, lot 2 ; point 73 du 30.11.2026) : ouvre Info entité sur la section « Historique de
