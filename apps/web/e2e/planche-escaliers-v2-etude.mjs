@@ -40,11 +40,27 @@ export async function verifierEtudeEscalierV2({ page }) {
   await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
   await dialogue.locator("[data-planche-saisie-valider]").click();
-  await dialogue.getByRole("heading",{name:"Confirmer l’aperçu de l’escalier"}).waitFor();
-  assert.deepEqual(await etat(),avant);
-  await dialogue.locator('[data-saisie-champ="confirme"]').check();
-  await dialogue.locator("[data-planche-saisie-valider]").click();
-  await statut.getByText("Étude implantée").waitFor();
+  const confirmation = page.locator("[data-planche-confirmer-escalier]").getByRole("dialog", { name: "Confirmer l’aperçu de l’escalier" });
+  try {
+    await confirmation.waitFor();
+    assert.deepEqual(await etat(), avant);
+    // Le dialogue ne suffit pas : la scène Planche doit dessiner l’aperçu avant l’accord.
+    await page.waitForFunction(() => window.fadiPlanche.apercuEscalier() > 0);
+    await confirmation.locator('[data-saisie-champ="confirme"]').check();
+    await confirmation.locator("[data-planche-saisie-valider]").click();
+    await statut.getByText("Étude implantée").waitFor();
+  } catch (cause) {
+    const recu = await carte.locator("#etat-etudes-natives").textContent({ timeout: 1000 }).catch(() => null);
+    const vueHote = await etat().catch(() => null);
+    const aperçu = await page.evaluate(() => window.fadiPlanche?.apercuEscalier()).catch(() => null);
+    const dialogueRestant = await dialogue.getAttribute("aria-label", { timeout: 1000 }).catch(() => null);
+    throw new Error(JSON.stringify({
+      reçu: recu, dialogue: dialogueRestant, aperçu,
+      historiqueAvant: avant.pas, historiqueAprès: vueHote?.pas,
+      nouvellesOccurrences: vueHote?.occurrences.filter((id) => !avant.occurrences.includes(id)),
+      nouvellesÉtudes: vueHote?.etudes.filter((e) => !avant.etudes.some((a) => a.id === e.id)).map((e) => e.id),
+    }), { cause });
+  }
   const apres = await etat();
   const etude = apres.etudes.find((e) => !avant.etudes.some((a) => a.id === e.id));
   assert(etude, "une vraie annotation native C, pas un groupe SDK dépourvu de type");

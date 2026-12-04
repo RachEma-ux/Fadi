@@ -8,9 +8,9 @@
 // attribut déclaré ou d'une valeur saisie. Une valeur absente est « non évaluée ». La surface mesurée dans le dessin et
 // la contenance cadastrale sont toujours affichées à part, jamais confondues.
 
-var VERSION = "1.3.0";
+var VERSION = "1.7.0";
 var PANNEAU = "site";
-var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse"];
+var ONGLETS = ["terrain", "courbes", "unite", "biotope", "volumes", "analyse", "draper", "perimetre", "ratios", "retouches", "terrassement"];
 var MAX_POINTS = 1000;
 var MAX_CONTRAINTES = 200;
 var MAX_SEGMENTS = 60000;
@@ -27,7 +27,7 @@ var onglet = "terrain";
 var page = 0;
 var langue = "fr";
 var choisie = null;
-var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "" };
+var valeurs = { recaler: "oui", calque: "", source: "attribut", etage: "", hauteur: "", terrainAnalyse: "naturel", analyse: "pente", classes: "", tranche: "", equidistance: "", pasGrille: "", chaussee: "", trottoir: "", bordure: "", devers: "", horsPerimetre: "masquer", calqueArbres: "", baliseProjet: "", retouche: "sommet", cotePlateforme: "", talusDeblai: "", talusRemblai: "" };
 // Fichiers chargés : gardés le temps de la session, jamais dans le dessin (trop gros pour ses données).
 var releve = null;
 var dxf = null;
@@ -144,7 +144,7 @@ var T = {
     etatNaturel: function (verrou, balise, visible) { return (verrou ? "verrouillé" : "modifiable") + (balise ? ", balise « " + balise + " » " + (visible ? "visible" : "masquée") : ""); },
     etatFini: function (n, balise) { return n + " triangles" + (balise ? ", balise « " + balise + " »" : ""); },
     sansReleve: "Chargez d'abord un relevé.",
-    dxfCharge: function (n) { return "DXF chargé : " + n + " polylignes."; },
+    dxfCharge: function (n, k) { return "DXF chargé : " + n + " polylignes" + (k ? ", " + k + (k > 1 ? " points, cercles ou blocs" : " point, cercle ou bloc") : "") + "."; },
     dxfRefuse: "DXF refusé : ",
     uniteLue: function (u, declaree) { return "Coordonnées converties en mètres depuis l'unité " + (declaree ? "déclarée par le fichier" : "choisie") + " : " + u + "."; },
     titreUnite: "Unité du fichier DXF",
@@ -309,7 +309,7 @@ var T = {
     etatNaturel: function (verrou, balise, visible) { return (verrou ? "locked" : "editable") + (balise ? ", tag « " + balise + " » " + (visible ? "shown" : "hidden") : ""); },
     etatFini: function (n, balise) { return n + " triangles" + (balise ? ", tag « " + balise + " »" : ""); },
     sansReleve: "Load a survey first.",
-    dxfCharge: function (n) { return "DXF loaded: " + n + " polylines."; },
+    dxfCharge: function (n, k) { return "DXF loaded: " + n + " polylines" + (k ? ", " + k + (k > 1 ? " points, circles or blocks" : " point, circle or block") : "") + "."; },
     dxfRefuse: "DXF refused: ",
     uniteLue: function (u, declaree) { return "Coordinates converted to metres from the " + (declaree ? "unit declared by the file" : "chosen unit") + ": " + u + "."; },
     titreUnite: "DXF file unit",
@@ -366,6 +366,364 @@ var T = {
     op: { terrain: "Draw the terrain", fini: "Create the finished terrain", colorer: "Colour the terrain", retirerAnalyse: "Remove the terrain analysis", courbesTerrain: "Contour lines from the terrain", grille: "Coordinate grid", courbes: "Lay the contour lines", parcelle: "Declare a parcel", unite: "Join the parcels", retirer: "Remove a parcel", biotope: "Biotope factors", hauteur: "Declare the footprints' height", volumes: "Extrude the context" },
   },
 };
+// ——— Poser et voirie (famille F09, lot 2 ; le drapage est la commande draper-trace) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.draper = "Poser et voirie";
+  en.onglets.draper = "Place and road";
+  fr.champs.terrainDraper = "Terrain de référence";
+  en.champs.terrainDraper = "Reference terrain";
+  fr.champs.chaussee = "Largeur de la chaussée (m)";
+  en.champs.chaussee = "Carriageway width (m)";
+  fr.champs.trottoir = "Largeur de chaque trottoir (m)";
+  en.champs.trottoir = "Width of each footway (m)";
+  fr.champs.bordure = "Hauteur de bordure (m)";
+  en.champs.bordure = "Kerb height (m)";
+  fr.champs.devers = "Dévers de la chaussée (%)";
+  en.champs.devers = "Carriageway crossfall (%)";
+  fr.col.draper = ["Résultat", "Valeur"];
+  en.col.draper = ["Result", "Value"];
+  fr.note.draper = "Drapez sur le terrain les lignes choisies (le tracé suit le relief, coupé à chaque arête du terrain), posez les objets choisis sur le relief, ou balayez un profil de voirie le long d'une ligne choisie.";
+  en.note.draper = "Drape the chosen lines on the terrain (the path follows the relief, cut at each terrain edge), place the chosen objects on the relief, or sweep a road profile along a chosen line.";
+  fr.encart.draper = "Les dimensions du profil sont saisies ; rien n'est fourni par défaut. Le terrain n'est jamais modifié : le tracé drapé et la voirie sont des groupes à part ; une ligne d'origine reste en place.";
+  en.encart.draper = "The profile's dimensions are typed; nothing is provided by default. The terrain is never modified: the draped path and the road are separate groups; an original line stays in place.";
+  fr.vide.draper = "Tracez d'abord le terrain (onglet « Terrain depuis des points »), puis choisissez des lignes ou des objets dans le dessin.";
+  en.vide.draper = "Draw the terrain first (« Terrain from points » tab), then choose lines or objects in the drawing.";
+  fr.op.poser = "Poser sur le terrain";
+  en.op.poser = "Place on the terrain";
+  fr.op.voirie = "Profil de voirie";
+  en.op.voirie = "Road profile";
+  var D = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : le drapé et la pose se font à la racine du dessin.",
+      sansObjets: "Choisissez d'abord des groupes ou des composants dans le dessin (le terrain lui-même n'est pas posé).",
+      sansAxe: "Choisissez d'abord la ligne de l'axe de la voie (une suite de lignes bout à bout).",
+      axeNonContinu: "L'axe de la voie doit être une seule suite de lignes bout à bout, ouverte, sans embranchement.",
+      poser: function (n, h, v) { return n + (n > 1 ? " objets posés" : " objet posé") + " sur le terrain" + (h ? " ; " + h + " hors du terrain, laissé" + (h > 1 ? "s" : "") + " en place" : "") + (v ? " ; " + v + " verrouillé" + (v > 1 ? "s" : "") + ", non déplacé" + (v > 1 ? "s" : "") : "") + "."; },
+      rienAPoser: "Aucun objet choisi n'est au-dessus du terrain (ou tous sont verrouillés) : rien n'est déplacé.",
+      dejaPoses: "Les objets choisis sont déjà posés sur le terrain.",
+      chausseeInvalide: "Saisissez la largeur de la chaussée : un nombre de mètres plus grand que zéro.",
+      trottoirInvalide: "Saisissez la largeur de chaque trottoir : un nombre de mètres, 0 pour une voie sans trottoir.",
+      bordureInvalide: "Saisissez la hauteur de bordure : un nombre de mètres, 0 pour des trottoirs au niveau de la chaussée.",
+      deversInvalide: "Saisissez le dévers de la chaussée : un pourcentage de 0 à 10.",
+      axeHorsTerrain: "L'axe de la voie sort du terrain : choisissez un axe entièrement au-dessus du terrain.",
+      voirie: function (l, p) { return "Profil de voirie balayé sur " + l + " le long de l'axe drapé ; pente en long jusqu'à " + p + ". Le terrain n'est pas modifié."; },
+      nomVoirie: function (c) { return "Voirie — chaussée " + c; },
+      nomChaussee: "Chaussée",
+      nomTrottoirs: "Trottoirs et bordures",
+      baliseVoirie: "Voirie",
+      res: { selection: "Sélection", terrain: "Terrain de référence", voirie: "Dernière voirie" },
+      selection: function (l, o) { return l + (l > 1 ? " lignes" : " ligne") + ", " + o + (o > 1 ? " objets" : " objet"); },
+      resumeVoirie: function (l, p) { return l + ", pente en long " + p + " au plus"; },
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: draping and placing happen at the root of the drawing.",
+      sansObjets: "Choose groups or components first in the drawing (the terrain itself is not placed).",
+      sansAxe: "Choose the line of the road's axis first (a chain of lines end to end).",
+      axeNonContinu: "The road's axis must be a single open chain of lines end to end, without branches.",
+      poser: function (n, h, v) { return n + (n > 1 ? " objects placed" : " object placed") + " on the terrain" + (h ? "; " + h + " outside the terrain, left in place" : "") + (v ? "; " + v + " locked, not moved" : "") + "."; },
+      rienAPoser: "No chosen object is above the terrain (or all are locked): nothing is moved.",
+      dejaPoses: "The chosen objects already sit on the terrain.",
+      chausseeInvalide: "Type the carriageway width: a number of metres greater than zero.",
+      trottoirInvalide: "Type the width of each footway: a number of metres, 0 for a road without footways.",
+      bordureInvalide: "Type the kerb height: a number of metres, 0 for footways level with the carriageway.",
+      deversInvalide: "Type the carriageway crossfall: a percentage from 0 to 10.",
+      axeHorsTerrain: "The road's axis leaves the terrain: choose an axis entirely above the terrain.",
+      voirie: function (l, p) { return "Road profile swept over " + l + " along the draped axis; longitudinal slope up to " + p + ". The terrain is not modified."; },
+      nomVoirie: function (c) { return "Road — carriageway " + c; },
+      nomChaussee: "Carriageway",
+      nomTrottoirs: "Footways and kerbs",
+      baliseVoirie: "Road",
+      res: { selection: "Selection", terrain: "Reference terrain", voirie: "Last road" },
+      selection: function (l, o) { return l + (l > 1 ? " lines" : " line") + ", " + o + (o > 1 ? " objects" : " object"); },
+      resumeVoirie: function (l, p) { return l + ", longitudinal slope up to " + p; },
+    },
+  };
+  fr.draper = D.fr;
+  en.draper = D.en;
+})();
+// ——— Périmètre et arbres (famille F09, lot 3) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.perimetre = "Périmètre et arbres";
+  en.onglets.perimetre = "Perimeter and trees";
+  fr.champs.horsPerimetre = "Hors du périmètre";
+  en.champs.horsPerimetre = "Outside the perimeter";
+  fr.champs.calqueArbres = "Calque des arbres (DXF)";
+  en.champs.calqueArbres = "Tree layer (DXF)";
+  fr.col.perimetre = ["Arbre", "Houppier", "Hauteur", "Tronc"];
+  en.col.perimetre = ["Tree", "Crown", "Height", "Trunk"];
+  fr.note.perimetre = "Choisissez un contour fermé (une face, ou des lignes en boucle) pour rogner le terrain et le contexte au périmètre d'étude. Les arbres du relevé viennent du DXF chargé dans l'onglet « Courbes de niveau » : choisissez leur calque.";
+  en.note.perimetre = "Choose a closed outline (a face, or lines in a loop) to trim the terrain and the context to the study perimeter. The survey's trees come from the DXF loaded in the « Contour lines » tab: choose their layer.";
+  fr.encart.perimetre = "Rien n'est perdu en « masquer » : la part hors du périmètre reste dans le dessin, sur la balise « Hors périmètre » masquée. Les tailles des arbres sont lues dans leurs attributs (en mètres) ou le diamètre du cercle ; une taille absente n'est jamais devinée.";
+  en.encart.perimetre = "Nothing is lost with « hide »: the part outside the perimeter stays in the drawing, on the hidden « Outside the perimeter » tag. Tree sizes are read from their attributes (in metres) or the circle's diameter; a missing size is never guessed.";
+  fr.vide.perimetre = "Tracez d'abord le terrain, ou chargez le DXF du relevé (onglet « Courbes de niveau »).";
+  en.vide.perimetre = "Draw the terrain first, or load the survey's DXF (« Contour lines » tab).";
+  fr.op.rogner = "Rogner selon un périmètre";
+  en.op.rogner = "Trim to a perimeter";
+  fr.op.arbres = "Arbres existants";
+  en.op.arbres = "Existing trees";
+  fr.perimetre = {
+    groupeOuvert: "Fermez le groupe ouvert en édition : le périmètre et les arbres se traitent à la racine du dessin.",
+    sansContour: "Choisissez d'abord le contour du périmètre : une face sans trou, ou des lignes formant une seule boucle fermée.",
+    rienDehors: "Rien ne dépasse du périmètre : ni terrain ni objet à rogner.",
+    terrainDehors: "Le terrain est entièrement hors du périmètre : choisissez un contour qui le recoupe.",
+    rogne: function (t, o, c, m) { return "Périmètre appliqué : " + t + (t > 1 ? " terrains coupés" : " terrain coupé") + ", " + o + (o > 1 ? " objets" : " objet") + " hors du périmètre " + (m ? "masqué" + (o > 1 ? "s" : "") + " (balise « Hors périmètre »)" : "effacé" + (o > 1 ? "s" : "")) + (c ? " ; " + c + " à cheval, gardé" + (c > 1 ? "s" : "") : "") + "."; },
+    baliseHors: "Hors périmètre",
+    nomHors: function (n) { return n + " — hors périmètre"; },
+    masquer: "masquer (balise « Hors périmètre »)",
+    effacer: "effacer",
+    sansDxf: "Chargez d'abord le DXF du relevé (onglet « Courbes de niveau »).",
+    sansCalque: "Choisissez le calque des arbres : un calque du DXF qui porte des points, des cercles ou des blocs.",
+    tropArbres: function (n) { return "Plus de " + n + " arbres sur ce calque : posez-les en plusieurs fois."; },
+    arbresHors: "Aucun arbre du calque n'est au-dessus du terrain : rien n'est posé.",
+    arbres: function (n, nd, h) { return (n ? n + (n > 1 ? " arbres posés" : " arbre posé") + " à la cote du terrain" : "Aucun arbre dimensionné") + (nd ? " ; " + nd + " non dimensionné" + (nd > 1 ? "s" : "") + " (texte à leur place)" : "") + (h ? " ; " + h + " hors du terrain, non posé" + (h > 1 ? "s" : "") : "") + "."; },
+    nomArbre: function (d, h) { return "Arbre — houppier " + d + " · " + h; },
+    nomArbres: "Arbres existants",
+    baliseArbres: "Arbres existants",
+    matHouppier: "Houppier",
+    matTronc: "Tronc",
+    nonDimensionne: "Arbre non dimensionné",
+    nonEvalue: "non évalué",
+    res: { terrain: "Terrain de référence", dxf: "Relevé DXF", arbres: "Derniers arbres" },
+    resumeArbres: function (n, nd) { return n + " posé" + (n > 1 ? "s" : "") + (nd ? ", " + nd + " non dimensionné" + (nd > 1 ? "s" : "") : ""); },
+  };
+  en.perimetre = {
+    groupeOuvert: "Close the group open for editing: the perimeter and the trees are handled at the root of the drawing.",
+    sansContour: "Choose the perimeter's outline first: a face without holes, or lines forming a single closed loop.",
+    rienDehors: "Nothing extends beyond the perimeter: no terrain or object to trim.",
+    terrainDehors: "The terrain lies entirely outside the perimeter: choose an outline that overlaps it.",
+    rogne: function (t, o, c, m) { return "Perimeter applied: " + t + (t > 1 ? " terrains cut" : " terrain cut") + ", " + o + (o > 1 ? " objects" : " object") + " outside the perimeter " + (m ? "hidden (« Outside the perimeter » tag)" : "erased") + (c ? "; " + c + " straddling, kept" : "") + "."; },
+    baliseHors: "Outside the perimeter",
+    nomHors: function (n) { return n + " — outside the perimeter"; },
+    masquer: "hide (« Outside the perimeter » tag)",
+    effacer: "erase",
+    sansDxf: "Load the survey's DXF first (« Contour lines » tab).",
+    sansCalque: "Choose the tree layer: a DXF layer carrying points, circles or blocks.",
+    tropArbres: function (n) { return "More than " + n + " trees on this layer: place them in several goes."; },
+    arbresHors: "No tree of the layer is above the terrain: nothing is placed.",
+    arbres: function (n, nd, h) { return (n ? n + (n > 1 ? " trees placed" : " tree placed") + " at the terrain's level" : "No sized tree") + (nd ? "; " + nd + " not sized (text in their place)" : "") + (h ? "; " + h + " outside the terrain, not placed" : "") + "."; },
+    nomArbre: function (d, h) { return "Tree — crown " + d + " · " + h; },
+    nomArbres: "Existing trees",
+    baliseArbres: "Existing trees",
+    matHouppier: "Crown",
+    matTronc: "Trunk",
+    nonDimensionne: "Tree not sized",
+    nonEvalue: "not assessed",
+    res: { terrain: "Reference terrain", dxf: "Survey DXF", arbres: "Last trees" },
+    resumeArbres: function (n, nd) { return n + " placed" + (nd ? ", " + nd + " not sized" : ""); },
+  };
+})();
+// ——— Ratios d'urbanisme (famille F09, lot 4) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.ratios = "Ratios d'urbanisme";
+  en.onglets.ratios = "Planning ratios";
+  fr.champs.baliseProjet = "Volumes du projet (balise)";
+  en.champs.baliseProjet = "Project volumes (tag)";
+  fr.col.ratios = ["Ratio", "Projet", "Règle", "État"];
+  en.col.ratios = ["Ratio", "Project", "Rule", "Status"];
+  fr.note.ratios = "Chaque ratio du projet rapporté au terrain (l'unité foncière mesurée) est comparé à la règle de la table chargée : maximum pour l'emprise et la densité, minimum pour la pleine terre.";
+  en.note.ratios = "Each project ratio over the site (the measured land unit) is compared with the rule of the loaded table: a maximum for footprint and density, a minimum for open ground.";
+  fr.encart.ratios = "Aucune règle n'est fournie par défaut : la table (commune, version, date, source de chaque valeur) est chargée et archivée. La surface coupée des niveaux approche la densité ; ce n'est pas la surface de plancher au sens du code de l'urbanisme. Une valeur ou une règle absente est « non évaluée ».";
+  en.encart.ratios = "No rule is provided by default: the table (municipality, version, date, source of each value) is loaded and archived. The area cut at each storey approximates density; it is not the statutory floor area. A missing value or rule is « not assessed ».";
+  fr.vide.ratios = "Déclarez d'abord l'unité foncière (onglet « Unité foncière »).";
+  en.vide.ratios = "Declare the land unit first (« Land unit » tab).";
+  fr.op.reglesUrbanisme = "Table des règles d'urbanisme";
+  en.op.reglesUrbanisme = "Planning rules table";
+  var R = {
+    fr: {
+      ratios: { emprise: "Emprise au sol / terrain", densite: "Surface coupée des niveaux / terrain", pleineTerre: "Pleine terre / terrain" },
+      etats: { conforme: "Conforme", hors: "Hors règle", nonEvalue: "Non évalué" },
+      maximum: function (v) { return "≤ " + v; },
+      minimum: function (v) { return "≥ " + v; },
+      nonRelue: "non relue",
+      sansRegle: "–",
+      aucuneBalise: "–",
+      res: { terrain: "Terrain (unité foncière mesurée)", emprise: "Emprise au sol", surface: "Surface coupée des niveaux", pleineTerre: "Pleine terre", table: "Table de règles", hauteurCoupe: "Hauteur de coupe" },
+      table: function (t) { return (t.commune || "–") + (t.zone ? " · " + t.zone : "") + " · v" + t.version + " · " + t.date; },
+      sansTable: "aucune chargée",
+      raisons: { balise: "choisissez la balise des volumes du projet", niveaux: "aucun niveau déclaré", coupe: "hauteur de coupe absente de la table", pleineTerre: "revêtement de pleine terre non désigné (onglet « Pleine terre et biotope »)" },
+      reglesChargees: function (n) { return "Table de règles chargée et archivée : " + n + (n > 1 ? " règles lues." : " règle lue."); },
+      reglesRefusees: "Table de règles refusée : ",
+      archiveRefusee: "Le fichier n'a pas pu être archivé : la table n'est pas chargée.",
+      erreurs: {
+        json: "le fichier n'est pas un JSON lisible.",
+        format: "le format attendu est « fadi-regles-urbanisme/1 ».",
+        entete: "commune, version et date (AAAA-MM-JJ) sont obligatoires.",
+        regle: function (k) { return "la règle « " + k + " » doit avoir une valeur (nombre positif, au plus 100 pour un pourcentage) et une source."; },
+        vide: "aucune règle n'a de valeur.",
+      },
+      modeleEnregistre: "Modèle de table enregistré : remplissez les valeurs et leurs sources, puis chargez-le.",
+      fichierModele: "modele-regles-urbanisme.json",
+      fichierCsv: "ratios-urbanisme.csv",
+      exporte: "Tableau des ratios exporté.",
+      csvEntete: "Ratio;Projet;Règle;Source;Relue;État",
+      csvQuantites: "Quantité;Valeur",
+      oui: "oui",
+      non: "non",
+      unites: { emprise: "% du terrain, maximum", densite: "m² de surface coupée par m² de terrain, maximum", pleineTerre: "% du terrain, minimum", hauteurCoupe: "m au-dessus de chaque niveau" },
+    },
+    en: {
+      ratios: { emprise: "Footprint / site", densite: "Area cut at each storey / site", pleineTerre: "Open ground / site" },
+      etats: { conforme: "Compliant", hors: "Outside the rule", nonEvalue: "Not assessed" },
+      maximum: function (v) { return "≤ " + v; },
+      minimum: function (v) { return "≥ " + v; },
+      nonRelue: "not reviewed",
+      sansRegle: "–",
+      aucuneBalise: "–",
+      res: { terrain: "Site (measured land unit)", emprise: "Footprint", surface: "Area cut at each storey", pleineTerre: "Open ground", table: "Rules table", hauteurCoupe: "Cut height" },
+      table: function (t) { return (t.commune || "–") + (t.zone ? " · " + t.zone : "") + " · v" + t.version + " · " + t.date; },
+      sansTable: "none loaded",
+      raisons: { balise: "choose the tag of the project volumes", niveaux: "no storey declared", coupe: "cut height missing from the table", pleineTerre: "open-ground finish not designated (« Open ground and biotope » tab)" },
+      reglesChargees: function (n) { return "Rules table loaded and archived: " + n + (n > 1 ? " rules read." : " rule read."); },
+      reglesRefusees: "Rules table refused: ",
+      archiveRefusee: "The file could not be archived: the table is not loaded.",
+      erreurs: {
+        json: "the file is not readable JSON.",
+        format: "the expected format is « fadi-regles-urbanisme/1 ».",
+        entete: "municipality, version and date (YYYY-MM-DD) are required.",
+        regle: function (k) { return "the rule « " + k + " » needs a value (a positive number, at most 100 for a percentage) and a source."; },
+        vide: "no rule has a value.",
+      },
+      modeleEnregistre: "Table template saved: fill in the values and their sources, then load it.",
+      fichierModele: "planning-rules-template.json",
+      fichierCsv: "planning-ratios.csv",
+      exporte: "Ratios table exported.",
+      csvEntete: "Ratio;Project;Rule;Source;Reviewed;Status",
+      csvQuantites: "Quantity;Value",
+      oui: "yes",
+      non: "no",
+      unites: { emprise: "% of the site, maximum", densite: "m² of cut area per m² of site, maximum", pleineTerre: "% of the site, minimum", hauteurCoupe: "m above each storey" },
+    },
+  };
+  fr.ratios = R.fr;
+  en.ratios = R.en;
+})();
+// ——— Retoucher le terrain (famille F09, lot 5) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.retouches = "Retouches du terrain";
+  en.onglets.retouches = "Terrain edits";
+  fr.champs.retouche = "Au pointage (outil Maj+T, M)";
+  en.champs.retouche = "By pointing (tool Shift+T, M)";
+  fr.col.retouches = ["", ""];
+  en.col.retouches = ["", ""];
+  fr.note.retouches = "Retouchez le terrain fini : la cote d'un sommet ou une arête retournée au pointage (outil Maj+T, M), ou une rupture imposée le long des lignes choisies (pied ou crête de talus, bordure, fil d'eau) : elle prend la cote des lignes.";
+  en.note.retouches = "Edit the finished terrain: a vertex level or a flipped edge by pointing (tool Shift+T, M), or a breakline forced along the chosen lines (toe or crest of slope, kerb, gutter): it takes the lines' level.";
+  fr.encart.retouches = "Seul le terrain fini se retouche ; le terrain naturel reste celui du relevé. Chaque retouche se fait en un pas, annulable ; les analyses posées avant sont à refaire.";
+  en.encart.retouches = "Only the finished terrain is edited; the natural terrain stays as surveyed. Each edit is one undoable step; analyses laid before must be redone.";
+  fr.op.coteSommet = "Cote d'un sommet du terrain";
+  en.op.coteSommet = "Terrain vertex level";
+  fr.op.retourner = "Retourner une arête du terrain";
+  en.op.retourner = "Flip a terrain edge";
+  fr.op.rupture = "Imposer une rupture";
+  en.op.rupture = "Force a breakline";
+  var R = {
+    fr: {
+      groupeOuvert: "Fermez le groupe ouvert en édition : le terrain se retouche à la racine du dessin.",
+      sansFini: "Créez d'abord le terrain fini (Maj+T, Maj+F) : le terrain naturel n'est jamais retouché.",
+      modeSommet: "Cote d'un sommet",
+      modeArete: "Retourner une arête",
+      consigneSans: "Aucun terrain fini à retoucher.",
+      horsTerrain: "Survolez le terrain fini.",
+      consigneSommet: "Cliquez un sommet du terrain fini pour saisir sa cote.",
+      consigneArete: "Cliquez une arête du terrain fini pour la retourner.",
+      sommet: function (z) { return "sommet · z " + z; },
+      areteRetourner: "retourner cette arête",
+      areteBord: "Arête du bord du terrain : elle ne se retourne pas.",
+      areteConcave: "Les deux triangles de cette arête ne forment pas un quadrilatère convexe : elle ne se retourne pas.",
+      areteConcaveCourt: "quadrilatère non convexe : ne se retourne pas",
+      titreCote: "Cote du sommet",
+      champCote: "Cote (m)",
+      coteInvalide: "Saisissez la cote du sommet : un nombre de mètres.",
+      coteFixee: function (a, b) { return "Sommet porté de " + a + " à " + b + "."; },
+      retournee: "Arête retournée.",
+      sansLignes: "Choisissez d'abord les lignes de la rupture dans le dessin.",
+      ruptureDehors: "Une extrémité des lignes choisies est hors du terrain fini : une rupture reste sur le terrain.",
+      ruptureImposee: function (n, m) { return (n === m ? (m > 1 ? m + " segments de rupture imposés" : "Segment de rupture imposé") : n + " segments de rupture sur " + m + " imposés") + ", à la cote des lignes."; },
+      res: { terrain: "Terrain retouché", sommets: "Sommets", triangles: "Triangles", altitudes: "Altitudes" },
+    },
+    en: {
+      groupeOuvert: "Close the group open for editing: the terrain is edited at the root of the drawing.",
+      sansFini: "Create the finished terrain first (Shift+T, Shift+F): the natural terrain is never edited.",
+      modeSommet: "Vertex level",
+      modeArete: "Flip an edge",
+      consigneSans: "No finished terrain to edit.",
+      horsTerrain: "Hover over the finished terrain.",
+      consigneSommet: "Click a vertex of the finished terrain to type its level.",
+      consigneArete: "Click an edge of the finished terrain to flip it.",
+      sommet: function (z) { return "vertex · z " + z; },
+      areteRetourner: "flip this edge",
+      areteBord: "Edge on the terrain's boundary: it cannot be flipped.",
+      areteConcave: "The two triangles of this edge do not form a convex quadrilateral: it cannot be flipped.",
+      areteConcaveCourt: "non-convex quadrilateral: cannot be flipped",
+      titreCote: "Vertex level",
+      champCote: "Level (m)",
+      coteInvalide: "Type the vertex level: a number of metres.",
+      coteFixee: function (a, b) { return "Vertex moved from " + a + " to " + b + "."; },
+      retournee: "Edge flipped.",
+      sansLignes: "Choose the breakline's lines in the drawing first.",
+      ruptureDehors: "An end of the chosen lines is outside the finished terrain: a breakline stays on the terrain.",
+      ruptureImposee: function (n, m) { return (n === m ? (m > 1 ? m + " breakline segments forced" : "Breakline segment forced") : n + " of " + m + " breakline segments forced") + ", at the lines' level."; },
+      res: { terrain: "Edited terrain", sommets: "Vertices", triangles: "Triangles", altitudes: "Levels" },
+    },
+  };
+  fr.retouches = R.fr;
+  en.retouches = R.en;
+})();
+// ——— Terrasser (famille F09, lot 6) : textes ajoutés aux deux langues.
+(function () {
+  var fr = T.fr, en = T.en;
+  fr.onglets.terrassement = "Terrassement";
+  en.onglets.terrassement = "Earthworks";
+  fr.champs.cotePlateforme = "Cote de la plateforme (m)";
+  en.champs.cotePlateforme = "Platform level (m)";
+  fr.champs.talusDeblai = "Talus en déblai : base pour 1 m de haut";
+  en.champs.talusDeblai = "Cut slope: run per 1 m of rise";
+  fr.champs.talusRemblai = "Talus en remblai : base pour 1 m de haut";
+  en.champs.talusRemblai = "Fill slope: run per 1 m of rise";
+  fr.col.terrassement = ["Volume", "m³"];
+  en.col.terrassement = ["Volume", "m³"];
+  fr.note.terrassement = "Posez une plateforme sur l'emprise choisie (une face, ou des lignes en boucle) à la cote saisie, raccordée au terrain par des talus en déblai et en remblai. Les volumes comparent le terrain fini au terrain naturel ; la cote d'équilibre est celle qui égalise déblais et remblais.";
+  en.note.terrassement = "Lay a platform on the chosen footprint (a face, or lines in a loop) at the typed level, joined to the terrain by cut and fill slopes. The volumes compare the finished terrain with the natural terrain; the balance level is the one that evens out cut and fill.";
+  fr.encart.terrassement = "Seul le terrain fini est terrassé ; le terrain naturel reste celui du relevé. Les talus sont tracés par anneaux autour de l'emprise : leur pied suit le terrain à l'écart d'un anneau près. Les volumes sont exacts entre les deux surfaces.";
+  en.encart.terrassement = "Only the finished terrain is graded; the natural terrain stays as surveyed. Slopes are built in rings around the footprint: their toe follows the terrain to within one ring. Volumes are exact between the two surfaces.";
+  fr.op.plateforme = "Poser une plateforme";
+  en.op.plateforme = "Lay a platform";
+  var R = {
+    fr: {
+      sansEmprise: "Choisissez d'abord l'emprise de la plateforme : une face sans trou, ou des lignes en boucle.",
+      coteAbsente: "Saisissez la cote de la plateforme, ou faites proposer la cote d'équilibre.",
+      talusAbsent: "Saisissez la base des talus en déblai et en remblai pour 1 m de haut : des nombres plus grands que zéro.",
+      emprisDehors: "L'emprise sort du terrain fini : une plateforme se pose sur le terrain.",
+      tropDePoints: function (n) { return "Talus trop étendus (plus de " + n + " points) : choisissez une emprise plus petite ou des talus plus raides."; },
+      posee: function (c, a) { return "Plateforme posée à " + c + " (" + a + "), talus raccordés au terrain fini."; },
+      sansNaturel: "Aucun terrain naturel : les volumes comparent le terrain fini au terrain naturel.",
+      volumes: function (d, r) { return "Volumes : déblai " + d + ", remblai " + r + "."; },
+      equilibre: function (c) { return "Cote d'équilibre proposée : " + c + ". Elle est placée dans le champ ; posez la plateforme pour l'appliquer."; },
+      sansEquilibre: "Aucune cote ne fait l'équilibre dans l'étendue du terrain : déblais et remblais ne s'égalisent pas.",
+      lignes: { deblai: "Déblai", remblai: "Remblai", solde: "Solde (remblai − déblai)" },
+      res: { plateforme: "Dernière plateforme", talus: "Talus déblai / remblai", nonCalcule: "Volumes non calculés : lancez le calcul." },
+    },
+    en: {
+      sansEmprise: "Choose the platform footprint first: a face without holes, or lines in a loop.",
+      coteAbsente: "Type the platform level, or have the balance level proposed.",
+      talusAbsent: "Type the run of the cut and fill slopes per 1 m of rise: numbers greater than zero.",
+      emprisDehors: "The footprint leaves the finished terrain: a platform is laid on the terrain.",
+      tropDePoints: function (n) { return "Slopes too wide (more than " + n + " points): choose a smaller footprint or steeper slopes."; },
+      posee: function (c, a) { return "Platform laid at " + c + " (" + a + "), slopes joined to the finished terrain."; },
+      sansNaturel: "No natural terrain: volumes compare the finished terrain with the natural terrain.",
+      volumes: function (d, r) { return "Volumes: cut " + d + ", fill " + r + "."; },
+      equilibre: function (c) { return "Balance level proposed: " + c + ". It is placed in the field; lay the platform to apply it."; },
+      sansEquilibre: "No level balances within the terrain's range: cut and fill do not even out.",
+      lignes: { deblai: "Cut", remblai: "Fill", solde: "Balance (fill − cut)" },
+      res: { plateforme: "Last platform", talus: "Cut / fill slopes", nonCalcule: "Volumes not computed: run the calculation." },
+    },
+  };
+  fr.terrassement = R.fr;
+  en.terrassement = R.en;
+})();
 var tx = function () { return T[langue === "en" ? "en" : "fr"]; };
 var retenirLangue = function (d) { if (d && (d.langue === "fr" || d.langue === "en")) langue = d.langue; };
 var alerte = function (m) { return planche.message.afficher(m, "alerte"); };
@@ -829,7 +1187,7 @@ async function creerTerrainFini() {
   var motif = motifTerrainFini(t);
   if (motif) return alerte(motif);
   var naturel = t.naturels[0].objet;
-  var monde = await planche.modele.lire({ portee: "monde" });
+  var monde = await planche.modele.lire({ portee: "monde", details: true });
   var tris = [];
   monde.faces.forEach(function (f) {
     if (f.chemin.indexOf(naturel.id) < 0 || f.points.length < 3) return;
@@ -948,6 +1306,7 @@ function lireDxf(nom, brut) {
   for (var j = 0; j + 1 < paires.length; j++) if (paires[j][0] === 0 && paires[j][1] === "SECTION" && paires[j + 1][0] === 2 && paires[j + 1][1] === "ENTITIES") { debut = j + 2; break; }
   if (debut < 0) return { erreur: x.dxfVide };
   var polylignes = [];
+  var ponctuels = [];
   var ignores = {};
   var arrondis = false;
   var num = function (v) { var n = Number(v); return isFinite(n) ? n : 0; };
@@ -989,12 +1348,25 @@ function lireDxf(nom, brut) {
       if (k < paires.length && paires[k][1] === "SEQEND") entite();
       if ((drap & (16 | 64)) !== 0) ignores.POLYLINE = (ignores.POLYLINE || 0) + 1;
       else if (sommets.length >= 2) polylignes.push({ calque: calque, ferme: (drap & 1) === 1, points: sommets });
+    } else if (e.type === "POINT" || e.type === "CIRCLE") {
+      // (Lot 3) Points et cercles : arbres possibles ; le rayon d'un cercle est gardé (diamètre du houppier).
+      ponctuels.push({ calque: calque, point: [num(val(e, 10)), num(val(e, 20)), num(val(e, 30))], rayon: e.type === "CIRCLE" ? num(val(e, 40)) : null, attributs: {} });
+    } else if (e.type === "INSERT") {
+      // Bloc inséré : ses attributs (ATTRIB, étiquette 2, valeur 1) suivent jusqu'à SEQEND.
+      var attributs = {};
+      while (k < paires.length && paires[k][0] === 0 && paires[k][1] === "ATTRIB") {
+        var at = entite();
+        var etiquette = val(at, 2);
+        if (etiquette) attributs[etiquette.slice(0, 40)] = (val(at, 1) || "").slice(0, 40);
+      }
+      if (k < paires.length && paires[k][0] === 0 && paires[k][1] === "SEQEND") entite();
+      ponctuels.push({ calque: calque, point: [num(val(e, 10)), num(val(e, 20)), num(val(e, 30))], rayon: null, attributs: attributs });
     } else {
       ignores[e.type] = (ignores[e.type] || 0) + 1;
     }
   }
-  if (!polylignes.length) return { erreur: x.dxfVide };
-  return { nom: nom, polylignes: polylignes, meta: meta, ignores: ignores, arrondis: arrondis, unite: unite };
+  if (!polylignes.length && !ponctuels.length) return { erreur: x.dxfVide };
+  return { nom: nom, polylignes: polylignes, ponctuels: ponctuels, meta: meta, ignores: ignores, arrondis: arrondis, unite: unite };
 }
 
 async function chargerDxf() {
@@ -1014,11 +1386,13 @@ async function chargerDxf() {
   }
   var fu = UNITES[unite];
   r.polylignes.forEach(function (p) { p.points = p.points.map(function (q) { return [q[0] * fu, q[1] * fu, q[2] * fu]; }); });
+  r.ponctuels.forEach(function (p) { p.point = p.point.map(function (v) { return v * fu; }); if (p.rayon) p.rayon *= fu; });
   dxf = r;
   valeurs.calque = "";
+  valeurs.calqueArbres = "";
   var ign = Object.keys(r.ignores).map(function (k) { return r.ignores[k] + " " + k; });
   if (r.arrondis) ign.push(x.arrondis);
-  await info(x.dxfCharge(r.polylignes.length));
+  await info(x.dxfCharge(r.polylignes.length, r.ponctuels.length));
   if (unite !== "m" || !r.unite) await info(x.uniteLue(x.unites[unite], !!r.unite));
   if (ign.length) await info(x.ignores(ign.join(", ")));
 }
@@ -1316,7 +1690,7 @@ async function declarerHauteurs() {
   var garde = {};
   // Les attributs des faces effacées depuis sont oubliés (lecture du modèle entier : une face dans un autre groupe
   // n'est pas effacée) ; la donnée reste petite.
-  var m = await planche.modele.lire({ portee: "monde" });
+  var m = await planche.modele.lire({ portee: "monde", details: true });
   m.faces.forEach(function (f) { if (a[f.id]) garde[f.id] = a[f.id]; });
   l.forEach(function (f) { garde[f.id] = { hauteur: h, niveaux: n }; });
   await enUnPas(x.op.hauteur, function () { return planche.donnees.ecrire("projet", "emprises", garde); });
@@ -1426,11 +1800,12 @@ function couleurs(n) {
   return r;
 }
 
-var lireNombreSaisi = function (s) {
+// Nombre saisi positif ; `zero` admet 0 (une largeur de trottoir nulle, par exemple). Vide ou autre chose : null.
+var lireNombreSaisi = function (s, zero) {
   var t = String(s || "").trim().replace(/[\s\u00a0\u202f]/g, "").replace(",", ".");
   if (!/^\d+(\.\d+)?$/.test(t)) return null;
   var v = Number(t);
-  return isFinite(v) && v > 0 ? v : null;
+  return isFinite(v) && (v > 0 || (zero && v === 0)) ? v : null;
 };
 /** Limites de classes saisies « 5 ; 10 ; 20 » : nombres positifs strictement croissants, ou un motif de refus. */
 function lireLimites(texte) {
@@ -1451,12 +1826,79 @@ function terrainAnalyse(t) {
   return naturel ? { objet: naturel.objet, genre: "naturel" } : null;
 }
 
-/** Triangles (coordonnées du modèle) d'un objet, lus en portée « monde » ; une face plus grande est découpée en éventail. */
+/**
+ * Triangulation par oreilles d'une face (sommets 3D, trous éventuels), projetée sur le plan de sa plus grande composante
+ * de normale. La Planche fusionne les triangles coplanaires : une face lue peut être un polygone non convexe, voire
+ * troué ; l'éventail ne suffit pas.
+ */
+function trianglerFace(ext, trous) {
+  var n = [0, 0, 0], tous = [ext].concat(trous || []);
+  for (var i = 0; i < ext.length; i++) {
+    var a = ext[i], b = ext[(i + 1) % ext.length];
+    n[0] += (a[1] - b[1]) * (a[2] + b[2]); n[1] += (a[2] - b[2]) * (a[0] + b[0]); n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+  }
+  var ax = Math.abs(n[0]) >= Math.abs(n[1]) && Math.abs(n[0]) >= Math.abs(n[2]) ? 0 : Math.abs(n[1]) >= Math.abs(n[2]) ? 1 : 2;
+  var u = (ax + 1) % 3, w = (ax + 2) % 3;
+  var P = [], anneaux = tous.map(function (c) { return c.map(function (q) { P.push(q); return P.length - 1; }); });
+  var p2 = function (k) { return [P[k][u], P[k][w]]; };
+  var aireA = function (r) { var s = 0; for (var i = 0; i < r.length; i++) { var a = p2(r[i]), b = p2(r[(i + 1) % r.length]); s += a[0] * b[1] - b[0] * a[1]; } return s; };
+  var boucle = anneaux[0].slice();
+  if (aireA(boucle) < 0) boucle.reverse();
+  // Trous : chacun relié au contour par un pont vers un sommet visible (du plus à droite au plus à gauche).
+  var segCoupe = function (a, b, c, d) {
+    var o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+    return ((o1 > 1e-12 && o2 < -1e-12) || (o1 < -1e-12 && o2 > 1e-12)) && ((o3 > 1e-12 && o4 < -1e-12) || (o3 < -1e-12 && o4 > 1e-12));
+  };
+  anneaux.slice(1).map(function (r) { return aireA(r) > 0 ? r.slice().reverse() : r.slice(); })
+    .sort(function (r1, r2) { return Math.max.apply(null, r2.map(function (k) { return p2(k)[0]; })) - Math.max.apply(null, r1.map(function (k) { return p2(k)[0]; })); })
+    .forEach(function (h) {
+      var im = 0;
+      h.forEach(function (k, i) { if (p2(k)[0] > p2(h[im])[0]) im = i; });
+      var M = p2(h[im]);
+      var cand = boucle.map(function (k, i) { return i; }).sort(function (i, j) { var A = p2(boucle[i]), B = p2(boucle[j]); return Math.hypot(A[0] - M[0], A[1] - M[1]) - Math.hypot(B[0] - M[0], B[1] - M[1]); });
+      var aretes = [];
+      var ajouter = function (r) { for (var i = 0; i < r.length; i++) aretes.push([p2(r[i]), p2(r[(i + 1) % r.length])]); };
+      ajouter(boucle); anneaux.slice(1).forEach(ajouter);
+      var j = cand.find(function (i) { var V = p2(boucle[i]); return !aretes.some(function (e) { return segCoupe(M, V, e[0], e[1]); }); });
+      if (j === undefined) j = cand[0];
+      var hr = h.slice(im).concat(h.slice(0, im + 1));
+      boucle = boucle.slice(0, j + 1).concat(hr, [boucle[j]], boucle.slice(j + 1));
+    });
+  // Oreilles.
+  var r = boucle.slice(), tris = [], garde = 0;
+  var dansTri = function (q, a, b, c) { return orient(a, b, q) >= -1e-12 && orient(b, c, q) >= -1e-12 && orient(c, a, q) >= -1e-12; };
+  while (r.length > 3 && garde++ < 100000) {
+    var trouve = false;
+    for (var i2 = 0; i2 < r.length; i2++) {
+      var ia = r[(i2 + r.length - 1) % r.length], ib = r[i2], ic = r[(i2 + 1) % r.length];
+      var A = p2(ia), B = p2(ib), C = p2(ic), o = orient(A, B, C);
+      if (o <= 1e-12) continue;
+      var bloque = r.some(function (k) {
+        if (k === ia || k === ib || k === ic) return false;
+        var Q = p2(k);
+        if ((Q[0] === A[0] && Q[1] === A[1]) || (Q[0] === B[0] && Q[1] === B[1]) || (Q[0] === C[0] && Q[1] === C[1])) return false;
+        return dansTri(Q, A, B, C);
+      });
+      if (bloque) continue;
+      tris.push([P[ia], P[ib], P[ic]]);
+      r.splice(i2, 1);
+      trouve = true;
+      break;
+    }
+    // Plus d'oreille franche (sommets alignés, polygone dégénéré) : le sommet le moins saillant part en éventail.
+    if (!trouve) { tris.push([P[r[r.length - 1]], P[r[0]], P[r[1]]]); r.splice(0, 1); }
+  }
+  if (r.length === 3) tris.push([P[r[0]], P[r[1]], P[r[2]]]);
+  return tris.filter(function (t) { return Math.abs(orient([t[0][u], t[0][w]], [t[1][u], t[1][w]], [t[2][u], t[2][w]])) > 1e-14; });
+}
+
+/** Triangles (coordonnées du modèle) d'un objet, lus en portée « monde » (avec détails pour les trous). */
 function trianglesDe(monde, id) {
   var tris = [];
   monde.faces.forEach(function (f) {
     if (f.chemin.indexOf(id) < 0 || f.points.length < 3) return;
-    for (var k = 1; k + 1 < f.points.length; k++) tris.push([f.points[0], f.points[k], f.points[k + 1]]);
+    if (f.points.length === 3 && !f.trous) { tris.push([f.points[0], f.points[1], f.points[2]]); return; }
+    trianglerFace(f.points, f.contoursTrous || []).forEach(function (t) { tris.push(t); });
   });
   return tris;
 }
@@ -1586,7 +2028,7 @@ async function preparerAnalyse() {
   if (t.dans) { await alerte(x.groupeOuvertAnalyse); return null; }
   var choix = terrainAnalyse(t);
   if (!choix) { await alerte(x.sansTerrain); return null; }
-  var monde = await planche.modele.lire({ portee: "monde" });
+  var monde = await planche.modele.lire({ portee: "monde", details: true });
   var tris = trianglesDe(monde, choix.objet.id);
   if (!tris.length) { await alerte(x.naturelVide); return null; }
   if (tris.length > MAX_TRIANGLES_ANALYSE) { await alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE)); return null; }
@@ -1940,7 +2382,7 @@ async function activerLecture(d) {
   lecture.sep = (await planche.unites.lire()).separateur;
   var t = await terrains();
   lecture.choix = t.dans ? null : terrainAnalyse(t);
-  lecture.tris = lecture.choix ? trianglesDe(await planche.modele.lire({ portee: "monde" }), lecture.choix.objet.id) : [];
+  lecture.tris = lecture.choix ? trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), lecture.choix.objet.id) : [];
   var site = await planche.site.lire();
   lecture.nord = site && site.emplacement && typeof site.emplacement.nord === "number" ? site.emplacement.nord : null;
   var x = tx();
@@ -2025,6 +2467,1451 @@ planche.outil.sur("lire-terrain", "annulation", function (d) {
 
 // ——————————————————————————————————————————————— Panneau
 
+// ——————————————————————————————— Poser sur le terrain et voirie (famille F09, lot 2, mission M3)
+//
+// Le terrain de référence (naturel, ou fini s'il existe et qu'il est choisi) n'est jamais modifié : le tracé drapé et la
+// voirie sont des groupes à part, posés sur leur balise ; une ligne d'origine reste en place. La cote du terrain sous un
+// point est celle du triangle qui le contient (plan du triangle), sans lissage ni valeur supposée hors du terrain.
+
+var COULEUR_CHAUSSEE = "#6f7378";
+var COULEUR_TROTTOIRS = "#cfc8b8";
+
+/** Index en grille des triangles du terrain (en plan), pour trouver vite ceux qu'un point ou un segment touche. */
+function indexTerrain(tris) {
+  var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  tris.forEach(function (tr) { tr.forEach(function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }); });
+  var n = Math.max(1, Math.ceil(Math.sqrt(tris.length)));
+  var cx = Math.max((x1 - x0) / n, 1e-6), cy = Math.max((y1 - y0) / n, 1e-6);
+  var cases = {};
+  var col = function (x) { return Math.min(n - 1, Math.max(0, Math.floor((x - x0) / cx))); };
+  var lig = function (y) { return Math.min(n - 1, Math.max(0, Math.floor((y - y0) / cy))); };
+  tris.forEach(function (tr, k) {
+    var a = col(Math.min(tr[0][0], tr[1][0], tr[2][0])), b = col(Math.max(tr[0][0], tr[1][0], tr[2][0]));
+    var c = lig(Math.min(tr[0][1], tr[1][1], tr[2][1])), d = lig(Math.max(tr[0][1], tr[1][1], tr[2][1]));
+    for (var i = a; i <= b; i++) for (var j = c; j <= d; j++) (cases[i + "," + j] = cases[i + "," + j] || []).push(k);
+  });
+  return {
+    tris: tris,
+    dans: function (xa, ya, xb, yb) {
+      if (Math.max(xa, xb) < x0 - 1e-9 || Math.min(xa, xb) > x1 + 1e-9 || Math.max(ya, yb) < y0 - 1e-9 || Math.min(ya, yb) > y1 + 1e-9) return [];
+      var vus = {}, r = [];
+      for (var i = col(Math.min(xa, xb)); i <= col(Math.max(xa, xb)); i++) {
+        for (var j = lig(Math.min(ya, yb)); j <= lig(Math.max(ya, yb)); j++) {
+          (cases[i + "," + j] || []).forEach(function (k) { if (!vus[k]) { vus[k] = true; r.push(k); } });
+        }
+      }
+      return r;
+    },
+  };
+}
+
+/** Cote du terrain à la verticale d'un point (plan du triangle qui le contient), ou null hors du terrain. */
+function coteSous(idx, q) {
+  var ks = idx.dans(q[0], q[1], q[0], q[1]);
+  for (var i = 0; i < ks.length; i++) {
+    var tr = idx.tris[ks[i]], a = tr[0], b = tr[1], c = tr[2];
+    var d = orient(a, b, c);
+    if (Math.abs(d) < EPS) continue;
+    var l1 = orient(b, c, q) / d, l2 = orient(c, a, q) / d, l3 = 1 - l1 - l2;
+    if (l1 >= -1e-9 && l2 >= -1e-9 && l3 >= -1e-9) return l1 * a[2] + l2 * b[2] + l3 * c[2];
+  }
+  return null;
+}
+
+/**
+ * Segment drapé : coupé à chaque arête du terrain qu'il traverse en plan, chaque morceau à la cote du terrain. Rend les
+ * morceaux au-dessus du terrain (`segments`) et dit si une partie en sort (`dehors`).
+ */
+function draperSegment(idx, A, B) {
+  var ts = [0, 1];
+  var dx = B[0] - A[0], dy = B[1] - A[1];
+  idx.dans(A[0], A[1], B[0], B[1]).forEach(function (k) {
+    var tr = idx.tris[k];
+    for (var i = 0; i < 3; i++) {
+      var p = tr[i], q = tr[(i + 1) % 3];
+      var ex = q[0] - p[0], ey = q[1] - p[1];
+      var den = dx * ey - dy * ex;
+      if (Math.abs(den) < 1e-12) continue;
+      var t = ((p[0] - A[0]) * ey - (p[1] - A[1]) * ex) / den;
+      var u = ((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) / den;
+      if (t > 1e-9 && t < 1 - 1e-9 && u >= -1e-9 && u <= 1 + 1e-9) ts.push(t);
+    }
+  });
+  ts.sort(function (a, b) { return a - b; });
+  var uniques = [];
+  ts.forEach(function (t) { if (!uniques.length || t - uniques[uniques.length - 1] > 1e-9) uniques.push(t); });
+  var pt = function (t) { return [A[0] + dx * t, A[1] + dy * t]; };
+  var segments = [], dehors = false;
+  for (var i = 0; i + 1 < uniques.length; i++) {
+    var t0 = uniques[i], t1 = uniques[i + 1];
+    var p0 = pt(t0), p1 = pt(t1);
+    var z0 = coteSous(idx, p0), z1 = coteSous(idx, p1), zm = coteSous(idx, pt((t0 + t1) / 2));
+    if (z0 === null || z1 === null || zm === null) { dehors = true; continue; }
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) < 1e-6) continue;
+    segments.push([[p0[0], p0[1], z0], [p1[0], p1[1], z1]]);
+  }
+  return { segments: segments, dehors: dehors };
+}
+
+/** Lignes choisies (arêtes, et contour des faces choisies) du contexte courant, sans doublon. */
+async function lignesChoisies() {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var r = [], vues = {};
+  var cle = function (a, b) { var u = a.map(function (v) { return v.toFixed(6); }).join(","), w = b.map(function (v) { return v.toFixed(6); }).join(","); return u < w ? u + "|" + w : w + "|" + u; };
+  var ajouter = function (a, b) { var k = cle(a, b); if (!vues[k] && Math.hypot(b[0] - a[0], b[1] - a[1]) > 1e-9) { vues[k] = true; r.push([a, b]); } };
+  m.aretes.forEach(function (e) { if (pris[e.id]) ajouter(e.points[0], e.points[1]); });
+  m.faces.forEach(function (f) { if (pris[f.id]) for (var i = 0; i < f.points.length; i++) ajouter(f.points[i], f.points[(i + 1) % f.points.length]); });
+  return r;
+}
+
+/** Objets choisis à la racine (groupes et composants), sans les terrains eux-mêmes. */
+async function objetsChoisis(t) {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var terrainsIds = {};
+  t.naturels.concat(t.finis).forEach(function (k) { terrainsIds[k.objet.id] = true; });
+  return (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && pris[o.id] && !terrainsIds[o.id]; });
+}
+
+/** Terrain de référence et son index ; null (alerte posée) si le contexte ou le terrain ne le permet pas. */
+async function preparerDrape() {
+  var x = tx(), y = x.draper;
+  var t = await terrains();
+  if (t.dans) { await alerte(y.groupeOuvert); return null; }
+  var choix = terrainAnalyse(t);
+  if (!choix) { await alerte(x.sansTerrain); return null; }
+  var tris = trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), choix.objet.id);
+  if (!tris.length) { await alerte(x.naturelVide); return null; }
+  if (tris.length > MAX_TRIANGLES_ANALYSE) { await alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE)); return null; }
+  return { terrains: t, choix: choix, idx: indexTerrain(tris) };
+}
+
+/** Lignes en groupe : tracées à droite du dessin (rien ne se soude), faces fermées effacées, groupe ramené en place. */
+async function groupeDeLignes(segs, nom) {
+  var b = await bordDroit();
+  var minx = Infinity;
+  segs.forEach(function (sg) { minx = Math.min(minx, sg[0][0], sg[1][0]); });
+  var ecart = Math.max(0, b.x - minx);
+  var avantF = {}, avantA = {};
+  b.modele.faces.forEach(function (f) { avantF[f.id] = true; });
+  b.modele.aretes.forEach(function (a) { avantA[a.id] = true; });
+  await lignesEnLots(segs.map(function (sg) { return sg.map(function (q) { return [q[0] + ecart, q[1], q[2]]; }); }));
+  var m2 = await planche.modele.lire();
+  var faces = m2.faces.filter(function (f) { return !avantF[f.id]; }).map(function (f) { return f.id; });
+  if (faces.length) await planche.modele.effacer(faces);
+  var m3 = await planche.modele.lire();
+  var g = await planche.modele.grouper(m3.aretes.filter(function (a) { return !avantA[a.id]; }).map(function (a) { return a.id; }), nom);
+  if (ecart) await planche.modele.deplacer([g], [-ecart, 0, 0]);
+  return g;
+}
+
+/** Point d'insertion : origine d'un composant ; pour un groupe, centre du bas de sa boîte (coordonnées du modèle). */
+function pointInsertion(o, monde) {
+  if (o.genre === "composant") return o.origine;
+  var x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  var voir = function (q) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); z0 = Math.min(z0, q[2]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); };
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(o.id) >= 0) f.points.forEach(voir); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(o.id) >= 0) e.points.forEach(voir); });
+  return z0 === Infinity ? o.origine : [(x0 + x1) / 2, (y0 + y1) / 2, z0];
+}
+
+async function poserSelection() {
+  var x = tx(), y = x.draper;
+  var p = await preparerDrape();
+  if (!p) return;
+  var objets = await objetsChoisis(p.terrains);
+  if (!objets.length) return alerte(y.sansObjets);
+  var monde = await planche.modele.lire({ portee: "monde", details: true });
+  var faire = [], hors = 0, verrous = 0, deja = 0;
+  objets.forEach(function (o) {
+    if (o.verrouille) { verrous++; return; }
+    var q = pointInsertion(o, monde);
+    var z = coteSous(p.idx, q);
+    if (z === null) { hors++; return; }
+    if (Math.abs(z - q[2]) < 1e-6) { deja++; return; }
+    faire.push({ id: o.id, dz: z - q[2] });
+  });
+  if (!faire.length) return alerte(deja && !hors && !verrous ? y.dejaPoses : y.rienAPoser);
+  await enUnPas(x.op.poser, async function () {
+    for (var i = 0; i < faire.length; i++) await planche.modele.deplacer([faire[i].id], [0, 0, faire[i].dz]);
+  });
+  return info(y.poser(faire.length + deja, hors, verrous));
+}
+
+/** Lignes bout à bout en une suite ordonnée de points ; null si elles ne forment pas une seule suite ouverte. */
+function suiteDe(lignes) {
+  var cle = function (q) { return q[0].toFixed(6) + "," + q[1].toFixed(6) + "," + q[2].toFixed(6); };
+  var voisins = {}, points = {};
+  lignes.forEach(function (l, i) {
+    [0, 1].forEach(function (k) {
+      var c = cle(l[k]);
+      points[c] = l[k];
+      (voisins[c] = voisins[c] || []).push(i);
+    });
+  });
+  var bouts = Object.keys(voisins).filter(function (c) { return voisins[c].length === 1; });
+  if (bouts.length !== 2 || Object.keys(voisins).some(function (c) { return voisins[c].length > 2; })) return null;
+  var suite = [points[bouts[0]]], courant = bouts[0], pris = {};
+  for (var n = 0; n < lignes.length; n++) {
+    var i = voisins[courant].filter(function (k) { return !pris[k]; })[0];
+    if (i === undefined) return null;
+    pris[i] = true;
+    var l = lignes[i];
+    var suivant = cle(l[0]) === courant ? l[1] : l[0];
+    suite.push(suivant);
+    courant = cle(suivant);
+  }
+  return suite.length === lignes.length + 1 ? suite : null;
+}
+
+/** Profil de voirie : triangles balayés le long de l'axe drapé ; { chaussee (en toit), trottoirs (bordures comprises) }. */
+function trianglesVoirie(axe, w, t, h, d) {
+  var n = axe.length;
+  var dir = [];
+  for (var i = 0; i + 1 < n; i++) {
+    var dx = axe[i + 1][0] - axe[i][0], dy = axe[i + 1][1] - axe[i][1], l = Math.hypot(dx, dy);
+    dir.push([dx / l, dy / l]);
+  }
+  // Profil en travers, de l'axe vers l'extérieur : [décalage en plan, écart de cote].
+  var profil = [[0, 0], [w / 2, -(w / 2) * d]];
+  if (t > 0) {
+    if (h > 0) profil.push([w / 2, -(w / 2) * d + h]);
+    profil.push([w / 2 + t, -(w / 2) * d + h]);
+  }
+  var stations = axe.map(function (q, i) {
+    var a = dir[Math.max(0, i - 1)], b = dir[Math.min(dir.length - 1, i)];
+    var tx2 = a[0] + b[0], ty2 = a[1] + b[1], lt = Math.hypot(tx2, ty2);
+    var tg = lt < 1e-9 ? b : [tx2 / lt, ty2 / lt];
+    var nrm = [-tg[1], tg[0]];
+    // Onglet : le décalage reste perpendiculaire aux deux segments voisins (borné pour un angle très fermé).
+    var k = 1 / Math.max(0.25, nrm[0] * -b[1] + nrm[1] * b[0]);
+    var cote = function (s) { return profil.map(function (pr) { return [q[0] + s * nrm[0] * pr[0] * k, q[1] + s * nrm[1] * pr[0] * k, q[2] + pr[1]]; }); };
+    return { gauche: cote(1), droite: cote(-1) };
+  });
+  var r = { chaussee: [], trottoirs: [] };
+  var tris;
+  var garder = function (a, b, c) {
+    var u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    if (Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) >= 2e-6) tris.push([a, b, c]);
+  };
+  for (var s = 0; s + 1 < n; s++) {
+    for (var j = 0; j + 1 < profil.length; j++) {
+      // Premier pan : la chaussée ; les suivants : bordures et trottoirs.
+      tris = j === 0 ? r.chaussee : r.trottoirs;
+      var G = stations[s].gauche, G2 = stations[s + 1].gauche, D = stations[s].droite, D2 = stations[s + 1].droite;
+      // Côté gauche (vers +n) : sens trigonométrique vu de dessus ; côté droit : sens inverse.
+      garder(G[j], G2[j], G2[j + 1]);
+      garder(G[j], G2[j + 1], G[j + 1]);
+      garder(D[j], D2[j + 1], D2[j]);
+      garder(D[j], D[j + 1], D2[j + 1]);
+    }
+  }
+  return r;
+}
+
+async function tracerVoirie() {
+  var x = tx(), y = x.draper;
+  var sep = (await planche.unites.lire()).separateur;
+  var w = lireNombreSaisi(valeurs.chaussee);
+  if (w === null) return alerte(y.chausseeInvalide);
+  var t = lireNombreSaisi(valeurs.trottoir, true);
+  if (t === null) return alerte(y.trottoirInvalide);
+  var h = lireNombreSaisi(valeurs.bordure, true);
+  if (h === null) return alerte(y.bordureInvalide);
+  var d = lireNombreSaisi(valeurs.devers, true);
+  if (d === null || d > 10) return alerte(y.deversInvalide);
+  var p = await preparerDrape();
+  if (!p) return;
+  var lignes = await lignesChoisies();
+  if (!lignes.length) return alerte(y.sansAxe);
+  var suite = suiteDe(lignes);
+  if (!suite) return alerte(y.axeNonContinu);
+  // Axe drapé : chaque segment coupé aux arêtes du terrain ; l'axe entier doit être au-dessus du terrain.
+  var axe = [];
+  for (var i = 0; i + 1 < suite.length; i++) {
+    var r = draperSegment(p.idx, suite[i], suite[i + 1]);
+    if (r.dehors || !r.segments.length) return alerte(y.axeHorsTerrain);
+    r.segments.forEach(function (sg) {
+      if (!axe.length || Math.hypot(axe[axe.length - 1][0] - sg[0][0], axe[axe.length - 1][1] - sg[0][1]) > 1e-6) axe.push(sg[0]);
+      axe.push(sg[1]);
+    });
+  }
+  var longueur = 0, penteMax = 0;
+  for (var k = 0; k + 1 < axe.length; k++) {
+    var dh = Math.hypot(axe[k + 1][0] - axe[k][0], axe[k + 1][1] - axe[k][1]);
+    longueur += dh;
+    if (dh > 1e-9) penteMax = Math.max(penteMax, Math.abs(axe[k + 1][2] - axe[k][2]) / dh);
+  }
+  var tv = trianglesVoirie(axe, w, t, h, d / 100);
+  if (tv.chaussee.length + tv.trottoirs.length > MAX_TRIANGLES_ANALYSE) return alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE));
+  var texteW = fixe(w, w === Math.round(w) ? 0 : 2, sep) + " m";
+  var texteL = fixe(longueur, 2, sep) + " m", texteP = fixe(penteMax * 100, 1, sep) + " %";
+  await enUnPas(x.op.voirie, async function () {
+    // Teintes d'affichage seulement (gris de chaussée, pierre des trottoirs) : chaque pan dans son groupe, puis la voie.
+    var parts = [await groupeDeTriangles(tv.chaussee, y.nomChaussee, await planche.matieres.creer(y.nomChaussee, COULEUR_CHAUSSEE))];
+    if (tv.trottoirs.length) parts.push(await groupeDeTriangles(tv.trottoirs, y.nomTrottoirs, await planche.matieres.creer(y.nomTrottoirs, COULEUR_TROTTOIRS)));
+    var g = await planche.modele.grouper(parts, y.nomVoirie(texteW));
+    await planche.balises.appliquer([g], await planche.balises.creer(y.baliseVoirie));
+    await planche.donnees.ecrire(g, "voirie", { source: p.choix.objet.id, chaussee: w, trottoir: t, bordure: h, devers: d, longueur: longueur, penteMax: penteMax });
+  });
+  return info(y.voirie(texteL, texteP));
+}
+
+async function etatDraper(sep) {
+  var x = tx(), y = x.draper;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  var motif = t.dans ? y.groupeOuvert : !choix ? x.sansTerrain : null;
+  ["poser-selection", "profil-voirie"].forEach(function (a) { e.inactifs[a] = motif; });
+  if (t.naturels.length && t.finis.length) e.formulaire.push({ id: "terrainAnalyse", libelle: x.champs.terrainDraper, valeur: choix && choix.genre === "fini" ? "fini" : "naturel", choix: [{ valeur: "naturel", libelle: x.naturel }, { valeur: "fini", libelle: x.fini }] });
+  e.formulaire.push({ id: "chaussee", libelle: x.champs.chaussee, valeur: valeurs.chaussee }, { id: "trottoir", libelle: x.champs.trottoir, valeur: valeurs.trottoir }, { id: "bordure", libelle: x.champs.bordure, valeur: valeurs.bordure }, { id: "devers", libelle: x.champs.devers, valeur: valeurs.devers });
+  if (!choix) { e.vide = x.vide.draper; return e; }
+  var r = y.res;
+  e.resultats.push({ libelle: r.terrain, valeur: choix.genre === "fini" ? x.fini : x.naturel });
+  if (t.dans) return e;
+  var lignes = await lignesChoisies();
+  var objets = await objetsChoisis(t);
+  e.resultats.push({ libelle: r.selection, valeur: y.selection(lignes.length, objets.length) });
+  if (!motif && !lignes.length) e.inactifs["profil-voirie"] = y.sansAxe;
+  if (!motif && !objets.length) e.inactifs["poser-selection"] = y.sansObjets;
+  var voies = await objetsAnalyse("voirie");
+  if (voies.length) { var v = voies[voies.length - 1].donnee; e.resultats.push({ libelle: r.voirie, valeur: y.resumeVoirie(fixe(v.longueur, 2, sep) + " m", fixe(v.penteMax * 100, 1, sep) + " %") }); }
+  return e;
+}
+
+// ——————————————————————————————— Périmètre d'étude et arbres existants (famille F09, lot 3, missions M4 et M5)
+//
+// Rogner : le terrain (naturel et fini) est coupé au contour choisi ; ce qui sort du périmètre (part du terrain, objets
+// du contexte entièrement dehors) est masqué sur la balise « Hors périmètre » ou effacé, au choix, en un seul pas.
+// Arbres : chaque point, cercle ou bloc du calque choisi du DXF chargé devient un arbre posé à la cote du terrain, à la
+// taille lue dans ses attributs (houppier, hauteur, tronc) ; une valeur absente donne un arbre « non dimensionné »,
+// marqué par un texte, jamais une taille devinée.
+
+var MAX_ARBRES = 150;
+var COULEUR_HOUPPIER = "#5f8f4e";
+var COULEUR_TRONC = "#7a5a3c";
+
+/**
+ * Contour choisi : une face sans trou (son contour) ou des lignes formant une seule boucle fermée ; null sinon. Une face
+ * trouée est refusée : rogner ou terrasser sur son seul contour extérieur changerait la géométrie choisie.
+ */
+async function contourChoisi() {
+  var sel = await planche.selection.lire();
+  var pris = {};
+  sel.forEach(function (id) { pris[id] = true; });
+  var m = await planche.modele.lire();
+  var faces = m.faces.filter(function (f) { return pris[f.id]; });
+  if (faces.length === 1 && faces[0].trous > 0) return null;
+  if (faces.length === 1) return { points: faces[0].points.map(function (q) { return [q[0], q[1]]; }), faces: [faces[0].id], aretes: [] };
+  if (faces.length > 1) return null;
+  var lignes = m.aretes.filter(function (e) { return pris[e.id]; });
+  if (lignes.length < 3) return null;
+  var cle = function (q) { return q[0].toFixed(6) + "," + q[1].toFixed(6); };
+  var voisins = {};
+  lignes.forEach(function (e, i) { [0, 1].forEach(function (k) { (voisins[cle(e.points[k])] = voisins[cle(e.points[k])] || []).push(i); }); });
+  if (Object.keys(voisins).some(function (c) { return voisins[c].length !== 2; })) return null;
+  var pts = [], pris2 = {}, courant = cle(lignes[0].points[0]);
+  for (var n = 0; n < lignes.length; n++) {
+    var i = voisins[courant].filter(function (k) { return !pris2[k]; })[0];
+    if (i === undefined) return null;
+    pris2[i] = true;
+    var e = lignes[i];
+    var a = cle(e.points[0]) === courant ? e.points[0] : e.points[1];
+    var b = a === e.points[0] ? e.points[1] : e.points[0];
+    pts.push([a[0], a[1]]);
+    courant = cle(b);
+  }
+  return Object.keys(pris2).length === lignes.length ? { points: pts, faces: [], aretes: lignes.map(function (e) { return e.id; }) } : null;
+}
+
+/** Morceaux convexes d'un triangle coupé par les droites des côtés du contour qui le traversent, classés dedans / dehors. */
+function couperTriangle(tr, contour) {
+  var morceaux = [tr];
+  var xs = tr.map(function (q) { return q[0]; }), ys = tr.map(function (q) { return q[1]; });
+  var bx0 = Math.min.apply(null, xs), bx1 = Math.max.apply(null, xs), by0 = Math.min.apply(null, ys), by1 = Math.max.apply(null, ys);
+  for (var i = 0; i < contour.length; i++) {
+    var a = contour[i], b = contour[(i + 1) % contour.length];
+    if (Math.max(a[0], b[0]) < bx0 || Math.min(a[0], b[0]) > bx1 || Math.max(a[1], b[1]) < by0 || Math.min(a[1], b[1]) > by1) continue;
+    var nx = b[1] - a[1], ny = a[0] - b[0], l = Math.hypot(nx, ny);
+    if (l < 1e-12) continue;
+    nx /= l; ny /= l;
+    var c = nx * a[0] + ny * a[1];
+    var suivants = [];
+    morceaux.forEach(function (p) {
+      var d = p.map(function (q) { return nx * q[0] + ny * q[1] - c; });
+      if (d.every(function (v) { return v >= -1e-9; }) || d.every(function (v) { return v <= 1e-9; })) { suivants.push(p); return; }
+      var gauche = [], droite = [];
+      for (var k = 0; k < p.length; k++) {
+        var P = p[k], Q = p[(k + 1) % p.length], dp = d[k], dq = d[(k + 1) % p.length];
+        if (dp >= -1e-9) gauche.push(P);
+        if (dp <= 1e-9) droite.push(P);
+        if ((dp > 1e-9 && dq < -1e-9) || (dp < -1e-9 && dq > 1e-9)) {
+          var t = dp / (dp - dq);
+          var I = [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t, P[2] + (Q[2] - P[2]) * t];
+          gauche.push(I);
+          droite.push(I);
+        }
+      }
+      if (gauche.length >= 3) suivants.push(gauche);
+      if (droite.length >= 3) suivants.push(droite);
+    });
+    morceaux = suivants;
+  }
+  var r = { dedans: [], dehors: [] };
+  morceaux.forEach(function (p) {
+    var g = [0, 0];
+    p.forEach(function (q) { g[0] += q[0] / p.length; g[1] += q[1] / p.length; });
+    eventail(p).forEach(function (t) { (dansPolygone(g, contour) ? r.dedans : r.dehors).push(t); });
+  });
+  return r;
+}
+
+/** Position d'un objet par rapport au contour, en plan : « dedans », « dehors » (entièrement) ou « cheval ». */
+function placeObjet(id, monde, contour) {
+  var pts = [];
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(id) >= 0) pts = pts.concat(f.points); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(id) >= 0) pts = pts.concat(e.points); });
+  if (!pts.length) return "dedans";
+  var dedans = 0;
+  pts.forEach(function (q) { if (dansPolygone(q, contour)) dedans++; });
+  if (dedans === pts.length) return "dedans";
+  if (dedans > 0) return "cheval";
+  // Aucun sommet dedans : à cheval si le contour entre dans l'objet (un de ses sommets dans une face, ou deux côtés qui
+  // se croisent en plan), dehors sinon.
+  var cotes = [];
+  monde.faces.forEach(function (f) { if (f.chemin && f.chemin.indexOf(id) >= 0) for (var i = 0; i < f.points.length; i++) cotes.push([f.points[i], f.points[(i + 1) % f.points.length]]); });
+  (monde.aretes || []).forEach(function (e) { if (e.chemin && e.chemin.indexOf(id) >= 0) cotes.push(e.points); });
+  var dansUneFace = monde.faces.some(function (f) { return f.chemin && f.chemin.indexOf(id) >= 0 && contour.some(function (q) { return dansPolygone(q, f.points); }); });
+  if (dansUneFace) return "cheval";
+  for (var k = 0; k < contour.length; k++) {
+    var a = contour[k], b = contour[(k + 1) % contour.length];
+    if (cotes.some(function (s) { return croisent(a, b, s[0], s[1]); })) return "cheval";
+  }
+  return "dehors";
+}
+
+async function rognerPerimetre() {
+  var x = tx(), y = x.perimetre;
+  var t = await terrains();
+  if (t.dans) return alerte(y.groupeOuvert);
+  var c = await contourChoisi();
+  if (!c) return alerte(y.sansContour);
+  var contour = c.points;
+  var aire2 = 0;
+  for (var i = 0; i < contour.length; i++) aire2 += contour[i][0] * contour[(i + 1) % contour.length][1] - contour[(i + 1) % contour.length][0] * contour[i][1];
+  if (Math.abs(aire2) < 1e-6) return alerte(y.sansContour);
+  var monde = await planche.modele.lire({ portee: "monde", details: true });
+  var listeT = t.naturels.concat(t.finis);
+  var coupes = listeT.map(function (k) {
+    var r = { objet: k.objet, dedans: [], dehors: [] };
+    trianglesDe(monde, k.objet.id).forEach(function (tr) { var q = couperTriangle(tr, contour); r.dedans = r.dedans.concat(q.dedans); r.dehors = r.dehors.concat(q.dehors); });
+    return r;
+  });
+  if (coupes.some(function (k) { return k.dedans.length + k.dehors.length > MAX_TRIANGLES_ANALYSE; })) return alerte(x.tropDeTriangles(MAX_TRIANGLES_ANALYSE));
+  var terrainsIds = {};
+  listeT.forEach(function (k) { terrainsIds[k.objet.id] = true; });
+  var autres = (await planche.objets.lire()).objets.filter(function (o) { return o.parent === null && !terrainsIds[o.id]; });
+  var dehors = [], cheval = 0;
+  autres.forEach(function (o) { var p = placeObjet(o.id, monde, contour); if (p === "dehors") dehors.push(o.id); else if (p === "cheval") cheval++; });
+  var masquer = valeurs.horsPerimetre !== "effacer";
+  var coupesUtiles = coupes.filter(function (k) { return k.dehors.length; });
+  if (!coupesUtiles.length && !dehors.length) return alerte(y.rienDehors);
+  if (coupes.some(function (k) { return !k.dedans.length; })) return alerte(y.terrainDehors);
+  var nouveaux = {};
+  await enUnPas(x.op.rogner, async function () {
+    var bHors = masquer ? await planche.balises.creer(y.baliseHors) : null;
+    // Chaque terrain coupé est refait : sa part dedans garde son nom, ses données, sa balise et son verrou.
+    for (var k = 0; k < coupesUtiles.length; k++) {
+      var ct = coupesUtiles[k];
+      var donnees = (await planche.donnees.lire(ct.objet.id)) || {};
+      var g = await groupeDeTriangles(ct.dedans, ct.objet.nom, ct.objet.matiere || null);
+      nouveaux[ct.objet.id] = g;
+      for (var cle in donnees) await planche.donnees.ecrire(g, cle, donnees[cle]);
+      if (ct.objet.balise) await planche.balises.appliquer([g], ct.objet.balise);
+      if (masquer) {
+        var h = await groupeDeTriangles(ct.dehors, y.nomHors(ct.objet.nom), ct.objet.matiere || null);
+        await planche.balises.appliquer([h], bHors);
+      }
+    }
+    // Un terrain verrouillé (le naturel l'est dès que le terrain fini existe) est déverrouillé le temps de l'effacer ;
+    // sa part gardée reprend son verrou plus bas.
+    var verrouilles = coupesUtiles.filter(function (k) { return k.objet.verrouille; }).map(function (k) { return k.objet.id; });
+    if (verrouilles.length) await planche.objets.verrouiller(verrouilles, false);
+    await planche.modele.effacer(coupesUtiles.map(function (k) { return k.objet.id; }));
+    // Le terrain fini garde le lien vers son terrain naturel refait.
+    for (var f in nouveaux) {
+      var d2 = (await planche.donnees.lire(nouveaux[f])) || {};
+      if (d2["terrain-fini"] && nouveaux[d2["terrain-fini"].source]) {
+        var tf = d2["terrain-fini"];
+        tf.source = nouveaux[tf.source];
+        await planche.donnees.ecrire(nouveaux[f], "terrain-fini", tf);
+      }
+    }
+    for (var v in nouveaux) {
+      var o = listeT.filter(function (k) { return k.objet.id === v; })[0].objet;
+      if (o.verrouille) await planche.objets.verrouiller([nouveaux[v]], true);
+    }
+    if (dehors.length) {
+      if (masquer) await planche.balises.appliquer(dehors, bHors);
+      else await planche.modele.effacer(dehors);
+    }
+    if (masquer) await planche.balises.afficher(bHors, false);
+  });
+  return info(y.rogne(coupesUtiles.length, dehors.length, cheval, masquer));
+}
+
+// ——— Arbres existants depuis le relevé (DXF)
+
+/** Attributs d'un arbre, lus par nom (sans accents ni casse) ; valeurs en mètres, sinon absentes. */
+function tailleArbre(p) {
+  var a = {};
+  Object.keys(p.attributs || {}).forEach(function (k) {
+    var n = k.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+    var v = lireNombreSaisi(p.attributs[k]);
+    if (v === null) return;
+    if (/^(houppier|couronne|diametre_?houppier|crown)/.test(n)) a.houppier = v;
+    else if (/^(hauteur|haut|height|h)$/.test(n)) a.hauteur = v;
+    else if (/^(tronc|diametre_?tronc|trunk)/.test(n)) a.tronc = v;
+    else if (/^(circonference|circ)/.test(n)) a.tronc = v / Math.PI;
+  });
+  // Un cercle dessiné donne le houppier par son diamètre (géométrie lue, pas devinée).
+  if (a.houppier === undefined && p.rayon) a.houppier = 2 * p.rayon;
+  return a;
+}
+
+var ponctuelsChoisis = function () { return dxf && dxf.ponctuels ? dxf.ponctuels.filter(function (p) { return p.calque === valeurs.calqueArbres; }) : []; };
+
+/** Triangles d'un arbre : houppier en icosaèdre subdivisé, tronc en prisme octogonal (s'il est dimensionné). */
+function trianglesArbre(q, a) {
+  var r = a.houppier / 2;
+  var cz = q[2] + Math.max(a.hauteur - r, r);
+  var phi = (1 + Math.sqrt(5)) / 2;
+  var v = [[-1, phi, 0], [1, phi, 0], [-1, -phi, 0], [1, -phi, 0], [0, -1, phi], [0, 1, phi], [0, -1, -phi], [0, 1, -phi], [phi, 0, -1], [phi, 0, 1], [-phi, 0, -1], [-phi, 0, 1]];
+  var f = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  var unit = function (p) { var l = Math.hypot(p[0], p[1], p[2]); return [p[0] / l, p[1] / l, p[2] / l]; };
+  var place = function (p) { return [q[0] + p[0] * r, q[1] + p[1] * r, cz + p[2] * r]; };
+  var houppier = [];
+  f.forEach(function (t) {
+    var A = unit(v[t[0]]), B = unit(v[t[1]]), C = unit(v[t[2]]);
+    var ab = unit([A[0] + B[0], A[1] + B[1], A[2] + B[2]]), bc = unit([B[0] + C[0], B[1] + C[1], B[2] + C[2]]), ca = unit([C[0] + A[0], C[1] + A[1], C[2] + A[2]]);
+    [[A, ab, ca], [ab, B, bc], [ca, bc, C], [ab, bc, ca]].forEach(function (s) { houppier.push(s.map(place)); });
+  });
+  var tronc = [];
+  if (a.tronc) {
+    var rt = a.tronc / 2, haut = cz - r * 0.6;
+    for (var k = 0; k < 8; k++) {
+      var t0 = (k * Math.PI) / 4, t1 = ((k + 1) * Math.PI) / 4;
+      var p0 = [q[0] + rt * Math.cos(t0), q[1] + rt * Math.sin(t0)], p1 = [q[0] + rt * Math.cos(t1), q[1] + rt * Math.sin(t1)];
+      tronc.push([[p0[0], p0[1], q[2]], [p1[0], p1[1], q[2]], [p1[0], p1[1], haut]]);
+      tronc.push([[p0[0], p0[1], q[2]], [p1[0], p1[1], haut], [p0[0], p0[1], haut]]);
+    }
+  }
+  return { houppier: houppier, tronc: tronc };
+}
+
+async function poserArbres() {
+  var x = tx(), y = x.perimetre;
+  var sep = (await planche.unites.lire()).separateur;
+  if (!dxf) return alerte(y.sansDxf);
+  if (!valeurs.calqueArbres) return alerte(y.sansCalque);
+  var l = ponctuelsChoisis();
+  if (!l.length) return alerte(y.sansCalque);
+  if (l.length > MAX_ARBRES) return alerte(y.tropArbres(MAX_ARBRES));
+  var p = await preparerDrape();
+  if (!p) return;
+  var tous = [];
+  dxf.polylignes.forEach(function (pl) { tous = tous.concat(pl.points); });
+  var dec = decalageDe(tous.length ? tous : l.map(function (k) { return k.point; }));
+  var faire = [], hors = 0;
+  l.forEach(function (k) {
+    var q = [k.point[0] - dec[0], k.point[1] - dec[1]];
+    var z = coteSous(p.idx, q);
+    if (z === null) { hors++; return; }
+    faire.push({ q: [q[0], q[1], z], a: tailleArbre(k) });
+  });
+  if (!faire.length) return alerte(y.arbresHors);
+  var dimensionnes = faire.filter(function (k) { return k.a.houppier && k.a.hauteur; });
+  var nd = faire.length - dimensionnes.length;
+  await enUnPas(x.op.arbres, async function () {
+    var bA = await planche.balises.creer(y.baliseArbres);
+    var groupes = [];
+    var mH = dimensionnes.length ? await planche.matieres.creer(y.matHouppier, COULEUR_HOUPPIER) : null;
+    var mT = dimensionnes.some(function (k) { return k.a.tronc; }) ? await planche.matieres.creer(y.matTronc, COULEUR_TRONC) : null;
+    for (var i = 0; i < dimensionnes.length; i++) {
+      var k = dimensionnes[i];
+      var tr = trianglesArbre(k.q, k.a);
+      var parts = [await groupeDeTriangles(tr.houppier, y.matHouppier, mH)];
+      if (tr.tronc.length) parts.push(await groupeDeTriangles(tr.tronc, y.matTronc, mT));
+      var g = await planche.modele.grouper(parts, y.nomArbre(fixe(k.a.houppier, 1, sep) + " m", fixe(k.a.hauteur, 1, sep) + " m"));
+      await planche.donnees.ecrire(g, "arbre", { houppier: k.a.houppier, hauteur: k.a.hauteur, tronc: k.a.tronc === undefined ? null : k.a.tronc });
+      groupes.push(g);
+    }
+    if (groupes.length) {
+      var tout = await planche.modele.grouper(groupes, y.nomArbres);
+      await planche.balises.appliquer([tout], bA);
+      await planche.donnees.ecrire(tout, "arbres", { calque: valeurs.calqueArbres, poses: groupes.length, nonDimensionnes: nd, hors: hors });
+    }
+    // Non dimensionnés : un texte à leur place, sans volume (aucune taille n'est devinée).
+    for (var j = 0; j < faire.length; j++) {
+      if (faire[j].a.houppier && faire[j].a.hauteur) continue;
+      var q = faire[j].q;
+      await planche.textes.creer(q, [q[0], q[1], q[2] + 1.5], y.nonDimensionne, bA);
+    }
+  });
+  return info(y.arbres(dimensionnes.length, nd, hors));
+}
+
+async function etatPerimetre(sep) {
+  var x = tx(), y = x.perimetre;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var t = await terrains();
+  var choix = terrainAnalyse(t);
+  e.formulaire.push({ id: "horsPerimetre", libelle: x.champs.horsPerimetre, valeur: valeurs.horsPerimetre, choix: [{ valeur: "masquer", libelle: y.masquer }, { valeur: "effacer", libelle: y.effacer }] });
+  var calques = {};
+  ((dxf && dxf.ponctuels) || []).forEach(function (p) { calques[p.calque] = (calques[p.calque] || 0) + 1; });
+  e.formulaire.push({ id: "calqueArbres", libelle: x.champs.calqueArbres, valeur: valeurs.calqueArbres, choix: [{ valeur: "", libelle: "–" }].concat(Object.keys(calques).sort().map(function (k) { return { valeur: k, libelle: k + " (" + calques[k] + ")" }; })) });
+  e.inactifs["rogner-perimetre"] = t.dans ? y.groupeOuvert : null;
+  e.inactifs["poser-arbres"] = t.dans ? y.groupeOuvert : !choix ? x.sansTerrain : !dxf ? y.sansDxf : !ponctuelsChoisis().length ? y.sansCalque : null;
+  if (!t.dans && !(await contourChoisi())) e.inactifs["rogner-perimetre"] = y.sansContour;
+  if (!choix && !dxf) { e.vide = x.vide.perimetre; return e; }
+  if (choix) e.resultats.push({ libelle: y.res.terrain, valeur: choix.genre === "fini" ? x.fini : x.naturel });
+  if (dxf) e.resultats.push({ libelle: y.res.dxf, valeur: dxf.nom });
+  // Arbres du calque choisi : une ligne par arbre, tailles lues ou « non évaluée ».
+  ponctuelsChoisis().forEach(function (p, i) {
+    var a = tailleArbre(p);
+    var m = function (v) { return v === undefined ? y.nonEvalue : fixe(v, 2, sep) + " m"; };
+    e.lignes.push({ genre: "ligne", ton: a.houppier && a.hauteur ? undefined : "alerte", cellules: [String(i + 1), m(a.houppier), m(a.hauteur), m(a.tronc)] });
+  });
+  var poses = await objetsAnalyse("arbres");
+  if (poses.length) { var d = poses[poses.length - 1].donnee; e.resultats.push({ libelle: y.res.arbres, valeur: y.resumeArbres(d.poses, d.nonDimensionnes) }); }
+  return e;
+}
+
+// ——————————————————————————————————————————————— Ratios d'urbanisme (lot 4)
+
+var FORMAT_URBANISME = "fadi-regles-urbanisme/1";
+// Clés de la table : sens de la comparaison et pourcentage ou non (la hauteur de coupe n'est pas comparée).
+var REGLES_URBANISME = [
+  { cle: "emprise", sens: "max", pourcent: true },
+  { cle: "densite", sens: "max", pourcent: false },
+  { cle: "pleineTerre", sens: "min", pourcent: true },
+  { cle: "hauteurCoupe", sens: null, pourcent: false },
+];
+
+/** Table lue et vérifiée : chaque règle présente a une valeur et une source ; une règle vide du modèle est absente. */
+function lireTableUrbanisme(brut) {
+  var e = tx().ratios.erreurs;
+  var d;
+  try { d = JSON.parse(texte(brut).replace(/^﻿/, "")); } catch (err) { return { erreur: e.json }; }
+  if (!d || d.format !== FORMAT_URBANISME) return { erreur: e.format };
+  if (!["commune", "version"].every(function (k) { return typeof d[k] === "string" && d[k].trim(); }) || typeof d.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) return { erreur: e.entete };
+  var r = d.regles && typeof d.regles === "object" ? d.regles : {};
+  var regles = {};
+  var n = 0;
+  for (var i = 0; i < REGLES_URBANISME.length; i++) {
+    var k = REGLES_URBANISME[i];
+    var v = r[k.cle];
+    if (v === undefined || v === null || (v && (v.valeur === null || v.valeur === undefined) && !texte(v.source).trim())) continue;
+    var ok = v && typeof v.valeur === "number" && isFinite(v.valeur) && v.valeur >= 0 && (!k.pourcent || v.valeur <= 100) && typeof v.source === "string" && v.source.trim();
+    if (!ok) return { erreur: e.regle(k.cle) };
+    regles[k.cle] = { valeur: v.valeur, source: v.source.trim().slice(0, 160), relu: v.relu === true };
+    n++;
+  }
+  if (!n) return { erreur: e.vide };
+  return { table: { commune: d.commune.trim().slice(0, 60), zone: texte(d.zone).trim().slice(0, 40), article: texte(d.article).trim().slice(0, 120), version: d.version.trim().slice(0, 20), date: d.date, regles: regles }, n: n };
+}
+
+async function chargerReglesUrbanisme() {
+  var x = tx(), y = x.ratios;
+  var f = await planche.fichiers.ouvrir([".json"], { archiver: true });
+  if (!f) return;
+  if (!f.archive) return alerte(y.archiveRefusee);
+  var r = lireTableUrbanisme(f.texte);
+  if (r.erreur) return alerte(y.reglesRefusees + r.erreur);
+  r.table.archive = { id: f.archive.id, empreinte: f.archive.empreinte, nom: String(f.nom || "").slice(0, 80) };
+  await enUnPas(x.op.reglesUrbanisme, function () { return planche.donnees.ecrire("projet", "urbanisme.regles", r.table); });
+  return info(y.reglesChargees(r.n));
+}
+
+async function enregistrerModeleUrbanisme() {
+  var y = tx().ratios;
+  var vide = function () { return { valeur: null, source: "", relu: false }; };
+  var modele = { format: FORMAT_URBANISME, commune: "", zone: "", article: "", version: "1", date: new Date().toISOString().slice(0, 10), unites: y.unites, regles: { emprise: vide(), densite: vide(), pleineTerre: vide(), hauteurCoupe: vide() } };
+  if (await planche.fichiers.enregistrer(y.fichierModele, JSON.stringify(modele, null, 2) + "\n")) await info(y.modeleEnregistre);
+}
+
+/** Quantités mesurées en direct : terrain, emprise et surface coupée des volumes de la balise choisie, pleine terre. */
+async function quantitesUrbanisme(table) {
+  var u = await uniteFonciere();
+  var q = { terrain: u.parcelles.length ? u.mesuree : null, emprise: null, surface: null, pleineTerre: null, raisons: {} };
+  var balise = valeurs.baliseProjet;
+  var ids = [];
+  if (balise) {
+    var p = await planche.geometrie.projection(null, []);
+    ids = p.solides.filter(function (s) { return s.balise === balise; }).map(function (s) { return s.id; });
+    q.emprise = ids.length ? (await planche.geometrie.projection(ids)).aire : 0;
+  } else q.raisons.emprise = q.raisons.surface = "balise";
+  var h = table && table.regles.hauteurCoupe ? table.regles.hauteurCoupe.valeur : null;
+  var niveaux = (await planche.niveaux.lire()).niveaux;
+  if (balise && h === null) q.raisons.surface = "coupe";
+  else if (balise && !niveaux.length) q.raisons.surface = "niveaux";
+  else if (balise) {
+    q.surface = 0;
+    for (var k = 0; k < niveaux.length && ids.length; k++) q.surface += (await planche.geometrie.coupe(niveaux[k].altitude + h, ids)).aire;
+  }
+  var b = await biotopeGarde();
+  if (b.pleineTerre) {
+    var rv = (await revetements()).filter(function (r) { return r.id === b.pleineTerre; })[0];
+    q.pleineTerre = rv ? rv.surface : 0;
+  } else q.raisons.pleineTerre = "pleineTerre";
+  return q;
+}
+
+/** Une ligne par ratio : valeur du projet, règle citée, état « conforme / hors règle / non évalué ». */
+function lignesRatios(q, table, sep) {
+  var y = tx().ratios;
+  var l = [];
+  var vals = { emprise: q.emprise, densite: q.surface, pleineTerre: q.pleineTerre };
+  REGLES_URBANISME.forEach(function (k) {
+    if (!k.sens) return;
+    var regle = table ? table.regles[k.cle] || null : null;
+    var ratio = q.terrain > 0 && vals[k.cle] !== null ? vals[k.cle] / q.terrain : null;
+    var projet = ratio === null ? tx().nonEvalue : k.pourcent ? fixe(ratio * 100, 1, sep) + " %" : fixe(ratio, 2, sep);
+    var texteRegle = regle ? (k.sens === "max" ? y.maximum : y.minimum)(k.pourcent ? fixe(regle.valeur, 1, sep) + " %" : fixe(regle.valeur, 2, sep)) + (regle.relu ? "" : " · " + y.nonRelue) : y.sansRegle;
+    var etat = "nonEvalue";
+    if (ratio !== null && regle) {
+      var cible = k.pourcent ? regle.valeur / 100 : regle.valeur;
+      etat = (k.sens === "max" ? ratio <= cible + 1e-9 : ratio >= cible - 1e-9) ? "conforme" : "hors";
+    }
+    l.push({ cle: k.cle, regle: regle, ratio: ratio, etat: etat, cellules: [y.ratios[k.cle], projet, texteRegle, y.etats[etat]], ton: etat === "conforme" ? "ok" : etat === "hors" ? "alerte" : "gris" });
+  });
+  return l;
+}
+
+async function tableUrbanisme() {
+  var t = await planche.donnees.lire("projet", "urbanisme.regles");
+  return t && t.regles ? t : null;
+}
+
+async function etatRatios(sep) {
+  var x = tx(), y = x.ratios;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  var balises = await planche.balises.lire();
+  if (valeurs.baliseProjet && !balises.some(function (b) { return b.id === valeurs.baliseProjet; })) valeurs.baliseProjet = "";
+  e.formulaire.push({ id: "baliseProjet", libelle: x.champs.baliseProjet, valeur: valeurs.baliseProjet, choix: [{ valeur: "", libelle: y.aucuneBalise }].concat(balises.map(function (b) { return { valeur: b.id, libelle: b.nom.slice(0, 60) }; })) });
+  var table = await tableUrbanisme();
+  var q = await quantitesUrbanisme(table);
+  if (q.terrain === null) { e.vide = x.vide.ratios; e.inactifs["exporter-ratios"] = x.vide.ratios; }
+  else lignesRatios(q, table, sep).forEach(function (r) { e.lignes.push({ genre: "ligne", ton: r.ton, cellules: r.cellules }); });
+  var m2 = function (v, cle) { return v === null ? x.nonEvaluee + (q.raisons[cle] ? " (" + y.raisons[q.raisons[cle]] + ")" : "") : aire(v, sep); };
+  e.resultats.push({ libelle: y.res.terrain, valeur: m2(q.terrain, "terrain") });
+  e.resultats.push({ libelle: y.res.emprise, valeur: m2(q.emprise, "emprise") });
+  e.resultats.push({ libelle: y.res.surface, valeur: m2(q.surface, "surface") });
+  e.resultats.push({ libelle: y.res.pleineTerre, valeur: m2(q.pleineTerre, "pleineTerre") });
+  e.resultats.push({ libelle: y.res.table, valeur: table ? y.table(table) : y.sansTable });
+  return e;
+}
+
+async function exporterRatios() {
+  var x = tx(), y = x.ratios;
+  var sep = (await planche.unites.lire()).separateur;
+  var table = await tableUrbanisme();
+  var q = await quantitesUrbanisme(table);
+  if (q.terrain === null) return alerte(x.vide.ratios);
+  var champ = function (s) { return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  var lignes = [y.csvEntete].concat(lignesRatios(q, table, sep).map(function (r) {
+    return [r.cellules[0], r.cellules[1], r.regle ? r.cellules[2].split(" · ")[0] : "", r.regle ? r.regle.source : "", r.regle ? (r.regle.relu ? y.oui : y.non) : "", r.cellules[3]].map(champ).join(";");
+  }));
+  var v = function (n) { return n === null ? x.nonEvaluee : fixe(n, 2, sep); };
+  lignes.push("", y.csvQuantites, [y.res.terrain + " (m²)", v(q.terrain)].map(champ).join(";"), [y.res.emprise + " (m²)", v(q.emprise)].map(champ).join(";"), [y.res.surface + " (m²)", v(q.surface)].map(champ).join(";"), [y.res.pleineTerre + " (m²)", v(q.pleineTerre)].map(champ).join(";"));
+  if (table) lignes.push([y.res.table, y.table(table)].map(champ).join(";"));
+  if (await planche.fichiers.enregistrer(y.fichierCsv, lignes.join("\n") + "\n")) await info(y.exporte);
+}
+
+// ——————————————————————————————— Retoucher le terrain (famille F09, lot 5, mission M2)
+//
+// Seul le terrain fini se retouche : le terrain naturel reste celui du relevé. Chaque retouche refait le groupe du terrain
+// fini (nom, données, balise et verrou gardés) en un seul pas d'annulation ; les analyses posées avant sont à refaire.
+
+var retouche = { maillage: null, objet: null, sep: ",", vise: null };
+
+/** Maillage indexé d'une soupe de triangles : sommets fusionnés par leur position en plan, triangles dans le sens direct. */
+function maillageDe(tris) {
+  var V = [], T = [], index = {};
+  var cle = function (q) { return Math.round(q[0] * 1e5) + "," + Math.round(q[1] * 1e5); };
+  var sommet = function (q) { var k = cle(q); if (index[k] === undefined) { index[k] = V.length; V.push([q[0], q[1], q[2]]); } return index[k]; };
+  tris.forEach(function (tr) {
+    var t = tr.map(sommet);
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) return;
+    var o = orient(V[t[0]], V[t[1]], V[t[2]]);
+    if (Math.abs(o) < 2e-6) return;
+    T.push(o > 0 ? t : [t[0], t[2], t[1]]);
+  });
+  return { V: V, T: T };
+}
+var trianglesDuMaillage = function (M) { return M.T.map(function (t) { return t.map(function (i) { return M.V[i].slice(); }); }); };
+
+/** Triangle du maillage qui contient le point en plan : { k, l } (coordonnées barycentriques) ou null. */
+function triangleSous(M, q) {
+  for (var k = 0; k < M.T.length; k++) {
+    var t = M.T[k], a = M.V[t[0]], b = M.V[t[1]], c = M.V[t[2]];
+    var d = orient(a, b, c);
+    var l = [orient(b, c, q) / d, orient(c, a, q) / d];
+    l.push(1 - l[0] - l[1]);
+    if (l[0] >= -1e-9 && l[1] >= -1e-9 && l[2] >= -1e-9) return { k: k, l: l };
+  }
+  return null;
+}
+var coteMaillage = function (M, s) { var t = M.T[s.k]; return s.l[0] * M.V[t[0]][2] + s.l[1] * M.V[t[1]][2] + s.l[2] * M.V[t[2]][2]; };
+
+/** Insère un point (cote donnée, sinon celle du terrain) : sommet existant, arête coupée en deux, ou triangle en trois. */
+function insererPoint(M, q, z) {
+  var s = triangleSous(M, q);
+  if (!s) return -1;
+  var t = M.T[s.k];
+  var zz = typeof z === "number" ? z : coteMaillage(M, s);
+  for (var i = 0; i < 3; i++) {
+    var v = M.V[t[i]];
+    if (Math.hypot(v[0] - q[0], v[1] - q[1]) < 1e-6) { if (typeof z === "number") v[2] = z; return t[i]; }
+  }
+  var n = M.V.length;
+  M.V.push([q[0], q[1], zz]);
+  // Sur une arête : le coefficient du sommet opposé est nul.
+  var nul = -1;
+  for (var j = 0; j < 3; j++) if (Math.abs(s.l[j]) < 1e-9) nul = j;
+  if (nul < 0) {
+    M.T.splice(s.k, 1, [t[0], t[1], n], [t[1], t[2], n], [t[2], t[0], n]);
+    return n;
+  }
+  // Sommet opposé à l'arête (u, v) : t[nul] ; l[j] est le poids de t[j] dans le triangle (t[1], t[2]) pour j = 0, etc.
+  var opp = t[nul], u = t[(nul + 1) % 3], w = t[(nul + 2) % 3];
+  M.T.splice(s.k, 1, [opp, u, n], [opp, n, w]);
+  for (var k = 0; k < M.T.length; k++) {
+    var r = M.T[k];
+    for (var e = 0; e < 3; e++) {
+      if (r[e] === w && r[(e + 1) % 3] === u) {
+        var o2 = r[(e + 2) % 3];
+        M.T.splice(k, 1, [o2, w, n], [o2, n, u]);
+        return n;
+      }
+    }
+  }
+  return n;
+}
+
+/** Retourne l'arête (u, v) : refusé au bord, ou quand le quadrilatère n'est pas strictement convexe. */
+function retournerArete(M, u, v) {
+  var E = tableAretes(M.T);
+  var tr = E.A[cleArete(u, v)];
+  if (!tr || tr.length !== 2) return "bord";
+  var p = M.T[tr[0]].filter(function (x) { return x !== u && x !== v; })[0];
+  var q = M.T[tr[1]].filter(function (x) { return x !== u && x !== v; })[0];
+  if (!croisent(M.V[u], M.V[v], M.V[p], M.V[q])) return "concave";
+  M.T[tr[0]] = orient(M.V[p], M.V[q], M.V[u]) > 0 ? [p, q, u] : [q, p, u];
+  M.T[tr[1]] = orient(M.V[p], M.V[q], M.V[v]) > 0 ? [p, q, v] : [q, p, v];
+  return null;
+}
+
+/** Terrain fini et son maillage (coordonnées du modèle), ou un motif de refus. */
+async function terrainARetoucher(t, monde) {
+  var x = tx(), y = x.retouches;
+  t = t || await terrains();
+  if (t.dans) return { motif: y.groupeOuvert };
+  if (!t.finis.length) return { motif: t.naturels.length ? y.sansFini : x.sansTerrain };
+  var f = t.finis[0];
+  var tris = trianglesDe(monde || await planche.modele.lire({ portee: "monde", details: true }), f.objet.id);
+  if (tris.length > MAX_TRIANGLES_ANALYSE) return { motif: x.tropDeTriangles(MAX_TRIANGLES_ANALYSE) };
+  return { fini: f, maillage: maillageDe(tris) };
+}
+
+/** Refait le terrain fini depuis le maillage retouché, en un pas : nom, données, balise et verrou gardés. */
+async function refaireTerrainFini(fini, M, op) {
+  var o = fini.objet;
+  var donnees = (await planche.donnees.lire(o.id)) || {};
+  return enUnPas(op, async function () {
+    var g = await groupeDeTriangles(trianglesDuMaillage(M), o.nom, o.matiere || null);
+    for (var cle in donnees) await planche.donnees.ecrire(g, cle, cle === "terrain-fini" ? Object.assign({}, donnees[cle], { triangles: M.T.length }) : donnees[cle]);
+    if (o.balise) await planche.balises.appliquer([g], o.balise);
+    if (o.verrouille) await planche.objets.verrouiller([o.id], false);
+    await planche.modele.effacer([o.id]);
+    if (o.verrouille) await planche.objets.verrouiller([g], true);
+    return g;
+  });
+}
+
+// ——— Outil « Retoucher le terrain » : cote d'un sommet, ou arête retournée, selon le réglage de l'onglet.
+
+async function activerRetouche(d) {
+  retenirLangue(d);
+  retouche.sep = (await planche.unites.lire()).separateur;
+  retouche.vise = null;
+  var r = await terrainARetoucher();
+  retouche.maillage = r.maillage || null;
+  retouche.objet = r.fini || null;
+  if (r.motif) await alerte(r.motif);
+  return apercuRetouche(null);
+}
+
+/** Élément visé sous le point : le sommet le plus proche du triangle survolé, ou son arête la plus proche. */
+function viseRetouche(q) {
+  var M = retouche.maillage;
+  if (!M || !q) return null;
+  var s = triangleSous(M, q);
+  if (!s) return null;
+  var t = M.T[s.k];
+  if (valeurs.retouche === "arete") {
+    var best = null;
+    for (var i = 0; i < 3; i++) {
+      var a = M.V[t[i]], b = M.V[t[(i + 1) % 3]];
+      var dd = Math.abs(orient(a, b, q)) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+      if (!best || dd < best.d) best = { d: dd, u: t[i], v: t[(i + 1) % 3] };
+    }
+    return { genre: "arete", u: best.u, v: best.v };
+  }
+  var k = 0;
+  for (var j = 1; j < 3; j++) if (s.l[j] > s.l[k]) k = j;
+  return { genre: "sommet", i: t[k] };
+}
+
+function apercuRetouche(q) {
+  var y = tx().retouches;
+  var M = retouche.maillage;
+  var vide = { segments: [], pointilles: [], points: [], contours: [], textes: [] };
+  if (!M) return { apercu: vide, etat: y.consigneSans, curseur: "cible" };
+  var v = viseRetouche(q);
+  retouche.vise = v;
+  if (!v) return { apercu: vide, etat: !q ? (valeurs.retouche === "arete" ? y.consigneArete : y.consigneSommet) : y.horsTerrain, curseur: "cible" };
+  if (v.genre === "sommet") {
+    var p = M.V[v.i];
+    vide.points.push(p);
+    vide.textes.push({ point: p, texte: y.sommet(fixe(p[2], 2, retouche.sep) + " m") });
+    return { apercu: vide, etat: y.consigneSommet, curseur: "cible" };
+  }
+  var a = M.V[v.u], b = M.V[v.v];
+  vide.segments.push([a, b]);
+  var E = tableAretes(M.T);
+  var tr = E.A[cleArete(v.u, v.v)];
+  var ok = tr && tr.length === 2;
+  if (ok) {
+    var p1 = M.T[tr[0]].filter(function (x) { return x !== v.u && x !== v.v; })[0];
+    var p2 = M.T[tr[1]].filter(function (x) { return x !== v.u && x !== v.v; })[0];
+    vide.pointilles.push([M.V[p1], M.V[p2]]);
+    ok = croisent(a, b, M.V[p1], M.V[p2]);
+  }
+  vide.textes.push({ point: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], texte: !tr || tr.length !== 2 ? y.areteBord : ok ? y.areteRetourner : y.areteConcaveCourt });
+  return { apercu: vide, etat: y.consigneArete, curseur: "cible" };
+}
+
+async function clicRetouche(d) {
+  retenirLangue(d);
+  var x = tx(), y = x.retouches;
+  var q = pointDe(d);
+  var v = viseRetouche(q);
+  if (!v || !retouche.maillage) return apercuRetouche(q);
+  var M = retouche.maillage;
+  if (v.genre === "sommet") {
+    var p = M.V[v.i];
+    var r = await planche.saisie.demander(y.titreCote, [{ id: "cote", libelle: y.champCote, genre: "texte", valeur: fixe(p[2], 2, retouche.sep) }]);
+    if (!r) return apercuRetouche(q);
+    var z = lireNombre(r.cote);
+    if (!isFinite(z)) { await alerte(y.coteInvalide); return apercuRetouche(q); }
+    var avant = p[2];
+    p[2] = z;
+    await refaireTerrainFini(retouche.objet, M, x.op.coteSommet);
+    await info(y.coteFixee(fixe(avant, 2, retouche.sep) + " m", fixe(z, 2, retouche.sep) + " m"));
+  } else {
+    var motif = retournerArete(M, v.u, v.v);
+    if (motif) { await alerte(motif === "bord" ? y.areteBord : y.areteConcave); return apercuRetouche(q); }
+    await refaireTerrainFini(retouche.objet, M, x.op.retourner);
+    await info(y.retournee);
+  }
+  // Le groupe est refait : le maillage est relu pour la retouche suivante.
+  var r2 = await terrainARetoucher();
+  retouche.maillage = r2.maillage || null;
+  retouche.objet = r2.fini || null;
+  await rafraichir();
+  return apercuRetouche(q);
+}
+
+planche.outil.sur("retoucher-terrain", "activation", activerRetouche);
+planche.outil.sur("retoucher-terrain", "deplacement", function (d) { retenirLangue(d); return apercuRetouche(pointDe(d)); });
+planche.outil.sur("retoucher-terrain", "clic", clicRetouche);
+planche.outil.sur("retoucher-terrain", "annulation", function (d) { retenirLangue(d); return apercuRetouche(null); });
+
+// ——— Rupture imposée dans le terrain déjà fait (pied ou crête de talus, bordure, fil d'eau).
+
+async function imposerRupture() {
+  var x = tx(), y = x.retouches;
+  var r = await terrainARetoucher();
+  if (r.motif) return alerte(r.motif);
+  var segs = await lignesChoisies();
+  if (!segs.length) return alerte(y.sansLignes);
+  var M = r.maillage;
+  // Toutes les extrémités doivent être au-dessus du terrain : une rupture n'en sort pas.
+  var dehors = segs.some(function (s) { return !triangleSous(M, s[0]) || !triangleSous(M, s[1]); });
+  if (dehors) return alerte(y.ruptureDehors);
+  // Chaque segment coupe le terrain là où il croise une arête (cote prise sur la ligne) : des triangles courts le long
+  // de la rupture, plutôt qu'un éventail de triangles effilés ; les morceaux restants sont forcés.
+  var chaines = segs.map(function (sg) {
+    var a = sg[0], b = sg[1], ts = [];
+    Object.keys(tableAretes(M.T).A).forEach(function (k) {
+      var uv = k.split(","), c = M.V[+uv[0]], d = M.V[+uv[1]];
+      var den = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]);
+      if (Math.abs(den) < 1e-12) return;
+      var t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / den;
+      var u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / den;
+      if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6) ts.push(t);
+    });
+    ts.sort(function (p, q) { return p - q; });
+    var pts = [0].concat(ts, [1]).filter(function (t, i, l) { return i === 0 || t - l[i - 1] > 1e-6; });
+    return pts.map(function (t) { return insererPoint(M, [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], a[2] + t * (b[2] - a[2])); });
+  });
+  var E = tableAretes(M.T);
+  var forcees = 0;
+  chaines.forEach(function (ch) {
+    var ok = true;
+    for (var i = 0; i + 1 < ch.length; i++) decouperContrainte(M.V, ch[i], ch[i + 1]).forEach(function (m) { if (!forcerArete(M.V, M.T, E, m[0], m[1])) ok = false; });
+    if (ok) forcees++;
+  });
+  await refaireTerrainFini(r.fini, M, x.op.rupture);
+  return info(y.ruptureImposee(forcees, segs.length));
+}
+
+async function etatRetouches(sep) {
+  var x = tx(), y = x.retouches;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  e.formulaire.push({ id: "retouche", libelle: x.champs.retouche, valeur: valeurs.retouche, choix: [{ valeur: "sommet", libelle: y.modeSommet }, { valeur: "arete", libelle: y.modeArete }] });
+  var t = await terrains();
+  var motif = t.dans ? y.groupeOuvert : !t.finis.length ? (t.naturels.length ? y.sansFini : x.sansTerrain) : null;
+  e.inactifs["imposer-rupture"] = motif || (!(await lignesChoisies()).length ? y.sansLignes : null);
+  if (motif) { e.vide = motif; return e; }
+  var f = t.finis[0];
+  var M = maillageDe(trianglesDe(await planche.modele.lire({ portee: "monde", details: true }), f.objet.id));
+  var zs = M.V.map(function (v) { return v[2]; });
+  e.resultats.push({ libelle: y.res.terrain, valeur: f.objet.nom });
+  e.resultats.push({ libelle: y.res.sommets, valeur: String(M.V.length) });
+  e.resultats.push({ libelle: y.res.triangles, valeur: String(M.T.length) });
+  if (zs.length) e.resultats.push({ libelle: y.res.altitudes, valeur: fixe(Math.min.apply(null, zs), 2, sep) + " – " + fixe(Math.max.apply(null, zs), 2, sep) + " m" });
+  return e;
+}
+
+// ——————————————————————————————— Terrasser (famille F09, lot 6, mission M1)
+//
+// Plateforme posée à une cote saisie sur une emprise choisie, raccordée au terrain fini par des talus de pente saisie
+// (base pour 1 m de haut, en déblai et en remblai) ; volumes exacts entre terrain naturel et terrain fini ; cote
+// d'équilibre proposée par dichotomie. Aucune pente ni cote n'est fournie par Fadi.
+
+var ANNEAUX_TALUS = 24;
+var MAX_POINTS_TALUS = 4000;
+var terrassement = { volumes: null, plateforme: null };
+
+/** Distance en plan d'un point au contour (fermé) d'un polygone. */
+function distanceContour(q, poly) {
+  var best = Infinity;
+  for (var i = 0; i < poly.length; i++) {
+    var a = poly[i], b = poly[(i + 1) % poly.length];
+    var dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    var t = l2 > 0 ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2)) : 0;
+    best = Math.min(best, Math.hypot(q[0] - a[0] - t * dx, q[1] - a[1] - t * dy));
+  }
+  return best;
+}
+
+/** Polygone en plan dans le sens direct, sommets confondus retirés. */
+function sensDirect(pts) {
+  var p = pts.filter(function (q, i) { var r = pts[(i + 1) % pts.length]; return Math.hypot(r[0] - q[0], r[1] - q[1]) > 1e-9; });
+  var s = 0;
+  for (var i = 0; i < p.length; i++) { var a = p[i], b = p[(i + 1) % p.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  return s < 0 ? p.slice().reverse() : p;
+}
+
+/** Cote du terrain retouché en un point hors de l'emprise : talus descendant (remblai) ou montant (déblai) depuis la cote. */
+var coteTalus = function (z, d, c, hD, hR) { return z < c ? Math.max(z, c - d / hR) : Math.min(z, c + d / hD); };
+
+/** Le point d est-il strictement dans le cercle circonscrit au triangle direct (a, b, c) ? */
+function dansCercle(a, b, c, d) {
+  var ax = a[0] - d[0], ay = a[1] - d[1], bx = b[0] - d[0], by = b[1] - d[1], cx = c[0] - d[0], cy = c[1] - d[1];
+  var det = (ax * ax + ay * ay) * (bx * cy - cx * by) - (bx * bx + by * by) * (ax * cy - cx * ay) + (cx * cx + cy * cy) * (ax * by - bx * ay);
+  return det > 1e-12 * Math.max(1, ax * ax + ay * ay + bx * bx + by * by + cx * cx + cy * cy);
+}
+
+/**
+ * Bascules de Lawson limitées aux quadrilatères plans : la surface est inchangée, chaque facette plane devient de
+ * Delaunay (les arêtes du terrain qui portent un pli ne bougent jamais).
+ */
+function legaliserPlan(M) {
+  var V = M.V, T = M.T, E = tableAretes(T);
+  var file = Object.keys(E.A), garde = 0;
+  while (file.length && garde++ < 500000) {
+    var cle = file.pop();
+    var tr = E.A[cle];
+    if (!tr || tr.length !== 2) continue;
+    var uv = cle.split(",").map(Number), u = uv[0], v = uv[1];
+    var p = T[tr[0]].filter(function (x) { return x !== u && x !== v; })[0];
+    var q = T[tr[1]].filter(function (x) { return x !== u && x !== v; })[0];
+    if (!croisent(V[u], V[v], V[p], V[q])) continue;
+    var pl = planDe([V[u], V[v], V[p]]);
+    if (!pl || Math.abs(pl[0] * V[q][0] + pl[1] * V[q][1] + pl[2] - V[q][2]) > 1e-7) continue;
+    var a = orient(V[u], V[v], V[p]) > 0 ? [V[u], V[v], V[p]] : [V[v], V[u], V[p]];
+    if (!dansCercle(a[0], a[1], a[2], V[q])) continue;
+    var i1 = tr[0], i2 = tr[1];
+    E.oter(i1);
+    E.oter(i2);
+    T[i1] = orient(V[p], V[q], V[u]) > 0 ? [p, q, u] : [q, p, u];
+    T[i2] = orient(V[p], V[q], V[v]) > 0 ? [p, q, v] : [q, p, v];
+    E.poser(i1);
+    E.poser(i2);
+    file.push(cleArete(u, p), cleArete(u, q), cleArete(v, p), cleArete(v, q));
+  }
+}
+
+/**
+ * Retire les sommets ajoutés dont l'étoile est plane (cotes finales) : le trou est re-triangulé par oreilles, la surface
+ * reste exactement la même, avec bien moins de triangles. Les sommets de `garder` restent.
+ */
+function simplifierPlan(M, garder) {
+  var V = M.V;
+  for (var passe = 0; passe < 20; passe++) {
+    var inc = V.map(function () { return []; });
+    M.T.forEach(function (t, i) { if (t) t.forEach(function (k) { inc[k].push(i); }); });
+    var touche = {}, retires = 0, ajouts = [];
+    for (var v = 0; v < V.length; v++) {
+      if (garder[v] || touche[v] || !inc[v].length) continue;
+      // Lien ordonné : chaque triangle (v, b, c) donne b → c ; un sommet du bord n'a pas de cycle fermé.
+      var suiv = {}, debut = null, ok = true;
+      inc[v].forEach(function (i) {
+        var t = M.T[i], j = t.indexOf(v), b = t[(j + 1) % 3], c = t[(j + 2) % 3];
+        if (suiv[b] !== undefined) ok = false;
+        suiv[b] = c;
+        if (debut === null) debut = b;
+      });
+      if (!ok) continue;
+      var lien = [debut], garde = 0;
+      while (garde++ < 1000) { var n = suiv[lien[lien.length - 1]]; if (n === undefined) { ok = false; break; } if (n === debut) break; lien.push(n); }
+      if (!ok || lien.length !== inc[v].length || lien.some(function (k) { return touche[k] === "retire"; })) continue;
+      var pl = planDe([V[v], V[lien[0]], V[lien[1]]]);
+      if (!pl || lien.some(function (k) { return Math.abs(pl[0] * V[k][0] + pl[1] * V[k][1] + pl[2] - V[k][2]) > 1e-7; })) continue;
+      // Oreilles sur le lien (sens direct), aucun autre sommet du lien dans l'oreille.
+      var r = lien.slice(), tris = [], g2 = 0;
+      while (r.length > 3 && g2++ < 10000) {
+        var pris = false;
+        for (var i2 = 0; i2 < r.length && !pris; i2++) {
+          var ia = r[(i2 + r.length - 1) % r.length], ib = r[i2], ic = r[(i2 + 1) % r.length];
+          if (orient(V[ia], V[ib], V[ic]) <= 1e-12) continue;
+          var dedans = r.some(function (k) { return k !== ia && k !== ib && k !== ic && orient(V[ia], V[ib], V[k]) >= -1e-12 && orient(V[ib], V[ic], V[k]) >= -1e-12 && orient(V[ic], V[ia], V[k]) >= -1e-12; });
+          if (dedans) continue;
+          tris.push([ia, ib, ic]); r.splice(i2, 1); pris = true;
+        }
+        if (!pris) break;
+      }
+      if (r.length !== 3 || orient(V[r[0]], V[r[1]], V[r[2]]) <= 1e-12) continue;
+      tris.push(r.slice());
+      inc[v].forEach(function (i) { M.T[i] = null; });
+      tris.forEach(function (t) { ajouts.push(t); });
+      touche[v] = "retire";
+      lien.forEach(function (k) { if (!touche[k]) touche[k] = true; });
+      retires++;
+    }
+    M.T = M.T.filter(function (t) { return t; }).concat(ajouts);
+    if (!retires) break;
+  }
+  // Les sommets orphelins sont retirés et les indices recompactés.
+  var nouveau = [], map = {};
+  M.T.forEach(function (t) { t.forEach(function (k) { if (map[k] === undefined) { map[k] = nouveau.length; nouveau.push(V[k]); } }); });
+  M.V = nouveau;
+  M.T = M.T.map(function (t) { return t.map(function (k) { return map[k]; }); });
+  legaliserPlan(M);
+}
+
+/**
+ * Pose la plateforme dans le maillage (modifié sur place) : bord de l'emprise forcé, anneaux de points autour, puis
+ * chaque sommet porté à la cote (dedans) ou à celle du talus (dehors). Rend null, ou un motif de refus.
+ */
+function poserPlateforme(M, poly, c, hD, hR) {
+  var y = tx().terrassement;
+  if (poly.some(function (q) { return !triangleSous(M, q); })) return y.emprisDehors;
+  // Le terrain avant la plateforme : chaque sommet nouveau ou ancien y lit sa cote d'origine.
+  var M0 = copieMaillage(M);
+  // Étendue des talus : le plus grand écart de cote du terrain, à la pente la plus douce.
+  var ecart = 0;
+  M.V.forEach(function (v) { ecart = Math.max(ecart, Math.abs(v[2] - c)); });
+  var portee = ecart * Math.max(hD, hR);
+  var pas = portee / ANNEAUX_TALUS;
+  var pts = [];
+  if (pas > 1e-6) {
+    for (var k = 1; k <= ANNEAUX_TALUS; k++) {
+      var d = k * pas;
+      for (var i = 0; i < poly.length; i++) {
+        var a = poly[i], b = poly[(i + 1) % poly.length], o = poly[(i + poly.length - 1) % poly.length];
+        var l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        var n = [(b[1] - a[1]) / l, -(b[0] - a[0]) / l];
+        // Le talus est plan le long d'un côté droit : le pas le long du côté peut être plus lâche qu'entre anneaux.
+        var m = Math.max(1, Math.ceil(l / Math.max(pas, l / 8, portee / 8)));
+        for (var j = 0; j < m; j++) pts.push([a[0] + (b[0] - a[0]) * j / m + n[0] * d, a[1] + (b[1] - a[1]) * j / m + n[1] * d]);
+        // Angle saillant : arc de l'ancienne normale à la nouvelle, par pas de 15° au plus.
+        var lo = Math.hypot(a[0] - o[0], a[1] - o[1]);
+        var n0 = [(a[1] - o[1]) / lo, -(a[0] - o[0]) / lo];
+        if (orient(o, a, b) > 0) {
+          var a0 = Math.atan2(n0[1], n0[0]), a1 = Math.atan2(n[1], n[0]);
+          var ouv = a1 - a0;
+          while (ouv < 0) ouv += 2 * Math.PI;
+          var s = Math.ceil(ouv / (Math.PI / 12));
+          for (var r = 1; r < s; r++) pts.push([a[0] + Math.cos(a0 + ouv * r / s) * d, a[1] + Math.sin(a0 + ouv * r / s) * d]);
+        }
+      }
+    }
+  }
+  // Seuls comptent les points dehors, sur le terrain, que le talus atteint encore.
+  var zDe = function (q) { var t = triangleSous(M, q); return t ? coteMaillage(M, t) : null; };
+  pts = pts.filter(function (q) {
+    if (dansPolygone(q, poly)) return false;
+    var z = zDe(q);
+    if (z === null) return false;
+    var d = distanceContour(q, poly);
+    // Le premier anneau où le talus a rejoint le terrain est gardé : il borne la zone retouchée.
+    return Math.abs(coteTalus(z, Math.max(0, d - pas), c, hD, hR) - z) > 1e-6 || d <= pas + 1e-9;
+  });
+  if (pts.length > MAX_POINTS_TALUS) return y.tropDePoints(MAX_POINTS_TALUS);
+  // Bord de l'emprise : coupé à chaque arête croisée, puis forcé, à la cote de la plateforme.
+  var chaines = poly.map(function (a, i) {
+    var b = poly[(i + 1) % poly.length], ts = [];
+    Object.keys(tableAretes(M.T).A).forEach(function (cle) {
+      var uv = cle.split(","), p = M.V[+uv[0]], q = M.V[+uv[1]];
+      var den = (b[0] - a[0]) * (q[1] - p[1]) - (b[1] - a[1]) * (q[0] - p[0]);
+      if (Math.abs(den) < 1e-12) return;
+      var t = ((p[0] - a[0]) * (q[1] - p[1]) - (p[1] - a[1]) * (q[0] - p[0])) / den;
+      var u = ((p[0] - a[0]) * (b[1] - a[1]) - (p[1] - a[1]) * (b[0] - a[0])) / den;
+      if (t > 1e-6 && t < 1 - 1e-6 && u > 1e-6 && u < 1 - 1e-6) ts.push(t);
+    });
+    ts.sort(function (p, q) { return p - q; });
+    return [0].concat(ts).filter(function (t, j, l) { return j === 0 || t - l[j - 1] > 1e-6; }).map(function (t) { return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]; });
+  });
+  // Tous les points entrent d'abord à la cote du terrain : la surface ne change pas, puis les arêtes sont rendues
+  // de Delaunay dans chaque facette plane (aucun long triangle ne saute les anneaux), enfin le bord est forcé.
+  var bord = [];
+  chaines.forEach(function (ch) { ch.forEach(function (q) { bord.push(insererPoint(M, q, null)); }); });
+  pts.forEach(function (q) { insererPoint(M, q, null); });
+  legaliserPlan(M);
+  var E = tableAretes(M.T);
+  for (var e2 = 0; e2 < bord.length; e2++) decouperContrainte(M.V, bord[e2], bord[(e2 + 1) % bord.length]).forEach(function (mm) { forcerArete(M.V, M.T, E, mm[0], mm[1]); });
+  M.V.forEach(function (v) {
+    var d = distanceContour(v, poly);
+    if (d < 1e-6 || dansPolygone(v, poly)) { v[2] = c; return; }
+    var t0 = triangleSous(M0, v);
+    v[2] = coteTalus(t0 ? coteMaillage(M0, t0) : v[2], d, c, hD, hR);
+  });
+  var garder = {};
+  for (var k0 = 0; k0 < M0.V.length; k0++) garder[k0] = true;
+  bord.forEach(function (k) { garder[k] = true; });
+  simplifierPlan(M, garder);
+  return null;
+}
+
+// ——— Volumes exacts entre deux surfaces triangulées : chaque paire de triangles qui se recouvrent en plan est découpée
+// (polygone convexe commun), l'écart de cote y est linéaire et se partage selon son signe.
+
+function planDe(t) {
+  var a = t[0], b = t[1], c = t[2];
+  var d = orient(a, b, c);
+  if (Math.abs(d) < 1e-12) return null;
+  var A = ((b[2] - a[2]) * (c[1] - a[1]) - (c[2] - a[2]) * (b[1] - a[1])) / d;
+  var B = ((c[2] - a[2]) * (b[0] - a[0]) - (b[2] - a[2]) * (c[0] - a[0])) / d;
+  return [A, B, a[2] - A * a[0] - B * a[1]];
+}
+function couperConvexe(poly, a, b) {
+  var r = [];
+  for (var i = 0; i < poly.length; i++) {
+    var p = poly[i], q = poly[(i + 1) % poly.length];
+    var sp = orient(a, b, p), sq = orient(a, b, q);
+    if (sp >= 0) r.push(p);
+    if ((sp >= 0) !== (sq >= 0)) { var t = sp / (sp - sq); r.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+  }
+  return r;
+}
+function couperDemiPlan(poly, f) {
+  var r = [];
+  for (var i = 0; i < poly.length; i++) {
+    var p = poly[i], q = poly[(i + 1) % poly.length];
+    var fp = f(p), fq = f(q);
+    if (fp >= 0) r.push(p);
+    if ((fp >= 0) !== (fq >= 0)) { var t = fp / (fp - fq); r.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])]); }
+  }
+  return r;
+}
+/** Intégrale d'une fonction affine sur un polygone : aire × valeur au centre de gravité. */
+function integrer(poly, f) {
+  var s = 0, cx = 0, cy = 0;
+  for (var i = 0; i < poly.length; i++) {
+    var p = poly[i], q = poly[(i + 1) % poly.length], k = p[0] * q[1] - q[0] * p[1];
+    s += k; cx += (p[0] + q[0]) * k; cy += (p[1] + q[1]) * k;
+  }
+  if (Math.abs(s) < 1e-12) return 0;
+  return Math.abs(s / 2) * f([cx / (3 * s), cy / (3 * s)]);
+}
+/** Déblai (le fini sous le naturel) et remblai (au-dessus), en m³. */
+function volumesEntre(naturel, fini) {
+  var oriente = function (t) { return orient(t[0], t[1], t[2]) > 0 ? t : [t[0], t[2], t[1]]; };
+  var N = naturel.map(oriente).map(function (t) {
+    var xs = t.map(function (q) { return q[0]; }), ys = t.map(function (q) { return q[1]; });
+    return { t: t, p: planDe(t), x0: Math.min.apply(null, xs), x1: Math.max.apply(null, xs), y0: Math.min.apply(null, ys), y1: Math.max.apply(null, ys) };
+  }).filter(function (n) { return n.p; });
+  if (!N.length) return { deblai: 0, remblai: 0 };
+  var X0 = Math.min.apply(null, N.map(function (n) { return n.x0; })), Y0 = Math.min.apply(null, N.map(function (n) { return n.y0; }));
+  var X1 = Math.max.apply(null, N.map(function (n) { return n.x1; })), Y1 = Math.max.apply(null, N.map(function (n) { return n.y1; }));
+  var g = Math.max(1, Math.ceil(Math.sqrt(N.length)));
+  var cx = (X1 - X0) / g || 1, cy = (Y1 - Y0) / g || 1;
+  var cases = {};
+  var cle = function (i, j) { return i + "," + j; };
+  N.forEach(function (n, k) {
+    for (var i = Math.floor((n.x0 - X0) / cx); i <= Math.floor((n.x1 - X0) / cx); i++) for (var j = Math.floor((n.y0 - Y0) / cy); j <= Math.floor((n.y1 - Y0) / cy); j++) (cases[cle(i, j)] = cases[cle(i, j)] || []).push(k);
+  });
+  var deblai = 0, remblai = 0;
+  fini.map(oriente).forEach(function (t) {
+    var pf = planDe(t);
+    if (!pf) return;
+    var xs = t.map(function (q) { return q[0]; }), ys = t.map(function (q) { return q[1]; });
+    var vus = {};
+    for (var i = Math.floor((Math.min.apply(null, xs) - X0) / cx); i <= Math.floor((Math.max.apply(null, xs) - X0) / cx); i++) {
+      for (var j = Math.floor((Math.min.apply(null, ys) - Y0) / cy); j <= Math.floor((Math.max.apply(null, ys) - Y0) / cy); j++) {
+        (cases[cle(i, j)] || []).forEach(function (k) {
+          if (vus[k]) return;
+          vus[k] = true;
+          var n = N[k];
+          if (n.x1 < Math.min.apply(null, xs) || n.x0 > Math.max.apply(null, xs) || n.y1 < Math.min.apply(null, ys) || n.y0 > Math.max.apply(null, ys)) return;
+          var poly = t.map(function (q) { return [q[0], q[1]]; });
+          for (var e = 0; e < 3 && poly.length >= 3; e++) poly = couperConvexe(poly, n.t[e], n.t[(e + 1) % 3]);
+          if (poly.length < 3) return;
+          var dz = function (q) { return pf[0] * q[0] + pf[1] * q[1] + pf[2] - (n.p[0] * q[0] + n.p[1] * q[1] + n.p[2]); };
+          remblai += integrer(couperDemiPlan(poly, dz), dz);
+          deblai -= integrer(couperDemiPlan(poly, function (q) { return -dz(q); }), dz);
+        });
+      }
+    }
+  });
+  return { deblai: deblai, remblai: remblai };
+}
+
+/** Terrain naturel et terrain fini, en triangles du modèle, ou un motif de refus. */
+async function deuxTerrains() {
+  var x = tx(), y = x.terrassement;
+  var t = await terrains();
+  var monde = await planche.modele.lire({ portee: "monde", details: true });
+  var r = await terrainARetoucher(t, monde);
+  if (r.motif) return r;
+  if (!t.naturels.length) return { motif: y.sansNaturel };
+  return { fini: r.fini, maillage: r.maillage, naturel: trianglesDe(monde, t.naturels[0].objet.id), cle: cleTerrains(t) };
+}
+
+/** Réglages de la plateforme lus et contrôlés : { poly, c, hD, hR } ou un motif. */
+async function reglagesPlateforme(sansCote) {
+  var y = tx().terrassement;
+  var ct = await contourChoisi();
+  if (!ct) return { motif: y.sansEmprise };
+  var hD = lireNombreSaisi(valeurs.talusDeblai), hR = lireNombreSaisi(valeurs.talusRemblai);
+  if (hD === null || hR === null) return { motif: y.talusAbsent };
+  var c = lireNombre(valeurs.cotePlateforme);
+  if (!sansCote && !isFinite(c)) return { motif: y.coteAbsente };
+  return { poly: sensDirect(ct.points), c: c, hD: hD, hR: hR };
+}
+
+var copieMaillage = function (M) { return { V: M.V.map(function (v) { return v.slice(); }), T: M.T.map(function (t) { return t.slice(); }) }; };
+
+async function poserLaPlateforme() {
+  var x = tx(), y = x.terrassement;
+  var sep = (await planche.unites.lire()).separateur;
+  var r = await terrainARetoucher();
+  if (r.motif) return alerte(r.motif);
+  var g = await reglagesPlateforme(false);
+  if (g.motif) return alerte(g.motif);
+  var M = r.maillage;
+  var motif = poserPlateforme(M, g.poly, g.c, g.hD, g.hR);
+  if (motif) return alerte(motif);
+  await refaireTerrainFini(r.fini, M, x.op.plateforme);
+  var s = 0;
+  for (var i = 0; i < g.poly.length; i++) { var a = g.poly[i], b = g.poly[(i + 1) % g.poly.length]; s += a[0] * b[1] - b[0] * a[1]; }
+  terrassement.plateforme = { cote: g.c, aire: Math.abs(s) / 2, hD: g.hD, hR: g.hR, cle: cleTerrains(await terrains()) };
+  terrassement.volumes = null;
+  await info(y.posee(fixe(g.c, 2, sep) + " m", aire(Math.abs(s) / 2, sep)));
+  await calculerVolumes(true);
+}
+
+/**
+ * Clé des terrains d'où viennent les résultats : chaque retouche refait le terrain fini (nouvel objet), une annulation
+ * rend l'ancien. Un résultat dont la clé n'est plus celle des terrains présents n'est plus affiché.
+ */
+var cleTerrains = function (t) { return (t.finis[0] ? t.finis[0].objet.id : "") + "|" + (t.naturels[0] ? t.naturels[0].objet.id : ""); };
+
+async function calculerVolumes(silencieux) {
+  var y = tx().terrassement;
+  var sep = (await planche.unites.lire()).separateur;
+  var d = await deuxTerrains();
+  if (d.motif) { terrassement.volumes = null; return silencieux ? null : alerte(d.motif); }
+  terrassement.volumes = volumesEntre(d.naturel, trianglesDuMaillage(d.maillage));
+  terrassement.volumes.cle = d.cle;
+  if (!silencieux) await info(y.volumes(fixe(terrassement.volumes.deblai, 1, sep) + " m³", fixe(terrassement.volumes.remblai, 1, sep) + " m³"));
+}
+
+async function proposerEquilibre() {
+  var y = tx().terrassement;
+  var sep = (await planche.unites.lire()).separateur;
+  var d = await deuxTerrains();
+  if (d.motif) return alerte(d.motif);
+  var g = await reglagesPlateforme(true);
+  if (g.motif) return alerte(g.motif);
+  var solde = function (c) {
+    var M = copieMaillage(d.maillage);
+    if (poserPlateforme(M, g.poly, c, g.hD, g.hR)) return null;
+    var v = volumesEntre(d.naturel, trianglesDuMaillage(M));
+    return v.remblai - v.deblai;
+  };
+  var zs = d.maillage.V.map(function (v) { return v[2]; });
+  var lo = Math.min.apply(null, zs), hi = Math.max.apply(null, zs);
+  var slo = solde(lo), shi = solde(hi);
+  if (slo === null || shi === null) return alerte(y.emprisDehors);
+  if (slo > 0 || shi < 0) return alerte(y.sansEquilibre);
+  // Le solde croît avec la cote : dichotomie jusqu'au centimètre.
+  for (var k = 0; k < 30 && hi - lo > 0.005; k++) {
+    var m = (lo + hi) / 2, s = solde(m);
+    if (s === null) return alerte(y.emprisDehors);
+    if (s < 0) lo = m; else hi = m;
+  }
+  var c = Math.round((lo + hi) / 2 * 100) / 100;
+  valeurs.cotePlateforme = fixe(c, 2, sep);
+  return info(y.equilibre(fixe(c, 2, sep) + " m"));
+}
+
+async function etatTerrassement(sep) {
+  var x = tx(), y = x.terrassement;
+  var e = { lignes: [], resultats: [], vide: null, formulaire: [], inactifs: {} };
+  e.formulaire.push({ id: "cotePlateforme", libelle: x.champs.cotePlateforme, valeur: valeurs.cotePlateforme });
+  e.formulaire.push({ id: "talusDeblai", libelle: x.champs.talusDeblai, valeur: valeurs.talusDeblai });
+  e.formulaire.push({ id: "talusRemblai", libelle: x.champs.talusRemblai, valeur: valeurs.talusRemblai });
+  var t = await terrains();
+  var motif = t.dans ? x.retouches.groupeOuvert : !t.finis.length ? (t.naturels.length ? x.retouches.sansFini : x.sansTerrain) : null;
+  var emprise = motif || (!(await contourChoisi()) ? y.sansEmprise : null);
+  var talus = lireNombreSaisi(valeurs.talusDeblai) === null || lireNombreSaisi(valeurs.talusRemblai) === null ? y.talusAbsent : null;
+  e.inactifs["poser-plateforme"] = emprise || talus || (!isFinite(lireNombre(valeurs.cotePlateforme)) ? y.coteAbsente : null);
+  e.inactifs["cote-equilibre"] = emprise || talus || (!t.naturels.length ? y.sansNaturel : null);
+  e.inactifs["calculer-volumes"] = motif || (!t.naturels.length ? y.sansNaturel : null);
+  if (motif) { e.vide = motif; return e; }
+  var p = terrassement.plateforme && terrassement.plateforme.cle === cleTerrains(t) ? terrassement.plateforme : null;
+  if (p) {
+    e.resultats.push({ libelle: y.res.plateforme, valeur: fixe(p.cote, 2, sep) + " m · " + aire(p.aire, sep) });
+    e.resultats.push({ libelle: y.res.talus, valeur: fixe(p.hD, 2, sep) + " / " + fixe(p.hR, 2, sep) });
+  }
+  var v = terrassement.volumes && terrassement.volumes.cle === cleTerrains(t) ? terrassement.volumes : null;
+  if (!v) { e.vide = y.res.nonCalcule; return e; }
+  e.lignes.push({ genre: "ligne", cellules: [y.lignes.deblai, fixe(v.deblai, 1, sep)] });
+  e.lignes.push({ genre: "ligne", cellules: [y.lignes.remblai, fixe(v.remblai, 1, sep)] });
+  e.lignes.push({ genre: "ligne", ton: Math.abs(v.remblai - v.deblai) < 0.05 ? "ok" : undefined, cellules: [y.lignes.solde, (v.remblai - v.deblai > 0 ? "+" : "") + fixe(v.remblai - v.deblai, 1, sep)] });
+  return e;
+}
+
 async function etat() {
   var x = tx();
   var sep = (await planche.unites.lire()).separateur;
@@ -2048,6 +3935,26 @@ async function etat() {
     e = await etatBiotope(sep);
   } else if (onglet === "analyse") {
     e = await etatAnalyse(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "perimetre") {
+    e = await etatPerimetre(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "retouches") {
+    e = await etatRetouches(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "terrassement") {
+    e = await etatTerrassement(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "ratios") {
+    e = await etatRatios(sep);
+    formulaire = e.formulaire;
+    Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
+  } else if (onglet === "draper") {
+    e = await etatDraper(sep);
     formulaire = e.formulaire;
     Object.keys(e.inactifs).forEach(function (k) { inactifs[k] = e.inactifs[k]; });
   } else {
@@ -2137,6 +4044,17 @@ action("retirer-analyse", retirerAnalyse);
 action("courbes-terrain", tracerCourbesTerrain);
 action("grille-coordonnees", tracerGrille);
 action("draper-trace", draperTrace);
+action("poser-selection", poserSelection);
+action("profil-voirie", tracerVoirie);
+action("rogner-perimetre", rognerPerimetre);
+action("poser-arbres", poserArbres);
+action("exporter-ratios", exporterRatios);
+action("imposer-rupture", imposerRupture);
+action("poser-plateforme", poserLaPlateforme);
+action("calculer-volumes", function () { return calculerVolumes(false); });
+action("cote-equilibre", proposerEquilibre);
+action("charger-regles-urbanisme", chargerReglesUrbanisme);
+action("modele-regles-urbanisme", enregistrerModeleUrbanisme);
 
 var commande = function (nom, ong) {
   planche.sur("commande." + nom, async function (d) {
@@ -2153,13 +4071,15 @@ commande("courbes", "courbes");
 commande("unite-fonciere", "unite");
 commande("biotope", "biotope");
 commande("volumes", "volumes");
+commande("ratios-urbanisme", "ratios");
 // Analyse du terrain (lot 1) : la commande ouvre l'onglet, choisit la valeur et lance le calcul ; un réglage absent est
 // dit par son motif, le panneau ouvert sur le champ à remplir.
-var commandeAnalyse = function (nom, fn, valeur) {
+var commandeAnalyse = function (nom, fn, valeur, ong) {
   planche.sur("commande." + nom, async function (d) {
     retenirLangue(d);
-    if (onglet !== "analyse") { page = 0; choisie = null; }
-    onglet = "analyse";
+    var cible = ong || "analyse";
+    if (onglet !== cible) { page = 0; choisie = null; }
+    onglet = cible;
     if (valeur) valeurs.analyse = valeur;
     try {
       await fn();
@@ -2175,6 +4095,18 @@ commandeAnalyse("couleurs-altitude", colorerTerrain, "altitude");
 commandeAnalyse("courbes-terrain", tracerCourbesTerrain, null);
 commandeAnalyse("grille-coordonnees", tracerGrille, null);
 commandeAnalyse("draper-trace", draperTrace, null);
+// Poser et voirie (lot 2) : même conduite, dans l'onglet « Poser et voirie » (le drapage est celui de #655, Maj+T R).
+commandeAnalyse("poser-terrain", poserSelection, null, "draper");
+commandeAnalyse("profil-voirie", tracerVoirie, null, "draper");
+// Périmètre et arbres (lot 3).
+commandeAnalyse("rogner-perimetre", rognerPerimetre, null, "perimetre");
+commandeAnalyse("arbres-releve", poserArbres, null, "perimetre");
+// Retouches du terrain fini (lot 5).
+commandeAnalyse("imposer-rupture", imposerRupture, null, "retouches");
+// Terrasser (lot 6) : même conduite, dans l'onglet « Terrassement ».
+commandeAnalyse("plateforme", poserLaPlateforme, null, "terrassement");
+commandeAnalyse("volumes-terrassement", function () { return calculerVolumes(false); }, null, "terrassement");
+commandeAnalyse("cote-equilibre", proposerEquilibre, null, "terrassement");
 // « Créer le terrain fini » (Maj+T, Maj+F) : crée, puis montre le résultat dans l'onglet Terrain.
 planche.sur("commande.terrain-fini", async function (d) {
   retenirLangue(d);
@@ -2188,5 +4120,14 @@ planche.sur("commande.terrain-fini", async function (d) {
   await planche.panneau.ouvrir(PANNEAU);
   await rafraichir();
 });
-planche.sur("modele.change", rafraichir);
+planche.sur("modele.change", function (d) {
+  // Un déplacement natif ou une annulation peut garder les mêmes identifiants en changeant le terrain.
+  var touches = d ? (d.modifies || []).concat(d.supprimes || []) : [];
+  var perime = function (r) {
+    return r && d && (d.tronque || r.cle.split("|").some(function (id) { return id && touches.indexOf(id) >= 0; }));
+  };
+  if (perime(terrassement.plateforme)) terrassement.plateforme = null;
+  if (perime(terrassement.volumes)) terrassement.volumes = null;
+  return rafraichir();
+});
 planche.sur("selection.change", rafraichir);
