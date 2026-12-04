@@ -10,7 +10,8 @@
  *  - « Retirer les couleurs » efface l'analyse et rend la balise visible ;
  *  - courbes de niveau depuis le terrain (équidistance 0,25 m) et grille de coordonnées (pas 10 m, axes locaux) ;
  *  - Maj+T, L active l'outil « Lire le terrain » : au survol, altitude, pente et orientation (non évaluée sans nord) ;
- *    deux clics donnent le dénivelé.
+ *    deux clics donnent le dénivelé ;
+ *  - une copie du tracé est drapée sur le terrain actif, annulée, puis retrouvée après réouverture.
  *
  *   DATABASE_URL=… BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
  */
@@ -105,9 +106,8 @@ const porte = async (...touches) => {
 
 // ——— Panneau « Site et terrain » par la porte (Maj+T, Maj+T), relevé chargé et tracé.
 await porte("Shift+T", "Shift+T");
-await page.waitForFunction(() => document.querySelectorAll("iframe").length > 0);
-await page.waitForTimeout(1500);
-const f = page.frames().find((x) => x !== page.mainFrame());
+const panneauSite = page.locator('[data-planche-panneau="extension:site:site"]');
+const f = panneauSite.frameLocator("iframe[data-planche-panneau-cadre]");
 await f.locator('button:has-text("Charger le relevé")').click();
 const fen = page.locator('[data-planche-fichier-extension="ouvrir"]');
 await fen.waitFor();
@@ -168,11 +168,8 @@ await page.screenshot({ path: `${OUT}/3-courbes-grille.png` });
 await fermerAvis();
 
 // ——— Outil « Lire le terrain » (Maj+T, L).
-await page.evaluate(() => {
-  let e = document.querySelector("iframe");
-  while (e.parentElement && e.parentElement.getBoundingClientRect().width < 700) e = e.parentElement;
-  e.style.visibility = "hidden";
-});
+await panneauSite.locator("button.canevas-fermer").click();
+await panneauSite.waitFor({ state: "hidden" });
 await page.locator('button:has-text("Cadrer")').click();
 await page.waitForTimeout(800);
 const pasLecture = await pas();
@@ -201,9 +198,8 @@ check("la lecture ne modifie pas le dessin", (await pas()) === pasLecture);
 await page.screenshot({ path: `${OUT}/4-lire.png` });
 
 
-// Recette locale F09 lot 2a. Rejoue la sauvegarde et la réouverture via l'API et l'interface réelles.
-// F09_DRAPAGE=1 DATABASE_URL=… BASE_URL=http://localhost:3001 node apps/web/e2e/planche-site-analyse.mjs
-if (process.env.F09_DRAPAGE === "1") {
+// ——— F09 lot 2a : sauvegarde et réouverture via l’API et l’interface réelles, sur la fixture ci-dessus.
+{
   const source = await modele();
   const traceId = "a" + (source.prochainId + 2);
   const a = "s" + source.prochainId, b = "s" + (source.prochainId + 1);
@@ -220,6 +216,7 @@ if (process.env.F09_DRAPAGE === "1") {
     await page.waitForFunction((id) => Object.hasOwn(window.fadiPlanche.modele().racine.aretes, id), traceId);
   };
   await ouvrirSauvegarde("fdrapageessai01", "Essai de drapage", source);
+  await page.locator("[data-planche-cadrer]").first().click();
   await vue.focus();
   await page.keyboard.press("Space");
   const point = await page.evaluate(() => window.fadiPlanche.versEcran({ x: 16.5, y: 15, z: 436 }));
@@ -227,24 +224,18 @@ if (process.env.F09_DRAPAGE === "1") {
   if (!point || !canvas) throw new Error("Tracé non visible");
   await page.mouse.click(canvas.x + point.x, canvas.y + point.y);
   await page.waitForFunction((id) => window.fadiPlanche.selection().includes(id), traceId);
-  const vis = page.locator("iframe").first();
-  if (await vis.count()) await vis.evaluate((cadre) => {
-    for (let e = cadre; e; e = e.parentElement) if (e.style.visibility === "hidden") { e.style.visibility = ""; break; }
-  });
-  if (!(await page.frames().some((p) => p !== page.mainFrame()))) {
-    await vue.focus();
-    await page.keyboard.press("Control+Shift+Space");
-    await page.keyboard.press("Shift+T");
-    await page.keyboard.press("Shift+T");
-  }
-  const cadre = page.frameLocator("iframe").first();
-  await cadre.getByRole("tab", { name: "Analyse du terrain" }).click();
+  await page.locator('[data-planche-panneau-icone="extension:site:site"]').click();
+  await panneauSite.waitFor();
+  await f.getByRole("tab", { name: "Analyse du terrain", exact: true }).click();
   const avantDrapage = await pas();
-  await cadre.getByRole("button", { name: "Draper une copie du tracé" }).click();
+  await f.getByRole("button", { name: "Draper une copie du tracé", exact: true }).click();
   await attendreAvis("Copie drapée");
   const apres = await modele();
   const copie = Object.values(apres.racine.occurrences).find((o) => apres.definitions[o.definition].nom === "Tracé drapé");
   check("drapage : copie distincte et tracé original conservé en un pas", !!copie && Object.hasOwn(apres.racine.aretes, traceId) && (await pas()) === avantDrapage + 1);
+  if (!copie) throw new Error("L’avis de succès n’a pas créé de groupe « Tracé drapé ».");
+  await panneauSite.locator("button.canevas-fermer").click();
+  await panneauSite.waitFor({ state: "hidden" });
   await vue.focus();
   await page.keyboard.press("Control+z");
   await page.waitForFunction((id) => !Object.hasOwn(window.fadiPlanche.modele().racine.occurrences, id), copie.id);
