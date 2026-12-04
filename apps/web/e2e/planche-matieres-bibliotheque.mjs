@@ -56,6 +56,7 @@ const erreurs = [];
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", acceptDownloads: true });
   const page = await context.newPage();
+  page.on("filechooser", () => {}); // règle 11 c : aucun sélecteur natif ne reste ouvert (import du CSV et des palettes)
   page.setDefaultTimeout(30000);
   page.on("pageerror", (e) => erreurs.push(e.message));
   const email = `matieres-bib-${Date.now()}@example.com`;
