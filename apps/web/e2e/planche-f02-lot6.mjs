@@ -183,11 +183,23 @@ await page.waitForFunction(() => (document.querySelector("[data-planche-plier-ap
 const texteCourbe = ((await pp.locator("[data-planche-plier-apercu='courbe']").textContent()) ?? "").trim();
 check("aperçu : courbe de 5,2 m environ, 15 arêtes, ouverte", texteCourbe.startsWith("5,2") && texteCourbe.includes("ouverte"), texteCourbe);
 await page.screenshot({ path: `${OUT}/6c-courbe.png` });
+const guide = await page.evaluate((points) => Object.fromEntries(
+  Object.entries(window.fadiPlanche.modele().racine.sommets).filter(([, s]) =>
+    points.some(([x, y, z]) => Math.hypot(s.position.x - x, s.position.y - y, s.position.z - z) < 1e-6))
+    .map(([id, s]) => [id, s.position]),
+), arc);
+check("guide : les 16 sommets du tracé sont identifiés", Object.keys(guide).length === 16);
 const pas3 = await pas();
 await pp.locator("[data-planche-plier-appliquer]").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas3);
-const s3 = await page.evaluate(() => Object.values(window.fadiPlanche.modele().racine.sommets).map((s) => s.position));
-check("bouton Plier : un pas, la planche suit l'arc (des sommets sous y = -2,5)", s3.filter((p) => p.y < -2.5).length > 8);
+const s3 = await page.evaluate(() => window.fadiPlanche.modele().racine.sommets);
+check("les sommets de la courbe-guide restent en place", Object.entries(guide).every(([id, p]) => {
+  const q = s3[id]?.position;
+  return q && Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) < 1e-6;
+}));
+const plies = Object.entries(s3).filter(([id, s]) => !Object.hasOwn(guide, id) && s.position.y < -2.5);
+check("bouton Plier : un pas, seul le solide compte au seuil", plies.length > 8
+  && (await page.evaluate(() => window.fadiPlanche.derniereOperation())) === "Plier", `${plies.length} sommets hors guide`);
 await page.screenshot({ path: `${OUT}/6c-plie.png` });
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
