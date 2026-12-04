@@ -62,6 +62,7 @@ export interface AppareilElectrique {
   /** Mur porteur (identifiant de `annotations.murs`), ou `null` (plafond, sol, objet libre). */
   readonly support: Id | null;
   readonly cote: "gauche" | "droite" | null;
+  /** Abscisse sur le mur ; `null` sur un mur = place perdue (mur raccourci au-delà de l'appareil), signalée. */
   readonly distance: number | null;
   readonly point: Vec3 | null;
   /** Local (identifiant de `annotations.locaux`) lu à la pose, s'il y en a un. */
@@ -110,7 +111,7 @@ export function estAppareilElectrique(id: Id, v: unknown): v is AppareilElectriq
     (v["repere"] as string).trim() !== "" &&
     (v["circuit"] === null || typeof v["circuit"] === "string") &&
     (v["support"] === null || surMur) &&
-    (surMur ? (v["cote"] === "gauche" || v["cote"] === "droite") && fini(v["distance"]) && v["point"] === null : v["cote"] === null && v["distance"] === null && point(v["point"])) &&
+    (surMur ? (v["cote"] === "gauche" || v["cote"] === "droite") && (v["distance"] === null || fini(v["distance"])) && v["point"] === null : v["cote"] === null && v["distance"] === null && point(v["point"])) &&
     (v["local"] === null || typeof v["local"] === "string") &&
     (v["hauteur"] === null || fini(v["hauteur"])) &&
     (v["reference"] === "fini" || v["reference"] === "brut") &&

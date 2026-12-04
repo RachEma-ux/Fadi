@@ -396,7 +396,8 @@ export function poserTrame(m: Modele, s: SaisieTrame, couleurBalise: string): { 
 export function positionAppareil(m: Modele, a: AppareilElectrique): { readonly centre: Vec3; readonly normale: Vec3; readonly u: Vec3; readonly v: Vec3 } | null {
   if (a.support !== null) {
     const w = m.annotations?.murs?.[a.support];
-    if (!w || a.cote === null || a.distance === null) return null;
+    // Un mur effacé (occurrence retirée) laisse son annotation : l'appareil n'a plus de support.
+    if (!w || !m.racine.occurrences[w.occurrence] || a.cote === null || a.distance === null) return null;
     const p = placeSurMur(m, w, a.cote, a.distance, a.hauteur ?? 0);
     return p ? { centre: p.point, normale: p.normale, u: p.u, v: { x: 0, y: 0, z: 1 } } : null;
   }
@@ -476,7 +477,13 @@ export function suivreAppareils(avant: Modele, apres: Modele): Modele {
     const p = placeSurMur(avant, wAv, a.cote, a.distance, 0);
     if (!p) continue;
     const r = retrouverFace(apres, p.point, wAv.axe[0]?.z ?? 0);
-    if (!r || (r.mur === a.support && r.cote === a.cote && Math.abs(r.distance - a.distance) < 1e-9)) continue;
+    // Plus aucun mur ne porte la place (mur raccourci au-delà de l'appareil) : place perdue, signalée, jamais relue
+    // depuis la nouvelle origine du mur.
+    if (!r) {
+      changes.push({ ...a, distance: null });
+      continue;
+    }
+    if ((r.mur === a.support && r.cote === a.cote && Math.abs(r.distance - a.distance) < 1e-9)) continue;
     changes.push({ ...a, support: r.mur, cote: r.cote, distance: r.distance });
   }
   if (!changes.length) return apres;

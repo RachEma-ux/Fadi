@@ -11494,8 +11494,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!v) return;
     const m = hist.present.modele;
     const balises = m.annotations?.balises ?? {};
+    // Comme les battants des baies : mur porteur masqué ou hors de l'étage isolé, l'appareil n'est pas dessiné.
+    const etageVu = etageRef.current;
+    const murVisible = (a: AppareilElectrique) => {
+      if (a.support === null) return true;
+      const w = m.annotations?.murs?.[a.support];
+      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
+      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
+    };
     const appareils = Object.values(m.annotations?.appareils ?? {})
-      .filter((a) => !a.balise || balises[a.balise]?.visible !== false)
+      .filter((a) => (!a.balise || balises[a.balise]?.visible !== false) && murVisible(a))
       .flatMap((a) => {
         const lignes = symboleAppareil(m, a, TAILLE_SYMBOLE_APPAREIL);
         if (!lignes) return [];
@@ -11509,7 +11517,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         trame.push(...(symboleAppareil(m, fictif, TAILLE_SYMBOLE_APPAREIL) ?? []));
       }
     v.poserReseaux(appareils.length || trame.length ? { appareils, trame } : null);
-  }, [hist.present.modele, apercuDeTrame]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hist.present.modele, apercuDeTrame, etageChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que le panneau affiche en mode pose : lu de l'outil (appareil) ou de la saisie (trame). */
   const poseReseaux = ((): PoseAppareilVue | TrameVue | null => {
     const m = hist.present.modele;

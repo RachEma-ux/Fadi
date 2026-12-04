@@ -177,8 +177,33 @@ describe("L'appareil suit son mur", () => {
     const w = s.m.annotations!.murs![s.mur]!;
     const m = effacerEntites(s.m, [w.occurrence]).modele;
     const sans = { ...m, annotations: { ...m.annotations!, murs: Object.fromEntries(Object.entries(m.annotations!.murs!).filter(([k]) => k !== s.mur)) } } as Modele;
-    expect(suivreAppareils(s.m, sans)).toBe(sans);
-    expect(appareilsSansSupport(sans).map((a) => a.id)).toEqual([s.id]);
+    const apres = suivreAppareils(s.m, sans);
+    expect(apres.annotations!.appareils![s.id]).toMatchObject({ support: s.mur, distance: null });
+    expect(appareilsSansSupport(apres).map((a) => a.id)).toEqual([s.id]);
+  });
+
+  it("occurrence du mur effacée, annotation restée : l'appareil est signalé sans support, rien n'est dessiné", () => {
+    const s = avecPrise();
+    const w = s.m.annotations!.murs![s.mur]!;
+    const m = effacerEntites(s.m, [w.occurrence]).modele;
+    const a = m.annotations!.appareils![s.id]!;
+    expect(positionAppareil(m, a)).toBeNull();
+    expect(symboleAppareil(m, a, 0.1)).toBeNull();
+    expect(appareilsSansSupport(m).map((x) => x.id)).toEqual([s.id]);
+  });
+
+  it("mur raccourci au-delà de l'appareil : place perdue et signalée, jamais relue depuis la nouvelle origine", () => {
+    const r0 = ok(poserMurs(modeleVide(), [[v3(0, 0, 0), v3(6, 0, 0)]], { epaisseur: 0.2, hauteur: 2.5, reference: "axe" }));
+    const mur = r0.ids[0]!;
+    const p = cibleAppareilMur(r0.modele, v3(1, -0.1, 0.3))!;
+    const pose = ok(poserAppareilMur(r0.modele, { genre: "prise", element: null, circuit: null, repere: "", mur, cote: p.cote, distance: p.distance, hauteur: p.hauteur }, JAUNE));
+    const w = pose.modele.annotations!.murs![mur]!;
+    const court = { ...pose.modele, annotations: { ...pose.modele.annotations!, murs: { ...pose.modele.annotations!.murs!, [mur]: { ...w, axe: [v3(2, 0, 0), v3(6, 0, 0)] } } } } as Modele;
+    const apres = suivreAppareils(pose.modele, court);
+    const a = apres.annotations!.appareils![pose.id]!;
+    expect(a).toMatchObject({ support: mur, distance: null });
+    expect(positionAppareil(apres, a)).toBeNull();
+    expect(appareilsSansSupport(apres).map((x) => x.id)).toEqual([pose.id]);
   });
 });
 
