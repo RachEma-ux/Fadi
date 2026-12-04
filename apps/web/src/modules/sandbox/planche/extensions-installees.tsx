@@ -1,4 +1,5 @@
 import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote";
+import type { ImplantationEscalier } from "./capture-escalier-natif";
 /**
  * Extensions installées dans la Planche (protocole 1.0, lot 3) — ce que la Planche montre pour elles :
  *
@@ -15,7 +16,7 @@ import type { ApercuConfirmationEscalier } from "./escaliers-droit-raccord-hote"
  *
  * Les textes venus d'une extension sont toujours posés comme du texte, jamais comme du balisage.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BORNES_FICHIER, BORNES_PANNEAU, composerPagePanneau, donneesPanneau, lireMessagePagePanneau, lireNombreSaisi, typeDeFichier, valeursInitiales, validerSaisie, type DemandeEnregistrement, type DemandeOuverture, type DemandeSaisie, type FichePaquetCompte, type FichierLu, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
@@ -96,6 +97,11 @@ export interface SaisieOuverte {
   /** Récapitulatif fourni exclusivement par le dialogue hôte Escaliers, pas par le protocole. */
   readonly recapitulatifEscalier?: readonly string[];
   readonly apercuEscalier?: ApercuConfirmationEscalier;
+  /** Commande hôte du dialogue officiel du droit, jamais fournie par le Worker. */
+  readonly captureEscalier?: {
+    choisir: (depart: string, arrivee: string) => Promise<ImplantationEscalier | null>;
+    annuler: () => void;
+  };
   /** Valeurs validées, ou `null` si l'utilisateur annule. */
   readonly repondre: (valeurs: ValeursSaisie | null) => void;
 }
@@ -109,7 +115,32 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
   const { demande } = saisie;
   const [valeurs, setValeurs] = useState<Record<string, string | boolean>>(() => Object.fromEntries(Object.entries(valeursInitiales(demande)).map(([id, v]) => [id, typeof v === "number" ? nombreAffiche(v) : v] as const)));
   const [erreur, setErreur] = useState<string | null>(null);
+  const [phaseCapture, setPhaseCapture] = useState<"repos" | "capture" | "retour">("repos");
+  const capture = phaseCapture === "capture";
+  const captureEnCours = useRef(false);
+  const demarrer = useRef<HTMLButtonElement | null>(null);
+  const arreter = useRef<HTMLButtonElement | null>(null);
   const racine = useRef<HTMLFormElement | null>(null);
+  const titreCapture = `planche-titre-capture-escalier-${saisie.cle}`;
+  useLayoutEffect(() => {
+    // Les éléments ne sont focalisés qu'après le commit de la phase qui les affiche.
+    // « retour » est distinct de « repos », même si la promesse se résout avant le premier rendu.
+    if (phaseCapture === "capture") arreter.current?.focus({ preventScroll: true });
+    else if (phaseCapture === "retour") demarrer.current?.focus({ preventScroll: true });
+  }, [phaseCapture]);
+  const chercherPoints = async () => {
+    if (!saisie.captureEscalier || captureEnCours.current) return;
+    captureEnCours.current = true;
+    setPhaseCapture("capture");
+    const points = await saisie.captureEscalier.choisir(String(valeurs.depart), String(valeurs.arrivee));
+    captureEnCours.current = false;
+    if (points) {
+      const [piedX, piedY, arriveeX, arriveeY] = points.map((x) => nombreAffiche(Number(x.toFixed(6))));
+      setValeurs((v) => ({ ...v, piedX: piedX!, piedY: piedY!, arriveeX: arriveeX!, arriveeY: arriveeY! }));
+      setErreur(null);
+    }
+    setPhaseCapture("retour");
+  };
   useEffect(() => {
     racine.current?.querySelector<HTMLElement>("input, select")?.focus();
   }, []);
@@ -125,6 +156,15 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
     setErreur(t(`extensions.saisie.erreur.${r.motif}`, { champ: champ.libelle, borne }));
     racine.current?.querySelector<HTMLElement>(`[data-saisie-champ="${r.champ}"]`)?.focus();
   };
+  if (capture && saisie.captureEscalier) return (
+    <div role="dialog" aria-labelledby={titreCapture}
+      data-planche-capture-escalier className="planche-dialogue"
+      style={{ position: "absolute", zIndex: 10, bottom: "3rem", right: "0.5rem", maxWidth: "min(20rem, 90%)", padding: "0.6rem" }}>
+      <h3 id={titreCapture}>Implanter l’escalier dans la Planche</h3>
+      <p role="status">Cliquez le pied de l’escalier, puis l’arrivée de la volée.</p>
+      <button ref={arreter} type="button" onClick={saisie.captureEscalier.annuler}>{t("extensions.saisie.annuler")}</button>
+    </div>
+  );
   return (
     <div
       className="planche-recherche-fond"
@@ -188,6 +228,9 @@ export function DialogueSaisieExtension({ saisie }: { saisie: SaisieOuverte }) {
           ),
         )}
         {erreur && <p className="planche-saisie-erreur" role="alert" data-planche-saisie-erreur>{erreur}</p>}
+        {saisie.captureEscalier && <button ref={demarrer} type="button" data-planche-capture-escalier-demarrer onClick={() => void chercherPoints()}>
+          Choisir deux points dans la Planche
+        </button>}
         <div className="planche-dialogue-actions">
           <button type="button" className="secondary" onClick={() => saisie.repondre(null)} data-planche-saisie-annuler>{t("extensions.saisie.annuler")}</button>
           <button type="submit" data-planche-saisie-valider>{t("extensions.saisie.valider")}</button>
