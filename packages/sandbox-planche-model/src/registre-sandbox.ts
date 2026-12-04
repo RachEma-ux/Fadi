@@ -115,6 +115,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   escalier: "stairs-up",
   "garde-corps": "fence",
   rampe: "fadi:rampe",
+  "appareil-electrique": "plug",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -223,6 +224,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
   // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
   rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
+  // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
+  "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -624,6 +627,8 @@ const commandes: EntreeSandbox[] = [
   // Réseaux électriques (famille F21, lot 0, point 42 validé le 29.11.2026), famille Bâtiment (Maj+B) en Maj+lettre
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
+  // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
   // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
   // au dépliage et au contrôle d'impression 3D (lots 2 et 3).

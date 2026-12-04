@@ -327,6 +327,9 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  /** (F21, lot 1) Symboles des appareils électriques posés et aperçu de la trame de luminaires. */
+  private readonly groupeReseaux = new THREE.Group();
+  private etiquettesReseaux: Etiquette[] = [];
   private readonly groupeSolide = new THREE.Group();
   /** (Cas 4, lot C3, étape 1) Emprise du terrain du site à charger, en tirets bleus. */
   private readonly groupeTerrain = new THREE.Group();
@@ -472,7 +475,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -679,6 +682,50 @@ export class VuePlanche {
       lignes(d.rouge, "#d6336c", "rouge");
     }
     this.rendre();
+  }
+
+  /**
+   * (F21, lot 1 ; maquettes `f21-lot1a-poser-appareil.png`, `f21-lot1b-trame-luminaires.png`) Symboles des appareils
+   * posés (trait sombre, repère à côté) et aperçu de la trame de luminaires (bleu, rien n'est posé). Les symboles sont
+   * dérivés du modèle par `symboleAppareil` ; la vue ne calcule rien. `null` efface.
+   */
+  poserReseaux(d: { readonly appareils: readonly { readonly id: string; readonly repere: string; readonly lignes: readonly (readonly Vec3[])[]; readonly point: Vec3 }[]; readonly trame: readonly (readonly Vec3[])[] } | null): void {
+    vider(this.groupeReseaux);
+    for (const e of this.etiquettesReseaux) e.el.remove();
+    this.etiquettesReseaux = [];
+    if (d) {
+      const lignes = (liste: readonly (readonly Vec3[])[], couleur: string, nom: string, profondeur: boolean) => {
+        const pts = liste.flatMap((c) => c.slice(1).flatMap((b, i) => {
+          const a = c[i]!;
+          return [new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)];
+        }));
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const l = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: couleur, depthTest: profondeur }));
+        l.renderOrder = 4;
+        l.name = nom;
+        l.userData["polylignes"] = liste.length;
+        this.groupeReseaux.add(l);
+      };
+      lignes(d.appareils.flatMap((a) => a.lignes), "#1f1f1f", "appareils", true);
+      lignes(d.trame, "#2f6fed", "trame", false);
+      for (const a of d.appareils) {
+        const el = document.createElement("div");
+        el.className = "planche-etiquette planche-reseaux-repere";
+        el.dataset["plancheReseauxRepere"] = a.id;
+        el.textContent = a.repere;
+        this.etiquettesDom.append(el);
+        this.etiquettesReseaux.push({ el, point: a.point });
+      }
+    }
+    this.placerEtiquettes();
+    this.rendre();
+  }
+
+  /** Nombre de polylignes dessinées pour les réseaux : « appareils » et « trame » (recette). */
+  reseauxAffiches(): Readonly<Record<string, number>> {
+    const r: Record<string, number> = {};
+    for (const x of this.groupeReseaux.children) r[x.name] = Number(x.userData["polylignes"] ?? 0);
+    return r;
   }
 
   /** Nombre de lignes de l'aperçu du congé, par couleur (recette). */
@@ -1996,7 +2043,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";

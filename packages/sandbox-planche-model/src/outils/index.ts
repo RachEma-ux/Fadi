@@ -46,6 +46,7 @@ export { ERREUR_ALTITUDE_SANS_FACE } from "./pousser-tirer.js";
 export { ID_INTERAGIR, ERREUR_INTERAGIR_AUCUN, type EtatInteragir } from "./interagir.js";
 export { FRAPPE_SEULE_VIDE, appuiFrappe, relacheFrappe, consommerFrappe, oublierFrappe, type EtatFrappeSeule } from "./modificateurs.js";
 export { actionExtrusion, type ActionExtrusion, type OperationExtrusion, type OptionExtrusion } from "./pousser-tirer.js";
+export { ID_APPAREIL_ELECTRIQUE, CONSIGNE_APPAREIL, MOTIFS_ERREUR_APPAREIL, placeAppareil, type EtatAppareil, type ParametresOutilAppareil } from "./appareil-electrique.js";
 export { ID_BAIE, CONSIGNE_BAIE, ERREUR_BAIE_PARAMETRES, ERREUR_BAIE_SANS_MUR, ERREUR_BAIE_DANS_OBJET, MOTIFS_ERREUR_BAIE, cibleBaie, type EtatBaie, type CibleBaie, type MainBaie } from "./baie.js";
 export { ID_DALLE, SOURCES_CONTOUR_DALLE, CONSIGNE_DALLE, CONSIGNE_DALLE_TREMIE, ERREUR_DALLE_PARAMETRES, MOTIFS_ERREUR_DALLE, contourDepuisMurs, contourDepuisFace, type EtatDalle, type SourceContourDalle } from "./dalle.js";
 export { ID_TOITURE, SOURCES_CONTOUR_TOITURE, CONSIGNE_TOITURE, CONSIGNE_TOITURE_EGOUT, ERREUR_TOITURE_PARAMETRES, MOTIFS_ERREUR_TOITURE, coteLePlusProche, machineToiture, type EtatToiture, type SourceContourToiture } from "./toiture.js";
