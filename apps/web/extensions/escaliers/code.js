@@ -12,6 +12,7 @@ var PANNEAU = "escaliers";
 var ONGLETS = ["generer", "solutions", "verifier", "accessibilite", "rouvrir"];
 var FORMAT_REGLES = "fadi-regles-escaliers/1";
 var TYPES = ["droit", "palier", "l", "u", "balance"];
+var TYPES_ETUDE=["helicoidal","courbe","divergent"];
 var NUMERIQUES = ["hauteurMarche", "giron", "blondel", "echappee", "largeur", "prolongementMainCourante"];
 var EXIGENCES = ["mainsCourantesDeuxCotes", "nezContrastes", "contremarchesExtremes", "bandeEveil"];
 var MAX_PORTEES = 20;
@@ -430,13 +431,14 @@ async function dessiner(p, origine) {
 
 function lireParametres() {
   var x = tx();
-  if(TYPES.indexOf(valeurs.type)<0)return {erreur:x.nombresInvalides};
+  if(TYPES.indexOf(valeurs.type)<0&&TYPES_ETUDE.indexOf(valeurs.type)<0)return {erreur:x.nombresInvalides};
   var p={type:valeurs.type,H:lireNombre(valeurs.hauteur),n:lireNombre(valeurs.nombre),g:lireNombre(valeurs.giron),w:lireNombre(valeurs.largeur),portee:valeurs.portee};
   if(valeurs.modeHauteur==="cible"){
     var cible=lireNombre(valeurs.hauteurCible);
     if(!(cible>0))return {erreur:x.nombresInvalides};
     p.n=Math.round(p.H/cible);
   }
+  p.etude=TYPES_ETUDE.indexOf(p.type)>=0;
   p.sens=valeurs.sens==="droite"?"droite":"gauche";
   p.rangPalier=lireNombre(valeurs.rangPalier);
   p.profondeurPalier=lireNombre(valeurs.profondeurPalier);
@@ -540,6 +542,7 @@ async function generer() {
   var x = tx();
   var p = lireParametres();
   if (p.erreur) return alerte(p.erreur);
+  if(p.etude)return alerte(tr("Utilisez la pose native de cette typologie.","Use native placement for this stair type."));
   var origine = [(await xMax()) + 2, 0, 0];
   await planche.operation.ouvrir(x.opGenerer);
   var g;
@@ -574,6 +577,7 @@ async function regenerer() {
   if (e.erreur) return alerte(e.erreur);
   var p = lireParametres();
   if (p.erreur) return alerte(p.erreur);
+  if(p.etude)return alerte(tr("La réouverture native est requise.","Native reopening is required."));
   // Le service 1.7 ne sait pas remplacer le contenu en gardant l'identité native.
   if (e.v2) {
     var certificat = e.v2.etatGeometrie;
@@ -713,7 +717,7 @@ async function champsGenerer(regles) {
   var vide={valeur:"",libelle:tr("Non renseigné","Not specified")};
   var niveaux=[vide].concat(niv.niveaux.map(function(n){return {valeur:n.id,libelle:n.nom};}));
   return [
-    { id: "type", libelle: c.type, valeur: valeurs.type, choix: TYPES.map(function (t) { return { valeur: t, libelle: x.types[t] }; }) },
+    { id: "type", libelle: c.type, valeur: valeurs.type, choix: TYPES.map(function (t) { return { valeur: t, libelle: x.types[t] }; }).concat([{valeur:"helicoidal",libelle:tr("Hélicoïdal","Helical")},{valeur:"courbe",libelle:tr("Courbe","Curved")},{valeur:"divergent",libelle:tr("Double volée divergente","Bifurcating")}]) },
     { id: "hauteur", libelle: c.hauteur, valeur: valeurs.hauteur },
     { id: "nombre", libelle: c.nombre, valeur: valeurs.nombre },
     { id: "giron", libelle: c.giron, valeur: valeurs.giron },
@@ -734,6 +738,11 @@ async function champsGenerer(regles) {
     champDesign("rangPalier","Contremarches jusqu’au palier","Risers to landing"),
     champDesign("profondeurPalier","Profondeur de palier (m)","Landing depth (m)"),
     champDesign("videCentral","Vide central (m)","Flight gap (m)"),
+    champDesign("rayon","Rayon intérieur (m)","Inner radius (m)"),
+    champDesign("rotation","Rotation totale (°)","Total rotation (°)"),
+    champDesign("foulee","Distance de foulée depuis le bord intérieur (m)","Walking-line offset (m)"),
+    choixDesign("gardeCote","Rive de garde-corps (axe indicatif)","Guard side (indicative axis)",[["","Non renseignée","Not specified"],["gauche","Gauche","Left"],["droite","Droite","Right"],["deux","Deux côtés","Both sides"]]),
+    champDesign("gardeHauteur","Hauteur de garde-corps (m)","Guard height (m)"),
     champDesign("longueurDisponible","Longueur disponible (m)","Available length (m)"),
     champDesign("largeurDisponible","Largeur disponible (m)","Available width (m)"),
     champDesign("ouverture","Ouverture depuis le haut (m)","Opening from top (m)"),
@@ -759,13 +768,13 @@ async function etatGenerer(sep, regles) {
   if (p.erreur) encart = p.erreur;
   else {
     var h = p.H / p.n;
-    var enc = encombrement(marches(p));
+    var enc = p.etude?null:encombrement(marches(p));
     resultats.push({ libelle: x.resume, valeur: x.marches(p.n, cm(h, sep), cm(p.g, sep), cm(2 * h + p.g, sep)) });
-    resultats.push({ libelle: x.longueur, valeur: fixe(enc.x, 2, sep) + " × " + fixe(enc.y, 2, sep) + " m" });
+    if(enc)resultats.push({ libelle: x.longueur, valeur: fixe(enc.x, 2, sep) + " × " + fixe(enc.y, 2, sep) + " m" });
     var ev = evaluer({ h: h, g: p.g, largeur: p.w, echappee: null }, porteeChoisie(regles));
     resultats.push({ libelle: x.resultat, valeur: libelleEtat(ev.etat, ev.relu), ton: tonEtat(ev.etat) });
   }
-  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : simulationV2(p) };
+  return { formulaire: await champsGenerer(regles), resultats: resultats, encart: encart, simulation: p.erreur ? null : p.etude?{type:p.type,hauteur:p.H,nombre:p.n,giron:p.g,largeur:p.w}:simulationV2(p) };
 }
 
 async function etatSolutions(sep, regles) {
@@ -941,7 +950,8 @@ function simulationV2(p) {
 }
 async function exporterConception(csv){
   var p=lireParametres();if(p.erreur)return alerte(p.erreur);
-  var s=simulationV2(p);
+  if(p.etude&&csv)return alerte(tr("Export CSV des études non disponible.","Study CSV export not available."));
+  var s=p.etude?null:simulationV2(p);
   if(csv){
     var lignes=["rang,altitude_m,surface_m2"].concat(s.tableau.map(function(q){return [q.rang,q.altitude,q.surface===null?"":q.surface].join(",");}));
     return planche.fichiers.enregistrer("escalier-marches.csv",lignes.join("\n")+"\n");

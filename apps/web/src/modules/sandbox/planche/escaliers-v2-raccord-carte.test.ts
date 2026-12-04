@@ -74,3 +74,11 @@ describe("parcours de carte Escaliers - trois études natives sans capacité D",
     expect(f.poses()).toBe(1);
   });
 });
+
+it("simule une étude depuis la carte sans dialogue ni mutation",async()=>{
+  const f=fixture();
+  const r=await poserEtudeEscalierDepuisCarte({...f.o,donnees:{type:"courbe",mode:"simulation",conception:{hauteur:"2.8",nombre:"16",giron:"0.3",largeur:"1.2",rayon:"1.5",epaisseurMarche:"0.04",materiau:"bois"}}});
+  expect(r).toMatchObject({ok:true,resultat:{type:"courbe",nombre:16,giron:0.3}});
+  expect(f.poses()).toBe(0);
+  expect(f.dialogues()).toBe(0);
+});

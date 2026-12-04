@@ -1,4 +1,4 @@
-import { calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
+import { concevoirEscalierV2, calculEscalier, contexte, modifierEscalier, longueurVolee, estContexteEscalierDroitV2, FORMAT_CONTEXTE_ESCALIER_DROIT, hauteurAFranchir, lireContexteEscalierDroit, lireEscalierNatifParOccurrence, type ParametresTypologieEscalierV2, type DemandeSaisie, type Id, type Modele, type PaquetExtension, type ValeursSaisie, v3 } from "@parcours/sandbox-planche-model";
 import { creerConfirmationEscalierDroitHote, type EtatHote, type FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 import type { ReponseActionPanneau } from "./extensions-installees";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
@@ -53,6 +53,7 @@ export async function poserEscalierDroitDepuisCarte(o: ContextePose): Promise<Re
   if (!courant()) return horsContexte();
   const d = o.donnees as Record<string, unknown> | null;
   const w = d?.largeur, n = d?.contremarches, g = d?.giron;
+  const design=lireConceptionCarte(d?.conception);
   if (typeof w !== "number" || !Number.isFinite(w) || w <= 0 || w > 100 || typeof n !== "number" || !Number.isInteger(n) || n < 2 || n > 200 || typeof g !== "number" || !Number.isFinite(g) || g <= 0 || g > 10) return refus(t("Les paramètres de la carte sont invalides.", "The card parameters are invalid."));
   const niveaux = Object.values(initial.modele.annotations?.niveaux ?? {}).filter((niveau) => niveau.solFini !== undefined).sort((a,b) => a.altitude + a.solFini! - b.altitude - b.solFini!);
   if (niveaux.length < 2 || niveaux.length > 40) return refus(t("Deux à quarante niveaux finis sont nécessaires pour choisir le départ et l’arrivée.", "Two to forty finished levels are required to choose the start and arrival."));
@@ -63,14 +64,15 @@ export async function poserEscalierDroitDepuisCarte(o: ContextePose): Promise<Re
     .map(m => ({ valeur: m.id, libelle: m.nom.slice(0,60) }));
   const nonRenseigne = { valeur: "", libelle: t("Non renseigné", "Not specified") };
   const choixFacultatif = (id: string, libelle: string, options: readonly (readonly [string, string])[]) =>
-    ({ genre: "choix" as const, id, libelle, valeur: "", choix: [nonRenseigne, ...options.map(([valeur, libelle]) => ({ valeur, libelle }))] });
+    ({ genre: "choix" as const, id, libelle, valeur: options.some(([k])=>k===design[id])?design[id]!:"", choix: [nonRenseigne, ...options.map(([valeur, libelle]) => ({ valeur, libelle }))] });
   const v = await o.dialoguer({ titre: t("Préparer la pose d’un droit natif", "Prepare native straight stair placement"), champs: [
-    { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:choix[0]!.valeur, choix },
-    { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:choix[1]!.valeur, choix },
+    { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:choix.some(x=>x.valeur===design.depart)?design.depart!:choix[0]!.valeur, choix },
+    { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:choix.some(x=>x.valeur===design.arrivee)?design.arrivee!:choix[1]!.valeur, choix },
     nombre("piedX","X (départ / start)",0), nombre("piedY","Y (départ / start)",0),
     nombre("arriveeX","X (arrivée / arrival)",(n-1)*g), nombre("arriveeY","Y (arrivée / arrival)",0),
     nombre("paillasse",t("Paillasse","Waist slab"),0.18,0.01,10),
-    { genre:"choix", id:"materiau", libelle:t("Matière déclarée du projet (sans peinture)", "Declared project material (no paint)"), valeur:"", choix:[nonRenseigne, ...matieres] },
+    { genre:"choix", id:"materiau", libelle:t("Matière déclarée du projet (sans peinture)", "Declared project material (no paint)"), valeur:matieres.some(x=>x.valeur===design.matiere)?design.matiere!:"", choix:[nonRenseigne, ...matieres] },
+    ...(design.matiere ? [{genre:"case" as const,id:"peindreMatiere",libelle:t("Appliquer la matière native à l’objet","Apply native material to the object"),valeur:true}]:[]),
     choixFacultatif("usage", t("Usage déclaré du bâtiment", "Declared building use"), [
       ["habitation", t("Habitation", "Residential")], ["bureaux", t("Bureaux", "Office")], ["enseignement", t("Enseignement", "Education")],
       ["commerce-hotellerie", t("Commerce / hôtellerie", "Retail / hospitality")], ["sante", t("Santé", "Healthcare")],
@@ -96,6 +98,7 @@ export async function poserEscalierDroitDepuisCarte(o: ContextePose): Promise<Re
   const pose = creerConfirmationEscalierDroitHote(o);
   const p = pose.preparer({
     pied:v3(lireNombre(v.piedX),lireNombre(v.piedY),0), arrivee:v3(lireNombre(v.arriveeX),lireNombre(v.arriveeY),0),
+    ...(v.peindreMatiere===true&&typeof materiau==="string"?{matiere:materiau}:{}),
     parametres:{ depart:String(v.depart ?? ""), arrivee:String(v.arrivee ?? ""), largeur:w, contremarches:n, paillasse:lireNombre(v.paillasse),
       ...(declare && estContexteEscalierDroitV2(contexteV2) ? { contexteV2 } : {}) },
   });
@@ -132,6 +135,33 @@ export async function poserEscalierDroitDepuisCarte(o: ContextePose): Promise<Re
 }
 
 
+function lireConceptionCarte(v:unknown):Record<string,string>{
+  if(!v||typeof v!=="object"||Array.isArray(v))return {};
+  return Object.fromEntries(Object.entries(v).filter(([k,x])=>k.length<=40&&typeof x==="string"&&x.length<=120)) as Record<string,string>;
+}
+function nombreConception(d:Record<string,string>,k:string,defaut:number,min:number,max:number):number{
+  const s=d[k];const v=s&&s.trim()?Number(s.replace(",",".")):NaN;
+  return Number.isFinite(v)&&v>=min&&v<=max?v:defaut;
+}
+function simulationEtude(type:"courbe"|"helicoidal"|"divergent",d:Record<string,string>){
+  const n=(k:string)=>nombreConception(d,k,NaN,0,1e4);
+  const H=n("hauteur"),N=n("nombre"),w=n("largeur");
+  const r=nombreConception(d,"rayon",type==="helicoidal"?0.35:1.5,0.01,100);
+  const angle=n("rotation");
+  const g=type!=="divergent"&&angle>0?(r+w/2)*angle*Math.PI/180/(N-1):n("giron");
+  const famille=d.materiau;
+  const materiau=famille==="beton"||famille==="bois"||famille==="acier"||famille==="mixte"?famille:"autre";
+  const contexte=d.exposition==="exterieur-abrite"||d.exposition==="exterieur-expose"?"exterieur":"interieur";
+  const commun={hauteurM:H,contremarches:N,gironM:g,largeurM:w,epaisseurM:nombreConception(d,"epaisseurMarche",NaN,0.001,1),materiau,contexte} as const;
+  const radial={rayonInterieurM:r,sens:d.sens==="droite"?"droite" as const:"gauche" as const};
+  const p:ParametresTypologieEscalierV2=type==="divergent"?{...commun,type,contremarchesAvantPalier:Math.round(nombreConception(d,"rangPalier",Math.floor(N/2),2,N-2)),profondeurPalierM:nombreConception(d,"profondeurPalier",w,w,100)}:type==="helicoidal"?{...commun,...radial,type,degagementEntreToursM:nombreConception(d,"echappeeCible",NaN,0.01,20)}:{...commun,...radial,type};
+  const calc=concevoirEscalierV2(p);
+  if(!calc.ok)return {erreur:calc.erreur};
+  const marches=calc.conception.surfaces.map(s=>({contour:s.contourM,dessus:s.dessusM,role:s.role,volee:s.volee,rang:s.rang}));
+  const aire=(s:typeof calc.conception.surfaces[number])=>Math.abs(s.contourM.reduce((a,q,i)=>{const b=s.contourM[(i+1)%s.contourM.length]!;return a+q[0]*b[1]-q[1]*b[0]},0))/2;
+  const surfaceM2=calc.conception.surfaces.reduce((a,s)=>a+aire(s),0);
+  return {type,unite:"m",hauteur:H,nombre:N,giron:g,largeur:w,marches,surfaceM2,volumeM3:surfaceM2*commun.epaisseurM,detail:marches.length?[[...marches[0]!.contour,marches[0]!.contour[0]!]]:[],tableau:calc.conception.surfaces.map(s=>({rang:s.rang,altitude:s.dessusM,surface:aire(s)}))};
+}
 /** Réservé à l’action nommée de la carte officielle, sans droit générique dans le SDK. */
 export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<ReponseActionPanneau> {
   const t = (fr: string, en: string) => o.langue === "en" ? en : fr;
@@ -148,10 +178,12 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   const [empreinte, preuve] = await Promise.all([empreinteEscaliersActifs(o.paquet), o.lirePreuve()]);
   if (!empreinte || preuve !== empreinte) return paquet();
   if (!courant()) return contexte();
-  const d = o.donnees as { type?: unknown } | null;
+  const d = o.donnees as { type?: unknown; conception?:unknown; mode?:unknown } | null;
+  const design=lireConceptionCarte(d?.conception);
   const type = d?.type;
   if (type !== "courbe" && type !== "helicoidal" && type !== "divergent") return refus(t("Typologie d’étude inconnue.", "Unknown study type."));
 
+  if(d?.mode==="simulation")return {ok:true,resultat:simulationEtude(type,design)};
   const niveaux = Object.values(departAction.modele.annotations?.niveaux ?? {}).filter(v => Number.isFinite(v.altitude + (v.solFini ?? NaN)))
     .sort((a,b) => a.altitude + a.solFini! - b.altitude - b.solFini!);
   if (niveaux.length < 2 || niveaux.length > 40) return refus(t("Deux à quarante niveaux finis sont nécessaires.", "Two to forty finished levels are required."));
@@ -159,18 +191,20 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
   const nombre = (id: string, libelle: string, valeur: number, min: number, max: number, unite = "m") =>
     ({ genre: "nombre" as const, id, libelle, valeur, min, max, unite });
   const choix = (id: string, libelle: string, options: readonly (readonly [string, string])[]) =>
-    ({ genre: "choix" as const, id, libelle, valeur: options[0]![0], choix: options.map(([valeur, libelle]) => ({ valeur, libelle })) });
+    ({ genre: "choix" as const, id, libelle, valeur: options.some(([k])=>k===design[id])?design[id]!:options[0]![0], choix: options.map(([valeur, libelle]) => ({ valeur, libelle })) });
   const typeNom = type === "courbe" ? t("courbe", "curved") : type === "helicoidal" ? t("hélicoïdal", "helical") : t("à double volée divergente", "bifurcating");
+  const sim=simulationEtude(type,design);
+  const gSim="giron" in sim&&typeof sim.giron==="number"?sim.giron:type==="helicoidal"?0.32:0.30;
   const v = await o.dialoguer({ titre: t(`Confirmer l’étude : escalier ${typeNom}`, `Confirm study: ${typeNom} stair`), champs: [
-    { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:niveauxChoix[0]!.valeur, choix:niveauxChoix },
-    { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:niveauxChoix[1]!.valeur, choix:niveauxChoix },
+    { genre:"choix", id:"depart", libelle:t("Niveau fini de départ","Start finished level"), valeur:niveauxChoix.some(x=>x.valeur===design.depart)?design.depart!:niveauxChoix[0]!.valeur, choix:niveauxChoix },
+    { genre:"choix", id:"arrivee", libelle:t("Niveau fini d’arrivée","Arrival finished level"), valeur:niveauxChoix.some(x=>x.valeur===design.arrivee)?design.arrivee!:niveauxChoix[1]!.valeur, choix:niveauxChoix },
     nombre("piedX", t("X du départ", "Start X"), 0, -1e6, 1e6),
     nombre("piedY", t("Y du départ", "Start Y"), 0, -1e6, 1e6),
     nombre("orientation", t("Orientation", "Orientation"), 0, -360, 360, "°"),
-    nombre("contremarches", t("Contremarches", "Risers"), type === "helicoidal" ? 24 : 16, 3, 150, ""),
-    nombre("giron", t("Giron sur l’axe médian", "Going at centreline"), type === "helicoidal" ? 0.32 : 0.30, 0.01, 10),
-    nombre("largeur", t("Largeur", "Width"), 1, 0.01, 100),
-    nombre("epaisseur", t("Épaisseur de marche (géométrie d’étude)", "Tread thickness (study geometry)"), 0.10, 0.001, 1),
+    nombre("contremarches", t("Contremarches", "Risers"), Math.round(nombreConception(design,"nombre",type==="helicoidal"?24:16,3,150)), 3, 150, ""),
+    nombre("giron", t("Giron sur l’axe médian", "Going at centreline"), gSim, 0.01, 10),
+    nombre("largeur", t("Largeur", "Width"), nombreConception(design,"largeur",1,0.01,100), 0.01, 100),
+    nombre("epaisseur", t("Épaisseur de marche (géométrie d’étude)", "Tread thickness (study geometry)"), nombreConception(design,"epaisseurMarche",0.10,0.001,1), 0.001, 1),
     choix("materiau", t("Matériau déclaré", "Declared material"), [
       ["bois",t("Bois","Timber")],["beton",t("Béton","Concrete")],["acier",t("Acier","Steel")],["mixte",t("Mixte","Mixed")],["autre",t("Autre","Other")],
     ]),
@@ -179,7 +213,7 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
       nombre("palierRang",t("Contremarches jusqu’au palier", "Risers up to the landing"), 8, 2, 148, ""),
       nombre("palierProfondeur",t("Profondeur du palier", "Landing depth"), 1.2, 0.01, 100),
     ] : [
-      nombre("rayon",t("Rayon intérieur", "Inner radius"), type === "helicoidal" ? 0.35 : 1.5, 0.01, 100),
+      nombre("rayon",t("Rayon intérieur", "Inner radius"), nombreConception(design,"rayon",type==="helicoidal"?0.35:1.5,0.01,100), 0.01, 100),
       choix("sens",t("Sens de montée","Direction of ascent"), [["gauche",t("Gauche","Left")],["droite",t("Droite","Right")]]),
       ...(type === "helicoidal" ? [nombre("degagement",t("Dégagement demandé entre tours", "Requested clearance between turns"), 2, 0.01, 20)] : []),
     ]),
@@ -206,7 +240,7 @@ export async function poserEtudeEscalierDepuisCarte(o: ContextePose): Promise<Re
     ? { ...commun, type, contremarchesAvantPalier:lireNombre(v.palierRang), profondeurPalierM:lireNombre(v.palierProfondeur) }
     : type === "helicoidal" ? { ...commun, ...radial, type, degagementEntreToursM:lireNombre(v.degagement) } : { ...commun, ...radial, type };
   const confirmation = creerConfirmationEscalierDroitHote(o);
-  const p = confirmation.preparerEtudeV2({ parametres, pose: { depart, arrivee, xM:lireNombre(v.piedX), yM:lireNombre(v.piedY),
+  const p = confirmation.preparerEtudeV2({ parametres, ...(design.matiere&&Object.hasOwn(departAction.modele.annotations?.materiaux??{},design.matiere)?{matiere:design.matiere}:{}), pose: { depart, arrivee, xM:lireNombre(v.piedX), yM:lireNombre(v.piedY),
     angleRad:lireNombre(v.orientation) * Math.PI / 180 } });
   if (!p || !confirmation.confirmer(p.confirmation).ok) return refus(t("Étude refusée : vérifiez les niveaux, le giron, le rayon ou le palier.",
     "Study declined: check the levels, going, radius or landing."));

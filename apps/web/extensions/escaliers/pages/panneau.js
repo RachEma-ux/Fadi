@@ -203,6 +203,7 @@
     reset.addEventListener("click",function(){Object.keys(exempleSimulation).forEach(function(k){if(el("champ-"+k))el("champ-"+k).value=exempleSimulation[k];});synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
     sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
   };
+  var cleSimulationEtude="",resultatSimulationEtude=null;
   var dessinerSimulation = function (e) {
     var sec = el("simulation");
     var champ = e.formulaire.find(function (c) { return c.id === "type"; });
@@ -211,6 +212,13 @@
     synchroniserRegulateurs();
     var type = el("champ-type").value;
     var simulation = e.simulation || {};
+    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
+      var cle=JSON.stringify(lireValeurs());
+      if(cle!==cleSimulationEtude){cleSimulationEtude=cle;resultatSimulationEtude=null;
+        fadi.action("poser-etude-native",{mode:"simulation",type:type,conception:lireValeurs()}).then(function(s){if(cle===cleSimulationEtude&&cle===JSON.stringify(lireValeurs())&&onglet==="generer"){resultatSimulationEtude=s;if(dernier)dessinerSimulation(dernier);}},function(){if(cle===cleSimulationEtude){resultatSimulationEtude={erreur:"indisponible"};if(dernier)dessinerSimulation(dernier);}});
+      }
+      if(resultatSimulationEtude)simulation=resultatSimulationEtude;
+    }
     var apercu = el("apercu-natif");
     var native = simulation.previsualisation;
     apercu.textContent = "";
@@ -254,6 +262,9 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
+    if(Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
+      note.textContent=resultatSimulationEtude?t("Étude non calculable : vérifiez les paramètres.","Study cannot be calculated: check parameters.")+" ("+resultatSimulationEtude.erreur+")":t("Calcul natif en cours…","Native calculation…");return;
+    }
     if(vueSimulation==="tableau"){
       var table=document.createElement("table"),head=document.createElement("tr");
       [t("Rang","Rise"),t("Altitude (m)","Level (m)"),t("Surface (m²)","Area (m²)")].forEach(function(v){cellule(head,v,"",true);});table.appendChild(head);
@@ -352,7 +363,7 @@
         return;
       }
       montrer(courant);
-      var r = await fadi.action("poser-droit-natif", { largeur: propos.largeur, contremarches: propos.nombre, giron: propos.giron });
+      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeurs}:{}));
       etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
     } catch (e) {
       etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
@@ -396,6 +407,7 @@
     var barre = el("barre");
     barre.textContent = "";
     ONGLETS.filter(function (o) { return o.id === onglet; })[0].boutons.forEach(function (b) {
+      if(onglet==="generer"&&b.action==="generer-escalier"&&el("champ-type")&&Object.hasOwn(typesEtude,el("champ-type").value))return;
       if (onglet === "rouvrir" && droitNatifRelu && b.action === "regenerer-escalier") return;
       var x = document.createElement("button");
       x.type = "button";
@@ -546,11 +558,12 @@
   var droitNatifRelu = false;
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
-    section.hidden = onglet !== "generer" && onglet !== "rouvrir";
-    if (section.hidden || etudeOnglet === onglet) return;
-    etudeOnglet = onglet;
+    var selectionType=el("champ-type"),cleEtude=onglet+":"+(selectionType?selectionType.value:"");
+    section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
+    if(section.hidden||etudeOnglet===cleEtude)return;
+    etudeOnglet=cleEtude;
     droitNatifRelu = false;
-    el("titre-etudes-natives").textContent = t("Études natives entre niveaux", "Native studies between levels");
+    el("titre-etudes-natives").textContent = t("Implantation et réouverture natives", "Native placement and reopening");
     el("aide-etudes-natives").textContent = t(
       "Marches et paliers dans la Planche. Supports et garde-corps non validés. Pas de trémie ni d’IFC pour ces formes.",
       "Treads and landings in Planche. Supports and guards are not certified. No opening or IFC for these shapes.");
@@ -561,23 +574,7 @@
     var estPose = onglet === "generer";
     var liste;
     var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
-    if (estPose) {
-      var label = document.createElement("label");
-      liste = document.createElement("select");
-      liste.id = "type-etude-native";
-      label.htmlFor = liste.id;
-      label.textContent = t("Forme d’étude", "Study shape");
-      Object.keys(typesEtude).forEach(function (type) {
-        var opt = document.createElement("option");
-        opt.value = type;
-        opt.textContent = typesEtude[type];
-        liste.appendChild(opt);
-      });
-      liste.value = etudeChoisie;
-      liste.addEventListener("change", function () { etudeChoisie = liste.value; });
-      actions.appendChild(label);
-      actions.appendChild(liste);
-    }
+    if(estPose)liste=selectionType;
     var modifierDroit;
     bouton.addEventListener("click", function () {
       if (modifierDroit) { modifierDroit.remove(); modifierDroit = null; }
@@ -595,7 +592,7 @@
         liste.disabled = true;
       }
       statut.textContent = "";
-      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? { type: typeCourant } : {}).then(function (r) {
+      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? {type:typeCourant,conception:lireValeurs()} : {}).then(function (r) {
         if (!bouton.isConnected) return;
         if (estPose) {
           statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");

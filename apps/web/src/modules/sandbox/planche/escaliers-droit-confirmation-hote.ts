@@ -1,5 +1,5 @@
 /** Prototype Planche interne : aucun RPC, aucun export SDK, aucune connexion à un Worker. */
-import { appliquer, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, poserObjetEscalierV2, estParametresObjetEscalierV2, type ImplantationEscalierV2, type ParametresTypologieEscalierV2, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
+import { appliquer, peindreOccurrences, contexte, positionsFace, empreinteEscalier, hauteurAFranchir, poserEscalier, poserObjetEscalierV2, estParametresObjetEscalierV2, type ImplantationEscalierV2, type ParametresTypologieEscalierV2, type Id, type Modele, type ParametresEscalier, type Vec3 } from "@parcours/sandbox-planche-model";
 
 declare const marqueConfirmation: unique symbol;
 type Confirmation = Readonly<{ [marqueConfirmation]: true }>;
@@ -11,9 +11,9 @@ export type EtatHote = Readonly<{
   lectureSeule: boolean;
   racine: boolean;
 }>;
-type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier }>;
+type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier; matiere?:Id }>;
 export type FacesApercuEscalier = readonly Readonly<{ exterieur: readonly Vec3[]; trous: readonly (readonly Vec3[])[] }>[];
-type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2 }>;
+type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2; matiere?:Id }>;
 type Proposition = Readonly<{
   confirmation: Confirmation; // Reste dans la fermeture du dialogue natif, jamais dans postMessage.
   hauteur: number;
@@ -69,7 +69,9 @@ export function creerConfirmationEscalierDroitHote(o: {
         return { exterieur: enMonde(exterieur), trous: trous.map(enMonde) };
       });
       const jeton = Object.freeze({}) as Confirmation;
-      ouverte = { jeton, etat, modele: r.modele, id: r.id, occurrence: escalier.occurrence };
+      if(s.matiere&&!Object.hasOwn(etat.modele.annotations?.materiaux??{},s.matiere))return null;
+      const modele=s.matiere?peindreOccurrences(r.modele,[escalier.occurrence],s.matiere).modele:r.modele;
+      ouverte = { jeton, etat, modele, id: r.id, occurrence: escalier.occurrence };
       return { confirmation: jeton, hauteur: H, longueur, contremarche: H / p.contremarches,
         giron: longueur / (p.contremarches - 1), largeur: p.largeur, faces, empreinte, depart: ds.nom, arrivee: as.nom };
     },
@@ -86,7 +88,9 @@ export function creerConfirmationEscalierDroitHote(o: {
       const r = poserObjetEscalierV2(etat.modele, s.parametres, p);
       if (!r.ok) return null;
       const jeton = Object.freeze({}) as Confirmation;
-      ouverte = { jeton, etat, modele: r.modele, id: r.id, occurrence: r.occurrence };
+      if(s.matiere&&!Object.hasOwn(etat.modele.annotations?.materiaux??{},s.matiere))return null;
+      const modele=s.matiere?peindreOccurrences(r.modele,[r.occurrence],s.matiere).modele:r.modele;
+      ouverte = { jeton, etat, modele, id: r.id, occurrence: r.occurrence };
       return { confirmation: jeton, hauteur: H, depart: ds.nom, arrivee: as.nom };
     },
     annuler(): void { ouverte = null; },

@@ -5,7 +5,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   const vue = page.locator("[data-planche-vue]");
   const carte = page.frameLocator("iframe[data-planche-panneau-cadre]");
   const section = carte.locator("#etudes-natives");
-  const choix = section.getByLabel("Forme d’étude");
+  const choix = carte.locator("#champ-type");
   const poser = section.getByRole("button", { name: "Poser l’étude dans la Planche" });
   const dialogue = page.locator("[data-planche-saisie-extension]");
   const statut = section.getByRole("status");
@@ -18,9 +18,13 @@ export async function verifierEtudeEscalierV2({ page }) {
     };
   });
   const avant = await etat();
-  await choix.selectOption("divergent");
+  await carte.locator("[data-typologie=divergent]").click();
+  await poser.waitFor();
   // Le document affiche déjà le dernier choix, avant la notification de l'ancien état "change".
-  await choix.evaluate((liste) => { liste.value = "courbe"; });
+  await carte.locator("[data-typologie=courbe]").click();
+  await carte.locator("#champ-nombre").fill("16");
+  await carte.locator("#champ-giron").fill("0,30");
+  await carte.locator("#champ-largeur").fill("1,00");
   assert.equal(await choix.inputValue(), "courbe");
   await poser.click();
   await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
@@ -33,6 +37,7 @@ export async function verifierEtudeEscalierV2({ page }) {
   await poser.click();
   await dialogue.getByRole("heading", { name: /étude : escalier courbe/ }).waitFor();
   await dialogue.locator('[data-saisie-champ="largeur"]').fill("1,05");
+  await dialogue.locator('[data-saisie-champ="epaisseur"]').fill("0,04");
   await dialogue.locator('[data-saisie-champ="confirme"]').check();
   await dialogue.locator("[data-planche-saisie-valider]").click();
   await statut.getByText("Étude implantée").waitFor();
