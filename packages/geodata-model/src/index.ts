@@ -35,4 +35,4 @@ export * from "./terrain/priorite.js";
 export * from "./terrain/services.js";
 export * from "./terrain/distant.js";
 export * from "./emplacements.js";
-export { diagrammeZone } from "./diagramme-zone.js";
+export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";

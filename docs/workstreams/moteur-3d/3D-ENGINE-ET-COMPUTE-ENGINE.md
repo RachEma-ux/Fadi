@@ -36,3 +36,5 @@ Priorité fonctionnelle demandée le 4 décembre. Les extensions et décisions d
 ## Incrément 2D des zones GeoData
 
 Le premier adaptateur 2D consomme ZoneRecue de GeoData. Le modèle pur valide le GeoJSON et prépare les chemins en projection Mercator pour affichage. Les mesures restent celles de PostGIS. Le lecteur 3D et les Workers ne sont pas sollicités. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+La barre graphique réutilise le rayon terrestre du module de mesures indicatives. Les aires ellipsoïdales de l’analyse restent du ressort de PostGIS.

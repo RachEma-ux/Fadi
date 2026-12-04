@@ -41,3 +41,5 @@ Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification,
 ## Incrément 2D des zones GeoData
 
 Implémenté sur branche de travail : aperçu du contour depuis Études, avec référence de zone et révision. Recette P.118 et transfert Studio en attente. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Tests synthétiques du contrat et du tracé : 4 réussis avec Vitest.

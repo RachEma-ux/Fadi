@@ -43,3 +43,5 @@ Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire lié
 ## Incrément 2D des zones GeoData
 
 Reprendre sur feat/682-diagramme-2d, basée sur aa975a4. Consulter AUDIT-8-0.md. Identifier dans un environnement de recette une zone P.118 autorisée et sa révision avant de qualifier le démonstrateur. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+La PR aval #686 ajoute le test clavier du plan dans la recette GeoData. Les quatre tests du modèle passent.

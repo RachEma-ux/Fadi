@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diagrammeZone } from "./diagramme-zone.js";
+import { diagrammeZone, lireDefinitionPlanZone } from "./diagramme-zone.js";
 
 describe("Plan de situation — zones synthétiques", () => {
   const anneau = [[1,1],[2,1],[2,2],[1,1]];
@@ -7,8 +7,15 @@ describe("Plan de situation — zones synthétiques", () => {
   const zone = { id: "test", revision: 4, geometrie: { type: "Polygon", coordinates: [anneau, trou] } };
   it("préserve les anneaux et la référence versionnée", () => {
     const plan = diagrammeZone(zone);
-    expect(plan).toMatchObject({zoneId: "test", revision: 4});
+    expect(plan?.definition).toMatchObject({zoneId: "test", revision: 4});
     expect(plan?.chemins[0]?.match(/M/g)).toHaveLength(2);
+  });
+  it("relit la définition sans géométrie et rejette un autre repère", () => {
+    const plan = diagrammeZone(zone)!;
+    expect(lireDefinitionPlanZone(JSON.parse(JSON.stringify(plan.definition)))).toEqual(plan.definition);
+    expect(lireDefinitionPlanZone({...plan.definition, crsSource: "local"})).toBeNull();
+    expect(lireDefinitionPlanZone({...plan.definition, revision: 1.5})).toBeNull();
+    expect(plan.barreMetres).toBeGreaterThan(0);
   });
   it("garde un tracé par polygone", () => {
     expect(diagrammeZone({...zone, geometrie: {type:"MultiPolygon",coordinates:[[anneau],[trou]]}})?.chemins).toHaveLength(2);
