@@ -29,6 +29,7 @@ try {
       const types = [
         { valeur: "droit", libelle: t("Droit", "Straight") },
         { valeur: "l", libelle: t("Quart tournant", "Quarter-turn") },
+        { valeur: "courbe", libelle: t("Courbe", "Curved") },
         { valeur: "helicoidal", libelle: t("Hélicoïdal", "Spiral"), motif: t("Pas disponible", "Unavailable") },
         { valeur: "divergent", libelle: t("Double volée divergente", "Bifurcating") },
       ];
@@ -61,6 +62,12 @@ try {
             type: donnees.type, coupeDeveloppee: true, voleesProfil: 2,
             coupe: [[[0, 0], [0, 0.2], [0.3, 0.2]]],
           };
+          if (nom === "poser-etude-native") return new Promise((resolve, reject) => {
+            window.terminerPoseEtude = (issue) => {
+              if (issue === "refus") reject(new Error(t("Pose refusée", "Placement declined")));
+              else resolve({ annule: issue === "annulation" });
+            };
+          });
           if (window.bloquerCalcul && nom === "etat") {
             window.bloquerCalcul = false;
             await new Promise((resolve) => { window.libererCalcul = resolve; });
@@ -184,6 +191,38 @@ try {
       langue === "fr" ? /même profil pour les deux volées/ : /Both flights share the same profile/);
     assert.equal(await page.evaluate(() =>
       window.appels.filter(a => a.nom === "poser-etude-native").every(a => a.donnees.mode === "simulation")), true);
+    // Un rafraîchissement du Worker peut remplacer le bouton pendant l’accord natif.
+    const boutonEtude = page.locator("#actions-etudes-natives button");
+    const lancerEtude = async () => {
+      await page.evaluate(() => { window.terminerPoseEtude = null; });
+      await boutonEtude.click();
+      await page.waitForFunction(() => typeof window.terminerPoseEtude === "function");
+    };
+    const changerEtude = (type) => page.evaluate((type) => {
+      document.getElementById("champ-type").value = type;
+      window.donnees(window.etatEscaliers("generer", { type }));
+    }, type);
+    const verifierRecu = (mot) => page.waitForFunction((mot) =>
+      document.getElementById("etat-etudes-natives").textContent === mot, mot);
+    await lancerEtude();
+    await page.evaluate(() => { window.ancienBoutonEtude = document.querySelector("#actions-etudes-natives button"); });
+    await changerEtude("courbe");
+    await page.waitForFunction(() => !window.ancienBoutonEtude.isConnected);
+    assert.equal(await boutonEtude.isDisabled(), true, "pas de deuxième pose après le rafraîchissement");
+    await changerEtude("droit");
+    await page.evaluate(() => window.terminerPoseEtude("succès"));
+    const succès = langue === "fr" ? "Étude implantée" : "Study placed";
+    await verifierRecu(succès);
+    assert.equal(await statut.isVisible(), true);
+    assert.equal(await boutonEtude.isVisible(), false, "le reçu ne rend pas la pose native disponible pour un type historique");
+    await changerEtude("divergent");
+    assert.equal(await statut.textContent(), succès);
+    await lancerEtude();
+    await page.evaluate(() => window.terminerPoseEtude("annulation"));
+    await verifierRecu(langue === "fr" ? "Pose annulée" : "Placement cancelled");
+    await lancerEtude();
+    await page.evaluate(() => window.terminerPoseEtude("refus"));
+    await verifierRecu(langue === "fr" ? "Pose refusée" : "Placement declined");
     assert.deepEqual(erreurs, []);
     await page.close();
     console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");

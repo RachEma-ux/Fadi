@@ -412,6 +412,7 @@
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
           clearTimeout(minuterie);
+        changerOngletEtude(o.id);
         onglet = o.id;
         choisie = null;
         formulaireDe = null;
@@ -572,14 +573,35 @@
       t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance."),
     ].join(" · ");
   };
-  var etudeChoisie = "courbe";
+  // La réponse native survit au renouvellement du formulaire par le Worker.
+  var poseEtudeEnCours = false, recuEtude = "", sessionEtude = 0;
+  var changerOngletEtude = function (suivant) {
+    if (suivant !== onglet && (suivant === "generer" || onglet === "generer")) {
+      sessionEtude++;
+      recuEtude = "";
+    }
+  };
+  var montrerPoseEtude = function () {
+    if (onglet !== "generer") return;
+    var actions = el("actions-etudes-natives"), type = el("champ-type");
+    var formeEtude = !!type && Object.hasOwn(typesEtude, type.value);
+    // Même si le dernier état du Worker revient à un type historique, garder le reçu
+    // de l’opération déjà traitée, sans réafficher une commande indisponible.
+    el("etudes-natives").hidden = !formeEtude && !recuEtude;
+    actions.hidden = !formeEtude;
+    el("aide-etudes-natives").hidden = !formeEtude;
+    el("etat-etudes-natives").textContent = recuEtude;
+    var bouton = actions.querySelector("[data-poser-etude]");
+    if (bouton) bouton.disabled = poseEtudeEnCours;
+    if (type) type.disabled = poseEtudeEnCours;
+  };
   var etudeOnglet = null;
   var droitNatifRelu = false;
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
     var selectionType=el("champ-type"),cleEtude=onglet+":"+(selectionType?selectionType.value:"");
     section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
-    if(section.hidden||etudeOnglet===cleEtude)return;
+    if (section.hidden || etudeOnglet === cleEtude) { montrerPoseEtude(); return; }
     etudeOnglet=cleEtude;
     droitNatifRelu = false;
     el("titre-etudes-natives").textContent = t("Implantation et réouverture natives", "Native placement and reopening");
@@ -590,32 +612,47 @@
     var statut = el("etat-etudes-natives");
     actions.textContent = "";
     statut.textContent = "";
+    actions.hidden = false;
+    el("aide-etudes-natives").hidden = false;
     var estPose = onglet === "generer";
-    var liste;
     var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
-    if(estPose)liste=selectionType;
+    if (estPose) bouton.dataset.poserEtude = "";
     var modifierDroit;
     bouton.addEventListener("click", function () {
       if (modifierDroit) { modifierDroit.remove(); modifierDroit = null; }
       droitNatifRelu = false;
       dessinerBoutons();
-      // L'action utilise le choix visible au clic, même si le dernier événement change n'a pas été rendu.
-      var typeCourant = liste && liste.value;
-      if (estPose && (onglet !== "generer" || !liste.isConnected || !Object.hasOwn(typesEtude, typeCourant))) {
-        statut.textContent = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+      if (estPose) {
+        if (poseEtudeEnCours || onglet !== "generer") return;
+        // Relire le choix visible : le formulaire d’origine peut déjà avoir été reconstruit.
+        var liste = el("champ-type"), typeCourant = liste && liste.value;
+        if (!Object.hasOwn(typesEtude, typeCourant)) {
+          recuEtude = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+          montrerPoseEtude();
+          return;
+        }
+        var session = sessionEtude;
+        poseEtudeEnCours = true;
+        recuEtude = "";
+        montrerPoseEtude();
+        var recevoir = function (texte) { if (session === sessionEtude) recuEtude = texte; };
+        fadi.action("poser-etude-native", { type: typeCourant, conception: lireValeurs() }).then(function (r) {
+          recevoir(r && r.annule === true ? t("Pose annulée", "Placement cancelled")
+            : r && r.annule === false ? t("Étude implantée", "Study placed")
+            : t("Étude non disponible", "Study unavailable"));
+        }, function (e) {
+          recevoir(e && e.message ? e.message : t("Étude non disponible", "Study unavailable"));
+        }).finally(function () {
+          poseEtudeEnCours = false;
+          montrerPoseEtude();
+        });
         return;
       }
       bouton.disabled = true;
-      if (liste) {
-        etudeChoisie = typeCourant;
-        liste.disabled = true;
-      }
       statut.textContent = "";
-      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? {type:typeCourant,conception:lireValeurs()} : {}).then(function (r) {
+      fadi.action("lire-etude-native", {}).then(function (r) {
         if (!bouton.isConnected) return;
-        if (estPose) {
-          statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");
-        } else if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
+        if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
           droitNatifRelu = true;
           dessinerBoutons();
           var coteDroit = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 4 });
@@ -667,10 +704,10 @@
         if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
       }).finally(function () {
         bouton.disabled = false;
-        if (liste) liste.disabled = false;
       });
     });
     actions.appendChild(bouton);
+    montrerPoseEtude();
   };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
@@ -682,6 +719,7 @@
     if (!e) return;
     dernier = e;
     if (e.onglet && e.onglet !== onglet) {
+      changerOngletEtude(e.onglet);
       onglet = e.onglet;
       formulaireDe = null;
     }
