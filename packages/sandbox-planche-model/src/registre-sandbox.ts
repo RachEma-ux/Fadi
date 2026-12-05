@@ -117,6 +117,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   rampe: "fadi:rampe",
   menuiserie: "fadi:menuiserie",
   "sol-plinthes": "fadi:sol-plinthes",
+  "profil-chemin": "fadi:profil-chemin",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
   "panneaux-solaires": "solar-panel",
@@ -232,6 +233,7 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   menuiserie: "Ctrl+Maj+Espace, Maj+B, Maj+F",
   // Famille F07, lot 6 (point 108) : sol et plinthes d'un local, famille Bâtiment, Maj+L (lettre réservée F07).
   "sol-plinthes": "Ctrl+Maj+Espace, Maj+B, Maj+L",
+  "profil-chemin": "Ctrl+Maj+Espace, Maj+B, Maj+U",
   // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
@@ -885,6 +887,7 @@ const panneaux: EntreeSandbox[] = [
   p("menuiserie", "fadi:menuiserie", "outils", true),
   // Famille F07, lot 6 (point 108) : panneau du sol et des plinthes d'un local, ouvert par double-clic (hors colonne).
   p("sol-plinthes", "fadi:sol-plinthes", "outils", true),
+  p("profil-chemin", "fadi:profil-chemin", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -952,6 +955,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["outil:rampe", "panneau:rampe"],
   ["outil:menuiserie", "panneau:menuiserie"],
   ["outil:sol-plinthes", "panneau:sol-plinthes"],
+  ["outil:profil-chemin", "panneau:profil-chemin"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],

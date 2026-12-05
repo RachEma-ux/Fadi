@@ -17,6 +17,7 @@ import type { Escalier } from "./escaliers.js";
 import type { GardeCorps } from "./garde-corps.js";
 import type { MenuiserieGeneree } from "./menuiseries-generees.js";
 import type { SolPlinthes } from "./sols-plinthes.js";
+import type { ProfilChemin } from "./profils-chemin.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
@@ -729,6 +730,8 @@ export interface Annotations {
   readonly menuiseriesGenerees?: Readonly<Record<Id, MenuiserieGeneree>>;
   /** (Famille F07, lot 6, point 108) Sol et plinthes générés depuis les locaux ; opérations dans `sols-plinthes.ts`. */
   readonly solsPlinthes?: Readonly<Record<Id, SolPlinthes>>;
+  /** (Famille F07, lot 7, point 110) Profils le long d'un chemin, élément répété au pas ; opérations dans `profils-chemin.ts`. */
+  readonly profilsChemin?: Readonly<Record<Id, ProfilChemin>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -796,6 +799,7 @@ export interface AnnotationsMutables {
   rampes: Record<Id, Rampe>;
   menuiseriesGenerees: Record<Id, MenuiserieGeneree>;
   solsPlinthes: Record<Id, SolPlinthes>;
+  profilsChemin: Record<Id, ProfilChemin>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;

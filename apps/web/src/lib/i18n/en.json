@@ -16145,5 +16145,22 @@
 "{0} (est {1}, nord {2})": "{0} (east {1}, north {2})",
 "Lecture des champs": "Reading fields",
 "Instant de l'étape entre deux pas de la couche ({0}) : aucune grille affichée ; la lecture au point l'interpole.": "The step's instant falls between two time steps of the layer ({0}): no grid shown; the point reading interpolates it.",
-"Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision."
+"Révision remplacée depuis : affichée telle que citée par le récit, jamais remplacée par la révision courante.": "Revision since replaced: shown as cited by the story, never swapped for the current revision.",
+"Cliquez le bord libre d'une volée : le profil suit sa pente.": "Click the free edge of a flight: the profile follows its slope.",
+"Cliquez la rive gauche ou droite d'une rampe : le profil suit ses tronçons et ses paliers.": "Click the left or right edge of a ramp: the profile follows its runs and landings.",
+"Choisissez d'abord au moins une section valable dans la barre d'options.": "First choose at least one valid section in the options bar.",
+"Un profil se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.": "A profile is placed in the model: first leave the open group or component.",
+"Choisissez au moins une section (12 au plus).": "Choose at least one section (12 at most).",
+"Section illisible : contour fermé d'aire non nulle.": "Unreadable section: closed outline with a non-zero area.",
+"Hauteur : tapez une valeur positive ou nulle.": "Height: type a positive or zero value.",
+"Élément répété introuvable : choisissez un composant du projet.": "Repeated element not found: choose a project component.",
+"Élément répété : tapez un pas positif, ou un nombre d'au moins 2 par segment.": "Repeated element: type a positive spacing, or a count of at least 2 per segment.",
+"Trop d'éléments répétés (plus de 5000) : augmentez le pas ou réduisez le nombre.": "Too many repeated elements (more than 5000): increase the spacing or reduce the count.",
+"Le profil ne peut pas être régénéré (modifié à la main).": "The profile cannot be regenerated (edited by hand).",
+"Profil introuvable.": "Profile not found.",
+"Modifier le chemin du profil": "Edit the profile path",
+"Profil le long d'un chemin": "Profile along a path",
+"Tracez ou visez un chemin : les sections le suivent.": "Draw or pick a path: the sections follow it.",
+"au moins une section choisie dans la barre d'options": "at least one section chosen in the options bar",
+"Les sections sont balayées le long du chemin (angles en onglet) et l'élément répété est posé à chaque angle et au pas, en un pas ; l'outil reste actif.": "The sections are swept along the path (mitred corners) and the repeated element is placed at each corner and at the spacing, in one step; the tool stays active."
 }
