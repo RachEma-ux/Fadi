@@ -46,3 +46,5 @@ Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire lié
 ### Étape 3 — Point de reprise
 
 Branche `feat/558-picking-gpu`, base `ca2b60fd` après #690. Vérifier les recettes Studio avant de préparer l’initialisation commune WebGL2/WebGPU de l’étape 4.
+
+Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
