@@ -108,12 +108,12 @@ describe("plans de coupe en PDF", () => {
     const { pdfFeuilles, relirePdf } = await import("./feuilles.js");
     const m = meuble();
     const d = optimiserDecoupe(m, listeDebitPanneaux(m), 0.004);
-    const L = { titre: (i: number, n: number) => `Plan de coupe · format ${i} sur ${n}`, matiere: "Matière", formatSaisi: "Format brut (saisi)", traitSaisi: "Trait de scie (saisi)", pieces: "Pièces", coupes: "Coupes", chute: "Chute", filDuFormat: "fil du format", genreCoupe: { refente: "refente", tronconnage: "tronçonnage", affleurage: "affleurage" }, projet: "Essai", pied: "A4 paysage", separateur: "," as const };
+    const L = { titre: (i: number, n: number) => `Plan de coupe · format ${i} sur ${n}`, matiere: "Matière", formatSaisi: "Format brut (saisi)", traitSaisi: "Trait de scie (saisi)", pieces: "Pièces", coupes: "Coupes", chute: "Chute", filDuFormat: "fil du format", suiteCoupes: (de: number, a: number, g: string) => { const n = { refente: "refente", tronconnage: "tronçonnage", affleurage: "affleurage" }[g]; return de === a ? `${de} ${n}` : `${de} à ${a} ${n}s`; }, projet: "Essai", pied: "A4 paysage", separateur: "," as const };
     const pages = pagesPlansDecoupe(d, 0.004, (id) => (id ? m.annotations!.materiaux[id]!.nom : ""), L);
     expect(pages).toHaveLength(1);
     expect(pages[0]).toMatchObject({ largeur: 297, hauteur: 210 });
     const textes = pages[0]!.primitives.flatMap((p) => (p.genre === "texte" ? [p.texte] : []));
-    expect(textes).toEqual(expect.arrayContaining(["Chêne plaqué 19", "2800,0 × 2070,0 mm", "4,0 mm", "1 refente", "6 affleurage", "81 % · 4,70 m²"]));
+    expect(textes).toEqual(expect.arrayContaining(["Chêne plaqué 19", "2800,0 × 2070,0 mm", "4,0 mm", "1 refente", "2 à 5 tronçonnages", "6 affleurage", "Joue 600,0 × 399,2 · 2", "81 % · 4,70 m²"]));
     const lu = relirePdf(pdfFeuilles(pages, "plans-de-coupe"));
     expect(lu?.pages).toHaveLength(1);
   });

@@ -203,6 +203,33 @@ export function optimiserDecoupe(m: Modele, lignes: readonly LignePanneau[], tra
   });
 }
 
+/** Pièces d'un format groupées par repère et cotes placées, dans l'ordre de placement (« P1 600 × 399,2 · 2 »). */
+export function groupesPiecesFormat(f: FormatDecoupe): { readonly piece: PieceDecoupe; readonly dx: number; readonly dy: number; readonly nombre: number }[] {
+  const g: { piece: PieceDecoupe; dx: number; dy: number; nombre: number }[] = [];
+  const cle = (q: PiecePlacee) => JSON.stringify([q.piece.repere ?? q.piece.designation, q.piece.ligne, Math.round(q.dx * 1e5), Math.round(q.dy * 1e5)]);
+  const index = new Map<string, number>();
+  for (const q of f.pieces) {
+    const k = cle(q);
+    const i = index.get(k);
+    if (i === undefined) {
+      index.set(k, g.length);
+      g.push({ piece: q.piece, dx: q.dx, dy: q.dy, nombre: 1 });
+    } else g[i]!.nombre++;
+  }
+  return g;
+}
+
+/** Suites de coupes consécutives du même genre (« 2 à 5 tronçonnages »), dans l'ordre des numéros. */
+export function suitesCoupes(coupes: readonly CoupeFormat[]): { readonly de: number; readonly a: number; readonly genre: GenreCoupe }[] {
+  const r: { de: number; a: number; genre: GenreCoupe }[] = [];
+  for (const c of coupes) {
+    const der = r[r.length - 1];
+    if (der && der.genre === c.genre && der.a === c.numero - 1) der.a = c.numero;
+    else r.push({ de: c.numero, a: c.numero, genre: c.genre });
+  }
+  return r;
+}
+
 // ————————————————————————————————————————————————————————————— Plans de coupe en PDF (maquette 2b)
 
 /** Textes des plans de coupe, fournis par l'interface (bilingue) ; les noms de matières et de pièces sont des données. */
@@ -215,7 +242,8 @@ export interface LibellesPlanDecoupe {
   readonly coupes: string;
   readonly chute: string;
   readonly filDuFormat: string;
-  readonly genreCoupe: Readonly<Record<GenreCoupe, string>>;
+  /** Une suite de coupes : « 1 refente », « 2 à 5 tronçonnages ». */
+  readonly suiteCoupes: (de: number, a: number, genre: GenreCoupe) => string;
   readonly projet: string;
   readonly pied: string;
   readonly separateur: "." | ",";
@@ -241,10 +269,10 @@ export function pagesPlansDecoupe(decoupes: readonly DecoupeMatiere[], trait: nu
       const xc = 222;
       prims.push({ genre: "trait", a: { x: xc, y: cadre.y }, b: { x: xc, y: cadre.y + cadre.h }, epaisseur: 0.35 });
       prims.push({ genre: "texte", x: 16, y: 19, taille: 4, texte: l.titre(i + 1, d.formats.length), gras: true });
-      // Plan : échelle de la page, origine en haut à gauche du cadre de dessin ; y du format vers le bas.
+      // Plan : échelle de la page, origine du format en bas à gauche (maquette 2b : bande du bas, fil en haut).
       const zone = { x: 16, y: 28, w: 200, h: 165 };
       const k = Math.min(zone.w / F.longueur, zone.h / F.largeur);
-      const P = (x: number, y: number) => ({ x: zone.x + x * k, y: zone.y + y * k });
+      const P = (x: number, y: number) => ({ x: zone.x + x * k, y: zone.y + (F.largeur - y) * k });
       const rect = (x: number, y: number, dx: number, dy: number) => [P(x, y), P(x + dx, y), P(x + dx, y + dy), P(x, y + dy)];
       prims.push({ genre: "cadre", x: zone.x, y: zone.y, largeur: F.longueur * k, hauteur: F.largeur * k, epaisseur: 0.5 });
       for (const q of f.pieces) {
@@ -278,12 +306,14 @@ export function pagesPlansDecoupe(decoupes: readonly DecoupeMatiere[], trait: nu
       ligne(`${mm(trait)} mm`, { gras: true });
       y += 2;
       ligne(l.pieces, { gris: true, taille: 2.4 });
-      for (const q of f.pieces.slice(0, 18)) ligne(`${q.piece.repere ?? q.piece.designation} ${mm(q.dx)} × ${mm(q.dy)}`, { taille: 2.5 });
-      if (f.pieces.length > 18) ligne(`+ ${f.pieces.length - 18}`, { taille: 2.5 });
+      const groupes = groupesPiecesFormat(f);
+      for (const g of groupes.slice(0, 18)) ligne(`${g.piece.repere ?? g.piece.designation} ${mm(g.dx)} × ${mm(g.dy)}${g.nombre > 1 ? ` · ${g.nombre}` : ""}`, { taille: 2.5 });
+      if (groupes.length > 18) ligne(`+ ${groupes.length - 18}`, { taille: 2.5 });
       y += 2;
       ligne(l.coupes, { gris: true, taille: 2.4 });
-      for (const c of f.coupes.slice(0, 14)) ligne(`${c.numero} ${l.genreCoupe[c.genre]}`, { taille: 2.5 });
-      if (f.coupes.length > 14) ligne(`+ ${f.coupes.length - 14}`, { taille: 2.5 });
+      const suites = suitesCoupes(f.coupes);
+      for (const c of suites.slice(0, 14)) ligne(l.suiteCoupes(c.de, c.a, c.genre), { taille: 2.5 });
+      if (suites.length > 14) ligne(`+ ${suites.length - 14}`, { taille: 2.5 });
       y += 2;
       ligne(l.chute, { gris: true, taille: 2.4 });
       ligne(`${Math.round((f.chute / (F.longueur * F.largeur)) * 100)} % · ${(Math.round(f.chute * 100) / 100).toFixed(2).replace(".", l.separateur)} m²`, { gras: true });
