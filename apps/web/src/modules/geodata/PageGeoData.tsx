@@ -1047,6 +1047,8 @@ export function PageGeoData() {
   };
   /** « Site de projet » (Alt+B, SU-3) : site de l'étude, import KML / KMZ privé, périmètres déclarés. */
   const basculerSitePrive = () => { if (volet === "site-prive") { setVolet(null); if (dessinSite) { moteur.current?.annulerTrace(); setDessinSite(false); setOutil("navigation"); } } else { setConsigneEcartee(true); afficherVolet("site-prive"); } };
+  // Quitter le volet du site (Fermer, autre volet) met fin au dessin du site : les zones d'étude suivantes ne sont plus captées.
+  useEffect(() => { if (volet !== "site-prive" && dessinSiteRef.current) { moteur.current?.annulerTrace(); setTrace(null); setDessinSite(false); setOutil("navigation"); } }, [volet]);
   const dessinerSite = () => { setTraceSite(null); setTrace(null); setTracePret(null); setDessinSite(true); setOutil("zone"); };
   const annulerDessinSite = () => { moteur.current?.annulerTrace(); setTrace(null); setDessinSite(false); setOutil("navigation"); };
   const surGardeSite = useCallback((actif: boolean) => setSitePriveActif(actif), []);

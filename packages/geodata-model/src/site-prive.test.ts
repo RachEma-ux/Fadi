@@ -48,6 +48,18 @@ describe("site privé (SU-3) : validation", () => {
     expect(validerSitePrive({ nom: "S", origine: "dessin", geometrie: poly(), perimetres: [...p([1, 2, 3, 4]).slice(0, 3), { echelle: "local", rayonM: 5 }] })).toMatchObject({ ok: false, champ: "perimetres" });
   });
 
+  it("centre d'un multipolygone : sens de parcours des anneaux sans effet (aires absolues)", () => {
+    const carre = (x: number, cote: number, inverse: boolean): [number, number][] => {
+      const r: [number, number][] = [[x, 0], [x + cote, 0], [x + cote, cote], [x, cote], [x, 0]];
+      return inverse ? r.reverse() : r;
+    };
+    const attendu = (0.0005 * 1e-6 + 0.00225 * 0.25e-6) / 1.25e-6;
+    for (const inverse of [false, true]) {
+      const c = centreSite({ repere: "geographic", type: "MultiPolygon", coordinates: [[carre(0, 0.001, false)], [carre(0.002, 0.0005, inverse)]] } as GeometrieSite);
+      expect(c.lon).toBeCloseTo(attendu, 9);
+    }
+  });
+
   it("centre, emprise et cercles des seuls périmètres définis (rayon mesuré sur la sphère)", () => {
     const g = poly(0, 0);
     const c = centreSite(g);

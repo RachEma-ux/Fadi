@@ -160,18 +160,23 @@ export function empriseSite(g: GeometrieSite): [number, number, number, number] 
  */
 export function centreSite(g: GeometrieSite): { readonly repere: "geographic"; readonly lon: number; readonly lat: number } {
   if (g.type === "Point") return { repere: "geographic", lon: g.coordinates[0], lat: g.coordinates[1] };
-  let a = 0, cx = 0, cy = 0, sx = 0, sy = 0, n = 0;
+  // Chaque polygone donne son centroïde, pondéré par son aire absolue : le sens de parcours des anneaux est sans effet.
+  let A = 0, X = 0, Y = 0, sx = 0, sy = 0, n = 0;
   for (const p of polygonesSite(g)) {
     const ext = p[0] ?? [];
+    let a = 0, cx = 0, cy = 0;
     for (let i = 0; i + 1 < ext.length; i++) {
       const [x0, y0] = ext[i]!, [x1, y1] = ext[i + 1]!;
       const k = x0 * y1 - x1 * y0;
       a += k; cx += (x0 + x1) * k; cy += (y0 + y1) * k;
       sx += x0; sy += y0; n++;
     }
+    if (Math.abs(a) < 1e-18) continue;
+    const poids = Math.abs(a) / 2;
+    A += poids; X += (cx / (3 * a)) * poids; Y += (cy / (3 * a)) * poids;
   }
-  if (Math.abs(a) < 1e-18) return { repere: "geographic", lon: sx / n, lat: sy / n };
-  return { repere: "geographic", lon: cx / (3 * a), lat: cy / (3 * a) };
+  if (A < 1e-18) return { repere: "geographic", lon: sx / n, lat: sy / n };
+  return { repere: "geographic", lon: X / A, lat: Y / A };
 }
 
 const rad = (d: number) => (d * Math.PI) / 180;
