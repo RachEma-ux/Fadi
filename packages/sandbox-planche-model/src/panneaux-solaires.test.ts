@@ -263,3 +263,49 @@ describe("contour tracé à la souris", () => {
     expect(ap.panneaux.length).toBe(18);
   });
 });
+
+describe("empreinte entière du panneau (relecture #703)", () => {
+  const plate = (contour: readonly Vec3[]) => {
+    const a = ok(ajouterNiveau(modeleVide(), { nom: "T", altitude: 0, hauteur: 3 }));
+    const r = ok(poserToiture(a.modele, contour, { type: "plate", pente: null, epaisseur: 0.2, decalage: 0 }, null, 0));
+    return { m: emplacement(r.modele, 46.95), t: r.id };
+  };
+
+  it("toiture plate en U : aucun panneau ne traverse l'échancrure", () => {
+    const u = [[0, 0], [6, 0], [6, 6], [4, 6], [4, 2], [2, 2], [2, 6], [0, 6]].map(([x, y]) => v3(x!, y!, 0));
+    const { m, t } = plate(u);
+    for (const orientation of ["portrait", "paysage"] as const) {
+      const ap = apercuPanneaux(m, saisie(t, { largeur: 5, longueur: 1, orientation, marge: 0.2, joint: 0.1, inclinaison: 0 }));
+      if (typeof ap === "string") continue;
+      for (const coins of ap.panneaux) {
+        const xs = coins.map((c) => c.x);
+        const ys = coins.map((c) => c.y);
+        const [x0, x1, y1] = [Math.min(...xs), Math.max(...xs), Math.max(...ys)];
+        // L'échancrure est x ∈ ]2 ; 4[, y > 2 : un panneau qui y entre la recouvre.
+        expect(x1 > 2 + 1e-9 && x0 < 4 - 1e-9 && y1 > 2 + 1e-9).toBe(false);
+      }
+    }
+  });
+
+  it("marge nulle : les panneaux posés au ras du contour sont gardés", () => {
+    const deux = plate(rect(2, 2));
+    const ap = apercuPanneaux(deux.m, saisie(deux.t, { largeur: 1, longueur: 1, marge: 0, joint: 0, inclinaison: 0 }));
+    if (typeof ap === "string") throw new Error(ap);
+    expect(ap.panneaux.length).toBe(4);
+    const un = plate(rect(1, 1));
+    const ap1 = apercuPanneaux(un.m, saisie(un.t, { largeur: 1, longueur: 1, marge: 0, joint: 0, inclinaison: 0 }));
+    if (typeof ap1 === "string") throw new Error(ap1);
+    expect(ap1.panneaux.length).toBe(1);
+  });
+});
+
+describe("champs du panneau en mètres (relecture #703)", () => {
+  it("projet en centimètres : « 1 » au champ largeur vaut 1 m", () => {
+    const { m } = toiture("monopente");
+    const mc = modifierAnnotations(m, (a) => void (a.reglages = { ...a.reglages!, uniteSaisie: "cm" })).modele;
+    const q = partie<EtatSolaire>(machinePanneauxSolaires, mc, ",");
+    const e = machinePanneauxSolaires.configurer!(q.etat, "largeur", "1", q.ctx()).etat;
+    expect(e.largeur).toBe(1);
+    expect(machinePanneauxSolaires.configurer!(q.etat, "marge", "0,30", q.ctx()).etat.marge).toBeCloseTo(0.3, 9);
+  });
+});

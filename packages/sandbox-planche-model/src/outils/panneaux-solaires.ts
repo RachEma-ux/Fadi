@@ -94,7 +94,9 @@ function lireChamp(champ: ChampSolaire, v: string, ctx: ContexteOutil): number |
     const n = Number(v.replace(/°/g, "").trim().replace(",", "."));
     return Number.isFinite(n) && n >= 0 && n < 90 ? n : { erreur: MOTIFS_ERREUR_SOLAIRE.inclinaison };
   }
-  const r = analyserSaisie(v, saisieDe("longueur", ctx));
+  // Champs du panneau libellés et affichés en mètres : une valeur nue s'y lit en mètres, quelle que soit l'unité du projet
+  // (la boîte Mesures, elle, garde l'unité du projet).
+  const r = analyserSaisie(v, { ...saisieDe("longueur", ctx), uniteModele: "m" });
   if (r.genre === "longueur" && r.valeur >= 0) return r.valeur;
   return { erreur: r.genre === "erreur" ? r.message : MOTIFS_ERREUR_SOLAIRE[champ === "largeur" || champ === "longueur" ? "format" : champ] };
 }

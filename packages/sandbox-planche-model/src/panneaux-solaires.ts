@@ -95,10 +95,40 @@ function distanceSegment(p: P2, a: P2, b: P2): number {
   return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
 }
 
-/** Point dans le polygone (convexe) à au moins `marge` de chacun de ses côtés. */
-function dansAvecMarge(p: P2, poly: readonly P2[], marge: number): boolean {
-  if (!interieur(p, poly)) return false;
-  for (let i = 0; i < poly.length; i++) if (distanceSegment(p, poly[i]!, poly[(i + 1) % poly.length]!) < marge - TOLERANCE_MARGE) return false;
+/** Point dans le polygone ou sur son contour (à la tolérance près). */
+function interieurOuBord(p: P2, poly: readonly P2[]): boolean {
+  if (interieur(p, poly)) return true;
+  for (let i = 0; i < poly.length; i++) if (distanceSegment(p, poly[i]!, poly[(i + 1) % poly.length]!) <= TOLERANCE_MARGE) return true;
+  return false;
+}
+
+/** Point strictement dans un rectangle aligné (a0, b0, a1, b1), à la tolérance près. */
+const dansRectangle = (p: P2, r: readonly [number, number, number, number]) =>
+  p.x > r[0] + TOLERANCE_MARGE && p.x < r[2] - TOLERANCE_MARGE && p.y > r[1] + TOLERANCE_MARGE && p.y < r[3] - TOLERANCE_MARGE;
+
+/**
+ * Empreinte entière d'un panneau (rectangle aligné du repère du pan) dans le contour, concave compris, à au moins `marge`
+ * de chacun de ses côtés : coins dans le contour ou sur lui, aucun sommet du contour dans le panneau, aucun côté du
+ * contour qui le traverse, distance de chaque côté du contour au panneau au moins égale à la marge (marge nulle :
+ * panneau posé au ras du bord).
+ */
+function empreinteAvecMarge(coins: readonly P2[], poly: readonly P2[], marge: number): boolean {
+  if (!coins.every((q) => interieurOuBord(q, poly))) return false;
+  const r: [number, number, number, number] = [coins[0]!.x, coins[0]!.y, coins[2]!.x, coins[2]!.y];
+  if (poly.some((q) => dansRectangle(q, r))) return false;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!;
+    const b = poly[(i + 1) % poly.length]!;
+    // Côté du contour qui coupe l'intérieur du panneau (milieu dans le panneau : côté posé à travers, sommets au bord).
+    if (dansRectangle({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, r)) return false;
+    for (let k = 0; k < 4; k++) {
+      const c = coins[k]!;
+      const d = coins[(k + 1) % 4]!;
+      if (secants(a, b, c, d)) return false;
+      const ecart = Math.min(distanceSegment(c, a, b), distanceSegment(d, a, b), distanceSegment(a, c, d), distanceSegment(b, c, d));
+      if (ecart < marge - TOLERANCE_MARGE) return false;
+    }
+  }
   return true;
 }
 
@@ -294,7 +324,7 @@ export function apercuPanneaux(m: Modele, s: SaisiePanneaux): ApercuPanneaux | E
         { x: aa + travers, y: bb + profondeurPlan },
         { x: aa, y: bb + profondeurPlan },
       ];
-      if (!coinsAB.every((q) => dansAvecMarge(q, polyAB, marge))) continue;
+      if (!empreinteAvecMarge(coinsAB, polyAB, marge)) continue;
       const coins: CoinsPanneau = [monde(aa, bb, false), monde(aa + travers, bb, false), monde(aa + travers, bb + profondeurPlan, true), monde(aa, bb + profondeurPlan, true)];
       const gene = obs.filter((o) => aa < o.a1 + recul - 1e-9 && aa + travers > o.a0 - recul + 1e-9 && bb < o.b1 + recul - 1e-9 && bb + profondeurPlan > o.b0 - recul + 1e-9);
       if (gene.length) {
