@@ -213,5 +213,4 @@ Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de ca
 
 PR #704 (CG-A + CG-B + CG-D, `claude/project-thread-lhoeos`). Prochaine action : CI verte sur la tête, fusion par la
 veille, puis CG-C (stockage) et CG-E (rendu 2D/3D) qui branchent l'hôte `PageGeoData({colorgram})`. Brancher la
-recette CG-D dans la CI (`CGA_DIR=packages/geodata-model/src/colorgram node --experimental-strip-types --test
-tests/recette-colorgram-cgd/*.test.mjs`). Retour arrière : revert du merge commit (aucune migration).
+recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.md`) dans la CI. Retour arrière : revert du merge commit (aucune migration).

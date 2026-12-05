@@ -377,10 +377,18 @@ Release de production et recette d'usage par le maître d'ouvrage.
 ## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
 
 - Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
-- CG-A : noyau `packages/geodata-model/src/colorgram/` de Codex 1, revu par Claude (repris de #705 `68ab1d5d` : 8
-  défauts corrigés, dont Origine restaurée par ID puis par rôle). CG-B : panneau `panneaux/colorgram/` de Codex 2, roue
-  dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de projet, #707), ambiances affichées en français. CG-D :
-  recette `tests/recette-colorgram-cgd/` de Dot (29 tests `node:test`, hors CI pour l'instant).
-- Preuves locales : `npm run typecheck` vert ; `geodata-model` 342 tests verts ; web GeoData 112 tests verts ; recette
-  CG-D 29/29 ; `npm run build` vert. CI : sur la PR.
-- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio).
+  Elle reprend intégralement #705 (fermée, `68ab1d5d`) et le diff CG-D révisé ; rien de #705 n'est perdu.
+- CG-A : noyau `packages/geodata-model/src/colorgram/` livré par **Codex 1** (commit `11d33581`), revu et corrigé par
+  Claude dans #705 (8 défauts : ambiance et verrou non validés à l'exécution, métadonnées non réhydratables, Origine
+  par position, nuances et hasard non finis, sortie non revalidée, textes non bornés). Suivi : `colorgram/CG-A/`.
+  Test ajouté dans #704 : Origine avec verrou après suppression (cas relevé par CG-D), rouge sur l'ancien noyau.
+- CG-B : panneau `panneaux/colorgram/` de **Codex 2**, roue dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de
+  projet, #707), ambiances affichées en français (`en.json`), pastille rétablie après un refus de l'hôte.
+- CG-D : recette révisée de **Dot** (issuecomment-7442375224, SHA-256 `26ffaf3a…da08`), en remplacement de la première :
+  `apps/web/e2e/colorgram/` (modèle, fixtures, oracles, Chromium T1–T17 + mobile + course R/B/R 2D/3D simulée) et
+  `colorgram/CG-D/` (audit, matrice). Hors CI pour l'instant ; commandes dans `colorgram/CG-D/matrice.md`.
+- Preuves locales (5.12) : `npm run typecheck` vert ; `geodata-model` 342 tests verts (45 Colorgram) ; web GeoData 112
+  tests verts ; CG-D 49/49 (30 `node --test` + 19 Chromium sur la maquette d'empreinte `c4bd207a…fa2`) ; `npm run
+  build` vert. CI : sur la PR.
+- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio), branchement de CG-D
+  dans la CI.
