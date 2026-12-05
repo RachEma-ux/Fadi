@@ -179,7 +179,7 @@ await page.locator("[data-gd-aide-raccourcis]").waitFor({ timeout: 3000 }).catch
 const lignesAide = await page.locator("[data-gd-aide-ligne]").count();
 await page.screenshot({ path: join(OUT, "p5-aide-raccourcis-1440.png") });
 await page.keyboard.press("Escape");
-check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (22 lignes), Échap la ferme", lignesAide === 22 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
+check("P5 · « ? » ouvre l'aide « Raccourcis clavier », lue dans la table unique (23 lignes, Colorgram Alt+B compris), Échap la ferme", lignesAide === 23 && (await page.locator("[data-gd-aide-raccourcis]").count()) === 0, `${lignesAide} lignes`);
 await barreOutils.screenshot({ path: join(OUT, "colonne-a-plat-1440.png") });
 check("carte : barre d'outils verticale (zoom, nord, position, plein écran, mesures, zone, annotation, libellés, mini-carte, légende, impression, synthèse de la vue, regroupement, adresse de la vue, site), chaque bouton nommé", outils.length === 17 && outils.every(Boolean), outils.join(" | "));
 const boiteBarre = await barreOutils.boundingBox();
