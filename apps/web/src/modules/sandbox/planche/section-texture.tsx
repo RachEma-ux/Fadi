@@ -1,0 +1,60 @@
+/**
+ * Section « Texture » de la fiche Modifier d'une matière (famille F12, lot 5a, validation 111 ; maquette
+ * `analyses/familles/F12-Matieres/maquettes/f12-lot5a-matiere-texturee.png`). Montre ce que la matière porte : vignette,
+ * taille réelle lue dans le fichier, pixels, poids et genre de l'image, licence, provenance, empreinte ; « Retirer la
+ * texture » en un pas. Interface ≠ base de données : rien n'est fourni ici, tout vient de la matière et de son image.
+ */
+import { imageDeTexture, type Materiau, type Modele, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { t } from "../messages";
+
+/** Millimètres entiers, espace fine des milliers (« 1 200 »). */
+const mm = (m: number) => Math.round(m * 1000).toLocaleString("fr-CH").replace(/[’']/g, " ");
+
+/** Poids d'une image en data URI (octets décodés), en Ko ou Mo. */
+export function poidsImage(dataUri: string): string {
+  const b64 = dataUri.slice(dataUri.indexOf(",") + 1);
+  const octets = Math.floor((b64.length * 3) / 4) - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  return octets >= 1024 * 1024 ? `${(octets / (1024 * 1024)).toFixed(1).replace(".", ",")} Mo` : `${Math.max(1, Math.round(octets / 1024))} Ko`;
+}
+
+/** Fond CSS d'une vignette de matière : l'image de sa texture sur sa couleur, ou la couleur seule. */
+export function fondVignette(modele: Modele, x: Pick<Materiau, "couleur" | "texture">): React.CSSProperties {
+  const img = x.texture ? imageDeTexture(modele, x.texture) : null;
+  return img ? { backgroundColor: x.couleur, backgroundImage: `url("${img}")`, backgroundSize: "cover", backgroundPosition: "center" } : { background: x.couleur };
+}
+
+export const tailleTexture = (x: TextureMatiere): string => `${mm(x.largeur)} × ${mm(x.hauteur)} mm`;
+
+export function SectionTexture({ modele, matiere, lecture, onRetirer }: { modele: Modele; matiere: Materiau; lecture: boolean; onRetirer: () => void }) {
+  const x = matiere.texture;
+  if (!x) return null;
+  const img = imageDeTexture(modele, x);
+  return (
+    <section className="planche-textures-section" data-planche-texture={matiere.id}>
+      <h5>{t("planche.textures.titre")}</h5>
+      {img ? <span className="planche-textures-vignette" style={{ backgroundColor: matiere.couleur, backgroundImage: `url("${img}")` }} role="img" aria-label={t("planche.textures.vignette", { nom: matiere.nom })} data-planche-texture-vignette /> : <p className="inspecteur-aide" data-planche-texture-sans-image>{t("planche.textures.image-absente")}</p>}
+      <dl className="planche-textures-fiche">
+        <dt>{t("planche.textures.taille")}</dt>
+        <dd data-planche-texture-taille><b>{tailleTexture(x)}</b> <small>{t("planche.textures.taille-lue")}</small></dd>
+        <dt>{t("planche.textures.image")}</dt>
+        <dd data-planche-texture-image>{x.largeurPx} × {x.hauteurPx} px{img ? ` · ${poidsImage(img)}` : ""} · {x.type === "image/png" ? "PNG" : "JPEG"}</dd>
+        <dt>{t("planche.textures.licence")}</dt>
+        <dd data-planche-texture-licence>{x.licence}</dd>
+        <dt>{t("planche.textures.provenance")}</dt>
+        <dd data-planche-texture-provenance>
+          {matiere.bibliotheque ? t("planche.textures.provenance-bibliotheque", { id: matiere.bibliotheque.id, version: String(matiere.bibliotheque.version) }) : t("planche.textures.provenance-modele")}
+          {x.auteur && <> · {t("planche.textures.auteur", { auteur: x.auteur })}</>}
+          {matiere.source && <> · {matiere.source}</>}
+        </dd>
+        <dt>{t("planche.textures.empreinte")}</dt>
+        <dd><small data-planche-texture-empreinte={x.empreinte}>sha-256 {x.empreinte.slice(0, 4)}…{x.empreinte.slice(-4)} {t("planche.textures.empreinte-note")}</small></dd>
+      </dl>
+      {!lecture && (
+        <p>
+          <button type="button" onClick={onRetirer} data-planche-texture-retirer>{t("planche.textures.retirer")}</button>
+        </p>
+      )}
+      <p className="inspecteur-aide">{t("planche.textures.note")}</p>
+    </section>
+  );
+}

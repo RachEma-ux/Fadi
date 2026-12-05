@@ -21,6 +21,7 @@ import { annotationsDe } from "./annotations.js";
 import { isolerGroupesEdition, nombreInstances, type Contexte, type Face, type Id, type Modele, type Occurrence } from "./geometrie-libre.js";
 import { filtrerEntitesSelectionnables } from "./outils/selection.js";
 import { texteRecherche } from "./catalogue-outils.js";
+import { cleImageTexture } from "./textures.js";
 
 /** Longueur maximale d'un nom de matière (même borne que le protocole des extensions). */
 export const NOM_MATIERE_MAX = 80;
@@ -203,7 +204,14 @@ export function supprimerMatiere(m: Modele, id: Id, report: Id | null): Resultat
   if (report === id || (report !== null && !a.materiaux[report])) return { ok: false, erreur: "report" };
   const { modele } = calculerRemplacement(m, id, report, { genre: "planche" });
   const { [id]: _retiree, ...materiaux } = annotationsDe(modele.annotations).materiaux;
-  return { ok: true, modele: avecMateriaux(modele, materiaux) };
+  const sans = avecMateriaux(modele, materiaux);
+  // (F12, lot 5a) L'image d'une texture que plus aucune matière n'emploie quitte la Planche.
+  const textures = sans.annotations?.textures;
+  if (!textures || !_retiree?.texture) return { ok: true, modele: sans };
+  const employees = new Set(Object.values(materiaux).flatMap((x) => (x.texture ? [cleImageTexture(x.texture.empreinte)] : [])));
+  const gardees = Object.fromEntries(Object.entries(textures).filter(([k]) => employees.has(k)));
+  const { textures: _t, ...reste } = sans.annotations!;
+  return { ok: true, modele: { ...sans, annotations: Object.keys(gardees).length ? { ...reste, textures: gardees } : reste } };
 }
 
 /** Candidats de matière avant de limiter la sélection à la géométrie visible et sélectionnable. */

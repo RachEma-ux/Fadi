@@ -9,7 +9,8 @@
  *
  * Fichier attendu : une ligne d'en-tête, puis une ligne par matière ; séparateur « ; » (virgule décimale admise) ou « , » ;
  * colonnes (ordre libre, accents et casse indifférents) : identifiant, nom, categorie, couleur (#rrggbb), version, source,
- * puis, facultatives, opacite (de 0,05 à 1, ou en %) et epaisseur (m).
+ * puis, facultatives, opacite (de 0,05 à 1, ou en %) et epaisseur (m) ; (F12, lot 5a) image, largeur_m, hauteur_m, licence,
+ * auteur : texture de la matière, l'image choisie avec le fichier. Une image exige sa taille réelle et sa licence.
  *
  * Ajouter une matière au modèle la COPIE avec sa provenance (identifiant, version, source) : une version plus récente
  * dans la bibliothèque ne change jamais une Planche toute seule.
@@ -26,6 +27,7 @@ import { decouperLigneCsv, nombreCsv, normaliserEnteteCsv } from "./bibliotheque
 import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
+import { cleImageTexture, COTE_TEXTURE_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_TEXTURE_MAX, TEXTE_TEXTURE_MAX, type TextureMatiere } from "./textures.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
 export const BORNES_MATIERES = { lignes: 2000, identifiant: 64, nom: NOM_MATIERE_MAX, categorie: 40, source: 500, version: 1_000_000, palette: 2000 } as const;
@@ -41,24 +43,38 @@ export interface MatiereBibliotheque {
   /** Épaisseur (m), pour les matières-panneaux (F08) ; absente = non déclarée. */
   readonly epaisseur?: number;
   readonly source: string;
+  /** (F12, lot 5a) Texture : image archivée (empreinte), taille réelle, licence ; absente = matière unie. */
+  readonly texture?: TextureMatiere;
 }
 
-export type MotifRefusMatiere = "identifiant" | "nom" | "categorie" | "couleur" | "version" | "source" | "opacite" | "epaisseur" | "colonnes" | "doublon";
+export type MotifRefusMatiere = "identifiant" | "nom" | "categorie" | "couleur" | "version" | "source" | "opacite" | "epaisseur" | "colonnes" | "doublon" | "taille" | "licence" | "auteur" | "image" | "image-format" | "image-bornes";
 export interface RefusLigneMatiere {
   /** Numéro de la ligne dans le fichier (1 = en-tête). */
   readonly ligne: number;
   readonly motif: MotifRefusMatiere;
 }
 export type LectureFichierMatieres =
-  | { readonly ok: true; readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[] }
+  | { readonly ok: true; readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly textures: readonly DemandeTexture[] }
   | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes"; readonly detail: string };
 
-const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur"] as const;
+/** (F12, lot 5a) Texture demandée par une ligne : l'image se nomme ; elle est jugée avec les images reçues (`associerImages`). */
+export interface DemandeTexture {
+  readonly ligne: number;
+  /** Matière (identifiant@version). */
+  readonly cle: string;
+  readonly image: string;
+  readonly largeur: number;
+  readonly hauteur: number;
+  readonly licence: string;
+  readonly auteur?: string;
+}
+
+const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur", "image", "largeur_m", "hauteur_m", "licence", "auteur"] as const;
 type Colonne = (typeof COLONNES)[number];
 const OBLIGATOIRES: readonly Colonne[] = ["identifiant", "nom", "categorie", "couleur", "version", "source"];
 const RE_ID = /^[a-z0-9][a-z0-9._-]*$/;
 const RE_COULEUR = /^#[0-9a-fA-F]{6}$/;
-const CHAMPS = ["id", "version", "nom", "categorie", "couleur", "opacite", "epaisseur", "source"];
+const CHAMPS = ["id", "version", "nom", "categorie", "couleur", "opacite", "epaisseur", "source", "texture"];
 
 const estTexte = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length >= 1 && v.length <= max && !/[\u0000-\u0008\u000b-\u001f]/.test(v);
 const estIdentifiant = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= BORNES_MATIERES.identifiant && RE_ID.test(v);
@@ -74,7 +90,8 @@ export function lireMatiereBibliotheque(v: unknown): MatiereBibliotheque | null 
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (Object.keys(o).some((k) => !CHAMPS.includes(k))) return null;
-  const { id, version, nom, categorie, couleur, opacite, epaisseur, source } = o;
+  const { id, version, nom, categorie, couleur, opacite, epaisseur, source, texture } = o;
+  if (texture !== undefined && texture !== null && !estTextureMatiere(texture)) return null;
   if (!estIdentifiant(id) || !estVersion(version) || !estTexte(nom, BORNES_MATIERES.nom) || !estTexte(categorie, BORNES_MATIERES.categorie) || !estTexte(source, BORNES_MATIERES.source)) return null;
   if (typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
   if (opacite !== undefined && opacite !== null && !estOpacite(opacite)) return null;
@@ -88,11 +105,12 @@ export function lireMatiereBibliotheque(v: unknown): MatiereBibliotheque | null 
     ...(typeof opacite === "number" && opacite < 1 ? { opacite } : {}),
     ...(typeof epaisseur === "number" ? { epaisseur } : {}),
     source: source.trim(),
+    ...(texture ? { texture: texture as TextureMatiere } : {}),
   };
 }
 
 /** Lit une ligne de données déjà découpée selon l'en-tête ; rend la matière ou le motif du refus. */
-function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): MatiereBibliotheque | MotifRefusMatiere {
+function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): { readonly x: MatiereBibliotheque; readonly t?: Omit<DemandeTexture, "ligne" | "cle"> } | MotifRefusMatiere {
   const v = (c: Colonne): string => (valeurs[c] ?? "").trim();
   const id = normaliserEnteteCsv(v("identifiant"));
   if (!estIdentifiant(id)) return "identifiant";
@@ -116,15 +134,26 @@ function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): Matiere
     if (n === null || !estEpaisseur(n)) return "epaisseur";
     epaisseur = n;
   }
+  let t: Omit<DemandeTexture, "ligne" | "cle"> | undefined;
+  if (v("image") !== "") {
+    const l = nombreCsv(v("largeur_m")), h = nombreCsv(v("hauteur_m"));
+    if (l === null || h === null || !(l > 0) || !(h > 0)) return "taille";
+    if (!estTexte(v("licence"), TEXTE_TEXTURE_MAX)) return "licence";
+    if (v("auteur") !== "" && !estTexte(v("auteur"), TEXTE_TEXTURE_MAX)) return "auteur";
+    t = { image: v("image"), largeur: l, hauteur: h, licence: v("licence"), ...(v("auteur") !== "" ? { auteur: v("auteur") } : {}) };
+  }
   return {
-    id,
-    version,
-    nom: v("nom"),
-    categorie: v("categorie"),
-    couleur: v("couleur").toLowerCase(),
-    ...(opacite !== undefined && opacite < 1 ? { opacite } : {}),
-    ...(epaisseur !== undefined ? { epaisseur } : {}),
-    source: v("source"),
+    x: {
+      id,
+      version,
+      nom: v("nom"),
+      categorie: v("categorie"),
+      couleur: v("couleur").toLowerCase(),
+      ...(opacite !== undefined && opacite < 1 ? { opacite } : {}),
+      ...(epaisseur !== undefined ? { epaisseur } : {}),
+      source: v("source"),
+    },
+    ...(t ? { t } : {}),
   };
 }
 
@@ -149,6 +178,7 @@ export function lireFichierMatieres(texte: string): LectureFichierMatieres {
   if (manquantes.length) return { ok: false, erreur: "en-tete", detail: `colonnes manquantes : ${manquantes.join(", ")}` };
   const matieres: MatiereBibliotheque[] = [];
   const refus: RefusLigneMatiere[] = [];
+  const textures: DemandeTexture[] = [];
   const vus = new Set<string>();
   for (let i = 1; i < lignes.length; i++) {
     const brute = lignes[i]!;
@@ -165,15 +195,60 @@ export function lireFichierMatieres(texte: string): LectureFichierMatieres {
       refus.push({ ligne: i + 1, motif: lu });
       continue;
     }
-    const cle = `${lu.id}@${lu.version}`;
+    const cle = `${lu.x.id}@${lu.x.version}`;
     if (vus.has(cle)) {
       refus.push({ ligne: i + 1, motif: "doublon" });
       continue;
     }
     vus.add(cle);
-    matieres.push(lu);
+    matieres.push(lu.x);
+    if (lu.t) textures.push({ ligne: i + 1, cle, ...lu.t });
   }
-  return { ok: true, matieres, refus };
+  return { ok: true, matieres, refus, textures };
+}
+
+/** Image reçue avec le fichier : nom, octets et empreinte SHA-256 (calculée par le serveur). */
+export interface ImageRecue {
+  readonly nom: string;
+  readonly octets: Uint8Array;
+  readonly empreinte: string;
+}
+
+/**
+ * (F12, lot 5a) Joint les images reçues aux textures demandées : une ligne dont l'image manque, n'est ni PNG ni JPEG, ou
+ * dépasse les bornes (4 096 px de côté, 4 Mo) est refusée avec son motif (la matière n'est pas rangée). Les autres
+ * matières reçoivent leur texture. Les noms d'image se comparent sans casse.
+ */
+export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>, images: readonly ImageRecue[]): { readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly images: readonly ImageRecue[] } {
+  const parNom = new Map(images.map((x) => [x.nom.trim().toLowerCase(), x] as const));
+  const refus: RefusLigneMatiere[] = [...lu.refus];
+  const ecartees = new Set<string>();
+  const textures = new Map<string, TextureMatiere>();
+  const employees = new Map<string, ImageRecue>();
+  for (const d of lu.textures) {
+    const img = parNom.get(d.image.trim().toLowerCase());
+    const motif = ((): MotifRefusMatiere | null => {
+      if (!img) return "image";
+      if (img.octets.length > OCTETS_TEXTURE_MAX) return "image-bornes";
+      const dim = dimensionsImage(img.octets);
+      if (!dim) return "image-format";
+      if (dim.largeurPx > COTE_TEXTURE_MAX_PX || dim.hauteurPx > COTE_TEXTURE_MAX_PX) return "image-bornes";
+      textures.set(d.cle, { empreinte: img.empreinte, largeur: d.largeur, hauteur: d.hauteur, licence: d.licence, ...(d.auteur ? { auteur: d.auteur } : {}), ...dim });
+      employees.set(img.empreinte, img);
+      return null;
+    })();
+    if (motif) {
+      refus.push({ ligne: d.ligne, motif });
+      ecartees.add(d.cle);
+    }
+  }
+  const matieres = lu.matieres.flatMap((x) => {
+    const cle = `${x.id}@${x.version}`;
+    if (ecartees.has(cle)) return [];
+    const t = textures.get(cle);
+    return [t ? { ...x, texture: t } : x];
+  });
+  return { matieres, refus: refus.sort((a, b) => a.ligne - b.ligne), images: [...employees.values()] };
 }
 
 /** Matières à jour : la version la plus haute de chaque identifiant, rangées par catégorie puis par nom. */
@@ -229,6 +304,7 @@ function versMateriau(id: string, x: MatiereBibliotheque, nom: string): Materiau
     ...(x.epaisseur !== undefined ? { epaisseur: x.epaisseur } : {}),
     source: x.source,
     bibliotheque: { id: x.id, version: x.version },
+    ...(x.texture ? { texture: x.texture } : {}),
   };
 }
 
@@ -238,13 +314,18 @@ export type AjoutBibliotheque = { readonly deja: true; readonly id: string } | {
  * Ajoute une matière de bibliothèque au modèle, en un pas. Si une matière du modèle en vient déjà (même identifiant de
  * bibliothèque), rien n'est ajouté et son identifiant est rendu. Un nom déjà pris reçoit « (2) ».
  */
-export function ajouterDepuisBibliotheque(m: Modele, x: MatiereBibliotheque): AjoutBibliotheque {
+export function ajouterDepuisBibliotheque(m: Modele, x: MatiereBibliotheque, image?: string): AjoutBibliotheque {
   const existante = matiereIssueDe(m, x.id);
   if (existante) return { deja: true, id: existante.id };
   const pris = Object.values(m.annotations?.materiaux ?? {}).map((y) => y.nom);
+  // (F12, lot 5a) Sans son image (data URI, gardée une fois par empreinte), la matière entre sans texture.
+  const cleImage = x.texture ? cleImageTexture(x.texture.empreinte) : null;
+  const avecTexture = !!x.texture && (!!m.annotations?.textures?.[cleImage!] || (image !== undefined && estImageTexture(cleImage!, { id: cleImage, empreinte: x.texture.empreinte, image }) && imageTextureTient(m, x.texture.empreinte, image)));
   const r = modifierAnnotations(m, (a, id) => {
     const k = id("m");
-    a.materiaux[k] = versMateriau(k, x, nomLibre(pris, x.nom));
+    const { texture: _, ...sans } = versMateriau(k, x, nomLibre(pris, x.nom));
+    a.materiaux[k] = avecTexture ? { ...sans, texture: x.texture! } : sans;
+    if (avecTexture && !a.textures[cleImage!]) a.textures[cleImage!] = { id: cleImage!, empreinte: x.texture!.empreinte, image: image! };
     return k;
   });
   return { deja: false, id: r.extra, modele: r.modele };

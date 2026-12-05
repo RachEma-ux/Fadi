@@ -842,6 +842,15 @@ await champs.nth(4).fill("Zone de recette");
 await page.locator("[data-gd-etudes] details").getByRole("button", { name: "Créer la zone" }).click();
 const zone = page.locator("[data-gd-zone]").filter({ hasText: "Zone de recette" });
 await zone.waitFor();
+const ouvrirPlan = zone.getByText("Plan de situation 2D", { exact: true });
+await ouvrirPlan.focus();
+await page.keyboard.press("Enter");
+const contourPlan = zone.locator("svg g[data-zone]");
+await contourPlan.waitFor();
+check("plan de situation : le tracé correspond à la zone enregistrée et à sa révision",
+  await contourPlan.getAttribute("data-zone") === await zone.getAttribute("data-gd-zone")
+  && Number(await contourPlan.getAttribute("data-revision")) > 0 && await contourPlan.locator("path").count() === 1);
+await ouvrirPlan.click();
 await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unités synthétiques (test)" });
 await zone.locator("[data-gd-analyser]").click();
 const analyse = page.locator("[data-gd-analyse]").first();

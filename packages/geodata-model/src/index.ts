@@ -36,3 +36,4 @@ export * from "./terrain/services.js";
 export * from "./terrain/distant.js";
 export * from "./emplacements.js";
 export * from "./registre/index.js";
+export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";

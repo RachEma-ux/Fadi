@@ -1,0 +1,207 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { ajouterRectangle, modeleVide, modifierAnnotations, peindreFaces, type Modele } from "./geometrie-libre.js";
+import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
+import {
+  cleImageTexture,
+  coordonneesTexture,
+  dimensionsImage,
+  estImageTexture,
+  estTextureMatiere,
+  imageDeTexture,
+  poserTextureMatiere,
+  repereTexture,
+  retirerTextureMatiere,
+  type TextureMatiere,
+} from "./textures.js";
+import { associerImages, ajouterDepuisBibliotheque, lireFichierMatieres, lireMatiereBibliotheque, type ImageRecue } from "./bibliotheque-matieres.js";
+import { v3 } from "./vecteur.js";
+
+// Images d'essai fabriquées ici : seulement des en-têtes, aucune image réelle (les textures viennent du fichier sourcé).
+function png(l: number, h: number): Uint8Array {
+  const o = new Uint8Array(33);
+  o.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(o.buffer).setUint32(16, l);
+  new DataView(o.buffer).setUint32(20, h);
+  return o;
+}
+function jpeg(l: number, h: number): Uint8Array {
+  // SOI, APP0 de 16 octets, SOF0 (hauteur puis largeur), EOI
+  const app0 = [0xff, 0xe0, 0, 16, 0x4a, 0x46, 0x49, 0x46, 0, 1, 1, 0, 0, 1, 0, 1, 0, 0];
+  const sof = [0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, l >> 8, l & 255, 3, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1];
+  return new Uint8Array([0xff, 0xd8, ...app0, ...sof, 0xff, 0xd9]);
+}
+const dataUri = (o: Uint8Array, type = "image/png") => `data:${type};base64,${Buffer.from(o).toString("base64")}`;
+const E1 = "a".repeat(64);
+const E2 = "b".repeat(64);
+const texture = (empreinte = E1, largeur = 0.5, hauteur = 0.25): TextureMatiere => ({ empreinte, largeur, hauteur, licence: "licence d'essai", largeurPx: 4, hauteurPx: 2, type: "image/png" });
+
+function planche(): Modele {
+  let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 2, 0)).modele;
+  m = modifierAnnotations(m, (a) => {
+    a.materiaux["m1"] = { id: "m1", nom: "Parquet", couleur: "#b08a5a" };
+    a.materiaux["m2"] = { id: "m2", nom: "Pierre", couleur: "#a8a29a" };
+  }).modele;
+  return peindreFaces(m, Object.keys(m.racine.faces), "m1").modele;
+}
+
+describe("F12 lot 5a — en-têtes d'image", () => {
+  it("lit le genre et les dimensions d'un PNG et d'un JPEG", () => {
+    expect(dimensionsImage(png(640, 480))).toEqual({ type: "image/png", largeurPx: 640, hauteurPx: 480 });
+    expect(dimensionsImage(jpeg(1024, 300))).toEqual({ type: "image/jpeg", largeurPx: 1024, hauteurPx: 300 });
+  });
+  it("refuse ce qui n'est ni PNG ni JPEG, ou une image tronquée", () => {
+    expect(dimensionsImage(new TextEncoder().encode("GIF89a........................"))).toBeNull();
+    expect(dimensionsImage(png(0, 10))).toBeNull();
+    expect(dimensionsImage(jpeg(10, 10).slice(0, 8))).toBeNull();
+    expect(dimensionsImage(new Uint8Array(0))).toBeNull();
+  });
+});
+
+describe("F12 lot 5a — texture d'une matière", () => {
+  it("forme : empreinte, taille réelle positive, licence obligatoire, pixels bornés", () => {
+    expect(estTextureMatiere(texture())).toBe(true);
+    expect(estTextureMatiere({ ...texture(), auteur: "A. Auteur" })).toBe(true);
+    expect(estTextureMatiere({ ...texture(), licence: " " })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), largeur: 0 })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), hauteur: Number.NaN })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), empreinte: "xyz" })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), largeurPx: 5000 })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), type: "image/gif" })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), inconnu: 1 })).toBe(false);
+    const img = { id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4, 2)) };
+    expect(estImageTexture(cleImageTexture(E1), img)).toBe(true);
+    expect(estImageTexture(cleImageTexture(E2), img)).toBe(false);
+    expect(estImageTexture(cleImageTexture(E1), { ...img, image: "data:image/gif;base64,AAAA" })).toBe(false);
+  });
+
+  it("poser garde l'image une seule fois par empreinte ; retirer la purge quand plus personne ne l'emploie", () => {
+    const img = dataUri(png(4, 2));
+    let m = poserTextureMatiere(planche(), "m1", texture(), img)!;
+    m = poserTextureMatiere(m, "m2", texture(), img)!;
+    expect(Object.keys(m.annotations!.textures!)).toEqual([cleImageTexture(E1)]);
+    expect(imageDeTexture(m, m.annotations!.materiaux["m1"]!.texture!)).toBe(img);
+    expect(poserTextureMatiere(m, "absente", texture(), img)).toBeNull();
+    expect(poserTextureMatiere(planche(), "m1", texture(E2), "pas une image")).toBeNull();
+    m = retirerTextureMatiere(m, "m1")!;
+    expect(m.annotations!.materiaux["m1"]!.texture).toBeUndefined();
+    expect(Object.keys(m.annotations!.textures!)).toEqual([cleImageTexture(E1)]);
+    m = retirerTextureMatiere(m, "m2")!;
+    expect(m.annotations!.textures ?? {}).toEqual({});
+    expect(retirerTextureMatiere(m, "m2")).toBeNull();
+    // La couleur reste la teinte de la vue sans texture et des plans.
+    expect(m.annotations!.materiaux["m1"]!.couleur).toBe("#b08a5a");
+  });
+
+  it("passe par le delta et se relit ; les Planches sans texture se relisent sans changement", () => {
+    const avant = planche();
+    expect(empreintePlanche(lireModelePlanche(JSON.parse(JSON.stringify(avant)))!)).toBe(empreintePlanche(avant));
+    const apres = poserTextureMatiere(avant, "m1", texture(), dataUri(png(4, 2)))!;
+    const d = differencePlanche(avant, apres)!;
+    expect(estDeltaPlanche(JSON.parse(JSON.stringify(d)))).toBe(true);
+    expect(empreintePlanche(appliquerDeltaPlanche(avant, d))).toBe(empreintePlanche(apres));
+    const relu = lireModelePlanche(JSON.parse(JSON.stringify(apres)))!;
+    expect(empreintePlanche(relu)).toBe(empreintePlanche(apres));
+    expect(relu.annotations!.materiaux["m1"]!.texture).toEqual(texture());
+    // Une texture mal formée dans un delta est refusée.
+    const mauvais = JSON.parse(JSON.stringify(d));
+    for (const v of Object.values(mauvais.annotations?.materiaux ?? {}) as { texture?: { licence: string } }[]) if (v.texture) v.texture.licence = "";
+    expect(estDeltaPlanche(mauvais)).toBe(false);
+  });
+});
+
+describe("F12 lot 5a — plaquage plan à l'échelle", () => {
+  it("une unité de texture = la taille réelle du motif, sur une face inclinée", () => {
+    // Pan de toit incliné à 30° : premier sommet à l'origine, première arête le long de x.
+    const c = Math.cos(Math.PI / 6), s = Math.sin(Math.PI / 6);
+    const ext = [v3(0, 0, 0), v3(3, 0, 0), v3(3, 2 * c, 2 * s), v3(0, 2 * c, 2 * s)];
+    const n = v3(0, -s, c);
+    const R = repereTexture(ext, n)!;
+    expect(R.u.x).toBeCloseTo(1);
+    const uv = coordonneesTexture(ext, n, { largeur: 0.5, hauteur: 0.25 }, ext)!;
+    const attendu = [0, 0, 6, 0, 6, 8, 0, 8];
+    uv.forEach((x, i) => expect(x).toBeCloseTo(attendu[i]!, 9));
+  });
+  it("saute une première arête nulle ; face dégénérée = null", () => {
+    const ext = [v3(1, 1, 0), v3(1, 1, 0), v3(1, 3, 0), v3(0, 3, 0)];
+    const R = repereTexture(ext, v3(0, 0, 1))!;
+    expect(R.u.y).toBeCloseTo(1);
+    expect(coordonneesTexture([v3(0, 0, 0), v3(0, 0, 0), v3(0, 0, 0)], v3(0, 0, 1), { largeur: 1, hauteur: 1 }, [])).toBeNull();
+  });
+});
+
+describe("F12 lot 5a — bibliothèque texturée", () => {
+  const ENTETE = "identifiant;nom;categorie;couleur;version;source;image;largeur_m;hauteur_m;licence;auteur";
+  const fichier = [
+    ENTETE,
+    "bois.chene;Chêne;Bois;#b08a5a;1;fiche A;chene.png;0,5;0,25;licence libre X;A. Auteur",
+    "pierre.gris;Pierre;Pierre;#a8a29a;1;fiche B;pierre.jpg;1;1;licence libre X;",
+    "sans.taille;Sans taille;Bois;#b08a5a;1;fiche C;chene.png;;0,25;licence libre X;",
+    "sans.licence;Sans licence;Bois;#b08a5a;1;fiche D;chene.png;0,5;0,25;;",
+    "image.absente;Image absente;Bois;#b08a5a;1;fiche E;absente.png;0,5;0,25;licence libre X;",
+    "image.gif;Image gif;Bois;#b08a5a;1;fiche F;dessin.gif;0,5;0,25;licence libre X;",
+    "image.grande;Image grande;Bois;#b08a5a;1;fiche G;grande.png;0,5;0,25;licence libre X;",
+    "unie;Unie;Bois;#b08a5a;1;fiche H;;;;;",
+  ].join("\n");
+  const images: ImageRecue[] = [
+    { nom: "CHENE.png", octets: png(4, 2), empreinte: E1 },
+    { nom: "pierre.jpg", octets: jpeg(8, 8), empreinte: E2 },
+    { nom: "dessin.gif", octets: new TextEncoder().encode("GIF89a0000000000000000000000"), empreinte: "c".repeat(64) },
+    { nom: "grande.png", octets: png(5000, 10), empreinte: "d".repeat(64) },
+    { nom: "inutile.png", octets: png(2, 2), empreinte: "e".repeat(64) },
+  ];
+
+  it("refuse avec motif : taille absente, licence absente, image manquante, format, bornes", () => {
+    const lu = lireFichierMatieres(fichier);
+    expect(lu.ok).toBe(true);
+    if (!lu.ok) return;
+    expect(lu.refus.map((r) => [r.ligne, r.motif])).toEqual([[4, "taille"], [5, "licence"]]);
+    const r = associerImages(lu, images);
+    expect(r.refus.map((x) => [x.ligne, x.motif])).toEqual([[4, "taille"], [5, "licence"], [6, "image"], [7, "image-format"], [8, "image-bornes"]]);
+    expect(r.matieres.map((x) => x.id)).toEqual(["bois.chene", "pierre.gris", "unie"]);
+    expect(r.matieres[0]!.texture).toEqual({ empreinte: E1, largeur: 0.5, hauteur: 0.25, licence: "licence libre X", auteur: "A. Auteur", largeurPx: 4, hauteurPx: 2, type: "image/png" });
+    expect(r.matieres[1]!.texture?.type).toBe("image/jpeg");
+    expect(r.matieres[2]!.texture).toBeUndefined();
+    expect(r.images.map((x) => x.empreinte).sort()).toEqual([E1, E2]);
+    expect(lireMatiereBibliotheque(JSON.parse(JSON.stringify(r.matieres[0])))).toEqual(r.matieres[0]);
+  });
+
+  it("« Ajouter » pose la matière texturée en un pas avec son image ; sans image, elle entre unie", () => {
+    const lu = lireFichierMatieres(fichier);
+    if (!lu.ok) throw new Error("lecture");
+    const chene = associerImages(lu, images).matieres[0]!;
+    const img = dataUri(png(4, 2));
+    const r = ajouterDepuisBibliotheque(planche(), chene, img);
+    if (r.deja) throw new Error("deja");
+    expect(r.modele.annotations!.materiaux[r.id]!.texture).toEqual(chene.texture);
+    expect(r.modele.annotations!.textures![cleImageTexture(E1)]!.image).toBe(img);
+    const sans = ajouterDepuisBibliotheque(planche(), chene);
+    if (sans.deja) throw new Error("deja");
+    expect(sans.modele.annotations!.materiaux[sans.id]!.texture).toBeUndefined();
+  });
+});
+
+describe("F12 lot 5a — sans donnée", () => {
+  it("aucune image, taille ni licence dans le code du modèle", () => {
+    for (const f of ["textures.ts", "bibliotheque-matieres.ts"]) {
+      const src = readFileSync(new URL(`./${f}`, import.meta.url), "utf8");
+      expect(src).not.toMatch(/data:image\/(png|jpeg);base64,[A-Za-z0-9+/]{8}/);
+      expect(src).not.toMatch(/\bCC[- ]BY\b|Creative Commons|domaine public|CC0/i);
+      expect(src).not.toMatch(/largeur:\s*\d|hauteur:\s*\d/);
+    }
+  });
+});
+
+describe("F12 lot 5a — supprimer une matière texturée", () => {
+  it("l'image quitte la Planche quand plus aucune matière ne l'emploie", async () => {
+    const { supprimerMatiere } = await import("./matieres.js");
+    const img = dataUri(png(4, 2));
+    let m = poserTextureMatiere(planche(), "m1", texture(), img)!;
+    m = poserTextureMatiere(m, "m2", texture(), img)!;
+    const r1 = supprimerMatiere(m, "m1", null);
+    expect(r1.ok && Object.keys(r1.modele.annotations!.textures!)).toEqual([cleImageTexture(E1)]);
+    if (!r1.ok) return;
+    const r2 = supprimerMatiere(r1.modele, "m2", null);
+    expect(r2.ok && r2.modele.annotations!.textures).toBeUndefined();
+  });
+});

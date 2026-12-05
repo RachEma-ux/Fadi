@@ -89,3 +89,15 @@ page, comme les autres onglets).
 - `apps/web/e2e/geodata.mjs` : sept onglets, état vide, chargement `--registre-sources`, compte, légende, filtre serveur,
   diagnostic, 390 px.
 - Recette locale sur PostgreSQL 16 sans PostGIS (tables de la migration seules) : voir `HISTORIQUE.md`.
+
+## 9. Apports de #710 repris dans SU-1 (aucune perte)
+
+Consigne du maître d'ouvrage (5 décembre 2026) : la fermeture d'une PR ne perd aucun élément prévu par le concept.
+Comparaison élément par élément de #710 (`6d109221`, fermée sans fusion) avec SU-1 :
+
+- registre JSON : blob identique ; validation documentaire, onglet Source, diagnostic d'acquisition : couverts par SU-1 ;
+- `packages/geodata-model/src/analytique-environnement.ts` et son test (preuve de résultat analytique, interpolation
+  bilinéaire sans extrapolation, NoData jamais lu comme zéro, champ vectoriel est / nord) : **repris tels quels dans
+  SU-1** ; SU-6 les branche sur le rendu ;
+- porte d'acquisition : le refus de portée croisée est désormais appliqué dans les deux sens (une demande commune ne
+  range pas sa copie dans un espace privé), comme dans #710.
