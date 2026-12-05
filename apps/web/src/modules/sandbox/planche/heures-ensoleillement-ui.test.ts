@@ -31,4 +31,16 @@ describe("heures d'ensoleillement : sélection, poignée du pas, commandes (F17,
     expect(disponibiliteSoleil("exporter-ensoleillement-csv", {}).disponible).toBe(false);
     expect(disponibiliteSoleil("exporter-ensoleillement-csv", { resultatEnsoleillement: true }).disponible).toBe(true);
   });
+
+  it("lot 4 : capturer et la série refusées en lecture seule, sans Emplacement ou sans face ; ombres cumulées comme les heures", () => {
+    for (const id of ["capturer-ombre", "capturer-serie-ombres"] as const) {
+      expect(disponibiliteSoleil(id, { facesAnalyse: 1 }).motif).toBe("planche.f17.ombre.refus.emplacement");
+      expect(disponibiliteSoleil(id, { emplacement: true }).motif).toBe("planche.f17.ombre.refus.face");
+      expect(disponibiliteSoleil(id, { emplacement: true, facesAnalyse: 1, lecture: true }).motif).toBe("planche.debit.motif.lecture");
+      expect(disponibiliteSoleil(id, { emplacement: true, facesAnalyse: 1 }).disponible).toBe(true);
+    }
+    expect(disponibiliteSoleil("ombres-cumulees", { emplacement: true, facesAnalyse: 1, lecture: true }).disponible).toBe(true);
+    expect(disponibiliteSoleil("ombres-cumulees", { emplacement: true, facesAnalyse: 1, calculEnCours: true }).disponible).toBe(false);
+    expect(disponibiliteSoleil("ombres-cumulees", { facesAnalyse: 1 }).disponible).toBe(false);
+  });
 });

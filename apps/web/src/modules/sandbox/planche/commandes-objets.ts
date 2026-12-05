@@ -1094,7 +1094,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1108,6 +1108,8 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
   ...(["etude-solaire", "exporter-serie-soleil", "diagramme-solaire-3d", "poser-diagramme-solaire"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
   // Famille F17, socle 0 et lot 3 (4 décembre 2026, n° 95) : heures d'ensoleillement par face et leur CSV.
   ...(["heures-ensoleillement", "exporter-ensoleillement-csv"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
+  // Famille F17, lot 4 (5 décembre 2026, n° 105) : capturer l'ombre, série d'une journée, ombres cumulées.
+  ...(["capturer-ombre", "capturer-serie-ombres", "ombres-cumulees"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
 ];
 /**
  * Course solaire et diagramme 3D : toujours disponibles, consultation comprise (rien n'est modifié ; sans position, la
@@ -1115,8 +1117,17 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
 export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly resultatEnsoleillement?: boolean } = {}): Disponibilite {
-  // Heures d'ensoleillement (F17, lot 3) : affichage seul, permis en consultation ; faces et Emplacement exigés.
-  if (id === "heures-ensoleillement") {
+  // Capturer l'ombre et la série (F17, lot 4) : elles posent des groupes, donc refusées en lecture seule ; Emplacement et
+  // face exigés (refus motivés, rien n'est modifié).
+  if (id === "capturer-ombre" || id === "capturer-serie-ombres") {
+    if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+    if (!s.emplacement) return { disponible: false, motif: "planche.f17.ombre.refus.emplacement" };
+    if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.ombre.refus.face" };
+    return { disponible: true, motif: null };
+  }
+  // Heures d'ensoleillement (F17, lot 3) et ombres cumulées (lot 4) : affichage seul, permis en consultation ; faces et
+  // Emplacement exigés.
+  if (id === "heures-ensoleillement" || id === "ombres-cumulees") {
     if (s.calculEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
     if (!s.emplacement) return { disponible: false, motif: "planche.f17.heures.refus.emplacement" };
     if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
