@@ -21,6 +21,8 @@ import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
 
+import { registreSourcesRouter } from "./registre-sources.js";
+
 export const geodataRouter = Router();
 
 geodataRouter.use((_req, res, next) => (geodataActive() ? next() : void res.status(404).json({ error: "not_found", message: "GeoData n'est pas activé sur ce serveur." })));
@@ -43,6 +45,7 @@ geodataRouter.get("/espace", async (req, res) => {
 });
 
 geodataRouter.use(consultationRouter);
+geodataRouter.use(registreSourcesRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);

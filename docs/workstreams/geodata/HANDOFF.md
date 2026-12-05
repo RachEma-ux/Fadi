@@ -208,3 +208,17 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 ## Arrêt sûr
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
+
+
+## Checkpoint 2026-12-05 — Source universelle (#687)
+- P1 : 66 candidats revus, 31 nouvelles preuves documentaires, 35 à approfondir; aucune autorisation supplémentaire.
+- P2 : registre documentaire V2 (109 références, 7 domaines, 33 familles, 267 sous-familles, 737 liens) livré sous docs/geodata/sources/registre. Lecture prévue depuis l'archive en base; pas de publication automatique.
+- P3 : prototype hors ligne testé Chromium, KML synthétique local, mobile 390 px.
+- P4 : onglet Source avant Cartes thématiques, carte conservée, lecture API distincte du catalogue publié. Code proposé sur feat/687-geodata-source-registre; CI et exécution en base à confirmer. Aucune fusion ni livraison.
+- P5–P7 : non achevés; qualification individuelle, connecteurs autorisés, moteurs, recette privée P.118. Coordination avec #682 et PR #686.
+
+### Incréments P5–P7 (#687)
+- P5 : porte de décision pure (version, droits, couverture, qualité, confidentialité, stockage, budget et TTL); diagnostic authentifié depuis Source sans appel externe et sans job. Les adaptateurs de stockage/collecte restent à intégrer et tester.
+- P6 : primitives pures de preuve analytique, interpolation scalaire et vent vectoriel horizontal; pas de connexion aux moteurs ni C2 à ce stade. Aucun second moteur.
+- P7 : recette locale privée de deux fichiers KML fournis précédemment : le polygone unique est lu; le fichier multi-polygones est refusé volontairement. Zéro requête HTTP, zéro erreur JavaScript. Sélection explicite des polygones à ajouter; aucun fichier ni coordonnées de site dans le dépôt. Recette intégrée Fadi non réalisée.
+- 12 tests synthétiques locaux des primitives passés, contrôle TypeScript strict local passé; tests Vitest ajoutés pour la CI. La CI de l'incrément précédent n'était pas terminée, aucune fusion ni livraison.

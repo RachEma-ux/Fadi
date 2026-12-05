@@ -1116,9 +1116,13 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   const bord = page.locator("[data-gd-tableau-bord]");
   const zoneBord = () => bord.getAttribute("data-gd-zone");
   const attendreZone = (z) => page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }).catch(() => undefined);
-  check("onglets : six onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
+  check("onglets : sept onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Source|Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
     && (await page.locator('[data-gd-onglet-page="cartes"]').getAttribute("aria-current")) === "page"
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
+  await ongletPage("source", /\/geodata\/source$/);
+  await page.locator("[data-gd-source-panel]").waitFor();
+  check("Source : panneau et carte existante", (await page.locator("[data-gd-source-panel]").isVisible()) && (await page.locator("[data-gd-moteur]").isVisible()));
+  await ongletPage("cartes", /\/geodata(#.*)?$/);
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);
   await attendreZone("1:1");
