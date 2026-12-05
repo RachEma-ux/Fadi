@@ -435,6 +435,9 @@ const commandes: EntreeSandbox[] = [
   c("capturer-ombre", "emplacement", "shadow", "Ctrl+Maj+Espace, Maj+T, F", "panneau-ombres", true),
   c("capturer-serie-ombres", "emplacement", "clock-play", "Ctrl+Maj+Espace, Maj+T, Maj+S", "panneau-ombres", true),
   c("ombres-cumulees", "emplacement", "brightness-half", "Ctrl+Maj+Espace, Maj+T, Maj+O", "panneau-ombres", true),
+  // Famille F17, lot 5 (5 décembre 2026, validation n° 103) : ombre ajoutée sur les voisins, avant et après projet.
+  // V (proposé par la feuille de route) est à l'extension Site (F09) ; Maj+N est libre sous la porte Site.
+  c("ombre-voisins", "emplacement", "building-community", "Ctrl+Maj+Espace, Maj+T, Maj+N", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
