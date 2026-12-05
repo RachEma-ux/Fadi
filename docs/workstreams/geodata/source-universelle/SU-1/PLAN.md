@@ -90,10 +90,14 @@ page, comme les autres onglets).
   diagnostic, 390 px.
 - Recette locale sur PostgreSQL 16 sans PostGIS (tables de la migration seules) : voir `HISTORIQUE.md`.
 
-## 9. Repris hors de SU-1 (à ne pas perdre)
+## 9. Apports de #710 repris dans SU-1 (aucune perte)
 
-- `packages/geodata-model/src/analytique-environnement.ts` et `analytique-environnement.test.ts` (interpolation
-  bilinéaire, preuve analytique, NoData jamais lu comme zéro) : livrés par #688 puis #710, fermées sans fusion ; absents
-  de `main` et de SU-1. **Lot SU-6.** Source : commit `6d109221f8411493b1b3808b0580c5a8ac53c987`, branche
-  `claude/project-thread-38ykf3-688` (ne pas supprimer avant la livraison de SU-6). Consigne du maître d'ouvrage
-  (5 décembre 2026) : la fermeture d'une PR ne perd aucun élément prévu par le concept.
+Consigne du maître d'ouvrage (5 décembre 2026) : la fermeture d'une PR ne perd aucun élément prévu par le concept.
+Comparaison élément par élément de #710 (`6d109221`, fermée sans fusion) avec SU-1 :
+
+- registre JSON : blob identique ; validation documentaire, onglet Source, diagnostic d'acquisition : couverts par SU-1 ;
+- `packages/geodata-model/src/analytique-environnement.ts` et son test (preuve de résultat analytique, interpolation
+  bilinéaire sans extrapolation, NoData jamais lu comme zéro, champ vectoriel est / nord) : **repris tels quels dans
+  SU-1** ; SU-6 les branche sur le rendu ;
+- porte d'acquisition : le refus de portée croisée est désormais appliqué dans les deux sens (une demande commune ne
+  range pas sa copie dans un espace privé), comme dans #710.
