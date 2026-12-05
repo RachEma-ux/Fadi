@@ -507,9 +507,9 @@
 .geodata-page .gd-legende-pyramide{justify-content:space-between;margin:0 0 4px}
 .geodata-page .gd-vue-masquee{display:none}
 
-/* Onglet Source (SU-1, repris de la PR #688) : carte à gauche, registre à droite ; en colonne sur téléphone. */
+/* Onglet Source (SU-1, reprise de la PR 688) : carte à gauche, registre à droite ; en colonne sur téléphone. */
 
-.geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:0 0 46%;min-width:0;overflow:auto;padding:14px;background:#fff;border-left:1px solid var(--gd-ligne);z-index:5;overflow-wrap:anywhere}
+.geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:0 0 46%;min-width:0;overflow:auto;padding:14px;background:var(--surface);border-left:1px solid var(--gd-ligne);z-index:5;overflow-wrap:anywhere}
 .geodata-page .gd-source-panel h2{margin:0 0 8px}
 .geodata-page .gd-source-panel .gd-source-filtres{display:grid;gap:8px;margin:10px 0}
 .geodata-page .gd-source-panel label{display:grid;gap:3px}

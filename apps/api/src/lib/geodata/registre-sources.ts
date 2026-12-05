@@ -124,11 +124,13 @@ export async function chargerRegistreDans(ex: Executeur, octets: Buffer): Promis
     [lot(r.liens), empreinte],
   );
   // Tout ce que ce fichier ne porte plus : retiré, jamais effacé (enfants d'abord).
-  let retirees = 0;
-  for (const table of ["geodata_registre_liens", "geodata_registre_sources", "geodata_registre_sous_familles", "geodata_registre_familles", "geodata_registre_domaines", "geodata_registre_niveaux_preuve"]) {
-    const n = (await ex.query(`UPDATE ${table} SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1`, [empreinte])).rowCount ?? 0;
-    if (table === "geodata_registre_sources") retirees = n;
-  }
+  // Requêtes écrites en entier (aucun nom de table interpolé, garde BD-2.5).
+  await ex.query("UPDATE geodata_registre_liens SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte]);
+  const retirees = (await ex.query("UPDATE geodata_registre_sources SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte])).rowCount ?? 0;
+  await ex.query("UPDATE geodata_registre_sous_familles SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte]);
+  await ex.query("UPDATE geodata_registre_familles SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte]);
+  await ex.query("UPDATE geodata_registre_domaines SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte]);
+  await ex.query("UPDATE geodata_registre_niveaux_preuve SET retire_le = now() WHERE retire_le IS NULL AND empreinte_registre <> $1", [empreinte]);
   await ex.query(
     `INSERT INTO geodata_registre_chargements (empreinte, fichier_chemin, schema, date_registre, statut_registre, taxonomie_reference, comptages, charge_le)
      VALUES ($1, $2, $3, $4, $5, $6, $7, now())
