@@ -33,6 +33,8 @@ const TABLES_SQL_SEULEMENT = [
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
+  // SU-3 (migration 0023) : sites privés de GeoData, en SQL brut comme le reste de GeoData.
+  "public.geodata_sites",
   "public.geodata_terrain_courbes",
   "public.geodata_terrain_couvertures",
   "public.geodata_terrain_exports",
