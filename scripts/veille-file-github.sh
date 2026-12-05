@@ -6,7 +6,7 @@ issue=692
 marker='<!-- fadi-file-ci-692 -->'
 
 main_sha=$(gh api "repos/$repo/commits/main" --jq .sha)
-main_ci=$(gh run list --repo "$repo" --branch main --commit "$main_sha" --workflow CI \
+main_ci=$(gh run list --repo "$repo" --branch main --commit "$main_sha" --workflow CI --event push \
   --limit 1 --json status,conclusion,url)
 pulls=$(gh pr list --repo "$repo" --state open --limit 100 \
   --json number,url,isDraft,baseRefName,mergeStateStatus,statusCheckRollup)
