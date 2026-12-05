@@ -1,7 +1,7 @@
 # Fiches de traçabilité TR-* (annexe C) — preuve et contre-preuve individuelles
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` depuis le registre et les fiches M004 ; la CI le
-> recalcule à chaque commit. Registre SHA-256 `f09bd2e9c22fb4590d78e44247f6a55266851ab3fc6693451300b58272946f0e` ; fiches `docs/ai-team/reports/mission-004/A1/studio-141-fiches-v2.json`.
+> recalcule à chaque commit. Registre SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0` ; fiches `docs/ai-team/reports/mission-004/A1/studio-141-fiches-v2.json`.
 
 Règle C (Checklist, annexe C) appliquée à chaque fiche : libellé exact, source, responsable, contrat, composant, tests
 positifs et négatifs, preuves, décisions, état et verdict ; **une preuve absente reste « à produire »**. Preuve = contrôle
@@ -1141,12 +1141,12 @@ Cette fiche ne déclare pas, à elle seule, l’exigence conforme ni la fonction
 - **Test positif prescrit** : Détruire cache scène/index puis reconstruire depuis modèle et vérifier table triangle→objectId.
 - **Test négatif prescrit** : Batch de plusieurs objets ou objet supprimé : aucun triangle sélectionnable avec ID obsolète.
 - **Preuve (contrôles positifs exécutés)** : 1
-  - triangle du lot → identifiant Studio, objets sans triangle ignorés, bornes — `apps/web/src/modules/studio/vue3d/picking.test.ts`, commit 9143ae0, 2026-10-19 10:41
+  - triangle du lot → identifiant Studio, objets sans triangle ignorés, bornes — `apps/web/src/lib/moteur-3d/picking.test.ts`, commit 9143ae0, 2026-10-19 10:41
 - **Contre-preuve (contrôles négatifs exécutés)** : 5
   - INV-008 [+] sans aucun cache, la projection se reconstruit entièrement depuis le document (premier calcul) — `packages/atelier-model/src/studio/studio-invariants.test.ts`, commit cf09271, 2026-10-19 14:33
   - INV-008 [−] des morceaux altérés (clé périmée, objet disparu) ne sont pas crus : ils sont remaillés depuis le document — `packages/atelier-model/src/studio/studio-invariants.test.ts`, commit cf09271, 2026-10-19 14:33
   - C.2-02 / C.2-03 : un clic sur un mur fusionné rend son identifiant ; supprimé, jamais lui — `apps/web/src/modules/studio/vue3d/scene-rendu.test.ts`, commit 9143ae0, 2026-10-19 10:41
-  - objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien — `apps/web/src/modules/studio/vue3d/picking.test.ts`, commit 9143ae0, 2026-10-19 10:41
+  - objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien — `apps/web/src/lib/moteur-3d/picking.test.ts`, commit 9143ae0, 2026-10-19 10:41
   - désignation 3D : boîte supprimée, un clic à son endroit ne désigne jamais son identifiant (tout de suite et après remaillage) — `apps/web/e2e/studio-navigation.mjs`, commit 9143ae0, 2026-10-19 10:48
 - **État** : Vérifié · **Tests** : Exécuté · **Verdict de conformité** : Non évaluée pour le produit Studio
 - **Suite** : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée.
