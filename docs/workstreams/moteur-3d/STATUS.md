@@ -44,3 +44,6 @@ ce seul fichier en plus des bibliothèques déjà admises. CAD-07 vérifie C10 �
 - [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
 
 Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification, complément moteur et mandat soumis en PR documentaire. Aucun code applicatif ni test exécuté pour ce lot. L'implémentation n'est pas livrée. Confirmer HEAD/CI et approbations avant reprise.
+
+
+Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.

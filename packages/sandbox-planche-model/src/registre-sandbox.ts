@@ -115,6 +115,8 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   escalier: "stairs-up",
   "garde-corps": "fence",
   rampe: "fadi:rampe",
+  menuiserie: "fadi:menuiserie",
+  "sol-plinthes": "fadi:sol-plinthes",
   "appareil-electrique": "plug",
   calage: "target-arrow",
   onglet: "fadi:onglet",
@@ -224,6 +226,10 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
   // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
   rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
+  // Famille F07, lot 5 (point 99) : menuiserie générée depuis la baie, famille Bâtiment, Maj+F (M est pris par le tableau des menuiseries).
+  menuiserie: "Ctrl+Maj+Espace, Maj+B, Maj+F",
+  // Famille F07, lot 6 (point 108) : sol et plinthes d'un local, famille Bâtiment, Maj+L (lettre réservée F07).
+  "sol-plinthes": "Ctrl+Maj+Espace, Maj+B, Maj+L",
   // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
@@ -834,6 +840,10 @@ const panneaux: EntreeSandbox[] = [
   p("garde-corps", "fence", "outils", true),
   // Famille F07, lot 3 (point 94) : panneau d'une rampe, ouvert par double-clic sur l'objet (hors colonne).
   p("rampe", "fadi:rampe", "outils", true),
+  // Famille F07, lot 5 (point 99) : panneau d'une menuiserie générée, ouvert par double-clic sur l'objet (hors colonne).
+  p("menuiserie", "fadi:menuiserie", "outils", true),
+  // Famille F07, lot 6 (point 108) : panneau du sol et des plinthes d'un local, ouvert par double-clic (hors colonne).
+  p("sol-plinthes", "fadi:sol-plinthes", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -897,6 +907,8 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:elevations", "panneau:elevations"],
   ["outil:garde-corps", "panneau:garde-corps"],
   ["outil:rampe", "panneau:rampe"],
+  ["outil:menuiserie", "panneau:menuiserie"],
+  ["outil:sol-plinthes", "panneau:sol-plinthes"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],

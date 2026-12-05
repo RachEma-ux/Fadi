@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ajouterNiveau, modeleVide, modifierSolFini, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { traduireTexteInterface } from "../../../lib/i18n";
+import { creerIdentitePlancheEscaliers } from "./escaliers-droit-confirmation-hote";
 import { empreinteEscaliersActifs, lireEtudeEscalierDepuisCarte, poserEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 
 const paquet = JSON.parse(readFileSync(new URL("../../../../extensions/escaliers/escaliers.fadi-addon.json", import.meta.url), "utf8")) as PaquetExtension;
@@ -64,6 +65,35 @@ describe("parcours de carte Escaliers - trois études natives sans capacité D",
     expect(await poserEtudeEscalierDepuisCarte({ ...f.o, lirePreuve:async() => ++preuves === 1 ? empreinteEscaliersActifs(paquet) : null })).toMatchObject({ ok:false });
     expect(preuves).toBe(2);
     expect(f.poses()).toBe(0);
+  });
+
+  it("E11 : le refus reste précis quand l’autosauvegarde rafraîchit l’index pendant le dialogue", async () => {
+    const f = fixture();
+    const identite = creerIdentitePlancheEscaliers();
+    let index = { courante: "P1", modifieA: "avant" };
+    const lire = () => ({ ...f.etat, planche: identite(index.courante) });
+    const valeurs = { ...f.valeurs, gardeRive: "principale-g", gardeHauteur: 1.04, gardeRetrait: 0.01, gardeSection: 0.04 };
+    const r = await poserEtudeEscalierDepuisCarte({ ...f.o, lire, dialoguer: async () => {
+      index = { ...index, modifieA: "après" };
+      return valeurs;
+    } });
+    expect(r).toMatchObject({ ok: false, detail: expect.stringContaining("Rien n’a été créé.") });
+    expect(f.poses()).toBe(0);
+    expect(f.etat.modele).toBe(f.m);
+  });
+
+  it("refuse toujours une pose si une autre Planche a été ouverte pendant le dialogue", async () => {
+    const f = fixture();
+    const identite = creerIdentitePlancheEscaliers();
+    let id = "P1";
+    const lire = () => ({ ...f.etat, planche: identite(id) });
+    const r = await poserEtudeEscalierDepuisCarte({ ...f.o, lire, dialoguer: async () => {
+      id = "P2";
+      return f.valeurs;
+    } });
+    expect(r).toMatchObject({ ok: false, detail: "Ouvrez Escaliers sur cette Planche en édition." });
+    expect(f.poses()).toBe(0);
+    expect(f.etat.modele).toBe(f.m);
   });
 
   it.each([
