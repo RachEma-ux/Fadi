@@ -15,20 +15,36 @@ function samePalette(a: PaletteV1, b: PaletteV1): boolean {
 
 type HistoryMetadata = Omit<ColorgramHistoryEntry, "snapshot">;
 
+/** Longueur maximale des textes libres d'une session (horodatage, libellé d'action, révision de carte). */
+export const COLORGRAM_TEXT_LIMIT = 200;
+const isText = (value: unknown): value is string => typeof value === "string" && value.length <= COLORGRAM_TEXT_LIMIT;
+const isMetadata = (value: unknown): value is Record<string, unknown> & HistoryMetadata =>
+  record(value) && isId(value["id"]) && isText(value["at"]) && isText(value["action"]);
+
+/**
+ * Session initiale : brouillon = appliqué = palette d'origine. Lève une RangeError si `mapId`, `baseMapRevision`
+ * ou les métadonnées ne pourraient pas être réhydratées par `validateColorgramSession`.
+ */
 export function createColorgramSession(mapId: string, baseMapRevision: string, initial: HistoryMetadata): SessionColorgram {
+  if (!isId(mapId) || !isText(baseMapRevision) || !isMetadata(initial)) throw new RangeError("session Colorgram : identifiant de carte, révision ou métadonnées invalides");
   const palette = originalColorgramPalette();
   return {
     schemaVersion: 1, mapId, baseMapRevision, draft: palette, applied: palette,
-    appliedStyle: resolvePalette(palette), history: [{ ...initial, snapshot: palette }], cursor: 0,
+    appliedStyle: resolvePalette(palette), history: [{ id: initial.id, at: initial.at, action: initial.action, snapshot: palette }], cursor: 0,
   };
 }
 
+/**
+ * Transaction d'édition du brouillon : l'appliqué ne change pas. Une édition sans effet ne crée aucune entrée
+ * et conserve le redo ; une édition effective après Annuler supprime le redo et borne l'historique à 80 instantanés.
+ */
 export function editColorgramSession(session: SessionColorgram, edit: ColorgramEdit, metadata: HistoryMetadata): ValidationColorgram<SessionColorgram> {
+  if (!isMetadata(metadata)) return invalid("metadata");
   const draft = editColorgramPalette(session.draft, edit);
   if (!draft.ok) return draft;
   if (samePalette(draft.value, session.draft)) return valid(session);
   const retained = session.history.slice(0, session.cursor + 1).slice(1 - COLORGRAM_HISTORY_LIMIT);
-  const history = [...retained, { ...metadata, snapshot: draft.value }];
+  const history = [...retained, { id: metadata.id, at: metadata.at, action: metadata.action, snapshot: draft.value }];
   return valid({ ...session, draft: draft.value, history, cursor: history.length - 1 });
 }
 
@@ -48,7 +64,7 @@ export function appliquer(session: SessionColorgram, profile = COLORGRAM_DEFAULT
 /** Réhydrate un instantané JSON en conservant exactement le style appliqué et le curseur. */
 export function validateColorgramSession(value: unknown): ValidationColorgram<SessionColorgram> {
   if (!record(value) || value["schemaVersion"] !== 1) return invalid("schemaVersion");
-  if (!isId(value["mapId"]) || typeof value["baseMapRevision"] !== "string") return invalid("map");
+  if (!isId(value["mapId"]) || !isText(value["baseMapRevision"])) return invalid("map");
   const draft = validatePalette(value["draft"]);
   if (!draft.ok) return invalid(`draft.${draft.path}`);
   const applied = validatePalette(value["applied"]);
@@ -67,7 +83,7 @@ export function validateColorgramSession(value: unknown): ValidationColorgram<Se
   if (!Array.isArray(value["history"]) || value["history"].length === 0 || value["history"].length > COLORGRAM_HISTORY_LIMIT) return invalid("history");
   const history: ColorgramHistoryEntry[] = [];
   for (const [index, entry] of value["history"].entries()) {
-    if (!record(entry) || !isId(entry["id"]) || typeof entry["at"] !== "string" || typeof entry["action"] !== "string") return invalid(`history[${index}]`);
+    if (!isMetadata(entry)) return invalid(`history[${index}]`);
     const snapshot = validatePalette(entry["snapshot"]);
     if (!snapshot.ok) return invalid(`history[${index}].snapshot.${snapshot.path}`);
     history.push({ id: entry["id"], at: entry["at"], action: entry["action"], snapshot: snapshot.value });

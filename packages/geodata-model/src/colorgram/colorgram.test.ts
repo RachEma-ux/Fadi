@@ -165,4 +165,15 @@ describe("Colorgram", () => {
     expect(session.appliedStyle.roles.studyBoundary).toBe("#FF0000");
     expect(validateColorgramSession(JSON.parse(JSON.stringify(session)))).toEqual({ ok: true, value: session });
   });
+  it("Origine avec verrou après suppression : chaque rôle retrouve sa couleur (relevé CG-D sur #704)", () => {
+    const sansVegetation = editColorgramPalette(originalColorgramPalette(), { type: "supprimer", id: "c-vegetation" });
+    if (!sansVegetation.ok) throw new Error(sansVegetation.path);
+    const verrouille = editColorgramPalette(sansVegetation.value, { type: "verrouiller", id: "c-ground", locked: true });
+    if (!verrouille.ok) throw new Error(verrouille.path);
+    const origine = editColorgramPalette(verrouille.value, { type: "origine" });
+    if (!origine.ok) throw new Error(origine.path);
+    const roles = resolvePalette(origine.value).roles;
+    expect(roles.roads).toBe(COLORGRAM_DEFAULT_PROFILE.roles.roads);
+    expect(roles.buildings).toBe(COLORGRAM_DEFAULT_PROFILE.roles.buildings);
+  });
 });

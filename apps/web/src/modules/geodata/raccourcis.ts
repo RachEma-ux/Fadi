@@ -58,7 +58,7 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("descendre", "Alt+ArrowDown", "Descendre d'un niveau"),
   r("aide-raccourcis", "?", "Raccourcis clavier"),
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
-  r("colorgram", "Alt+B", "Colorgram", "hors-saisie", true),
+  r("colorgram", "Alt+W", "Colorgram", "hors-saisie", true),
 ];
 
 const touche = (c: CommandeClavier) => RACCOURCIS.find((x) => x.commande === c)!.touche;

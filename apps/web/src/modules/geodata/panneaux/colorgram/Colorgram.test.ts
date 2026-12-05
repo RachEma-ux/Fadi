@@ -32,10 +32,10 @@ describe("Colorgram GeoData", () => {
   it("affiche les couleurs et l'état du panneau dans la roue de la barre d'outils", () => {
     const html = renderToStaticMarkup(createElement(ColorgramWheel, {
       colors: palette.colors, expanded: true, controls: "panel",
-      label: "Colorgram", shortcut: "Alt+B", onClick: () => {},
+      label: "Colorgram", shortcut: "Alt+W", onClick: () => {},
     }));
     expect(html).toContain('aria-controls="panel"');
-    expect(html).toContain('aria-keyshortcuts="Alt+B"');
+    expect(html).toContain('aria-keyshortcuts="Alt+W"');
     expect(html).toContain("#112233 0% 50%,#445566 50% 100%");
   });
 
