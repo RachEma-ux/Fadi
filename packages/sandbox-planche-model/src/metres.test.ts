@@ -100,6 +100,7 @@ describe("métrés", () => {
       },
     };
     const metrage = metre(importe, { portee: "selection", ids: [occurrence] }).total.volume;
+    if (metrage === null) throw new Error("Le métré doit retourner un volume pour cette coque fermée.");
     expect(metrage).toBeCloseTo(960, 6);
     expect(volume(importe, occurrence)).toBeCloseTo(metrage, 6);
   });
