@@ -2,8 +2,12 @@
  * F17, lot R — recette de la course solaire et des masques (#530) contre l'extension 5 du fil F17 (course du soleil
  * sur l'année et diagramme de masques depuis un point). Fiche : `docs/planche/missions/f17-lot-r.md`.
  *
- * Références vérifiables seulement : exemples publiés de J. Meeus, « Astronomical Algorithms » (exemple 25.a de la
- * 2e édition, 24.a de la 1re) et formules de trigonométrie sphérique calculables à la main (hauteur à midi solaire,
+ * Références vérifiables seulement, chacune lue à sa source :
+ * - déclinaison du 13 octobre 1992 à 0 h, −7,78507° : J. Meeus, « Astronomical Algorithms », exemple 24.a (1re édition),
+ *   tel que le cite le paquet R oce (https://search.r-project.org/CRAN/refmans/oce/html/sunDeclinationRightAscension.html) ;
+ * - équation du temps à la même date, 13 min 42,6 s : documentation de pymeeus
+ *   (https://pymeeus.readthedocs.io/en/stable/examples/ex-Sun.html) ;
+ * - formules de trigonométrie sphérique calculables à la main (hauteur à midi solaire,
  * angle horaire et azimut du lever, hauteur apparente d'un mur). Aucune donnée de lieu n'est une donnée de projet : les
  * latitudes ci-dessous ne servent qu'à poser les cas d'essai.
  */
@@ -28,12 +32,12 @@ const murSud = (distance: number, demiLargeur: number, hauteur: number): Maillag
 const hauteurMur = (az: number, distance: number, hauteur: number): number => Math.atan((hauteur * Math.cos((az - 180) * RAD)) / distance) / RAD;
 
 describe("F17, lot R — position du soleil contre des cas publiés", () => {
-  it("Meeus, exemple 25.a (1992-10-13, 0 h) : déclinaison −7,78507°", () => {
+  it("Meeus, exemple 24.a (1re éd., cité par oce) — 1992-10-13, 0 h : déclinaison −7,78507°", () => {
     const s = positionSoleil({ annee: 1992, mois: 10, jour: 13, heure: 0, decalageMinutes: 0, latitude: 0, longitude: 0 });
     expect(Math.abs(s.declinaison - -7.78507)).toBeLessThan(0.0005);
   });
 
-  it("même date : équation du temps de 13 min 42,6 s (exemple 28.b, même méthode de Smart), à 3 s près", () => {
+  it("même date : équation du temps de 13 min 42,6 s (documentation pymeeus), à 3 s près", () => {
     const s = positionSoleil({ annee: 1992, mois: 10, jour: 13, heure: 0, decalageMinutes: 0, latitude: 0, longitude: 0 });
     expect(Math.abs(s.equationTemps - (13 + 42.6 / 60))).toBeLessThan(0.05);
   });

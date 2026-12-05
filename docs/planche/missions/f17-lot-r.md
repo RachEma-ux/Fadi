@@ -57,13 +57,13 @@ du test dans ce fichier.
 
 | # | Exigence | Source | Couverture | Preuve |
 |---|---|---|---|---|
-| 1 | Position du soleil exacte (référence publiée, ≤ 0,05°) | FdR 30 | Couverte | `soleil-l5.test.ts:12` (SPA, Golden 17.10.2003) ; R:31 déclinaison Meeus ex. 25.a (−7,78507°, ±0,0005°) ; R:36 équation du temps 13 min 42,6 s (±3 s) |
-| 2 | Course du soleil sur l'année (solstices, équinoxe) | Mission 23 ; analyse-extensions.md 231 | Couverte (trois dates ; analemmes hors périmètre, Mission 40) | R:43 hauteur à midi = 90° − \|φ − δ\| et azimut (46°, 10°, −33,9°) ; R:53 lever/coucher cos H₀ = −tan φ·tan δ, azimut du lever cos A = sin δ / cos φ, pas de 10 min sans trou ; e2e `planche-emplacement-soleil.mjs:238` |
-| 3 | Une date choisie en plus des trois dates fixes | analyse-extensions.md 231 ; Mission 39 ; FdR 103 | Couverte | R:92 (quatrième course = soleil de ce jour) ; `etude-solaire.test.ts:125` ; e2e `planche-etude-solaire.mjs:307-322` |
-| 4 | Heure légale du fuseau de l'Emplacement | Mission 11 | Couverte | `soleil-l5.test.ts:21` ; R:78 plus haut point au midi légal 12 h + (décalage − 4λ − E)/60 à 5 min |
-| 5 | Diagramme de masques depuis un point, objets voisins compris | analyse-extensions.md 231 ; Mission 23 | Couverte | R:105 mur : tranches 135°–225° seules, hauteur entre atan(H·cos Δ/D) des bords ; R:134 soleil caché sous la hauteur apparente, visible au-dessus, périodes = points masqués ; R:163 seuil 45° ; e2e `planche-emplacement-soleil.mjs:240` |
-| 6 | Masques par tranches de 2° | FdR 30, 86 | Couverte | R:105 (`PAS_SILHOUETTE`), R:134 |
-| 7 | Azimuts vrais (vrai nord de l'Emplacement) | Mission 38 ; FdR 31 | Couverte | R:126 nord à 90° = décalage de 45 tranches ; `soleil-l5.test.ts:31` |
+| 1 | Position du soleil exacte (référence publiée, ≤ 0,05°) | FdR 30 | Couverte | `soleil-l5.test.ts:12` (SPA, Golden 17.10.2003) ; R:35 déclinaison −7,78507° (±0,0005°), Meeus exemple 24.a de la 1re édition tel que cité par oce (https://search.r-project.org/CRAN/refmans/oce/html/sunDeclinationRightAscension.html) ; R:40 équation du temps 13 min 42,6 s (±3 s), documentation pymeeus (https://pymeeus.readthedocs.io/en/stable/examples/ex-Sun.html) |
+| 2 | Course du soleil sur l'année (solstices, équinoxe) | Mission 23 ; analyse-extensions.md 231 | Couverte (trois dates ; analemmes hors périmètre, Mission 40) | R:47 hauteur à midi = 90° − \|φ − δ\| et azimut (46°, 10°, −33,9°) ; R:57 lever/coucher cos H₀ = −tan φ·tan δ, azimut du lever cos A = sin δ / cos φ, pas de 10 min sans trou ; e2e `planche-emplacement-soleil.mjs:238` |
+| 3 | Une date choisie en plus des trois dates fixes | analyse-extensions.md 231 ; Mission 39 ; FdR 103 | Couverte | R:96 (quatrième course = soleil de ce jour) ; `etude-solaire.test.ts:125` ; e2e `planche-etude-solaire.mjs:307-322` |
+| 4 | Heure légale du fuseau de l'Emplacement | Mission 11 | Couverte | `soleil-l5.test.ts:21` ; R:82 plus haut point au midi légal 12 h + (décalage − 4λ − E)/60 à 5 min |
+| 5 | Diagramme de masques depuis un point, objets voisins compris | analyse-extensions.md 231 ; Mission 23 | Couverte | R:109 mur : tranches 135°–225° seules, hauteur entre atan(H·cos Δ/D) des bords ; R:138 soleil caché sous la hauteur apparente, visible au-dessus, périodes = points masqués ; R:167 seuil 45° ; e2e `planche-emplacement-soleil.mjs:240` |
+| 6 | Masques par tranches de 2° | FdR 30, 86 | Couverte | R:109 (`PAS_SILHOUETTE`), R:138 |
+| 7 | Azimuts vrais (vrai nord de l'Emplacement) | Mission 38 ; FdR 31 | Couverte | R:130 nord à 90° = décalage de 45 tranches ; `soleil-l5.test.ts:31` |
 | 8 | Projection stéréographique | Mission 11 | Couverte par lecture seule (code d'interface) | `panneaux-l5.tsx:152` r = R·tan((90° − h)/2) ; pas de test unitaire (formule dans le composant) |
 | 9 | Relief et bâtiments non modélisés « non évalués », écrit | Mission 46 ; FdR 87 | Couverte | message `planche.l5.course.limites` (`messages.ts:1632`) affiché sous le diagramme (`panneaux-l5.tsx`) |
 | 10 | Sans réfraction et tranches de 2° écrits dans la légende de la course | FdR 86 | **Écart d'interface** (non corrigé) | « sans réfraction » n'est écrit que dans le panneau Ombres (`messages.ts:1646`), pas sous le diagramme ; « tranches de 2° » n'est écrit nulle part pour la course solaire (seulement pour les Heures d'ensoleillement, `messages.ts:1708`) |
@@ -74,3 +74,10 @@ Remarque (calcul, non corrigée, hors exigence) : le décalage du fuseau est pri
 (`Planche.tsx`, `decalageLegal(…, 12)`) ; une journée choisie au changement d'heure aurait ses heures du matin décalées d'une heure.
 
 Aucun écart de calcul trouvé : aucune correction de code. Les écarts 10 et 11 demandent une maquette et une décision.
+
+## Maquettes des écarts 10 et 11 (5 décembre 2026)
+
+`analyses/familles/F17-Analyses/maquettes/f17-lotR/` : `f17-lotR-a-legende-course.png` (écart 10),
+`f17-lotR-b-refus-sans-emplacement.png` (écart 11, refus recommandé), `f17-lotR-c-variante-lieu-non-declare.png`
+(variante), `README.md` (5 points à valider, dont le décalage lu à 12 h un jour de changement d'heure). Aucun code
+d'interface avant validation.
