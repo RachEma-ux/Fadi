@@ -17,6 +17,7 @@ import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
 import { importsRouter } from "./imports.js";
 import { prixRouter } from "./prix.js";
+import { registreSourcesRouter } from "./registre-sources.js";
 import { tableauDeBordRouter } from "./tableau-de-bord.js";
 import { territoiresRouter } from "./territoires.js";
 import { terrainRouter } from "./terrain.js";
@@ -43,6 +44,8 @@ geodataRouter.get("/espace", async (req, res) => {
 });
 
 geodataRouter.use(consultationRouter);
+// Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
+geodataRouter.use(registreSourcesRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);

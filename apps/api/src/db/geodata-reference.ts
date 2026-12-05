@@ -14,7 +14,8 @@
  * `--archiver` (seul, ou avec `--fiche toutes`) copie d'abord en base tous les fichiers livrés, tels quels (`geodata_fichiers`,
  * D-GD-29 : l'interface ne garde aucune donnée) ; aucun compte n'est requis. Il charge ensuite le registre des sources de
  * prix immobiliers (`prix/prix-sources.json` → `geodata_prix_sources`, idempotent) ; `--prix-sources` fait ces deux
- * étapes seules.
+ * étapes seules. `--archiver` charge aussi le registre universel des sources (`registre/registre-universel-v2.json` →
+ * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée).
  * `--livraison` (D-GD-29, à la place de `--preparateur` / `--publier-par`) : les fiches livrées sont préparées et publiées
  * par la chaîne de livraison elle-même, sans compte (`preparee_par` et `publiee_par` nuls, journal « livraison ») — c'est
  * le mode du démarrage de l'API sans `GEODATA_IMPORT_AUTO_PAR` ; la responsabilité est celle du dépôt (fiche relue,
@@ -56,6 +57,7 @@ import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fich
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
+import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 
 /** Sources provisoires admises sur cet environnement (D-GD-54, `GEODATA_SOURCES_PROVISOIRES=oui`). */
@@ -304,6 +306,8 @@ async function archiver() {
     console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
     // Registre des sources de prix (lot P2) : chargé après l'archive, qui en garde le fichier tel quel.
     await registrePrix(pool);
+    // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
+    await registreSources(pool);
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;
@@ -330,6 +334,19 @@ async function registrePrix(pool: Pool) {
     console.error(`Registre des sources de prix non chargé : ${e instanceof Error ? e.message : e}`);
   } finally {
     client.release();
+  }
+}
+
+/**
+ * Registre universel des sources (`registre/registre-universel-v2.json`, programme « Source universelle », SU-1) chargé
+ * dans les tables `geodata_registre_*` (même empreinte que le dernier chargement : rien n'est réécrit ; aucune source
+ * activée). Une erreur est signalée sans arrêter la chaîne d'import des fiches.
+ */
+async function registreSources(pool: Pool) {
+  try {
+    console.log(ligneBilanRegistreSources(await chargerRegistreSources(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Registre universel des sources non chargé : ${e instanceof Error ? e.message : e}`);
   }
 }
 
