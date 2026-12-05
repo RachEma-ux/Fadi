@@ -1,0 +1,8 @@
+# SU-2 — Historique (heure suisse)
+
+- 2026-12-05 17 h 43 — Premier commit de la branche : registre V2 repris de #688 tel quel
+  (SHA-256 `01ff54f1…6a624`).
+- 2026-12-05 ≈ 17 h 50 — Lecture des règles, du programme et du validateur ; constat : 109 entrées (D 64, C 35, R 6,
+  V 3, X 1), droits tous inconnus ; le proxy de la session refuse `curl` vers la plupart des hôtes (403) : toutes les
+  pages sont lues par l'outil de lecture web.
+- 2026-12-05 ≈ 18 h 00 — Script de contrôle et tests (7/7) ; registre d'origine conforme.
