@@ -12,6 +12,14 @@ import {
   poserTextureMatiere,
   repereTexture,
   retirerTextureMatiere,
+  besoinPixels,
+  choisirDerive,
+  dimensionsDerive,
+  niveauPourAffichage,
+  niveauxAProduire,
+  tachesDerives,
+  textureEmbarquable,
+  type EtatDerive,
   type TextureMatiere,
 } from "./textures.js";
 import { associerImages, ajouterDepuisBibliotheque, lireFichierMatieres, lireMatiereBibliotheque, type ImageRecue } from "./bibliotheque-matieres.js";
@@ -66,7 +74,7 @@ describe("F12 lot 5a — texture d'une matière", () => {
     expect(estTextureMatiere({ ...texture(), largeur: 0 })).toBe(false);
     expect(estTextureMatiere({ ...texture(), hauteur: Number.NaN })).toBe(false);
     expect(estTextureMatiere({ ...texture(), empreinte: "xyz" })).toBe(false);
-    expect(estTextureMatiere({ ...texture(), largeurPx: 5000 })).toBe(false);
+    expect(estTextureMatiere({ ...texture(), largeurPx: 9000 })).toBe(false); // lot 5c : 8 192 px au plus
     expect(estTextureMatiere({ ...texture(), type: "image/gif" })).toBe(false);
     expect(estTextureMatiere({ ...texture(), inconnu: 1 })).toBe(false);
     const img = { id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4, 2)) };
@@ -147,7 +155,7 @@ describe("F12 lot 5a — bibliothèque texturée", () => {
     { nom: "CHENE.png", octets: png(4, 2), empreinte: E1 },
     { nom: "pierre.jpg", octets: jpeg(8, 8), empreinte: E2 },
     { nom: "dessin.gif", octets: new TextEncoder().encode("GIF89a0000000000000000000000"), empreinte: "c".repeat(64) },
-    { nom: "grande.png", octets: png(5000, 10), empreinte: "d".repeat(64) },
+    { nom: "grande.png", octets: png(9000, 10), empreinte: "d".repeat(64) },
     { nom: "inutile.png", octets: png(2, 2), empreinte: "e".repeat(64) },
   ];
 
@@ -166,7 +174,7 @@ describe("F12 lot 5a — bibliothèque texturée", () => {
     expect(lireMatiereBibliotheque(JSON.parse(JSON.stringify(r.matieres[0])))).toEqual(r.matieres[0]);
   });
 
-  it("« Ajouter » pose la matière texturée en un pas avec son image ; sans image, elle entre unie", () => {
+  it("« Ajouter » pose la matière texturée en un pas avec son image ; sans image, elle entre avec sa texture servie (lot 5c)", () => {
     const lu = lireFichierMatieres(fichier);
     if (!lu.ok) throw new Error("lecture");
     const chene = associerImages(lu, images).matieres[0]!;
@@ -177,7 +185,14 @@ describe("F12 lot 5a — bibliothèque texturée", () => {
     expect(r.modele.annotations!.textures![cleImageTexture(E1)]!.image).toBe(img);
     const sans = ajouterDepuisBibliotheque(planche(), chene);
     if (sans.deja) throw new Error("deja");
-    expect(sans.modele.annotations!.materiaux[sans.id]!.texture).toBeUndefined();
+    expect(sans.modele.annotations!.materiaux[sans.id]!.texture).toEqual(chene.texture);
+    expect(sans.modele.annotations!.textures?.[cleImageTexture(E1)]).toBeUndefined();
+    // Au-delà de 4 096 px de côté, la copie n'entre pas dans la Planche, même fournie.
+    const grande = { ...chene, texture: { ...chene.texture!, largeurPx: 6000 } };
+    const g = ajouterDepuisBibliotheque(planche(), grande, img);
+    if (g.deja) throw new Error("deja");
+    expect(g.modele.annotations!.materiaux[g.id]!.texture?.largeurPx).toBe(6000);
+    expect(g.modele.annotations!.textures?.[cleImageTexture(E1)]).toBeUndefined();
   });
 });
 
@@ -203,5 +218,73 @@ describe("F12 lot 5a — supprimer une matière texturée", () => {
     if (!r1.ok) return;
     const r2 = supprimerMatiere(r1.modele, "m2", null);
     expect(r2.ok && r2.modele.annotations!.textures).toBeUndefined();
+  });
+});
+
+// --- (F12, lot 5c, repris de #699) Dérivés et choix du dérivé par le moteur 3D ---------------------------------------
+const IMAGE_5C = "b".repeat(64);
+describe("dérivés : jamais agrandis, contrat de tâche du Compute Engine", () => {
+  it.each([
+    [{ largeur: 4096, hauteur: 2048 }, ["vignette", "1k", "2k", "4k"]],
+    [{ largeur: 3000, hauteur: 2000 }, ["vignette", "1k", "2k", "4k"]],
+    [{ largeur: 2048, hauteur: 2048 }, ["vignette", "1k", "2k"]],
+    [{ largeur: 500, hauteur: 300 }, ["vignette", "1k"]],
+    [{ largeur: 8192, hauteur: 100 }, ["vignette", "1k", "2k", "4k"]],
+  ])("%j → %j", (pixels, niveaux) => {
+    expect(niveauxAProduire(pixels)).toEqual(niveaux);
+  });
+
+  it("ramène le plus grand côté à la cote, jamais au-delà de l'original", () => {
+    expect(dimensionsDerive({ largeur: 4096, hauteur: 2048 }, "1k")).toEqual({ largeur: 1024, hauteur: 512 });
+    expect(dimensionsDerive({ largeur: 3000, hauteur: 2000 }, "4k")).toEqual({ largeur: 3000, hauteur: 2000 });
+    expect(dimensionsDerive({ largeur: 500, hauteur: 300 }, "vignette")).toEqual({ largeur: 256, hauteur: 154 });
+  });
+
+  it("une tâche par niveau et par format (WebP et KTX2)", () => {
+    const t = tachesDerives(IMAGE_5C, { largeur: 2048, hauteur: 1024 });
+    expect(t).toHaveLength(6);
+    expect(t[0]).toEqual({ methode: "texture.derive", version: 1, image: IMAGE_5C, niveau: "vignette", format: "webp", largeur: 256, hauteur: 128 });
+    expect(t.filter((x) => x.format === "ktx2").map((x) => x.niveau)).toEqual(["vignette", "1k", "2k"]);
+  });
+});
+
+describe("choix du dérivé par le moteur 3D", () => {
+  const pixels = { largeur: 4096, hauteur: 2048 };
+  it("besoin en pixels selon la taille affichée", () => {
+    expect(besoinPixels(2, 300, 2)).toBe(1200);
+    expect(besoinPixels(0, 300)).toBe(0);
+  });
+
+  it("plus petit niveau qui couvre le besoin, sinon le plus grand", () => {
+    expect(niveauPourAffichage(800, pixels)).toBe("1k");
+    expect(niveauPourAffichage(1200, pixels)).toBe("2k");
+    expect(niveauPourAffichage(10_000, pixels)).toBe("4k");
+    expect(niveauPourAffichage(3000, { largeur: 1000, hauteur: 1000 })).toBe("1k");
+  });
+
+  it("KTX2 d'abord s'il est lu, sinon WebP ; le niveau prêt le plus proche ; null sans aucun prêt", () => {
+    const d: EtatDerive[] = [
+      { niveau: "vignette", format: "webp", etat: "pret" },
+      { niveau: "1k", format: "webp", etat: "pret" },
+      { niveau: "2k", format: "webp", etat: "a-produire" },
+      { niveau: "2k", format: "ktx2", etat: "a-produire" },
+      { niveau: "4k", format: "webp", etat: "pret" },
+      { niveau: "1k", format: "ktx2", etat: "pret" },
+    ];
+    expect(choisirDerive(d, "1k", true)).toEqual({ niveau: "1k", format: "ktx2" });
+    expect(choisirDerive(d, "1k", false)).toEqual({ niveau: "1k", format: "webp" });
+    expect(choisirDerive(d, "2k", false)).toEqual({ niveau: "4k", format: "webp" });
+    expect(choisirDerive(d.filter((x) => x.niveau !== "4k"), "2k", false)).toEqual({ niveau: "1k", format: "webp" });
+    expect(choisirDerive([{ niveau: "vignette", format: "webp", etat: "pret" }], "2k", false)).toEqual({ niveau: "vignette", format: "webp" });
+    expect(choisirDerive([{ niveau: "1k", format: "webp", etat: "a-produire" }], "1k", true)).toBeNull();
+  });
+});
+
+describe("texture servie par le serveur (F12, lot 5c)", () => {
+  it("embarquable jusqu'à 4 096 px de côté ; au-delà, servie seulement", () => {
+    expect(textureEmbarquable({ largeurPx: 4096, hauteurPx: 100 })).toBe(true);
+    expect(textureEmbarquable({ largeurPx: 5000, hauteurPx: 100 })).toBe(false);
+    expect(estTextureMatiere({ empreinte: IMAGE_5C, largeur: 1, hauteur: 1, licence: "CC0", largeurPx: 8192, hauteurPx: 8192, type: "image/png" })).toBe(true);
+    expect(estTextureMatiere({ empreinte: IMAGE_5C, largeur: 1, hauteur: 1, licence: "CC0", largeurPx: 8193, hauteurPx: 10, type: "image/png" })).toBe(false);
   });
 });

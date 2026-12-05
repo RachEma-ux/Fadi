@@ -27,6 +27,17 @@ export const OCTETS_TEXTURE_MAX = 4 * 1024 * 1024;
 export const IMAGE_TEXTURE_MAX = Math.ceil((OCTETS_TEXTURE_MAX * 4) / 3) + 64;
 /** Taille cumulée (caractères base 64) des images de textures d'une Planche : 6 Mo, sous la limite d'enregistrement. */
 export const IMAGES_TEXTURES_MAX_PLANCHE = 6_000_000;
+/**
+ * (F12, lot 5c) Bornes d'un original rangé par le serveur (`/sandbox/textures`, base ou stockage objet) : 8 192 px de côté
+ * et 32 Mio (décision de Roch du 5.12.2026, reprise de #699). Une texture plus grande que les bornes d'image ci-dessus
+ * n'entre pas dans la Planche : elle est servie par le serveur, en dérivés choisis par le moteur 3D.
+ */
+export const COTE_ORIGINAL_MAX_PX = 8192;
+export const OCTETS_ORIGINAL_MAX = 32 * 1024 * 1024;
+/** Types d'un original rangé par le serveur (le WebP en plus des images embarquées). */
+export const TYPES_ORIGINAL_TEXTURE = ["image/png", "image/jpeg", "image/webp"] as const;
+export type TypeOriginalTexture = (typeof TYPES_ORIGINAL_TEXTURE)[number];
+export const BORNES_ORIGINAL_TEXTURE = { cote: COTE_ORIGINAL_MAX_PX, octets: OCTETS_ORIGINAL_MAX, nomFichier: 120 } as const;
 /** Longueur des textes de licence et d'auteur (forme, pas une valeur de matière). */
 export const TEXTE_TEXTURE_MAX = 200;
 
@@ -60,7 +71,7 @@ export const cleImageTexture = (empreinte: string): Id => `tx-${empreinte}`;
 const fini = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const RE_EMPREINTE = /^[0-9a-f]{64}$/;
 const estTexteCourt = (v: unknown): v is string => typeof v === "string" && v.trim().length >= 1 && v.length <= TEXTE_TEXTURE_MAX && !/[\u0000-\u001f]/.test(v);
-const estPx = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= COTE_TEXTURE_MAX_PX;
+const estPx = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= COTE_ORIGINAL_MAX_PX;
 
 /** Texture de matière bien formée (document, delta, bibliothèque). */
 export function estTextureMatiere(v: unknown): v is TextureMatiere {
@@ -201,4 +212,113 @@ export const poidsImagesTextures = (m: Modele): number => Object.values(m.annota
 export function imageTextureTient(m: Modele, empreinte: string, image: string): boolean {
   if (m.annotations?.textures?.[cleImageTexture(empreinte)]) return true;
   return poidsImagesTextures(m) + image.length <= IMAGES_TEXTURES_MAX_PLANCHE;
+}
+
+/** (F12, lot 5c) La texture peut-elle voyager dans la Planche (côtés dans les bornes des images embarquées) ? */
+export const textureEmbarquable = (t: Pick<TextureMatiere, "largeurPx" | "hauteurPx">): boolean => t.largeurPx <= COTE_TEXTURE_MAX_PX && t.hauteurPx <= COTE_TEXTURE_MAX_PX;
+
+// --- (F12, lot 5c) Dérivés et contrat de tâche du Compute Engine (repris de #699) -----------------------------------
+
+/** Taille d'une image en pixels. */
+export interface PixelsTexture {
+  readonly largeur: number;
+  readonly hauteur: number;
+}
+
+/**
+ * Niveaux des dérivés (choix Fadi, constantes de dessin) : vignette, 1K, 2K, 4K, par le plus grand côté. Une résolution
+ * plus grande que l'original n'est jamais produite.
+ */
+export const NIVEAUX_DERIVES = [
+  { id: "vignette", cote: 256 },
+  { id: "1k", cote: 1024 },
+  { id: "2k", cote: 2048 },
+  { id: "4k", cote: 4096 },
+] as const;
+export type NiveauDerive = (typeof NIVEAUX_DERIVES)[number]["id"];
+export const FORMATS_DERIVES = ["webp", "ktx2"] as const;
+export type FormatDerive = (typeof FORMATS_DERIVES)[number];
+export const MIME_DERIVE: Readonly<Record<FormatDerive, string>> = { webp: "image/webp", ktx2: "image/ktx2" };
+
+const coteDe = (n: NiveauDerive): number => NIVEAUX_DERIVES.find((x) => x.id === n)!.cote;
+
+/** Dimensions d'un dérivé : plus grand côté ramené à la cote du niveau, jamais au-delà de l'original. */
+export function dimensionsDerive(pixels: PixelsTexture, niveau: NiveauDerive): PixelsTexture {
+  const max = Math.max(pixels.largeur, pixels.hauteur);
+  const k = Math.min(1, coteDe(niveau) / max);
+  return { largeur: Math.max(1, Math.round(pixels.largeur * k)), hauteur: Math.max(1, Math.round(pixels.hauteur * k)) };
+}
+
+/**
+ * Niveaux produits pour un original : la vignette, chaque niveau plus petit que l'original et le premier qui l'atteint
+ * (ramené à la taille de l'original). 4 096 px → vignette, 1K, 2K, 4K ; 3 000 px → vignette, 1K, 2K, 4K (3 000 px) ;
+ * 2 048 px → vignette, 1K, 2K ; 500 px → vignette, 1K (500 px).
+ */
+export function niveauxAProduire(pixels: PixelsTexture): readonly NiveauDerive[] {
+  const max = Math.max(pixels.largeur, pixels.hauteur);
+  const r: NiveauDerive[] = ["vignette"];
+  for (const n of NIVEAUX_DERIVES) {
+    if (n.id === "vignette") continue;
+    r.push(n.id);
+    if (n.cote >= max) break;
+  }
+  return r;
+}
+
+/**
+ * Contrat d'une tâche du Compute Engine : produire un dérivé d'une image. Le résultat est déposé par
+ * `PUT /sandbox/textures/:image/derives/:niveau.:format` et contrôlé (format, taille) avant d'être servi. La Planche ne
+ * dépend que de ce contrat, pas de qui l'exécute.
+ */
+export interface TacheDerive {
+  readonly methode: "texture.derive";
+  readonly version: 1;
+  readonly image: string;
+  readonly niveau: NiveauDerive;
+  readonly format: FormatDerive;
+  readonly largeur: number;
+  readonly hauteur: number;
+}
+
+export function tachesDerives(image: string, pixels: PixelsTexture): readonly TacheDerive[] {
+  return niveauxAProduire(pixels).flatMap((niveau) => {
+    const d = dimensionsDerive(pixels, niveau);
+    return FORMATS_DERIVES.map((format) => ({ methode: "texture.derive" as const, version: 1 as const, image, niveau, format, largeur: d.largeur, hauteur: d.hauteur }));
+  });
+}
+
+export interface EtatDerive {
+  readonly niveau: NiveauDerive;
+  readonly format: FormatDerive;
+  readonly etat: "a-produire" | "pret";
+}
+
+/** Pixels utiles à l'écran pour une répétition du motif : taille réelle × pixels d'écran par mètre × densité de l'écran. */
+export function besoinPixels(tailleReelle: number, pixelsEcranParMetre: number, densite = 1): number {
+  if (!(tailleReelle > 0 && pixelsEcranParMetre > 0 && densite > 0)) return 0;
+  return Math.ceil(tailleReelle * pixelsEcranParMetre * densite);
+}
+
+/** Plus petit niveau produit qui couvre le besoin ; le plus grand produit si aucun ne le couvre. */
+export function niveauPourAffichage(besoin: number, pixels: PixelsTexture): NiveauDerive {
+  const produits = niveauxAProduire(pixels).filter((n) => n !== "vignette");
+  for (const n of produits) {
+    const d = dimensionsDerive(pixels, n);
+    if (Math.max(d.largeur, d.hauteur) >= besoin) return n;
+  }
+  return produits[produits.length - 1] ?? "vignette";
+}
+
+/**
+ * Dérivé à charger : au niveau voulu s'il est prêt (KTX2 d'abord quand l'affichage sait le lire, sinon WebP), sinon le
+ * niveau prêt le plus proche (d'abord au-dessus, puis en dessous, la vignette en dernier) ; `null` si aucun n'est prêt.
+ */
+export function choisirDerive(derives: readonly EtatDerive[], voulu: NiveauDerive, ktx2: boolean): { readonly niveau: NiveauDerive; readonly format: FormatDerive } | null {
+  const formats: readonly FormatDerive[] = ktx2 ? ["ktx2", "webp"] : ["webp"];
+  const ordre = NIVEAUX_DERIVES.map((n) => n.id).filter((n) => n !== "vignette");
+  const i = Math.max(0, ordre.indexOf(voulu as (typeof ordre)[number]));
+  const candidats = [...ordre.slice(i), ...ordre.slice(0, i).reverse(), "vignette" as const];
+  for (const niveau of candidats)
+    for (const format of formats) if (derives.some((d) => d.niveau === niveau && d.format === format && d.etat === "pret")) return { niveau, format };
+  return null;
 }
