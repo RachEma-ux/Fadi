@@ -8,9 +8,11 @@
  * - Course solaire depuis un point : la date des Ombres en quatrième course (case à cocher), périodes masquées.
  * Socle 0 et lot 3 (maquettes validées le 4 décembre 2026, n° 95) : section « Heures d'ensoleillement » (faces, pas de la
  * grille, période, calcul annulable, valeurs par face, hypothèses, comparaison à un seuil saisi, CSV) et légende commune.
+ * Lot 6 (maquettes validées le 5 décembre 2026, n° 104) : section « Irradiation » (fichier météo EPW et sa source, écart à
+ * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type ResultatCourseSolaire, type ResultatEnsoleillement, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, classeAnalyse, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 
@@ -373,17 +375,204 @@ export function SectionHeuresEnsoleillement(p: {
 }
 
 /** Légende commune des cartes d'analyse (socle 0), en surcouche de la vue : cinq classes d'égale étendue. */
-export function LegendeAnalyse({ classes, titre }: { classes: ClassesAnalyse; titre: string }) {
+export function LegendeAnalyse({ classes, titre, decimales = 1 }: { classes: ClassesAnalyse; titre: string; decimales?: number }) {
   return (
     <div className="planche-f17-legende" data-planche-legende-analyse>
       <b>{titre}</b>
       {[...PALETTE_ANALYSE.keys()].reverse().map((i) => (
         <div key={i} className="planche-f17-legende-classe" data-planche-legende-classe={i}>
           <span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[i] }} />
-          {t("planche.f17.heures.legende-classe", { de: nombreF17(classes.bornes[i] ?? 0, 1), a: nombreF17(classes.bornes[i + 1] ?? classes.max, 1) })}
+          {t("planche.f17.heures.legende-classe", { de: nombreF17(classes.bornes[i] ?? 0, decimales), a: nombreF17(classes.bornes[i + 1] ?? classes.max, decimales) })}
         </div>
       ))}
       <small>{t("planche.f17.heures.legende-note")}</small>
+    </div>
+  );
+}
+
+// ——————————————————————————————————————————————————————————— F17, lot 6 : irradiation (maquettes f17-lot6a à 6c, n° 104)
+
+const kilo = (n: number): string => Math.round(n).toLocaleString(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR");
+const coordonnee = (v: number, pos: string, neg: string): string => `${nombreF17(Math.abs(v), 2)} ${v >= 0 ? pos : neg}`;
+
+/** Fichier météo lu (son nom et ce que dit son en-tête), tel que la section le montre. */
+export interface MeteoAffichee {
+  readonly nom: string;
+  readonly lieu: LieuMeteo;
+  readonly heures: number;
+}
+
+export function SectionIrradiation(p: {
+  readonly annee: number;
+  readonly lire: ReactNode;
+  readonly meteo: MeteoAffichee | null;
+  /** Distance du lieu du fichier à l'Emplacement (km) ; `null` sans Emplacement. */
+  readonly distance: number | null;
+  readonly ecartMax: string;
+  readonly onEcartMax: (v: string) => void;
+  readonly source: string;
+  readonly onSource: (v: string) => void;
+  readonly periode: PeriodeIrradiation;
+  readonly onPeriode: (p: PeriodeIrradiation) => void;
+  readonly ciel: ModeleCiel;
+  readonly onCiel: (c: ModeleCiel) => void;
+  readonly albedo: string;
+  readonly albedoSource: string;
+  readonly onAlbedo: (valeur: string, source: string) => void;
+  readonly calculer: ReactNode;
+  /** Motif de « Calculer » quand il est refusé (sans fichier, sans source…). */
+  readonly motifCalcul: string | null;
+  readonly avancement: { readonly faits: number; readonly total: number } | null;
+  readonly onAnnuler: () => void;
+  readonly refus: string | null;
+  readonly resultat: ResultatIrradiation | null;
+  readonly nomsResultat: readonly string[];
+  readonly classes: ClassesAnalyse | null;
+  readonly exporter: ReactNode;
+  readonly onEffacer: () => void;
+}) {
+  const r = p.resultat;
+  const m = p.meteo;
+  const admis = Number(p.ecartMax.replace(",", "."));
+  return (
+    <div className="planche-f17" data-planche-irradiation>
+      <h4>{t("planche.f17.irradiation.section")}</h4>
+      {!r ? (
+        <>
+          {p.lire}
+          {!m ? (
+            <>
+              <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.aucun")}</Ligne>
+              <div className="planche-f17-ligne" data-planche-irradiation-statut>
+                <span>{t("planche.f17.irradiation.irradiation")}</span>
+                <b className="planche-f17-refus">{t("planche.f17.irradiation.non-evaluee")}</b>
+              </div>
+            </>
+          ) : (
+            <>
+              <Ligne libelle={t("planche.f17.irradiation.fichier")} attribut="data-planche-irradiation-fichier">{m.nom}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.lieu")} attribut="data-planche-irradiation-lieu">{[m.lieu.nom, m.lieu.region, m.lieu.pays].filter(Boolean).join(", ") || "—"}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.coordonnees")}>{`${coordonnee(m.lieu.latitude, "N", "S")} ; ${coordonnee(m.lieu.longitude, "E", LANGUE_INTERFACE === "en" ? "W" : "O")}`}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.fuseau")}>{t("planche.f17.irradiation.fuseau-valeur", { f: `${m.lieu.fuseau >= 0 ? "+" : "−"}${nombreF17(Math.abs(m.lieu.fuseau), m.lieu.fuseau % 1 === 0 ? 0 : 1)}`, alt: Number.isFinite(m.lieu.altitude) ? `${nombreF17(m.lieu.altitude)} m` : "—" })}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.source-fichier")}>{m.lieu.sourceFichier || "—"}</Ligne>
+              <Ligne libelle={t("planche.f17.irradiation.heures-lues")} attribut="data-planche-irradiation-heures">{t("planche.f17.irradiation.heures-lues-valeur", { n: kilo(m.heures), t: kilo(HEURES_EPW) })}</Ligne>
+              <div className="planche-f17-ligne" data-planche-irradiation-ecart>
+                <span>{t("planche.f17.irradiation.ecart")}</span>
+                <b className={p.distance !== null && Number.isFinite(admis) && p.distance <= admis ? undefined : "planche-f17-refus"}>{p.distance === null ? t("planche.f17.irradiation.ecart-sans-emplacement") : `${nombreF17(p.distance, 1)} km`}</b>
+              </div>
+            </>
+          )}
+          <label className="planche-f17-champ">
+            {t("planche.f17.irradiation.ecart-admis")}
+            <input type="text" inputMode="decimal" value={p.ecartMax} onChange={(e) => p.onEcartMax(e.target.value)} data-planche-irradiation-ecart-max />
+          </label>
+          <label className="planche-f17-champ">
+            {t("planche.f17.irradiation.source")}
+            <input type="text" value={p.source} placeholder={t("planche.f17.irradiation.source-placeholder")} onChange={(e) => p.onSource(e.target.value)} data-planche-irradiation-source />
+          </label>
+          <p className="inspecteur-aide">{t("planche.f17.irradiation.source-note")}</p>
+          <div className="planche-f17-heures">
+            <label>
+              {t("planche.f17.heures.du")}
+              <input type="date" value={valeurJour(p.annee, p.periode.du)} onChange={(e) => { const d = lireJour(e.target.value); if (d) p.onPeriode({ ...p.periode, du: d }); }} data-planche-irradiation-du />
+            </label>
+            <label>
+              {t("planche.f17.heures.au")}
+              <input type="date" value={valeurJour(p.annee, p.periode.au)} onChange={(e) => { const d = lireJour(e.target.value); if (d) p.onPeriode({ ...p.periode, au: d }); }} data-planche-irradiation-au />
+            </label>
+          </div>
+          <label className="planche-f17-champ">
+            {t("planche.f17.irradiation.ciel")}
+            <select value={p.ciel} onChange={(e) => p.onCiel(e.target.value as ModeleCiel)} data-planche-irradiation-ciel>
+              <option value="isotrope-masques">{t("planche.f17.irradiation.ciel.isotrope-masques")}</option>
+              <option value="isotrope">{t("planche.f17.irradiation.ciel.isotrope")}</option>
+            </select>
+          </label>
+          <label className="planche-f17-champ">
+            {t("planche.f17.irradiation.albedo")}
+            <input type="text" inputMode="decimal" value={p.albedo} placeholder={t("planche.f17.irradiation.albedo-placeholder")} onChange={(e) => p.onAlbedo(e.target.value, p.albedoSource)} data-planche-irradiation-albedo />
+          </label>
+          <label className="planche-f17-champ">
+            {t("planche.f17.irradiation.albedo-source")}
+            <input type="text" value={p.albedoSource} placeholder={t("planche.f17.irradiation.albedo-source-placeholder")} onChange={(e) => p.onAlbedo(p.albedo, e.target.value)} data-planche-irradiation-albedo-source />
+          </label>
+          {p.calculer}
+          {p.motifCalcul && !p.avancement && <p className="inspecteur-aide" data-planche-irradiation-motif>{p.motifCalcul}</p>}
+          {p.avancement && (
+            <div className="planche-f17-avancement" role="status" data-planche-irradiation-avancement>
+              <progress max={p.avancement.total} value={p.avancement.faits} />
+              <span>{t("planche.f17.heures.avancement", { f: String(p.avancement.faits), t: String(p.avancement.total) })}</span>
+              <button type="button" onClick={p.onAnnuler} data-planche-irradiation-annuler>{t("planche.f17.heures.annuler")}</button>
+            </div>
+          )}
+          {p.refus && <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-irradiation-refus>{p.refus}</p>}
+          <p className="inspecteur-aide">{t("planche.f17.irradiation.note")}</p>
+        </>
+      ) : (
+        <>
+          <Ligne libelle={t("planche.f17.irradiation.fichier-meteo")} attribut="data-planche-irradiation-fichier">{t("planche.f17.irradiation.fichier-valeur", { nom: p.meteo?.nom ?? "" })}</Ligne>
+          <Ligne libelle={t("planche.f17.irradiation.periode")} attribut="data-planche-irradiation-periode">{t("planche.f17.irradiation.periode-valeur", { du: nomDateF17(r.periode.du.mois, r.periode.du.jour), au: nomDateF17(r.periode.au.mois, r.periode.au.jour), n: String(r.jours) })}</Ligne>
+          <table className="planche-f17-tableau" data-planche-irradiation-tableau>
+            <thead>
+              <tr>
+                <th>{t("planche.f17.heures.col.face")}</th>
+                <th>{t("planche.f17.heures.col.aire")}</th>
+                <th>{t("planche.f17.heures.col.moyenne")}</th>
+                <th>{t("planche.f17.heures.col.min")}</th>
+                <th>{t("planche.f17.heures.col.max")}</th>
+                <th>{t("planche.f17.irradiation.col.kwh")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.faces.map((f, i) => {
+                const k = p.classes ? classeAnalyse(f.moyenne, p.classes.min, p.classes.pas) : 0;
+                return (
+                  <tr key={f.cle} data-planche-irradiation-face={f.cle}>
+                    <td><span className="planche-f17-pastille" style={{ background: PALETTE_ANALYSE[k] }} />{p.nomsResultat[i] ?? f.cle}</td>
+                    <td>{t("planche.f17.heures.m2", { n: nombreF17(f.aire, f.aire < 10 ? 1 : 0) })}</td>
+                    <td><b data-planche-irradiation-moyenne>{kilo(f.moyenne)}</b></td>
+                    <td>{kilo(f.min)}</td>
+                    <td>{kilo(f.max)}</td>
+                    <td>{kilo(f.energie)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <table className="planche-f17-tableau" data-planche-irradiation-parts>
+            <thead>
+              <tr>
+                <th>{t("planche.f17.heures.col.face")}</th>
+                <th>{t("planche.f17.irradiation.col.direct")}</th>
+                <th>{t("planche.f17.irradiation.col.diffus")}</th>
+                <th>{t("planche.f17.irradiation.col.reflechi")}</th>
+                <th>{t("planche.f17.irradiation.col.masque")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.faces.map((f, i) => (
+                <tr key={f.cle} data-planche-irradiation-parts-face={f.cle}>
+                  <td>{p.nomsResultat[i] ?? f.cle}</td>
+                  <td data-planche-irradiation-direct>{kilo(f.direct)}</td>
+                  <td data-planche-irradiation-diffus>{kilo(f.diffus)}</td>
+                  <td data-planche-irradiation-reflechi>{f.reflechi === null ? t("planche.f17.irradiation.non-evalue") : kilo(f.reflechi)}</td>
+                  <td>{f.partMasquee === null ? "—" : `${nombreF17(f.partMasquee * 100)} %`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="inspecteur-aide">{t(r.annee ? "planche.f17.irradiation.unite-an" : "planche.f17.irradiation.unite-periode")}</p>
+          <p className="planche-f17-hypotheses" data-planche-irradiation-hypotheses>
+            {t("planche.f17.irradiation.hypotheses", {
+              ciel: t(r.ciel === "isotrope-masques" ? "planche.f17.irradiation.hyp-ciel-masques" : "planche.f17.irradiation.hyp-ciel-libre"),
+              reflechi: r.albedo ? t("planche.f17.irradiation.hyp-reflechi-oui", { a: nombreF17(r.albedo.valeur, 2), s: r.albedo.source }) : t("planche.f17.irradiation.hyp-reflechi-non"),
+            })}
+          </p>
+          <Ligne libelle={t("planche.f17.heures.conformite")} attribut="data-planche-irradiation-conformite">{t("planche.f17.heures.conformite-valeur")}</Ligne>
+          {p.exporter}
+          <button type="button" onClick={p.onEffacer} data-planche-irradiation-effacer>{t("planche.f17.heures.effacer")}</button>
+        </>
+      )}
     </div>
   );
 }

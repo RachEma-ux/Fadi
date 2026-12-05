@@ -415,6 +415,12 @@ const commandes: EntreeSandbox[] = [
   // H est à la plateforme de l'extension Site (F09) : Maj+H (heures) et Maj+X (export) sont libres sous la porte Site.
   c("heures-ensoleillement", "emplacement", "clock-hour-4", "Ctrl+Maj+Espace, Maj+T, Maj+H", "panneau-ombres", true),
   c("exporter-ensoleillement-csv", "emplacement", "file-spreadsheet", "Ctrl+Maj+Espace, Maj+T, Maj+X", "panneau-ombres", true),
+  // Famille F17, lot 6 (5 décembre 2026, validation n° 104) : irradiation depuis un fichier météo EPW sourcé. I comme
+  // « irradiation », L comme « lire » (L seul est à F09), J libre (Maj+X est le CSV du lot 3). Icônes distinctes : le
+  // nuage et le tableur sont déjà pris, d'où `temperature-sun` (fichier météo) et `file-type-csv`.
+  c("irradiation", "emplacement", "sun-electricity", "Ctrl+Maj+Espace, Maj+T, Maj+I", "panneau-ombres", true),
+  c("lire-fichier-meteo", "emplacement", "temperature-sun", "Ctrl+Maj+Espace, Maj+T, Maj+L", "panneau-ombres", true),
+  c("exporter-irradiation-csv", "emplacement", "file-type-csv", "Ctrl+Maj+Espace, Maj+T, Maj+J", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),

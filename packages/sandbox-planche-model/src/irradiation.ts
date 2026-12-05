@@ -75,8 +75,15 @@ export type RefusLecture = "illisible" | "lieu" | "heures" | "manquantes";
 export interface RefusLectureEpw {
   readonly ok: false;
   readonly refus: RefusLecture;
-  /** Précision lisible (ligne, nombre d'heures trouvées…). */
+  /** Précision lisible (ligne, nombre d'heures trouvées…), en français : l'interface compose son texte avec les champs. */
   readonly detail: string;
+  /** Ligne du fichier en cause (1 = première), le cas échéant. */
+  readonly ligne?: number;
+  /** « heures » : nombre d'heures trouvées, ou rang (1 à 8 760) de la première heure hors d'ordre. */
+  readonly trouvees?: number;
+  readonly rang?: number;
+  /** « manquantes » : date et heure de la ligne en cause. */
+  readonly date?: { readonly mois: number; readonly jour: number; readonly heure: number };
 }
 
 const JOURS_MOIS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31] as const;
@@ -106,28 +113,28 @@ export function lireEpw(texte: string): { readonly ok: true; readonly meteo: Fic
     const l = lignes[i]!.trim();
     if (!l || !/^-?\d/.test(l)) continue;
     const f = l.split(",");
-    if (f.length <= COL_DHI) return { ok: false, refus: "illisible", detail: `ligne ${i + 1} : ${f.length} colonnes, ${COL_DHI + 1} au moins attendues` };
+    if (f.length <= COL_DHI) return { ok: false, refus: "illisible", detail: `ligne ${i + 1} : ${f.length} colonnes, ${COL_DHI + 1} au moins attendues`, ligne: i + 1 };
     const mois = nombre(f[1]);
     const jour = nombre(f[2]);
     const heure = nombre(f[3]);
     const ghi = nombre(f[COL_GHI]);
     const dni = nombre(f[COL_DNI]);
     const dhi = nombre(f[COL_DHI]);
-    if (![mois, jour, heure].every(Number.isInteger)) return { ok: false, refus: "illisible", detail: `ligne ${i + 1} : date ou heure illisible` };
+    if (![mois, jour, heure].every(Number.isInteger)) return { ok: false, refus: "illisible", detail: `ligne ${i + 1} : date ou heure illisible`, ligne: i + 1 };
     for (const v of [ghi, dni, dhi]) {
-      if (v === MANQUANT_EPW) return { ok: false, refus: "manquantes", detail: `ligne ${i + 1} (${jour}/${mois}, ${heure} h) : rayonnement manquant (9999)` };
-      if (!Number.isFinite(v) || v < 0) return { ok: false, refus: "manquantes", detail: `ligne ${i + 1} (${jour}/${mois}, ${heure} h) : rayonnement illisible ou négatif` };
+      if (v === MANQUANT_EPW) return { ok: false, refus: "manquantes", detail: `ligne ${i + 1} (${jour}/${mois}, ${heure} h) : rayonnement manquant (9999)`, ligne: i + 1, date: { mois, jour, heure } };
+      if (!Number.isFinite(v) || v < 0) return { ok: false, refus: "manquantes", detail: `ligne ${i + 1} (${jour}/${mois}, ${heure} h) : rayonnement illisible ou négatif`, ligne: i + 1, date: { mois, jour, heure } };
     }
     heures.push({ mois, jour, heure, ghi, dni, dhi });
   }
-  if (heures.length !== HEURES_EPW) return { ok: false, refus: "heures", detail: `${heures.length} heures trouvées, ${HEURES_EPW} attendues` };
+  if (heures.length !== HEURES_EPW) return { ok: false, refus: "heures", detail: `${heures.length} heures trouvées, ${HEURES_EPW} attendues`, trouvees: heures.length };
   // Ordre attendu : 1er janvier 1 h … 31 décembre 24 h, sans 29 février.
   let k = 0;
   for (let m = 1; m <= 12; m++)
     for (let j = 1; j <= JOURS_MOIS[m - 1]!; j++)
       for (let h = 1; h <= 24; h++, k++) {
         const x = heures[k]!;
-        if (x.mois !== m || x.jour !== j || x.heure !== h) return { ok: false, refus: "heures", detail: `heure n° ${k + 1} : ${x.jour}/${x.mois} ${x.heure} h au lieu de ${j}/${m} ${h} h` };
+        if (x.mois !== m || x.jour !== j || x.heure !== h) return { ok: false, refus: "heures", detail: `heure n° ${k + 1} : ${x.jour}/${x.mois} ${x.heure} h au lieu de ${j}/${m} ${h} h`, rang: k + 1 };
       }
   return { ok: true, meteo: { lieu, heures } };
 }
