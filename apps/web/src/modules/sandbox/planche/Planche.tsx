@@ -5615,14 +5615,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
   // Famille F17, lots 1 et 2 (point 34, 29 novembre 2026) : étude solaire, série d'images, diagramme solaire 3D.
   const executerSoleil = (id: IdCommandeSoleil) => {
-    if (id === "course-solaire") {
-      setPanneau("ombres");
-      choisirOutil(ID_COURSE_SOLAIRE);
-      return;
-    }
     const d = disponibiliteSoleil(id, etatSoleil());
     if (!d.disponible) {
       if (d.motif) setMessage(t(d.motif));
+      return;
+    }
+    if (id === "course-solaire") {
+      setPanneau("ombres");
+      choisirOutil(ID_COURSE_SOLAIRE);
       return;
     }
     if (id === "heures-ensoleillement") {
@@ -5649,9 +5649,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   surPointObserveRef.current = (point) => {
     // Cas 4, lot C3, étape 1 : l'outil Altitude au point reçoit aussi le point cliqué.
     if (outilRef.current === ID_ALTITUDE_TERRAIN) return void altitudeAuPointClique(point);
+    // F17, lot R : sans Emplacement, rien n'est calculé (aucune latitude devinée).
+    if (!emplacementActif) {
+      setCourseSolaireCalc(null);
+      return void setMessage(t("planche.f17.course.refus.emplacement"));
+    }
     dernierPointObserve.current = point;
     const o = vueRef.current?.lireOptions() ?? options;
-    const fuseau = emplacementActif?.fuseau ?? null;
+    const fuseau = emplacementActif.fuseau ?? null;
     setCourseSolaireCalc(
       courseSolaire({
         point,
@@ -5660,7 +5665,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         latitude: o.latitude,
         longitude: emplacementActif ? emplacementActif.longitude : null,
         nord: o.nord,
-        decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, o.annee, mois, jour, 12) : null,
+        decalage: fuseau ? (mois, jour, heure) => decalageLegal(fuseau, o.annee, mois, jour, heure) : null,
         journee: courseJournee ? dateDuRang(o.annee, o.jour) : null,
       }),
     );
@@ -16919,6 +16924,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
                       <p className="inspecteur-aide">{t("planche.l5.course.masques-note")}</p>
                     </div>
+                    {!emplacementActif && (
+                      <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-course-refus>
+                        {t("planche.f17.course.refus.panneau")}
+                      </p>
+                    )}
                     {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
                     <SectionEtudeSolaire
                       dates={etude.dates}

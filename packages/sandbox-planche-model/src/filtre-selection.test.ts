@@ -1,7 +1,7 @@
 /** F05, lot 1 : Filtrer la sélection — comptes par type, état, matière et balise ; garder et retirer ; faces retournées. */
 import { describe, expect, it } from "vitest";
 import { compterPourFiltre, facesRetournees, filtrerSelection, typesDeLaSelection } from "./filtre-selection.js";
-import { type Modele, adoucirAretes, ajouterRectangle, contexte, copier, grouper, inverserFaces, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, verrouillerOccurrences } from "./geometrie-libre.js";
+import { type Modele, adoucirAretes, ajouterRectangle, appliquer, contexte, copier, grouper, inverserFaces, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, rotation, verrouillerOccurrences } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
 
 /** Pavé fermé de 1 × 1 × 1 m posé en `x` (6 faces, 12 arêtes), à la racine. */
@@ -34,6 +34,27 @@ function scene(): { m: Modele; groupe: string; composants: string[] } {
 }
 
 describe("Filtrer la sélection (F05, lot 1)", () => {
+  it("n’inverse pas le diagnostic d’une petite coque géoréférencée", () => {
+    const a = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(0.01, 0, 0), v3(0, 0.01, 0)).modele;
+    const m = pousserTirer(a, Object.keys(a.racine.faces)[0]!, 0.01).modele;
+    const selection = Object.keys(m.racine.faces);
+    expect(selection).toHaveLength(6);
+    const face = selection[2]!;
+    const inversee = inverserFaces(m, [face]).modele;
+    // Coordonnées locales à la racine d’une géométrie importée, et non un simple décalage d’affichage.
+    const tourner = rotation(v3(0, 0, 0), v3(1, 2, 3), 0.713);
+    const sommets = Object.fromEntries(Object.entries(inversee.racine.sommets).map(([id, s]) => {
+      const p = appliquer(tourner, s.position);
+      return [id, { ...s, position: v3(p.x + 4_500_000, p.y + 3_600_000, p.z + 700) }];
+    }));
+    const lointaine = { ...inversee, racine: { ...inversee.racine, sommets } };
+    const critere = { genre: "etat", etat: "retournees" } as const;
+    expect(filtrerSelection(inversee, selection, critere, true)).toEqual([face]);
+    expect(filtrerSelection(lointaine, selection, critere, true)).toEqual([face]);
+    expect(filtrerSelection(lointaine, selection, critere, false)).toEqual(selection.filter((id) => id !== face));
+    expect(compterPourFiltre(lointaine, selection).etats.retournees).toBe(1);
+  });
+
   it("compte la sélection par type, sans compter deux fois ni les identifiants inconnus", () => {
     const { m } = scene();
     const sel = [...tout(m), "inconnu", Object.keys(m.racine.faces)[0]!];
@@ -93,6 +114,23 @@ describe("Filtrer la sélection (F05, lot 1)", () => {
     // Un rectangle seul (coque ouverte) n'a pas d'extérieur.
     const r = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(1, 0, 0), v3(0, 1, 0)).modele;
     expect(facesRetournees(contexte(r)).size).toBe(0);
+  });
+
+  it("garde le même diagnostic pour une coque géoréférencée sans modifier la sélection", () => {
+    let m = pave(modeleVide(), 0);
+    const faces = Object.keys(m.racine.faces);
+    const retournee = faces[2]!;
+    m = inverserFaces(m, [retournee]).modele;
+    const sommets = Object.fromEntries(Object.entries(m.racine.sommets).map(([id, sommet]) => {
+      const { x, y, z } = sommet.position;
+      return [id, { ...sommet, position: v3(x + 700_000_000, y - 400_000_000, z + 300_000_000) }];
+    }));
+    const decale: Modele = { ...m, racine: { ...m.racine, sommets } };
+    const critere = { genre: "etat", etat: "retournees" } as const;
+    expect([...facesRetournees(contexte(decale))]).toEqual([...facesRetournees(contexte(m))]);
+    expect(compterPourFiltre(decale, faces).etats.retournees).toBe(1);
+    expect(filtrerSelection(decale, faces, critere, true)).toEqual([retournee]);
+    expect(filtrerSelection(decale, faces, critere, false)).toEqual(faces.filter((f) => f !== retournee));
   });
 
   it("travaille dans le contexte ouvert (groupe)", () => {
