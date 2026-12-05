@@ -15,7 +15,8 @@
  * D-GD-29 : l'interface ne garde aucune donnée) ; aucun compte n'est requis. Il charge ensuite le registre des sources de
  * prix immobiliers (`prix/prix-sources.json` → `geodata_prix_sources`, idempotent) ; `--prix-sources` fait ces deux
  * étapes seules. `--archiver` charge aussi le registre universel des sources (`registre/registre-universel-v2.json` →
- * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée).
+ * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée) ; `--registre-sources` fait l'archive
+ * et ce chargement seuls.
  * `--livraison` (D-GD-29, à la place de `--preparateur` / `--publier-par`) : les fiches livrées sont préparées et publiées
  * par la chaîne de livraison elle-même, sans compte (`preparee_par` et `publiee_par` nuls, journal « livraison ») — c'est
  * le mode du démarrage de l'API sans `GEODATA_IMPORT_AUTO_PAR` ; la responsabilité est celle du dépôt (fiche relue,
@@ -435,6 +436,18 @@ async function executer() {
     try {
       console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
       await registrePrix(pool);
+    } finally {
+      await pool.end();
+    }
+    if (!argFiche) return;
+  }
+  if (process.argv.includes("--registre-sources")) {
+    // `--registre-sources` (SU-1) : archive des fichiers livrés puis registre universel des sources seulement (même
+    // périmètre d'archive que `--archiver`, voir `--prix-sources`).
+    const pool = new Pool({ connectionString: process.env["DATABASE_URL"] });
+    try {
+      console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
+      await registreSources(pool);
     } finally {
       await pool.end();
     }
