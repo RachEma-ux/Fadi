@@ -43,6 +43,10 @@ sur le SHA de la PR et contrôler le chargement initial. L’étape 3 garde sa P
 
 Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire liée à l'Issue #682 (numéro de PR à relever), poursuivre audit/contrats indépendants puis implémentation par lots selon autorisations. Baseline de rédaction : `a3504a08c1032f8ba4af80a766beaa0266b6d8c5`. Pas de test de code effectué dans ce lot documentaire.
 
+### Étape 3 — Point de reprise
+
+Branche `feat/558-picking-gpu`, base `ca2b60fd` après #690. Vérifier les recettes Studio avant de préparer l’initialisation commune WebGL2/WebGPU de l’étape 4.
+
 ## Incrément 2D des zones GeoData
 
 Reprendre sur feat/682-diagramme-2d, basée sur aa975a4. Consulter AUDIT-8-0.md. Relancer la recette P.118 sur une base locale jetable avec les bornes géographiques déjà présentes dans le dépôt. Voir [l’audit 8.0](AUDIT-8-0.md).
