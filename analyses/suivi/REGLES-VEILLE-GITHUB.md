@@ -11,6 +11,13 @@ Fiches liées : [RB-01](../capitalisation/docs/continuity/runbooks/RB-01-fusionn
 [RB-10](../capitalisation/docs/continuity/runbooks/RB-10-enchainer-la-file-avec-le-fil-auteur.md) (signal et report unique).
 Les fiches RB vivent dans le dossier partagé du projet (`analyses/capitalisation/docs/continuity/runbooks/`).
 
+## Point commun Codex et Claude
+
+Les auteurs annoncent leurs PR prêtes dans [#692](https://github.com/RachEma-ux/Fadi/issues/692). Le workflow
+`veille-file-github.yml` y actualise un même commentaire toutes les 15 minutes lorsque le relevé change. Le contrôle
+peut aussi être lancé manuellement. Les fusions et l’attribution des réparations restent prises en charge par la coordination.
+La tâche historique « Veille GitHub et préprod » et les règles de fusion référencées ci-dessous restent applicables.
+
 ## 1. Règles de la file (rappel, elles priment)
 
 1. **Une fusion à la fois, après le vert de main.** Une PR ne fusionne que lorsque la CI du dernier commit de main est
