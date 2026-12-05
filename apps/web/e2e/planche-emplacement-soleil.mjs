@@ -101,6 +101,24 @@ await saisir("3");
 await page.keyboard.press("Escape");
 check("boîte 4 × 3 × 3 dessinée", JSON.stringify(await zRacine()) === JSON.stringify({ min: 0, max: 3 }), JSON.stringify(await zRacine()));
 
+// 0. F17, lot R (maquette f17-lotR-b) : sans Emplacement, la course solaire est refusée avec son motif.
+await vue.focus();
+await page.keyboard.press("Control+Shift+Space");
+await page.waitForTimeout(80);
+await page.keyboard.press("Shift+T");
+await page.waitForTimeout(80);
+await page.keyboard.press("s");
+await page.waitForTimeout(300);
+check("Course solaire sans Emplacement : l'outil n'est pas choisi", (await outil()) !== "pointage-course-solaire", await outil());
+const messages = (await page.locator("[data-planche-message]").allTextContents()).join(" | ");
+check("Course solaire sans Emplacement : refus motivé au pied de la vue", messages.includes("Déclarez d'abord l'Emplacement : la course solaire en dépend (aucune latitude devinée)."), messages);
+// Le raccourci refusé n'ouvre rien (règle commune des raccourcis refusés) : on ouvre Ombres pour voir le bouton et le motif.
+await icone("ombres");
+const boutonCourse = racine.locator('[data-planche-ombres-course] [data-planche-commande="course-solaire"]');
+check("Course solaire sans Emplacement : bouton grisé dans Ombres, motif affiché", (await boutonCourse.isDisabled()) && (await racine.locator("[data-planche-course-refus]").innerText()).includes("déclarez d'abord l'Emplacement"));
+await page.screenshot({ path: `${OUT}/0-course-refus-sans-emplacement.png` });
+await fermerPanneau();
+
 // 1. Extension « Emplacement » activée, position saisie, ±0,00 tapé en place.
 await racine.locator("[data-planche-menu-ouvrir]").click();
 await racine.locator('[data-planche-menu-item="extensions"]').click();
@@ -227,6 +245,7 @@ await page.keyboard.press("s");
 await page.waitForTimeout(250);
 check("Course solaire : Ctrl+Maj+Espace, Maj+T (famille Site) puis S choisit l'outil", (await outil()) === "pointage-course-solaire", await outil());
 check("Course solaire : son bouton est dans le panneau Ombres", (await racine.locator('[data-planche-ombres-course] [data-planche-commande="course-solaire"]').count()) === 1);
+check("Course solaire : avec l'Emplacement, bouton actif et plus de refus", !(await racine.locator('[data-planche-ombres-course] [data-planche-commande="course-solaire"]').isDisabled()) && (await racine.locator("[data-planche-course-refus]").count()) === 0);
 // Point d'observation sur la façade est de la boîte (une fenêtre) : le mur cache tout l'ouest, donc le soleil d'après-midi.
 // Le panneau Ombres couvrirait le point visé : il est refermé (l'outil reste actif).
 await fermerPanneau();
@@ -238,6 +257,7 @@ const texte = (await diagramme.innerText().catch(() => "")) ?? "";
 check("Course solaire : 21 juin, 21 mars, 21 décembre", ["21 juin", "21 mars", "21 décembre"].every((d) => texte.includes(d)), texte.slice(0, 200));
 check("Course solaire : point d'observation sur la façade est (x 4,00)", (await diagramme.locator("[data-planche-course-point]").innerText()).includes("x 4,00"), await diagramme.locator("[data-planche-course-point]").innerText().catch(() => ""));
 check("Course solaire : la façade masque le soleil d'après-midi, les trois jours", (await diagramme.locator("[data-planche-course-masquees='0']").count()) === 0 && /21 décembre : masqué de 1[23] h/.test(texte), texte.slice(0, 400));
+check("Course solaire : exactitude écrite sous le diagramme (sans réfraction, tranches de 2°, pas de 10 min)", (await diagramme.locator("[data-planche-course-exactitude]").innerText()).includes("sans réfraction ; masques par tranches de 2° d'azimut, courses au pas de 10 min"));
 check("Course solaire : l'outil rend la main à Sélection", (await outil()) === "selection", await outil());
 await page.screenshot({ path: `${OUT}/6-course-solaire.png` });
 await diagramme.locator("[data-planche-course-fermer]").click();
