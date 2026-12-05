@@ -3458,6 +3458,8 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
       const FICHIER = [ENTETE, "mur-essai;mur;Mur d'essai;1;Catalogue d'essai 2026;0,20;2,50;;;;", "f-essai;fenetre;Fenêtre d'essai;1;Catalogue d'essai 2026;;1,35;;1,20;0,95;2", "x;fenetre;Sans source;1;;;1,35;;1,2;0,9;2"].join("\n");
       const vider = async () => {
         await pool.query("DELETE FROM sandbox_bibliotheque_elements");
+        await pool.query("DELETE FROM sandbox_bibliotheque_matieres");
+        await pool.query("DELETE FROM sandbox_nuanciers_teintes");
         await pool.query("DELETE FROM sandbox_bibliotheque_fichiers");
       };
       beforeEach(vider);
@@ -3519,6 +3521,193 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await boss.a.post("/admin/addons/bibliotheque").send({ nom: "a.csv", contenu: "%%%" })).status).toBe(400);
         expect((await boss.a.post("/admin/addons/bibliotheque?essai=oui").send({ nom: "a.csv", contenu: b64(FICHIER) })).status).toBe(400);
         expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
+    describe("bibliothèque de matières de la Planche : import d'un fichier sourcé, lecture (F12, lot 2, validation #93)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      const ENTETE = "identifiant;nom;categorie;couleur;version;source;opacite;epaisseur";
+      // Valeurs d'essai (aucune matière réelle).
+      const FICHIER = [ENTETE, "bois-essai;Bois d'essai;Bois;#A77A4A;1;Fiche d'essai 2026;;0,022", "verre-essai;Verre d'essai;Verre;#9cc3d8;1;Fiche d'essai 2026;40 %;", "x;Sans couleur;Métal;gris;1;Fiche d'essai 2026;;"].join("\n");
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_bibliotheque_elements");
+        await pool.query("DELETE FROM sandbox_bibliotheque_matieres");
+        await pool.query("DELETE FROM sandbox_nuanciers_teintes");
+        await pool.query("DELETE FROM sandbox_bibliotheque_fichiers");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la lecture exige un compte ; table livrée vide", async () => {
+        const plain = await account("bibm-simple");
+        expect((await plain.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/bibliotheque-matieres/fichiers")).status).toBe(404);
+        expect((await agent().get("/sandbox/bibliotheque/matieres")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/bibliotheque/matieres")).body).toEqual({ matieres: [] });
+      });
+
+      it("essai sans écriture ; import : fichier archivé, matières rangées, refus rendus, journalisé ; versions immuables", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(essai.status).toBe(200);
+        expect(essai.body.nouvelles.map((x: { id: string }) => x.id)).toEqual(["bois-essai", "verre-essai"]);
+        expect(essai.body.refus).toEqual([{ ligne: 4, motif: "couleur" }]);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(r.status).toBe(201);
+        expect(r.body).toMatchObject({ ajoutees: 2, deja: 0, refus: [{ ligne: 4, motif: "couleur" }], versions: [], fichier: { nom: "essai.csv", matieres: 2 } });
+        const archive = await boss.a.get(`/admin/addons/bibliotheque/fichiers/${r.body.fichier.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.bibliotheque_matieres.imported", r.body.fichier.id as string)).toBe(1);
+        // Les fichiers de matières ne se mêlent pas à la liste de la bibliothèque d'éléments.
+        expect((await boss.a.get("/admin/addons/bibliotheque/fichiers")).body.fichiers).toEqual([]);
+        expect((await boss.a.get("/admin/addons/bibliotheque-matieres/fichiers")).body.fichiers.map((f: { nom: string; matieres: number }) => [f.nom, f.matieres])).toEqual([["essai.csv", 2]]);
+
+        const plain = await account("bibm-lecteur");
+        const lu = await plain.a.get("/sandbox/bibliotheque/matieres");
+        expect(lu.body.matieres).toEqual([
+          { id: "bois-essai", version: 1, nom: "Bois d'essai", categorie: "Bois", couleur: "#a77a4a", epaisseur: 0.022, source: "Fiche d'essai 2026", fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+          { id: "verre-essai", version: 1, nom: "Verre d'essai", categorie: "Verre", couleur: "#9cc3d8", opacite: 0.4, source: "Fiche d'essai 2026", fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+        ]);
+
+        const change = [ENTETE, "bois-essai;Bois d'essai;Bois;#000000;1;Fiche d'essai 2026;;", "bois-essai;Bois d'essai;Bois;#111111;2;Fiche d'essai 2027;;"].join("\n");
+        const v2 = await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "essai-2.csv", contenu: b64(change) });
+        expect(v2.body).toMatchObject({ ajoutees: 1, versions: [{ id: "bois-essai", version: 1, motif: "version-existante" }] });
+        expect(((await plain.a.get("/sandbox/bibliotheque/matieres")).body.matieres as { id: string; version: number; couleur: string }[]).find((x) => x.id === "bois-essai")).toMatchObject({ version: 2, couleur: "#111111" });
+      });
+
+      it("fichier illisible ou sans matière valable : 400 invalid_file avec son motif", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "vide.csv", contenu: b64("") })).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "a.csv", contenu: b64("nom;couleur") })).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/bibliotheque-matieres").send({ nom: "a.csv", contenu: b64(`${ENTETE}\nx;M;C;rouge;1;s;;`) })).body).toMatchObject({ error: "invalid_file", motif: "aucune-matiere" });
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
+    describe("nuanciers de la Planche : import d'un fichier sourcé, lecture (F12, lot 3, validation 98)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      const ENTETE = "nuancier;code;nom;couleur;source;version";
+      // Nuancier d'essai (aucun nuancier réel : RAL et NCS sont sous licence).
+      const FICHIER = [ENTETE, "Essai;NE 101;Blanc craie;#EFEADF;Fichier d'essai 2026;", "Essai;NE 140;Terre cuite;#b4623f;Fichier d'essai 2026;1", "Essai;NE 140;Terre cuite;#b4623f;Fichier d'essai 2026;", "Essai;NE 9;Sans couleur;gris;Fichier d'essai 2026;"].join("\n");
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_nuanciers_teintes");
+        await pool.query("DELETE FROM sandbox_bibliotheque_elements");
+        await pool.query("DELETE FROM sandbox_bibliotheque_matieres");
+        await pool.query("DELETE FROM sandbox_bibliotheque_fichiers");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la lecture exige un compte ; table livrée vide", async () => {
+        const plain = await account("nua-simple");
+        expect((await plain.a.post("/admin/addons/nuanciers").send({ nom: "essai.csv", contenu: b64(FICHIER) })).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/nuanciers/fichiers")).status).toBe(404);
+        expect((await agent().get("/sandbox/bibliotheque/nuanciers")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/bibliotheque/nuanciers")).body).toEqual({ teintes: [] });
+      });
+
+      it("essai sans écriture ; import : fichier archivé, teintes rangées, refus rendus, journalisé ; versions immuables", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/nuanciers?essai=1").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(essai.status).toBe(200);
+        expect(essai.body.nouvelles.map((x: { code: string }) => x.code)).toEqual(["NE 101", "NE 140"]);
+        expect(essai.body.refus).toEqual([{ ligne: 4, motif: "doublon" }, { ligne: 5, motif: "couleur" }]);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/nuanciers").send({ nom: "essai.csv", contenu: b64(FICHIER) });
+        expect(r.status).toBe(201);
+        expect(r.body).toMatchObject({ ajoutees: 2, deja: 0, versions: [], fichier: { nom: "essai.csv", teintes: 2, nuanciers: ["Essai"] } });
+        const archive = await boss.a.get(`/admin/addons/bibliotheque/fichiers/${r.body.fichier.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.nuancier.imported", r.body.fichier.id as string)).toBe(1);
+        // Les fichiers de nuanciers ne se mêlent ni aux éléments ni aux matières.
+        expect((await boss.a.get("/admin/addons/bibliotheque/fichiers")).body.fichiers).toEqual([]);
+        expect((await boss.a.get("/admin/addons/bibliotheque-matieres/fichiers")).body.fichiers).toEqual([]);
+        expect((await boss.a.get("/admin/addons/nuanciers/fichiers")).body.fichiers.map((f: { nom: string; teintes: number }) => [f.nom, f.teintes])).toEqual([["essai.csv", 2]]);
+
+        const plain = await account("nua-lecteur");
+        const lu = await plain.a.get("/sandbox/bibliotheque/nuanciers");
+        expect(lu.body.teintes).toEqual([
+          { nuancier: "Essai", code: "NE 101", version: 1, nom: "Blanc craie", couleur: "#efeadf", source: "Fichier d'essai 2026", fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+          { nuancier: "Essai", code: "NE 140", version: 1, nom: "Terre cuite", couleur: "#b4623f", source: "Fichier d'essai 2026", fichier: { id: r.body.fichier.id, nom: "essai.csv", importeLe: expect.any(String) } },
+        ]);
+
+        const change = [ENTETE, "essai;ne 140;Terre cuite;#000000;Fichier d'essai 2026;1", "Essai;NE 140;Terre cuite;#b0603c;Fichier d'essai 2027;2"].join("\n");
+        const v2 = await boss.a.post("/admin/addons/nuanciers").send({ nom: "essai-2.csv", contenu: b64(change) });
+        expect(v2.body).toMatchObject({ ajoutees: 1, versions: [{ nuancier: "essai", code: "ne 140", version: 1, motif: "version-existante" }] });
+        expect(((await plain.a.get("/sandbox/bibliotheque/nuanciers")).body.teintes as { code: string; version: number; couleur: string }[]).find((x) => x.code === "NE 140")).toMatchObject({ version: 2, couleur: "#b0603c" });
+      });
+
+      it("fichier illisible ou sans teinte : 400 avec motif, rien n'est archivé", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/nuanciers").send({ nom: "vide.csv", contenu: b64("") })).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/nuanciers").send({ nom: "a.csv", contenu: b64("nuancier;code") })).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/nuanciers").send({ nom: "a.csv", contenu: b64(`${ENTETE}\nE;1;N;rouge;s;`) })).body).toMatchObject({ error: "invalid_file", motif: "aucune-teinte" });
+        expect((await boss.a.post("/admin/addons/nuanciers").send({ nom: "../a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/nuanciers?essai=oui").send({ nom: "a.csv", contenu: b64(FICHIER) })).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
+    describe("tables de classification de la Planche : import d'une table sourcée, recherche (F16, lot 4, 30 novembre 2026)", () => {
+      const b64 = (t: string) => Buffer.from(t, "utf8").toString("base64");
+      // Table d'essai (aucune table réelle) : code ; libellé ; parent.
+      const FICHIER = ["code;libellé;parent", "B;Gros œuvre;", "B 2;Poteaux;B", "B 2.1;Poteau porteur;B 2", "B 2.2;Poteau non porteur;B 2", "X 9.1;Orphelin;X 9", "B 2;Encore;B"].join("\n");
+      const corps = (x: Record<string, unknown> = {}) => ({ table: "Table d'essai", edition: "2026", source: "Fichier d'essai", fichier: "essai.csv", contenu: b64(FICHIER), ...x });
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_classification_codes");
+        await pool.query("DELETE FROM sandbox_classification_tables");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("réservé à l'administrateur ; la recherche exige un compte ; aucune table livrée", async () => {
+        const plain = await account("cls-simple");
+        expect((await plain.a.post("/admin/addons/classifications").send(corps())).status).toBe(404);
+        expect((await plain.a.get("/admin/addons/classifications")).status).toBe(404);
+        expect((await agent().get("/sandbox/classifications?q=B")).status).toBe(401);
+        expect((await plain.a.get("/sandbox/classifications?q=B")).body).toEqual({ tables: 0, resultats: [] });
+      });
+
+      it("essai sans écriture ; import : fichier archivé avec la table, codes rangés, refus motivés, journalisé ; table figée", async () => {
+        const boss = await admin();
+        const essai = await boss.a.post("/admin/addons/classifications?essai=1").send(corps());
+        expect(essai.status).toBe(200);
+        expect(essai.body).toEqual({ codes: 4, niveaux: 3, refus: [{ ligne: 6, code: "X 9.1", motif: "parent-inconnu" }, { ligne: 7, code: "B 2", motif: "doublon" }] });
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_classification_tables")).rows[0].n)).toBe(0);
+
+        const r = await boss.a.post("/admin/addons/classifications").send(corps());
+        expect(r.status).toBe(201);
+        expect(r.body.table).toMatchObject({ nom: "Table d'essai", edition: "2026", source: "Fichier d'essai", fichier: "essai.csv", codes: 4 });
+        const archive = await boss.a.get(`/admin/addons/classifications/${r.body.table.id as string}`);
+        expect(Buffer.from(archive.body.contenu as string, "base64").toString("utf8")).toBe(FICHIER);
+        expect(await auditCount("admin.classification.imported", r.body.table.id as string)).toBe(1);
+        // Une table rangée ne change plus : même nom et même édition refusés ; une autre édition est une autre table.
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ table: "TABLE D'ESSAI" }))).body).toMatchObject({ error: "invalid_file", motif: "table-existante" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ edition: "2027" }))).status).toBe(201);
+        expect((await boss.a.get("/admin/addons/classifications")).body.tables.map((t: { edition: string; codes: number }) => [t.edition, t.codes])).toEqual([["2027", 4], ["2026", 4]]);
+
+        const plain = await account("cls-lecteur");
+        const lu = await plain.a.get(`/sandbox/classifications?q=${encodeURIComponent("pote")}`);
+        expect(lu.status).toBe(200);
+        expect(lu.body.tables).toBe(2);
+        expect(lu.body.resultats.filter((x: { edition: string }) => x.edition === "2026")).toEqual([
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2", libelle: "Poteaux", niveau: 2 },
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2.1", libelle: "Poteau porteur", niveau: 3 },
+          { table: "Table d'essai", edition: "2026", source: "Fichier d'essai", code: "B 2.2", libelle: "Poteau non porteur", niveau: 3 },
+        ]);
+        // Par code : ceux qui commencent par le texte d'abord.
+        expect((await plain.a.get("/sandbox/classifications?q=b%202.2")).body.resultats.map((x: { code: string }) => x.code)).toEqual(["B 2.2", "B 2.2"]);
+        expect((await plain.a.get(`/sandbox/classifications?q=${"x".repeat(101)}`)).status).toBe(400);
+      });
+
+      it("fichier illisible, sans code ou entête manquant : 400 avec son motif ; rien n'est écrit", async () => {
+        const boss = await admin();
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("") }))).body).toMatchObject({ error: "invalid_file", motif: "vide" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("nom;couleur") }))).body).toMatchObject({ error: "invalid_file", motif: "en-tete" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ contenu: b64("code;libelle\n;x") }))).body).toMatchObject({ error: "invalid_file", motif: "aucun-code" });
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ source: " " }))).status).toBe(400);
+        expect((await boss.a.post("/admin/addons/classifications").send(corps({ fichier: "../a.csv" }))).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_classification_tables")).rows[0].n)).toBe(0);
       });
     });
   });

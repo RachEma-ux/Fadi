@@ -1,0 +1,163 @@
+/**
+ * Bibliothèque de matières de la Planche (famille F12, lot 2 ; validation #93 du 4.12.2026) : lecture et import.
+ * Interface ≠ base de données : les matières vivent en base (`sandbox_bibliotheque_matieres`), chacune avec sa version,
+ * sa source et le fichier d'où elle vient, archivé tel quel (`sandbox_bibliotheque_fichiers`, table commune avec la
+ * bibliothèque d'éléments). Le serveur lit le fichier avec les règles du modèle de la Planche (`lireFichierMatieres`) et
+ * relit chaque matière rangée (`lireMatiereBibliotheque`) avant de la rendre : une ligne qui ne les passe pas n'est
+ * jamais rendue.
+ */
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
+import { lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type MatiereBibliotheque, type RefusLigneMatiere } from "@parcours/sandbox-planche-model";
+import { db, pool } from "../db/client.js";
+import { audit } from "./audit.js";
+import { newId } from "./ids.js";
+
+interface LigneMatiere {
+  id: string;
+  version: number;
+  nom: string;
+  categorie: string;
+  couleur: string;
+  opacite: number | null;
+  epaisseur: number | null;
+  source: string;
+}
+
+const versMatiere = (l: LigneMatiere): MatiereBibliotheque | null =>
+  lireMatiereBibliotheque({
+    id: l.id,
+    version: l.version,
+    nom: l.nom,
+    categorie: l.categorie,
+    couleur: l.couleur,
+    ...(l.opacite !== null ? { opacite: Number(l.opacite) } : {}),
+    ...(l.epaisseur !== null ? { epaisseur: Number(l.epaisseur) } : {}),
+    source: l.source,
+  });
+
+export type MatiereLue = MatiereBibliotheque & { readonly fichier: { readonly id: string; readonly nom: string; readonly importeLe: string } };
+
+/** Matières à jour (version la plus haute de chaque identifiant), avec leur fichier d'origine. */
+export async function lireBibliothequeMatieres(): Promise<readonly MatiereLue[]> {
+  const r = await pool.query<LigneMatiere & { fichier_id: string; fichier_nom: string; importe_le: Date }>(
+    `SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source, m.fichier_id, f.nom AS fichier_nom, f.importe_le
+       FROM sandbox_bibliotheque_matieres m JOIN sandbox_bibliotheque_fichiers f ON f.id = m.fichier_id`,
+  );
+  const fichiers = new Map<string, { id: string; nom: string; importeLe: string }>();
+  const lus: MatiereBibliotheque[] = [];
+  for (const l of r.rows) {
+    const x = versMatiere(l);
+    if (!x) continue;
+    lus.push(x);
+    fichiers.set(`${x.id}@${x.version}`, { id: l.fichier_id, nom: l.fichier_nom, importeLe: l.importe_le.toISOString() });
+  }
+  return matieresAJour(lus).map((x) => ({ ...x, fichier: fichiers.get(`${x.id}@${x.version}`)! }));
+}
+
+/** Refus d'une matière déjà rangée à la même version avec d'autres valeurs : une version rangée ne change jamais. */
+export interface RefusVersionMatiere {
+  readonly id: string;
+  readonly version: number;
+  readonly motif: "version-existante";
+}
+
+export type JugementImportMatieres =
+  | { readonly ok: true; readonly nouvelles: readonly MatiereBibliotheque[]; readonly deja: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }
+  | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes" | "aucune-matiere"; readonly detail: string };
+
+const memesValeurs = (a: MatiereBibliotheque, b: MatiereBibliotheque): boolean =>
+  a.nom === b.nom && a.categorie === b.categorie && a.couleur === b.couleur && a.opacite === b.opacite && a.epaisseur === b.epaisseur && a.source === b.source;
+
+type LireRanges = (cles: readonly { readonly id: string; readonly version: number }[]) => Promise<readonly LigneMatiere[]>;
+const requeteRanges = (cles: readonly { readonly id: string; readonly version: number }[]) =>
+  sql`SELECT id, version, nom, categorie, couleur, opacite, epaisseur, source FROM sandbox_bibliotheque_matieres
+       WHERE (id, version) IN (SELECT x->>'id', (x->>'version')::int FROM jsonb_array_elements(${JSON.stringify(cles)}::jsonb) x)`;
+const rangesHorsTransaction: LireRanges = async (cles) => (await db.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows;
+
+/** Juge un fichier contre la base : nouvelles, déjà rangées à l'identique, lignes refusées, versions déjà prises. */
+export async function jugerFichierMatieres(texte: string, lireRanges: LireRanges = rangesHorsTransaction): Promise<JugementImportMatieres> {
+  const lu = lireFichierMatieres(texte);
+  if (!lu.ok) return lu;
+  const nouvelles: MatiereBibliotheque[] = [];
+  const deja: MatiereBibliotheque[] = [];
+  const versions: RefusVersionMatiere[] = [];
+  if (lu.matieres.length) {
+    const lignes = await lireRanges(lu.matieres.map((x) => ({ id: x.id, version: x.version })));
+    const ranges = new Map<string, MatiereBibliotheque | null>(lignes.map((l) => [`${l.id}@${l.version}`, versMatiere(l)] as const));
+    for (const x of lu.matieres) {
+      const cle = `${x.id}@${x.version}`;
+      if (!ranges.has(cle)) nouvelles.push(x);
+      else {
+        const y = ranges.get(cle);
+        if (y && memesValeurs(y, x)) deja.push(x);
+        else versions.push({ id: x.id, version: x.version, motif: "version-existante" });
+      }
+    }
+  }
+  if (!nouvelles.length && !deja.length) return { ok: false, erreur: "aucune-matiere", detail: "aucune ligne valable dans le fichier" };
+  return { ok: true, nouvelles, deja, refus: lu.refus, versions };
+}
+
+export interface FichierMatieres {
+  readonly id: string;
+  readonly nom: string;
+  readonly taille: number;
+  readonly empreinte: string;
+  readonly importeLe: string;
+  readonly matieres: number;
+}
+
+/**
+ * Importe un fichier : le juge sous verrou (un import à la fois), archive ses octets tels quels (une seule fois par
+ * empreinte), range les matières nouvelles et journalise. Les lignes refusées ne sont pas rangées ; elles sont rendues.
+ */
+export async function importerFichierMatieres(compte: string, nom: string, octets: Buffer, ip: string | null): Promise<(JugementImportMatieres & { ok: false }) | { readonly ok: true; readonly fichier: FichierMatieres; readonly ajoutees: number; readonly deja: number; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }> {
+  const texte = new TextDecoder("utf-8").decode(octets);
+  const empreinte = createHash("sha256").update(octets).digest("hex");
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`LOCK TABLE sandbox_bibliotheque_matieres IN SHARE ROW EXCLUSIVE MODE`);
+    const jugement = await jugerFichierMatieres(texte, async (cles) => (await tx.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows);
+    if (!jugement.ok) return jugement;
+    const insere = await tx.execute<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date }>(
+      sql`INSERT INTO sandbox_bibliotheque_fichiers (id, nom, taille, empreinte, contenu, importe_par)
+          VALUES (${newId("sbxbib")}, ${nom}, ${octets.length}, ${empreinte}, ${octets}, ${compte})
+          ON CONFLICT (empreinte) DO NOTHING RETURNING id, nom, taille, empreinte, importe_le`,
+    );
+    const ligne = insere.rows[0] ?? (await tx.execute<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date }>(sql`SELECT id, nom, taille, empreinte, importe_le FROM sandbox_bibliotheque_fichiers WHERE empreinte = ${empreinte}`)).rows[0]!;
+    for (const x of jugement.nouvelles) {
+      await tx.execute(
+        sql`INSERT INTO sandbox_bibliotheque_matieres (id, version, nom, categorie, couleur, opacite, epaisseur, source, fichier_id)
+            VALUES (${x.id}, ${x.version}, ${x.nom}, ${x.categorie}, ${x.couleur}, ${x.opacite ?? null}, ${x.epaisseur ?? null}, ${x.source}, ${ligne.id})`,
+      );
+    }
+    const total = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM sandbox_bibliotheque_matieres WHERE fichier_id = ${ligne.id}`);
+    await audit(tx, {
+      actorId: compte,
+      action: "admin.bibliotheque_matieres.imported",
+      target: { type: "bibliotheque_fichier", id: ligne.id },
+      metadata: { nom, empreinte, ajoutees: jugement.nouvelles.length, deja: jugement.deja.length, refus: jugement.refus.length, versionsExistantes: jugement.versions.length },
+      ip,
+    });
+    const importeLe = ligne.importe_le instanceof Date ? ligne.importe_le.toISOString() : new Date(ligne.importe_le).toISOString();
+    return {
+      ok: true as const,
+      fichier: { id: ligne.id, nom: ligne.nom, taille: Number(ligne.taille), empreinte: ligne.empreinte, importeLe, matieres: Number(total.rows[0]!.n) },
+      ajoutees: jugement.nouvelles.length,
+      deja: jugement.deja.length,
+      refus: jugement.refus,
+      versions: jugement.versions,
+    };
+  });
+}
+
+/** Fichiers de matières importés, les plus récents d'abord, avec le nombre de matières qu'ils ont apportées. */
+export async function listerFichiersMatieres(): Promise<readonly FichierMatieres[]> {
+  const r = await pool.query<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date; n: number }>(
+    `SELECT f.id, f.nom, f.taille, f.empreinte, f.importe_le, (SELECT count(*)::int FROM sandbox_bibliotheque_matieres m WHERE m.fichier_id = f.id) AS n
+       FROM sandbox_bibliotheque_fichiers f
+      WHERE EXISTS (SELECT 1 FROM sandbox_bibliotheque_matieres m WHERE m.fichier_id = f.id)
+      ORDER BY f.importe_le DESC, f.id LIMIT 500`,
+  );
+  return r.rows.map((l) => ({ id: l.id, nom: l.nom, taille: l.taille, empreinte: l.empreinte, importeLe: l.importe_le.toISOString(), matieres: l.n }));
+}

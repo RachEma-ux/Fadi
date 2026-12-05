@@ -5,9 +5,9 @@
     "fr": "Terrain triangulé depuis des points cotés, courbes de niveau DXF posées à leur cote, unité foncière, pleine terre et coefficient de biotope, volumes du contexte à leur hauteur ; rien de fourni par défaut.",
     "en": "Terrain triangulated from spot heights, DXF contour lines laid at their elevation, land unit, open ground and biotope factor, context volumes at their height; nothing provided by default."
   },
-  "version": "1.3.0",
+  "version": "1.9.0",
   "auteur": "Fadi",
-  "protocole": "1.11",
+  "protocole": "1.13",
   "permissions": ["modele.lire", "modele.modifier", "selection", "messages", "panneau", "outil", "evenements", "donnees", "fichiers"],
   "commandes": [
     { "id": "ouvrir-panneau", "libelle": { "fr": "Site et terrain", "en": "Site and terrain" }, "icone": "ouvrir.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+T", "raccourciSecond": "Ctrl+Alt+G" },
@@ -21,10 +21,22 @@
     { "id": "couleurs-altitude", "libelle": { "fr": "Colorer le terrain par tranches d'altitude", "en": "Colour the terrain by altitude band" }, "icone": "couleurs-altitude.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Z" },
     { "id": "courbes-terrain", "libelle": { "fr": "Courbes de niveau depuis le terrain", "en": "Contour lines from the terrain" }, "icone": "courbes-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+C" },
     { "id": "grille-coordonnees", "libelle": { "fr": "Grille de coordonnées", "en": "Coordinate grid" }, "icone": "grille.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Q" },
-    { "id": "draper-trace", "libelle": { "fr": "Draper une copie du tracé", "en": "Drape a copy of the path" }, "icone": "draper-trace.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, R" }
+    { "id": "draper-trace", "libelle": { "fr": "Draper une copie du tracé", "en": "Drape a copy of the path" }, "icone": "draper-trace.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, R" },
+    { "id": "poser-terrain", "libelle": { "fr": "Poser sur le terrain", "en": "Place on the terrain" }, "icone": "poser.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+P" },
+    { "id": "profil-voirie", "libelle": { "fr": "Profil de voirie le long d'un tracé", "en": "Road profile along a path" }, "icone": "voirie.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+R" },
+    { "id": "rogner-perimetre", "libelle": { "fr": "Rogner selon un périmètre", "en": "Trim to a perimeter" }, "icone": "rogner.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, K" },
+    { "id": "arbres-releve", "libelle": { "fr": "Arbres existants depuis le relevé", "en": "Existing trees from the survey" }, "icone": "arbres.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, W" },
+    { "id": "ratios-urbanisme", "libelle": { "fr": "Ratios d'urbanisme", "en": "Planning ratios" }, "icone": "ratios.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, I" },
+    { "id": "imposer-rupture", "libelle": { "fr": "Imposer une rupture dans le terrain", "en": "Force a breakline in the terrain" }, "icone": "rupture.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+M" },
+    { "id": "plateforme", "libelle": { "fr": "Poser une plateforme et ses talus", "en": "Lay a platform and its slopes" }, "icone": "plateforme.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, H" },
+    { "id": "volumes-terrassement", "libelle": { "fr": "Volumes de déblai et de remblai", "en": "Cut and fill volumes" }, "icone": "deblais.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, V" },
+    { "id": "cote-equilibre", "libelle": { "fr": "Proposer la cote d'équilibre", "en": "Propose the balance level" }, "icone": "equilibre.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+V" },
+    { "id": "disperser-composants", "libelle": { "fr": "Disperser des composants", "en": "Scatter components" }, "icone": "disperser.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, O" },
+    { "id": "giration-vehicule", "libelle": { "fr": "Giration de véhicules", "en": "Vehicle swept path" }, "icone": "giration.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, Maj+G" }
   ],
   "outils": [
-    { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" }
+    { "id": "lire-terrain", "libelle": { "fr": "Lire le terrain au pointage", "en": "Read the terrain by pointing" }, "icone": "lire-terrain.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, L", "curseur": "cible" },
+    { "id": "retoucher-terrain", "libelle": { "fr": "Retoucher le terrain au pointage", "en": "Edit the terrain by pointing" }, "icone": "retoucher.svg", "raccourci": "Ctrl+Maj+Espace, Maj+T, M", "curseur": "cible" }
   ],
   "panneaux": [
     { "id": "site", "titre": { "fr": "Site et terrain", "en": "Site and terrain" }, "page": "panneau.html", "icone": "panneau.svg" }

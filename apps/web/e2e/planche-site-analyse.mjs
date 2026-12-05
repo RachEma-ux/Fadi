@@ -12,6 +12,13 @@
  *  - Maj+T, L active l'outil « Lire le terrain » : au survol, altitude, pente et orientation (non évaluée sans nord) ;
  *    deux clics donnent le dénivelé ;
  *  - une copie du tracé est drapée sur le terrain actif, annulée, puis retrouvée après réouverture.
+ *  - (lot 2) une polyligne tracée sur le terrain sert d'axe au profil de voirie (Maj+T, Maj+R) : chaussée, bordures
+ *    et trottoirs saisis ;
+ *  - (lot 3) un contour de lignes bouclées rogne le terrain (Maj+T, K), la part dehors sur la balise « Hors périmètre »
+ *    masquée ; les arbres d'un DXF sont posés (Maj+T, W), un arbre sans hauteur reste « non dimensionné ».
+ *  - (lot 4) une parcelle en L tracée sur un niveau est déclarée ; Maj+T, I ouvre les ratios d'urbanisme : la table de
+ *    règles sourcée est chargée, chaque ratio a son état, le tableau s'exporte en CSV ; le gabarit de l'extension
+ *    « Gabarits et servitudes » se construit sur cette parcelle non convexe, découpée en deux parties convexes.
  *
  *   DATABASE_URL=… BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs
  */
@@ -41,16 +48,16 @@ const Z = [
 ];
 const releve = ["# points", ...Z.flatMap((ligne, i) => ligne.map((z, j) => `${i * 8 + j + 1};${i * 5};${j * 5};${z.toFixed(2)}`))].join("\n");
 
-// L'extension du dépôt est déposée en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
+// Les extensions du dépôt sont déposées en base par la recette (la CI coupe le dépôt automatique : EXTENSIONS_DEPOT_AUTO=non).
 const dbUrl = process.env.DATABASE_URL ?? "";
 if (dbUrl === "" || !["localhost", "127.0.0.1"].includes(new URL(dbUrl).hostname)) {
-  console.log("✗ DATABASE_URL local requis : la recette dépose l'extension « Site et terrain » en base");
+  console.log("✗ DATABASE_URL local requis : la recette dépose « Site et terrain » et « Gabarits et servitudes » en base");
   process.exit(1);
 }
 const pg = (await import("pg")).default;
 const sql = new pg.Client({ connectionString: dbUrl });
 await sql.connect();
-for (const id of ["site"]) {
+for (const id of ["site", "gabarits-servitudes"]) {
   const paquet = JSON.parse(readFileSync(new URL(`../extensions/${id}/${id}.fadi-addon.json`, import.meta.url), "utf8"));
   await sql.query(
     "INSERT INTO addon_packages (addon_id, version, package, state, default_active) VALUES ($1, $2, $3::jsonb, 'disponible', false) ON CONFLICT (addon_id) DO UPDATE SET version = EXCLUDED.version, package = EXCLUDED.package, state = 'disponible', default_active = false",
@@ -75,6 +82,8 @@ const liste = page.locator("[data-extensions-page]");
 await liste.locator('[data-extensions-option="disponibles"]').click();
 await liste.locator('[data-extension="site"] [data-extension-installer]').click();
 await page.waitForTimeout(800);
+await liste.locator('[data-extension="gabarits-servitudes"] [data-extension-installer]').click();
+await page.waitForTimeout(800);
 await page.goto(`${BASE}/sandbox`);
 await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
 await page.waitForFunction(() => !!window.fadiPlanche);
@@ -90,7 +99,7 @@ const noms = async () => {
 };
 const balises = async () => Object.fromEntries(Object.values((await modele()).annotations?.balises ?? {}).map((b) => [b.nom, b.visible]));
 const avis = () => page.locator("[data-planche-avis-extension] [data-planche-avis-texte]").allTextContents();
-const attendreAvis = (motif) => page.waitForFunction((m) => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => new RegExp(m).test(e.textContent ?? "")), motif, { timeout: 30000 });
+const attendreAvis = (motif) => page.waitForFunction((m) => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => new RegExp(m).test(e.textContent ?? "")), motif, { timeout: 30000 }).catch(async (e) => { await page.screenshot({ path: `${OUT}/echec.png` }); console.log("AVIS", motif, (await avis()).join(" | ")); throw e; });
 const fermerAvis = async () => {
   while ((await page.locator("[data-planche-avis-fermer]").count()) > 0) await page.locator("[data-planche-avis-fermer]").first().click();
 };
@@ -104,9 +113,20 @@ const porte = async (...touches) => {
   }
 };
 
+// Le panneau se redessine à chaque changement du dessin : un onglet est recliqué tant qu'il n'est pas actif.
+const onglet = async (cadre, nom) => {
+  const o = cadre.locator(`button[role="tab"]:has-text("${nom}")`);
+  for (let essai = 0; essai < 5; essai++) {
+    await o.click();
+    if (await cadre.locator(`button[role="tab"][aria-selected="true"]:has-text("${nom}")`).waitFor({ timeout: 3000 }).then(() => true, () => false)) return;
+  }
+};
+
 // ——— Panneau « Site et terrain » par la porte (Maj+T, Maj+T), relevé chargé et tracé.
 await porte("Shift+T", "Shift+T");
 const panneauSite = page.locator('[data-planche-panneau="extension:site:site"]');
+await page.waitForFunction(() => document.querySelectorAll("iframe").length > 0);
+await page.waitForTimeout(1500);
 const f = panneauSite.frameLocator("iframe[data-planche-panneau-cadre]");
 await f.locator('button:has-text("Charger le relevé")').click();
 const fen = page.locator('[data-planche-fichier-extension="ouvrir"]');
@@ -119,7 +139,7 @@ check("terrain naturel tracé depuis le relevé", (await noms()).includes("Terra
 await fermerAvis();
 
 // ——— Pente : classes saisies, légende, copie colorée.
-await f.locator('button[role="tab"]:has-text("Analyse du terrain")').click();
+await onglet(f, "Analyse du terrain");
 await page.waitForTimeout(600);
 await f.locator("#champ-classes").fill("5 ; 10 ; 20");
 await f.locator("#champ-equidistance").fill("0,25");
@@ -149,7 +169,12 @@ await page.screenshot({ path: `${OUT}/2-altitude.png` });
 await fermerAvis();
 
 // ——— Retirer les couleurs.
-await f.locator('button:has-text("Retirer les couleurs")').click();
+// Le panneau se redessine à chaque changement du dessin : un clic tombé pendant un redessin est relancé.
+for (let essai = 0; essai < 3; essai++) {
+  await f.locator('button:has-text("Retirer les couleurs")').click();
+  const vu = await page.waitForFunction(() => [...document.querySelectorAll("[data-planche-avis-extension] [data-planche-avis-texte]")].some((e) => /Analyse retirée/.test(e.textContent ?? "")), null, { timeout: 8000 }).then(() => true, () => false);
+  if (vu) break;
+}
 await attendreAvis("Analyse retirée");
 check("retirer : l'analyse est effacée, la balise du terrain de nouveau visible", JSON.stringify(await noms()) === JSON.stringify(["Terrain naturel"]) && (await balises())["Terrain naturel"] === true, JSON.stringify(await balises()));
 await fermerAvis();
@@ -278,6 +303,193 @@ await page.screenshot({ path: `${OUT}/4-lire.png` });
   await page.waitForFunction((id) => Object.hasOwn(window.fadiPlanche.modele().racine.occurrences, id), copie.id);
   check("la réouverture restaure le groupe drapé et ses arêtes", Object.keys((await modele()).definitions[copie.definition].contenu.aretes).length > 0);
 }
+// ——— Lot 2 : balayer un profil de voirie le long d'une polyligne tracée sur le terrain (le drapage est celui du lot 2a).
+await page.keyboard.press("Escape");
+await page.locator("[data-planche-vue]").focus();
+const avantAxe = await page.evaluate(() => Object.keys(window.fadiPlanche.modele().racine.aretes));
+await page.keyboard.press("l");
+for (const q of [{ x: 5, y: 6, z: 431 }, { x: 15, y: 16, z: 431.5 }, { x: 28, y: 24, z: 432.5 }]) {
+  const e = await ecran(q);
+  await page.mouse.move(e.x, e.y, { steps: 4 });
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(300);
+}
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+const axe = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), avantAxe);
+check("lot 2 : polyligne de deux lignes tracée à la racine", axe.length === 2, `${axe.length} arêtes`);
+// Le drapage (lot 2a) a refermé le panneau : il est rouvert par la porte.
+if (!(await panneauSite.isVisible())) {
+  await porte("Shift+T", "Shift+T");
+  await panneauSite.waitFor();
+  await page.waitForTimeout(1000);
+}
+await onglet(f, "Poser et voirie");
+await page.waitForTimeout(600);
+await f.locator("#champ-chaussee").fill("6");
+await f.locator("#champ-trottoir").fill("1,5");
+await f.locator("#champ-bordure").fill("0,15");
+await f.locator("#champ-devers").fill("2,5");
+await page.waitForTimeout(500);
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), axe);
+await page.waitForTimeout(800);
+await porte("Shift+T", "Shift+R");
+await attendreAvis("Profil de voirie|sort du terrain");
+check("profil de voirie (Maj+T, Maj+R) : balayé le long de l'axe drapé, groupe « Voirie » à part", (await avis()).some((t) => /^Profil de voirie balayé sur \d+,\d\d m le long de l'axe drapé ; pente en long jusqu'à \d+,\d %\. Le terrain n'est pas modifié\.$/.test(t)) && (await noms()).includes("Voirie — chaussée 6 m"), (await avis()).join(" | "));
+await page.screenshot({ path: `${OUT}/5-draper-voirie.png` });
+await fermerAvis();
+
+// ——— Lot 3 : rogner au périmètre (contour en lignes bouclées), puis arbres du relevé DXF.
+await page.locator("[data-planche-vue]").focus();
+await page.keyboard.press("l");
+for (const q of [{ x: 8, y: 8, z: 431 }, { x: 28, y: 8, z: 431 }, { x: 28, y: 28, z: 433 }, { x: 8, y: 28, z: 431 }, { x: 8, y: 8, z: 431 }]) {
+  const e = await ecran(q);
+  await page.mouse.move(e.x, e.y, { steps: 4 });
+  await page.mouse.click(e.x, e.y);
+  await page.waitForTimeout(300);
+}
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+const boucle = await page.evaluate((avant) => Object.keys(window.fadiPlanche.modele().racine.aretes).filter((k) => !avant.includes(k)), [...avantAxe, ...axe]);
+check("lot 3 : contour de quatre lignes en boucle", boucle.length === 4, `${boucle.length} arêtes`);
+await onglet(f, "Périmètre et arbres");
+await page.waitForTimeout(600);
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), boucle);
+await page.waitForTimeout(800);
+const pasRogner = await pas();
+await porte("Shift+T", "k");
+await attendreAvis("Périmètre appliqué|contour");
+check("rogner (Maj+T, K) : terrain coupé au contour en un pas, part dehors masquée", (await avis()).some((t) => /^Périmètre appliqué : 1 terrain coupé, \d+ objets? hors du périmètre masqués? \(balise « Hors périmètre »\)/.test(t)) && (await pas()) === pasRogner + 1 && (await balises())["Hors périmètre"] === false, (await avis()).join(" | "));
+// Emprises en plan (coordonnées du dessin) du contour tracé et du terrain gardé.
+const emprises = await page.evaluate((ids) => {
+  const m = window.fadiPlanche.modele();
+  const boite = (pts) => [Math.min(...pts.map((q) => q.x)), Math.max(...pts.map((q) => q.x)), Math.min(...pts.map((q) => q.y)), Math.max(...pts.map((q) => q.y))];
+  const r = m.racine;
+  const contour = boite(ids.flatMap((id) => [r.sommets[r.aretes[id].a].position, r.sommets[r.aretes[id].b].position]));
+  const o = Object.values(r.occurrences).find((k) => m.definitions[k.definition].nom === "Terrain naturel");
+  const t = o.transformation;
+  const terrain = boite(Object.values(m.definitions[o.definition].contenu.sommets).map((v) => ({ x: v.position.x + t[3], y: v.position.y + t[7] })));
+  return { contour, terrain };
+}, boucle);
+const { contour: bc, terrain: bt } = emprises;
+check("rogner : le terrain gardé tient dans le périmètre", bt[0] >= bc[0] - 1e-6 && bt[1] <= bc[1] + 1e-6 && bt[2] >= bc[2] - 1e-6 && bt[3] <= bc[3] + 1e-6, `contour ${bc.map((v) => v.toFixed(2)).join(" ")} · terrain ${bt.map((v) => v.toFixed(2)).join(" ")}`);
+// Les arbres du relevé sont placés au centre du contour (là où le terrain est gardé).
+const cx = (bc[0] + bc[1]) / 2, cy = (bc[2] + bc[3]) / 2;
+await page.screenshot({ path: `${OUT}/6-perimetre.png` });
+await fermerAvis();
+const L = [0, "SECTION", 2, "HEADER", 9, "$INSUNITS", 70, 6, 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES"];
+L.push(0, "INSERT", 8, "ARBRES", 66, 1, 2, "ARBRE", 10, cx - 2, 20, cy - 2, 30, 0, 0, "ATTRIB", 8, "ARBRES", 2, "HOUPPIER", 1, "5", 0, "ATTRIB", 8, "ARBRES", 2, "HAUTEUR", 1, "9", 0, "ATTRIB", 8, "ARBRES", 2, "TRONC", 1, "0,35", 0, "SEQEND");
+L.push(0, "CIRCLE", 8, "ARBRES", 10, cx + 2, 20, cy + 2, 30, 0, 40, 2.5);
+L.push(0, "LINE", 8, "LIMITE", 10, 0, 20, 0, 30, 0, 11, 35, 21, 0, 31, 0, 0, "ENDSEC", 0, "EOF");
+await onglet(f, "Courbes de niveau");
+await page.waitForTimeout(600);
+await f.locator('button:has-text("Charger le DXF")').click();
+const fenDxf = page.locator('[data-planche-fichier-extension="ouvrir"]');
+await fenDxf.waitFor();
+await fenDxf.locator("[data-planche-fichier-champ]").setInputFiles({ name: "arbres.dxf", mimeType: "application/dxf", buffer: Buffer.from(L.join("\r\n") + "\r\n") });
+await attendreAvis("DXF chargé");
+await fermerAvis();
+await onglet(f, "Périmètre et arbres");
+await page.waitForTimeout(800);
+await f.locator("#champ-calqueArbres").selectOption("ARBRES");
+await page.waitForTimeout(800);
+await porte("Shift+T", "w");
+await attendreAvis("arbres? posés?|Aucun arbre");
+check("arbres (Maj+T, W) : taille lue, posé à la cote du terrain ; l'autre non dimensionné, marqué d'un texte", (await avis()).some((t) => t === "1 arbre posé à la cote du terrain ; 1 non dimensionné (texte à leur place).") && (await noms()).includes("Arbres existants") && Object.values((await modele()).annotations?.textes ?? {}).some((t) => t.texte === "Arbre non dimensionné"), (await avis()).join(" | "));
+await page.screenshot({ path: `${OUT}/7-arbres.png` });
+
+// ——— Lot 4 : parcelle en L tracée sur un niveau (au-dessus du terrain et des arbres), ratios d'urbanisme, gabarit non convexe.
+await fermerAvis();
+await page.locator("[data-planche-panneau-icone='niveaux']").click();
+const pn = page.locator("[data-planche-niveaux]");
+await pn.locator("[data-planche-niveau-champ='nom']").fill("RDC");
+await pn.locator("[data-planche-niveau-champ='altitude']").fill("445");
+await pn.locator("[data-planche-niveau-champ='hauteur']").fill("3");
+await pn.locator("[data-planche-commande='ajouter-niveau']").click();
+await page.waitForFunction(() => document.querySelectorAll("[data-planche-niveau]").length === 1);
+await pn.locator("[data-planche-commande='travailler-niveau']").first().click();
+await page.waitForTimeout(500);
+const facesAvant = Object.keys((await modele()).racine.faces);
+await page.locator("[data-planche-vue]").focus();
+await page.keyboard.press("l");
+const LP = [[12, 12], [22, 12], [22, 17], [17, 17], [17, 22], [12, 22], [12, 12]];
+// Points saisis en coordonnées absolues dans Mesures : rien n'accroche au terrain ni aux arbres.
+for (const [x, y] of LP) {
+  await page.keyboard.type(`[${x};${y};445]`);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+}
+await page.keyboard.press("Escape");
+await page.keyboard.press(" ");
+const parcelleL = Object.keys((await modele()).racine.faces).filter((k) => !facesAvant.includes(k));
+check("lot 4 : parcelle en L tracée (une face)", parcelleL.length === 1, parcelleL.join(" "));
+// Le panneau Niveaux a pris la colonne : la porte rouvre « Site et terrain » (Maj+T, Maj+T), puis l'onglet de l'unité foncière.
+await porte("Shift+T", "Shift+T");
+let f4 = null;
+for (let i = 0; i < 40 && !f4; i++) {
+  for (const x of page.frames()) if (x !== page.mainFrame() && (await x.locator('button[role="tab"]:has-text("Unité foncière")').count().catch(() => 0))) f4 = x;
+  if (!f4) await page.waitForTimeout(300);
+}
+await onglet(f4, "Unité foncière");
+await page.waitForTimeout(500);
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), parcelleL);
+await page.waitForTimeout(500);
+await f4.locator('button:has-text("Déclarer la parcelle")').click();
+const saisie = page.locator("[data-planche-saisie-extension]");
+await saisie.waitFor();
+await saisie.locator('[data-saisie-champ="reference"]').fill("AB 4");
+await saisie.locator('[data-saisie-champ="contenance"]').fill("75");
+await saisie.locator("[data-planche-saisie-valider]").click();
+await attendreAvis("Parcelle « AB 4 » déclarée");
+await fermerAvis();
+await porte("Shift+T", "i");
+await f4.locator('button[role="tab"][aria-selected="true"]:has-text("Ratios d\'urbanisme")').waitFor();
+check("Maj+T, I ouvre l'onglet « Ratios d'urbanisme » ; terrain mesuré 75,0 m²", (await f4.locator("#resultats").textContent()).includes("75,0 m²"), await f4.locator("#resultats").textContent());
+const SRC = "Recette : valeur d'essai, pas un texte réglementaire";
+const URBA = { format: "fadi-regles-urbanisme/1", commune: "Essai", zone: "UB", version: "1", date: "2026-11-30", regles: { emprise: { valeur: 30, source: SRC, relu: true }, densite: { valeur: 0.6, source: SRC, relu: true }, pleineTerre: { valeur: 20, source: SRC }, hauteurCoupe: { valeur: 1, source: SRC, relu: true } } };
+await f4.locator('button:has-text("Charger la table de règles")').click();
+const fenTable = page.locator('[data-planche-fichier-extension="ouvrir"]');
+await fenTable.waitFor();
+await fenTable.locator("[data-planche-fichier-champ]").setInputFiles({ name: "regles-urbanisme.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(URBA)) });
+await attendreAvis("Table de règles");
+await f4.locator('#lignes td:has-text("≤ 30,0 %")').waitFor();
+const lignesRatios = await f4.locator("#lignes tr").evaluateAll((l) => l.map((tr) => [...tr.children].map((td) => td.textContent)));
+check("table chargée et archivée ; trois ratios avec règle et état (non évalué sans balise ni pleine terre)", (await avis()).includes("Table de règles chargée et archivée : 4 règles lues.") && JSON.stringify(lignesRatios.map((l) => [l[0], l[2], l[3]])) === JSON.stringify([["Emprise au sol / terrain", "≤ 30,0 %", "Non évalué"], ["Surface coupée des niveaux / terrain", "≤ 0,60", "Non évalué"], ["Pleine terre / terrain", "≥ 20,0 % · non relue", "Non évalué"]]), JSON.stringify(lignesRatios) + " | " + (await avis()).join(" | "));
+await fermerAvis();
+const enregistrer = page.locator('[data-planche-fichier-extension="enregistrer"]');
+await f4.locator('button:has-text("Exporter le tableau (CSV)")').click();
+await enregistrer.waitFor();
+check("export CSV : nom et en-tête avec la source et l'état", (await enregistrer.locator("[data-planche-fichier-nom]").textContent()) === "ratios-urbanisme.csv" && (await enregistrer.locator("[data-planche-fichier-apercu]").textContent()).startsWith("Ratio;Projet;Règle;Source;Relue;État"), await enregistrer.locator("[data-planche-fichier-apercu]").textContent());
+await page.screenshot({ path: `${OUT}/8-ratios.png` });
+await page.keyboard.press("Escape");
+await page.waitForTimeout(400);
+await fermerAvis();
+// Gabarit sur la parcelle en L (extension « Gabarits et servitudes », Ctrl+Alt+H).
+await vue.click({ position: { x: 500, y: 40 } });
+await page.keyboard.press("Control+Alt+H");
+let g = null;
+for (let i = 0; i < 30 && !g; i++) {
+  for (const x of page.frames()) if (x !== page.mainFrame() && (await x.locator('button[role="tab"]:has-text("Servitudes")').count().catch(() => 0))) g = x;
+  if (!g) await page.waitForTimeout(300);
+}
+const GAB = { format: "fadi-regles-gabarit/1", jeux: [{ id: "plu", nature: "PLU", commune: "Essai", version: "1", date: "2026-11-30", regles: { hauteur: { valeur: 9, source: SRC, relu: true }, limites: { separative: { retrait: 1, source: SRC, relu: true } } } }] };
+await g.locator('button:has-text("Charger la table des règles")').first().click();
+const fenGab = page.locator('[data-planche-fichier-extension="ouvrir"]');
+await fenGab.waitFor();
+await fenGab.locator("[data-planche-fichier-champ]").setInputFiles({ name: "regles-gabarit.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(GAB)) });
+await attendreAvis("^Table chargée");
+await fermerAvis();
+await page.evaluate((ids) => window.fadiPlanche.choisir(ids), parcelleL);
+await page.waitForTimeout(400);
+await g.locator('button:has-text("Retenir la parcelle")').click();
+await attendreAvis("Parcelle retenue");
+check("gabarit : la parcelle en L (non convexe) est retenue", (await avis()).includes("Parcelle retenue : 75,00 m²."), (await avis()).join(" | "));
+await fermerAvis();
+await g.locator('button:has-text("Construire le gabarit")').click();
+await attendreAvis("Gabarit construit|aucun volume");
+const resGab = await g.locator("#resultats").textContent();
+check("gabarit construit sur deux parties convexes, emprise sous la parcelle", (await avis()).some((t) => /^Gabarit construit : \d+ m³\.$/.test(t)) && /Parties convexes \(parcelle non convexe\)\s*2/.test(resGab) && (await noms()).some((n) => n.startsWith("Gabarit PLU")), (await avis()).join(" | ") + " | " + resGab);
+await page.screenshot({ path: `${OUT}/9-gabarit-l.png` });
 
 check("aucune erreur de page", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

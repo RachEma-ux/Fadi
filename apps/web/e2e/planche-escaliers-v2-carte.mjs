@@ -29,7 +29,9 @@ try {
       const types = [
         { valeur: "droit", libelle: t("Droit", "Straight") },
         { valeur: "l", libelle: t("Quart tournant", "Quarter-turn") },
+        { valeur: "courbe", libelle: t("Courbe", "Curved") },
         { valeur: "helicoidal", libelle: t("Hélicoïdal", "Spiral"), motif: t("Pas disponible", "Unavailable") },
+        { valeur: "divergent", libelle: t("Double volée divergente", "Bifurcating") },
       ];
       const etat = (onglet, valeurs = {}, carteBim) => ({
         onglet, note: "Note conservée", resultats: [{ libelle: "Giron", valeur: "0,28 m" }], encart: "Règle conservée",
@@ -56,6 +58,16 @@ try {
         async action(nom, donnees) {
           window.appels.push({ nom, donnees });
           if (nom === "poser-droit-natif") return { annule: true };
+          if (nom === "poser-etude-native" && donnees.mode === "simulation") return {
+            type: donnees.type, coupeDeveloppee: true, voleesProfil: 2,
+            coupe: [[[0, 0], [0, 0.2], [0.3, 0.2]]],
+          };
+          if (nom === "poser-etude-native") return new Promise((resolve, reject) => {
+            window.terminerPoseEtude = (issue) => {
+              if (issue === "refus") reject(new Error(t("Pose refusée", "Placement declined")));
+              else resolve({ annule: issue === "annulation" });
+            };
+          });
           if (window.bloquerCalcul && nom === "etat") {
             window.bloquerCalcul = false;
             await new Promise((resolve) => { window.libererCalcul = resolve; });
@@ -80,6 +92,27 @@ try {
     assert.equal(await page.locator("[data-typologie='helicoidal']").isDisabled(), true);
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
     assert.equal(await page.locator("#apercu-natif button").first().isDisabled(), true);
+    assert.equal(await page.locator(".regulateur input[type=range]").count(), 4);
+    assert.equal(await page.locator("[data-typologie='droit'] svg polygon").count() > 10, true);
+    await page.locator("#regulateur-largeur").evaluate((input) => { input.value = "1.25"; input.dispatchEvent(new Event("input", { bubbles:true })); });
+    await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.largeur === "1.25");
+    assert.equal(await page.locator("#champ-largeur").inputValue(), "1.25");
+    await page.locator(".regulateurs>button").click();
+    await page.waitForFunction(() => window.appels.at(-1).donnees.valeurs.hauteur === "5.50");
+    assert.equal(await page.locator("#champ-nombre").inputValue(), "32");
+    assert.equal(await page.locator("#champ-giron").inputValue(), "0.28625");
+    const maximumWorker = Number(readFileSync(new URL("../extensions/escaliers/code.js", import.meta.url), "utf8")
+      .match(/var MAX_MARCHES = (\d+);/)?.[1]);
+    const curseurNombre = page.locator("#regulateur-nombre");
+    assert.equal(Number(await curseurNombre.getAttribute("max")), maximumWorker);
+    await page.locator("#champ-nombre").fill("45");
+    assert.equal(Number(await curseurNombre.getAttribute("max")), maximumWorker);
+    await curseurNombre.press("Home");
+    await curseurNombre.press("End");
+    await page.waitForFunction((n) => window.appels.at(-1)?.donnees.valeurs.nombre === String(n), maximumWorker);
+    assert.equal(await page.locator("#champ-nombre").inputValue(), String(maximumWorker));
+    await page.locator(".regulateurs>button").click();
+    await page.waitForFunction(() => window.appels.at(-1)?.donnees.valeurs.nombre === "32");
     // Saisie et clic le même tour : la temporisation d'affichage ne peut pas fournir l'ancien 1,10 / 16 / 0,28.
     await page.evaluate(() => {
       for (const [id, v] of Object.entries({ largeur: "1,35", nombre: "18", giron: "0,31" })) {
@@ -108,7 +141,8 @@ try {
     });
     await page.waitForFunction(() => /invalides ou modifiés|invalid or changed/.test(document.getElementById("etat-pose-droit").textContent));
     assert.equal(await page.evaluate(() => window.appels.filter((a) => a.nom === "poser-droit-natif").length), 1);
-    assert.equal(await page.locator("#carte-bim").isVisible(), false);
+    assert.equal(await page.locator("#carte-bim").isVisible(), true);
+    assert.equal(await page.locator("#carte-bim button:disabled").count(), 6);
     await page.locator("[data-vue-simulation='coupe']").click();
     assert.equal(await page.locator("#schema-simulation polyline").count(), 1);
     await page.locator("#champ-hauteur").fill("3,1");
@@ -149,6 +183,46 @@ try {
     assert.match(droit, /RDC.*R\+1.*Chêne/);
     assert.match(droit, langue === "fr" ? /Bureaux.*Non renseigné/ : /Offices.*Not provided/);
     assert.match(droit, langue === "fr" ? /R\+1 \(Non évalué\)/ : /R\+1 \(Not assessed\)/);
+    await page.getByRole("tab").first().click();
+    await page.locator("[data-typologie='divergent']").click();
+    await page.locator("[data-vue-simulation='coupe']").click();
+    await page.locator("#schema-simulation polyline").waitFor();
+    assert.match(await page.locator("#legende-simulation").textContent(),
+      langue === "fr" ? /même profil pour les deux volées/ : /Both flights share the same profile/);
+    assert.equal(await page.evaluate(() =>
+      window.appels.filter(a => a.nom === "poser-etude-native").every(a => a.donnees.mode === "simulation")), true);
+    // Un rafraîchissement du Worker peut remplacer le bouton pendant l’accord natif.
+    const boutonEtude = page.locator("#actions-etudes-natives button");
+    const lancerEtude = async () => {
+      await page.evaluate(() => { window.terminerPoseEtude = null; });
+      await boutonEtude.click();
+      await page.waitForFunction(() => typeof window.terminerPoseEtude === "function");
+    };
+    const changerEtude = (type) => page.evaluate((type) => {
+      document.getElementById("champ-type").value = type;
+      window.donnees(window.etatEscaliers("generer", { type }));
+    }, type);
+    const verifierRecu = (mot) => page.waitForFunction((mot) =>
+      document.getElementById("etat-etudes-natives").textContent === mot, mot);
+    await lancerEtude();
+    await page.evaluate(() => { window.ancienBoutonEtude = document.querySelector("#actions-etudes-natives button"); });
+    await changerEtude("courbe");
+    await page.waitForFunction(() => !window.ancienBoutonEtude.isConnected);
+    assert.equal(await boutonEtude.isDisabled(), true, "pas de deuxième pose après le rafraîchissement");
+    await changerEtude("droit");
+    await page.evaluate(() => window.terminerPoseEtude("succès"));
+    const succès = langue === "fr" ? "Étude implantée" : "Study placed";
+    await verifierRecu(succès);
+    assert.equal(await statut.isVisible(), true);
+    assert.equal(await boutonEtude.isVisible(), false, "le reçu ne rend pas la pose native disponible pour un type historique");
+    await changerEtude("divergent");
+    assert.equal(await statut.textContent(), succès);
+    await lancerEtude();
+    await page.evaluate(() => window.terminerPoseEtude("annulation"));
+    await verifierRecu(langue === "fr" ? "Pose annulée" : "Placement cancelled");
+    await lancerEtude();
+    await page.evaluate(() => window.terminerPoseEtude("refus"));
+    await verifierRecu(langue === "fr" ? "Pose refusée" : "Placement declined");
     assert.deepEqual(erreurs, []);
     await page.close();
     console.log("✓ " + langue + ", " + largeur + " px : typologies, paramètres, vues 2D, actions BIM conditionnelles");

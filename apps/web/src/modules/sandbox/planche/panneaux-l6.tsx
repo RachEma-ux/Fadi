@@ -440,6 +440,7 @@ export function PanneauCollerTrace({
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.traces")}</dt><dd data-planche-coller-traces>{lecture.traces.length}</dd></div>
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.sommets")}</dt><dd data-planche-coller-sommets>{sommets}</dd></div>
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.approchees")}</dt><dd>{lecture.courbesApprochees}</dd></div>
+        {lecture.courbesLibres ? <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.libres")}</dt><dd data-planche-coller-libres>{lecture.courbesLibres}</dd></div> : null}
         <div className="planche-accrochage-ligne"><dt>{t("planche.echange.coller.refuses")}</dt><dd data-planche-coller-refuses>{refuses}</dd></div>
       </dl>
       {groupes > 0 && (

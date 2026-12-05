@@ -41,6 +41,15 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_agents_journal",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
+  // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.
+  "public.sandbox_bibliotheque_matieres",
+  // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
+  "public.sandbox_classification_codes",
+  "public.sandbox_classification_tables",
+  // F16, lot 5 (migration 0018) : ensembles d'exigences BIM importés par l'administrateur.
+  "public.sandbox_exigences_ensembles",
+  // F12, lot 3 (migration 0022) : nuanciers importés par l'administrateur.
+  "public.sandbox_nuanciers_teintes",
   "public.sandbox_consultations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",

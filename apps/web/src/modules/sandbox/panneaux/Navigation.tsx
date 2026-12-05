@@ -3,7 +3,7 @@
  * de l'utilisateur (navigateur), jamais une donnée du projet.
  */
 import { etatUi, NAVIGATION_DEFAUT, type EtatUi, type ReglagesNavigation } from "../etat-ui";
-import { SENSIBILITE_MAX, SENSIBILITE_MIN } from "../navigation";
+import { SENSIBILITE_MAX, SENSIBILITE_MIN } from "../../../lib/moteur-3d/navigation";
 
 const maj = (ui: EtatUi, p: Partial<ReglagesNavigation>) => etatUi.set({ navigation: { ...ui.navigation, ...p } });
 const virgule = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");

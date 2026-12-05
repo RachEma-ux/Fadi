@@ -108,3 +108,10 @@ describe("conception pure des nouvelles typologies d'escalier Planche", () => {
     expect(concevoirEscalierV2(inconnu)).toEqual({ ok: false, erreur: "typologie" });
   });
 });
+
+it("V3 : la foulée explicite modifie la géométrie et ne peut sortir de la largeur",()=>{
+ const initial=etudier(courbe);
+ const modifie=etudier({...courbe,fouleeM:0.8});
+ expect(modifie.arriveesM).not.toEqual(initial.arriveesM);
+ expect(concevoirEscalierV2({...courbe,fouleeM:2}).ok).toBe(false);
+});

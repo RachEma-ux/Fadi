@@ -14,7 +14,8 @@ import { SectionAltitudes } from "./panneaux-l5";
 import type { OptionsAffichage, VueStandard } from "./vue-planche";
 import { afficherRaccourci } from "./outils-planche";
 import { type ActionsInfoCote, PanneauInfoCote } from "./panneau-info-cote";
-import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun } from "@parcours/sandbox-planche-model";
+import { ALIGNEMENTS_TEXTE, CLASSES_IFC_CHOISIES, type ChangementStyle, HAUTEURS_ISO_3098 as HAUTEURS_TEXTE, POLICES_TEXTE, rubriqueBim, styleCommun, GENRES_PROPRIETE_IFC, lireValeurPropriete, type ClassificationObjet, type GenreProprieteIfc, type ProprieteIfc, type RubriqueBim } from "@parcours/sandbox-planche-model";
+import type { RechercheClassification } from "./classifications-client";
 import { COMMANDE_CLASSER_IFC } from "./commandes-objets";
 import { SectionAccrochageObjet, SectionAreteSommets } from "./panneau-accrochage";
 
@@ -237,6 +238,16 @@ export interface ActionsInfoEntite extends ActionsInfoCote {
   toiture?(toiture: Id, changement: { readonly type?: TypeToiture; readonly pente?: string; readonly epaisseur?: string }): void;
   /** (F16, lot 1) Classe l'objet (classe de la liste fermée, type libre), posé sur sa définition, en un pas. */
   classerIfc?(occurrence: Id, classe: string, type: string): void;
+  /** (F16, lot 2) Ajoute ou remplace une propriété IFC (sur la définition), en un pas. */
+  proprieteIfc?(occurrence: Id, saisie: { readonly jeu: string; readonly nom: string; readonly valeur: string; readonly genre: GenreProprieteIfc }): void;
+  /** (F16, lot 2) Retire une propriété IFC, en un pas. */
+  retirerProprieteIfc?(occurrence: Id, jeu: string, nom: string): void;
+  /** (F16, lot 4) Cherche un code ou un libellé dans les tables rangées en base (`null` : lecture impossible). */
+  chercherClassification?(texte: string): Promise<RechercheClassification | null>;
+  /** (F16, lot 4) Pose un code sur la définition (un par table), en un pas. */
+  classerCode?(occurrence: Id, code: ClassificationObjet): void;
+  /** (F16, lot 4) Retire le code d'une table, en un pas. */
+  retirerCode?(occurrence: Id, table: string): void;
   /** (Cas 4, lot C1, étape 4c) Modifie un escalier droit (largeur, contremarches, paillasse) ou perce sa trémie sur accord. */
   escalier?(escalier: Id, changement: { readonly largeur?: string; readonly contremarches?: string; readonly paillasse?: string; readonly percer?: true; readonly signatureAttendue?: string }): void;
   /** (F03, lot 0) Segments d'une courbe libre (texte saisi) : retracée en un pas. */
@@ -542,7 +553,6 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
   const validerType = () => {
     if (type.trim() !== (r.type ?? "")) actions.classerIfc?.(occurrence, r.modifiable && r.origine === "choisie" ? r.classe : "IfcBuildingElementProxy", type);
   };
-  const resume = (n: number, liste: string) => (n === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(n), liste }));
   const commande = COMMANDE_CLASSER_IFC ? afficherRaccourci(COMMANDE_CLASSER_IFC) : "";
   return (
     <>
@@ -579,28 +589,15 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
           </>
         )
       )}
+      <ClassificationBim r={r} occurrence={occurrence} fige={lecture || !actions.classerCode} actions={actions} />
       <dt>{t("planche.bim.global-id")}</dt>
       <dd>
         <code translate="no" data-planche-info-bim-global-id>{r.globalId}</code>
       </dd>
       {r.modifiable && r.occurrences > 1 && <dd className="planche-info-large planche-info-note" data-planche-info-bim-composant={r.occurrences}>{t("planche.bim.composant", { nombre: String(r.occurrences) })}</dd>}
       <dd className="planche-info-large">
-        <details data-planche-info-bim-proprietes={r.proprietes.length}>
-          <summary>{t("planche.bim.proprietes")} <small>{resume(r.proprietes.length, r.proprietes.map((p) => `${p.jeu} (${p.nombre})`).join(", "))}</small></summary>
-          {r.proprietes.map((p) => (
-            <table key={p.jeu} className="planche-info-tableau">
-              <thead><tr><th colSpan={2} translate="no">{p.jeu}</th></tr></thead>
-              <tbody>
-                {p.valeurs.map(([k, v]) => (
-                  <tr key={k}><td translate="no">{k}</td><td translate="no">{v}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          ))}
-        </details>
-        <details data-planche-info-bim-donnees={r.donnees.length}>
-          <summary>{t("planche.bim.donnees")} <small>{resume(r.donnees.length, r.donnees.map((d) => `${d.extension} (${d.nombre})`).join(", "))}</small></summary>
-        </details>
+        <ProprietesBim r={r} occurrence={occurrence} separateur={separateur} fige={lecture || !actions.proprieteIfc} actions={actions} />
+        <DonneesBim r={r} separateur={separateur} />
         {r.baies.length > 0 && (
           <details open data-planche-info-bim-baies={r.baies.length}>
             <summary>{t("planche.bim.baies")}</summary>
@@ -615,6 +612,223 @@ function InfoBim({ modele, occurrence, separateur, lecture, actions }: { modele:
         )}
       </dd>
     </>
+  );
+}
+
+/** (F16, lot 2) Valeur affichée d'une propriété : non évaluée, Oui / Non, longueur en mètres, nombre au séparateur choisi. */
+function texteProprieteBim(p: ProprieteIfc, separateur: "." | ","): string {
+  if (p.valeur === null) return t("planche.bim.non-evaluee");
+  if (typeof p.valeur === "boolean") return t(p.valeur ? "planche.bim.oui" : "planche.bim.non");
+  if (typeof p.valeur === "number") return p.genre === "longueur" ? `${p.valeur.toFixed(3).replace(".", separateur)} m` : String(p.valeur).replace(".", separateur);
+  return p.valeur;
+}
+
+/** Valeur d'une donnée d'extension, en lecture. */
+const texteDonneeBim = (v: unknown, separateur: "." | ","): string => (v === null ? t("planche.bim.non-evaluee") : typeof v === "number" ? String(v).replace(".", separateur) : typeof v === "boolean" ? t(v ? "planche.bim.oui" : "planche.bim.non") : typeof v === "string" ? v : JSON.stringify(v));
+
+/**
+ * (F16, lot 2) Propriétés de la rubrique BIM (maquette f16-lot-2-proprietes) : jeux saisis ou lus à l'import, ligne
+ * d'ajout (jeu choisi ou tapé, nom, valeur, genre), croix de retrait ; les jeux vont sur le composant.
+ */
+/**
+ * (F16, lot 4, maquette f16-lot-4b-classer) Ligne Classification : codes posés (un par table, retrait) et recherche par
+ * code ou libellé dans les tables rangées en base. Le code choisi est copié sur le composant (table, édition, source,
+ * code, libellé). Sans table : renvoi à la page d'administration.
+ */
+function ClassificationBim({ r, occurrence, fige, actions }: { r: RubriqueBim; occurrence: Id; fige: boolean; actions: ActionsInfoEntite }) {
+  const [texte, setTexte] = useState("");
+  const [trouve, setTrouve] = useState<RechercheClassification | null | "erreur">(null);
+  useEffect(() => {
+    setTexte("");
+    setTrouve(null);
+  }, [occurrence]);
+  // Fonction stable (module du client) : la recherche ne repart qu'au changement du texte.
+  const chercher = actions.chercherClassification;
+  useEffect(() => {
+    if (fige || !chercher) return;
+    let vivant = true;
+    const minuterie = setTimeout(() => {
+      void chercher(texte).then((x) => {
+        if (vivant) setTrouve(x ?? "erreur");
+      });
+    }, texte.trim() ? 250 : 0);
+    return () => {
+      vivant = false;
+      clearTimeout(minuterie);
+    };
+  }, [texte, fige, chercher]);
+  const resultats = trouve && trouve !== "erreur" ? trouve.resultats : [];
+  const groupes = new Map<string, typeof resultats>();
+  for (const c of resultats) {
+    const cle = `${c.table} ${c.edition}`;
+    groupes.set(cle, [...(groupes.get(cle) ?? []), c]);
+  }
+  const choisir = (c: ClassificationObjet) => {
+    actions.classerCode?.(occurrence, { table: c.table, edition: c.edition, source: c.source, code: c.code, libelle: c.libelle });
+    setTexte("");
+  };
+  return (
+    <>
+      <dt>{t("planche.bim.classification")}</dt>
+      <dd data-planche-info-bim-classification={r.classifications.length}>
+        {r.classifications.length === 0 && fige && <span className="planche-info-note">{t("planche.bim.aucune")}</span>}
+        {r.classifications.map((c) => (
+          <span key={`${c.table}|${c.edition}`} className="planche-info-code" data-planche-info-bim-code={c.code}>
+            <span translate="no">{c.table} {c.edition} · <b>{c.code}</b> {c.libelle}</span>
+            {!fige && (
+              <button type="button" className="planche-info-retirer" aria-label={t("planche.bim.classification.retirer", { code: c.code })} title={t("planche.bim.classification.retirer", { code: c.code })} onClick={() => actions.retirerCode?.(occurrence, c.table)} data-planche-info-bim-code-retirer={c.code}>
+                <IconeSandbox nom="fermer" />
+              </button>
+            )}
+          </span>
+        ))}
+        {!fige && (
+          <>
+            <input type="search" value={texte} maxLength={100} placeholder={t("planche.bim.classification.chercher")} aria-label={t("planche.bim.classification.chercher")} onChange={(e) => setTexte(e.target.value)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-classification-chercher />
+            {trouve === "erreur" && <span className="planche-info-note" role="alert">{t("planche.bim.classification.erreur")}</span>}
+            {trouve && trouve !== "erreur" && trouve.tables === 0 && <span className="planche-info-note" data-planche-info-bim-classification-sans-table>{t("planche.bim.classification.sans-table")}</span>}
+            {trouve && trouve !== "erreur" && trouve.tables > 0 && texte.trim() !== "" && resultats.length === 0 && <span className="planche-info-note">{t("planche.bim.classification.aucun")}</span>}
+            {texte.trim() !== "" && groupes.size > 0 && (
+              <div className="planche-info-codes" role="listbox" aria-label={t("planche.bim.classification")} data-planche-info-bim-classification-resultats={resultats.length}>
+                {[...groupes].map(([cle, cs]) => {
+                  const profond = Math.max(...cs.map((c) => c.niveau));
+                  return (
+                    <div key={cle} role="group" aria-label={cle}>
+                      <div className="planche-info-codes-tete">{t("planche.bim.classification.resultats", { table: cle, nombre: String(cs.length) })}</div>
+                      {cs.map((c) => (
+                        <button key={c.code} type="button" role="option" aria-selected={false} className="planche-info-codes-choix" onClick={() => choisir(c)} data-planche-info-bim-classification-choix={c.code}>
+                          <span translate="no">{c.code} · {c.libelle}</span>
+                          {c.niveau < profond && <> {t("planche.bim.classification.niveau", { niveau: String(c.niveau) })}</>}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+      </dd>
+      {!fige && <dd className="planche-info-large planche-info-note" data-planche-info-bim-classification-note>{t("planche.bim.classification.note", { nombre: String(r.occurrences) })}</dd>}
+    </>
+  );
+}
+
+function ProprietesBim({ r, occurrence, separateur, fige, actions }: { r: RubriqueBim; occurrence: Id; separateur: "." | ","; fige: boolean; actions: ActionsInfoEntite }) {
+  const [jeu, setJeu] = useState(r.proprietes[0]?.nom ?? "");
+  const [nom, setNom] = useState("");
+  const [valeur, setValeur] = useState("");
+  const [genre, setGenre] = useState<GenreProprieteIfc>("texte");
+  useEffect(() => {
+    setJeu(r.proprietes[0]?.nom ?? "");
+    setNom("");
+    setValeur("");
+  }, [occurrence]);
+  const nombre = r.proprietes.reduce((s, j) => s + j.proprietes.length, 0);
+  const valeurLue = lireValeurPropriete(valeur, genre).ok;
+  const possible = !fige && jeu.trim() !== "" && nom.trim() !== "" && valeurLue;
+  const ajouter = () => {
+    if (!possible) return;
+    actions.proprieteIfc?.(occurrence, { jeu, nom, valeur, genre });
+    setNom("");
+    setValeur("");
+  };
+  const arreter = (e: { stopPropagation(): void; key?: string }) => {
+    e.stopPropagation();
+    if (e.key === "Enter") ajouter();
+  };
+  const liste = `planche-info-bim-jeux-${occurrence}`;
+  return (
+    <details data-planche-info-bim-proprietes={r.proprietes.length}>
+      <summary>
+        {t("planche.bim.proprietes")} <small>{r.proprietes.length === 0 ? t("planche.bim.aucune") : t("planche.bim.resume-proprietes", { jeux: String(r.proprietes.length), proprietes: String(nombre) })}</small>
+      </summary>
+      {r.proprietes.map((j) => (
+        <table key={j.nom} className="planche-info-tableau planche-info-bim-jeu" data-planche-info-bim-jeu={j.nom}>
+          <thead>
+            <tr>
+              <th colSpan={3} translate="no">{j.nom}</th>
+              <th className="planche-info-bim-origine">
+                <small data-planche-info-bim-origine={j.importe ? "importe" : "saisi"}>{t(j.importe ? "planche.bim.importe" : "planche.bim.saisi")}</small>
+              </th>
+            </tr>
+            <tr>
+              <th>{t("planche.bim.nom")}</th>
+              <th>{t("planche.bim.valeur")}</th>
+              <th>{t("planche.bim.genre")}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {j.proprietes.map((p) => (
+              <tr key={p.nom} data-planche-info-bim-propriete={p.nom}>
+                <td translate="no">{p.nom}</td>
+                <td translate="no" className={p.valeur === null ? "planche-info-bim-non-evaluee" : undefined} data-planche-info-bim-valeur={p.valeur === null ? "" : String(p.valeur)}>
+                  {texteProprieteBim(p, separateur)}
+                </td>
+                <td>{t(`planche.bim.genre.${p.genre}` as CleMessage)}</td>
+                <td>
+                  {!fige && (
+                    <button type="button" className="planche-info-retirer" aria-label={t("planche.bim.retirer", { nom: p.nom })} title={t("planche.bim.retirer", { nom: p.nom })} onClick={() => actions.retirerProprieteIfc?.(occurrence, j.nom, p.nom)} data-planche-info-bim-retirer={p.nom}>
+                      <IconeSandbox nom="fermer" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+      {!fige && (
+        <>
+          <div className="planche-info-bim-ajout" data-planche-info-bim-ajout="">
+            <input list={liste} value={jeu} maxLength={64} placeholder={t("planche.bim.jeu")} aria-label={t("planche.bim.jeu")} onChange={(e) => setJeu(e.target.value)} onKeyDown={arreter} data-planche-info-bim-ajout-jeu />
+            <datalist id={liste}>
+              {r.proprietes.map((j) => (
+                <option key={j.nom} value={j.nom} />
+              ))}
+            </datalist>
+            <input value={nom} maxLength={64} placeholder={t("planche.bim.nom")} aria-label={t("planche.bim.nom")} onChange={(e) => setNom(e.target.value)} onKeyDown={arreter} data-planche-info-bim-ajout-nom />
+            <input value={valeur} placeholder={t("planche.bim.valeur.aide")} aria-label={t("planche.bim.valeur")} aria-invalid={!valeurLue} onChange={(e) => setValeur(e.target.value)} onKeyDown={arreter} data-planche-info-bim-ajout-valeur />
+            <select value={genre} aria-label={t("planche.bim.genre")} onChange={(e) => setGenre(e.target.value as GenreProprieteIfc)} onKeyDown={(e) => e.stopPropagation()} data-planche-info-bim-ajout-genre>
+              {GENRES_PROPRIETE_IFC.map((g) => (
+                <option key={g} value={g}>{t(`planche.bim.genre-choix.${g}` as CleMessage)}</option>
+              ))}
+            </select>
+            <button type="button" className="bouton-principal" disabled={!possible} onClick={ajouter} data-planche-info-bim-ajouter>
+              {t("planche.bim.ajouter")}
+            </button>
+          </div>
+          <p className="planche-info-note" data-planche-info-bim-ajout-note="">{r.occurrences > 1 ? t("planche.bim.note-composant", { nombre: String(r.occurrences) }) : t("planche.bim.note-jeu")}</p>
+        </>
+      )}
+    </details>
+  );
+}
+
+/** (F16, lot 2) Données attachées par les extensions : en lecture, écrites dans l'IFC en jeu « Fadi_<extension> ». */
+function DonneesBim({ r, separateur }: { r: RubriqueBim; separateur: "." | "," }) {
+  return (
+    <details data-planche-info-bim-donnees={r.donnees.length}>
+      <summary>
+        {t("planche.bim.donnees")} <small>{r.donnees.length === 0 ? t("planche.bim.aucune") : t("planche.bim.jeux", { nombre: String(r.donnees.length), liste: r.donnees.map((d) => `${d.extension} (${d.valeurs.length})`).join(", ") })}</small>
+      </summary>
+      {r.donnees.map((d) => (
+        <div key={d.extension} data-planche-info-bim-extension={d.extension}>
+          <table className="planche-info-tableau planche-info-bim-donnees">
+            <tbody>
+              {d.valeurs.map(([k, v]) => (
+                <tr key={k}>
+                  <td translate="no">{k}</td>
+                  <td translate="no">{texteDonneeBim(v, separateur)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="planche-info-note">{t("planche.bim.donnees.note", { extension: d.extension })}</p>
+        </div>
+      ))}
+    </details>
   );
 }
 
