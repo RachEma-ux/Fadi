@@ -20,6 +20,9 @@ Mis à jour : 2026-12-04 (UTC).
 - Après fusion de l’étape 1 et accord distinct sur l’étape 2 : déplacer `navigation.ts` dans `apps/web/src/lib/moteur-3d/`, supprimer
   les deux copies, rejouer les tests de navigation et les recettes Atelier / Planche.
 
+Point étape 2 : branche `feat/558-navigation-partagee`, baseline `3527869`. Rejouer les recettes Atelier et Planche
+sur le SHA de la PR et contrôler le chargement initial. L’étape 3 garde sa PR et son jalon propres, avec picking/GPU Studio.
+
 ## Tests et preuves
 
 - `node scripts/check-module-deps.mjs`, `node --test scripts/check-frontieres.test.mjs`, `node scripts/check-continuity.mjs`.
