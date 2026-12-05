@@ -533,6 +533,13 @@ import {
   nomCircuitSuivant,
   supprimerCircuit,
   lireNombreSaisi,
+  calculerCalepinage,
+  calepiner,
+  calepinageDe,
+  csvDecompteCalepinage,
+  departSurFace,
+  modifierCalepinage,
+  nomCalepinage,
   type JonctionMur,
   type ReferenceMur,
   type GenreBaie,
@@ -929,6 +936,7 @@ import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
+import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
@@ -1065,6 +1073,8 @@ interface CrochetRecette {
       propositionsMurs: () => Readonly<Record<string, number>> | null;
       apercuEscalier: () => number;
       apercuConge: () => Readonly<Record<string, number>> | null;
+      /** (F12, lot 4) Contours d'éléments de l'aperçu du calepinage ; `null` sans aperçu. */
+      apercuCalepinage: () => number | null;
       /** F21, lot 1 : polylignes des symboles d'appareils et de l'aperçu de trame dessinées par la vue. */
       reseaux: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
@@ -1449,6 +1459,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const boiteNuageRef = useRef<(b: BoiteNuage) => void>(() => {});
   /** (Cas 4, lot C4, étape 7f) Clic de l'outil Sélection sur un point mesuré, panneau du nuage ouvert : le choisit. */
   const choisirPointNuageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  /** (F12, lot 4) Barre « Calepiner » ouverte : un clic sur la face place le départ ; Mesures et Entrée ; Échap ferme. */
+  const choisirDepartCalepinageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const mesuresCalepinageRef = useRef<(texte: string) => boolean>(() => false);
+  const fermerCalepinageRef = useRef<() => boolean>(() => false);
   const choisirCoupeRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const captureEscalierRef = useRef<{
     cle: number; z: readonly [number, number]; etat: EtatCaptureEscalier;
@@ -3510,6 +3524,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setGrille(false);
       return;
     }
+    if (fermerCalepinageRef.current()) return;
     setTexte(null);
     if (edition) {
       // Échap pendant la saisie d'un texte : le texte proposé reste (§4.26).
@@ -3548,6 +3563,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const valider = useCallback(() => {
     // Une saisie déjà validée n'est pas renvoyée : Entrée seule va à l'outil (confirmation du Mètre, fin de chaîne).
     const saisie = texteRef.current?.statut === "frappe" ? texteRef.current.texte.trim() : "";
+    if (mesuresCalepinageRef.current(saisie)) return;
     if (attenteNomJalonRef.current) {
       if (!saisie) return setMessage(t("planche.version.jalon-taper-nom"));
       setAttenteNomJalon(false);
@@ -3665,6 +3681,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (choisirDepartCalepinageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
@@ -3735,6 +3752,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       propositionsMurs: () => vueRef.current?.propositionsMursAffichees() ?? null,
       apercuEscalier: () => vueRef.current?.apercuEscalierAffiche() ?? 0,
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
+      apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
@@ -12865,6 +12883,177 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
     setPanneau(null);
   };
+  // --- Calepiner un revêtement (F12, lot 4, validation 100 ; maquettes f12-lot4a-*.png à f12-lot4e-*.png) -------------
+  // La barre s'ouvre sur la face choisie (ou sur un groupe de calepinage pour « Modifier le calepinage ») ; l'aperçu est
+  // dessiné dans la vue, rien n'entre dans le modèle avant « Calepiner » (ou Entrée), qui pose le groupe en un pas.
+  // Aucune dimension n'est proposée : sans saisie, rien n'est calculé.
+  const [calepinageOuvert, setCalepinageOuvert] = useState<{ readonly face: string; readonly groupe: string | null; readonly dans: string | undefined } | null>(null);
+  const [saisieCalepinage, setSaisieCalepinage] = useState<SaisieCalepinage>(() => saisieCalepinageVide(1));
+  const [noteCalepinage, setNoteCalepinage] = useState<string | null>(null);
+  const optionsCalepinage = (d: string | undefined) => (d !== undefined ? { dans: d } : {});
+  const matieresCalepinage = useMemo(
+    () => Object.values(hist.present.modele.annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur })).sort((a, b) => a.nom.localeCompare(b.nom, "fr")),
+    [hist.present.modele.annotations?.materiaux],
+  );
+  const lectureCalepinage = lireSaisieCalepinage(saisieCalepinage);
+  const calculCalepinage = useMemo(
+    () => (calepinageOuvert && lectureCalepinage.ok ? calculerCalepinage(hist.present.modele, calepinageOuvert.face, lectureCalepinage.reglages, optionsCalepinage(calepinageOuvert.dans)) : null),
+    [calepinageOuvert, hist.present.modele, saisieCalepinage], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** Nom de la face : objet ouvert qui la contient, sinon sa matière, sinon « face ». */
+  const nomFaceCalepinage = (() => {
+    if (!calepinageOuvert) return "";
+    const m = hist.present.modele;
+    if (calepinageOuvert.dans !== undefined) return nomObjet(m, calepinageOuvert.dans) ?? t("planche.calepinage.face.sans-nom");
+    const f = contexteDe(m, undefined).faces[calepinageOuvert.face];
+    const mat = f?.materiauRecto ? m.annotations?.materiaux?.[f.materiauRecto]?.nom : undefined;
+    return mat ?? t("planche.calepinage.face.sans-nom");
+  })();
+  const etatBarreCalepinage: EtatBarreCalepinage = (() => {
+    if (!lectureCalepinage.ok) {
+      return lectureCalepinage.manque === "vide"
+        ? { genre: "invite", texte: t(saisieCalepinage.motif === "hexagone" ? "planche.calepinage.invite.hexagone" : "planche.calepinage.invite") }
+        : { genre: "refus", texte: t(`planche.calepinage.erreur.${lectureCalepinage.manque}`) };
+    }
+    if (!calculCalepinage) return { genre: "invite", texte: t("planche.calepinage.invite") };
+    if (!calculCalepinage.ok) {
+      return calculCalepinage.erreur === "plafond"
+        ? { genre: "refus", texte: t("planche.calepinage.erreur.plafond", { n: (calculCalepinage.estimation ?? 0).toLocaleString("fr-CH"), max: (5000).toLocaleString("fr-CH") }) }
+        : { genre: "refus", texte: t(`planche.calepinage.erreur.${calculCalepinage.erreur}`) };
+    }
+    return { genre: "decompte", entiers: calculCalepinage.decompte.entiers, coupes: calculCalepinage.decompte.coupes };
+  })();
+  const fermerCalepinage = () => {
+    setCalepinageOuvert(null);
+    vueRef.current?.poserApercuCalepinage(null);
+  };
+  const executerCalepiner = () => {
+    if (calepinageOuvert) return fermerCalepinage();
+    if (readOnly) return setMessage(t("planche.debit.motif.lecture"));
+    const m = hist.present.modele;
+    const s = vue.selection ?? [];
+    const c = contexteDe(m, dans);
+    if (s.length === 1 && c.faces[s[0]!]) {
+      setSaisieCalepinage(saisieCalepinageVide(1 + Math.floor(Math.random() * 9999)));
+      setCalepinageOuvert({ face: s[0]!, groupe: null, dans });
+      setNoteCalepinage(null);
+      return setMessage(t("planche.calepinage.intro"));
+    }
+    const meta = s.length === 1 ? calepinageDe(m, s[0]!, optionsCalepinage(dans)) : null;
+    if (meta) return modifierCalepinageChoisi(s[0]!);
+    setMessage(t("planche.calepinage.motif.selection"));
+  };
+  const modifierCalepinageChoisi = (groupe: string) => {
+    const meta = calepinageDe(hist.present.modele, groupe, optionsCalepinage(dans));
+    if (!meta || readOnly) return;
+    setSaisieCalepinage(saisieDeReglages(meta.reglages));
+    setCalepinageOuvert({ face: meta.face, groupe, dans });
+    setMessage(t("planche.calepinage.intro.modifier"));
+  };
+  const poserCalepinage = () => {
+    const cal = calepinageOuvert;
+    if (!cal || !lectureCalepinage.ok || !calculCalepinage?.ok) return;
+    const r = lectureCalepinage.reglages;
+    const nom = nomCalepinage(nomFaceCalepinage);
+    operer(t(cal.groupe ? "planche.calepinage.operation.modifier" : "planche.calepinage.operation"), (m) => {
+      const o = optionsCalepinage(cal.dans);
+      const x = cal.groupe ? modifierCalepinage(m, cal.groupe, r, o) : calepiner(m, cal.face, r, nom, o);
+      if (!x.ok) return { modele: m, message: t(`planche.calepinage.erreur.${x.erreur}`, { n: String(x.estimation ?? 0), max: "5000" }) };
+      return { modele: x.modele, selection: [x.occurrence], message: t(cal.groupe ? "planche.calepinage.fait.modifier" : "planche.calepinage.fait", { n: String(x.decompte.entiers + x.decompte.coupes) }) };
+    });
+    fermerCalepinage();
+  };
+  fermerCalepinageRef.current = () => {
+    if (!calepinageOuvert) return false;
+    fermerCalepinage();
+    setMessage(t("planche.calepinage.abandon"));
+    return true;
+  };
+  mesuresCalepinageRef.current = (texte) => {
+    if (!calepinageOuvert) return false;
+    if (!texte) {
+      if (calculCalepinage?.ok) poserCalepinage();
+      return true;
+    }
+    const s2 = lireMesuresCalepinage(saisieCalepinage, texte);
+    if (!s2) {
+      setMessage(t(saisieCalepinage.motif === "hexagone" ? "planche.calepinage.mesures.hexagone" : "planche.calepinage.mesures"));
+      return true;
+    }
+    setSaisieCalepinage(s2);
+    setTexte(null);
+    return true;
+  };
+  choisirDepartCalepinageRef.current = (ev) => {
+    const cal = calepinageOuvert;
+    if (!cal || ev.genre !== "clic") return false;
+    const m = histRef.current.present.modele;
+    const M = cal.dans !== undefined ? (matriceChemin(m, cheminRef.current) ?? IDENTITE) : IDENTITE;
+    const I = inverserMatrice(M);
+    if (!I) return false;
+    const o = appliquerMatrice(I, ev.rayon.origine);
+    const d = sub(appliquerMatrice(I, { x: ev.rayon.origine.x + ev.rayon.direction.x, y: ev.rayon.origine.y + ev.rayon.direction.y, z: ev.rayon.origine.z + ev.rayon.direction.z }), o);
+    const p = departSurFace(m, cal.face, o, d, ev.tolerance, optionsCalepinage(cal.dans));
+    if (!p) return false;
+    setSaisieCalepinage((s) => ({ ...s, depart: p }));
+    setMessage(t("planche.calepinage.depart.pose"));
+    return true;
+  };
+  // La barre se ferme si sa face disparaît (Annuler) ou si l'on change de contexte.
+  useEffect(() => {
+    if (!calepinageOuvert) return;
+    const m = hist.present.modele;
+    let present = false;
+    try {
+      present = !!contexteDe(m, calepinageOuvert.dans).faces[calepinageOuvert.face] && (calepinageOuvert.groupe === null || !!calepinageDe(m, calepinageOuvert.groupe, optionsCalepinage(calepinageOuvert.dans)));
+    } catch {
+      present = false;
+    }
+    if (!present || dans !== calepinageOuvert.dans) fermerCalepinage();
+  }, [hist.present.modele, dans, calepinageOuvert]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Aperçu dans la vue (repère du contexte ouvert) : contours, départ et axe du motif.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!calepinageOuvert || !calculCalepinage?.ok) return v.poserApercuCalepinage(null);
+    const m = hist.present.modele;
+    const M = calepinageOuvert.dans !== undefined ? (matriceChemin(m, chemin) ?? IDENTITE) : IDENTITE;
+    const w = (q: Vec3) => appliquerMatrice(M, q);
+    const c = calculCalepinage;
+    const lg = Math.sqrt(c.decompte.surfaceFace) / 3;
+    v.poserApercuCalepinage({
+      contours: c.elements.map((e) => e.boucles[0]!.map(w)),
+      depart: w(c.depart),
+      axe: [w(c.depart), w(ajouterV(c.depart, echelleV(c.axe, lg)))],
+    });
+  }, [calepinageOuvert, calculCalepinage, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Groupe de calepinage seul choisi (Info entité). */
+  const calepinageChoisi = (() => {
+    const s = vue.selection ?? [];
+    if (s.length !== 1) return null;
+    const meta = calepinageDe(hist.present.modele, s[0]!, optionsCalepinage(dans));
+    return meta ? { groupe: s[0]!, meta } : null;
+  })();
+  const csvCalepinageChoisi = () => {
+    if (!calepinageChoisi) return "";
+    const mats = hist.present.modele.annotations?.materiaux ?? {};
+    return csvDecompteCalepinage(calepinageChoisi.meta, (id) => (id ? (mats[id]?.nom ?? id) : t("planche.calepinage.info.sans-matiere")));
+  };
+  const copierDecompteCalepinage = () => {
+    const texte = csvCalepinageChoisi();
+    if (!texte) return;
+    if (!navigator.clipboard) return setNoteCalepinage(t("planche.calepinage.copie-impossible"));
+    void navigator.clipboard.writeText(texte).then(
+      () => setNoteCalepinage(t("planche.calepinage.copie")),
+      () => setNoteCalepinage(t("planche.calepinage.copie-impossible")),
+    );
+  };
+  const exporterDecompteCalepinage = () => {
+    const texte = csvCalepinageChoisi();
+    if (!texte) return;
+    telechargerFichier(new Blob([texte], { type: "text/csv;charset=utf-8" }), `${nomFichierPlanche()}.calepinage.csv`);
+    setNoteCalepinage(t("planche.calepinage.csv.fait"));
+  };
   // --- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) -------------------------------------------
   // Session ouverte sur la Planche et rattachée à un projet ; membres du projet seuls. Chaque opération terminée part au
   // serveur (`SuiviSession`), qui l'enregistre dans l'ordre d'arrivée ; le dessin enregistré devient celui de tous, un
@@ -13205,6 +13394,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMatPalette({ nom: f.name.slice(0, 80), palette: lu.palette });
   };
   const executerMatiere = (id: IdCommandeMatiere) => {
+    if (id === "calepiner") return executerCalepiner();
     if (id === "materiaux") {
       if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
       setMatOnglet("modele");
@@ -14021,7 +14211,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -16664,6 +16854,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 ) : null;
               }}
               echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
+            {panneau === "info-entite" && calepinageChoisi && (
+              <SectionCalepinage
+                meta={calepinageChoisi.meta}
+                matieres={matieresCalepinage}
+                separateur={SEPARATEUR_DECIMAL}
+                lecture={readOnly}
+                note={noteCalepinage}
+                onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
+                onCopier={copierDecompteCalepinage}
+                onExporter={exporterDecompteCalepinage}
+              />
+            )}
             {panneau === "info-entite" && historique && objetHistorique && (
               <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
             )}
@@ -17175,6 +17377,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {/* (F16, lot 3) Pinceau de propriétés : barre dans la vue, cases de ce qui est recopié. */}
       {outilId === "pinceau-proprietes" && vue.pinceau && <BarrePinceau modele={vue.pinceau.modele} options={vue.pinceau.options} lecture={readOnly} onOption={(c, coche) => configurerOutil(c, coche ? "oui" : "non")} />}
       {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
+      {calepinageOuvert && (
+        <BarreCalepinage
+          saisie={saisieCalepinage}
+          onSaisie={setSaisieCalepinage}
+          nomFace={nomFaceCalepinage}
+          matieres={matieresCalepinage}
+          etat={etatBarreCalepinage}
+          possible={!readOnly && !!calculCalepinage?.ok}
+          onCalepiner={poserCalepinage}
+          onAnnuler={() => fermerCalepinageRef.current()}
+          lecture={readOnly}
+        />
+      )}
       {outilId === "dalle" && (
         <BarreDalle
           saisie={saisieDalle}

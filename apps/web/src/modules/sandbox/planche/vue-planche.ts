@@ -327,6 +327,8 @@ export class VuePlanche {
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
   private readonly groupeConge = new THREE.Group();
+  /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
+  private readonly groupeCalepinage = new THREE.Group();
   /** (F21, lot 1) Symboles des appareils électriques posés et aperçu de la trame de luminaires. */
   private readonly groupeReseaux = new THREE.Group();
   private etiquettesReseaux: Etiquette[] = [];
@@ -475,7 +477,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -682,6 +684,37 @@ export class VuePlanche {
       lignes(d.rouge, "#d6336c", "rouge");
     }
     this.rendre();
+  }
+
+  /**
+   * (F12, lot 4 ; maquette `f12-lot4a-apercu.png`) Aperçu du calepinage, rien n'est dans le modèle : contours des
+   * éléments en bleu, point de départ en jaune, axe du motif en pointillé (repère monde). `null` efface.
+   */
+  poserApercuCalepinage(d: { readonly contours: readonly (readonly Vec3[])[]; readonly depart: Vec3; readonly axe: readonly [Vec3, Vec3] } | null): void {
+    vider(this.groupeCalepinage);
+    if (d) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const pts = d.contours.flatMap((c) => c.flatMap((a, i) => [v(a), v(c[(i + 1) % c.length]!)]));
+      const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#2f6fed", depthTest: false }));
+      l.renderOrder = 4;
+      l.name = "elements";
+      l.userData["polylignes"] = d.contours.length;
+      const axe = new THREE.Line(new THREE.BufferGeometry().setFromPoints(d.axe.map(v)), new THREE.LineDashedMaterial({ color: "#1f1f1f", dashSize: 0.08, gapSize: 0.06, depthTest: false }));
+      axe.computeLineDistances();
+      axe.renderOrder = 5;
+      axe.name = "axe";
+      const depart = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v(d.depart)]), new THREE.PointsMaterial({ color: "#f2c200", size: 12, sizeAttenuation: false, depthTest: false }));
+      depart.renderOrder = 6;
+      depart.name = "depart";
+      this.groupeCalepinage.add(l, axe, depart);
+    }
+    this.rendre();
+  }
+
+  /** Nombre de contours d'éléments de l'aperçu du calepinage (recette) ; `null` sans aperçu. */
+  apercuCalepinageAffiche(): number | null {
+    const l = this.groupeCalepinage.children.find((x) => x.name === "elements");
+    return l ? Number(l.userData["polylignes"] ?? 0) : null;
   }
 
   /**
