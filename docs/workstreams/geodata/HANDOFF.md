@@ -215,3 +215,12 @@ PR #704 (CG-A + CG-B + CG-D, `claude/project-thread-lhoeos`). Prochaine action :
 veille, puis CG-C (stockage) et CG-E (rendu 2D/3D) qui branchent l'hôte `PageGeoData({colorgram})`. Brancher la
 recette CG-D dans la CI (`CGA_DIR=packages/geodata-model/src/colorgram node --experimental-strip-types --test
 tests/recette-colorgram-cgd/*.test.mjs`). Retour arrière : revert du merge commit (aucune migration).
+
+## Colorgram CG-C — reprise (5 décembre 2026)
+
+Persistance Colorgram prête en local sur `claude/colorgram-cg-c` (base : tête de #704, arbitrage de Roch : #705 fermée). Prochaine action : après la
+fusion de #706 (SU-1) et de #704, rebaser sur `main`, ouvrir la PR, faire passer la suite DB-3 `geodata-colorgram.test.ts` en CI.
+Coordination : la migration 0028 redéfinit `geodata_fichiers_role_check` en reprenant `registre` (SU-1, 0023) ; toute
+migration SU ultérieure qui redéfinit cette contrainte doit garder `colorgram`. Codex 1 livre les deux fichiers du
+catalogue sous `docs/geodata/sources/colorgram/` au format de `colorgram/CG-C/PLAN.md`. Retour arrière : expand pur —
+l'image précédente ignore tables, colonne et rôle ; retirer les routes et la colonne lue suffit côté code.
