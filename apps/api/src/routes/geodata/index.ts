@@ -8,6 +8,7 @@ import { Router } from "express";
 import { capacitesDe } from "@parcours/geodata-model";
 import { requireAuth } from "../../middleware/require-auth.js";
 import { espacePersonnel, fondsConfigures, geodataActive, rolesDe } from "../../lib/geodata/acces.js";
+import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
@@ -46,6 +47,8 @@ geodataRouter.get("/espace", async (req, res) => {
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
+// Acquisition contrôlée (SU-5) : activations et plans ; aucune exécution ni sortie réseau dans l'API.
+geodataRouter.use(acquisitionsRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
