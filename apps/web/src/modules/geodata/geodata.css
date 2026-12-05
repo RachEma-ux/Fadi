@@ -535,6 +535,9 @@
   border-top:1px solid var(--gd-ligne);padding:8px 12px;background:var(--gd-fond)
 }
 .geodata-page .gd-colorgram-footer p{margin:0}
+.geodata-page .gd-colorgram-footer{flex-wrap:wrap}
+.geodata-page .gd-colorgram-map-style{flex-basis:100%;gap:6px}
+.geodata-page .gd-colorgram-notice{flex-basis:100%;font-size:12px}
 .geodata-page .gd-colorgram button.gd-colorgram-primary{background:var(--gd-accent);color:#fff}
 .geodata-page .gd-colorgram-actions{margin:10px 0}
 .geodata-page .gd-colorgram-contrast{color:var(--gd-alerte);font-size:12px}
