@@ -210,6 +210,8 @@ await vue.focus();
 await page.keyboard.type("0,15;0,50");
 await page.keyboard.press("Enter");
 await page.waitForFunction(() => Math.abs((window.fadiPlanche.etatOutil()?.reserve ?? 0) - 0.5) < 1e-9);
+// Les champs suivent l'état de l'outil au rendu suivant : on attend leur valeur affichée (course sous charge, #701).
+await page.waitForFunction(() => document.querySelector("[data-planche-reseaux-pose-champ='passage']")?.value === "0,15" && document.querySelector("[data-planche-reseaux-pose-champ='reserve']")?.value === "0,50", undefined, { timeout: 15000 });
 check(
   "Mesures « 0,15;0,50 » : passage 0,15 sous le plafond, réserve 0,50, total = tracé + réserve",
   (await panneau.locator("[data-planche-reseaux-pose-champ='passage']").inputValue()) === "0,15" && (await panneau.locator("[data-planche-reseaux-pose-champ='reserve']").inputValue()) === "0,50" && /\d+,\d\d m/.test(await ligne("total")),
