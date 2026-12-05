@@ -14,8 +14,9 @@ import { machineToiture } from "./toiture.js";
 import { machineEscalier } from "./escalier.js";
 import { machineGardeCorps } from "./garde-corps.js";
 import { machineRampe } from "./rampe.js";
+import { machineMenuiserie } from "./menuiserie.js";
 import { machineReserve } from "./reserve.js";
 import { machineCalage } from "./calage.js";
 import { machineSelection } from "./selection.js";
 
-export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineAppareilElectrique, machineReserve, machineCalage];
+export const MACHINES_TRACE: readonly MachineOutil<any>[] = [machineSelection, machineLasso, machineGomme, machineLigne, machineMainLevee, machineCourbeBezier, machineCourbePoints, machineModifierCourbe, machineMur, machineBaie, machineDalle, machineToiture, machineEscalier, machineGardeCorps, machineRampe, machineMenuiserie, machineAppareilElectrique, machineReserve, machineCalage];

@@ -548,6 +548,12 @@ import {
   lireRampe,
   erreurParametresRampe,
   type ParametresOutilRampe,
+  menuiserieDeOccurrence,
+  modifierMenuiserie,
+  retirerMenuiserie,
+  repereMenuiserie,
+  suivreMenuiseries,
+  type ParametresMenuiserie,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -853,6 +859,8 @@ import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } fro
 import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
+import { BarreMenuiserie, type ChampMenuiserie, type SaisieMenuiserieBarre } from "./barre-menuiserie";
+import { PanneauMenuiserie } from "./panneau-menuiserie";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
@@ -1114,7 +1122,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "reseaux-electriques";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "reseaux-electriques";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1445,6 +1453,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
   const ouvrirRampeRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 5 : valeurs de l'outil Menuiserie ; double-clic sur une menuiserie générée : son panneau s'ouvre.
+  const menuiserieRef = useRef<ParametresMenuiserie | null>(null);
+  const ouvrirMenuiserieRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1766,6 +1777,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
+      ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
@@ -1902,6 +1914,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // Une ouverture qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
       }
     }
+    // Famille F07, lot 5 : une menuiserie générée suit sa baie (dimensions, genre, mur scindé, déplacé ou changé de type)
+    // dans le même pas d'historique ; sa baie disparue, elle est retirée ; modifiée à la main, elle n'est plus suivie.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreMenuiseries(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Une menuiserie qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
+      }
+    }
     // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
     // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
@@ -1980,11 +2002,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
       // Famille F07, lot 3 : de même, un double-clic sur une rampe ouvre son panneau.
       const rampeOuverteClic = !gcOuvert && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? rampeDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 5 : de même, un double-clic sur une menuiserie générée ouvre son panneau.
+      const menuiserieOuverteClic = !gcOuvert && !rampeOuverteClic && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? menuiserieDeOccurrence(ctx.modele, tr.dans) : null;
       if (gcOuvert) {
         ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
         change = true;
       } else if (rampeOuverteClic) {
         ouvrirRampeRef.current(rampeOuverteClic.id, rampeOuverteClic.occurrence);
+        change = true;
+      } else if (menuiserieOuverteClic) {
+        ouvrirMenuiserieRef.current(menuiserieOuverteClic.id, menuiserieOuverteClic.occurrence);
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -7803,6 +7830,47 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     demandeOutilRef.current("garde-corps");
     setMessage(t("planche.rampe.garde-corps.choisir", { repere: repereRampe(histRef.current.present.modele, id) }));
   };
+  /**
+   * Menuiserie (famille F07, lot 5, point 99) : valeurs saisies dans la barre, champs vides au départ ; leur contrôle se
+   * fait au clic, selon le genre de la baie visée (une porte n'a ni vitrage ni petits-bois).
+   */
+  const [saisieMenuiserie, setSaisieMenuiserie] = useState<SaisieMenuiserieBarre>({ dormant: "", profondeur: "", ouvrant: "", vitrage: "", seuil: "", pose: "tableau", decalage: "", colonnes: "1", rangees: "1", petitBois: "" });
+  const parametresMenuiserie = ((): ParametresMenuiserie => {
+    const n = (c: ChampMenuiserie) => lireNombreSaisi(saisieMenuiserie[c]) ?? Number.NaN;
+    return { dormant: n("dormant"), profondeur: n("profondeur"), ouvrant: n("ouvrant"), vitrage: n("vitrage"), seuil: saisieMenuiserie.seuil.trim() === "" ? 0 : n("seuil"), pose: saisieMenuiserie.pose, decalage: n("decalage"), colonnes: n("colonnes"), rangees: n("rangees"), petitBois: n("petitBois") };
+  })();
+  const cleMenuiserie = JSON.stringify(saisieMenuiserie);
+  useEffect(() => {
+    menuiserieRef.current = parametresMenuiserie;
+    rafraichir();
+  }, [cleMenuiserie, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Panneau d'une menuiserie rouverte (double-clic) : chaque valeur modifiée la régénère en un pas.
+  const [menuiserieOuverte, setMenuiserieOuverte] = useState<string | null>(null);
+  ouvrirMenuiserieRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setMenuiserieOuverte(id);
+    setPanneau("menuiserie");
+    const g = histRef.current.present.modele.annotations?.menuiseriesGenerees?.[id];
+    setMessage(t("planche.menuiserie.ouverte", { repere: g ? repereMenuiserie(histRef.current.present.modele, g) : "?" }));
+  };
+  const regenererMenuiserie = (id: string, nom: string, changement: Partial<ParametresMenuiserie>) =>
+    operer(nom, (m) => {
+      const r = modifierMenuiserie(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.menuiseriesGenerees![id]!;
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.menuiserie.modifiee.ok", { repere: repereMenuiserie(r.modele, g) }) };
+    });
+  const modifierValeurMenuiserie = (id: string, champ: ChampMenuiserie, texte: string) => {
+    const v = lireNombreSaisi(texte);
+    if (v === null || v < 0) return setMessage(t("planche.menuiserie.erreur.nombre"));
+    regenererMenuiserie(id, t("planche.menuiserie.modifier"), { [champ]: v });
+  };
+  const retirerMenuiserieOuverte = (id: string) =>
+    operer(t("planche.menuiserie.retirer.operation"), (m) => {
+      const r = retirerMenuiserie(m, id);
+      if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
+      return { modele: r.modele, selection: [], message: t("planche.menuiserie.retiree") };
+    });
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
     const p = lireNombreSaisi(saisieToiture.pente);
@@ -15404,6 +15472,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   />
                 );
               })()}
+            {panneau === "menuiserie" &&
+              (() => {
+                const g = menuiserieOuverte ? hist.present.modele.annotations?.menuiseriesGenerees?.[menuiserieOuverte] : undefined;
+                if (!g || !hist.present.modele.racine.occurrences[g.occurrence]) return <p className="inspecteur-aide" data-planche-menuiserie-absente>{t("planche.menuiserie.erreur.absent")}</p>;
+                return (
+                  <PanneauMenuiserie
+                    modele={hist.present.modele}
+                    menuiserie={g}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurMenuiserie(g.id, c, x)}
+                    onPose={(pose) => regenererMenuiserie(g.id, t("planche.menuiserie.modifier"), { pose })}
+                    onAligner={(retrait) => regenererMenuiserie(g.id, t("planche.menuiserie.modifier"), { decalage: retrait })}
+                    onRegenerer={() => regenererMenuiserie(g.id, t("planche.menuiserie.regenerer.operation"), {})}
+                    onRetirer={() => retirerMenuiserieOuverte(g.id)}
+                  />
+                );
+              })()}
             {panneau === "terrain-site" && (
               <PanneauTerrain
                 saisie={saisieTerrain}
@@ -16805,6 +16891,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {outilId === "rampe" && (
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
       )}
+      {outilId === "menuiserie" && <BarreMenuiserie saisie={saisieMenuiserie} onSaisie={setSaisieMenuiserie} lecture={readOnly} />}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -16814,7 +16901,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>

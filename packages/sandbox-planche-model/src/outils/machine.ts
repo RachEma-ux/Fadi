@@ -336,6 +336,8 @@ export interface ContexteOutil {
   readonly parametresGardeCorps?: import("./garde-corps.js").ParametresOutilGardeCorps;
   /** (Famille F07, lot 3, point 94) Valeurs de la barre d'options de l'outil Rampe. */
   readonly parametresRampe?: import("./rampe.js").ParametresOutilRampe;
+  /** (Famille F07, lot 5, point 99) Valeurs saisies dans la barre de l'outil Menuiserie (contrôlées selon le genre de la baie visée). */
+  readonly parametresMenuiserie?: import("../menuiseries-generees.js").ParametresMenuiserie;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   /** (Famille F21, lot 1) Appareil à poser (panneau Réseaux électriques) ; absent = rien de choisi. */
   readonly parametresAppareil?: import("./appareil-electrique.js").ParametresOutilAppareil;
