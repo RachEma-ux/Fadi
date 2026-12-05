@@ -13364,6 +13364,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const o = optionsCalage(cal.dans);
     const taille = { ...(Math.abs(r.largeur - p.tex.largeur) > 1e-9 ? { largeur: r.largeur } : {}), ...(Math.abs(r.hauteur - p.tex.hauteur) > 1e-9 ? { hauteur: r.hauteur } : {}) };
     if (s.projection !== "plane") {
+      // Une projection déjà posée garde son repère (origine, axes, rayon) : rouvrir Caler sur une partie des faces ne
+      // décale rien ; un nouveau repère n'est calculé que si la projection change.
+      const avant = p.f.calage;
+      if (avant && avant.projection === s.projection) {
+        const { largeur: _l, hauteur: _h, ...repere } = avant;
+        return calerFaces(m, cal.faces, { ...repere, ...taille }, o);
+      }
       const c = contexteDe(m, cal.dans);
       const pts = cal.faces.flatMap((id) => (c.faces[id] ? positionsFace(c, c.faces[id]!).exterieur : []));
       const k = s.projection === "boite" ? calageBoite(pts) : calageCylindre(pts);

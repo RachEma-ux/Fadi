@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { ajouterRectangle, ajouterSegment, contexte, modeleVide, positionsFace, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, ajouterSegment, contexte, copier, modeleVide, positionsFace, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { differencePlanche, estDeltaPlanche } from "./delta.js";
 import { geometrieVisible } from "./inference.js";
 import {
@@ -178,5 +178,25 @@ describe("F12 lot 5b — poignées", () => {
     const back = reglagesCalage(e, n, T, k)!;
     expect(back.angle).toBeCloseTo(-30, 6);
     expect(back.decalageU).toBeCloseTo(0.32, 9);
+  });
+});
+
+describe("copie d'une face calée (F12, lot 5b, relecture Codex #715)", () => {
+  it("Déplacer + Ctrl : la copie garde son calage, transporté avec elle (mêmes coordonnées de texture)", () => {
+    let m = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(2, 0, 0), v3(0, 1, 0)).modele;
+    const face = Object.keys(m.racine.faces)[0]!;
+    const k: CalageTexture = { projection: "plane", origine: v3(0.3, 0.1, 0), axeU: v3(0, 1, 0), largeur: 0.5, hauteur: 0.25 };
+    m = calerFaces(m, [face], k)!;
+    m = copier(m, [face], v3(5, 0, 0)).modele;
+    const copie = Object.values(m.racine.faces).find((f) => f.id !== face)!;
+    expect(copie.calage).toBeDefined();
+    expect(copie.calage!.origine).toEqual(v3(5.3, 0.1, 0));
+    expect(copie.calage!.largeur).toBe(0.5);
+    const uv = (id: string, d: Vec3) => {
+      const f = m.racine.faces[id]!;
+      const p = positionsFace(m.racine, f);
+      return coordonneesCalees(p.exterieur, f.normale, T, f.calage, [v3(1 + d.x, 0.5, 0)])!;
+    };
+    proche(uv(copie.id, v3(5, 0, 0)), uv(face, v3(0, 0, 0)));
   });
 });
