@@ -114,8 +114,13 @@ function memeTexture(a: MatiereBibliotheque, b: MatiereBibliotheque): boolean {
 
 type LireRanges = (cles: readonly { readonly id: string; readonly version: number }[]) => Promise<readonly LigneMatiere[]>;
 const requeteRanges = (cles: readonly { readonly id: string; readonly version: number }[]) =>
-  sql`SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source, ${sql.raw(COLONNES_TEXTURE)}
-       FROM sandbox_bibliotheque_matieres m ${sql.raw(JOINTURE_TEXTURE)}
+  // Mêmes colonnes et jointure que COLONNES_TEXTURE / JOINTURE_TEXTURE, écrites en clair (aucun sql.raw, garde BD-2.5).
+  sql`SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source,
+            ti.empreinte AS t_empreinte, t.largeur AS t_largeur, t.hauteur AS t_hauteur, t.licence AS t_licence, t.auteur AS t_auteur,
+            t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type
+       FROM sandbox_bibliotheque_matieres m
+       LEFT JOIN sandbox_bibliotheque_matieres_textures t ON t.id = m.id AND t.version = m.version
+       LEFT JOIN sandbox_bibliotheque_fichiers ti ON ti.id = t.image_id
        WHERE (m.id, m.version) IN (SELECT x->>'id', (x->>'version')::int FROM jsonb_array_elements(${JSON.stringify(cles)}::jsonb) x)`;
 const rangesHorsTransaction: LireRanges = async (cles) => (await db.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows;
 
