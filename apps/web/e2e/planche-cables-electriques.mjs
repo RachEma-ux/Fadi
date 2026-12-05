@@ -10,6 +10,7 @@
  * - « Poser » : un câble en un pas, balise Électricité, coins gardés ; la longueur du circuit devient évaluée ;
  * - onglet Circuits : le câble listé (tracé, réserve, total) ; « Modifier le chemin » le rouvre, la réserve changée est
  *   enregistrée en place ; « Supprimer » le retire en un pas, Annuler le rend ;
+ * - (lot 3, validation n° 109) onglet Nomenclature : appareils par local, câbles par circuit, « Exporter le CSV » ;
  * - aucune retombée ni réserve fournie par la Planche ; aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-cables-electriques node apps/web/e2e/planche-cables-electriques.mjs
@@ -209,6 +210,8 @@ await vue.focus();
 await page.keyboard.type("0,15;0,50");
 await page.keyboard.press("Enter");
 await page.waitForFunction(() => Math.abs((window.fadiPlanche.etatOutil()?.reserve ?? 0) - 0.5) < 1e-9);
+// Les champs suivent l'état de l'outil au rendu suivant : on attend leur valeur affichée (course sous charge, #701).
+await page.waitForFunction(() => document.querySelector("[data-planche-reseaux-pose-champ='passage']")?.value === "0,15" && document.querySelector("[data-planche-reseaux-pose-champ='reserve']")?.value === "0,50", undefined, { timeout: 15000 });
 check(
   "Mesures « 0,15;0,50 » : passage 0,15 sous le plafond, réserve 0,50, total = tracé + réserve",
   (await panneau.locator("[data-planche-reseaux-pose-champ='passage']").inputValue()) === "0,15" && (await panneau.locator("[data-planche-reseaux-pose-champ='reserve']").inputValue()) === "0,50" && /\d+,\d\d m/.test(await ligne("total")),
@@ -281,6 +284,31 @@ check("Supprimer : câble retiré, longueur du circuit de nouveau « non évalu�
 await page.locator("[data-planche-annuler]").click();
 await page.waitForFunction(() => Object.keys(window.fadiPlanche.modele().annotations?.cables ?? {}).length === 1);
 check("Annuler rend le câble en un pas", true);
+
+// --- Nomenclature (lot 3) : appareils par local, câbles par circuit, export CSV ----------------------------------------------
+await page.keyboard.press("Escape");
+await panneau.locator("[data-planche-reseaux-onglet='nomenclature']").click();
+const nomen = panneau.locator("[data-planche-reseaux-nomenclature]");
+await nomen.waitFor();
+const ligneLocal = nomen.locator(`[data-planche-reseaux-nomenclature-appareil='${local.id}']`);
+const ligneHors = nomen.locator("[data-planche-reseaux-nomenclature-appareil='hors-local']");
+check(
+  "Nomenclature : luminaires L1, L2 comptés dans « Séjour », prise P1 « hors local », total 3",
+  ((await ligneLocal.textContent()) ?? "").includes("L1, L2") && ((await ligneHors.textContent()) ?? "").includes("P1") && (await nomen.locator("[data-planche-reseaux-nomenclature-total]").getAttribute("data-planche-reseaux-nomenclature-total")) === "3",
+  `${await ligneLocal.textContent()} | ${await ligneHors.textContent()}`,
+);
+const ligneCircuit = (await nomen.locator(`[data-planche-reseaux-nomenclature-circuit='${circuit.id}']`).textContent()) ?? "";
+check("câbles par circuit : C1, longueur en mètres", ligneCircuit.includes(circuit.nom) && / m$/.test(ligneCircuit.trim()), ligneCircuit);
+await page.screenshot({ path: `${OUT}/3-nomenclature.png` });
+const [telechargement] = await Promise.all([page.waitForEvent("download"), nomen.locator("[data-planche-reseaux-exporter-csv]").click()]);
+const chemin = await telechargement.path();
+const csv = (await import("node:fs")).readFileSync(chemin, "utf8");
+const lignesCsv = csv.replace(/^\uFEFF/, "").trimEnd().split("\r\n");
+check(
+  "Exporter le CSV : nomenclature-electrique.csv, en-tête du débit, une ligne Câbles pour C1, total séparé",
+  telechargement.suggestedFilename() === "nomenclature-electrique.csv" && csv.startsWith("\uFEFF") && lignesCsv[0].startsWith('"Section";"Local / circuit"') && lignesCsv.some((l) => l.startsWith('"Câbles";"C1";')) && lignesCsv[lignesCsv.length - 1].startsWith('"Total";;;;"3 appareils, 1 câble"'),
+  lignesCsv.join(" | "),
+);
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 if (echecs > 0) {

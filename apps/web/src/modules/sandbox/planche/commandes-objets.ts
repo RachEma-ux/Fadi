@@ -1146,6 +1146,8 @@ export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?
     if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
     return { disponible: true, motif: null };
   }
+  // F17, lot R (validation 106, maquette f17-lotR-b) : course solaire refusée sans Emplacement, aucune latitude devinée.
+  if (id === "course-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.course.refus.emplacement" };
   if (id === "exporter-ensoleillement-csv") return s.resultatEnsoleillement ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   if ((id === "etude-solaire" || id === "poser-diagramme-solaire") && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "poser-diagramme-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.motif.sans-emplacement" };
@@ -1472,7 +1474,7 @@ export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "men
  * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
  * pour la Peinture, sinon le panneau s'ouvre et le dit.
  */
-export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele";
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele" | "calepiner";
 export interface CommandeMatiere {
   readonly id: IdCommandeMatiere;
   readonly picto: Pictogramme;
@@ -1488,6 +1490,7 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "importer-palette", ...depuisRegistre("importer-palette"), libelle: "planche.matieres.palette.importer" },
   { id: "nuanciers", ...depuisRegistre("nuanciers"), libelle: "planche.nuanciers.commande" },
   { id: "teintes-du-modele", ...depuisRegistre("teintes-du-modele"), libelle: "planche.nuanciers.teintes.commande" },
+  { id: "calepiner", ...depuisRegistre("calepiner"), libelle: "planche.calepinage.commande" },
 ];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {
