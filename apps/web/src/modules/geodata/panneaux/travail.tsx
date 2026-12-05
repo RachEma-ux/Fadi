@@ -8,6 +8,7 @@ import { aireM2, formatNombre, libelleDistance, libelleSurface, longueurM, METHO
 import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type CollectionRecue, type CoucheRecue, type ExportRecu, type ImportRecu, type ResumeCarte, type ZoneRecue } from "../client";
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
+import { PlanZone } from "./PlanZone";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
 
@@ -175,6 +176,7 @@ export function Etudes(p: {
             <strong translate="no">{z.nom}</strong>
             <p className="gd-discret">{`${z.nature === "zone" ? "Zone d'étude" : "Annotation"} · ${z.provenance === "dessin" ? "dessinée" : z.provenance === "coordonnees" ? "par coordonnées" : "importée"} · révision ${z.revision}${z.aireM2 ? ` · ${libelleSurface(z.aireM2)}` : ""}`}</p>
             {z.texte && <p translate="no">{z.texte}</p>}
+            {z.nature === "zone" && <PlanZone zone={z} />}
             <div className="gd-actions">
               <button type="button" onClick={() => p.onCentrer(z.geometrie)}>Centrer</button>
               {z.nature === "zone" && p.onFiltrerZone && <button type="button" aria-pressed={p.zoneFiltre === z.id} title="Carte, table et synthèse limitées aux objets qui recoupent cette zone (Alt+Z)" aria-keyshortcuts="Alt+Z"
