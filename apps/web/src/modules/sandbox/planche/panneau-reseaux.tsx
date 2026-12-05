@@ -600,7 +600,7 @@ function Nomenclature(p: PropsPanneauReseaux) {
                 {l.element ? l.element.nom : t(`planche.reseaux.genre.${l.genre}` as CleMessage)}
                 {l.element && <span className="planche-reseaux-detail"> {t("planche.reseaux.nomenclature.bibliotheque", { version: String(l.element.version) })}</span>}
               </td>
-              <td>{reperesRegroupes(l.reperes)}</td>
+              <td>{reperesRegroupes(l.reperes, t("planche.reseaux.nomenclature.jusqua"))}</td>
               <td className="n">{l.nombre}</td>
             </tr>
           ))}

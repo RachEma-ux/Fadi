@@ -42,6 +42,7 @@ describe("Nomenclature électrique (F21, lot 3)", () => {
     expect(reperesRegroupes(["L1", "L2"])).toBe("L1, L2");
     expect(reperesRegroupes(["P1", "P2", "P3", "P5", "S1"])).toBe("P1 à P3, P5, S1");
     expect(reperesRegroupes([])).toBe("");
+    expect(reperesRegroupes(["P1", "P2", "P3"], "to")).toBe("P1 to P3");
   });
 
   it("CSV : BOM, point-virgule, une ligne par groupe et par circuit, total séparé appareils / câbles", () => {

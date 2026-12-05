@@ -82,9 +82,10 @@ export function nomenclatureCables(m: Modele): readonly LigneNomenclatureCables[
 
 /**
  * Repères regroupés pour l'affichage : une suite d'au moins trois numéros consécutifs d'un même préfixe devient
- * « P1 à P3 », le reste est séparé par des virgules (« L1, L2 »).
+ * « P1 à P3 », le reste est séparé par des virgules (« L1, L2 »). `liaison` est le mot d'interface entre les bornes
+ * (« à » par défaut, traduit par l'interface).
  */
-export function reperesRegroupes(reperes: readonly string[]): string {
+export function reperesRegroupes(reperes: readonly string[], liaison = "à"): string {
   const parties: string[] = [];
   let i = 0;
   while (i < reperes.length) {
@@ -97,7 +98,7 @@ export function reperesRegroupes(reperes: readonly string[]): string {
         j++;
       }
     }
-    if (j - i >= 2) parties.push(`${reperes[i]} à ${reperes[j]}`);
+    if (j - i >= 2) parties.push(`${reperes[i]} ${liaison} ${reperes[j]}`);
     else for (let k = i; k <= j; k++) parties.push(reperes[k]!);
     i = j + 1;
   }
