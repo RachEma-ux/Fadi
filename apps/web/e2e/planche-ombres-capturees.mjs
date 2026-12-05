@@ -111,7 +111,7 @@ await page.keyboard.press("p");
 await cliquer({ x: 2, y: 1.5, z: 3 });
 await saisir("1");
 await page.keyboard.press("Escape");
-const toit = await faceOu((p) => Math.abs(p.z - 3) < 1e-6 && (Math.abs(p.x) < 1e-6 || Math.abs(p.x - 4) < 1e-6 || Math.abs(p.y) < 1e-6 || Math.abs(p.y - 3) < 1e-6 || true));
+const toit = await faceOu((p) => Math.abs(p.z - 3) < 1e-6);
 const toitAnneau = await (async () => {
   const c = (await modele()).racine;
   return Object.values(c.faces).find((f) => f.trous.length === 1 && f.exterieur.every((s) => Math.abs(c.sommets[s].position.z - 3) < 1e-6))?.id ?? null;
