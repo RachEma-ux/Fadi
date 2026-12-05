@@ -54,6 +54,8 @@ export { ID_COURBE_BEZIER, ID_COURBE_POINTS, ACTIONS_TRACE, machineCourbeBezier,
 export { ID_MODIFIER_COURBE, ACTIONS_EDITION, MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, OPERATION_MODIFIER_COURBE, machineModifierCourbe, type ActionEdition, type EtatModifierCourbe } from "./modifier-courbe.js";
 export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
 export { ID_GARDE_CORPS, CONSIGNES_OUTIL_GARDE_CORPS, ERREUR_GARDE_CORPS_PARAMETRES, MOTIFS_ERREUR_GARDE_CORPS, machineGardeCorps, type EtatGardeCorps, type ParametresOutilGardeCorps } from "./garde-corps.js";
+export { ID_MENUISERIE, CONSIGNE_MENUISERIE, MOTIFS_ERREUR_MENUISERIE, cibleMenuiserie, machineMenuiserie, type EtatMenuiserie } from "./menuiserie.js";
+export { ID_SOL_PLINTHES, CONSIGNE_SOL_PLINTHES, MOTIFS_ERREUR_SOL_PLINTHES, machineSolPlinthes, type EtatSolPlinthes } from "./sol-plinthes.js";
 export { ID_RAMPE, CONSIGNE_RAMPE, ERREUR_RAMPE_PARAMETRES, MOTIFS_ERREUR_RAMPE, machineRampe, traceRampe, type EtatRampe, type ParametresOutilRampe } from "./rampe.js";
 export { ID_MUR, CONSIGNE_MUR_1, CONSIGNE_MUR_2, ERREUR_SANS_PARAMETRES, ERREUR_DANS_OBJET, MOTIFS_ERREUR_MUR, type EtatMur } from "./mur.js";
 export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
