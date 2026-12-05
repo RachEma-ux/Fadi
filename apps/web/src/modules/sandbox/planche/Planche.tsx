@@ -147,6 +147,11 @@ import {
   longueurCable,
   ID_TRACER_CABLES,
   apercuOutilCable,
+  ID_PANNEAUX_SOLAIRES,
+  apercuOutilSolaire,
+  MOTIFS_ERREUR_SOLAIRE,
+  type EtatSolaire,
+  type ParametresOutilSolaire,
   MOTIFS_ERREUR_CABLE,
   type EtatCable,
   type ParametresOutilCable,
@@ -899,10 +904,12 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
-import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
+import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type SolaireVue, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
 const TAILLE_SYMBOLE_APPAREIL = 0.12;
 const COULEUR_BALISE_ELECTRICITE = "#c2410c";
+/** Couleur de dessin de la balise « Solaire » créée par les panneaux solaires (F21, lot 4) : constante d'interface. */
+const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
 import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
@@ -1486,6 +1493,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const parametresAppareilRef = useRef<ParametresOutilAppareil | null>(null);
   /** (F21, lot 2) Circuit du câble à tracer, choisi au panneau Réseaux électriques. */
   const parametresCableRef = useRef<ParametresOutilCable | null>(null);
+  const parametresSolaireRef = useRef<ParametresOutilSolaire>({ couleurBalise: COULEUR_BALISE_SOLAIRE });
   /** (F21, lot 1) Mode trame : le champ Mesures prend « 3x2 » ou un entraxe ; rend `true` s'il a pris la saisie. */
   const saisieTrameRef = useRef<(texte: string) => boolean>(() => false);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
@@ -1827,6 +1835,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
       ...(parametresCableRef.current ? { parametresCable: parametresCableRef.current } : {}),
+      parametresSolaire: parametresSolaireRef.current,
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -4320,7 +4329,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // F02, lot 1b : dans Ligne, Tab fait passer le second champ de « pente ; … » de la hauteur à la longueur.
       // Cas 2, lot 5 (n° 55 et 70) : dans Déplacer et Pousser-tirer, Tab fait défiler ce qu'attend Mesures (distance,
       // altitude ±0,00, altitude NGF), depuis la vue ou depuis Mesures. Maj + Tab garde la navigation au clavier.
-      if (e.key === "Tab" && !mod && !e.altKey && !e.shiftKey && (outilRef.current === "deplacer" || outilRef.current === "pousser-tirer" || outilRef.current === "ligne") && (dansMesures || cible === hoteRef.current)) {
+      // F21 (lots 1 et 4) : Tab change l'angle de référence d'un appareil et passe les panneaux solaires portrait / paysage.
+      if (e.key === "Tab" && !mod && !e.altKey && !e.shiftKey && (outilRef.current === "deplacer" || outilRef.current === "pousser-tirer" || outilRef.current === "ligne" || outilRef.current === ID_APPAREIL_ELECTRIQUE || outilRef.current === ID_PANNEAUX_SOLAIRES) && (dansMesures || cible === hoteRef.current)) {
         e.preventDefault();
         envoyerTouche("Tab", "enfoncee");
         envoyerTouche("Tab", "relachee");
@@ -11839,7 +11849,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // L'outil « Poser un appareil électrique » (Maj+B, Maj+E) ouvre le panneau sur l'onglet Appareils, en mode pose ; « Trame
   // de luminaires » (Maj+B, Maj+G) l'ouvre en mode trame : un clic sur la face de sol d'un local le choisit, l'aperçu bleu
   // se met à jour, « Poser » pose toute la trame en un pas. Aucune hauteur, taille ni repère n'est fourni par la Planche.
-  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | null>(null);
+  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | "solaire" | null>(null);
   // F21, lot 2 (maquettes f21-lot2a et f21-lot2b) : l'outil « Tracer les câbles » (Maj+B, Maj+J) ouvre le panneau sur
   // l'onglet Circuits, en mode câble ; le circuit du câble se choisit au panneau (par défaut celui choisi dans la liste).
   const [cableCircuit, setCableCircuit] = useState("");
@@ -11910,6 +11920,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setReseauErreur(null);
       setCableCircuit((c) => circuitValide(c) ?? circuitValide(reseauChoisi ?? "") ?? circuits(histRef.current.present.modele)[0]?.id ?? "");
     } else setReseauMode((x) => (x === "cable" ? null : x));
+  }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : l'outil « Panneaux solaires » (Maj+B, Maj+P) ouvre le
+  // panneau en mode solaire ; les champs sont ceux de l'outil (rien n'est proposé), l'aperçu est dessiné par l'outil.
+  useEffect(() => {
+    if (outilId === ID_PANNEAUX_SOLAIRES) {
+      setPanneau("reseaux-electriques");
+      setReseauMode("solaire");
+      setReseauErreur(null);
+    } else setReseauMode((x) => (x === "solaire" ? null : x));
   }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Câbles posés, pour la liste par circuit de l'onglet Circuits. */
   const lignesCables = ((): LigneCable[] => {
@@ -12051,8 +12070,51 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const ap = apercuOutilCable(e, contexte());
     return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_CABLE[ap] : null);
   };
-  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | null => {
+  /** Erreur de l'outil Panneaux solaires : la sienne, sinon le motif du refus de l'aperçu. */
+  const vueOutilErreurSolaire = (): string | null => {
+    const e = etatMachineRef.current as EtatSolaire | null;
+    if (!e) return null;
+    const ap = apercuOutilSolaire(e, contexte());
+    return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_SOLAIRE[ap] : null);
+  };
+  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | SolaireVue | null => {
     const m = hist.present.modele;
+    if (reseauMode === "solaire") {
+      const e = outilId === ID_PANNEAUX_SOLAIRES ? (etatMachineRef.current as EtatSolaire | null) : null;
+      const ap = e ? apercuOutilSolaire(e, contexte()) : null;
+      const ok = ap && typeof ap !== "string" ? ap : null;
+      const toit = e?.toiture ? m.annotations?.toitures?.[e.toiture] : undefined;
+      const nomToit = toit ? (m.racine.occurrences[toit.occurrence]?.nom || `${t("planche.reseaux.solaire.toiture")} ${toit.id}`) : "";
+      const mt = (x: number | null | undefined) => (x === null || x === undefined ? "" : texteMetres(x, separateurReseaux));
+      const deg = (x: number) => x.toFixed(1).replace(".", separateurReseaux);
+      const em = m.annotations?.reglages?.emplacement;
+      const plate = toit?.type === "plate";
+      return {
+        mode: "solaire",
+        pan: toit ? (plate ? t("planche.reseaux.solaire.toiture-plate", { nom: nomToit }) : t("planche.reseaux.solaire.pan-clique", { nom: nomToit, pan: String((e?.pan ?? 0) + 1), pente: deg(toit.pente ?? 0) })) : null,
+        plate,
+        largeur: mt(e?.largeur),
+        longueur: mt(e?.longueur),
+        orientation: e?.orientation ?? "portrait",
+        marge: mt(e?.marge),
+        joint: mt(e?.joint),
+        recul: mt(e?.recul),
+        fixations: e?.fixations === null || e?.fixations === undefined ? "" : String(e.fixations),
+        inclinaison: e?.inclinaison === null || e?.inclinaison === undefined ? "" : String(e.inclinaison).replace(".", separateurReseaux),
+        emplacement: plate ? (em ? t("planche.reseaux.solaire.emplacement-lu", { latitude: String(em.latitude).replace(".", separateurReseaux), nord: String(em.nord).replace(".", separateurReseaux) }) : null) : null,
+        soleil: ok?.rangees ? t(ok.rangees.jour === "21-decembre" ? "planche.reseaux.solaire.soleil-decembre" : "planche.reseaux.solaire.soleil-juin", { hauteur: deg(ok.rangees.soleil) }) : null,
+        entraxe: ok?.rangees ? t("planche.reseaux.solaire.entraxe-valeur", { entraxe: texteMetres(ok.rangees.entraxe, separateurReseaux), libre: texteMetres(ok.rangees.libre, separateurReseaux) }) : null,
+        resultat: ok
+          ? {
+              panneaux: ok.retires.length ? t("planche.reseaux.solaire.panneaux-retires", { nombre: String(ok.panneaux.length), retires: String(ok.retires.length) }) : String(ok.panneaux.length),
+              surface: `${texteMetres(ok.surface, separateurReseaux)} m²`,
+              fixations: String(ok.fixations),
+              rangees: ok.rangees ? t("planche.reseaux.solaire.rangees-valeur", { nombre: String(ok.rangees.nombre) }) : null,
+            }
+          : null,
+        peutPoser: !readOnly && ok !== null,
+      };
+    }
     if (reseauMode === "cable") {
       const e = outilId === ID_TRACER_CABLES ? (etatMachineRef.current as EtatCable | null) : null;
       const ap = e ? apercuOutilCable(e, contexte()) : null;
@@ -12129,6 +12191,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   const surPoseReseaux = (champ: string, valeur: string) => {
     setReseauErreur(null);
+    if (reseauMode === "solaire") {
+      configurerOutil(champ, valeur);
+      return;
+    }
     if (reseauMode === "cable") {
       if (champ === "circuit") {
         setCableCircuit(valeur);
@@ -12151,12 +12217,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
   };
   const poserReseauUi = () => {
-    if (reseauMode === "appareil" || reseauMode === "cable") configurerOutil("poser", "");
+    if (reseauMode === "appareil" || reseauMode === "cable" || reseauMode === "solaire") configurerOutil("poser", "");
     else if (reseauMode === "trame") poserTrameUi();
   };
   const annulerPoseReseaux = () => {
     setReseauErreur(null);
-    if (reseauMode === "appareil" || reseauMode === "cable") {
+    if (reseauMode === "appareil" || reseauMode === "cable" || reseauMode === "solaire") {
       configurerOutil("annuler", "");
       choisirOutil("selection");
     }
@@ -12164,7 +12230,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
-    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
+    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "solaire" ? entreeSandbox("outil", ID_PANNEAUX_SOLAIRES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
   // Panneau ouvert : chaque clic sur un mur l'ajoute à la liste s'il est raccordé au dernier (trois au plus). Les réglages
   // sont un état d'interface ; « Poser sur une feuille » ajoute la vue (un pas d'annulation), recalculée à chaque rendu.
@@ -15728,7 +15794,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <header className="canevas-panneau-tete">
             <h3>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -15898,7 +15964,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}
-                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
+                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "solaire" && outilId === ID_PANNEAUX_SOLAIRES ? (vueOutilErreurSolaire() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onOnglet={setReseauOnglet}
