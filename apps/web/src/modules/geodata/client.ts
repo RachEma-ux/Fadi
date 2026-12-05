@@ -2,7 +2,7 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
+import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, SitePrive, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
 
 export const RACINE_API = "/geodata/api";
 
@@ -29,6 +29,10 @@ const envoyer = <T,>(chemin: string, methode: string, corps?: unknown) => appele
 
 /** Emplacement enregistré (« Emplacements Projets ») : format de l'Emplacement de la Planche, révision pour modifier. */
 export interface EmplacementRecu extends EmplacementGeoData { id: string; revision: number; creeLe: string; modifieLe: string }
+/** Site privé (SU-3) tel que l'API le rend : géométrie WGS 84 taguée, portée privée, périmètres déclarés. */
+export interface SitePriveRecu extends SitePrive { id: string; actif: boolean; revision: number; creeLe: string; modifieLe: string }
+/** Corps envoyé pour un site : la géométrie retenue seulement, jamais un fichier. */
+export type CorpsSitePrive = Pick<SitePrive, "nom" | "origine" | "geometrie" | "perimetres">;
 
 export interface Fond { id: string; libelle: string; type: "neutre" | "raster"; tuiles: string[] | null; attribution: string; export: boolean; zoomMax: number | null }
 export interface EspaceRecu { espace: { id: string; type: string; creeLe: string }; roles: string[]; capacites: string[]; fonds: Fond[]; geocodage: { externe: boolean; message: string } }
@@ -268,6 +272,13 @@ export const api = {
   creerEmplacement: (e: EmplacementGeoData) => envoyer<EmplacementRecu>("/emplacements", "POST", e),
   modifierEmplacement: (id: string, revisionAttendue: number, e: EmplacementGeoData) => envoyer<EmplacementRecu>(`/emplacements/${encodeURIComponent(id)}`, "PUT", { ...e, revisionAttendue }),
   supprimerEmplacement: (id: string) => envoyer<void>(`/emplacements/${encodeURIComponent(id)}`, "DELETE"),
+  // Sites privés (SU-3) : la géométrie retenue dans le navigateur seulement (le fichier KML / KMZ ne quitte jamais l'appareil).
+  sites: () => appeler<{ sites: SitePriveRecu[]; garde: { actif: boolean; motif: string } }>("/sites"),
+  creerSite: (s: CorpsSitePrive) => envoyer<SitePriveRecu>("/sites", "POST", s),
+  modifierSite: (id: string, revisionAttendue: number, s: CorpsSitePrive) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}`, "PUT", { ...s, revisionAttendue }),
+  activerSite: (id: string) => envoyer<SitePriveRecu>(`/sites/${encodeURIComponent(id)}/activer`, "POST", {}),
+  desactiverSites: () => envoyer<{ desactives: number }>("/sites-desactiver", "POST", {}),
+  supprimerSite: (id: string) => envoyer<void>(`/sites/${encodeURIComponent(id)}`, "DELETE"),
   zones: () => appeler<{ zones: ZoneRecue[] }>("/zones"),
   creerZone: (corps: { nature: "zone" | "annotation"; nom: string; texte?: string; geometrie: unknown; provenance: "dessin" | "import" | "coordonnees" }) => envoyer<ZoneRecue>("/zones", "POST", corps),
   archiverZone: (id: string) => envoyer<{ id: string }>(`/zones/${encodeURIComponent(id)}/archiver`, "POST", {}),

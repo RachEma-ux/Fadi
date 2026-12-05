@@ -137,11 +137,11 @@ export function validerSitePrive(v: unknown): ValidationSitePrive {
   return { ok: true, site: { nom, origine, portee: "privee", geometrie: g.geometrie, perimetres: p.perimetres } };
 }
 
-/** Avertissements (jamais bloquants) : rayons déclarés qui ne croissent pas du local au régional. */
-export function avertissementsPerimetres(perimetres: readonly PerimetreAnalyse[]): string[] {
+/** Avertissements (jamais bloquants) : périmètres définis dont le rayon ne croît pas du local au régional. */
+export function avertissementsPerimetres(perimetres: readonly PerimetreAnalyse[]): { readonly echelle: EchellePerimetre; readonly precedente: EchellePerimetre }[] {
   const definis = perimetres.filter((p) => p.rayonM !== null) as { echelle: EchellePerimetre; rayonM: number }[];
-  const r: string[] = [];
-  for (let i = 1; i < definis.length; i++) if (definis[i]!.rayonM <= definis[i - 1]!.rayonM) r.push(`Le périmètre ${definis[i]!.echelle} n'est pas plus large que le périmètre ${definis[i - 1]!.echelle}.`);
+  const r: { echelle: EchellePerimetre; precedente: EchellePerimetre }[] = [];
+  for (let i = 1; i < definis.length; i++) if (definis[i]!.rayonM <= definis[i - 1]!.rayonM) r.push({ echelle: definis[i]!.echelle, precedente: definis[i - 1]!.echelle });
   return r;
 }
 

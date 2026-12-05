@@ -42,7 +42,7 @@ describe("site privé (SU-3) : validation", () => {
     const p = (r: (number | null)[]) => ECHELLES_PERIMETRE.map((echelle, i) => ({ echelle, rayonM: r[i] }));
     const ok = validerSitePrive({ nom: "S", origine: "dessin", geometrie: poly(), perimetres: p([500, null, 20_000, 10_000]) });
     expect(ok.ok).toBe(true);
-    if (ok.ok) expect(avertissementsPerimetres(ok.site.perimetres)).toHaveLength(1);
+    if (ok.ok) expect(avertissementsPerimetres(ok.site.perimetres)).toEqual([{ echelle: "regional", precedente: "territorial" }]);
     expect(validerSitePrive({ nom: "S", origine: "dessin", geometrie: poly(), perimetres: p([0, null, null, null]) })).toMatchObject({ ok: false, champ: "perimetres" });
     expect(validerSitePrive({ nom: "S", origine: "dessin", geometrie: poly(), perimetres: p([1, 2, 3]).slice(0, 3) })).toMatchObject({ ok: false, champ: "perimetres" });
     expect(validerSitePrive({ nom: "S", origine: "dessin", geometrie: poly(), perimetres: [...p([1, 2, 3, 4]).slice(0, 3), { echelle: "local", rayonM: 5 }] })).toMatchObject({ ok: false, champ: "perimetres" });
