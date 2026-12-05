@@ -831,6 +831,11 @@ export class VuePlanche {
 
   detruire(): void {
     this.observateur?.disconnect();
+    this.texturesArretees = true;
+    for (const x of this.relecturesTextures.values()) clearTimeout(x);
+    this.relecturesTextures.clear();
+    for (const x of this.texturesMatieres.values()) if (x instanceof THREE.Texture) x.dispose();
+    this.texturesMatieres.clear();
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
@@ -1583,8 +1588,12 @@ export class VuePlanche {
   }
 
   /** (F12, lot 4) État des dérivés de chaque image citée (lu une fois au serveur) et dérivés chargés. */
-  private etatsTextures = new Map<string, TextureLue | null | "chargement">();
+  private etatsTextures = new Map<string, { readonly lue: TextureLue | null; readonly le: number } | "chargement">();
   private texturesMatieres = new Map<string, THREE.Texture | "chargement">();
+  /** Relectures programmées de l'état des dérivés (au plus 8 par image, toutes les 15 s). */
+  private relecturesTextures = new Map<string, ReturnType<typeof setTimeout>>();
+  private relecturesFaites = new Map<string, number>();
+  private texturesArretees = false;
 
   /**
    * Dérivé à afficher pour une matière texturée : niveau tiré des pixels utiles à l'écran (taille réelle d'une répétition
@@ -1596,20 +1605,34 @@ export class VuePlanche {
     if (etat === undefined) {
       this.etatsTextures.set(tx.image, "chargement");
       void lireTexture(tx.image).then((x) => {
-        this.etatsTextures.set(tx.image, x);
-        if (x && x.derives.some((d) => d.etat === "pret") && this.modele) this.majModele(this.modele);
+        this.etatsTextures.set(tx.image, { lue: x, le: Date.now() });
+        if (x && x.derives.some((d) => d.etat === "pret") && this.modele && !this.texturesArretees) this.majModele(this.modele);
       });
       return null;
     }
-    if (etat === null || etat === "chargement") return null;
+    if (etat === "chargement" || etat.lue === null) return null;
+    const lue = etat.lue;
     const hauteurPx = this.moteur.domElement.clientHeight || this.moteur.domElement.height;
     const besoin = besoinPixels(tx.largeur, hauteurPx / (2 * this.demiHauteurParallele()), this.moteur.getPixelRatio());
-    const choix = choisirDerive(etat.derives, niveauPourAffichage(besoin, tx.pixels), false);
-    // Rien de prêt : l'état sera relu à la prochaine mise à jour (dérivés en cours de production).
-    if (!choix) {
-      this.etatsTextures.delete(tx.image);
-      return null;
+    const voulu = niveauPourAffichage(besoin, tx.pixels);
+    const choix = choisirDerive(lue.derives, voulu, false);
+    // Niveau voulu pas encore prêt (dérivés en cours de production) : l'état est relu 15 s plus tard (8 fois au plus par
+    // image), et la vue passe au niveau voulu dès qu'il est produit, sans attendre une autre mise à jour du modèle.
+    if ((!choix || choix.niveau !== voulu) && !this.relecturesTextures.has(tx.image)) {
+      const n = this.relecturesFaites.get(tx.image) ?? 0;
+      if (n < 8) {
+        this.relecturesFaites.set(tx.image, n + 1);
+        this.relecturesTextures.set(
+          tx.image,
+          setTimeout(() => {
+            this.relecturesTextures.delete(tx.image);
+            this.etatsTextures.delete(tx.image);
+            if (this.modele) this.majModele(this.modele);
+          }, 15000),
+        );
+      }
     }
+    if (!choix) return null;
     const cle = `${tx.image}:${choix.niveau}.${choix.format}`;
     const deja = this.texturesMatieres.get(cle);
     if (deja instanceof THREE.Texture) return deja;
@@ -1622,7 +1645,7 @@ export class VuePlanche {
         texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
         texture.anisotropy = this.moteur.capabilities.getMaxAnisotropy();
         this.texturesMatieres.set(cle, texture);
-        if (this.modele) this.majModele(this.modele);
+        if (this.modele && !this.texturesArretees) this.majModele(this.modele);
       },
       undefined,
       () => this.texturesMatieres.delete(cle),
