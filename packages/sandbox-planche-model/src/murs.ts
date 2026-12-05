@@ -828,6 +828,7 @@ export function estBaie(v: unknown): v is BaieMur {
     (b["vantaux"] === 1 || b["vantaux"] === 2) &&
     (b["main"] === "gauche" || b["main"] === "droite") &&
     (b["cote"] === "gauche" || b["cote"] === "droite") &&
+    (b["menuiserie"] === undefined || (typeof b["menuiserie"] === "string" && b["menuiserie"].length > 0 && b["menuiserie"].length <= 40)) &&
     (b["repere"] === undefined || (typeof b["repere"] === "string" && b["repere"].trim().length > 0 && b["repere"].length <= 16))
   );
 }

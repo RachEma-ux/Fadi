@@ -1226,6 +1226,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-rampe node apps/web/e2e/planche-rampe.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de la menuiserie générée (famille F07, lot 5, point 99) — Maj+B, Maj+F ; valeurs vides refusées avec leur motif, génération dans la baie en un pas, double-clic (panneau, dormant régénéré), baie élargie suivie dans le même pas, Retirer (apps/web/e2e/planche-menuiserie.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-menuiserie node apps/web/e2e/planche-menuiserie.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du sol et des plinthes d'un local (famille F07, lot 6, point 108) — Maj+B, Maj+L ; valeurs vides refusées avec leur motif, sol et plinthe générés en un pas et coupés à la porte, double-clic (panneau, hauteur régénérée), porte changée suivie dans le même pas, Retirer la plinthe (apps/web/e2e/planche-sol-plinthes.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-sol-plinthes node apps/web/e2e/planche-sol-plinthes.mjs 2>&1 | tee -a e2e.log
       - name: Recette des courbes libres (F03, lots 0 et 1) — Maj+Q, B et T ; Bézier (point lisse tiré), Info entité (segments modifiés en un pas), courbe par points fermée avec sa face, courbe croisée refusée, boutons du téléphone (apps/web/e2e/planche-courbes-libres.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
