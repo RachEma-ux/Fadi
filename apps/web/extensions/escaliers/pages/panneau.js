@@ -26,13 +26,17 @@
   var requete = 0;
   var poseEnCours = false;
   var textePose = "";
-  var PARTIES = [
-    { id: "geometrie", nom: t("Géométrie", "Geometry") },
-    { id: "limites", nom: t("Emprise et objectifs", "Space and targets") },
-    { id: "contexte", nom: t("Matière et contexte", "Material and context") },
+  var PARTIES=[
+    {id:"type",nom:t("01 — Typologie","01 — Layout")},
+    {id:"matiere",nom:t("02 — Matière et construction","02 — Material and construction")},
+    {id:"contexte",nom:t("03 — Contexte Bâtiment","03 — Building context")},
+    {id:"geometrie",nom:t("04 — Dimensionnement","04 — Dimensions")},
+    {id:"limites",nom:t("06 — Emprise et contraintes","06 — Space and constraints")},
+    {id:"garde",nom:t("07 — Garde-corps et mains courantes","07 — Guards and handrails")}
   ];
+  var MATIERE=["matiere","materiau","revetement","construction","epaisseurMarche"];
   var LIMITE = ["tremie", "tlong", "tlarg", "epaisseur", "epaisseurMarche", "epaisseurPlancher", "longueurDisponible", "largeurDisponible", "foulee", "blondelCible", "ouverture", "dalle", "echappeeCible"];
-  var CONTEXTE = ["matiere", "materiau", "usage", "usageBatiment", "exposition", "niveauDepart", "niveauArrivee", "afficherDalles", "showFloors", "material", "building", "exposure", "fromLevel", "toLevel"];
+  var CONTEXTE = ["usage","fonction","exposition","depart","arrivee","afficherDalles","niveauDepart","niveauArrivee","showFloors","building","exposure","fromLevel","toLevel"];
   var ICONES = {
     droit: "M4 26H14V19H24V12H34V5H46",
     palier: "M4 26H14V20H22V14H34V8H46",
@@ -53,6 +57,41 @@
     x.appendChild(svg("path", { d: Object.hasOwn(ICONES, type) ? ICONES[type] : ICONES.droit, fill: "none", stroke: "currentColor", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" }));
     return x;
   };
+  // Illustrations axonométriques autonomes : aucun moteur 3D ni chargement réseau.
+  var vignetteType = function (type) {
+    var x = svg("svg", { viewBox: "0 0 120 96", "aria-hidden": "true", focusable: "false", class: "vignette-escalier" });
+    var marches = [];
+    var rect = function (a,b,w,d,z) { marches.push({ p:[[a,b],[a+w,b],[a+w,b+d],[a,b+d]], z:z }); };
+    var vol = function (a,b,n,dx,dy,z) {
+      for (var i=0;i<n;i++) rect(a+i*dx,b+i*dy,dx===0?2.4:Math.abs(dx),dy===0?2.4:Math.abs(dy),z+i*.46);
+    };
+    if (type==="droit") vol(0,0,9,.64,0,.46);
+    else if (type==="palier") {vol(0,0,4,.64,0,.46);rect(2.56,0,1.6,2.4,1.84);vol(4.16,0,4,.64,0,2.3);}
+    else if (type==="l" || type==="balance") {
+      vol(0,0,4,.64,0,.46);
+      if(type==="balance") {
+        for(var i=0;i<3;i++){var a=i*Math.PI/6,b=(i+1)*Math.PI/6; marches.push({p:[[2.56,2.4],[2.56+2.4*Math.sin(a),2.4-2.4*Math.cos(a)],[2.56+2.4*Math.sin(b),2.4-2.4*Math.cos(b)]],z:2.3+i*.46});}
+        vol(2.56,2.4,4,0,.64,3.68);
+      } else {rect(2.56,0,2.4,2.4,1.84);vol(2.56,2.4,4,0,.64,2.3);}
+    } else if (type==="u") {vol(0,0,4,.64,0,.46);rect(2.56,0,1.5,4.8,1.84);vol(1.92,2.4,4,-.64,0,2.3);}
+    else if(type==="helicoidal"||type==="courbe"){
+      var r=type==="helicoidal"?.35:1.65, R=type==="helicoidal"?2.5:3.6;
+      for(var j=0;j<10;j++){var a=j*.34,b=a+.34; marches.push({p:[[r*Math.cos(a),r*Math.sin(a)],[R*Math.cos(a),R*Math.sin(a)],[R*Math.cos(b),R*Math.sin(b)],[r*Math.cos(b),r*Math.sin(b)]],z:.46*(j+1)});}
+    } else {vol(0,2.4,4,.64,0,.46);rect(2.56,0,1.5,7.2,1.84);vol(4.06,0,4,.64,0,2.3);vol(4.06,4.8,4,.64,0,2.3);}
+    var projection=function(p,z){return [p[0]*.88-p[1]*.75,(p[0]+p[1])*.32-z];};
+    var all=[]; marches.forEach(function(m){m.p.forEach(function(p){all.push(projection(p,m.z),projection(p,m.z-.24));});});
+    var minX=Math.min.apply(null,all.map(function(p){return p[0];})),maxX=Math.max.apply(null,all.map(function(p){return p[0];}));
+    var minY=Math.min.apply(null,all.map(function(p){return p[1];})),maxY=Math.max.apply(null,all.map(function(p){return p[1];}));
+    var k=Math.min(104/(maxX-minX),80/(maxY-minY));
+    var point=function(p,z){var q=projection(p,z);return [60+(q[0]-(minX+maxX)/2)*k,48+(q[1]-(minY+maxY)/2)*k].join(",");};
+    var polygon=function(points,fill){x.appendChild(svg("polygon",{points:points.join(" "),fill:fill,stroke:"#4b5157","stroke-width":".65","stroke-linejoin":"round"}));};
+    marches.sort(function(a,b){return a.p.reduce(function(s,p){return s+p[0]+p[1];},0)/a.p.length-b.p.reduce(function(s,p){return s+p[0]+p[1];},0)/b.p.length;});
+    marches.forEach(function(m){
+      for(var i=0;i<m.p.length;i++){var a=m.p[i],b=m.p[(i+1)%m.p.length];polygon([point(a,m.z),point(b,m.z),point(b,m.z-.24),point(a,m.z-.24)],i%2?"#69737d":"#9aa1a8");}
+      polygon(m.p.map(function(p){return point(p,m.z);}),"#d3c0a6");
+    });
+    return x;
+  };
   var btn = function (label) {
     var x = document.createElement("button");
     x.type = "button";
@@ -66,7 +105,7 @@
     groupe.setAttribute("aria-label", champ.libelle);
     champ.choix.forEach(function (o) {
       var b = btn(o.libelle);
-      b.prepend(iconeType(o.valeur));
+      b.prepend(vignetteType(o.valeur));
       b.dataset.typologie = o.valeur;
       b.setAttribute("aria-pressed", String(o.valeur === select.value));
       b.disabled = o.inactif === true || typeof o.motif === "string";
@@ -100,20 +139,101 @@
     var taille = Math.max(maxx - minx, maxy - miny);
     if (!(taille > 0)) return null;
     var largeur = (maxx - minx) / taille * 84, hauteur = (maxy - miny) / taille * 84;
-    var x = svg("svg", { viewBox: "0 0 100 100", "aria-hidden": "true", focusable: "false" });
+    var x = svg("svg", { viewBox: "0 0 100 112", "aria-hidden": "true", focusable: "false" });
     propres.forEach(function (tr) {
       var points = tr.map(function (p) { return ((100 - largeur) / 2 + (p[0] - minx) / taille * 84) + "," + ((100 - hauteur) / 2 + (maxy - p[1]) / taille * 84); });
       x.appendChild(svg("polyline", { points: points.join(" "), fill: "none", stroke: "currentColor", "stroke-width": "1.25", "stroke-linejoin": "round" }));
     });
+    var texteCote=function(a,b,c){var txt=svg("text",{x:a,y:b,"font-size":"5","text-anchor":"middle",fill:"#30363b"});txt.textContent=c;return txt;};
+    var cote=function(v){return v.toLocaleString(en?"en":"fr",{maximumFractionDigits:3})+" m";};
+    var gauche=(100-largeur)/2,droite=gauche+largeur,bas=(100+hauteur)/2;
+    x.appendChild(svg("path",{d:"M"+gauche+" "+(bas+3)+"H"+droite+" M"+gauche+" "+(bas+1)+"v4 M"+droite+" "+(bas+1)+"v4",stroke:"#59636b","stroke-width":".5",fill:"none"}));
+    x.appendChild(texteCote(50,bas+9,cote(maxx-minx)));
+    x.appendChild(texteCote(50,108,t("Hauteur / profondeur : ","Height / depth: ")+cote(maxy-miny)));
     return x;
   };
+  var numeroSimulation = function(v) { return Number(String(v).replace(",", ".")); };
+  var exempleSimulation = { hauteur:"5.50", nombre:"32", giron:"0.28625", largeur:"1.50", hauteurCible:"0.175", epaisseurMarche:"0.04", modeHauteur:"fixe", materiau:"beton", usage:"enseignement", fonction:"principal", exposition:"interieur" };
+  var appliquerExemple = function () {
+    Object.entries(exempleSimulation).forEach(function ([id, valeur]) {
+      var champ = el("champ-" + id);
+      if (!champ) return;
+      if (champ.tagName === "SELECT" && !Array.from(champ.options).some(function (o) { return o.value === valeur && !o.disabled; })) return;
+      champ.value = valeur;
+    });
+  };
+  var exempleInitialise = false;
+  var regulateurs = null;
+  var recalculerNombre=function(){var mode=el("champ-modeHauteur"),c=el("champ-hauteurCible"),h=el("champ-hauteur"),n=el("champ-nombre");if(mode&&mode.value==="cible"&&c&&h&&n&&numeroSimulation(c.value)>0&&numeroSimulation(h.value)>0)n.value=String(Math.max(2,Math.round(numeroSimulation(h.value)/numeroSimulation(c.value))));};
+  var synchroniserRegulateurs = function () {
+    recalculerNombre();
+    if (!regulateurs) return;
+    var h=el("champ-hauteur"),n=el("champ-nombre"),g=el("champ-giron"),w=el("champ-largeur");
+    if(!h||!n||!g||!w)return;
+    var valeurs=[numeroSimulation(h.value),numeroSimulation(n.value),100*(2*numeroSimulation(h.value)/numeroSimulation(n.value)+numeroSimulation(g.value)),numeroSimulation(w.value)];
+    regulateurs.forEach(function(r,i){
+      var v=valeurs[i];
+      r.sortie.textContent=Number.isFinite(v)&&v>0?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:i===1?0:2})+(i===1?"":i===2?" cm":" m"):"—";
+      if(Number.isFinite(v)&&v>0){
+        // Le curseur de contremarches reste dans la plage prise en charge par le Worker,
+        // même si une saisie manuelle ou le calcul par hauteur cible dépasse cette plage.
+        r.input.min=String(i===1?r.min:Math.min(r.min,v));
+        r.input.max=String(i===1?r.max:Math.max(r.max,v));
+        r.input.value=String(v);
+      }
+    });
+  };
+  var ajouterRegulateurs = function(f) {
+    var spec=[
+      ["hauteur",t("Hauteur à franchir","Total rise"),.5,6,.01],
+      ["nombre",t("Nombre de contremarches","Risers"),2,40,1],
+      ["blondel",t("Valeur de Blondel","Blondel value"),50,75,.25],
+      ["largeur",t("Largeur de l’escalier","Stair width"),.5,3,.05]
+    ];
+    var sec=document.createElement("section");sec.className="section-parametres regulateurs";
+    var titre=document.createElement("h2");titre.textContent=t("Réglages interactifs","Interactive controls");sec.appendChild(titre);
+    var note=document.createElement("p");note.className="aide";note.textContent=t("Exemple modifiable : les valeurs de simulation ne sont ni des données du projet ni des règles. Les niveaux réels sont confirmés lors de la pose.","Editable example: simulation values are neither project data nor rules. Actual levels are confirmed at placement.");sec.appendChild(note);
+    regulateurs=spec.map(function(s){
+      var row=document.createElement("div");row.className="regulateur";
+      var label=document.createElement("label");label.textContent=s[1];label.htmlFor="regulateur-"+s[0];
+      var sortie=document.createElement("output");sortie.htmlFor=label.htmlFor;
+      var input=document.createElement("input");input.type="range";input.id=label.htmlFor;input.min=s[2];input.max=s[3];input.step=s[4];
+      input.addEventListener("input",function(){
+        var H=el("champ-hauteur"),N=el("champ-nombre"),G=el("champ-giron"),W=el("champ-largeur");
+        var oldB=100*(2*numeroSimulation(H.value)/numeroSimulation(N.value)+numeroSimulation(G.value));
+        var v=Number(input.value),B=s[0]==="blondel"?v:oldB;
+        if(s[0]==="hauteur")H.value=String(v);
+        if(s[0]==="nombre"){N.value=String(v);if(el("champ-modeHauteur"))el("champ-modeHauteur").value="fixe";}
+        recalculerNombre();
+        if(s[0]==="largeur")W.value=String(v);
+        if(s[0]!=="largeur"&&Number.isFinite(B)) G.value=String(Math.round((B/100-2*numeroSimulation(H.value)/numeroSimulation(N.value))*1e8)/1e8);
+        synchroniserRegulateurs();
+        clearTimeout(minuterie);requete++;
+        minuterie=setTimeout(function(){appeler("etat");},60);
+      });
+      row.appendChild(label);row.appendChild(sortie);row.appendChild(input);sec.appendChild(row);
+      return {input:input,sortie:sortie,min:s[2],max:s[3]};
+    });
+    var reset=btn(t("Réinitialiser l’exemple","Reset example"));
+    reset.addEventListener("click",function(){appliquerExemple();synchroniserRegulateurs();clearTimeout(minuterie);appeler("etat");});
+    sec.appendChild(reset);f.appendChild(sec);synchroniserRegulateurs();
+  };
+  var cleSimulationEtude="",resultatSimulationEtude=null;
   var dessinerSimulation = function (e) {
     var sec = el("simulation");
     var champ = e.formulaire.find(function (c) { return c.id === "type"; });
     sec.hidden = !champ || (onglet !== "generer" && onglet !== "rouvrir");
     if (sec.hidden) return;
+    synchroniserRegulateurs();
     var type = el("champ-type").value;
     var simulation = e.simulation || {};
+    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)){
+      var cle=JSON.stringify(lireValeurs());
+      if(cle!==cleSimulationEtude){cleSimulationEtude=cle;resultatSimulationEtude=null;
+        fadi.action("poser-etude-native",{mode:"simulation",type:type,conception:lireValeurs()}).then(function(s){if(cle===cleSimulationEtude&&cle===JSON.stringify(lireValeurs())&&onglet==="generer"){resultatSimulationEtude=s;if(dernier)dessinerSimulation(dernier);}},function(){if(cle===cleSimulationEtude){resultatSimulationEtude={erreur:"indisponible"};if(dernier)dessinerSimulation(dernier);}});
+      }
+      if(resultatSimulationEtude)simulation=resultatSimulationEtude;
+    }
     var apercu = el("apercu-natif");
     var native = simulation.previsualisation;
     apercu.textContent = "";
@@ -146,7 +266,7 @@
     var barre = el("vues-simulation");
     barre.setAttribute("aria-label", t("Vues de la simulation", "Simulation views"));
     if (!barre.childElementCount) [
-      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["indicateurs", t("Indicateurs", "Indicators")],
+      ["plan", t("Plan", "Plan")], ["coupe", t("Coupe", "Section")], ["detail", t("Marche", "Tread")], ["tableau", t("Tableau", "Schedule")], ["indicateurs", t("Indicateurs", "Indicators")],
     ].forEach(function (v) {
       var b = btn(v[1]);
       b.dataset.vueSimulation = v[0];
@@ -157,8 +277,16 @@
     var zone = el("schema-simulation");
     zone.textContent = "";
     var note = el("legende-simulation");
-    if (vueSimulation === "indicateurs") {
-      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : e.resultats;
+    if(onglet==="generer"&&Object.hasOwn(typesEtude,type)&&(!resultatSimulationEtude||resultatSimulationEtude.erreur)){
+      note.textContent=resultatSimulationEtude?t("Étude non calculable : vérifiez les paramètres.","Study cannot be calculated: check parameters.")+" ("+resultatSimulationEtude.erreur+")":t("Calcul natif en cours…","Native calculation…");return;
+    }
+    if(vueSimulation==="tableau"){
+      var table=document.createElement("table"),head=document.createElement("tr");
+      [t("Rang","Rise"),t("Altitude (m)","Level (m)"),t("Surface (m²)","Area (m²)")].forEach(function(v){cellule(head,v,"",true);});table.appendChild(head);
+      (simulation.tableau||[]).forEach(function(q){var row=document.createElement("tr");[q.rang,q.altitude,q.surface].forEach(function(v){cellule(row,v===null?"—":typeof v==="number"?v.toLocaleString(en?"en":"fr",{maximumFractionDigits:3}):String(v),"n");});table.appendChild(row);});
+      zone.appendChild(table);note.textContent=t("Nomenclature des surfaces nominales.","Nominal surface schedule.");
+    } else if (vueSimulation === "indicateurs") {
+      var mesures = Array.isArray(simulation.indicateurs) ? simulation.indicateurs : Object.hasOwn(typesEtude,type)&&Number.isFinite(simulation.surfaceM2)?[{libelle:t("Surface nominale","Nominal area"),valeur:simulation.surfaceM2.toFixed(3)+" m²"},{libelle:t("Volume nominal","Nominal volume"),valeur:simulation.volumeM3.toFixed(3)+" m³"},{libelle:t("Giron","Going"),valeur:simulation.giron.toFixed(3)+" m"}]:e.resultats;
       var r = document.createElement("dl"); r.className = "resultats";
       mesures.forEach(function (m) {
         var dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -178,8 +306,12 @@
       }
       var figure = (!simulation.type || simulation.type === type) && modeleSchema(traits);
       if (figure) zone.appendChild(figure);
-      else if (vueSimulation === "plan") zone.appendChild(iconeType(type));
-      note.textContent = figure ? t("Schéma 2D de calcul ; la géométrie 3D reste dans la Planche.", "2D calculation diagram; 3D geometry remains in Planche.")
+      else if (vueSimulation === "plan") zone.appendChild(vignetteType(type));
+      note.textContent = figure && vueSimulation === "coupe" && simulation.coupeDeveloppee
+        ? (simulation.voleesProfil === 2
+          ? t("Coupe développée sur la ligne de foulée. Après le palier, même profil pour les deux volées.", "Developed section along the walking line. Both flights share the same profile after the landing.")
+          : t("Coupe développée sur la ligne de foulée, sans coupe du bâtiment.", "Developed section along the walking line, not a building section."))
+        : figure ? t("Schéma 2D coté du calcul ; la géométrie 3D reste dans la Planche.", "Dimensioned 2D calculation diagram; 3D geometry remains in Planche.")
         : vueSimulation === "plan" ? t("Pictogramme de typologie, non coté. La géométrie 3D reste dans la Planche.", "Undimensioned type icon. 3D geometry remains in Planche.")
           : t("Coupe non évaluée avec ces paramètres.", "Section not assessed with these parameters.");
     }
@@ -188,8 +320,8 @@
     var sec = el("carte-bim");
     var actions = el("actions-carte-bim");
     actions.textContent = "";
-    sec.hidden = !carte || !Array.isArray(carte.commandes) || !carte.commandes.length;
-    if (sec.hidden) return;
+    sec.hidden=false;
+    if(!carte||!Array.isArray(carte.commandes)||!carte.commandes.length)carte={titre:t("Objet Escalier BIM","BIM stair object"),description:t("Sélectionnez un escalier natif pour les actions sur l’objet.","Select a native stair for object actions."),commandes:[["modele-3d","Modèle 3D","3D model"],["plans-coupes","Plans et coupes","Plans and sections"],["quantitatifs","Quantitatifs","Quantities"],["tremies","Trémies","Openings"],["ifc-json","IFC / JSON","IFC / JSON"],["controles","Contrôles","Checks"]].map(function(v){return {id:v[0],libelle:t(v[1],v[2]),motif:t("Objet natif requis","Native object required")};})};
     el("titre-carte-bim").textContent = carte.titre || t("Carte objet escalier BIM", "BIM stair object card");
     var p = el("description-carte-bim");
     p.textContent = carte.description || "";
@@ -250,7 +382,7 @@
         return;
       }
       montrer(courant);
-      var r = await fadi.action("poser-droit-natif", { largeur: propos.largeur, contremarches: propos.nombre, giron: propos.giron });
+      var r = await fadi.action("poser-droit-natif",Object.assign({largeur:propos.largeur,contremarches:propos.nombre,giron:propos.giron},valeurs.modeHauteur!==undefined?{hauteur:propos.hauteur,conception:valeurs}:{}));
       etatPoseDroit(r && r.annule ? "" : t("Escalier droit implanté", "Straight stair placed"));
     } catch (e) {
       etatPoseDroit(e && e.message ? e.message : t("Pose non disponible", "Placement unavailable"));
@@ -280,6 +412,7 @@
       x.addEventListener("click", function () {
         if (o.id === onglet) return;
           clearTimeout(minuterie);
+        changerOngletEtude(o.id);
         onglet = o.id;
         choisie = null;
         formulaireDe = null;
@@ -294,6 +427,7 @@
     var barre = el("barre");
     barre.textContent = "";
     ONGLETS.filter(function (o) { return o.id === onglet; })[0].boutons.forEach(function (b) {
+      if(onglet==="generer"&&b.action==="generer-escalier"&&el("champ-type")&&Object.hasOwn(typesEtude,el("champ-type").value))return;
       if (onglet === "rouvrir" && droitNatifRelu && b.action === "regenerer-escalier") return;
       var x = document.createElement("button");
       x.type = "button";
@@ -306,6 +440,9 @@
       });
       barre.appendChild(x);
     });
+    if(onglet==="generer"||onglet==="rouvrir"){
+      [["importer-conception",t("Importer JSON","Import JSON")],["exporter-conception",t("Exporter JSON","Export JSON")],["exporter-marches",t("Exporter CSV des marches","Export tread CSV")]].forEach(function(a){var b=btn(a[1]);b.addEventListener("click",function(){if(a[0]==="importer-conception")formulaireDe=null;appeler(a[0]);});barre.appendChild(b);});
+    }
   };
   // Le formulaire n'est redessiné qu'au changement d'onglet ou de champs : la saisie en cours n'est jamais écrasée.
   // Rouvrir : un autre escalier choisi change la clé, et ses paramètres remplacent ceux du précédent.
@@ -317,12 +454,14 @@
     if (formulaireDe === cle) return;
     formulaireDe = cle;
     f.textContent = "";
+    regulateurs = null;
     var carte = onglet === "generer" || onglet === "rouvrir";
     var parties = {};
     var partie = function (id) {
       if (!parties[id]) {
-        var group = document.createElement("section");
-        var titre = document.createElement("h2");
+        var group = document.createElement("details");
+        group.open = ["type","matiere","contexte","geometrie"].indexOf(id)>=0;
+        var titre = document.createElement("summary");
         titre.textContent = PARTIES.find(function (p) { return p.id === id; }).nom;
         group.className = "section-parametres";
         var grille = document.createElement("div");
@@ -349,6 +488,7 @@
         });
         i.addEventListener("change", function () {
           clearTimeout(minuterie);
+          recalculerNombre();
           appeler("etat");
         });
       } else {
@@ -359,13 +499,14 @@
           clearTimeout(minuterie);
           // Invalide les réponses en vol dès la saisie, indépendamment de la temporisation d'affichage.
           requete++;
+          synchroniserRegulateurs();
           minuterie = setTimeout(function () { appeler("etat"); }, 300);
         });
       }
       i.id = "champ-" + c.id;
       i.name = c.id;
       i.value = c.valeur;
-      var cible = carte ? partie(CONTEXTE.indexOf(c.id) >= 0 ? "contexte" : LIMITE.indexOf(c.id) >= 0 ? "limites" : "geometrie") : f;
+      var cible=carte?partie(c.id==="type"?"type":["gardeCote","gardeHauteur"].indexOf(c.id)>=0?"garde":MATIERE.indexOf(c.id)>=0?"matiere":CONTEXTE.indexOf(c.id)>=0?"contexte":LIMITE.indexOf(c.id)>=0?"limites":"geometrie"):f;
       cible.appendChild(l);
       cible.appendChild(i);
       if (carte && c.id === "type" && c.choix) {
@@ -376,6 +517,17 @@
     });
     if (carte) PARTIES.forEach(function (p) { if (parties[p.id]) f.appendChild(parties[p.id].group); });
     f.hidden = champs.length === 0;
+    if (onglet === "generer" && ["hauteur","nombre","giron","largeur"].every(function(k){return !!el("champ-"+k);})) {
+      if (!exempleInitialise) {
+        exempleInitialise=true;
+        if (["hauteur","nombre","giron","largeur"].every(function(k){return !el("champ-"+k).value.trim();})) {
+          appliquerExemple();
+          // Calcul uniquement, jamais une commande de création.
+          clearTimeout(minuterie);minuterie=setTimeout(function(){if(onglet==="generer")appeler("etat");},0);
+        }
+      }
+      ajouterRegulateurs(f);
+    }
   };
   var typesEtude = {
     courbe: t("Courbe", "Curved"),
@@ -384,7 +536,7 @@
   };
   var materiauxDeclares = {
     beton: t("Béton", "Concrete"), bois: t("Bois", "Timber"), acier: t("Acier", "Steel"),
-    mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
+    pierre:t("Pierre","Stone"),verre:t("Verre","Glass"),mixte: t("Mixte", "Mixed"), autre: t("Autre", "Other"),
   };
   var contextesDeclares = { interieur: t("Intérieur", "Interior"), exterieur: t("Extérieur", "Exterior") };
   var lireDeclarationsEtude = function (r) {
@@ -421,16 +573,38 @@
       t("Les déclarations ne modifient pas l’apparence du modèle.", "Declarations do not change the model appearance."),
     ].join(" · ");
   };
-  var etudeChoisie = "courbe";
+  // La réponse native survit au renouvellement du formulaire par le Worker.
+  var poseEtudeEnCours = false, recuEtude = "", sessionEtude = 0;
+  var changerOngletEtude = function (suivant) {
+    if (suivant !== onglet && (suivant === "generer" || onglet === "generer")) {
+      sessionEtude++;
+      recuEtude = "";
+    }
+  };
+  var montrerPoseEtude = function () {
+    if (onglet !== "generer") return;
+    var actions = el("actions-etudes-natives"), type = el("champ-type");
+    var formeEtude = !!type && Object.hasOwn(typesEtude, type.value);
+    // Même si le dernier état du Worker revient à un type historique, garder le reçu
+    // de l’opération déjà traitée, sans réafficher une commande indisponible.
+    el("etudes-natives").hidden = !formeEtude && !recuEtude;
+    actions.hidden = !formeEtude;
+    el("aide-etudes-natives").hidden = !formeEtude;
+    el("etat-etudes-natives").textContent = recuEtude;
+    var bouton = actions.querySelector("[data-poser-etude]");
+    if (bouton) bouton.disabled = poseEtudeEnCours;
+    if (type) type.disabled = poseEtudeEnCours;
+  };
   var etudeOnglet = null;
   var droitNatifRelu = false;
   var afficherEtudesNatives = function () {
     var section = el("etudes-natives");
-    section.hidden = onglet !== "generer" && onglet !== "rouvrir";
-    if (section.hidden || etudeOnglet === onglet) return;
-    etudeOnglet = onglet;
+    var selectionType=el("champ-type"),cleEtude=onglet+":"+(selectionType?selectionType.value:"");
+    section.hidden=onglet!=="rouvrir"&&(onglet!=="generer"||!selectionType||!Object.hasOwn(typesEtude,selectionType.value));
+    if (section.hidden || etudeOnglet === cleEtude) { montrerPoseEtude(); return; }
+    etudeOnglet=cleEtude;
     droitNatifRelu = false;
-    el("titre-etudes-natives").textContent = t("Études natives entre niveaux", "Native studies between levels");
+    el("titre-etudes-natives").textContent = t("Implantation et réouverture natives", "Native placement and reopening");
     el("aide-etudes-natives").textContent = t(
       "Marches et paliers dans la Planche. Supports et garde-corps non validés. Pas de trémie ni d’IFC pour ces formes.",
       "Treads and landings in Planche. Supports and guards are not certified. No opening or IFC for these shapes.");
@@ -438,48 +612,47 @@
     var statut = el("etat-etudes-natives");
     actions.textContent = "";
     statut.textContent = "";
+    actions.hidden = false;
+    el("aide-etudes-natives").hidden = false;
     var estPose = onglet === "generer";
-    var liste;
     var bouton = btn(estPose ? t("Poser l’étude dans la Planche", "Place study in Planche") : t("Lire l’escalier natif sélectionné", "Read selected native stair"));
-    if (estPose) {
-      var label = document.createElement("label");
-      liste = document.createElement("select");
-      liste.id = "type-etude-native";
-      label.htmlFor = liste.id;
-      label.textContent = t("Forme d’étude", "Study shape");
-      Object.keys(typesEtude).forEach(function (type) {
-        var opt = document.createElement("option");
-        opt.value = type;
-        opt.textContent = typesEtude[type];
-        liste.appendChild(opt);
-      });
-      liste.value = etudeChoisie;
-      liste.addEventListener("change", function () { etudeChoisie = liste.value; });
-      actions.appendChild(label);
-      actions.appendChild(liste);
-    }
+    if (estPose) bouton.dataset.poserEtude = "";
     var modifierDroit;
     bouton.addEventListener("click", function () {
       if (modifierDroit) { modifierDroit.remove(); modifierDroit = null; }
       droitNatifRelu = false;
       dessinerBoutons();
-      // L'action utilise le choix visible au clic, même si le dernier événement change n'a pas été rendu.
-      var typeCourant = liste && liste.value;
-      if (estPose && (onglet !== "generer" || !liste.isConnected || !Object.hasOwn(typesEtude, typeCourant))) {
-        statut.textContent = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+      if (estPose) {
+        if (poseEtudeEnCours || onglet !== "generer") return;
+        // Relire le choix visible : le formulaire d’origine peut déjà avoir été reconstruit.
+        var liste = el("champ-type"), typeCourant = liste && liste.value;
+        if (!Object.hasOwn(typesEtude, typeCourant)) {
+          recuEtude = t("Choisissez une forme d’étude et réessayez.", "Choose a study shape and try again.");
+          montrerPoseEtude();
+          return;
+        }
+        var session = sessionEtude;
+        poseEtudeEnCours = true;
+        recuEtude = "";
+        montrerPoseEtude();
+        var recevoir = function (texte) { if (session === sessionEtude) recuEtude = texte; };
+        fadi.action("poser-etude-native", { type: typeCourant, conception: lireValeurs() }).then(function (r) {
+          recevoir(r && r.annule === true ? t("Pose annulée", "Placement cancelled")
+            : r && r.annule === false ? t("Étude implantée", "Study placed")
+            : t("Étude non disponible", "Study unavailable"));
+        }, function (e) {
+          recevoir(e && e.message ? e.message : t("Étude non disponible", "Study unavailable"));
+        }).finally(function () {
+          poseEtudeEnCours = false;
+          montrerPoseEtude();
+        });
         return;
       }
       bouton.disabled = true;
-      if (liste) {
-        etudeChoisie = typeCourant;
-        liste.disabled = true;
-      }
       statut.textContent = "";
-      fadi.action(estPose ? "poser-etude-native" : "lire-etude-native", estPose ? { type: typeCourant } : {}).then(function (r) {
+      fadi.action("lire-etude-native", {}).then(function (r) {
         if (!bouton.isConnected) return;
-        if (estPose) {
-          statut.textContent = r && r.annule ? t("Pose annulée", "Placement cancelled") : t("Étude implantée", "Study placed");
-        } else if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
+        if (r && r.type === "droit" && r.contexteDroit && typeof r.contexteDroit === "object") {
           droitNatifRelu = true;
           dessinerBoutons();
           var coteDroit = new Intl.NumberFormat(en ? "en" : "fr", { maximumFractionDigits: 4 });
@@ -524,16 +697,17 @@
         } else if (r && Object.hasOwn(typesEtude, r.type)) {
           statut.textContent = typesEtude[r.type] + " · " + r.contremarches + " " + t("contremarches", "risers") + " · "
             + r.hauteurM + " m · " + (r.geometrie === "intacte" ? t("géométrie intacte", "geometry intact") : t("géométrie ou niveaux modifiés", "geometry or levels changed"))
-            + lireDeclarationsEtude(r);
+            + lireDeclarationsEtude(r)
+            + (typeof r.libelleGarde === "string" && r.libelleGarde ? " · " + r.libelleGarde : "");
         }
       }, function (e) {
         if (bouton.isConnected) statut.textContent = e && e.message ? e.message : t("Étude non disponible", "Study unavailable");
       }).finally(function () {
         bouton.disabled = false;
-        if (liste) liste.disabled = false;
       });
     });
     actions.appendChild(bouton);
+    montrerPoseEtude();
   };
   var cellule = function (tr, texte, classe, entete) {
     var td = document.createElement(entete ? "th" : "td");
@@ -545,6 +719,7 @@
     if (!e) return;
     dernier = e;
     if (e.onglet && e.onglet !== onglet) {
+      changerOngletEtude(e.onglet);
       onglet = e.onglet;
       formulaireDe = null;
     }

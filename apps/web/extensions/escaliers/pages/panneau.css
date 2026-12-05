@@ -58,3 +58,20 @@ tr.hors td{background:#fdf1ea;color:#9b3b17}
 @media(max-width:240px){.grille-parametres{grid-template-columns:minmax(0,1fr);gap:4px}.grille-parametres input,.grille-parametres select{margin-bottom:4px}}
 .apercu-natif{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
 .apercu-natif small{color:#4d665f}
+
+/* Escaliers V2 : vignettes d'architecture et régulateurs dans la seule carte. */
+.typologies button{flex-direction:column;justify-content:center;text-align:center;min-height:105px;color:#293039;background:#fff;padding:5px;font-size:12px;line-height:1.2}
+.typologies svg.vignette-escalier{width:100%;max-width:110px;height:73px;flex:none}
+.typologies button[aria-pressed=true]{background:#f4f7f5;border:2px solid #1b4d42;color:#293039}
+#schema-simulation>svg{height:auto;max-height:230px;min-height:110px;color:#343b42;background:#f7f8f9}
+.regulateurs .aide{font-size:11.5px;margin-bottom:8px}
+.regulateur{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 6px;margin:12px 0;align-items:center}
+.regulateur output{font-weight:600;font-variant-numeric:tabular-nums;color:#20272d}
+.formulaire .regulateur input[type=range]{grid-column:1/-1;width:100%;padding:0;border:0;accent-color:#344b45;cursor:pointer;min-height:24px}
+.regulateurs>button{width:100%;margin-top:4px}
+.carte-bim h2{background:#175437;color:white;border-radius:6px;padding:12px;text-align:center;font-size:15px}
+
+.section-parametres summary{font-size:13px;font-weight:650;color:#1f2a26;cursor:pointer;margin-bottom:8px}
+.section-parametres:not([open]) summary{margin-bottom:0}
+#carte-bim .actions-carte-bim button{min-height:44px;font-size:12px}
+#schema-simulation table{font-size:11px}

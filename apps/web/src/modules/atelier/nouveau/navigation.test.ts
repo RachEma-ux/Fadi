@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { NAVIGATION_DEFAUT } from "./etat-ui";
-import { borneSensibilite, facteurPan, interpreterMolette, lireReglagesNavigation, reglagesOrbite } from "./navigation";
+import { borneSensibilite, facteurPan, interpreterMolette, lireReglagesNavigation, reglagesOrbite } from "../../../lib/moteur-3d/navigation";
 
 const m = (p: Partial<{ deltaX: number; deltaY: number; deltaMode: number; ctrlKey: boolean; shiftKey: boolean }>) => ({ deltaX: 0, deltaY: 0, ctrlKey: false, shiftKey: false, ...p });
 
