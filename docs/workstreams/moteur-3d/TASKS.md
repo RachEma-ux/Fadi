@@ -34,3 +34,6 @@
 
 - [ ] GDE-8.1–8.3 : contrats, calques sémantiques, premier flux 2D et gabarits après validation des dépendances.
 - [ ] GDE-8.4–8.11 : lecteur partagé/SIG, axonométrie, éclaté, styles, catalogue, C2, exports, intégration et recette, selon dépendances et autorisations.
+
+
+- [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).
