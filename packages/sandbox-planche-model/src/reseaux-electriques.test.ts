@@ -63,7 +63,7 @@ describe("Circuits électriques (F21, lot 0)", () => {
 
   it("suppression : refusée tant qu'un appareil ou un câble est rattaché", () => {
     const a = creer(modeleVide(), "C1");
-    const avecAppareil = modifierAnnotations(a.modele, (an) => void (an.appareils["x1"] = { id: "x1", occurrence: "o1", genre: "prise", repere: "P1", circuit: a.id, support: null, hauteur: 0.3, reference: "fini" })).modele;
+    const avecAppareil = modifierAnnotations(a.modele, (an) => void (an.appareils["x1"] = { id: "x1", element: null, genre: "prise", repere: "P1", circuit: a.id, support: null, cote: null, distance: null, point: v3(0, 0, 0), local: null, hauteur: 0.3, reference: "fini", balise: null })).modele;
     expect(supprimerCircuit(avecAppareil, a.id)).toEqual({ ok: false, erreur: "circuit-utilise" });
     const r = supprimerCircuit(a.modele, a.id);
     expect(r.ok && r.modele.annotations?.circuits).toBeUndefined();
@@ -76,7 +76,7 @@ describe("Circuits électriques (F21, lot 0)", () => {
     expect(longueurCable(cable)).toBeCloseTo(5.7, 12);
     const m = modifierAnnotations(a.modele, (an) => {
       an.cables["y1"] = cable;
-      an.appareils["x1"] = { id: "x1", occurrence: "o1", genre: "prise", repere: "P1", circuit: a.id, support: null, hauteur: null, reference: "brut" };
+      an.appareils["x1"] = { id: "x1", element: null, genre: "prise", repere: "P1", circuit: a.id, support: null, cote: null, distance: null, point: v3(0, 0, 0), local: null, hauteur: null, reference: "brut", balise: null };
     }).modele;
     const [l] = bilanCircuits(m);
     expect(l!.appareils).toBe(1);
@@ -84,11 +84,16 @@ describe("Circuits électriques (F21, lot 0)", () => {
   });
 
   it("validation des appareils et des câbles : genre connu, hauteur finie ou null, chemin d'au moins deux points", () => {
-    const ok = { id: "x1", occurrence: "o1", genre: "luminaire", repere: "L1", circuit: null, support: null, hauteur: null, reference: "fini" };
+    const ok = { id: "x1", element: null, genre: "luminaire", repere: "L1", circuit: null, support: null, cote: null, distance: null, point: v3(1, 2, 0), local: null, hauteur: null, reference: "fini", balise: null };
     expect(estAppareilElectrique("x1", ok)).toBe(true);
     expect(estAppareilElectrique("x1", { ...ok, genre: "radiateur" })).toBe(false);
     expect(estAppareilElectrique("x1", { ...ok, hauteur: Number.NaN })).toBe(false);
     expect(estAppareilElectrique("x2", ok)).toBe(false);
+    expect(estAppareilElectrique("x1", { ...ok, point: null })).toBe(false);
+    expect(estAppareilElectrique("x1", { ...ok, support: "w1", cote: "gauche", distance: 1.2, point: null })).toBe(true);
+    expect(estAppareilElectrique("x1", { ...ok, support: "w1", cote: null, distance: 1.2, point: null })).toBe(false);
+    expect(estAppareilElectrique("x1", { ...ok, element: { id: "prise-2pt", version: 1, nom: "Prise 2P+T", largeur: 0.08, hauteur: 0.08 } })).toBe(true);
+    expect(estAppareilElectrique("x1", { ...ok, element: { id: "prise-2pt", version: 0, nom: "Prise", largeur: 0.08, hauteur: 0.08 } })).toBe(false);
     const c = { id: "y1", circuit: "e1", depart: "x1", arrivee: "x2", chemin: [v3(0, 0, 0), v3(1, 0, 0)], reserve: null };
     expect(estCableElectrique("y1", c)).toBe(true);
     expect(estCableElectrique("y1", { ...c, chemin: [v3(0, 0, 0)] })).toBe(false);
@@ -109,7 +114,7 @@ describe("Circuits électriques (F21, lot 0)", () => {
   it("relecture et delta : circuits, appareils et câbles traversent la sauvegarde ; une entrée invalide est refusée", () => {
     const a = creer(modeleVide(), "C1", "TD rez", "3G1,5");
     const m = modifierAnnotations(a.modele, (an) => {
-      an.appareils["x1"] = { id: "x1", occurrence: "o1", genre: "interrupteur", repere: "S1", circuit: a.id, support: null, hauteur: 1.1, reference: "fini" };
+      an.appareils["x1"] = { id: "x1", element: null, genre: "interrupteur", repere: "S1", circuit: a.id, support: "w9", cote: "droite", distance: 0.4, point: null, local: null, hauteur: 1.1, reference: "fini", balise: null };
       an.cables["y1"] = { id: "y1", circuit: a.id, depart: "x1", arrivee: "x1", chemin: [v3(0, 0, 1.1), v3(0, 0, 2.5)], reserve: null };
     }).modele;
     const relu = lireModelePlanche(JSON.parse(JSON.stringify(m)));

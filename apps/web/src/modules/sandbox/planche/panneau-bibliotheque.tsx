@@ -34,6 +34,7 @@ export function texteSaisieMetres(x: number, separateur: "." | "," = ","): strin
 export function dimensionsElement(e: ElementBibliotheque, separateur: "." | "," = ","): string {
   const m = (x: number) => texteMetres(x, separateur);
   if (e.genre === "mur") return t("planche.bibliotheque.dims.mur", { e: m(e.parametres.epaisseur), h: m(e.parametres.hauteur), ref: t(`planche.bibliotheque.ref.${e.parametres.reference}` as CleMessage) });
+  if (e.genre === "appareil") return t("planche.bibliotheque.dims.appareil", { genre: t(`planche.reseaux.genre.${e.parametres.appareil}` as CleMessage), l: m(e.parametres.largeur), h: m(e.parametres.hauteur) });
   return t("planche.bibliotheque.dims.baie", { l: m(e.parametres.largeur), h: m(e.parametres.hauteur), a: m(e.parametres.allege), v: t(`planche.bibliotheque.vantaux.${e.parametres.vantaux}` as CleMessage) });
 }
 
@@ -48,7 +49,7 @@ export function PanneauBibliotheque({ etat, lecture, onPoser }: { etat: EtatBibl
   }, [elements, recherche]);
   const groupes = GENRES_ELEMENT.map((g) => [g, filtres.filter((e) => e.genre === g)] as const).filter(([, l]) => l.length > 0);
   const fichiers = [...new Map(elements.filter((e) => e.fichier).map((e) => [e.fichier!.id, e.fichier!])).values()];
-  const picto = (g: GenreElement) => entreeOutil(g === "mur" ? "mur" : "baie").pictogramme;
+  const picto = (g: GenreElement) => entreeOutil(g === "mur" ? "mur" : g === "appareil" ? "appareil-electrique" : "baie").pictogramme;
   return (
     <div className="planche-controle planche-bibliotheque" data-planche-bibliotheque={etat.genre}>
       {etat.genre === "chargement" && <p className="inspecteur-aide">{t("planche.bibliotheque.chargement")}</p>}

@@ -160,6 +160,22 @@ check("courbe qui se croise : refusée avec son motif, rien n'est créé", (awai
 await vue.focus();
 await page.keyboard.press("Escape");
 
+// --- Échanges (F03, lot 3) : un tracé SVG collé dont les Bézier se suivent devient une seule courbe libre ------------------
+const nLibres = (await libres()).length;
+await page.evaluate((txt) => {
+  const dt = new DataTransfer();
+  dt.setData("text/plain", txt);
+  document.querySelector("[data-planche-vue]").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}, '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 -20000 C 0 -18000 2000 -18000 2000 -20000 S 4000 -22000 4000 -20000"/></svg>');
+await page.locator("[data-planche-panneau='coller-trace']").waitFor();
+check("SVG collé : « Courbes libres 1 » annoncé", ((await page.locator("[data-planche-coller-libres]").textContent()) ?? "").trim() === "1");
+await page.locator("[data-planche-coller-unite]").selectOption("mm");
+await page.locator("[data-planche-coller-valider]").click();
+await page.waitForFunction((n) => Object.values(window.fadiPlanche.modele().racine.courbes).filter((k) => k.genre === "libre").length === n + 1, nLibres);
+const collee = (await libres()).find((k) => k.controle?.type === "bezier" && k.controle.ancres.length === 3 && Math.abs(k.controle.ancres[2].point.x - 4) < 1e-9);
+check("posée en une courbe libre de Bézier exacte (3 points, 24 segments)", !!collee && collee.aretes.length === 24, JSON.stringify({ n: collee?.aretes.length, a: collee?.controle?.ancres?.map((a) => a.point) }));
+await page.screenshot({ path: `${OUT}/5-svg-colle.png` });
+
 // --- Téléphone : boutons du tracé ---------------------------------------------------------------------------------------------
 // (Info entité a été fermée avant « Modifier la courbe ».)
 await page.setViewportSize({ width: 390, height: 844 });
@@ -176,7 +192,7 @@ await cliquer({ x: 2, y: -2 });
 const pas4 = await pas();
 await page.locator("[data-planche-option-valeur='trace:terminer']").click();
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas4);
-check("« Terminer » crée la courbe ouverte en un pas", (await libres()).length === 3);
+check("« Terminer » crée la courbe ouverte en un pas", (await libres()).length === 4);
 await page.screenshot({ path: `${OUT}/4-telephone.png` });
 await famille();
 await page.keyboard.press("k");

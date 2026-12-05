@@ -153,7 +153,7 @@ function coupesFace(boucles: readonly (readonly Vec3[])[], normale: Vec3, a: Vec
 }
 
 /** Découpe en tranches la géométrie libre sélectionnée et le contenu des objets, puis adoucit les arêtes de coupe. */
-function trancher(m0: Modele, selection: readonly Id[], axe: AxeDeformer, plans: readonly number[], dans?: Id): { modele: Modele; selection: Id[] } {
+export function trancher(m0: Modele, selection: readonly Id[], axe: AxeDeformer, plans: readonly number[], dans?: Id): { modele: Modele; selection: Id[] } {
   if (!plans.length) return { modele: m0, selection: [...selection] };
   const a = AXES[axe];
   let m = m0;

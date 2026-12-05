@@ -40,7 +40,8 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // Hors du dossier, seules les bibliothèques générales de l'application sont admises.
         const c = cible(f, i);
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|sites\/menu-sites)|components\/ChoixLangue)$/);
+        // ADR-MOTEUR3D-01, étape 2 : seule la navigation pure du noyau est utilisée ici.
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites)|components\/ChoixLangue)$/);
       }
     }
   });
@@ -49,7 +50,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -71,6 +72,28 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(bibliotheque).toContain('export const ADRESSE_BIBLIOTHEQUE = "/sandbox/bibliotheque";');
     expect([...bibliotheque.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_BIBLIOTHEQUE"]);
     expect(bibliotheque).not.toMatch(/https?:\/\//);
+    // Bibliothèque de matières (F12, lot 2) : lue sous /sandbox/bibliotheque/matieres seulement, aucune codée ; la dernière
+    // liste lue est gardée sous une clé « sandbox » pour le hors-ligne.
+    const matieres = code(join(RACINE, "planche/bibliotheque-matieres-client.ts"));
+    expect(matieres).toContain('export const ADRESSE_MATIERES = "/sandbox/bibliotheque/matieres";');
+    expect([...matieres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_MATIERES"]);
+    expect(matieres).not.toMatch(/https?:\/\//);
+    // Nuanciers (F12, lot 3) : teintes lues sous /sandbox/bibliotheque/nuanciers seulement, aucune codée (RAL et NCS sous
+    // licence) ; la dernière liste lue est gardée sous une clé « sandbox » pour le hors-ligne.
+    const nuanciers = code(join(RACINE, "planche/nuanciers-client.ts"));
+    expect(nuanciers).toContain('export const ADRESSE_NUANCIERS = "/sandbox/bibliotheque/nuanciers";');
+    expect([...nuanciers.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_NUANCIERS"]);
+    expect(nuanciers).not.toMatch(/https?:\/\//);
+    // Tables de classification (F16, lot 4) : cherchées sous /sandbox/classifications seulement, aucune codée.
+    const classifications = code(join(RACINE, "planche/classifications-client.ts"));
+    expect(classifications).toContain('export const ADRESSE_CLASSIFICATIONS = "/sandbox/classifications";');
+    expect([...classifications.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_CLASSIFICATIONS}?q=${encodeURIComponent(texte.slice(0"]);
+    expect(classifications).not.toMatch(/https?:\/\//);
+    // Exigences BIM (F16, lot 5) : ensembles lus sous /sandbox/exigences seulement, aucun codé.
+    const exigences = code(join(RACINE, "planche/exigences-client.ts"));
+    expect(exigences).toContain('export const ADRESSE_EXIGENCES = "/sandbox/exigences";');
+    expect([...exigences.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_EXIGENCES"]);
+    expect(exigences).not.toMatch(/https?:\/\//);
     // Profils des télémètres laser (cas 4, lot C1, étape 3) : lus sous /sandbox/telemetres seulement, aucun codé ; toute
     // marque : profils appris ou saisis rangés et oubliés, services Bluetooth lus et complétés, toujours sous cette adresse.
     const telemetres = code(join(RACINE, "planche/telemetre-client.ts"));

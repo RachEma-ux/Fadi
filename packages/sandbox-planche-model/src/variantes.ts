@@ -87,7 +87,7 @@ export function nomSuivant(m: Modele): string {
 }
 
 /** Tables d'objets du bâtiment rattachées à une occurrence : recopiées avec l'objet. */
-const TABLES_OBJETS = ["murs", "dalles", "toitures", "escaliers", "gardeCorps"] as const;
+const TABLES_OBJETS = ["murs", "dalles", "toitures", "escaliers", "gardeCorps", "rampes"] as const;
 
 /**
  * Copie en place des objets donnés (occurrences de la racine) : chaque copie reçoit son propre groupe et, s'il en a une,

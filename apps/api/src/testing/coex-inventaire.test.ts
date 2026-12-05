@@ -26,7 +26,8 @@ export const COMPOSANTS_COEX01: Readonly<Record<string, readonly string[]>> = Ob
   C07: [`${A}/nouveau/documents/`],
   C08: [`${A}/nouveau/panneaux/`],
   C09: [`${A}/nouveau/outils.ts`],
-  C10: [`${A}/nouveau/etat-ui.ts`, `${A}/nouveau/navigation.ts`, `${A}/nouveau/raccourcis.ts`, `${A}/nouveau/actions.ts`, `${A}/nouveau/messages.ts`],
+  // MOTEUR_3D-02 : la navigation de C10 est partagée avec le Sandbox.
+  C10: [`${A}/nouveau/etat-ui.ts`, "apps/web/src/lib/moteur-3d/navigation.ts", `${A}/nouveau/raccourcis.ts`, `${A}/nouveau/actions.ts`, `${A}/nouveau/messages.ts`],
   C11: [`${A}/DesignReview.tsx`, `${A}/AtelierHarmonyPage.tsx`],
   C12: ["apps/web/src/lib/use-immersive.ts"],
   C13: ["packages/atelier-model/"],

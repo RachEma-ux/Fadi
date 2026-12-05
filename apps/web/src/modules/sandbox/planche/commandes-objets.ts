@@ -279,7 +279,7 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
  * Extension « Contrôle et nettoyage » : ouvrir le relevé, nettoyer ce qui est coché (règle d'or : icône, barre du
  * panneau, raccourci).
  */
-export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "fusionner-volumes" | "pieces-permis";
+export type IdCommandeControle = "controler" | "nettoyer" | "defaut-precedent" | "defaut-suivant" | "corriger-defaut" | "preparer-fond-dao" | "designer-cote-fond-dao" | "reparer-solide" | "objets-lourds" | "verifier-exigences-bim" | "fusionner-volumes" | "pieces-permis";
 export interface CommandeControle {
   readonly id: IdCommandeControle;
   readonly picto: Pictogramme;
@@ -301,6 +301,8 @@ export const COMMANDES_CONTROLE: readonly CommandeControle[] = [
   { id: "reparer-solide", ...depuisRegistre("reparer-solide"), libelle: "planche.controle.reparer-solide", court: "planche.controle.court.reparer-solide" },
   // F06, lot 4 : objets les plus lourds (classement sans seuil, rien n'est modifié).
   { id: "objets-lourds", ...depuisRegistre("objets-lourds"), libelle: "planche.controle.objets-lourds", court: "planche.controle.court.objets-lourds" },
+  // F16, lot 5 : vérifier les exigences BIM (section du relevé, rien n'est corrigé).
+  { id: "verifier-exigences-bim", ...depuisRegistre("verifier-exigences-bim"), libelle: "planche.controle.verifier-exigences-bim", court: "planche.controle.court.verifier-exigences-bim" },
   { id: "fusionner-volumes", ...depuisRegistre("fusionner-volumes"), libelle: "planche.controle.fusionner-volumes", court: "planche.controle.court.fusionner-volumes" },
   { id: "pieces-permis", ...depuisRegistre("pieces-permis"), libelle: "planche.controle.pieces-permis", court: "planche.controle.court.pieces-permis" },
 ];
@@ -310,7 +312,7 @@ export function disponibiliteControle(
   id: IdCommandeControle,
   s: { readonly aNettoyer: boolean; readonly dansObjet: boolean; readonly lecture: boolean; readonly defauts?: number; readonly corrigeable?: boolean; readonly objetsSelectionnes?: number },
 ): Disponibilite {
-  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds") return { disponible: true, motif: null };
+  if (id === "controler" || id === "pieces-permis" || id === "objets-lourds" || id === "verifier-exigences-bim") return { disponible: true, motif: null };
   if (id === "defaut-precedent" || id === "defaut-suivant") return (s.defauts ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.aucun-defaut" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "corriger-defaut") return s.corrigeable ? { disponible: true, motif: null } : { disponible: false, motif: "planche.controle.motif.sans-correction" };
@@ -1092,7 +1094,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1104,13 +1106,23 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
   { id: "course-solaire", ...depuisRegistre("course-solaire"), libelle: "planche.l5.course-solaire", court: "planche.l5.court.course-solaire" },
   // Famille F17, lots 1 et 2 (29 novembre 2026, point 34).
   ...(["etude-solaire", "exporter-serie-soleil", "diagramme-solaire-3d", "poser-diagramme-solaire"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
+  // Famille F17, socle 0 et lot 3 (4 décembre 2026, n° 95) : heures d'ensoleillement par face et leur CSV.
+  ...(["heures-ensoleillement", "exporter-ensoleillement-csv"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
 ];
 /**
  * Course solaire et diagramme 3D : toujours disponibles, consultation comprise (rien n'est modifié ; sans position, la
  * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
-export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean } = {}): Disponibilite {
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly resultatEnsoleillement?: boolean } = {}): Disponibilite {
+  // Heures d'ensoleillement (F17, lot 3) : affichage seul, permis en consultation ; faces et Emplacement exigés.
+  if (id === "heures-ensoleillement") {
+    if (s.calculEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
+    if (!s.emplacement) return { disponible: false, motif: "planche.f17.heures.refus.emplacement" };
+    if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
+    return { disponible: true, motif: null };
+  }
+  if (id === "exporter-ensoleillement-csv") return s.resultatEnsoleillement ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   if ((id === "etude-solaire" || id === "poser-diagramme-solaire") && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "poser-diagramme-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.motif.sans-emplacement" };
   if (id === "exporter-serie-soleil" && (s.scenesCochees ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.aucune-scene" };
@@ -1252,7 +1264,8 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
  * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
  */
 export interface CommandeReseaux {
-  readonly id: "reseaux-electriques";
+  /** (Lot 1) « Trame de luminaires » (Maj+B, Maj+G) ouvre le panneau en mode trame. */
+  readonly id: "reseaux-electriques" | "trame-luminaires";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1269,7 +1282,10 @@ export interface CommandeFabrication {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
+  { id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" },
+  { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
+];
 
 export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
@@ -1432,7 +1448,7 @@ export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "men
  * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
  * pour la Peinture, sinon le panneau s'ouvre et le dit.
  */
-export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele";
 export interface CommandeMatiere {
   readonly id: IdCommandeMatiere;
   readonly picto: Pictogramme;
@@ -1443,6 +1459,11 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
   { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
   { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+  { id: "bibliotheque-materiaux", ...depuisRegistre("bibliotheque-materiaux"), libelle: "planche.matieres.bibliotheque" },
+  { id: "exporter-palette", ...depuisRegistre("exporter-palette"), libelle: "planche.matieres.palette.exporter" },
+  { id: "importer-palette", ...depuisRegistre("importer-palette"), libelle: "planche.matieres.palette.importer" },
+  { id: "nuanciers", ...depuisRegistre("nuanciers"), libelle: "planche.nuanciers.commande" },
+  { id: "teintes-du-modele", ...depuisRegistre("teintes-du-modele"), libelle: "planche.nuanciers.teintes.commande" },
 ];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {

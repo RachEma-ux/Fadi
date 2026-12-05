@@ -459,3 +459,17 @@ describe("Escaliers V2 : simulation de carte sans nouvelle surface d’outils", 
     expect(p.etat.pas).toHaveLength(0);
   });
 });
+
+describe("Escaliers V3 — couverture de conception",()=>{
+ it("la carte dispose de la matière, du contexte et des paramètres de conception",async()=>{
+  const p=planche(modeleVide());
+  const e=await p.action("etat",{onglet:"generer",valeurs:VALEURS});
+  const champs=e.formulaire.map(c=>c.id);
+  for(const id of ["materiau","matiere","revetement","construction","usage","fonction","exposition","depart","arrivee","modeHauteur","hauteurCible","sens","rangPalier","videCentral","rotation","foulee","gardeCote","gardeHauteur"])expect(champs).toContain(id);
+ });
+ it("calcule le nombre de marches à partir de la hauteur cible",async()=>{
+  const p=planche(modeleVide());
+  const e=await p.action("etat",{onglet:"generer",valeurs:{...VALEURS,modeHauteur:"cible",hauteurCible:"0.2"}});
+  expect(e.simulation?.marches).toHaveLength(13);
+ });
+});

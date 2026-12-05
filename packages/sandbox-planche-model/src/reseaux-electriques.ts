@@ -4,8 +4,9 @@
  *
  * Trois tables d'annotations :
  * - `circuits` (préfixe « e ») : un nom, un tableau, un câble **saisi** (désignation libre, ou `null` = « non saisi ») ;
- * - `appareils` : un appareil posé (prise, interrupteur, point lumineux, luminaire, tableau, boîte) = une occurrence de la
- *   racine, son genre, son repère, son circuit, son support et sa hauteur depuis le sol fini (posés au lot 1) ;
+ * - `appareils` : un appareil posé (prise, interrupteur, point lumineux, luminaire, tableau, boîte) : son genre, son repère,
+ *   son circuit, son support (mur et face, ou point au plafond) et sa hauteur depuis le sol fini (posés au lot 1,
+ *   `appareils-electriques.ts`) ;
  * - `cables` : un câble tracé = un chemin (polyligne 3D) d'un appareil à un autre, sur un circuit (tracés au lot 2).
  *
  * Aucune hauteur, section, norme ni minimum n'est fourni ici (règle D-180, R3) : une valeur non saisie reste `null` et
@@ -35,19 +36,42 @@ export interface Circuit {
   readonly cable: string | null;
 }
 
+/** Élément de bibliothèque cité par un appareil : identifiant, version, nom et dimensions de la plaque (m). */
+export interface ElementAppareil {
+  readonly id: string;
+  readonly version: number;
+  readonly nom: string;
+  readonly largeur: number;
+  readonly hauteur: number;
+}
+
+/**
+ * Appareil posé (F21, lot 1). Sur un mur : `support`, `cote` (face gauche ou droite de l'axe) et `distance` (abscisse du
+ * centre le long de l'axe) ; sa place se relit à chaque fois sur le mur, il le suit donc (déplacé, scindé, joint). Hors
+ * mur (plafond, sol) : `point`, en plan, dont `z` est l'altitude de référence (sol fini, sinon dalle brute). La hauteur est
+ * toujours saisie (ou lue au clic) : aucune n'est fournie par la Planche.
+ */
 export interface AppareilElectrique {
   readonly id: Id;
-  /** Occurrence de la racine qui porte le symbole (composant de la bibliothèque ou composant déclaré appareil). */
-  readonly occurrence: Id;
+  /** Élément de bibliothèque d'où vient le symbole ; `null` = symbole conventionnel du genre (sans dimension). */
+  readonly element: ElementAppareil | null;
   readonly genre: GenreAppareil;
   /** Repère (« P1 ») : numéroté seul par genre, modifiable. */
   readonly repere: string;
   readonly circuit: Id | null;
   /** Mur porteur (identifiant de `annotations.murs`), ou `null` (plafond, sol, objet libre). */
   readonly support: Id | null;
+  readonly cote: "gauche" | "droite" | null;
+  /** Abscisse sur le mur ; `null` sur un mur = place perdue (mur raccourci au-delà de l'appareil), signalée. */
+  readonly distance: number | null;
+  readonly point: Vec3 | null;
+  /** Local (identifiant de `annotations.locaux`) lu à la pose, s'il y en a un. */
+  readonly local: Id | null;
   /** Hauteur de l'axe (m) depuis le sol fini du niveau, sinon depuis la dalle brute (`reference`) ; `null` = non évaluée. */
   readonly hauteur: number | null;
   readonly reference: "fini" | "brut";
+  /** Balise « Électricité » posée d'office. */
+  readonly balise: Id | null;
 }
 
 export interface CableElectrique {
@@ -73,17 +97,25 @@ export function estCircuit(id: Id, v: unknown): v is Circuit {
   return objet(v) && v["id"] === id && texte(v["nom"], NOM_CIRCUIT_MAX) && (v["nom"] as string).trim() !== "" && texte(v["tableau"], TEXTE_CIRCUIT_MAX) && (v["cable"] === null || (texte(v["cable"], TEXTE_CIRCUIT_MAX) && (v["cable"] as string).trim() !== ""));
 }
 
+const estElementAppareil = (v: unknown): v is ElementAppareil =>
+  objet(v) && texte(v["id"], 64) && (v["id"] as string) !== "" && typeof v["version"] === "number" && Number.isInteger(v["version"]) && (v["version"] as number) >= 1 && texte(v["nom"], 100) && fini(v["largeur"]) && (v["largeur"] as number) > 0 && fini(v["hauteur"]) && (v["hauteur"] as number) > 0;
+
 export function estAppareilElectrique(id: Id, v: unknown): v is AppareilElectrique {
+  if (!objet(v)) return false;
+  const surMur = typeof v["support"] === "string";
   return (
-    objet(v) &&
     v["id"] === id &&
-    typeof v["occurrence"] === "string" &&
+    (v["element"] === null || estElementAppareil(v["element"])) &&
     (GENRES_APPAREIL as readonly unknown[]).includes(v["genre"]) &&
     texte(v["repere"], TEXTE_CIRCUIT_MAX) &&
+    (v["repere"] as string).trim() !== "" &&
     (v["circuit"] === null || typeof v["circuit"] === "string") &&
-    (v["support"] === null || typeof v["support"] === "string") &&
+    (v["support"] === null || surMur) &&
+    (surMur ? (v["cote"] === "gauche" || v["cote"] === "droite") && (v["distance"] === null || fini(v["distance"])) && v["point"] === null : v["cote"] === null && v["distance"] === null && point(v["point"])) &&
+    (v["local"] === null || typeof v["local"] === "string") &&
     (v["hauteur"] === null || fini(v["hauteur"])) &&
-    (v["reference"] === "fini" || v["reference"] === "brut")
+    (v["reference"] === "fini" || v["reference"] === "brut") &&
+    (v["balise"] === null || typeof v["balise"] === "string")
   );
 }
 
