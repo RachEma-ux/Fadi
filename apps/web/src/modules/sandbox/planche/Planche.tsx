@@ -11653,7 +11653,24 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     if (panneau !== "reseaux-electriques") setReseauMode((x) => (x === "trame" ? null : x));
   }, [panneau]);
-  parametresCableRef.current = { circuit: circuitValide(cableCircuit), couleurBalise: COULEUR_BALISE_ELECTRICITE };
+  /**
+   * Appareil dessiné dans la vue : balise visible ; sur un mur, mur porteur non masqué et dans l'étage isolé (comme les
+   * battants des baies) ; au plafond ou au sol, dans la tranche d'altitude de l'étage isolé. Sert au dessin et à la visée
+   * de l'outil Tracer les câbles (un appareil caché ne se clique pas).
+   */
+  const appareilAffiche = (m: Modele, a: AppareilElectrique): boolean => {
+    if (a.balise && m.annotations?.balises?.[a.balise]?.visible === false) return false;
+    const etageVu = etageRef.current;
+    if (a.support !== null) {
+      const w = m.annotations?.murs?.[a.support];
+      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
+      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
+    }
+    const n = etageVu ? m.annotations?.niveaux?.[etageVu] : undefined;
+    if (!n || !a.point) return true;
+    return a.point.z >= n.altitude - 1e-6 && a.point.z < n.altitude + n.hauteur - 1e-6;
+  };
+  parametresCableRef.current = { circuit: circuitValide(cableCircuit), couleurBalise: COULEUR_BALISE_ELECTRICITE, visible: (a) => appareilAffiche(histRef.current.present.modele, a) };
   useEffect(() => {
     if (outilId === ID_TRACER_CABLES) {
       setPanneau("reseaux-electriques");
@@ -11679,7 +11696,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const c = hist.present.modele.annotations?.cables?.[id];
     if (!c) return;
     setCableCircuit(c.circuit);
-    parametresCableRef.current = { circuit: c.circuit, couleurBalise: COULEUR_BALISE_ELECTRICITE };
+    parametresCableRef.current = { ...parametresCableRef.current!, circuit: c.circuit };
     choisirOutil(ID_TRACER_CABLES);
     configurerOutil("modifier", id);
   };
@@ -11769,16 +11786,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!v) return;
     const m = hist.present.modele;
     const balises = m.annotations?.balises ?? {};
-    // Comme les battants des baies : mur porteur masqué ou hors de l'étage isolé, l'appareil n'est pas dessiné.
-    const etageVu = etageRef.current;
-    const murVisible = (a: AppareilElectrique) => {
-      if (a.support === null) return true;
-      const w = m.annotations?.murs?.[a.support];
-      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
-      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
-    };
     const appareils = Object.values(m.annotations?.appareils ?? {})
-      .filter((a) => (!a.balise || balises[a.balise]?.visible !== false) && murVisible(a))
+      .filter((a) => appareilAffiche(m, a))
       .flatMap((a) => {
         const lignes = symboleAppareil(m, a, TAILLE_SYMBOLE_APPAREIL);
         if (!lignes) return [];
@@ -11791,9 +11800,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const fictif: AppareilElectrique = { id: "apercu", element: saisieTrame.element, genre: saisieTrame.genre, repere: "", circuit: null, support: null, cote: null, distance: null, point: { x: p.x, y: p.y, z: apercuDeTrame.base.z }, local: null, hauteur: apercuDeTrame.hauteur, reference: apercuDeTrame.base.reference, balise: null };
         trame.push(...(symboleAppareil(m, fictif, TAILLE_SYMBOLE_APPAREIL) ?? []));
       }
-    // F21, lot 2 : câbles posés (balise masquée : cachés), le câble choisi dans la liste en bleu.
+    // F21, lot 2 : câbles posés (balise masquée : cachés), le câble choisi dans la liste en bleu. Un câble est dessiné
+    // quand au moins un de ses appareils l'est : un câble d'un autre étage isolé est caché, un câble entre deux étages
+    // reste visible depuis chacun d'eux.
+    const affiche = (id: string) => {
+      const a = m.annotations?.appareils?.[id];
+      return !!a && appareilAffiche(m, a);
+    };
     const cables = Object.values(m.annotations?.cables ?? {})
-      .filter((c) => !c.balise || balises[c.balise]?.visible !== false)
+      .filter((c) => (!c.balise || balises[c.balise]?.visible !== false) && (affiche(c.depart) || affiche(c.arrivee)))
       .map((c) => ({ chemin: c.chemin, choisi: c.id === cableChoisi }));
     v.poserReseaux(appareils.length || trame.length || cables.length ? { appareils, trame, cables } : null);
   }, [hist.present.modele, apercuDeTrame, etageChoisi, cableChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -11886,7 +11901,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (reseauMode === "cable") {
       if (champ === "circuit") {
         setCableCircuit(valeur);
-        parametresCableRef.current = { circuit: circuitValide(valeur), couleurBalise: COULEUR_BALISE_ELECTRICITE };
+        parametresCableRef.current = { ...parametresCableRef.current!, circuit: circuitValide(valeur) };
         rafraichir();
       } else configurerOutil(champ, valeur);
       return;

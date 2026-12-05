@@ -165,6 +165,8 @@ describe("Le câble suit ses appareils (F21, lot 2)", () => {
     const rayon = { origine: v3(1.2, 3, 0.35), direction: v3(0, -1, 0) };
     expect(appareilSousRayon(s.m, rayon, 0.05)).toBe(s.p1);
     expect(appareilSousRayon(s.m, { origine: v3(1.5, 3, 0.35), direction: v3(0, -1, 0) }, 0.05)).toBeNull();
+    // Un appareil caché (étage isolé, mur masqué) ne se vise pas.
+    expect(appareilSousRayon(s.m, rayon, 0.05, (a) => a.id !== s.p1)).toBeNull();
   });
 });
 
@@ -193,6 +195,11 @@ describe("Outil Tracer les câbles (F21, lot 2)", () => {
     expect(sans.etat.erreur).toBe(MOTIFS_ERREUR_CABLE.circuit);
     expect(avec(s.m, s.circuit).jouer(clic(3, 3)).etat.erreur).toBe(ERREUR_CABLE_SANS_APPAREIL);
     expect(avec(s.m, s.circuit).jouer(clic(1.2, 0.1), clic(1.2, 0.1)).etat.erreur).toBe(MOTIFS_ERREUR_CABLE["meme-appareil"]);
+    // Appareil caché dans la vue : le clic ne le prend pas.
+    const cache = avec(s.m, s.circuit);
+    const base = cache.ctx;
+    cache.ctx = () => ({ ...base(), parametresCable: { circuit: s.circuit, couleurBalise: JAUNE, visible: (a) => a.id !== s.p1 } });
+    expect(cache.jouer(clic(1.2, 0.1)).etat.depart).toBeNull();
   });
 
   it("Modifier le chemin : le câble rouvert est enregistré en place (un pas), pas dupliqué", () => {

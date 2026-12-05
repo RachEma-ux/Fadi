@@ -10,6 +10,7 @@
  * le passage part de 0 (au plafond), la réserve vide reste non saisie.
  */
 import type { Id } from "../geometrie-libre.js";
+import type { AppareilElectrique } from "../reseaux-electriques.js";
 import { analyserSaisie } from "../saisie-vcb.js";
 import { type ApercuCable, type ErreurCable, type P2Cable, apercuCable, appareilSousRayon, modifierCable, poserCable, saisieDuCable } from "../trace-cables.js";
 import type { Vec3 } from "../vecteur.js";
@@ -39,6 +40,8 @@ export const MOTIFS_ERREUR_CABLE: Readonly<Record<ErreurCable, string>> = {
 export interface ParametresOutilCable {
   readonly circuit: string | null;
   readonly couleurBalise: string;
+  /** Appareils affichés dans la vue (étage isolé, mur masqué, balise) : seuls ceux-là se visent ; absent = tous. */
+  readonly visible?: (a: AppareilElectrique) => boolean;
 }
 
 export interface EtatCable {
@@ -100,7 +103,7 @@ export const machineTracerCables: MachineOutil<EtatCable> = {
       case "survol":
         return { etat: { ...etat, taille: Math.max(ev.tolerance * 2, 1e-3) } };
       case "clic": {
-        const id = appareilSousRayon(ctx.modele, ev.rayon, Math.max(ev.tolerance * 3, 1e-3));
+        const id = appareilSousRayon(ctx.modele, ev.rayon, Math.max(ev.tolerance * 3, 1e-3), ctx.parametresCable?.visible);
         if (!id) return { etat: etat.depart && etat.arrivee ? etat : { ...etat, erreur: ERREUR_CABLE_SANS_APPAREIL } };
         if (etat.edition) return { etat };
         if (!etat.depart || (etat.depart && etat.arrivee)) return { etat: { ...etat, depart: id, arrivee: null, coins: null, erreur: null } };
