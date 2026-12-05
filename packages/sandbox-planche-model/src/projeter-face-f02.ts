@@ -79,15 +79,42 @@ export function projeter(m: Modele, face: Id, segments: readonly (readonly [Vec3
   const c = contexte(m, dans);
   const f = c.faces[face];
   if (!f) throw new ErreurProjeter(ERREUR_PROJETER_FACE);
+  const pos = (b: readonly Id[]) => b.map((s) => c.sommets[s]!.position);
+  return projeterSurContour({ exterieur: pos(f.exterieur), trous: f.trous.map(pos), normale: f.normale }, segments, vue);
+}
+
+/** Contour plan d'une face, en coordonnées du repère où sont donnés les segments (contexte d'édition ou modèle). */
+export interface ContourProjection {
+  readonly exterieur: readonly Vec3[];
+  readonly trous: readonly (readonly Vec3[])[];
+  readonly normale: Vec3;
+}
+
+/**
+ * Point `p` projeté selon la direction `d` sur le plan (origine `o`, normale `n`) ; `null` si `d` est parallèle au plan.
+ * Le même calcul sert « Projeter sur une face » (F02) et « Capturer l'ombre » (F17, lot 4 : direction du soleil).
+ */
+export function projeterPointSurPlan(p: Vec3, o: Vec3, n: Vec3, d: Vec3): Vec3 | null {
+  const dn = dot(d, n);
+  if (Math.abs(dn) < 1e-6) return null;
+  return sub(p, scale(d, dot(sub(p, o), n) / dn));
+}
+
+/**
+ * Cœur de la projection, écrit une seule fois (F02 lot 5, repris par F17 lot 4) : projette les segments sur le plan du
+ * contour selon `direction` (sa normale si `null`) et les coupe à son bord (trous compris). Les morceaux gardés suivent
+ * le sens de leur segment.
+ */
+export function projeterSurContour(f: ContourProjection, segments: readonly (readonly [Vec3, Vec3])[], direction: Vec3 | null): Projection {
   const n = normalize(f.normale);
-  const d = vue ? normalize(vue) : n;
+  const d = direction ? normalize(direction) : n;
   const dn = dot(d, n);
   if (Math.abs(dn) < 1e-6) throw new ErreurProjeter(ERREUR_PROJETER_PARALLELE);
-  const o = c.sommets[f.exterieur[0]!]!.position;
-  const proj = (p: Vec3) => sub(p, scale(d, dot(sub(p, o), n) / dn));
+  const o = f.exterieur[0]!;
+  const proj = (p: Vec3) => projeterPointSurPlan(p, o, n, d)!;
   const { u, w } = base2D(n);
   const p2 = (p: Vec3): [number, number] => [dot(sub(p, o), u), dot(sub(p, o), w)];
-  const boucles = [f.exterieur, ...f.trous].map((b) => b.map((s) => p2(c.sommets[s]!.position)));
+  const boucles = [f.exterieur, ...f.trous].map((b) => b.map(p2));
   // Aire (formule du lacet) : extérieur moins trous.
   const lacet = (b: [number, number][]) => Math.abs(b.reduce((s, q, i) => s + q[0] * b[(i + 1) % b.length]![1] - b[(i + 1) % b.length]![0] * q[1], 0)) / 2;
   const aire = lacet(boucles[0]!) - boucles.slice(1).reduce((s, b) => s + lacet(b), 0);
