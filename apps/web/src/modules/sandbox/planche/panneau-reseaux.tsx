@@ -1,13 +1,14 @@
 /**
  * Panneau « Réseaux électriques » (famille F21, lots 0 et 1 ; maquettes `analyses/familles/F21-Reseaux/maquettes/
  * f21-lot0b-panneau.png`, `f21-lot1a-poser-appareil.png` et `f21-lot1b-trame-luminaires.png`, point 42 validé par Roch le
- * 29.11.2026). Ouvert par « Nomenclature électrique » (Ctrl+Maj+Espace, Maj+B, Maj+O), par l'outil « Poser un appareil
- * électrique » (Maj+B, Maj+E) et par « Trame de luminaires » (Maj+B, Maj+G). Onglets Circuits, Appareils, Nomenclature.
+ * 29.11.2026 ; lot 2 : `f21-lot2a-tracer-cable.png` et `f21-lot2b-cables-circuit.png`, validation n° 102). Ouvert par
+ * « Nomenclature électrique » (Ctrl+Maj+Espace, Maj+B, Maj+O), par l'outil « Poser un appareil électrique » (Maj+B, Maj+E),
+ * par « Trame de luminaires » (Maj+B, Maj+G) et par l'outil « Tracer les câbles » (Maj+B, Maj+J). Onglets Circuits, Appareils, Nomenclature.
  * Le panneau ne calcule rien : lignes, places et aperçus viennent du paquet `sandbox-planche-model` ; une valeur absente
  * s'affiche « non évaluée ».
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { AppareilElectrique, LigneCircuit } from "@parcours/sandbox-planche-model";
+import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
@@ -59,6 +60,35 @@ export interface TrameVue {
   readonly peutPoser: boolean;
 }
 
+/** Câble en cours de tracé (outil Tracer les câbles) : ce que l'outil a lu, en texte. */
+export interface CableVue {
+  readonly mode: "cable";
+  readonly circuit: string;
+  readonly depart: string | null;
+  readonly arrivee: string | null;
+  readonly passage: string;
+  readonly chemin: string | null;
+  readonly manuel: boolean;
+  readonly trace: string | null;
+  readonly reserve: string;
+  readonly total: string | null;
+  readonly plafond: string | null;
+  /** Câble rouvert par « Modifier le chemin ». */
+  readonly edition: boolean;
+  readonly peutPoser: boolean;
+}
+
+/** Câble posé, pour la liste par circuit (onglet Circuits). */
+export interface LigneCable {
+  readonly id: string;
+  readonly circuit: string;
+  readonly nom: string;
+  readonly trace: number;
+  readonly reserve: number | null;
+  readonly total: number;
+  readonly signale: boolean;
+}
+
 export interface PropsPanneauReseaux {
   readonly lignes: readonly LigneCircuit[];
   readonly appareils: readonly AppareilElectrique[];
@@ -73,7 +103,16 @@ export interface PropsPanneauReseaux {
   readonly onModifier: (id: string, v: SaisieCircuit) => boolean;
   readonly onSupprimer: (id: string) => void;
   /** (Lot 1) Pose en cours (outil Poser un appareil, ou trame), sinon la liste des appareils. */
-  readonly pose?: PoseAppareilVue | TrameVue | null;
+  readonly pose?: PoseAppareilVue | TrameVue | CableVue | null;
+  /** (Lot 2) Câbles posés, et le câble choisi dans la liste. */
+  readonly cables?: readonly LigneCable[];
+  readonly cableChoisi?: string | null;
+  readonly onChoisirCable?: (id: string) => void;
+  readonly onModifierCable?: (id: string) => void;
+  /** (Lot 3) Nomenclature : appareils par local, câbles par circuit ; export du fichier CSV. */
+  readonly nomenclature?: { readonly appareils: readonly LigneNomenclatureAppareils[]; readonly cables: readonly LigneNomenclatureCables[] };
+  readonly onExporterNomenclature?: () => void;
+  readonly onSupprimerCable?: (id: string) => void;
   readonly choixAppareils?: readonly ChoixAppareil[];
   readonly circuits?: readonly { readonly id: string; readonly nom: string }[];
   /** Repères des appareils dont le support a disparu (signalés). */
@@ -139,7 +178,8 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           </button>
         ))}
       </div>
-      {p.onglet === "circuits" && (
+      {p.onglet === "circuits" && p.pose?.mode === "cable" && <FormulaireCable {...p} pose={p.pose} />}
+      {p.onglet === "circuits" && p.pose?.mode !== "cable" && (
         <>
           <table className="planche-reseaux-table">
             <thead>
@@ -206,6 +246,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
               )}
             </div>
           )}
+          <ListeCables {...p} />
           <div className="planche-reseaux-encart">
             {t("planche.reseaux.balise.avant")}
             <b>{t("planche.reseaux.balise.nom")}</b>
@@ -214,8 +255,8 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           <p className="inspecteur-aide">{t("planche.reseaux.symboles")}</p>
         </>
       )}
-      {p.onglet === "appareils" && p.pose && <FormulairePose {...p} pose={p.pose} />}
-      {p.onglet === "appareils" && !p.pose && (
+      {p.onglet === "appareils" && p.pose && p.pose.mode !== "cable" && <FormulairePose {...p} pose={p.pose} />}
+      {p.onglet === "appareils" && (!p.pose || p.pose.mode === "cable") && (
         <>
         <table className="planche-reseaux-table">
           <thead>
@@ -249,7 +290,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
-      {p.onglet === "nomenclature" && <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>}
+      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
 }
@@ -389,6 +430,217 @@ function FormulairePose(p: PropsPanneauReseaux & { readonly pose: PoseAppareilVu
         )}
       </div>
       {x.mode === "appareil" && <p className="inspecteur-aide">{t("planche.reseaux.pose.aide")}</p>}
+    </div>
+  );
+}
+
+/** Câbles posés, par circuit (maquette f21-lot2b) : tracé, réserve, total ; Modifier le chemin, Supprimer. */
+function ListeCables(p: PropsPanneauReseaux) {
+  const cables = p.cables ?? [];
+  if (!cables.length) return null;
+  const m = (x: number) => `${texteMetres(x, p.separateur)} m`;
+  const signales = cables.filter((c) => c.signale);
+  return (
+    <div className="planche-reseaux-cables" data-planche-reseaux-cables>
+      {p.lignes
+        .filter((l) => cables.some((c) => c.circuit === l.circuit.id))
+        .map((l) => {
+          const siens = cables.filter((c) => c.circuit === l.circuit.id);
+          return (
+            <div key={l.circuit.id} data-planche-reseaux-cables-circuit={l.circuit.id}>
+              <p className="planche-reseaux-cables-titre">
+                <b>{l.circuit.nom}</b> {t("planche.reseaux.cables.resume", { appareils: String(l.appareils), cables: String(siens.length), longueur: l.longueur === null ? t("planche.reseaux.non-evaluee") : m(l.longueur) })}
+              </p>
+              <table className="planche-reseaux-table">
+                <thead>
+                  <tr>
+                    <th>{t("planche.reseaux.cables.cable")}</th>
+                    <th className="n">{t("planche.reseaux.cables.trace")}</th>
+                    <th className="n">{t("planche.reseaux.cables.reserve")}</th>
+                    <th className="n">{t("planche.reseaux.cables.total")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {siens.map((c) => (
+                    <tr key={c.id} className={p.cableChoisi === c.id ? "sel" : ""} onClick={() => p.onChoisirCable?.(c.id)} data-planche-reseaux-cable={c.id}>
+                      <td>{c.nom}</td>
+                      <td className="n">{m(c.trace)}</td>
+                      <td className="n">{c.reserve === null ? t("planche.reseaux.non-saisi") : m(c.reserve)}</td>
+                      <td className="n" data-planche-reseaux-cable-total={c.total}>{m(c.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          );
+        })}
+      {!p.lecture && (
+        <div className="planche-reseaux-boutons">
+          <button type="button" disabled={!p.cableChoisi} onClick={() => p.cableChoisi && p.onModifierCable?.(p.cableChoisi)} data-planche-reseaux-cable-modifier>
+            {t("planche.reseaux.cables.modifier")}
+          </button>
+          <button type="button" disabled={!p.cableChoisi} onClick={() => p.cableChoisi && p.onSupprimerCable?.(p.cableChoisi)} data-planche-reseaux-cable-supprimer>
+            {t("planche.reseaux.cables.supprimer")}
+          </button>
+        </div>
+      )}
+      {signales.length > 0 && (
+        <p className="planche-message" role="alert" data-planche-reseaux-cables-signales>
+          {t("planche.reseaux.cables.signales", { cables: signales.map((c) => c.nom).join(", ") })}
+        </p>
+      )}
+      <div className="planche-reseaux-encart">{t("planche.reseaux.cables.encart")}</div>
+    </div>
+  );
+}
+
+/** Formulaire du câble en cours (maquette f21-lot2a) : circuit, départ, arrivée, passage, chemin, longueurs. */
+function FormulaireCable(p: PropsPanneauReseaux & { readonly pose: CableVue }) {
+  const x = p.pose;
+  const champ = (c: string) => (v: string) => p.onPose?.(c, v);
+  const ligne = (libelle: string, contenu: ReactNode, attr?: string) => (
+    <tr data-planche-reseaux-pose-ligne={attr}>
+      <th scope="row">{libelle}</th>
+      <td>{contenu}</td>
+    </tr>
+  );
+  const nonEvaluee = t("planche.reseaux.non-evaluee");
+  return (
+    <div className="planche-reseaux-pose" data-planche-reseaux-pose="cable">
+      <table className="planche-reseaux-fiche">
+        <tbody>
+          {ligne(
+            t("planche.reseaux.circuit"),
+            <select value={x.circuit} disabled={p.lecture} onChange={(e) => champ("circuit")(e.target.value)} onKeyDown={arreter} data-planche-reseaux-pose-champ="circuit">
+              <option value="">{t("planche.reseaux.non-saisi")}</option>
+              {(p.circuits ?? []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nom}
+                </option>
+              ))}
+            </select>,
+          )}
+          {ligne(t("planche.reseaux.cable.depart"), x.depart ?? t("planche.reseaux.cable.cliquer-depart"), "depart")}
+          {ligne(t("planche.reseaux.cable.arrivee"), x.arrivee ?? t("planche.reseaux.cable.cliquer-arrivee"), "arrivee")}
+          {ligne(
+            t("planche.reseaux.cable.passage"),
+            <>
+              <ChampValide valeur={x.passage} champ="passage" onValider={champ("passage")} desactive={p.lecture} /> {t("planche.reseaux.cable.sous-plafond")}
+            </>,
+          )}
+          {ligne(
+            t("planche.reseaux.cable.chemin"),
+            <>
+              {x.chemin ?? nonEvaluee}
+              {x.manuel && !p.lecture && (
+                <>
+                  {" "}
+                  <button type="button" className="planche-reseaux-angle" onClick={() => champ("coins-calcules")("")} data-planche-reseaux-coins-calcules>
+                    {t("planche.reseaux.cable.coins-calcules")}
+                  </button>
+                </>
+              )}
+            </>,
+            "chemin",
+          )}
+          {ligne(t("planche.reseaux.cable.trace"), x.trace ?? nonEvaluee, "trace")}
+          {ligne(
+            t("planche.reseaux.cable.reserve"),
+            <>
+              <ChampValide valeur={x.reserve} champ="reserve" onValider={champ("reserve")} desactive={p.lecture} /> m <span className="planche-reseaux-detail">{t("planche.reseaux.cable.vide-non-saisie")}</span>
+            </>,
+          )}
+          {ligne(t("planche.reseaux.cable.total"), x.total ? <b>{x.total}</b> : nonEvaluee, "total")}
+        </tbody>
+      </table>
+      {x.plafond && <p className="inspecteur-aide" data-planche-reseaux-cable-plafond>{x.plafond}</p>}
+      {p.erreur && <p className="planche-message" role="alert" data-planche-reseaux-erreur>{p.erreur}</p>}
+      {!p.lecture && (
+        <div className="planche-reseaux-boutons">
+          <button type="button" className="primaire" disabled={!x.peutPoser} onClick={p.onPoser} data-planche-reseaux-poser>
+            {t(x.edition ? "planche.reseaux.cable.enregistrer" : "planche.reseaux.pose.poser")}
+          </button>
+          <button type="button" onClick={p.onAnnulerPose} data-planche-reseaux-pose-annuler>
+            {t("planche.reseaux.annuler")}
+          </button>
+        </div>
+      )}
+      <div className="planche-reseaux-encart">
+        {t("planche.reseaux.cable.encart.avant")}
+        <b>{t("planche.reseaux.cable.encart.refuse")}</b>
+        {t("planche.reseaux.cable.encart.apres")}
+      </div>
+      <p className="inspecteur-aide">{t("planche.reseaux.cable.aide")}</p>
+    </div>
+  );
+}
+
+/** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
+function Nomenclature(p: PropsPanneauReseaux) {
+  const n = p.nomenclature ?? { appareils: [], cables: [] };
+  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
+  return (
+    <div data-planche-reseaux-nomenclature>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.pose.local")}</th>
+            <th>{t("planche.reseaux.genre")}</th>
+            <th>{t("planche.reseaux.trame.reperes")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.appareils.map((l) => (
+            <tr key={`${l.local ?? ""}|${l.element?.id ?? l.genre}|${l.reperes[0] ?? ""}`} data-planche-reseaux-nomenclature-appareil={l.local ?? "hors-local"}>
+              <td>{l.nomLocal ?? <i>{t("planche.reseaux.nomenclature.hors-local")}</i>}</td>
+              <td>
+                {l.element ? l.element.nom : t(`planche.reseaux.genre.${l.genre}` as CleMessage)}
+                {l.element && <span className="planche-reseaux-detail"> {t("planche.reseaux.nomenclature.bibliotheque", { version: String(l.element.version) })}</span>}
+              </td>
+              <td>{reperesRegroupes(l.reperes, t("planche.reseaux.nomenclature.jusqua"))}</td>
+              <td className="n">{l.nombre}</td>
+            </tr>
+          ))}
+          <tr>
+            <td colSpan={3}>
+              <b>{t("planche.reseaux.nomenclature.total")}</b>
+            </td>
+            <td className="n" data-planche-reseaux-nomenclature-total={total}>
+              <b>{total}</b>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.cables")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.circuit")}</th>
+            <th>{t("planche.reseaux.cable")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre-cables")}</th>
+            <th className="n">{t("planche.reseaux.longueur")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.cables.map((l) => (
+            <tr key={l.circuit} data-planche-reseaux-nomenclature-circuit={l.circuit}>
+              <td>{l.nom}</td>
+              <td>{l.cable ?? t("planche.reseaux.non-saisi")}</td>
+              <td className="n">{l.nombre}</td>
+              <td className="n">{l.longueur === null ? t("planche.reseaux.non-evaluee") : `${texteMetres(l.longueur, p.separateur)} m`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="planche-reseaux-boutons">
+        <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
+          {t("planche.reseaux.nomenclature.exporter")}
+        </button>
+      </div>
+      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
     </div>
   );
 }

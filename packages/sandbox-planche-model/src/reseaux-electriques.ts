@@ -7,7 +7,8 @@
  * - `appareils` : un appareil posé (prise, interrupteur, point lumineux, luminaire, tableau, boîte) : son genre, son repère,
  *   son circuit, son support (mur et face, ou point au plafond) et sa hauteur depuis le sol fini (posés au lot 1,
  *   `appareils-electriques.ts`) ;
- * - `cables` : un câble tracé = un chemin (polyligne 3D) d'un appareil à un autre, sur un circuit (tracés au lot 2).
+ * - `cables` : un câble tracé = un chemin (polyligne 3D) d'un appareil à un autre, sur un circuit (tracés au lot 2,
+ *   `trace-cables.ts`).
  *
  * Aucune hauteur, section, norme ni minimum n'est fourni ici (règle D-180, R3) : une valeur non saisie reste `null` et
  * s'affiche « non évaluée ». La Planche reste indépendante de l'Atelier : l'ontologie Réseaux de l'Atelier sert de
@@ -20,6 +21,8 @@ import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js"
 import { type Vec3, len, sub } from "./vecteur.js";
 
 export const NOM_CIRCUIT_MAX = 60;
+/** Coins glissés d'un câble, au plus (borne de forme, pas une règle). */
+export const COINS_CABLE_MAX = 50;
 export const TEXTE_CIRCUIT_MAX = 60;
 /** Nom de la balise posée d'office sur les appareils et les câbles. */
 export const NOM_BALISE_ELECTRICITE = "Électricité";
@@ -74,6 +77,11 @@ export interface AppareilElectrique {
   readonly balise: Id | null;
 }
 
+/**
+ * Câble tracé (F21, lot 2, `trace-cables.ts`) : d'un appareil à un autre, sur un circuit. Le chemin est dérivé des
+ * appareils, du plafond et du passage, puis enregistré ; il est recalculé quand un appareil ou son mur bouge
+ * (`suivreCables`), en gardant les coins saisis.
+ */
 export interface CableElectrique {
   readonly id: Id;
   readonly circuit: Id;
@@ -83,6 +91,12 @@ export interface CableElectrique {
   readonly chemin: readonly Vec3[];
   /** Réserve de longueur saisie (m) ; `null` = aucune saisie (aucune n'est supposée). */
   readonly reserve: number | null;
+  /** Passage horizontal : retombée saisie sous le plafond (m, ≥ 0). */
+  readonly passage: number;
+  /** Coins du passage en plan, glissés à la main ; `null` = coin calculé (tracé en L). */
+  readonly coins: readonly { readonly x: number; readonly y: number }[] | null;
+  /** Balise « Électricité » posée d'office. */
+  readonly balise: Id | null;
 }
 
 export type ErreurCircuit = "nom-vide" | "nom-long" | "nom-pris" | "texte-long" | "absent" | "circuit-utilise";
@@ -129,7 +143,11 @@ export function estCableElectrique(id: Id, v: unknown): v is CableElectrique {
     Array.isArray(v["chemin"]) &&
     v["chemin"].length >= 2 &&
     v["chemin"].every(point) &&
-    (v["reserve"] === null || (fini(v["reserve"]) && v["reserve"] >= 0))
+    (v["reserve"] === null || (fini(v["reserve"]) && v["reserve"] >= 0)) &&
+    fini(v["passage"]) &&
+    v["passage"] >= 0 &&
+    (v["coins"] === null || (Array.isArray(v["coins"]) && v["coins"].length <= COINS_CABLE_MAX && v["coins"].every((c) => objet(c) && fini(c["x"]) && fini(c["y"])))) &&
+    (v["balise"] === null || typeof v["balise"] === "string")
   );
 }
 

@@ -1,8 +1,8 @@
-# Écarts Fadi — réseaux électriques (famille F21, lots 0 et 1)
+# Écarts Fadi — réseaux électriques (famille F21, lots 0 à 3)
 
 Référence des commandes, de l'outil et du panneau « Réseaux électriques » (famille F21 « Réseaux techniques », maquettes
-`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png` et `f21-lot1*.png`, point 42 validé par le maître d'ouvrage le
-29 novembre 2026). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
+`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, `f21-lot1*.png`, `f21-lot2*.png` et `f21-lot3*.png`, point 42 validé par le maître
+d'ouvrage le 29 novembre 2026, lots 2 et 3 validés le 5 décembre 2026, n° 102 et 109). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
 statut `fadi`. Fadi ne fournit **aucune** hauteur de pose, aucun entraxe, aucune section ni aucune norme : tout est
 saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions de la plaque seulement).
 
@@ -37,3 +37,39 @@ saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions d
   contour** : les points hors du local (local en L, trémie) sont retirés et comptés. Sans plafond ni hauteur d'étage, la
   pose est refusée. Le champ Mesures prend « 3x2 » ou un entraxe « 1,70 ». Aperçu bleu dans la vue ; « Poser » pose toute la trame en un pas (repères L1, L2…).
 - Bornes de forme (choix Fadi, pas une règle d'éclairage) : 50 luminaires par direction, 400 au total.
+
+## § 3 — Tracer les câbles (lot 2)
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+B, Maj+J (famille Bâtiment, lettre convenue au lot 0). L'outil ouvre le panneau
+  sur l'onglet Circuits, en mode câble : circuit (celui choisi dans la liste, sinon le premier), départ, arrivée, passage,
+  chemin, longueur tracée, réserve, longueur totale.
+- **Clics** : un appareil posé (au mur ou au plafond) comme départ, un autre comme arrivée. **Chemin calculé** : montée
+  verticale depuis le centre du départ jusqu'au **passage** (plafond moins une retombée saisie, 0 par défaut : au
+  plafond), passage horizontal en L dont le premier tronçon suit le mur du départ (l'axe x hors mur), descente jusqu'au
+  centre de l'arrivée. **Poignées** : les coins du passage, glissés dans le plan horizontal du passage ; « Rendre le coin
+  calculé » revient au tracé en L. **Mesures** : « passage ; réserve ». **Poser** (panneau) ou Entrée : un pas.
+- **Plafond** : celui du local du départ (hauteur déclarée ou mesurée, sinon hauteur d'étage du local), sinon celui du
+  local de l'arrivée, sinon la hauteur de l'étage du départ ; l'origine est dite. Sans aucun des trois : tracé **refusé**,
+  motif dit. Refus aussi : circuit non choisi, même appareil, appareil sans place, passage plus bas que le sol.
+- **Longueurs** : tracé = longueur du chemin ; total = tracé + réserve **saisie** ; réserve vide = « non saisie », jamais
+  supposée. La longueur d'un circuit est la somme des totaux de ses câbles, « non évaluée » sans câble.
+- **Suivi** : après chaque opération, chaque câble refait son chemin depuis ses appareils (mur déplacé, scindé, joint ;
+  plafond changé) en gardant ses coins glissés. Un câble dont un appareil a disparu ou perdu sa place garde son dernier
+  chemin et est signalé dans la liste.
+- **Liste par circuit** (onglet Circuits) : câble « départ à arrivée », tracé, réserve, total ; le câble choisi est dessiné
+  en bleu, les autres en gris (balise Électricité masquée : cachés). « Modifier le chemin » rouvre l'outil sur le câble
+  (enregistré en place, un pas) ; « Supprimer » le retire en un pas.
+- Borne de forme (choix Fadi, pas une règle) : 50 coins glissés par câble.
+
+## § 4 — Nomenclature électrique et export CSV (lot 3)
+
+- **Onglet Nomenclature** du panneau Réseaux électriques (Ctrl+Maj+Espace, Maj+B, Maj+O) : comptage seul de ce qui est
+  posé. Appareils par local (ordre des numéros de local, « hors local » en dernier) puis par appareil (élément de
+  bibliothèque cité avec sa version, sinon genre), repères regroupés (« P1 à P3 » dès trois consécutifs) et total ;
+  câbles par circuit : désignation **saisie** au circuit (sinon « non saisi »), nombre de câbles, longueur réserves
+  saisies comprises, « non évaluée » sans câble.
+- **Exporter le CSV** : fichier `nomenclature-electrique.csv`, point-virgule, UTF-8 avec BOM, même présentation que le
+  débit. Colonnes Section, Local / circuit, Désignation, Repère(s), Nombre (u), Longueur (m, trois décimales, virgule),
+  Source (« bibliothèque vN, fichier sourcé », « symbole conventionnel », « tracé » ou « tracé + réserve saisie ») ; une
+  ligne par local et appareil, une par circuit, puis le total (appareils et câbles comptés séparément). Document produit :
+  non traduit. Aucun prix, aucune section, aucune norme.

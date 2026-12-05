@@ -46,6 +46,7 @@ export { ERREUR_ALTITUDE_SANS_FACE } from "./pousser-tirer.js";
 export { ID_INTERAGIR, ERREUR_INTERAGIR_AUCUN, type EtatInteragir } from "./interagir.js";
 export { FRAPPE_SEULE_VIDE, appuiFrappe, relacheFrappe, consommerFrappe, oublierFrappe, type EtatFrappeSeule } from "./modificateurs.js";
 export { actionExtrusion, type ActionExtrusion, type OperationExtrusion, type OptionExtrusion } from "./pousser-tirer.js";
+export { ID_TRACER_CABLES, CONSIGNE_CABLES, MOTIFS_ERREUR_CABLE, apercuOutilCable, type EtatCable, type ParametresOutilCable } from "./tracer-cables.js";
 export { ID_APPAREIL_ELECTRIQUE, CONSIGNE_APPAREIL, MOTIFS_ERREUR_APPAREIL, placeAppareil, type EtatAppareil, type ParametresOutilAppareil } from "./appareil-electrique.js";
 export { ID_BAIE, CONSIGNE_BAIE, ERREUR_BAIE_PARAMETRES, ERREUR_BAIE_SANS_MUR, ERREUR_BAIE_DANS_OBJET, MOTIFS_ERREUR_BAIE, cibleBaie, type EtatBaie, type CibleBaie, type MainBaie } from "./baie.js";
 export { ID_DALLE, SOURCES_CONTOUR_DALLE, CONSIGNE_DALLE, CONSIGNE_DALLE_TREMIE, ERREUR_DALLE_PARAMETRES, MOTIFS_ERREUR_DALLE, contourDepuisMurs, contourDepuisFace, type EtatDalle, type SourceContourDalle } from "./dalle.js";
@@ -54,6 +55,8 @@ export { ID_COURBE_BEZIER, ID_COURBE_POINTS, ACTIONS_TRACE, machineCourbeBezier,
 export { ID_MODIFIER_COURBE, ACTIONS_EDITION, MSG_CHOISIR_COURBE, MSG_DISTANCE_SANS_GESTE, OPERATION_MODIFIER_COURBE, machineModifierCourbe, type ActionEdition, type EtatModifierCourbe } from "./modifier-courbe.js";
 export { ID_ESCALIER, CONSIGNE_ESCALIER, CONSIGNE_ESCALIER_ARRIVEE, ERREUR_ESCALIER_PARAMETRES, MOTIFS_ERREUR_ESCALIER, machineEscalier, type EtatEscalier } from "./escalier.js";
 export { ID_GARDE_CORPS, CONSIGNES_OUTIL_GARDE_CORPS, ERREUR_GARDE_CORPS_PARAMETRES, MOTIFS_ERREUR_GARDE_CORPS, machineGardeCorps, type EtatGardeCorps, type ParametresOutilGardeCorps } from "./garde-corps.js";
+export { ID_MENUISERIE, CONSIGNE_MENUISERIE, MOTIFS_ERREUR_MENUISERIE, cibleMenuiserie, machineMenuiserie, type EtatMenuiserie } from "./menuiserie.js";
+export { ID_SOL_PLINTHES, CONSIGNE_SOL_PLINTHES, MOTIFS_ERREUR_SOL_PLINTHES, machineSolPlinthes, type EtatSolPlinthes } from "./sol-plinthes.js";
 export { ID_RAMPE, CONSIGNE_RAMPE, ERREUR_RAMPE_PARAMETRES, MOTIFS_ERREUR_RAMPE, machineRampe, traceRampe, type EtatRampe, type ParametresOutilRampe } from "./rampe.js";
 export { ID_MUR, CONSIGNE_MUR_1, CONSIGNE_MUR_2, ERREUR_SANS_PARAMETRES, ERREUR_DANS_OBJET, MOTIFS_ERREUR_MUR, type EtatMur } from "./mur.js";
 export { ID_RESERVE, CONSIGNE_RESERVE, type EtatReserve } from "./reserve.js";
