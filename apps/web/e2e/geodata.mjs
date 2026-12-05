@@ -842,6 +842,15 @@ await champs.nth(4).fill("Zone de recette");
 await page.locator("[data-gd-etudes] details").getByRole("button", { name: "Créer la zone" }).click();
 const zone = page.locator("[data-gd-zone]").filter({ hasText: "Zone de recette" });
 await zone.waitFor();
+const ouvrirPlan = zone.getByText("Plan de situation 2D", { exact: true });
+await ouvrirPlan.focus();
+await page.keyboard.press("Enter");
+const contourPlan = zone.locator("svg g[data-zone]");
+await contourPlan.waitFor();
+check("plan de situation : le tracé correspond à la zone enregistrée et à sa révision",
+  await contourPlan.getAttribute("data-zone") === await zone.getAttribute("data-gd-zone")
+  && Number(await contourPlan.getAttribute("data-revision")) > 0 && await contourPlan.locator("path").count() === 1);
+await ouvrirPlan.click();
 await page.locator("[data-gd-etudes] select").last().selectOption({ label: "Unités synthétiques (test)" });
 await zone.locator("[data-gd-analyser]").click();
 const analyse = page.locator("[data-gd-analyse]").first();
@@ -1116,9 +1125,52 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
   const bord = page.locator("[data-gd-tableau-bord]");
   const zoneBord = () => bord.getAttribute("data-gd-zone");
   const attendreZone = (z) => page.waitForFunction((a) => document.querySelector("[data-gd-tableau-bord]")?.getAttribute("data-gd-zone") === a, z, { timeout: 15_000 }).catch(() => undefined);
-  check("onglets : six onglets dans la barre, Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
+  check("onglets : sept onglets dans la barre (Source en tête, SU-1), Cartes thématiques actif par défaut, ☰ à droite", (await page.locator("[data-gd-onglet-page]").allTextContents()).join("|") === "Source|Cartes thématiques|Chiffres clés 2024|Tableaux RGPH 2024|CEE 2024|Concepts et définitions|Fiche d'information"
     && (await page.locator('[data-gd-onglet-page="cartes"]').getAttribute("aria-current")) === "page"
     && (await page.locator("[data-gd-menu]").boundingBox()).x > (await page.locator("[data-gd-barre-onglets]").boundingBox()).x);
+  // Onglet Source (SU-1) : registre universel lu en base (D-GD-29) ; état vide explicite tant qu'il n'y est pas.
+  {
+    const panneau = page.locator("[data-gd-source-panel]");
+    const compte = page.locator("[data-gd-source-compte]");
+    const attendrePanneau = () => page.waitForFunction(() => !!document.querySelector("[data-gd-source-vide], [data-gd-source-compte]"), null, { timeout: 15_000 }).catch(() => undefined);
+    await ongletPage("source", /\/geodata\/source$/);
+    await panneau.waitFor();
+    await attendrePanneau();
+    const vide = (await page.locator("[data-gd-source-vide]").count()) === 1;
+    check("Source : registre absent de la base → état vide explicite, aucune donnée de repli (ou registre déjà chargé)", vide || (await compte.count()) === 1);
+    const carte = await page.locator(".gd-carte").boundingBox(), boite = await panneau.boundingBox();
+    check("Source : carte existante conservée à gauche, catalogue à droite", !!carte && !!boite && (await page.locator("[data-gd-moteur]").isVisible()) && boite.x >= carte.x + carte.width - 2, JSON.stringify({ carte, boite }));
+    const sortieSources = npmApi("geodata:import-reference", ["--registre-sources"]);
+    check("chaîne administrative : registre universel des sources chargé en base, ou inchangé", /Registre universel des sources : (chargé|inchangé)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Registre universel/.test(l)).join(" | "));
+    await ongletPage("cartes", /\/geodata(#.*)?$/);
+    await ongletPage("source", /\/geodata\/source$/);
+    await compte.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    const lireCompte = async () => ((await compte.textContent()) ?? "").match(/(\d+) \/ (\d+)/)?.slice(1).map(Number) ?? [0, 0];
+    const [n, total] = await lireCompte();
+    check("Source : registre lu en base, toutes les références affichées sans filtre", n > 0 && n === total && (await page.locator("[data-gd-source-id]").count()) === n, `${n} / ${total}`);
+    const options = await page.locator("[data-gd-source-preuve] option").allTextContents();
+    check("Source : libellés des niveaux de preuve lus en base (légende du registre)", options.length > 1 && options.slice(1).every((o) => / — .+/.test(o)), options.join(" | "));
+    await page.locator("[data-gd-source-preuve]").selectOption({ index: 1 });
+    await page.waitForFunction((t) => { const m = document.querySelector("[data-gd-source-compte]")?.textContent?.match(/(\d+) \//); return !!m && Number(m[1]) < t; }, total, { timeout: 15_000 }).catch(() => undefined);
+    const [nFiltre] = await lireCompte();
+    check("Source : filtre par niveau de preuve appliqué par le serveur", nFiltre < total && (await page.locator("[data-gd-source-id]").count()) === nFiltre, `${nFiltre} / ${total}`);
+    await page.locator("[data-gd-source-preuve]").selectOption("");
+    await page.waitForFunction((t) => document.querySelector("[data-gd-source-compte]")?.textContent?.includes(`${t} / ${t}`), total, { timeout: 15_000 }).catch(() => undefined);
+    const premiere = page.locator("[data-gd-source-id]").first();
+    await premiere.locator("summary").click();
+    await premiere.locator("[data-gd-source-diagnostic]").click();
+    const resultat = premiere.locator("[data-gd-source-diagnostic-resultat]");
+    await resultat.waitFor({ timeout: 15_000 }).catch(() => undefined);
+    check("Source : diagnostic sur les conditions réelles en base — source non activée, droits non qualifiés, aucune exécution", ((await resultat.textContent()) ?? "").includes("Source non activée pour l'exploitation") && ((await resultat.textContent()) ?? "").includes("Droit non autorisé") && ((await resultat.textContent()) ?? "").includes("aucune exécution"));
+    const taille = page.viewportSize();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(300);
+    const carteTel = await page.locator(".gd-carte").boundingBox(), boiteTel = await panneau.boundingBox();
+    const debordement = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+    check("Source (téléphone 390 px) : carte au-dessus, catalogue dessous, aucun défilement horizontal", !!carteTel && !!boiteTel && boiteTel.y >= carteTel.y + carteTel.height - 2 && boiteTel.width <= 391 && !debordement, JSON.stringify({ carteTel, boiteTel, debordement }));
+    if (taille) await page.setViewportSize(taille);
+    await ongletPage("cartes", /\/geodata(#.*)?$/);
+  }
   const zoomAvant = await page.locator("[data-gd-zoom]").getAttribute("data-gd-zoom");
   await ongletPage("chiffres-cles", /\/geodata\/chiffres-cles$/);
   await attendreZone("1:1");

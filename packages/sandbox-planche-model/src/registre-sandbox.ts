@@ -28,7 +28,7 @@ export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
  * un clic par panneau ; `colonne-bas` bas de la colonne (Info modèle, comme le (i) de SketchUp). Tous les outils et
  * commandes figurent aussi dans « Outils ▾ ».
  */
-export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
+export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "panneau-plan-decoupe" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
 /** `livree` : l'entrée existe dans l'interface ; `prevue` : déclarée, pas encore offerte (aucune à ce jour). */
 export type DisponibiliteEntree = "livree" | "prevue";
 
@@ -119,6 +119,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "sol-plinthes": "fadi:sol-plinthes",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -235,6 +236,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
+  "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -365,6 +368,9 @@ const commandes: EntreeSandbox[] = [
   c("etiquettes", "debit", "tags", "Alt+Maj+E", "panneau-debit"),
   c("effacer-etiquettes", "debit", "tag-off", "Alt+Maj+W", "panneau-debit"),
   c("exporter-debit", "debit", "file-export", "Alt+Maj+X", "panneau-debit"),
+  // F08, lot 2 (validation 101) : optimiser la découpe des panneaux, exporter les plans de coupe ; porte Mise en page.
+  c("optimiser-decoupe", "debit", "chart-treemap", "Ctrl+Maj+Espace, Maj+S, O", "outils", true),
+  c("exporter-plans-decoupe", "debit", "layout-board", "Ctrl+Maj+Espace, Maj+S, Maj+O", "panneau-plan-decoupe", true),
   // Édition d'une pièce (L17) : bloc de la pièce dans l'Info entité.
   c("piece-section", "piece", "arrows-left-right", "Alt+Maj+S", "barre-piece"),
   c("piece-rotation", "piece", "rotate", "Alt+Maj+H", "barre-piece"),
@@ -424,6 +430,11 @@ const commandes: EntreeSandbox[] = [
   // H est à la plateforme de l'extension Site (F09) : Maj+H (heures) et Maj+X (export) sont libres sous la porte Site.
   c("heures-ensoleillement", "emplacement", "clock-hour-4", "Ctrl+Maj+Espace, Maj+T, Maj+H", "panneau-ombres", true),
   c("exporter-ensoleillement-csv", "emplacement", "file-spreadsheet", "Ctrl+Maj+Espace, Maj+T, Maj+X", "panneau-ombres", true),
+  // Famille F17, lot 4 (5 décembre 2026, validation n° 105) : capturer l'ombre sur une face, série d'une journée, ombres
+  // cumulées. O est à F09 : F (capturer), Maj+S (série ; S seul reste la course solaire), Maj+O (cumulées).
+  c("capturer-ombre", "emplacement", "shadow", "Ctrl+Maj+Espace, Maj+T, F", "panneau-ombres", true),
+  c("capturer-serie-ombres", "emplacement", "clock-play", "Ctrl+Maj+Espace, Maj+T, Maj+S", "panneau-ombres", true),
+  c("ombres-cumulees", "emplacement", "brightness-half", "Ctrl+Maj+Espace, Maj+T, Maj+O", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -629,6 +640,8 @@ const commandes: EntreeSandbox[] = [
   // F12 lot 3 (validation 98) : nuanciers chargés par l'administrateur, teintes du modèle (ΔE 2000).
   c("nuanciers", "matiere", "book-2", "Ctrl+Maj+Espace, Maj+M, Maj+N", "outils", true),
   c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
+  // F12 lot 4 (validation 100) : calepiner un revêtement sur la face choisie (barre dans la vue, groupe posé en un pas).
+  c("calepiner", "matiere", "grid-pattern", "Ctrl+Maj+Espace, Maj+M, Maj+R", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -849,6 +862,8 @@ const panneaux: EntreeSandbox[] = [
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
   p("reseaux-electriques", "bolt", "outils", true),
+  // F08, lot 2 : plan de coupe des panneaux (formats, pièces placées, coupes numérotées).
+  p("plan-decoupe", "chart-treemap", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
@@ -914,6 +929,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
   ["commande:reseaux-electriques", "panneau:reseaux-electriques"],
+  ["commande:optimiser-decoupe", "panneau:plan-decoupe"],
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],

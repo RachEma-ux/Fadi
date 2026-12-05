@@ -317,7 +317,8 @@ export const DATES_COURSES: readonly { readonly mois: number; readonly jour: num
 
 /**
  * Course solaire et masques depuis un point (n° 110). `decalage(mois, jour, heure)` rend le décalage du fuseau (minutes)
- * à cette date — il change avec l'heure d'été — ou `null` (heure solaire).
+ * à cette date et à cette heure légale — il change avec l'heure d'été, le jour du changement compris (F17, lot R :
+ * lu à chaque pas de temps, et non plus une fois par jour à midi) — ou `null` (heure solaire).
  */
 export function courseSolaire(o: {
   readonly point: Vec3;
@@ -326,7 +327,7 @@ export function courseSolaire(o: {
   readonly latitude: number;
   readonly longitude?: number | null;
   readonly nord?: number;
-  readonly decalage?: ((mois: number, jour: number) => number | null) | null;
+  readonly decalage?: ((mois: number, jour: number, heure: number) => number | null) | null;
   /** (F17, lot 2) Journée choisie au calendrier, ajoutée en quatrième course si elle diffère des trois dates fixes. */
   readonly journee?: { readonly mois: number; readonly jour: number } | null;
 }): ResultatCourseSolaire {
@@ -334,10 +335,10 @@ export function courseSolaire(o: {
   let legale = false;
   const j = o.journee && !DATES_COURSES.some((d) => d.mois === o.journee!.mois && d.jour === o.journee!.jour) ? { ...o.journee, choisie: true } : null;
   const courses = [...DATES_COURSES.map((d) => ({ ...d, choisie: false })), ...(j ? [j] : [])].map(({ mois, jour, choisie }) => {
-    const dec = o.decalage?.(mois, jour) ?? null;
     const points: PointCourse[] = [];
     for (let minute = 0; minute <= 1440; minute += PAS_COURSE_MINUTES) {
       const heure = minute / 60;
+      const dec = o.decalage?.(mois, jour, heure) ?? null;
       const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: dec, latitude: o.latitude, longitude: o.longitude ?? null });
       legale = legale || s.legale;
       if (s.hauteur <= 0) continue;

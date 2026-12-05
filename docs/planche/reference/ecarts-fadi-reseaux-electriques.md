@@ -1,8 +1,8 @@
-# Écarts Fadi — réseaux électriques (famille F21, lots 0 à 2)
+# Écarts Fadi — réseaux électriques (famille F21, lots 0 à 4)
 
 Référence des commandes, de l'outil et du panneau « Réseaux électriques » (famille F21 « Réseaux techniques », maquettes
-`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, `f21-lot1*.png` et `f21-lot2*.png`, point 42 validé par le maître
-d'ouvrage le 29 novembre 2026, lot 2 validé le 5 décembre 2026, n° 102). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
+`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, `f21-lot1*.png`, `f21-lot2*.png`, `f21-lot3*.png` et `f21-lot4*.png`, point 42 validé par le maître
+d'ouvrage le 29 novembre 2026, lots 2, 3 et 4 validés le 5 décembre 2026, n° 102, 109 et 112). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
 statut `fadi`. Fadi ne fournit **aucune** hauteur de pose, aucun entraxe, aucune section ni aucune norme : tout est
 saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions de la plaque seulement).
 
@@ -60,3 +60,40 @@ saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions d
   en bleu, les autres en gris (balise Électricité masquée : cachés). « Modifier le chemin » rouvre l'outil sur le câble
   (enregistré en place, un pas) ; « Supprimer » le retire en un pas.
 - Borne de forme (choix Fadi, pas une règle) : 50 coins glissés par câble.
+
+## § 4 — Nomenclature électrique et export CSV (lot 3)
+
+- **Onglet Nomenclature** du panneau Réseaux électriques (Ctrl+Maj+Espace, Maj+B, Maj+O) : comptage seul de ce qui est
+  posé. Appareils par local (ordre des numéros de local, « hors local » en dernier) puis par appareil (élément de
+  bibliothèque cité avec sa version, sinon genre), repères regroupés (« P1 à P3 » dès trois consécutifs) et total ;
+  câbles par circuit : désignation **saisie** au circuit (sinon « non saisi »), nombre de câbles, longueur réserves
+  saisies comprises, « non évaluée » sans câble.
+- **Exporter le CSV** : fichier `nomenclature-electrique.csv`, point-virgule, UTF-8 avec BOM, même présentation que le
+  débit. Colonnes Section, Local / circuit, Désignation, Repère(s), Nombre (u), Longueur (m, trois décimales, virgule),
+  Source (« bibliothèque vN, fichier sourcé », « symbole conventionnel », « tracé » ou « tracé + réserve saisie ») ; une
+  ligne par local et appareil, une par circuit, puis le total (appareils et câbles comptés séparément). Document produit :
+  non traduit. Aucun prix, aucune section, aucune norme.
+
+## § 5 — Panneaux solaires (lot 4)
+
+- **Outil « Panneaux solaires »** (Ctrl+Maj+Espace, Maj+B, Maj+P ; pictogramme `solar-panel`) : un clic sur le dessus d'une
+  toiture choisit le pan visé ; le panneau Réseaux électriques passe en mode solaire. Champs **vides** au départ : format
+  du panneau (largeur x longueur, aussi au champ Mesures « largeur ; longueur »), orientation (Tab passe portrait /
+  paysage), marge de rive, joints, recul des obstacles, fixations par panneau et, sur une toiture plate, inclinaison des
+  rangées. Un champ vide grise « Poser » ; aucune valeur n'est proposée.
+- **Pan en pente** (monopente, deux pans) : calepinage dans le plan du pan, longueurs vraies, depuis l'égout et le bord
+  gauche, à la marge de rive du contour (tolérance de 10 microns pour un contour tracé à la souris). Portrait : la
+  longueur suit la pente ; paysage : la largeur la suit. Seuls les pans plans des toitures de la Planche sont traités ;
+  une toiture modifiée à la main est refusée.
+- **Toiture plate** : rangées inclinées de l'angle saisi, tournées vers l'équateur d'après le nord vrai de l'Emplacement,
+  entraxe = d·cos(i) + d·sin(i) / tan(h), `d` côté incliné, `h` hauteur du soleil de midi au solstice d'hiver (21 décembre
+  au nord de l'équateur, 21 juin au sud ; formule de déclinaison de la Planche, `emplacement.ts`). Sans Emplacement :
+  entraxe « non évalué », refus nommé. Production d'énergie et heures d'ensoleillement restent au cas 4 (C3).
+- **Obstacles** : un objet de la racine (visible, hors la toiture et les panneaux balisés « Solaire ») dont la boîte
+  traverse le dessus du pan retire les panneaux que touche sa boîte élargie du recul saisi ; ils sont comptés et dessinés
+  en pointillé dans l'aperçu.
+- **Poser** (bouton, Entrée) : un pas pour tout le calepinage. Une définition « Panneau solaire L x l » (rectangle du
+  panneau) et une occurrence par panneau, balisées « Solaire » (balise reprise par son nom, sinon créée) et rattachées au
+  niveau de la toiture. Fixations = nombre de panneaux x fixations saisies par panneau. Aucun prix, aucune puissance.
+- Écart à l'extension source : pas de chiffrage (lot Chiffrage), pas de panneaux en façade ni au sol (hors périmètre de
+  la mission M4).

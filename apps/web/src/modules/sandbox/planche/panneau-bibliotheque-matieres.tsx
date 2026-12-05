@@ -9,7 +9,8 @@ import { useMemo, useState } from "react";
 import { categoriesMatieres, matiereIssueDe, type Modele } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { IconeSandbox } from "../pictogrammes/Pictogramme";
-import type { MatiereLue } from "./bibliotheque-matieres-client";
+import { adresseTexture, type MatiereLue } from "./bibliotheque-matieres-client";
+import { tailleTexture } from "./section-texture";
 
 export type EtatBibliothequeMatieres = { readonly genre: "chargement" } | { readonly genre: "erreur" } | { readonly genre: "lu"; readonly matieres: readonly MatiereLue[]; readonly horsLigne: boolean };
 
@@ -56,7 +57,12 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
           <ul className="planche-matieres-grille" role="listbox" aria-label={t("planche.matieres.bibliotheque")}>
             {filtrees.map((x) => (
               <li key={x.id} role="option" tabIndex={0} aria-selected={choisie === x.id} className={choisie === x.id ? "est-actif" : undefined} onClick={() => setChoisie(x.id)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setChoisie(x.id); } }} data-planche-matieres-vignette={x.id}>
-                <span className="planche-matieres-vignette-couleur" style={{ background: x.couleur, opacity: x.opacite ?? 1 }} aria-hidden="true" />
+                <span
+                  className="planche-matieres-vignette-couleur"
+                  style={x.texture ? { backgroundColor: x.couleur, backgroundImage: `url("${adresseTexture(x.texture.empreinte)}")`, backgroundSize: "cover", backgroundPosition: "center", opacity: x.opacite ?? 1 } : { background: x.couleur, opacity: x.opacite ?? 1 }}
+                  aria-hidden="true"
+                  {...(x.texture ? { "data-planche-matieres-vignette-texture": x.texture.empreinte } : {})}
+                />
                 <b>{x.nom}</b>
                 <small>{x.categorie}</small>
                 {dansModele(x.id) && <small className="planche-matieres-dans" data-planche-matieres-dans-modele={x.id}><IconeSandbox nom="coche" /> {t("planche.matieres.bibliotheque.dans-modele")}</small>}
@@ -71,6 +77,12 @@ export function PanneauBibliothequeMatieres({ etat, modele, lecture, onAjouter }
                 {fiche.opacite !== undefined && <> · {t("planche.matieres.opacite")} {Math.round(fiche.opacite * 100)} %</>}
                 {fiche.epaisseur !== undefined && <> · {t("planche.matieres.bibliotheque.epaisseur", { e: metres(fiche.epaisseur) })}</>}
               </p>
+              {fiche.texture && (
+                <p data-planche-matieres-fiche-texture>
+                  {t("planche.textures.titre")} {tailleTexture(fiche.texture)} · {t("planche.textures.licence")} {fiche.texture.licence}
+                  {fiche.texture.auteur && <> · {t("planche.textures.auteur", { auteur: fiche.texture.auteur })}</>}
+                </p>
+              )}
               <p className="inspecteur-aide" data-planche-matieres-fiche-source>
                 {t("planche.matieres.bibliotheque.source", { source: fiche.source, version: String(fiche.version) })}
                 {fiche.fichier && <> · {t("planche.matieres.bibliotheque.fichier", { fichier: fiche.fichier.nom, date: date(fiche.fichier.importeLe) })}</>}

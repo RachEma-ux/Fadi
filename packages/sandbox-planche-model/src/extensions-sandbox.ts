@@ -56,7 +56,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
       "outil:profile", "outil:profiles-aretes", "outil:onglet", "outil:coupe-profil", "outil:allonger-piece", "outil:aligner-face",
       // F08, lot 0 : le panneau, pièce de débit.
       "outil:panneau", "commande:declarer-panneau",
-      "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit",
+      "commande:liste-debit", "commande:renumeroter", "commande:etiquettes", "commande:effacer-etiquettes", "commande:exporter-debit", "commande:optimiser-decoupe", "commande:exporter-plans-decoupe", "panneau:plan-decoupe",
       "panneau:debit",
     ],
   },

@@ -76,7 +76,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     // liste lue est gardée sous une clé « sandbox » pour le hors-ligne.
     const matieres = code(join(RACINE, "planche/bibliotheque-matieres-client.ts"));
     expect(matieres).toContain('export const ADRESSE_MATIERES = "/sandbox/bibliotheque/matieres";');
-    expect([...matieres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_MATIERES"]);
+    // (F12, lot 5a) Images des textures : lues par leur empreinte sous /sandbox/bibliotheque/textures seulement.
+    expect(matieres).toContain("`/sandbox/bibliotheque/textures/${empreinte}`");
+    expect([...matieres.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_MATIERES", "adresse"]);
     expect(matieres).not.toMatch(/https?:\/\//);
     // Nuanciers (F12, lot 3) : teintes lues sous /sandbox/bibliotheque/nuanciers seulement, aucune codée (RAL et NCS sous
     // licence) ; la dernière liste lue est gardée sous une clé « sandbox » pour le hors-ligne.

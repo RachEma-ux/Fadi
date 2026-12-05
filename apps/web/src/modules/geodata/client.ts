@@ -206,7 +206,42 @@ export type StatistiquesTerrainRecues =
   | { statistiques: { cellulesZone: number; cellulesValides: number; min: number | null; max: number | null; moyenne: number | null; ecartType: number | null }; surfaceZoneM2: number; surfaceValideM2: number; couvertureValide: number; source: SourceTerrainRecue }
   | { indisponible: true; motif: string };
 
+/** Registre universel des sources (SU-1) : lu en base par l'API ; documentaire, aucune source activée. */
+export interface SourceRegistreRecue {
+  id: string; producteur: string; jeu_ou_service: string; territoire_declare: string; url_documentaire: string | null;
+  niveau_preuve: string; preuve: string; acces: string; formats: string; licence_indicative: string;
+  limites: string; statut: string; verification_connecteur: string; couverture_effective: string; stockage_effectif: string;
+  droits: Record<string, string>; politique_candidate: string[]; autorisation_exploitation: false; taxonomie: string[];
+}
+export interface RegistreSourcesRecu {
+  schema: string; date: string | null; statut: string | null; taxonomieReference: string | null; empreinte: string; chargeLe: string;
+  niveauxPreuve: { code: string; libelle: string }[];
+  domaines: { code: string; nom: string }[];
+  familles: { code: string; domaine: string; nom: string }[];
+  sousFamilles: { code: string; famille: string; nom: string }[];
+  total: number; sources: SourceRegistreRecue[];
+}
+export interface FiltresRegistreEnvoyes { domaine?: string; famille?: string; sousFamille?: string; niveauPreuve?: string; texte?: string }
+export interface DiagnosticSourceRecu {
+  source: string; execution: false; planEvalue: false;
+  conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
+  evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
+}
+const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
+  const p = new URLSearchParams();
+  if (f.domaine) p.set("domaine", f.domaine);
+  if (f.famille) p.set("famille", f.famille);
+  if (f.sousFamille) p.set("sous-famille", f.sousFamille);
+  if (f.niveauPreuve) p.set("niveau-preuve", f.niveauPreuve);
+  if (f.texte?.trim()) p.set("texte", f.texte.trim());
+  const q = p.toString();
+  return q ? `?${q}` : "";
+};
 export const api = {
+  /** Registre universel des sources (SU-1) : filtres appliqués par le serveur ; `registre: null` s'il n'est pas en base. */
+  registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
+  /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
+  diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
