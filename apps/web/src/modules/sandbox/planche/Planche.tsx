@@ -147,6 +147,11 @@ import {
   longueurCable,
   ID_TRACER_CABLES,
   apercuOutilCable,
+  ID_PANNEAUX_SOLAIRES,
+  apercuOutilSolaire,
+  MOTIFS_ERREUR_SOLAIRE,
+  type EtatSolaire,
+  type ParametresOutilSolaire,
   MOTIFS_ERREUR_CABLE,
   type EtatCable,
   type ParametresOutilCable,
@@ -798,9 +803,10 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
+import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
-import { type CalculEnsoleillement, calculerEnsoleillementHorsFil } from "./ensoleillement-hors-fil";
+import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil } from "./ensoleillement-hors-fil";
+import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
@@ -912,10 +918,12 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
-import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
+import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type SolaireVue, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
 const TAILLE_SYMBOLE_APPAREIL = 0.12;
 const COULEUR_BALISE_ELECTRICITE = "#c2410c";
+/** Couleur de dessin de la balise « Solaire » créée par les panneaux solaires (F21, lot 4) : constante d'interface. */
+const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
 import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
@@ -1508,6 +1516,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const parametresAppareilRef = useRef<ParametresOutilAppareil | null>(null);
   /** (F21, lot 2) Circuit du câble à tracer, choisi au panneau Réseaux électriques. */
   const parametresCableRef = useRef<ParametresOutilCable | null>(null);
+  const parametresSolaireRef = useRef<ParametresOutilSolaire>({ couleurBalise: COULEUR_BALISE_SOLAIRE });
   /** (F21, lot 1) Mode trame : le champ Mesures prend « 3x2 » ou un entraxe ; rend `true` s'il a pris la saisie. */
   const saisieTrameRef = useRef<(texte: string) => boolean>(() => false);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
@@ -1849,6 +1858,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
       ...(parametresCableRef.current ? { parametresCable: parametresCableRef.current } : {}),
+      parametresSolaire: parametresSolaireRef.current,
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -4350,7 +4360,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       // F02, lot 1b : dans Ligne, Tab fait passer le second champ de « pente ; … » de la hauteur à la longueur.
       // Cas 2, lot 5 (n° 55 et 70) : dans Déplacer et Pousser-tirer, Tab fait défiler ce qu'attend Mesures (distance,
       // altitude ±0,00, altitude NGF), depuis la vue ou depuis Mesures. Maj + Tab garde la navigation au clavier.
-      if (e.key === "Tab" && !mod && !e.altKey && !e.shiftKey && (outilRef.current === "deplacer" || outilRef.current === "pousser-tirer" || outilRef.current === "ligne") && (dansMesures || cible === hoteRef.current)) {
+      // F21 (lots 1 et 4) : Tab change l'angle de référence d'un appareil et passe les panneaux solaires portrait / paysage.
+      if (e.key === "Tab" && !mod && !e.altKey && !e.shiftKey && (outilRef.current === "deplacer" || outilRef.current === "pousser-tirer" || outilRef.current === "ligne" || outilRef.current === ID_APPAREIL_ELECTRIQUE || outilRef.current === ID_PANNEAUX_SOLAIRES) && (dansMesures || cible === hoteRef.current)) {
         e.preventDefault();
         envoyerTouche("Tab", "enfoncee");
         envoyerTouche("Tab", "relachee");
@@ -5640,10 +5651,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // Cas 2, lot 5 (n° 110) : course solaire depuis le point cliqué, masques formés par les objets de la Planche.
   // Famille F17, lots 1 et 2 (point 34, 29 novembre 2026) : étude solaire, série d'images, diagramme solaire 3D.
+  // F17 lot 4 : le motif d'un refus (bouton, clavier ou menu) s'écrit aussi dans la section de la commande.
+  const noterRefusSoleil = (id: string, motif: string) => {
+    if (id === "capturer-ombre") setNoteOmbre(motif);
+    else if (id === "capturer-serie-ombres") setNoteSerieOmbres(motif);
+    else if (id === "ombres-cumulees") setNoteCumul(motif);
+  };
   const executerSoleil = (id: IdCommandeSoleil) => {
     const d = disponibiliteSoleil(id, etatSoleil());
     if (!d.disponible) {
-      if (d.motif) setMessage(t(d.motif));
+      if (d.motif) {
+        setMessage(t(d.motif));
+        noterRefusSoleil(id, t(d.motif));
+      }
       return;
     }
     if (id === "course-solaire") {
@@ -5654,6 +5674,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "heures-ensoleillement") {
       setPanneau("ombres");
       lancerHeures();
+    } else if (id === "capturer-ombre") {
+      setPanneau("ombres");
+      capturerOmbre();
+    } else if (id === "capturer-serie-ombres") {
+      setPanneau("ombres");
+      capturerSerieOmbres();
+    } else if (id === "ombres-cumulees") {
+      setPanneau("ombres");
+      lancerCumul();
     } else if (id === "exporter-ensoleillement-csv") {
       setPanneau("ombres");
       exporterHeuresCsv();
@@ -5742,7 +5771,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // — Série d'images (lot 1) : scènes cochées (toutes par défaut), une image PNG par scène dans un seul .zip.
   const [scenesExclues, setScenesExclues] = useState<ReadonlySet<string>>(() => new Set());
   const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
-  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures, resultatEnsoleillement: !!resultatHeures });
+  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures || !!avancementCumul, serieEnCours, resultatEnsoleillement: !!resultatHeures });
   /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
   const piedImage = (o: OptionsAffichage): [string, string] => {
     const { annee, jour, heure } = o;
@@ -5884,14 +5913,27 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteHeures, setNoteHeures] = useState<string | null>(null);
   const [seuilHeures, setSeuilHeures] = useState({ seuil: "", source: "" });
   const calculHeuresRef = useRef<CalculEnsoleillement | null>(null);
+  // Lot 4 (F17, validation n° 105) : capturer l'ombre, série d'une journée, ombres cumulées (même grille, même période).
+  const [resultatOmbre, setResultatOmbre] = useState<{ nom: string; aire: number; part: number } | null>(null);
+  const [noteOmbre, setNoteOmbre] = useState<string | null>(null);
+  const [serieOmbre, setSerieOmbre] = useState({ de: 8, a: 18, pas: 2 });
+  const [lignesSerieOmbres, setLignesSerieOmbres] = useState<readonly LigneSerieOmbres[] | null>(null);
+  const [noteSerieOmbres, setNoteSerieOmbres] = useState<string | null>(null);
+  // Série d'ombres calculée hors du fil principal (la Planche reste disponible) ; une seule à la fois.
+  const calculSerieRef = useRef<CalculSerieOmbres | null>(null);
+  const [serieEnCours, setSerieEnCours] = useState(false);
+  const [avancementCumul, setAvancementCumul] = useState<{ faits: number; total: number } | null>(null);
+  const [resultatCumul, setResultatCumul] = useState<{ resultat: ResultatOmbresCumulees; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
+  const [noteCumul, setNoteCumul] = useState<string | null>(null);
+  const calculCumulRef = useRef<CalculOmbresCumulees | null>(null);
   // La sélection du contexte ouvert désigne les faces (Maj pour en ajouter) ; une sélection vide garde les faces choisies.
   const designationSelection = designationFaces(hist.present.modele, cheminRef.current, dansRef.current, selectionRef.current);
   const cleDesignation = JSON.stringify(designationSelection);
   useEffect(() => {
-    if (panneau !== "ombres" || resultatHeures || avancementHeures) return;
+    if (panneau !== "ombres" || resultatHeures || avancementHeures || resultatCumul || avancementCumul) return;
     if (designationSelection.cles.length + designationSelection.prefixes.length > 0) setDesignationHeures(designationSelection);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures]);
+  }, [cleDesignation, panneau, !!resultatHeures, !!avancementHeures, !!resultatCumul, !!avancementCumul]);
   // Entrées du calcul : modèle, emplacement (coordonnées, fuseau), nord, année. Un changement retire le résultat (ou
   // annule le calcul en cours) : une carte ne montre jamais des valeurs calculées sur d'autres entrées.
   const entreesHeures = useMemo(
@@ -5960,6 +6002,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       if (!issue) return setNoteHeures(t("planche.f17.heures.annule"));
       if (issue.genre === "erreur") return setNoteHeures(t("planche.f17.heures.erreur", { m: issue.message }));
       if (issue.genre === "refus") return setNoteHeures(issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
+      setResultatCumul(null);
       setResultatHeures({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
     });
   };
@@ -5984,6 +6027,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setResultatHeures(null);
       setNoteHeures(t("planche.f17.heures.perime"));
     }
+    const cc = calculCumulRef.current;
+    if (cc) {
+      calculCumulRef.current = null;
+      cc.annuler();
+      setAvancementCumul(null);
+      setNoteCumul(t("planche.f17.heures.perime"));
+    }
+    if (resultatCumul) {
+      setResultatCumul(null);
+      setNoteCumul(t("planche.f17.heures.perime"));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entreesHeures]);
   const effacerHeures = () => {
@@ -5993,6 +6047,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Valeurs par point en heures par jour, classes de la légende commune.
   const valeursJourHeures = resultatHeures ? resultatHeures.resultat.valeurs.map((vs) => vs.map((v) => (resultatHeures.resultat.jours > 0 ? v / resultatHeures.resultat.jours : 0))) : null;
   const classesHeures = useMemo(() => (valeursJourHeures ? classesAnalyse(valeursJourHeures.flat()) : null), [resultatHeures]); // eslint-disable-line react-hooks/exhaustive-deps
+  const classesCumul = useMemo(() => (resultatCumul ? classesAnalyse(resultatCumul.resultat.parts.flat().map((v) => v * 100)) : null), [resultatCumul]);
   const comparaisonHeures: { comparaison: ComparaisonSeuil | null; refus: string | null } = (() => {
     if (!resultatHeures || (!seuilHeures.seuil.trim() && !seuilHeures.source.trim())) return { comparaison: null, refus: null };
     const v = Number(seuilHeures.seuil.trim().replace(",", "."));
@@ -6020,7 +6075,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // Affichage dans la vue : la carte (résultat) ou la grille des faces choisies quand le panneau Ombres est ouvert.
   const cleAnalyseVue = JSON.stringify([
-    resultatHeures ? "carte" : panneau === "ombres" && grilleHeures?.ok ? "grille" : null,
+    resultatCumul ? "cumul" : resultatHeures ? "carte" : panneau === "ombres" && grilleHeures?.ok ? "grille" : null,
     resultatHeures ? resultatHeures.resultat.faces.length : grilleHeures?.ok ? grilleHeures.total : 0,
     pasHeures,
     designationHeures,
@@ -6029,6 +6084,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (resultatCumul && classesCumul) {
+      if (derniereCarteRef.current === resultatCumul) return;
+      derniereCarteRef.current = resultatCumul;
+      const r = resultatCumul.resultat;
+      const points = r.ensoleillement.grille.flatMap((pts, i) => pts.map((q, k) => ({ position: q.position, normale: resultatCumul.faces[i]!.normale, cote: Math.sqrt(q.aire), couleur: PALETTE_ANALYSE[classeAnalyse(r.parts[i]![k]! * 100, classesCumul.min, classesCumul.pas)]! })));
+      v.poserAnalyseSolaire({ mode: "carte", points, poignee: null });
+      return;
+    }
     if (resultatHeures && classesHeures && valeursJourHeures) {
       if (derniereCarteRef.current === resultatHeures) return;
       derniereCarteRef.current = resultatHeures;
@@ -6046,7 +6109,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     v.poserAnalyseSolaire(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cleAnalyseVue, resultatHeures, grilleHeures, panneau]);
+  }, [cleAnalyseVue, resultatHeures, resultatCumul, grilleHeures, panneau]);
   /** Bouton d'une commande du soleil (panneaux Ombres et Scènes) : libellé court et raccourci, motif au survol si refusée. */
   const boutonSoleil = (id: IdCommandeSoleil, actif: boolean, principal = false) => {
     const c = COMMANDES_SOLEIL.find((x) => x.id === id)!;
@@ -6064,6 +6127,121 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return { modele: r.modele, selection: [r.occurrence], message: t("planche.f17.diagramme.pose") };
     });
   };
+  // — Lot 4 (F17) : lieu de la date des Ombres (heure légale avec le fuseau de l'Emplacement), faces désignées.
+  const soleilOmbres = (() => {
+    if (!emplacementActif) return null;
+    const { mois, jour } = dateDuRang(options.annee, options.jour);
+    const s = positionSoleil({ annee: options.annee, mois, jour, heure: options.heure, decalageMinutes: options.decalage ?? null, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord });
+    return { azimut: s.azimut, hauteur: s.hauteur };
+  })();
+  const lieuOmbre = (heureDecalage: number): LieuAnalyse | null => {
+    if (!emplacementActif) return null;
+    const o = vueRef.current?.lireOptions() ?? options;
+    const fuseau = emplacementActif.fuseau ?? null;
+    return { annee: o.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: o.nord, decalage: fuseau ? (mois: number, jour: number) => decalageLegal(fuseau, o.annee, mois, jour, heureDecalage) : null };
+  };
+  const facesPourAnalyse = (): readonly FaceAnalyse[] => {
+    if (facesHeures.length > 0) return facesHeures;
+    if (designationSelection.cles.length + designationSelection.prefixes.length === 0) return [];
+    setDesignationHeures(designationSelection);
+    return facesDesignees(facesAnalyse(histRef.current.present.modele), designationSelection);
+  };
+  const texteRefusOmbre = (r: RefusSerieOmbres, serie = false): string =>
+    r === "pas" ? t("planche.f17.ombre.refus.pas") : r === "trop" ? t("planche.f17.ombre.refus.trop", { max: String(MAX_SERIE_OMBRES) }) : serie && r === "heure" ? t("planche.f17.serie-ombres.refus.heures") : t(`planche.f17.ombre.refus.${r}`);
+  // Capturer l'ombre : la face choisie (la première désignée), à la date et à l'heure des Ombres ; un seul pas.
+  const capturerOmbre = () => {
+    const o = vueRef.current?.lireOptions() ?? options;
+    const date = dateDuRang(o.annee, o.jour);
+    const face = facesPourAnalyse()[0] ?? null;
+    const r = calculerOmbre({ face, maillages: maillagesOmbre(histRef.current.present.modele), lieu: lieuOmbre(o.heure), date, heure: o.heure });
+    if (!r.ok) {
+      setResultatOmbre(null);
+      setNoteOmbre(texteRefusOmbre(r.refus));
+      return;
+    }
+    setNoteOmbre(null);
+    operer(t("planche.f17.capturer-ombre"), (m) => {
+      const p = poserOmbres(m, [r.ombre], o.annee);
+      const aire = p.occurrences[0]!.aire;
+      setResultatOmbre({ nom: r.ombre.nom, aire, part: r.ombre.aireFace > 0 ? aire / r.ombre.aireFace : 0 });
+      // La sélection reste la face choisie : sélectionner le groupe posé la remplacerait comme face analysée.
+      return { modele: p.modele, message: t("planche.f17.ombre.pose", { nom: r.ombre.nom, aire: nombreF17(aire, 2) }) };
+    });
+  };
+  // Série : une ombre par heure de la journée des Ombres, toutes posées en un seul pas.
+  const nombreSerieOmbres = serieOmbre.de <= serieOmbre.a ? heuresSerieOmbres(serieOmbre.de, serieOmbre.a, Math.round(serieOmbre.pas * 60)).length : 0;
+  const capturerSerieOmbres = () => {
+    if (calculSerieRef.current) return;
+    const o = vueRef.current?.lireOptions() ?? options;
+    const date = dateDuRang(o.annee, o.jour);
+    const face = facesPourAnalyse()[0] ?? null;
+    const modeleLance = histRef.current.present.modele;
+    // Calcul hors du fil principal : la Planche reste disponible ; la pose (un pas) se fait à la fin, sur le même modèle.
+    const calcul = calculerSerieOmbresHorsFil({ face, maillages: maillagesOmbre(modeleLance), lieu: lieuOmbre(12), date, de: serieOmbre.de, a: serieOmbre.a, pasMinutes: Math.round(serieOmbre.pas * 60) });
+    calculSerieRef.current = calcul;
+    setSerieEnCours(true);
+    setNoteSerieOmbres(t("planche.f17.motif.calcul-en-cours"));
+    void calcul.issue.then((issue) => {
+      if (calculSerieRef.current !== calcul) return;
+      calculSerieRef.current = null;
+      setSerieEnCours(false);
+      if (!issue) return setNoteSerieOmbres(t("planche.f17.heures.annule"));
+      if (issue.genre === "erreur") return setNoteSerieOmbres(t("planche.f17.heures.erreur", { m: issue.message }));
+      if (issue.genre === "refus") {
+        setLignesSerieOmbres(null);
+        return setNoteSerieOmbres(texteRefusOmbre(issue.refus, true));
+      }
+      // Modèle changé pendant le calcul : rien n'est posé, la série est à relancer.
+      if (histRef.current.present.modele !== modeleLance) return setNoteSerieOmbres(t("planche.f17.heures.perime"));
+      setNoteSerieOmbres(null);
+      poserSerieOmbres(issue.resultat, o.annee);
+    });
+  };
+  useEffect(() => () => calculSerieRef.current?.annuler(), []);
+  const poserSerieOmbres = (r: ResultatSerieOmbres, annee: number) => {
+    const o = { annee };
+    operer(t("planche.f17.capturer-serie-ombres"), (m) => {
+      const p = poserOmbres(m, r.ombres, o.annee);
+      const lignes: LigneSerieOmbres[] = [
+        ...r.ombres.map((x, i) => ({ heure: x.heure, nom: x.nom, aire: p.occurrences[i]!.aire, part: x.aireFace > 0 ? p.occurrences[i]!.aire / x.aireFace : 0, motif: null })),
+        ...r.ignorees.map((x) => ({ heure: x.heure, nom: null, aire: null, part: null, motif: x.refus === "nuit" || x.refus === "dos" ? x.refus : ("rien" as const) })),
+      ].sort((a, b) => a.heure - b.heure);
+      setLignesSerieOmbres(lignes);
+      return { modele: p.modele, message: t("planche.f17.serie-ombres.pose", { n: String(r.ombres.length) }) };
+    });
+  };
+  // Ombres cumulées : le calcul du lot 3 par le même travailleur, annulable, sans résultat partiel ; affichage seul.
+  const lancerCumul = () => {
+    if (calculCumulRef.current || calculHeuresRef.current) return;
+    const faces = facesPourAnalyse();
+    if (faces.length === 0) return setNoteCumul(t("planche.f17.heures.refus.faces"));
+    setNoteCumul(null);
+    setAvancementCumul({ faits: 0, total: grilleHeures?.ok ? grilleHeures.total : 0 });
+    if (outilRef.current === ID_PAS_GRILLE) choisirOutil("selection");
+    const calcul = calculerOmbresCumuleesHorsFil({ faces, maillages: maillagesPlanche(histRef.current.present.modele), pas: pasHeures, periode: periodeHeures, lieu: lieuHeures }, (faits, total) => setAvancementCumul({ faits, total }));
+    calculCumulRef.current = calcul;
+    const entrees = entreesHeures;
+    void calcul.issue.then((issue) => {
+      if (calculCumulRef.current !== calcul) return;
+      calculCumulRef.current = null;
+      setAvancementCumul(null);
+      if (entreesHeuresRef.current !== entrees) return setNoteCumul(t("planche.f17.heures.perime"));
+      if (!issue) return setNoteCumul(t("planche.f17.heures.annule"));
+      if (issue.genre === "erreur") return setNoteCumul(t("planche.f17.heures.erreur", { m: issue.message }));
+      if (issue.genre === "refus") return setNoteCumul(issue.refus === "nuit" ? t("planche.f17.cumul.refus.nuit") : issue.refus === "pas" && grilleHeures?.ok ? t("planche.f17.heures.refus.periode-pas") : refusHeuresTexte(issue));
+      setResultatHeures(null);
+      setResultatCumul({ resultat: issue.resultat, noms: nomsFacesHeures(faces), faces });
+    });
+  };
+  const annulerCumul = () => {
+    const c = calculCumulRef.current;
+    if (!c) return;
+    calculCumulRef.current = null;
+    c.annuler();
+    setAvancementCumul(null);
+    setNoteCumul(t("planche.f17.heures.annule"));
+  };
+  useEffect(() => () => calculCumulRef.current?.annuler(), []);
   // Point de base du projet (cas 4 du catalogue, étape 2) : coordonnées projetées déclarées de l'origine, un pas d'historique.
   const pointDeBase = annotationsDe(hist.present.modele.annotations).reglages?.pointDeBase ?? null;
   const [notePointDeBase, setNotePointDeBase] = useState<string | null>(null);
@@ -11869,7 +12047,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // L'outil « Poser un appareil électrique » (Maj+B, Maj+E) ouvre le panneau sur l'onglet Appareils, en mode pose ; « Trame
   // de luminaires » (Maj+B, Maj+G) l'ouvre en mode trame : un clic sur la face de sol d'un local le choisit, l'aperçu bleu
   // se met à jour, « Poser » pose toute la trame en un pas. Aucune hauteur, taille ni repère n'est fourni par la Planche.
-  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | null>(null);
+  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | "solaire" | null>(null);
   // F21, lot 2 (maquettes f21-lot2a et f21-lot2b) : l'outil « Tracer les câbles » (Maj+B, Maj+J) ouvre le panneau sur
   // l'onglet Circuits, en mode câble ; le circuit du câble se choisit au panneau (par défaut celui choisi dans la liste).
   const [cableCircuit, setCableCircuit] = useState("");
@@ -11940,6 +12118,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setReseauErreur(null);
       setCableCircuit((c) => circuitValide(c) ?? circuitValide(reseauChoisi ?? "") ?? circuits(histRef.current.present.modele)[0]?.id ?? "");
     } else setReseauMode((x) => (x === "cable" ? null : x));
+  }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : l'outil « Panneaux solaires » (Maj+B, Maj+P) ouvre le
+  // panneau en mode solaire ; les champs sont ceux de l'outil (rien n'est proposé), l'aperçu est dessiné par l'outil.
+  useEffect(() => {
+    if (outilId === ID_PANNEAUX_SOLAIRES) {
+      setPanneau("reseaux-electriques");
+      setReseauMode("solaire");
+      setReseauErreur(null);
+    } else setReseauMode((x) => (x === "solaire" ? null : x));
   }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Câbles posés, pour la liste par circuit de l'onglet Circuits. */
   const lignesCables = ((): LigneCable[] => {
@@ -12081,8 +12268,51 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const ap = apercuOutilCable(e, contexte());
     return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_CABLE[ap] : null);
   };
-  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | null => {
+  /** Erreur de l'outil Panneaux solaires : la sienne, sinon le motif du refus de l'aperçu. */
+  const vueOutilErreurSolaire = (): string | null => {
+    const e = etatMachineRef.current as EtatSolaire | null;
+    if (!e) return null;
+    const ap = apercuOutilSolaire(e, contexte());
+    return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_SOLAIRE[ap] : null);
+  };
+  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | SolaireVue | null => {
     const m = hist.present.modele;
+    if (reseauMode === "solaire") {
+      const e = outilId === ID_PANNEAUX_SOLAIRES ? (etatMachineRef.current as EtatSolaire | null) : null;
+      const ap = e ? apercuOutilSolaire(e, contexte()) : null;
+      const ok = ap && typeof ap !== "string" ? ap : null;
+      const toit = e?.toiture ? m.annotations?.toitures?.[e.toiture] : undefined;
+      const nomToit = toit ? (m.racine.occurrences[toit.occurrence]?.nom || `${t("planche.reseaux.solaire.toiture")} ${toit.id}`) : "";
+      const mt = (x: number | null | undefined) => (x === null || x === undefined ? "" : texteMetres(x, separateurReseaux));
+      const deg = (x: number) => x.toFixed(1).replace(".", separateurReseaux);
+      const em = m.annotations?.reglages?.emplacement;
+      const plate = toit?.type === "plate";
+      return {
+        mode: "solaire",
+        pan: toit ? (plate ? t("planche.reseaux.solaire.toiture-plate", { nom: nomToit }) : t("planche.reseaux.solaire.pan-clique", { nom: nomToit, pan: String((e?.pan ?? 0) + 1), pente: deg(toit.pente ?? 0) })) : null,
+        plate,
+        largeur: mt(e?.largeur),
+        longueur: mt(e?.longueur),
+        orientation: e?.orientation ?? "portrait",
+        marge: mt(e?.marge),
+        joint: mt(e?.joint),
+        recul: mt(e?.recul),
+        fixations: e?.fixations === null || e?.fixations === undefined ? "" : String(e.fixations),
+        inclinaison: e?.inclinaison === null || e?.inclinaison === undefined ? "" : String(e.inclinaison).replace(".", separateurReseaux),
+        emplacement: plate ? (em ? t("planche.reseaux.solaire.emplacement-lu", { latitude: String(em.latitude).replace(".", separateurReseaux), nord: String(em.nord).replace(".", separateurReseaux) }) : null) : null,
+        soleil: ok?.rangees ? t(ok.rangees.jour === "21-decembre" ? "planche.reseaux.solaire.soleil-decembre" : "planche.reseaux.solaire.soleil-juin", { hauteur: deg(ok.rangees.soleil) }) : null,
+        entraxe: ok?.rangees ? t("planche.reseaux.solaire.entraxe-valeur", { entraxe: texteMetres(ok.rangees.entraxe, separateurReseaux), libre: texteMetres(ok.rangees.libre, separateurReseaux) }) : null,
+        resultat: ok
+          ? {
+              panneaux: ok.retires.length ? t("planche.reseaux.solaire.panneaux-retires", { nombre: String(ok.panneaux.length), retires: String(ok.retires.length) }) : String(ok.panneaux.length),
+              surface: `${texteMetres(ok.surface, separateurReseaux)} m²`,
+              fixations: String(ok.fixations),
+              rangees: ok.rangees ? t("planche.reseaux.solaire.rangees-valeur", { nombre: String(ok.rangees.nombre) }) : null,
+            }
+          : null,
+        peutPoser: !readOnly && ok !== null,
+      };
+    }
     if (reseauMode === "cable") {
       const e = outilId === ID_TRACER_CABLES ? (etatMachineRef.current as EtatCable | null) : null;
       const ap = e ? apercuOutilCable(e, contexte()) : null;
@@ -12159,6 +12389,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   const surPoseReseaux = (champ: string, valeur: string) => {
     setReseauErreur(null);
+    if (reseauMode === "solaire") {
+      configurerOutil(champ, valeur);
+      return;
+    }
     if (reseauMode === "cable") {
       if (champ === "circuit") {
         setCableCircuit(valeur);
@@ -12181,12 +12415,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
   };
   const poserReseauUi = () => {
-    if (reseauMode === "appareil" || reseauMode === "cable") configurerOutil("poser", "");
+    if (reseauMode === "appareil" || reseauMode === "cable" || reseauMode === "solaire") configurerOutil("poser", "");
     else if (reseauMode === "trame") poserTrameUi();
   };
   const annulerPoseReseaux = () => {
     setReseauErreur(null);
-    if (reseauMode === "appareil" || reseauMode === "cable") {
+    if (reseauMode === "appareil" || reseauMode === "cable" || reseauMode === "solaire") {
       configurerOutil("annuler", "");
       choisirOutil("selection");
     }
@@ -12194,7 +12428,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
-    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
+    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "solaire" ? entreeSandbox("outil", ID_PANNEAUX_SOLAIRES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
   // Panneau ouvert : chaque clic sur un mur l'ajoute à la liste s'il est raccordé au dernier (trois au plus). Les réglages
   // sont un état d'interface ; « Poser sur une feuille » ajoute la vue (un pas d'annulation), recalculée à chaque rendu.
@@ -14252,8 +14486,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const commande = commandesListe.find(({ id }) => id === c.id);
     if (commande) {
       // Un raccourci refusé explique le motif sans exécuter ni enregistrer la commande.
-      if (commande.motif) setMessage(commande.motif);
-      else commande.executer();
+      if (commande.motif) {
+        setMessage(commande.motif);
+        noterRefusSoleil(c.id, commande.motif);
+      } else commande.executer();
       return;
     }
     const s = etatSelectionObjets();
@@ -15112,7 +15348,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             </p>
           );
         })()}
-        {resultatHeures && classesHeures && <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />}
+        {resultatCumul && classesCumul ? (
+          <LegendeAnalyse classes={classesCumul} titre={t("planche.f17.cumul.legende")} classe={(de, a) => t("planche.f17.cumul.legende-classe", { de: nombreF17(de, 0), a: nombreF17(a, 0) })} />
+        ) : (
+          resultatHeures && classesHeures && <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />
+        )}
         {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
@@ -16019,7 +16259,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <header className="canevas-panneau-tete">
             <h3>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : reseauMode === "solaire" ? "planche.reseaux.titre.solaire" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -16189,7 +16429,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}
-                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
+                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "solaire" && outilId === ID_PANNEAUX_SOLAIRES ? (vueOutilErreurSolaire() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onOnglet={setReseauOnglet}
@@ -17266,6 +17506,53 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                       refusSeuil={comparaisonHeures.refus}
                       exporter={boutonSoleil("exporter-ensoleillement-csv", false, true)}
                       onEffacer={effacerHeures}
+                    />
+                    <SectionCapturerOmbre
+                      face={facesHeures[0] ? { nom: nomsFacesHeures(facesHeures)[0]!, aire: facesHeures[0].aire } : null}
+                      soleil={soleilOmbres}
+                      commande={boutonSoleil("capturer-ombre", false, true)}
+                      resultat={resultatOmbre ? { ...resultatOmbre, balise: NOM_BALISE_OMBRES } : null}
+                      refus={noteOmbre}
+                    />
+                    <SectionSerieOmbres
+                      de={serieOmbre.de}
+                      a={serieOmbre.a}
+                      pas={serieOmbre.pas}
+                      onHeures={(h) => {
+                        setNoteSerieOmbres(null);
+                        setSerieOmbre(h);
+                      }}
+                      face={facesHeures[0] ? nomsFacesHeures(facesHeures)[0]! : null}
+                      nombre={nombreSerieOmbres}
+                      max={MAX_SERIE_OMBRES}
+                      commande={boutonSoleil("capturer-serie-ombres", false, true)}
+                      lignes={lignesSerieOmbres}
+                      refus={noteSerieOmbres}
+                    />
+                    <SectionOmbresCumulees
+                      annee={options.annee}
+                      faces={nomsFacesHeures(facesHeures)}
+                      pas={pasHeures}
+                      reglagePas={outilId === ID_PAS_GRILLE}
+                      onReglerPas={() => choisirOutil(outilRef.current === ID_PAS_GRILLE ? "selection" : ID_PAS_GRILLE)}
+                      points={grilleHeures ? (grilleHeures.ok ? grilleHeures.total : (grilleHeures.total ?? null)) : 0}
+                      periode={periodeHeures}
+                      onPeriode={(p) => {
+                        setNoteCumul(null);
+                        setPeriodeHeures(p);
+                      }}
+                      legale={!!emplacementActif?.fuseau}
+                      calculer={boutonSoleil("ombres-cumulees", false, true)}
+                      avancement={avancementCumul}
+                      onAnnuler={annulerCumul}
+                      refus={noteCumul ?? (facesHeures.length > 0 ? refusHeures : null)}
+                      resultat={resultatCumul?.resultat ?? null}
+                      nomsResultat={resultatCumul?.noms ?? []}
+                      classes={classesCumul}
+                      onEffacer={() => {
+                        setResultatCumul(null);
+                        setNoteCumul(null);
+                      }}
                     />
                   </>
                 }

@@ -119,6 +119,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "sol-plinthes": "fadi:sol-plinthes",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -235,6 +236,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
+  "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -427,6 +430,11 @@ const commandes: EntreeSandbox[] = [
   // H est à la plateforme de l'extension Site (F09) : Maj+H (heures) et Maj+X (export) sont libres sous la porte Site.
   c("heures-ensoleillement", "emplacement", "clock-hour-4", "Ctrl+Maj+Espace, Maj+T, Maj+H", "panneau-ombres", true),
   c("exporter-ensoleillement-csv", "emplacement", "file-spreadsheet", "Ctrl+Maj+Espace, Maj+T, Maj+X", "panneau-ombres", true),
+  // Famille F17, lot 4 (5 décembre 2026, validation n° 105) : capturer l'ombre sur une face, série d'une journée, ombres
+  // cumulées. O est à F09 : F (capturer), Maj+S (série ; S seul reste la course solaire), Maj+O (cumulées).
+  c("capturer-ombre", "emplacement", "shadow", "Ctrl+Maj+Espace, Maj+T, F", "panneau-ombres", true),
+  c("capturer-serie-ombres", "emplacement", "clock-play", "Ctrl+Maj+Espace, Maj+T, Maj+S", "panneau-ombres", true),
+  c("ombres-cumulees", "emplacement", "brightness-half", "Ctrl+Maj+Espace, Maj+T, Maj+O", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
