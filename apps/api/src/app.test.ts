@@ -5,6 +5,7 @@
  * qu'un mock masquerait. Nécessite une TEST_DATABASE_URL attestée et
  * un schéma déjà provisionné ; essais DB-3 soumis à autorisation distincte.
  */
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { accepterEnBase, exportAccordeEnBase, partager, partagerEnBase } from "./test-helpers/partage.js";
 import { readFileSync } from "node:fs";
@@ -3646,6 +3647,105 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await boss.a.post("/admin/addons/nuanciers").send({ nom: "../a.csv", contenu: b64(FICHIER) })).status).toBe(400);
         expect((await boss.a.post("/admin/addons/nuanciers?essai=oui").send({ nom: "a.csv", contenu: b64(FICHIER) })).status).toBe(400);
         expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_bibliotheque_fichiers")).rows[0].n)).toBe(0);
+      });
+    });
+    describe("textures des matières : original rangé par empreinte, dérivés à produire (F12, lot 4)", () => {
+      // Images d'essai réduites à leur en-tête (aucune image réelle) : PNG 4 096 × 2 048, dérivés WebP (VP8X) et KTX2.
+      const png = (largeur: number, hauteur: number, graine = 0) => {
+        const b = Buffer.alloc(40);
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+        b.writeUInt32BE(13, 8);
+        b.write("IHDR", 12, "latin1");
+        b.writeUInt32BE(largeur, 16);
+        b.writeUInt32BE(hauteur, 20);
+        b.writeUInt32BE(graine, 33);
+        return b;
+      };
+      const webp = (largeur: number, hauteur: number) => {
+        const b = Buffer.alloc(30);
+        b.write("RIFF", 0, "latin1");
+        b.write("WEBP", 8, "latin1");
+        b.write("VP8X", 12, "latin1");
+        b.writeUIntLE(largeur - 1, 24, 3);
+        b.writeUIntLE(hauteur - 1, 27, 3);
+        return b;
+      };
+      const ktx2 = (largeur: number, hauteur: number) => {
+        const b = Buffer.alloc(80);
+        Buffer.from([0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+        b.writeUInt32LE(largeur, 20);
+        b.writeUInt32LE(hauteur, 24);
+        return b;
+      };
+      const deposer = (c: ReturnType<typeof agent>, octets: Buffer, nom = "brique-rouge.png") => c.post("/sandbox/textures").set("Content-Type", "application/octet-stream").set("X-Fadi-Nom", encodeURIComponent(nom)).send(octets);
+      const vider = async () => {
+        await pool.query("DELETE FROM sandbox_textures_derives");
+        await pool.query("DELETE FROM sandbox_textures");
+      };
+      beforeEach(vider);
+      afterAll(vider);
+
+      it("compte exigé ; original rangé une fois par empreinte, avec ses tâches de dérivés ; servi tel quel", async () => {
+        expect((await agent().post("/sandbox/textures").send(png(16, 16))).status).toBe(401);
+        const u = await account("tex-auteur");
+        const octets = png(4096, 2048);
+        const r = await deposer(u.a, octets);
+        expect(r.status).toBe(201);
+        const empreinte = createHash("sha256").update(octets).digest("hex");
+        expect(r.body.texture).toMatchObject({ empreinte, nom: "brique-rouge.png", type: "image/png", taille: octets.length, pixels: { largeur: 4096, hauteur: 2048 } });
+        expect(r.body.texture.derives).toHaveLength(8);
+        expect(r.body.texture.derives.every((d: { etat: string }) => d.etat === "a-produire")).toBe(true);
+        expect(r.body.texture.derives.find((d: { niveau: string; format: string }) => d.niveau === "1k" && d.format === "webp")).toMatchObject({ largeur: 1024, hauteur: 512 });
+        expect((await deposer(u.a, octets, "autre-nom.png")).status).toBe(200);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_textures")).rows[0].n)).toBe(1);
+        const autre = await account("tex-lecteur");
+        const lu = await autre.a.get(`/sandbox/textures/${empreinte}/original`).buffer(true).parse((res, cb) => {
+          const morceaux: Buffer[] = [];
+          res.on("data", (c: Buffer) => morceaux.push(c));
+          res.on("end", () => cb(null, Buffer.concat(morceaux)));
+        });
+        expect(lu.status).toBe(200);
+        expect(lu.headers["content-type"]).toBe("image/png");
+        expect(Buffer.compare(lu.body as Buffer, octets)).toBe(0);
+        expect((await autre.a.get(`/sandbox/textures/${empreinte}/derives/1k.webp`)).status).toBe(404);
+        expect((await autre.a.get(`/sandbox/textures/${"0".repeat(64)}`)).status).toBe(404);
+      });
+
+      it("refus : type reconnu dans les octets seulement, plus de 8 192 px, nom avec chemin", async () => {
+        const u = await account("tex-refus");
+        expect((await deposer(u.a, Buffer.from("GIF89a pas une texture"))).status).toBe(415);
+        expect((await deposer(u.a, png(9000, 100))).body).toMatchObject({ error: "image_trop_grande" });
+        expect((await deposer(u.a, png(16, 16), "../x.png")).status).toBe(400);
+        expect(Number((await pool.query("SELECT count(*)::int AS n FROM sandbox_textures")).rows[0].n)).toBe(0);
+      });
+
+      it("dérivés : déposés par l'auteur ou le Compute Engine, contrôlés (format, dimensions), puis servis", async () => {
+        const u = await account("tex-prod");
+        const r = await deposer(u.a, png(2048, 1024, 7));
+        const e = r.body.texture.empreinte as string;
+        const put = (c: ReturnType<typeof agent>, fichier: string, octets: Buffer, producteur = "navigateur") => c.put(`/sandbox/textures/${e}/derives/${fichier}`).set("Content-Type", "application/octet-stream").set("X-Fadi-Producteur", producteur).send(octets);
+        const intrus = await account("tex-intrus");
+        expect((await put(intrus.a, "1k.webp", webp(1024, 512))).status).toBe(403);
+        expect((await put(u.a, "1k.webp", webp(1000, 512))).body).toMatchObject({ error: "dimensions" });
+        expect((await put(u.a, "1k.webp", ktx2(1024, 512))).body).toMatchObject({ error: "format" });
+        expect((await put(u.a, "4k.webp", webp(4096, 2048))).status).toBe(404);
+        expect((await put(u.a, "1k.webp", webp(1024, 512), "Mon Navigateur")).status).toBe(400);
+        expect((await put(u.a, "1k.webp", webp(1024, 512))).body).toEqual({ etat: "pret", deja: false });
+        expect((await put(u.a, "1k.webp", webp(1024, 512))).body).toEqual({ etat: "pret", deja: true });
+        const sert = await intrus.a.get(`/sandbox/textures/${e}/derives/1k.webp`);
+        expect(sert.status).toBe(200);
+        expect(sert.headers["content-type"]).toBe("image/webp");
+
+        // Compute Engine : un administrateur lit les tâches en attente et dépose le KTX2.
+        expect((await u.a.get("/sandbox/textures/taches")).status).toBe(403);
+        const boss = await admin();
+        const taches = (await boss.a.get("/sandbox/textures/taches?format=ktx2")).body.taches as { niveau: string }[];
+        expect(taches.map((t) => t.niveau).sort()).toEqual(["1k", "2k", "vignette"]);
+        expect(taches[0]).toMatchObject({ methode: "texture.derive", version: 1, image: e, format: "ktx2" });
+        expect((await put(boss.a, "2k.ktx2", ktx2(2048, 1024), "compute-engine")).body).toEqual({ etat: "pret", deja: false });
+        const etat = (await u.a.get(`/sandbox/textures/${e}`)).body.texture.derives as { niveau: string; format: string; etat: string; producteur: string | null }[];
+        expect(etat.find((d) => d.niveau === "2k" && d.format === "ktx2")).toMatchObject({ etat: "pret", producteur: "compute-engine" });
+        expect(etat.filter((d) => d.etat === "pret")).toHaveLength(2);
       });
     });
     describe("tables de classification de la Planche : import d'une table sourcée, recherche (F16, lot 4, 30 novembre 2026)", () => {

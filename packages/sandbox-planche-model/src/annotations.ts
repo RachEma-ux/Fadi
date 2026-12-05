@@ -8,6 +8,7 @@
  * Les opérations sont dans `geometrie-libre.ts` (`modifierAnnotations`, `peindreFaces`, `peindreOccurrences`,
  * `baliserOccurrences`, `redimensionner`) : elles passent par le chantier `Travail`, donc par un pas d'annulation.
  */
+import type { TextureMatiere } from "./textures.js";
 import type { Reserve } from "./reserves.js";
 import type { Dalle } from "./dalles.js";
 import type { Toiture } from "./toitures.js";
@@ -187,6 +188,11 @@ export interface Materiau {
   readonly format?: { readonly longueur: number; readonly largeur: number };
   /** (F12, lot 3) Référence de nuancier (teinte d'un nuancier chargé par l'administrateur) ; absente = aucune. */
   readonly nuancier?: ReferenceNuancier;
+  /**
+   * (F12, lot 4) Texture : image rangée par le serveur (référencée par son empreinte), posée à sa taille réelle déclarée ;
+   * absente = la matière est peinte de sa couleur. La couleur reste obligatoire : repli quand l'image manque, plan 2D.
+   */
+  readonly texture?: TextureMatiere;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */

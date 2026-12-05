@@ -90,6 +90,7 @@ import {
   creerMatiereDepuisTeinte,
   remplacerParTeintes,
   retirerReference,
+  poserTexture,
   exporterPalette,
   importerPalette,
   lirePalette,
@@ -14816,6 +14817,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               onRetirerReference={(id) => {
                 const m = retirerReference(histRef.current.present.modele, id);
                 if (m) appliquer({ etat: null, modele: m }, t("planche.nuanciers.op.retirer"));
+              }}
+              onTexture={(id, brut) => {
+                const r = poserTexture(histRef.current.present.modele, id, brut);
+                if (!r.ok) return r.erreur;
+                appliquer({ etat: null, modele: r.modele }, t(brut === null ? "planche.textures.op.retirer" : "planche.textures.op.poser"));
+                return null;
               }}
               teintesOuvert={matTeintes}
               onTeintes={setMatTeintes}

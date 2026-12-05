@@ -50,7 +50,7 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     const appels = /\bfetch\s*\(|XMLHttpRequest|sendBeacon|new\s+WebSocket|EventSource/;
     const appelants = sources.filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && appels.test(code(f))).map((f) => relative(RACINE, f).split(sep).join("/"));
     // L'isolement des Workers (scripts personnels, extensions) nomme ces fonctions pour les **retirer** : il n'en appelle aucune.
-    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "preferences/client.ts"]);
+    expect(appelants).toEqual(["planche/agents-client.ts", "planche/bibliotheque-client.ts", "planche/bibliotheque-matieres-client.ts", "planche/classifications-client.ts", "planche/consultations-client.ts", "planche/emplacements-geodata.ts", "planche/exigences-client.ts", "planche/fonds-client.ts", "planche/isolement-worker.ts", "planche/nuanciers-client.ts", "planche/planches-client.ts", "planche/polices-pdf.ts", "planche/presentations-client.ts", "planche/projections-client.ts", "planche/references-client.ts", "planche/session-dessin.ts", "planche/telemetre-client.ts", "planche/terrain-geodata.ts", "planche/textures-client.ts", "preferences/client.ts"]);
     // Originaux des fonds calés (cas 4, lot C4 ; décision du 27 novembre 2026) : archivés tels quels sous /sandbox/fonds, seule adresse.
     const fonds = code(join(RACINE, "planche/fonds-client.ts"));
     expect(fonds).toContain('export const ADRESSE_FONDS = "/sandbox/fonds";');
@@ -84,6 +84,11 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
     expect(nuanciers).toContain('export const ADRESSE_NUANCIERS = "/sandbox/bibliotheque/nuanciers";');
     expect([...nuanciers.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["ADRESSE_NUANCIERS"]);
     expect(nuanciers).not.toMatch(/https?:\/\//);
+    // Textures des matières (F12, lot 4) : images rangées par empreinte et dérivés lus sous /sandbox/textures seulement.
+    const textures = code(join(RACINE, "planche/textures-client.ts"));
+    expect(textures).toContain('export const ADRESSE_TEXTURES = "/sandbox/textures";');
+    expect([...textures.matchAll(/fetch\(([^,)]+)/g)].map((m) => m[1]!.trim())).toEqual(["`${ADRESSE_TEXTURES}${chemin}`"]);
+    expect(textures).not.toMatch(/https?:\/\//);
     // Tables de classification (F16, lot 4) : cherchées sous /sandbox/classifications seulement, aucune codée.
     const classifications = code(join(RACINE, "planche/classifications-client.ts"));
     expect(classifications).toContain('export const ADRESSE_CLASSIFICATIONS = "/sandbox/classifications";');

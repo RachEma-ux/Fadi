@@ -428,3 +428,42 @@
     border: 0;
   }
 }
+/* Texture d'une matière (F12, lot 4). */
+.sandbox-planche .planche-textures {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.sandbox-planche .planche-textures-image {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+}
+.sandbox-planche .planche-textures-image p {
+  margin: 0 0 0.25rem;
+}
+.sandbox-planche .planche-textures-apercu {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  overflow: hidden;
+}
+.sandbox-planche .planche-textures-apercu img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sandbox-planche .planche-textures-choisir input[type="file"] {
+  display: block;
+  max-width: 100%;
+}
+.sandbox-planche .planche-pastille.est-texture {
+  background-size: cover;
+  background-position: center;
+}

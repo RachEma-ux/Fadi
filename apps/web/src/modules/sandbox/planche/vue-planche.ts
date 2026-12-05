@@ -10,6 +10,8 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
+import { besoinPixels, choisirDerive, niveauPourAffichage, repereTexture, uvTexture, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { adresseDerive, lireTexture, type TextureLue } from "./textures-client";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -220,6 +222,30 @@ function geometrieFaces(faces: readonly FaceVisible[], couleurDe?: (f: FaceVisib
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
   if (couleurDe) g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  return g;
+}
+
+/**
+ * (F12, lot 4) Faces d'une matière texturée avec leurs coordonnées d'image : l'image couvre sa taille réelle déclarée
+ * et se répète au-delà, tournée de la rotation choisie (`repereTexture`, `uvTexture` du modèle).
+ */
+export function geometrieTexturee(faces: readonly FaceVisible[], texture: Pick<TextureMatiere, "largeur" | "hauteur" | "rotation">): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const uv: number[] = [];
+  for (const f of faces) {
+    const repere = repereTexture(f.normale);
+    for (const p of trianglesFace(f)) {
+      pos.push(p.x, p.y, p.z);
+      nor.push(f.normale.x, f.normale.y, f.normale.z);
+      const [u, v] = uvTexture(p, repere, texture);
+      uv.push(u, v);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
 
@@ -975,6 +1001,22 @@ export class VuePlanche {
     // Statut des travaux : arêtes à la couleur de leur statut, celles à démolir en tirets ; toujours tracées, même sans « Arêtes ».
     const statuees = this.geometrie.aretes.filter((a) => !a.adoucie && !a.horsContexte && a.statut);
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
+    // (F12, lot 4) Matières texturées : l'image se pose par-dessus la couleur, qui reste dessous comme repli (image pas
+    // encore chargée, hors ligne) et comme cible de la visée. Couleur seule en monochrome, par balise, en rayons X.
+    const texturable = !(o.rayonsX || o.couleurParBalise || o.modeFace === "filaire" || o.modeFace === "monochrome" || o.modeFace === "lignes-cachees");
+    if (texturable) {
+      const parMatiere = new Map<string, FaceVisible[]>();
+      for (const f of dansContexte) if (f.materiau && materiaux[f.materiau]?.texture && opaciteDe(f) === 1) parMatiere.set(f.materiau, [...(parMatiere.get(f.materiau) ?? []), f]);
+      for (const [id, fs] of parMatiere) {
+        const tx = materiaux[id]!.texture!;
+        const map = this.textureMatiere(tx);
+        if (!map) continue;
+        const peau = new THREE.Mesh(geometrieTexturee(fs, tx), new THREE.MeshLambertMaterial({ map, side: THREE.FrontSide }));
+        peau.receiveShadow = o.ombres;
+        peau.userData["texture"] = tx.image;
+        this.groupeModele.add(peau);
+      }
+    }
     if (o.modeFace !== "filaire")
       for (const [a, fs] of translucides) {
         const voile = new THREE.Mesh(geometrieFaces(fs, couleurDe), new THREE.MeshLambertMaterial({ color: "#ffffff", vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: a, depthWrite: false }));
@@ -1538,6 +1580,54 @@ export class VuePlanche {
     texture.colorSpace = THREE.SRGBColorSpace;
     this.texturesFonds.set(id, { cle, texture });
     return texture;
+  }
+
+  /** (F12, lot 4) État des dérivés de chaque image citée (lu une fois au serveur) et dérivés chargés. */
+  private etatsTextures = new Map<string, TextureLue | null | "chargement">();
+  private texturesMatieres = new Map<string, THREE.Texture | "chargement">();
+
+  /**
+   * Dérivé à afficher pour une matière texturée : niveau tiré des pixels utiles à l'écran (taille réelle d'une répétition
+   * × pixels d'écran par mètre au plan de la cible × densité de l'écran), puis dérivé prêt le plus proche. Le KTX2 attend
+   * le transcodeur du moteur 3D : le WebP est lu. `null` tant que rien n'est prêt (la couleur s'affiche).
+   */
+  private textureMatiere(tx: TextureMatiere): THREE.Texture | null {
+    const etat = this.etatsTextures.get(tx.image);
+    if (etat === undefined) {
+      this.etatsTextures.set(tx.image, "chargement");
+      void lireTexture(tx.image).then((x) => {
+        this.etatsTextures.set(tx.image, x);
+        if (x && x.derives.some((d) => d.etat === "pret") && this.modele) this.majModele(this.modele);
+      });
+      return null;
+    }
+    if (etat === null || etat === "chargement") return null;
+    const hauteurPx = this.moteur.domElement.clientHeight || this.moteur.domElement.height;
+    const besoin = besoinPixels(tx.largeur, hauteurPx / (2 * this.demiHauteurParallele()), this.moteur.getPixelRatio());
+    const choix = choisirDerive(etat.derives, niveauPourAffichage(besoin, tx.pixels), false);
+    // Rien de prêt : l'état sera relu à la prochaine mise à jour (dérivés en cours de production).
+    if (!choix) {
+      this.etatsTextures.delete(tx.image);
+      return null;
+    }
+    const cle = `${tx.image}:${choix.niveau}.${choix.format}`;
+    const deja = this.texturesMatieres.get(cle);
+    if (deja instanceof THREE.Texture) return deja;
+    if (deja === "chargement") return null;
+    this.texturesMatieres.set(cle, "chargement");
+    new THREE.TextureLoader().load(
+      adresseDerive(tx.image, choix.niveau, choix.format),
+      (texture) => {
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = this.moteur.capabilities.getMaxAnisotropy();
+        this.texturesMatieres.set(cle, texture);
+        if (this.modele) this.majModele(this.modele);
+      },
+      undefined,
+      () => this.texturesMatieres.delete(cle),
+    );
+    return null;
   }
 
   private majAnnotations(modele: Modele, selection: readonly string[]): void {
