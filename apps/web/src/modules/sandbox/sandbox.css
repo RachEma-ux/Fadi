@@ -2327,6 +2327,85 @@
   min-height: 0;
   white-space: nowrap;
 }
+/* F08, lot 2 (maquette f08-lot2a) : Plan de coupe — résumé, plan du format affiché dans la vue. */
+.sandbox-planche .planche-decoupe .planche-debit-table tbody tr {
+  cursor: default;
+}
+.sandbox-planche .planche-decoupe tr.est-choisie {
+  background: var(--atelier-survol, #e9f0f8);
+}
+.sandbox-planche .planche-decoupe-vue {
+  position: absolute;
+  left: 5rem;
+  top: 1rem;
+  margin: 0;
+  max-width: calc(100% - 6rem);
+  max-height: calc(100% - 2rem);
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  background: var(--atelier-fond, #f4f4f4);
+  border-radius: 8px;
+  pointer-events: auto;
+  z-index: 3;
+}
+.sandbox-planche .planche-decoupe-vue svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.sandbox-planche .planche-decoupe-vue-titre {
+  font-weight: 600;
+  margin-bottom: 0.4rem;
+}
+.sandbox-planche .planche-decoupe-vue-legende {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+.sandbox-planche .planche-decoupe-format {
+  stroke: #1c1c1c;
+  stroke-width: 1.5;
+}
+.sandbox-planche .planche-decoupe-hachure {
+  stroke: #c6c6c6;
+  stroke-width: 1;
+}
+.sandbox-planche .planche-decoupe-piece {
+  fill: #ecd9b5;
+  stroke: #1c1c1c;
+  stroke-width: 1;
+}
+.sandbox-planche .planche-decoupe-repere {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sandbox-planche .planche-decoupe-cote,
+.sandbox-planche .planche-decoupe-fil-texte {
+  font-size: 10px;
+}
+.sandbox-planche .planche-decoupe-chute {
+  font-size: 13px;
+  font-weight: 600;
+}
+.sandbox-planche .planche-decoupe-fil {
+  stroke: #6b4f2a;
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+.sandbox-planche .planche-decoupe-fil-fleche {
+  fill: #6b4f2a;
+}
+.sandbox-planche .planche-decoupe-trait {
+  stroke: #c0392b;
+  stroke-width: 2;
+}
+.sandbox-planche .planche-decoupe-pastille {
+  fill: #c0392b;
+}
+.sandbox-planche .planche-decoupe-numero {
+  fill: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
 .sandbox-planche .planche-debit-table td,
 .sandbox-planche .planche-debit-table th {
   padding: 3px 5px;

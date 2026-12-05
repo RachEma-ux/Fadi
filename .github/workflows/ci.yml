@@ -1201,6 +1201,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-debit-panneaux node apps/web/e2e/planche-debit-panneaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du plan de coupe (F08, lot 2) — porte Mise en page O et Maj+O, trait de scie saisi, placement guillotine, résumé et plan dans la vue, non évalué sans trait, plans-de-coupe.pdf (apps/web/e2e/planche-plan-decoupe.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-plan-decoupe node apps/web/e2e/planche-plan-decoupe.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la toiture (cas 4, lot C1, étape 4b) — Maj+B, O ; deux pans (côté d'égout le plus long), Info entité (faîtage et surface rampante calculés, pente modifiée, type plate), toiture plate, recherche de l'encadré (apps/web/e2e/planche-toiture.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1266,7 +1271,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler (apps/web/e2e/planche-cables-electriques.mjs)
+      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler ; lot 3, onglet Nomenclature (appareils par local, câbles par circuit) et Exporter le CSV (apps/web/e2e/planche-cables-electriques.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
