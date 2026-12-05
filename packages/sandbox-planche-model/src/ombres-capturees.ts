@@ -18,7 +18,7 @@
  */
 import { type FaceAnalyse, type LieuAnalyse, aireContourPlan } from "./analyse-solaire.js";
 import { type AvancementEnsoleillement, type DemandeEnsoleillement, type RefusEnsoleillement, type ResultatEnsoleillement, calculerEnsoleillement, preparerEnsoleillement } from "./ensoleillement.js";
-import { type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, contexte, effacerEntites, grouperVide, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
+import { type Contexte, type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, contexte, effacerEntites, grouperVide, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
 import { projeterPointSurPlan, projeterSurContour } from "./projeter-face-f02.js";
 import { type MaillagePlanche, maillagesPlanche } from "./representation.js";
 import { type MaillageMasques, PAS_SILHOUETTE, dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
@@ -207,7 +207,12 @@ export function ombreSurFace(face: Pick<FaceAnalyse, "exterieur" | "trous" | "no
   for (const q of polygones) q.forEach((p, i) => coupes.push({ a: p, b: q[(i + 1) % q.length]! }));
   for (const b of boucles) b.forEach((q, i) => coupes.push({ a: q, b: b[(i + 1) % b.length]! }));
 
-  const dansOmbre = (q: P2) => dansFace(q) && polygones.some((poly) => poly.every((p, i) => croix2(p, poly[(i + 1) % poly.length]!, q) > 0));
+  // Index en grille des arêtes de découpe et des ombres : chaque recherche ne voit que ses voisines (calcul quasi
+  // linéaire en nombre de triangles au lieu de quadratique ; le résultat est le même).
+  const boiteDe = (pts: readonly P2[]): Boite2 => [Math.min(...pts.map((z) => z[0])), Math.min(...pts.map((z) => z[1])), Math.max(...pts.map((z) => z[0])), Math.max(...pts.map((z) => z[1]))];
+  const indexCoupes = indexGrille(coupes.map((e) => boiteDe([e.a, e.b])));
+  const indexOmbres = indexGrille(polygones.map(boiteDe));
+  const dansOmbre = (q: P2) => dansFace(q) && indexOmbres([q[0], q[1], q[0], q[1]]).some((k) => { const poly = polygones[k]!; return poly.every((p, i) => croix2(p, poly[(i + 1) % poly.length]!, q) > 0); });
   const gardes = new Map<string, Morceau>();
   const cle = (q: P2) => `${Math.round(q[0] / EPS / 10)},${Math.round(q[1] / EPS / 10)}`;
   for (const m of candidats) {
@@ -218,7 +223,8 @@ export function ombreSurFace(face: Pick<FaceAnalyse, "exterieur" | "trous" | "no
     const ts = [0, 1];
     const mx0 = Math.min(m.a[0], m.b[0]) - EPS, mx1 = Math.max(m.a[0], m.b[0]) + EPS;
     const my0 = Math.min(m.a[1], m.b[1]) - EPS, my1 = Math.max(m.a[1], m.b[1]) + EPS;
-    for (const e of coupes) {
+    for (const ke of indexCoupes([mx0, my0, mx1, my1])) {
+      const e = coupes[ke]!;
       if (Math.max(e.a[0], e.b[0]) < mx0 || Math.min(e.a[0], e.b[0]) > mx1 || Math.max(e.a[1], e.b[1]) < my0 || Math.min(e.a[1], e.b[1]) > my1) continue;
       const ex = e.b[0] - e.a[0];
       const ey = e.b[1] - e.a[1];
@@ -251,8 +257,20 @@ export function ombreSurFace(face: Pick<FaceAnalyse, "exterieur" | "trous" | "no
     }
   }
   // Extrémités presque confondues (arrondis de la projection) ramenées à un seul point : le contour se ferme.
-  const reps: P2[] = [];
-  const snap = (q: P2): P2 => reps.find((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < 20 * EPS) ?? (reps.push(q), q);
+  // Recherche dans les cases voisines d'une grille de pas 20 EPS : même règle que de parcourir tous les points retenus.
+  const reps = new Map<string, P2[]>();
+  const pasSnap = 20 * EPS;
+  const snap = (q: P2): P2 => {
+    const i = Math.floor(q[0] / pasSnap);
+    const j = Math.floor(q[1] / pasSnap);
+    let meilleur: P2 | null = null;
+    for (let di = -1; di <= 1 && !meilleur; di++)
+      for (let dj = -1; dj <= 1 && !meilleur; dj++) meilleur = reps.get(`${i + di},${j + dj}`)?.find((r) => Math.hypot(r[0] - q[0], r[1] - q[1]) < pasSnap) ?? null;
+    if (meilleur) return meilleur;
+    const k = `${i},${j}`;
+    reps.set(k, [...(reps.get(k) ?? []), q]);
+    return q;
+  };
   const nets = new Map<string, Morceau>();
   for (const m of gardes.values()) {
     const a = snap(m.a);
@@ -262,6 +280,42 @@ export function ombreSurFace(face: Pick<FaceAnalyse, "exterieur" | "trous" | "no
   const morceaux = fusionnerAlignes([...nets.values()], EPS);
   const aire = morceaux.reduce((sum, m) => sum + (m.a[0] * m.b[1] - m.b[0] * m.a[1]) / 2, 0);
   return { segments: morceaux.map((m) => [en3(m.a), en3(m.b)]), aire: Math.max(0, aire) };
+}
+
+type Boite2 = readonly [number, number, number, number];
+
+/**
+ * Index en grille régulière de boîtes 2D (x0, y0, x1, y1) : rend, sans doublon, les éléments dont la boîte peut toucher
+ * la boîte demandée (les éléments hors de l'étendue de la grille sont rangés dans les cases du bord).
+ */
+function indexGrille(boites: readonly Boite2[]): (b: Boite2) => number[] {
+  if (!boites.length) return () => [];
+  const n = Math.max(1, Math.min(256, Math.ceil(Math.sqrt(boites.length))));
+  let gx0 = Infinity, gy0 = Infinity, gx1 = -Infinity, gy1 = -Infinity;
+  for (const b of boites) {
+    gx0 = Math.min(gx0, b[0]); gy0 = Math.min(gy0, b[1]); gx1 = Math.max(gx1, b[2]); gy1 = Math.max(gy1, b[3]);
+  }
+  const cx = (gx1 - gx0) / n || 1;
+  const cy = (gy1 - gy0) / n || 1;
+  const col = (x: number) => Math.min(n - 1, Math.max(0, Math.floor((x - gx0) / cx)));
+  const lig = (y: number) => Math.min(n - 1, Math.max(0, Math.floor((y - gy0) / cy)));
+  const cases: number[][] = Array.from({ length: n * n }, () => []);
+  boites.forEach((b, k) => {
+    for (let j = lig(b[1]); j <= lig(b[3]); j++) for (let i = col(b[0]); i <= col(b[2]); i++) cases[j * n + i]!.push(k);
+  });
+  const vu = new Int32Array(boites.length);
+  let tour = 0;
+  return (b) => {
+    tour++;
+    const sortie: number[] = [];
+    for (let j = lig(b[1]); j <= lig(b[3]); j++)
+      for (let i = col(b[0]); i <= col(b[2]); i++)
+        for (const k of cases[j * n + i]!) if (vu[k] !== tour) {
+          vu[k] = tour;
+          sortie.push(k);
+        }
+    return sortie;
+  };
 }
 
 /** Réunit les morceaux bout à bout et alignés (un sommet traversé par un seul contour) : moins d'arêtes posées. */
@@ -362,7 +416,13 @@ export function heuresSerieOmbres(de: number, a: number, pasMinutes: number): nu
  * Série : une ombre par heure. Les heures sans ombre (nuit, soleil derrière la face, rien ne porte ombre) sont rendues à
  * part avec leur motif ; la série est refusée si aucune heure ne donne d'ombre (motif de la première heure).
  */
-export function serieOmbres(d: DemandeSerieOmbres): { readonly ok: true; readonly ombres: readonly OmbreCapturee[]; readonly ignorees: readonly { readonly heure: number; readonly refus: RefusOmbre }[] } | { readonly ok: false; readonly refus: RefusSerieOmbres } {
+export interface ResultatSerieOmbres {
+  readonly ok: true;
+  readonly ombres: readonly OmbreCapturee[];
+  readonly ignorees: readonly { readonly heure: number; readonly refus: RefusOmbre }[];
+}
+
+export function serieOmbres(d: DemandeSerieOmbres): ResultatSerieOmbres | { readonly ok: false; readonly refus: RefusSerieOmbres } {
   if (!d.lieu || !Number.isFinite(d.lieu.latitude)) return { ok: false, refus: "emplacement" };
   if (!d.face) return { ok: false, refus: "face" };
   if (!(d.de >= 0 && d.a <= 24 && d.de <= d.a)) return { ok: false, refus: "heure" };
@@ -470,10 +530,29 @@ function pointInterieur(p: { exterieur: Vec3[]; trous: Vec3[][] }): Vec3 | null 
   return null;
 }
 
-/** Objets qui portent ombre : ceux de la Planche (visibles), sans les ombres déjà capturées. */
+/**
+ * Objets qui portent ombre : ceux que la Planche affiche (ni masqués, ni sous une balise masquée, comme
+ * `geometrieVisible`), sans les ombres déjà capturées.
+ */
 export function maillagesOmbre(m: Modele): MaillagePlanche[] {
-  const balise = Object.values(m.annotations?.balises ?? {}).find((b) => b.nom === NOM_BALISE_OMBRES)?.id;
-  return maillagesPlanche(m).filter((x) => !balise || m.racine.occurrences[x.id]?.balise !== balise);
+  const balises = m.annotations?.balises ?? {};
+  const balise = Object.values(balises).find((b) => b.nom === NOM_BALISE_OMBRES)?.id;
+  // Faces et objets sous une balise masquée, à toute profondeur : traités comme masqués (règle de `geometrieVisible`).
+  const cachee = (b: Id | undefined) => !!b && balises[b]?.visible === false;
+  const filtrer = (c: Contexte): Contexte => {
+    const faces = Object.values(c.faces).some((f) => !f.masquee && cachee(f.balise));
+    const occ = Object.values(c.occurrences).some((o) => !o.masquee && cachee(o.balise));
+    if (!faces && !occ) return c;
+    return {
+      ...c,
+      faces: faces ? Object.fromEntries(Object.entries(c.faces).map(([k, f]) => [k, cachee(f.balise) ? { ...f, masquee: true } : f])) : c.faces,
+      occurrences: occ ? Object.fromEntries(Object.entries(c.occurrences).map(([k, o]) => [k, cachee(o.balise) ? { ...o, masquee: true } : o])) : c.occurrences,
+    };
+  };
+  const visible: Modele = Object.values(balises).some((b) => b.visible === false)
+    ? { ...m, racine: filtrer(m.racine), definitions: Object.fromEntries(Object.entries(m.definitions).map(([k, d]) => [k, { ...d, contenu: filtrer(d.contenu) }])) }
+    : m;
+  return maillagesPlanche(visible).filter((x) => !balise || m.racine.occurrences[x.id]?.balise !== balise);
 }
 
 // ——————————————————————————————————————————————————————————————— Ombres cumulées (affichage seul)

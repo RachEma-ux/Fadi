@@ -9,6 +9,8 @@ import { maillagesPlanche } from "./representation.js";
 import { type MaillageMasques, estMasque, positionSoleil, silhouetteMasques } from "./soleil-l5.js";
 import { v3, type Vec3 } from "./vecteur.js";
 
+/** Couleur d'une balise d'essai (la couleur n'entre pas dans le calcul). */
+const COULEUR_ESSAI = "#808080";
 const LIEU = { annee: 2026, latitude: 46.2, longitude: 6.15, nord: 0 };
 const sol = (x0: number, y0: number, x1: number, y1: number, trous: Vec3[][] = []): FaceAnalyse => {
   const ext = [v3(x0, y0, 0), v3(x1, y0, 0), v3(x1, y1, 0), v3(x0, y1, 0)];
@@ -133,6 +135,25 @@ describe("F17, lot 4 — capturer l'ombre sur une face", () => {
     expect(calculerOmbre({ ...d, maillages: [] })).toEqual({ ok: false, refus: "rien" });
     expect(calculerOmbre({ ...d, face: sol(-20, -20, -15, -15) })).toEqual({ ok: false, refus: "rien" });
     for (const k of ["emplacement", "face", "nuit", "dos", "rien"] as const) expect(MESSAGES_REFUS_OMBRE[k].length).toBeGreaterThan(10);
+  });
+});
+
+describe("F17, lot 4 — objets qui portent ombre", () => {
+  it("un objet sous une balise masquée ne porte pas ombre (comme à l'écran) ; balise visible : il en porte", () => {
+    const m = boite(1, 1, 4);
+    const ids = maillagesPlanche(m).map((x) => x.id);
+    expect(ids.length).toBeGreaterThan(0);
+    const avec = (visible: boolean): Modele => ({
+      ...m,
+      annotations: { ...(m.annotations ?? {}), balises: { ...(m.annotations?.balises ?? {}), b1: { id: "b1", nom: "Poteaux", couleur: COULEUR_ESSAI, visible } } },
+      // La boîte d'essai est faite de faces libres à la racine : chacune reçoit la balise.
+      racine: { ...m.racine, faces: Object.fromEntries(Object.entries(m.racine.faces).map(([k, f]) => [k, { ...f, balise: "b1" }])) },
+    }) as Modele;
+    expect(maillagesOmbre(avec(true)).map((x) => x.id)).toEqual(ids);
+    expect(maillagesOmbre(avec(false))).toHaveLength(0);
+    const d = { face: sol(-20, -20, 20, 20), lieu: LIEU, date: { mois: 6, jour: 21 }, heure: 15 };
+    expect(calculerOmbre({ ...d, maillages: maillagesOmbre(avec(false)) })).toEqual({ ok: false, refus: "rien" });
+    expect(calculerOmbre({ ...d, maillages: maillagesOmbre(avec(true)) }).ok).toBe(true);
   });
 });
 

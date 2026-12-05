@@ -58,6 +58,17 @@ en consultation, comme les heures d'ensoleillement.
 - Les champs de période des ombres cumulées sont ceux des heures d'ensoleillement (mêmes valeurs, modifier l'un modifie
   l'autre), comme le dit la consigne de la maquette c.
 
+## Correctifs de relecture (Codex, PR #712)
+
+- Les faces et objets sous une balise masquée, à toute profondeur, ne portent plus ombre (même règle que l'affichage,
+  `geometrieVisible`) : `maillagesOmbre`, test « objets qui portent ombre ».
+- La série d'ombres est calculée par le travailleur du lot 3 (`genre: "serie-ombres"`, `calculerSerieOmbresHorsFil`) :
+  la Planche reste disponible ; « Un calcul est en cours. » s'affiche à la place du refus ; une seule série à la fois
+  (Capturer la série refusée avec ce motif pendant le calcul) ; si le modèle change pendant le calcul, rien n'est posé
+  (« résultat retiré, relancer le calcul ») ; la pose reste un seul pas d'annulation.
+- `ombreSurFace` range les arêtes de découpe et les ombres dans une grille : même résultat, environ 5 fois plus rapide
+  (3 200 triangles : 1,2 s → 0,24 s pour un instant).
+
 ## Contrôles
 
 - `packages/sandbox-planche-model` : `ombres-capturees.test.ts` (13), `deformer-projeter-f02.test.ts` (17, F02),

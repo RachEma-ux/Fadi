@@ -788,8 +788,8 @@ import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } f
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse } from "./panneaux-f17";
 import { type ComparaisonSeuil, type FaceAnalyse, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, PALETTE_ANALYSE, PAS_GRILLE_DEFAUT, PAS_GRILLE_MAX, PAS_GRILLE_MIN, type PeriodeAnalyse, type ResultatEnsoleillement, classeAnalyse, classesAnalyse, comparerSeuil, csvEnsoleillement, facesAnalyse, grilleAnalyse, instantsPeriode } from "@parcours/sandbox-planche-model";
-import { type CalculEnsoleillement, type CalculOmbresCumulees, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil } from "./ensoleillement-hors-fil";
-import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres, serieOmbres } from "@parcours/sandbox-planche-model";
+import { type CalculEnsoleillement, type CalculOmbresCumulees, type CalculSerieOmbres, calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, calculerSerieOmbresHorsFil } from "./ensoleillement-hors-fil";
+import { type LieuAnalyse, MAX_SERIE_OMBRES, NOM_BALISE_OMBRES, type RefusSerieOmbres, type ResultatOmbresCumulees, type ResultatSerieOmbres, calculerOmbre, heuresSerieOmbres, maillagesOmbre, poserOmbres } from "@parcours/sandbox-planche-model";
 import type { Rayon } from "@parcours/sandbox-planche-model";
 import { ancrePas, bornerPas, designationFaces, facesDesignees, pasDepuisRayon } from "./heures-ensoleillement-ui";
 import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/sandbox-planche-model";
@@ -5731,7 +5731,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // — Série d'images (lot 1) : scènes cochées (toutes par défaut), une image PNG par scène dans un seul .zip.
   const [scenesExclues, setScenesExclues] = useState<ReadonlySet<string>>(() => new Set());
   const scenesCochees = Object.values(hist.present.modele.annotations?.scenes ?? {}).filter((s) => !scenesExclues.has(s.id));
-  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures || !!avancementCumul, resultatEnsoleillement: !!resultatHeures });
+  const etatSoleil = () => ({ lecture: readOnly, scenesCochees: scenesCochees.length, emplacement: !!emplacementActif, facesAnalyse: facesHeures.length || designationSelection.cles.length + designationSelection.prefixes.length, calculEnCours: !!avancementHeures || !!avancementCumul, serieEnCours, resultatEnsoleillement: !!resultatHeures });
   /** Pied d'image : date et heure (légale avec fuseau et décalage, sinon solaire), lieu, position, nord, soleil. */
   const piedImage = (o: OptionsAffichage): [string, string] => {
     const { annee, jour, heure } = o;
@@ -5879,6 +5879,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [serieOmbre, setSerieOmbre] = useState({ de: 8, a: 18, pas: 2 });
   const [lignesSerieOmbres, setLignesSerieOmbres] = useState<readonly LigneSerieOmbres[] | null>(null);
   const [noteSerieOmbres, setNoteSerieOmbres] = useState<string | null>(null);
+  // Série d'ombres calculée hors du fil principal (la Planche reste disponible) ; une seule à la fois.
+  const calculSerieRef = useRef<CalculSerieOmbres | null>(null);
+  const [serieEnCours, setSerieEnCours] = useState(false);
   const [avancementCumul, setAvancementCumul] = useState<{ faits: number; total: number } | null>(null);
   const [resultatCumul, setResultatCumul] = useState<{ resultat: ResultatOmbresCumulees; noms: readonly string[]; faces: readonly FaceAnalyse[] } | null>(null);
   const [noteCumul, setNoteCumul] = useState<string | null>(null);
@@ -6128,16 +6131,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Série : une ombre par heure de la journée des Ombres, toutes posées en un seul pas.
   const nombreSerieOmbres = serieOmbre.de <= serieOmbre.a ? heuresSerieOmbres(serieOmbre.de, serieOmbre.a, Math.round(serieOmbre.pas * 60)).length : 0;
   const capturerSerieOmbres = () => {
+    if (calculSerieRef.current) return;
     const o = vueRef.current?.lireOptions() ?? options;
     const date = dateDuRang(o.annee, o.jour);
     const face = facesPourAnalyse()[0] ?? null;
-    const r = serieOmbres({ face, maillages: maillagesOmbre(histRef.current.present.modele), lieu: lieuOmbre(12), date, de: serieOmbre.de, a: serieOmbre.a, pasMinutes: Math.round(serieOmbre.pas * 60) });
-    if (!r.ok) {
-      setLignesSerieOmbres(null);
-      setNoteSerieOmbres(texteRefusOmbre(r.refus, true));
-      return;
-    }
-    setNoteSerieOmbres(null);
+    const modeleLance = histRef.current.present.modele;
+    // Calcul hors du fil principal : la Planche reste disponible ; la pose (un pas) se fait à la fin, sur le même modèle.
+    const calcul = calculerSerieOmbresHorsFil({ face, maillages: maillagesOmbre(modeleLance), lieu: lieuOmbre(12), date, de: serieOmbre.de, a: serieOmbre.a, pasMinutes: Math.round(serieOmbre.pas * 60) });
+    calculSerieRef.current = calcul;
+    setSerieEnCours(true);
+    setNoteSerieOmbres(t("planche.f17.motif.calcul-en-cours"));
+    void calcul.issue.then((issue) => {
+      if (calculSerieRef.current !== calcul) return;
+      calculSerieRef.current = null;
+      setSerieEnCours(false);
+      if (!issue) return setNoteSerieOmbres(t("planche.f17.heures.annule"));
+      if (issue.genre === "erreur") return setNoteSerieOmbres(t("planche.f17.heures.erreur", { m: issue.message }));
+      if (issue.genre === "refus") {
+        setLignesSerieOmbres(null);
+        return setNoteSerieOmbres(texteRefusOmbre(issue.refus, true));
+      }
+      // Modèle changé pendant le calcul : rien n'est posé, la série est à relancer.
+      if (histRef.current.present.modele !== modeleLance) return setNoteSerieOmbres(t("planche.f17.heures.perime"));
+      setNoteSerieOmbres(null);
+      poserSerieOmbres(issue.resultat, o.annee);
+    });
+  };
+  useEffect(() => () => calculSerieRef.current?.annuler(), []);
+  const poserSerieOmbres = (r: ResultatSerieOmbres, annee: number) => {
+    const o = { annee };
     operer(t("planche.f17.capturer-serie-ombres"), (m) => {
       const p = poserOmbres(m, r.ombres, o.annee);
       const lignes: LigneSerieOmbres[] = [

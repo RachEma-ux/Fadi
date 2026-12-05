@@ -1140,11 +1140,13 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
  * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
-export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly resultatEnsoleillement?: boolean } = {}): Disponibilite {
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean } = {}): Disponibilite {
   // Capturer l'ombre et la série (F17, lot 4) : elles posent des groupes, donc refusées en lecture seule ; Emplacement et
   // face exigés (refus motivés, rien n'est modifié).
   if (id === "capturer-ombre" || id === "capturer-serie-ombres") {
     if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+    // Une série à la fois : elle est calculée hors du fil principal, puis posée en un pas.
+    if (id === "capturer-serie-ombres" && s.serieEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
     if (!s.emplacement) return { disponible: false, motif: "planche.f17.ombre.refus.emplacement" };
     if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.ombre.refus.face" };
     return { disponible: true, motif: null };

@@ -5,21 +5,33 @@
  * Le décalage légal, qui est une fonction côté fil principal, arrive en table « mois-jour → minutes ».
  * Lot 4 (validation n° 105) : le même travailleur calcule aussi les ombres cumulées (`genre: "ombres"`), qui sont le
  * même générateur rapporté aux heures de soleil levé ; pas de second travailleur.
+ * La série d'ombres du lot 4 (`genre: "serie-ombres"`) y est aussi calculée, pour ne pas bloquer la Planche ; la pose
+ * reste au fil principal, en un pas d'annulation.
  */
-import { calculerEnsoleillement, calculerOmbresCumulees, type DemandeEnsoleillement, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
+import { calculerEnsoleillement, calculerOmbresCumulees, serieOmbres, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
 
 /** Calcul demandé : heures d'ensoleillement (lot 3, défaut) ou ombres cumulées (lot 4). */
 export type GenreAnalyseSoleil = "ensoleillement" | "ombres";
 
-export interface DemandeEnsoleillementTravailleur {
-  readonly genre?: GenreAnalyseSoleil;
-  readonly demande: Omit<DemandeEnsoleillement, "lieu"> & { readonly lieu: (Omit<NonNullable<DemandeEnsoleillement["lieu"]>, "decalage"> & { readonly decalages: Readonly<Record<string, number | null>> | null }) | null };
-}
+/** Lieu transmis au travailleur : le décalage légal en table « mois-jour → minutes » (une fonction ne se transmet pas). */
+export type LieuTransmis = (Omit<LieuAnalyse, "decalage"> & { readonly decalages: Readonly<Record<string, number | null>> | null }) | null;
+
+export type DemandeEnsoleillementTravailleur =
+  | { readonly genre?: GenreAnalyseSoleil; readonly demande: Omit<DemandeEnsoleillement, "lieu"> & { readonly lieu: LieuTransmis } }
+  | { readonly genre: "serie-ombres"; readonly serie: Omit<DemandeSerieOmbres, "lieu"> & { readonly lieu: LieuTransmis } };
+
+/** Lieu reconstitué dans le travailleur, décalage lu dans la table. */
+const lieuRecu = (lieu: LieuTransmis): LieuAnalyse | null => {
+  if (!lieu) return null;
+  const table = lieu.decalages;
+  return { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null };
+};
 
 export type IssueTravailleur =
   | { readonly ok: true; readonly resultat: ResultatEnsoleillement }
   | { readonly ok: true; readonly ombres: ResultatOmbresCumulees }
-  | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees; readonly total?: number };
+  | { readonly ok: true; readonly serie: ResultatSerieOmbres }
+  | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees | RefusSerieOmbres; readonly total?: number };
 
 export type ReponseEnsoleillementTravailleur =
   | { readonly genre: "avancement"; readonly faits: number; readonly total: number }
@@ -30,14 +42,15 @@ const INTERVALLE_AVANCEMENT_MS = 100;
 
 self.onmessage = (e: MessageEvent<DemandeEnsoleillementTravailleur>) => {
   const t0 = performance.now();
-  const { lieu, ...reste } = e.data.demande;
-  const table = lieu?.decalages ?? null;
-  const demande: DemandeEnsoleillement = {
-    ...reste,
-    lieu: lieu ? { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null } : null,
-  };
   const poste = (r: ReponseEnsoleillementTravailleur) => (self as unknown as Worker).postMessage(r);
-  const ombres = e.data.genre === "ombres";
+  const donnees = e.data;
+  if ("serie" in donnees) {
+    const r = serieOmbres({ ...donnees.serie, lieu: lieuRecu(donnees.serie.lieu) });
+    poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue: r.ok ? { ok: true, serie: r } : r });
+    return;
+  }
+  const demande: DemandeEnsoleillement = { ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) };
+  const ombres = donnees.genre === "ombres";
   const gen = ombres ? calculerOmbresCumulees(demande) : calculerEnsoleillement(demande);
   let dernier = 0;
   for (;;) {

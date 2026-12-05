@@ -2,10 +2,11 @@
  * Heures d'ensoleillement hors du fil principal (F17, lot 3, sur le socle 0) : client du travailleur
  * `ensoleillement.worker.ts`. Un calcul à la fois ; l'avancement est remonté ; « Annuler » arrête le travailleur et
  * l'issue devient `null` : aucun résultat partiel n'est jamais rendu ni posé.
- * Lot 4 : les ombres cumulées passent par le même travailleur (`calculerOmbresCumuleesHorsFil`).
+ * Lot 4 : les ombres cumulées passent par le même travailleur (`calculerOmbresCumuleesHorsFil`), la série d'ombres aussi
+ * (`calculerSerieOmbresHorsFil`).
  */
-import { ensoleillement, ombresCumulees, type DemandeEnsoleillement, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
-import type { DemandeEnsoleillementTravailleur, GenreAnalyseSoleil, IssueTravailleur, ReponseEnsoleillementTravailleur } from "./ensoleillement.worker";
+import { ensoleillement, ombresCumulees, serieOmbres, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
+import type { DemandeEnsoleillementTravailleur, GenreAnalyseSoleil, IssueTravailleur, LieuTransmis, ReponseEnsoleillementTravailleur } from "./ensoleillement.worker";
 
 export type IssueEnsoleillement =
   | { readonly genre: "fini"; readonly resultat: ResultatEnsoleillement; readonly ms: number }
@@ -17,6 +18,11 @@ export type IssueOmbresCumulees =
   | { readonly genre: "refus"; readonly refus: RefusOmbresCumulees; readonly total?: number }
   | { readonly genre: "erreur"; readonly message: string };
 
+export type IssueSerieOmbres =
+  | { readonly genre: "fini"; readonly resultat: ResultatSerieOmbres; readonly ms: number }
+  | { readonly genre: "refus"; readonly refus: RefusSerieOmbres }
+  | { readonly genre: "erreur"; readonly message: string };
+
 export interface CalculAnalyseSoleil<T> {
   readonly issue: Promise<T | null>;
   /** Arrête le calcul : l'issue devient `null`. */
@@ -24,9 +30,10 @@ export interface CalculAnalyseSoleil<T> {
 }
 export type CalculEnsoleillement = CalculAnalyseSoleil<IssueEnsoleillement>;
 export type CalculOmbresCumulees = CalculAnalyseSoleil<IssueOmbresCumulees>;
+export type CalculSerieOmbres = CalculAnalyseSoleil<IssueSerieOmbres>;
 
 /** Table « mois-jour → décalage légal (minutes) » des jours de la période, pour le travailleur (une fonction ne se transmet pas). */
-export function tableDecalages(d: DemandeEnsoleillement): Record<string, number | null> | null {
+export function tableDecalages(d: { readonly lieu: LieuAnalyse | null }): Record<string, number | null> | null {
   const f = d.lieu?.decalage;
   if (!f) return null;
   const table: Record<string, number | null> = {};
@@ -37,9 +44,13 @@ export function tableDecalages(d: DemandeEnsoleillement): Record<string, number 
   return table;
 }
 
-function lancer<T extends { readonly genre: string }>(genre: GenreAnalyseSoleil, d: DemandeEnsoleillement, direct: () => IssueTravailleur, onAvancement?: (faits: number, total: number) => void): CalculAnalyseSoleil<T> {
+/** Lieu pour le travailleur : le décalage légal devient une table. */
+const lieuTransmis = (d: { readonly lieu: LieuAnalyse | null }): LieuTransmis =>
+  d.lieu ? { annee: d.lieu.annee, latitude: d.lieu.latitude, longitude: d.lieu.longitude ?? null, nord: d.lieu.nord ?? 0, decalages: tableDecalages(d) } : null;
+
+function lancer<T extends { readonly genre: string }>(message: () => DemandeEnsoleillementTravailleur, direct: () => IssueTravailleur, onAvancement?: (faits: number, total: number) => void): CalculAnalyseSoleil<T> {
   const conclure = (r: IssueTravailleur, ms: number): T =>
-    (r.ok ? { genre: "fini", resultat: "ombres" in r ? r.ombres : r.resultat, ms } : { genre: "refus", refus: r.refus, ...(r.total !== undefined ? { total: r.total } : {}) }) as unknown as T;
+    (r.ok ? { genre: "fini", resultat: "ombres" in r ? r.ombres : "serie" in r ? r.serie : r.resultat, ms } : { genre: "refus", refus: r.refus, ...(r.total !== undefined ? { total: r.total } : {}) }) as unknown as T;
   if (typeof Worker === "undefined") {
     // Environnement sans travailleur (tests) : calcul direct.
     const t0 = performance.now();
@@ -62,20 +73,33 @@ function lancer<T extends { readonly genre: string }>(genre: GenreAnalyseSoleil,
     else clore(conclure(r.issue, r.ms));
   };
   w.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) } as unknown as T);
-  const { lieu, ...reste } = d;
-  const lieuTransmis = lieu ? { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalages: tableDecalages(d) } : null;
-  w.postMessage({ genre, demande: { ...reste, lieu: lieuTransmis } } satisfies DemandeEnsoleillementTravailleur);
+  w.postMessage(message());
   return { issue, annuler: () => clore(null) };
 }
 
 export function calculerEnsoleillementHorsFil(d: DemandeEnsoleillement, onAvancement?: (faits: number, total: number) => void): CalculEnsoleillement {
-  return lancer<IssueEnsoleillement>("ensoleillement", d, () => ensoleillement(d), onAvancement);
+  return lancer<IssueEnsoleillement>(() => demandeAnalyse("ensoleillement", d), () => ensoleillement(d), onAvancement);
 }
 
 /** Ombres cumulées (lot 4) : même travailleur, même avancement, même annulation. */
 export function calculerOmbresCumuleesHorsFil(d: DemandeEnsoleillement, onAvancement?: (faits: number, total: number) => void): CalculOmbresCumulees {
-  return lancer<IssueOmbresCumulees>("ombres", d, () => {
+  return lancer<IssueOmbresCumulees>(() => demandeAnalyse("ombres", d), () => {
     const r = ombresCumulees(d);
     return r.ok ? { ok: true, ombres: r.resultat } : r;
   }, onAvancement);
+}
+
+function demandeAnalyse(genre: GenreAnalyseSoleil, d: DemandeEnsoleillement): DemandeEnsoleillementTravailleur {
+  return { genre, demande: { ...d, lieu: lieuTransmis(d) } };
+}
+
+/**
+ * Série d'ombres (lot 4) : calculée par le même travailleur, la Planche reste disponible pendant le calcul ; « annuler »
+ * l'arrête sans rien poser. La pose reste au fil principal, en un pas.
+ */
+export function calculerSerieOmbresHorsFil(d: DemandeSerieOmbres): CalculSerieOmbres {
+  return lancer<IssueSerieOmbres>(() => ({ genre: "serie-ombres", serie: { ...d, lieu: lieuTransmis(d) } }), () => {
+    const r = serieOmbres(d);
+    return r.ok ? { ok: true, serie: r } : r;
+  });
 }
