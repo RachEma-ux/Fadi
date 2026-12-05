@@ -4,7 +4,7 @@
  * panneau mobile. Petit magasin externe (`useSyncExternalStore`), sans dépendance.
  */
 import { useSyncExternalStore } from "react";
-import { lireReglagesNavigation } from "./navigation";
+import { lireReglagesNavigation, type ReglagesNavigation } from "../../lib/moteur-3d/navigation";
 import { lirePosition } from "./panneaux/barre-actions-position";
 import { type PreferencesTriade, lireTriade } from "./planche/triade";
 import { lireBarresOutils, type EtatBarresOutils } from "./planche/barres-outils-disposition";
@@ -123,18 +123,7 @@ export type Disposition = "classique" | "canevas";
 export type PanneauFlottant = "instructeur" | "entite" | "outliner" | "modifications" | "versions" | "affichage" | "navigation" | "raccourcis" | "modele" | "materiaux";
 
 /** Réglages de navigation (D-157), propres à l'appareil. */
-export interface ReglagesNavigation {
-  peripherique: "souris" | "trackpad";
-  /** Geste à deux doigts (tactile et trackpad) en 3D : orbite ou panoramique (le pincement zoome toujours). */
-  deuxDoigts: "orbite" | "pan";
-  inverserZoom: boolean;
-  inverserPan: boolean;
-  inverserOrbite: boolean;
-  /** Facteurs de sensibilité (0,25 à 4 ; 1 = normal). */
-  sensibiliteZoom: number;
-  sensibilitePan: number;
-  sensibiliteOrbite: number;
-}
+export type { ReglagesNavigation } from "../../lib/moteur-3d/navigation";
 
 export const NAVIGATION_DEFAUT: ReglagesNavigation = { peripherique: "souris", deuxDoigts: "pan", inverserZoom: false, inverserPan: false, inverserOrbite: false, sensibiliteZoom: 1, sensibilitePan: 1, sensibiliteOrbite: 1 };
 

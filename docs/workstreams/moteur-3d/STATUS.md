@@ -6,6 +6,13 @@ Mis à jour : 2026-12-03 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 reste en PR ; aucun code 3D déplacé.
 
+## Étape 2 — Navigation partagée, proposée
+
+Baseline `main@3527869`. Les deux copies JavaScript/TypeScript de la navigation ont été comparées à l’octet avant extraction.
+Atelier et Sandbox consomment `apps/web/src/lib/moteur-3d/navigation.ts`. Le type est défini dans ce module pur et réexporté
+par les entrées UI existantes. Les valeurs par défaut et préférences restent dans leurs hôtes. Le garde Sandbox autorise
+ce seul fichier en plus des bibliothèques déjà admises. Les recettes navigateur hôtes et P.118 restent à vérifier en CI.
+
 ## Faits vérifiés
 
 - `apps/web/src/modules/atelier/nouveau/navigation.ts` et `apps/web/src/modules/sandbox/navigation.ts` sont identiques

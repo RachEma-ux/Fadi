@@ -2,7 +2,6 @@
 
 ## À faire
 
-- [ ] MOTEUR_3D-02 — Déplacer la navigation (copie identique Atelier / Sandbox) dans le noyau. (Issue #558)
 - [ ] MOTEUR_3D-03 — Déplacer la table de désignation et la libération GPU de Studio dans le noyau. (Issue #558)
 - [ ] MOTEUR_3D-04 — Création commune du moteur WebGL2 / WebGPU avec repli déclaré. (Issue #558)
 - [ ] MOTEUR_3D-05 — Extraire le lecteur de scène de `scene3d.ts` ; `Scene3D` le compose. (Issue #558)
@@ -11,6 +10,8 @@
 ## En cours
 
 - [ ] MOTEUR_3D-01 — ADR-MOTEUR3D-01 et règle `lib/moteur-3d` dans `frontieres.json` (branche `docs/558-noyau-3d-adr`).
+
+- [ ] MOTEUR_3D-02 — Implémentation proposée dans `feat/558-navigation-partagee`. Revue et non-régression navigateur à consigner. (Issue #558)
 
 ## Terminé
 
