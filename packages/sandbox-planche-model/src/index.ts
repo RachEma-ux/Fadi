@@ -142,6 +142,7 @@ export * from "./soleil-l5.js";
 export * from "./etude-solaire.js";
 export * from "./analyse-solaire.js";
 export * from "./ensoleillement.js";
+export * from "./irradiation.js";
 export * from "./altitudes-l5.js";
 export * from "./telemetre.js";
 export * from "./enregistrement-serveur.js";
