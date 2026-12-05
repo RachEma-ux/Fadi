@@ -54,3 +54,5 @@ Tests synthétiques du contrat et du tracé : 4 réussis avec Vitest.
 Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL, avec la commande du rapport AUDIT-8-0.md. Typecheck et build réussis.
 
 CE-01 : proposition de résolution pour zone, composition, analyse, rendu et export documentée pour revue. L’historique des zones reste à arbitrer.
+
+Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.

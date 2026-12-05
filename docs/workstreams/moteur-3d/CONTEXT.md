@@ -43,3 +43,5 @@ nouveaux (parcours guidé par le défilement, avec éléments cliquables), au li
 ## Incrément 2D des zones GeoData
 
 La route des zones fournit directement la géométrie, le nom, la provenance et la révision. Le plan peut donc fonctionner sans charger la scène Studio. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Volet [MISSION DOT — FADI](MISSION-DOT-FADI.md) : audit des 18 lots, matrice des dépendances et pilotage de #682.

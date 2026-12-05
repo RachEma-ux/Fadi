@@ -42,3 +42,5 @@ Suivi 8.3 : contour de zone consultable dans Études. Restent les couches versio
 Le plan comprend une barre d’échelle indicative au centre de la projection.
 
 P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme-p118.mjs. Les couches analytiques et le transfert vers Studio restent ouverts.
+
+- [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).
