@@ -1271,11 +1271,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler (apps/web/e2e/planche-cables-electriques.mjs)
+      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler ; lot 3, onglet Nomenclature (appareils par local, câbles par circuit) et Exporter le CSV (apps/web/e2e/planche-cables-electriques.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-cables-electriques node apps/web/e2e/planche-cables-electriques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Panneaux solaires » (famille F21, lot 4) — Maj+B, Maj+P ; champs vides et Poser grisé, toiture plate sans Emplacement refusée, pan en pente calepiné (Mesures largeur et longueur, marge, joints, recul, fixations), cheminée évitée, Tab portrait / paysage, Poser en un pas (composant, balise Solaire), Annuler ; Emplacement saisi, rangées sur toiture plate espacées au soleil de midi du 21 décembre (apps/web/e2e/planche-panneaux-solaires.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-panneaux-solaires node apps/web/e2e/planche-panneaux-solaires.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1731,6 +1736,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres-nuanciers node apps/web/e2e/planche-matieres-nuanciers.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 4, calepiner un revêtement — porte Maj+M, Maj+R, rien de proposé sans saisie, aperçu et décompte en direct, départ d'un clic, groupe posé en un pas sur une face en L, Annuler, Info entité et CSV, Modifier en un pas, même graine même répartition après réouverture, plafond, téléphone (apps/web/e2e/planche-calepinage.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-calepinage node apps/web/e2e/planche-calepinage.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

@@ -17,6 +17,7 @@ import { estComposantDynamique } from "./composants-dynamiques.js";
 import { type RepereEnregistre, repereEnregistreValide } from "./reperes.js";
 import { estNiveau } from "./niveaux.js";
 import { estLocal } from "./locaux.js";
+import { estMetadonneesCalepinage } from "./calepinage.js";
 import { estMur } from "./murs.js";
 import { estDalle, type Dalle } from "./dalles.js";
 import { estToiture, type Toiture } from "./toitures.js";
@@ -387,7 +388,7 @@ function estContexte(c: unknown): c is Contexte {
 }
 
 const estDefinition = (id: Id, d: unknown): d is Definition =>
-  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"]));
+  estObjet(d) && d["id"] === id && typeof d["nom"] === "string" && (d["genre"] === "groupe" || d["genre"] === "composant") && estContexte(d["contenu"]) && (d["piece"] === undefined || estMetadonneesPiece(d["piece"])) && (d["dynamique"] === undefined || estComposantDynamique(d["dynamique"])) && (d["volumeCompose"] === undefined || estVolumeCompose(d["volumeCompose"])) && (d["classeIfc"] === undefined || estClasseIfcDefinition(d["classeIfc"])) && (d["proprietesIfc"] === undefined || estJeuxProprietesIfc(d["proprietesIfc"])) && (d["classifications"] === undefined || estClassifications(d["classifications"])) && (d["calepinage"] === undefined || estMetadonneesCalepinage(d["calepinage"]));
 
 /** Modèle de la Planche lu d'une valeur quelconque (JSON reçu, brouillon), ou `null` s'il est mal formé : chaque sommet, arête, face, courbe, occurrence et définition est vérifié, ainsi que les références internes. */
 export function lireModelePlanche(brut: unknown): Modele | null {

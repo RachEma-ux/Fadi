@@ -74,6 +74,7 @@ import {
   versLocal,
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
+import type { MetadonneesCalepinage } from "./calepinage.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -234,6 +235,8 @@ export interface MetadonneesDefinition {
    * du choix (table, édition, source, code, libellé) : l'export n'appelle pas le serveur.
    */
   readonly classifications?: readonly ClassificationObjet[];
+  /** (F12, lot 4) Groupe de calepinage : face calepinée, réglages et décompte (« Modifier le calepinage »). */
+  readonly calepinage?: MetadonneesCalepinage;
 }
 
 /** (F16, lot 4) Code d'une table de classification posé sur un composant. */
@@ -716,7 +719,11 @@ export function positionsFace(c: Contexte, f: Face): { exterieur: Vec3[]; trous:
 }
 
 function aireBoucles(ext: readonly Vec3[], trous: readonly (readonly Vec3[])[]): number {
-  return len(newell(ext)) / 2 - trous.reduce((s, t) => s + len(newell(t)) / 2, 0);
+  const aireLocale = (b: readonly Vec3[]): number => {
+    const origine = b[0];
+    return origine ? len(newell(b.map((p) => sub(p, origine)))) / 2 : 0;
+  };
+  return aireLocale(ext) - trous.reduce((s, t) => s + aireLocale(t), 0);
 }
 
 /** Aire nette d'une face (m²), trous déduits. */
@@ -751,10 +758,13 @@ export function volume(m: Modele, occurrence: Id): number | null {
   const occ = trouverOccurrence(m, occurrence) as Occurrence;
   const c = contexte(m, occurrence);
   let v = 0;
+  let origine: Vec3 | undefined;
   for (const f of Object.values(c.faces)) {
     const p = positionsFace(c, f);
     const p0 = p.exterieur[0] as Vec3;
-    v += (dot(f.normale, p0) * aireBoucles(p.exterieur, p.trous)) / 3;
+    // Une origine commune à l’enveloppe fermée évite d’additionner de grands volumes qui s’annulent.
+    origine ??= p0;
+    v += (dot(f.normale, sub(p0, origine)) * aireBoucles(p.exterieur, p.trous)) / 3;
   }
   return Math.abs(v) * Math.abs(determinant3(occ.transformation));
 }
@@ -776,7 +786,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications", "calepinage"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];

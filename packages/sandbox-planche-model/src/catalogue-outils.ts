@@ -1137,6 +1137,23 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "panneaux-solaires",
+    libelle: "Panneaux solaires",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Solar panels: click a roof slope. Measurements: « width ; length ». Tab switches portrait / landscape.", "Panneaux solaires : cliquez sur un pan de toiture. Mesures : « largeur ; longueur ». Tab passe portrait / paysage.", "Width ; length", "Largeur ; longueur", "dimensions2", { condition: "marges, joints, recul et fixations saisis dans le panneau Réseaux électriques" }),
+    ],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Le calepinage s'affiche en aperçu bleu, les panneaux retirés par un obstacle en pointillé ; « Poser » (ou Entrée) pose tous les panneaux en un pas, composants balisés « Solaire » ; l'outil reste actif.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-reseaux-electriques.md § 5",
+    statutReleve: "fadi",
+  },
+  {
     id: "reserve",
     libelle: "Réserve",
     libelleSketchUp: "—",
