@@ -9,3 +9,7 @@
 - 2026-12-05 ≈ 18 h 05 — Paquet mondial appliqué : 12 candidats GL-* revus, 12 passent en D (EPSG, NASADEM, CMIP6,
   AQUASTAT, RSIS, Hansen GFC v1.12, cartes d'aléa inondation JRC v2.1.2, GEM GSHM v2023.1, EM-DAT, CoastalDEM v3,
   VIIRS VNL, OneGeology) ; contrôle conforme.
+- 2026-12-05 ≈ 18 h 15 — Paquet Maroc appliqué : 23 candidats MA-* revus ; 10 passent en D grâce aux jeux ODbL du
+  portail national data.gov.ma (MENPS, MTAESS, DPM, Département de l'agriculture, MJCC, MSISF, MEE, NARSA, MATNUHPV,
+  ABH Souss-Massa) ; 13 restent C (permis, domaines, géologie, sismicité, eaux et forêts, sols, intérieur, routes, rail,
+  transport urbain, ONEE, énergie, Avito) avec les manques écrits dans `limites`.
