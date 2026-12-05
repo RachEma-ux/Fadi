@@ -44,3 +44,19 @@ ce seul fichier en plus des bibliothèques déjà admises. CAD-07 vérifie C10 �
 - [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
 
 Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification, complément moteur et mandat soumis en PR documentaire. Aucun code applicatif ni test exécuté pour ce lot. L'implémentation n'est pas livrée. Confirmer HEAD/CI et approbations avant reprise.
+
+### Étape 3 — Désignation et ressources GPU
+
+La navigation de l’étape 2 est intégrée dans main par #690 (ca2b60fd). L’étape 3 déplace la table triangle–objet et les fonctions GPU avec leurs tests dans `lib/moteur-3d`. Studio garde sa scène incrémentale et appelle les mêmes fonctions. La matrice EX-101 suit les deux primitives à leur nouvel emplacement. Le suivi de la CI et la recette navigateur restent associés à la PR de l’étape 3.
+
+## Incrément 2D des zones GeoData
+
+Implémenté sur branche de travail : aperçu du contour depuis Études, avec référence de zone et révision. Contour P.118 vérifié sur base jetable. Transfert Studio en attente. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Tests synthétiques du contrat et du tracé : 4 réussis avec Vitest.
+
+Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL, avec la commande du rapport AUDIT-8-0.md. Typecheck et build réussis.
+
+CE-01 : proposition de résolution pour zone, composition, analyse, rendu et export documentée pour revue. L’historique des zones reste à arbitrer.
+
+Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.

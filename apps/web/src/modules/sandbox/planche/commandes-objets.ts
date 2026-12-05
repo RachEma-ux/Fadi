@@ -168,7 +168,7 @@ export function disponibiliteNavigateur(id: IdCommandeNavigateur, s: EtatSelecti
 }
 
 /** Raccourcis des commandes d'objet, de contexte, du Navigateur, de lien et de vue, normalisés (pour le contrôle des collisions). */
-export const raccourcisObjets = (): readonly string[] => [...COMMANDES_OBJETS, ...COMMANDES_CONTEXTE, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_VUE, ...COMMANDES_DEBIT, ...COMMANDES_PIECE, ...COMMANDES_CONTROLE, ...COMMANDES_DYNAMIQUE, ...COMMANDES_EMPLACEMENT, ...COMMANDES_SCRIPTS, ...COMMANDES_NIVEAUX, ...COMMANDES_LOCAUX, ...COMMANDES_NUMEROTATION, ...COMMANDES_MUR, ...COMMANDES_PLAN, ...COMMANDES_FEUILLES, ...COMMANDES_ACCROCHAGE, ...COMMANDES_RESERVES, ...COMMANDES_ENVELOPPE, ...COMMANDES_CONSULTATION, ...COMMANDES_FONDS, ...COMMANDES_BALISE, ...COMMANDES_SCENE, ...COMMANDES_GABARIT, ...COMMANDES_ECHANGE, ...COMMANDES_VERSION, ...COMMANDES_MODELISATION, ...COMMANDES_SOLEIL].map((c) => normaliserRaccourci(c.raccourci));
+export const raccourcisObjets = (): readonly string[] => [...COMMANDES_OBJETS, ...COMMANDES_CONTEXTE, ...COMMANDES_NAVIGATEUR, COMMANDE_DETACHER_LIEN, ...COMMANDES_VUE, ...COMMANDES_DEBIT, ...COMMANDES_DECOUPE, ...COMMANDES_PIECE, ...COMMANDES_CONTROLE, ...COMMANDES_DYNAMIQUE, ...COMMANDES_EMPLACEMENT, ...COMMANDES_SCRIPTS, ...COMMANDES_NIVEAUX, ...COMMANDES_LOCAUX, ...COMMANDES_NUMEROTATION, ...COMMANDES_MUR, ...COMMANDES_PLAN, ...COMMANDES_FEUILLES, ...COMMANDES_ACCROCHAGE, ...COMMANDES_RESERVES, ...COMMANDES_ENVELOPPE, ...COMMANDES_CONSULTATION, ...COMMANDES_FONDS, ...COMMANDES_BALISE, ...COMMANDES_SCENE, ...COMMANDES_GABARIT, ...COMMANDES_ECHANGE, ...COMMANDES_VERSION, ...COMMANDES_MODELISATION, ...COMMANDES_SOLEIL].map((c) => normaliserRaccourci(c.raccourci));
 
 /** Cible proposée par « Déplacer vers un groupe… » : `id` absent = racine. */
 export interface CibleDeplacement {
@@ -273,6 +273,23 @@ export const COMMANDES_DEBIT: readonly CommandeDebit[] = [
   { id: "etiquettes", ...depuisRegistre("etiquettes"), libelle: "planche.debit.etiquettes", court: "planche.debit.court.etiquettes" },
   { id: "effacer-etiquettes", ...depuisRegistre("effacer-etiquettes"), libelle: "planche.debit.effacer-etiquettes", court: "planche.debit.court.effacer-etiquettes" },
   { id: "exporter-debit", ...depuisRegistre("exporter-debit"), libelle: "planche.debit.exporter", court: "planche.debit.court.exporter" },
+];
+
+/**
+ * F08, lot 2 (maquettes f08-lot2a et 2b, validation 101) : porte Mise en page (Maj+S) — Optimiser la découpe (O) ouvre
+ * le panneau Plan de coupe et place les pièces panneau ; Exporter les plans de coupe (Maj+O), aussi bouton du panneau.
+ */
+export type IdCommandeDecoupe = "optimiser-decoupe" | "exporter-plans-decoupe";
+export interface CommandeDecoupe {
+  readonly id: IdCommandeDecoupe;
+  readonly picto: Pictogramme;
+  readonly libelle: CleMessage;
+  readonly court: CleMessage;
+  readonly raccourci: string;
+}
+export const COMMANDES_DECOUPE: readonly CommandeDecoupe[] = [
+  { id: "optimiser-decoupe", ...depuisRegistre("optimiser-decoupe"), libelle: "planche.decoupe.optimiser", court: "planche.decoupe.court.optimiser" },
+  { id: "exporter-plans-decoupe", ...depuisRegistre("exporter-plans-decoupe"), libelle: "planche.decoupe.exporter", court: "planche.decoupe.court.exporter" },
 ];
 
 /**
@@ -830,6 +847,13 @@ export function disponibilitePiece(id: IdCommandePiece, s: { readonly piece: boo
   return { disponible: true, motif: null };
 }
 
+/** (F08, lot 2) Optimiser : au moins une pièce panneau dans la portée ; exporter : au moins un format placé. */
+export function disponibiliteDecoupe(id: IdCommandeDecoupe, s: { readonly pieces: number; readonly formats: number }): Disponibilite {
+  if (s.pieces === 0) return { disponible: false, motif: "planche.decoupe.motif.vide" };
+  if (id === "exporter-plans-decoupe" && s.formats === 0) return { disponible: false, motif: "planche.decoupe.motif.sans-plan" };
+  return { disponible: true, motif: null };
+}
+
 /** Disponibilité des commandes de débit : une liste non vide (hors lecture pour les écritures) ; des étiquettes à effacer. */
 export function disponibiliteDebit(id: IdCommandeDebit, s: { readonly lignes: number; readonly etiquettes: number; readonly lecture: boolean }): Disponibilite {
   if (id === "liste-debit") return { disponible: true, motif: null };
@@ -1094,7 +1118,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "ombre-voisins";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees" | "ombre-voisins";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1108,6 +1132,8 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
   ...(["etude-solaire", "exporter-serie-soleil", "diagramme-solaire-3d", "poser-diagramme-solaire"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
   // Famille F17, socle 0 et lot 3 (4 décembre 2026, n° 95) : heures d'ensoleillement par face et leur CSV.
   ...(["heures-ensoleillement", "exporter-ensoleillement-csv"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
+  // Famille F17, lot 4 (5 décembre 2026, n° 105) : capturer l'ombre, série d'une journée, ombres cumulées.
+  ...(["capturer-ombre", "capturer-serie-ombres", "ombres-cumulees"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
   // Famille F17, lot 5 (5 décembre 2026, n° 103) : ombre ajoutée sur les voisins, avant et après projet.
   { id: "ombre-voisins", ...depuisRegistre("ombre-voisins"), libelle: "planche.f17.ombre-voisins", court: "planche.f17.court.ombre-voisins" },
 ];
@@ -1116,9 +1142,20 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
  * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
-export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number } = {}): Disponibilite {
-  // Heures d'ensoleillement (F17, lot 3) : affichage seul, permis en consultation ; faces et Emplacement exigés.
-  if (id === "heures-ensoleillement") {
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number } = {}): Disponibilite {
+  // Capturer l'ombre et la série (F17, lot 4) : elles posent des groupes, donc refusées en lecture seule ; Emplacement et
+  // face exigés (refus motivés, rien n'est modifié).
+  if (id === "capturer-ombre" || id === "capturer-serie-ombres") {
+    if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+    // Une série à la fois : elle est calculée hors du fil principal, puis posée en un pas.
+    if (id === "capturer-serie-ombres" && s.serieEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
+    if (!s.emplacement) return { disponible: false, motif: "planche.f17.ombre.refus.emplacement" };
+    if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.ombre.refus.face" };
+    return { disponible: true, motif: null };
+  }
+  // Heures d'ensoleillement (F17, lot 3) et ombres cumulées (lot 4) : affichage seul, permis en consultation ; faces et
+  // Emplacement exigés.
+  if (id === "heures-ensoleillement" || id === "ombres-cumulees") {
     if (s.calculEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
     if (!s.emplacement) return { disponible: false, motif: "planche.f17.heures.refus.emplacement" };
     if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
@@ -1132,6 +1169,8 @@ export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?
     if ((s.projet ?? 0) === 0) return { disponible: false, motif: "planche.f17.voisins.refus.projet" };
     return { disponible: true, motif: null };
   }
+  // F17, lot R (validation 106, maquette f17-lotR-b) : course solaire refusée sans Emplacement, aucune latitude devinée.
+  if (id === "course-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.course.refus.emplacement" };
   if (id === "exporter-ensoleillement-csv") return s.resultatEnsoleillement ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   if ((id === "etude-solaire" || id === "poser-diagramme-solaire") && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "poser-diagramme-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.motif.sans-emplacement" };
@@ -1458,7 +1497,7 @@ export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "men
  * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
  * pour la Peinture, sinon le panneau s'ouvre et le dit.
  */
-export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele";
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele" | "calepiner";
 export interface CommandeMatiere {
   readonly id: IdCommandeMatiere;
   readonly picto: Pictogramme;
@@ -1474,6 +1513,7 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "importer-palette", ...depuisRegistre("importer-palette"), libelle: "planche.matieres.palette.importer" },
   { id: "nuanciers", ...depuisRegistre("nuanciers"), libelle: "planche.nuanciers.commande" },
   { id: "teintes-du-modele", ...depuisRegistre("teintes-du-modele"), libelle: "planche.nuanciers.teintes.commande" },
+  { id: "calepiner", ...depuisRegistre("calepiner"), libelle: "planche.calepinage.commande" },
 ];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {

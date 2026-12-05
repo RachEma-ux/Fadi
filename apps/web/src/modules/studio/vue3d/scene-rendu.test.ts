@@ -9,7 +9,7 @@ import {
   applyStudioCommands, newStudioDocument, projectionsAInvalider, studioAssemblerMaillage, studioFusionnerMorceaux, studioMaillerObjets, studioMesh3d, validateStudioDocument,
   type StudioCacheMaillage, type StudioDocument, type StudioMesh3d, type StudioOpening, type StudioWall,
 } from "@parcours/atelier-model";
-import { designer, idImpact, type Impact } from "./picking";
+import { designer, idImpact, type Impact } from "../../../lib/moteur-3d/picking";
 import { SceneRendu, type DonneesLot, type EntreeRendu } from "./scene-rendu";
 
 const ASPECT = { couleur: 0xd8d2c4, mode: "shaded-edges" as const, apparence: false, double: false };

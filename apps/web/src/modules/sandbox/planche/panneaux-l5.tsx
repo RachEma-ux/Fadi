@@ -197,6 +197,7 @@ export function DiagrammeCourseSolaire({ resultat, reference, onFermer }: { resu
       </ul>
       <p className="inspecteur-aide">{t(resultat.legale ? "planche.l5.course.heure-legale" : "planche.l5.course.heure-solaire")}</p>
       <p className="inspecteur-aide">{t("planche.l5.course.limites")}</p>
+      <p className="inspecteur-aide" data-planche-course-exactitude>{t("planche.l5.course.exactitude")}</p>
     </div>
   );
 }

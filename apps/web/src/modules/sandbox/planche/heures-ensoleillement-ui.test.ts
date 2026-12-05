@@ -31,4 +31,25 @@ describe("heures d'ensoleillement : sélection, poignée du pas, commandes (F17,
     expect(disponibiliteSoleil("exporter-ensoleillement-csv", {}).disponible).toBe(false);
     expect(disponibiliteSoleil("exporter-ensoleillement-csv", { resultatEnsoleillement: true }).disponible).toBe(true);
   });
+
+  it("lot 4 : capturer et la série refusées en lecture seule, sans Emplacement ou sans face ; ombres cumulées comme les heures", () => {
+    for (const id of ["capturer-ombre", "capturer-serie-ombres"] as const) {
+      expect(disponibiliteSoleil(id, { facesAnalyse: 1 }).motif).toBe("planche.f17.ombre.refus.emplacement");
+      expect(disponibiliteSoleil(id, { emplacement: true }).motif).toBe("planche.f17.ombre.refus.face");
+      expect(disponibiliteSoleil(id, { emplacement: true, facesAnalyse: 1, lecture: true }).motif).toBe("planche.debit.motif.lecture");
+      expect(disponibiliteSoleil(id, { emplacement: true, facesAnalyse: 1 }).disponible).toBe(true);
+    }
+    // Une série à la fois (calculée hors du fil principal) ; la capture d'un instant reste permise pendant ce temps.
+    expect(disponibiliteSoleil("capturer-serie-ombres", { emplacement: true, facesAnalyse: 1, serieEnCours: true }).motif).toBe("planche.f17.motif.calcul-en-cours");
+    expect(disponibiliteSoleil("capturer-ombre", { emplacement: true, facesAnalyse: 1, serieEnCours: true }).disponible).toBe(true);
+    expect(disponibiliteSoleil("ombres-cumulees", { emplacement: true, facesAnalyse: 1, lecture: true }).disponible).toBe(true);
+    expect(disponibiliteSoleil("ombres-cumulees", { emplacement: true, facesAnalyse: 1, calculEnCours: true }).disponible).toBe(false);
+    expect(disponibiliteSoleil("ombres-cumulees", { facesAnalyse: 1 }).disponible).toBe(false);
+  });
+
+  it("F17, lot R : course solaire refusée sans Emplacement (aucune latitude devinée), permise avec, même en consultation", () => {
+    expect(disponibiliteSoleil("course-solaire", {})).toEqual({ disponible: false, motif: "planche.f17.course.refus.emplacement" });
+    expect(disponibiliteSoleil("course-solaire", { emplacement: true }).disponible).toBe(true);
+    expect(disponibiliteSoleil("course-solaire", { emplacement: true, lecture: true }).disponible).toBe(true);
+  });
 });

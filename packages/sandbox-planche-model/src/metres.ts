@@ -89,12 +89,22 @@ function etendre(a: Accumulateur, p: Vec3): void {
 }
 
 const cleArete = (a: Id, b: Id): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
-const aireBoucle = (pts: readonly Vec3[]): number => len(newell(pts)) / 2;
+/** Partie linéaire de W : une différence de positions ne reçoit pas la translation. */
+const ecartMonde = (W: Matrice4, d: Vec3): Vec3 => v3(
+  (W[0] ?? 0) * d.x + (W[1] ?? 0) * d.y + (W[2] ?? 0) * d.z,
+  (W[4] ?? 0) * d.x + (W[5] ?? 0) * d.y + (W[6] ?? 0) * d.z,
+  (W[8] ?? 0) * d.x + (W[9] ?? 0) * d.y + (W[10] ?? 0) * d.z,
+);
+const normaleBoucle = (pts: readonly Vec3[], W: Matrice4): Vec3 => {
+  const origine = pts[0];
+  return origine ? newell(pts.map((p) => ecartMonde(W, sub(p, origine)))) : v3(0, 0, 0);
+};
+const aireBoucle = (pts: readonly Vec3[], W: Matrice4): number => len(normaleBoucle(pts, W)) / 2;
 
 /** Surface nette d'une face dans le repère `W` (positions transformées : l'échelle est comprise). */
 export function aireFaceMonde(c: Contexte, f: Face, W: Matrice4): number {
   const p = positionsFace(c, f);
-  return aireBoucle(p.exterieur.map((q) => appliquer(W, q))) - p.trous.reduce((s, t) => s + aireBoucle(t.map((q) => appliquer(W, q))), 0);
+  return aireBoucle(p.exterieur, W) - p.trous.reduce((s, t) => s + aireBoucle(t, W), 0);
 }
 
 /** Les faces du contexte ferment-elles un solide (règle de `estSolide`, appliquée aux seules faces et arêtes du contexte) ? */
@@ -116,15 +126,20 @@ function facesFermees(c: Contexte): boolean {
 /** Volume signé des faces d'un contexte fermé, dans le repère `W`. */
 function volumeFaces(c: Contexte, W: Matrice4): number {
   let v = 0;
+  let origine: Vec3 | undefined;
   for (const f of Object.values(c.faces)) {
     const p = positionsFace(c, f);
-    const ext = p.exterieur.map((q) => appliquer(W, q));
-    const n = newell(ext);
+    const premier = p.exterieur[0];
+    if (!premier) continue;
+    // Pour cette enveloppe fermée, la même origine locale sert à toutes les faces.
+    // Les termes ne dépendent plus d’une très grande translation géographique.
+    origine ??= premier;
+    const n = normaleBoucle(p.exterieur, W);
     const ln = len(n);
     if (ln === 0) continue;
     const u = v3(n.x / ln, n.y / ln, n.z / ln);
-    const aire = aireBoucle(ext) - p.trous.reduce((s, t) => s + aireBoucle(t.map((q) => appliquer(W, q))), 0);
-    v += (dot(u, ext[0] as Vec3) * aire) / 3;
+    const aire = ln / 2 - p.trous.reduce((s, t) => s + aireBoucle(t, W), 0);
+    v += (dot(u, ecartMonde(W, sub(premier, origine))) * aire) / 3;
   }
   return Math.abs(v);
 }
@@ -138,7 +153,7 @@ function ajouterArete(a: Accumulateur, c: Contexte, id: Id, W: Matrice4): void {
   if (!pa || !pb) return;
   const A = appliquer(W, pa);
   const B = appliquer(W, pb);
-  a.aretes += len(sub(B, A));
+  a.aretes += len(ecartMonde(W, sub(pb, pa)));
   etendre(a, A);
   etendre(a, B);
 }
