@@ -312,6 +312,7 @@ await page.waitForTimeout(400);
 const course = racine.locator("[data-planche-course-solaire]");
 check("Course solaire : quatre courses, le 15 août en pointillé", (await course.locator("polyline").count()) === 4 && (await course.locator('[data-planche-course-jour="8-15"]').getAttribute("stroke-dasharray")) === "6 4");
 check("Course solaire : la journée choisie est nommée dans la liste", (await course.innerText()).includes("15 août (choisie)"));
+check("Course solaire : Emplacement déclaré, pas de refus ; exactitude écrite sous le diagramme (F17, lot R)", (await racine.locator("[data-planche-course-refus]").count()) === 0 && (await course.locator("[data-planche-course-exactitude]").innerText()).includes("sans réfraction"));
 await page.screenshot({ path: `${OUT}/5-course-journee-choisie.png` });
 await icone("ombres");
 const periodes = racine.locator("[data-planche-course-periodes]");

@@ -107,3 +107,9 @@ La réception exige des preuves concrètes par exigence, pas une maquette, un ca
 ## 8. Gouvernance
 
 Issue mère #682 ; sous-Issues/branches courtes et PR par lot, vérifier conflits et HEAD avant écriture. Maintenir CONTEXT/TASKS/STATUS/HANDOFF, la documentation du 3D Engine et du Compute Engine, et les concepts GeoData/Studio correspondants à chaque évolution. Les documents de référence privés ne sont pas publiés intégralement par défaut. Pour tout concept officiel de Fadi Concept/, respecter la paire MD/DOCX, l'archive et l'index. Ne modifier une ADR acceptée que par décision complémentaire. Aucun déploiement, fusion, administration ou migration destructive implicite. 
+
+## Incrément 2D des zones GeoData
+
+Le panneau Études ouvre le contour d’une zone enregistrée. Il conserve son identifiant, sa révision, ses trous et ses parties disjointes. Le test de recette utilise les quatre bornes géographiques du fichier p118-parcel.json, dans l’ordre prescrit par la source. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Le contrat de vue geospatial-zone-plan/1 rattache le contour au couple identifiant/révision. Le validateur contrôle le couple, le format, le CRS source et la projection. L’échelle graphique est indicative au centre du plan.

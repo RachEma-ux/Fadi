@@ -33,7 +33,6 @@ en conflit) en corrigeant les écarts relevés par l'audit du 5 décembre 2026 :
 ## Hors périmètre
 
 - `apps/web/e2e/planche-appareils-electriques.mjs` (présent dans #688, sans rapport) ;
-- `packages/geodata-model/src/analytique-environnement.ts` et son test (lot SU-6) ;
 - le contenu du registre (qualification des candidates, preuves de licence : lot SU-2) ;
 - toute activation de source, tout connecteur, tout plan persisté ou exécuté (lot SU-5) ; matrice de disponibilité (SU-4) ;
 - les fichiers `docs/workstreams/moteur-3d/*` modifiés par #688 (autre chantier).

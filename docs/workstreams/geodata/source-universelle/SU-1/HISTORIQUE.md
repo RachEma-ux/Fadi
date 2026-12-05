@@ -41,3 +41,4 @@ porte `politique-acquisition.ts`, onglet `SourcePanel.tsx`, client, CSS, traduct
   réussi. Commit `128cc2ef`.
 - Non exécuté sur ce poste : recette `apps/web/e2e/geodata.mjs` (PostGIS absent, démon Docker indisponible) et contrôle de
   montée de version des migrations (`scripts/validation/migration-montee-version.mjs`) : à constater en CI.
+| 2026-12-05 | 21 h 45 | Arbitrage de Roch : #706 gardée, #710 fermée. Contrôle « aucune perte » élément par élément : registre JSON identique (même blob), validation documentaire, onglet Source et diagnostic déjà couverts ; **reportés de #710** : `packages/geodata-model/src/analytique-environnement.ts` (preuve de résultat analytique, échantillonnage bilinéaire d'un champ régulier sans extrapolation ni NoData → 0, champ vectoriel est / nord) avec ses tests, et le refus de portée croisée dans les deux sens (une demande commune ne range pas sa copie en privé). Typecheck, tests (432), `check-module-deps` et build verts. |

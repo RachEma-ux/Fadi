@@ -37,5 +37,12 @@
 - [ ] GDE-8.1–8.3 : contrats, calques sémantiques, premier flux 2D et gabarits après validation des dépendances.
 - [ ] GDE-8.4–8.11 : lecteur partagé/SIG, axonométrie, éclaté, styles, catalogue, C2, exports, intégration et recette, selon dépendances et autorisations.
 
+## Incrément 2D des zones GeoData
+
+Suivi 8.3 : contour de zone consultable dans Études. Restent les couches versionnées, composition enregistrée et export autorisé. Voir [l’audit 8.0](AUDIT-8-0.md).
+
+Le plan comprend une barre d’échelle indicative au centre de la projection.
+
+P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme-p118.mjs. Les couches analytiques et le transfert vers Studio restent ouverts.
 
 - [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).

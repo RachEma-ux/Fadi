@@ -428,3 +428,40 @@
     border: 0;
   }
 }
+
+/* F12, lot 5a (validation 111) : section Texture de « Modifier », vignettes texturées. Variables seulement. */
+.sandbox-planche .planche-pastille.est-texturee {
+  border-radius: 3px;
+}
+.sandbox-planche .planche-textures-section {
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--line);
+}
+.sandbox-planche .planche-textures-section h5 {
+  margin: 0 0 0.3rem;
+}
+.sandbox-planche .planche-textures-vignette {
+  display: block;
+  height: 4.2rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background-repeat: repeat-x;
+  background-size: auto 100%;
+}
+.sandbox-planche .planche-textures-fiche {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.6rem;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-textures-fiche dt {
+  color: var(--muted);
+}
+.sandbox-planche .planche-textures-fiche dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sandbox-planche .planche-textures-fiche small {
+  color: var(--muted);
+}

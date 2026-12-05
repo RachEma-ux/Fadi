@@ -8,7 +8,7 @@
  * s'affiche « non évaluée ».
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { AppareilElectrique, LigneCircuit } from "@parcours/sandbox-planche-model";
+import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
@@ -78,6 +78,28 @@ export interface CableVue {
   readonly peutPoser: boolean;
 }
 
+/** Calepinage de panneaux solaires (outil Panneaux solaires, F21 lot 4) : champs de l'outil et résultat, en texte. */
+export interface SolaireVue {
+  readonly mode: "solaire";
+  /** Pan cliqué (« Toiture t1, pan 2, pente 30° ») ; `null` tant qu'aucun pan n'est choisi. */
+  readonly pan: string | null;
+  readonly plate: boolean;
+  readonly largeur: string;
+  readonly longueur: string;
+  readonly orientation: "portrait" | "paysage";
+  readonly marge: string;
+  readonly joint: string;
+  readonly recul: string;
+  readonly fixations: string;
+  readonly inclinaison: string;
+  /** Toiture plate : Emplacement lu (latitude, nord) ; `null` = non saisi. */
+  readonly emplacement: string | null;
+  readonly soleil: string | null;
+  readonly entraxe: string | null;
+  readonly resultat: { readonly panneaux: string; readonly surface: string; readonly fixations: string; readonly rangees: string | null } | null;
+  readonly peutPoser: boolean;
+}
+
 /** Câble posé, pour la liste par circuit (onglet Circuits). */
 export interface LigneCable {
   readonly id: string;
@@ -103,12 +125,15 @@ export interface PropsPanneauReseaux {
   readonly onModifier: (id: string, v: SaisieCircuit) => boolean;
   readonly onSupprimer: (id: string) => void;
   /** (Lot 1) Pose en cours (outil Poser un appareil, ou trame), sinon la liste des appareils. */
-  readonly pose?: PoseAppareilVue | TrameVue | CableVue | null;
+  readonly pose?: PoseAppareilVue | TrameVue | CableVue | SolaireVue | null;
   /** (Lot 2) Câbles posés, et le câble choisi dans la liste. */
   readonly cables?: readonly LigneCable[];
   readonly cableChoisi?: string | null;
   readonly onChoisirCable?: (id: string) => void;
   readonly onModifierCable?: (id: string) => void;
+  /** (Lot 3) Nomenclature : appareils par local, câbles par circuit ; export du fichier CSV. */
+  readonly nomenclature?: { readonly appareils: readonly LigneNomenclatureAppareils[]; readonly cables: readonly LigneNomenclatureCables[] };
+  readonly onExporterNomenclature?: () => void;
   readonly onSupprimerCable?: (id: string) => void;
   readonly choixAppareils?: readonly ChoixAppareil[];
   readonly circuits?: readonly { readonly id: string; readonly nom: string }[];
@@ -166,6 +191,8 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
         data-planche-reseaux-champ={cle}
       />
     );
+  if (p.pose?.mode === "solaire") return <FormulaireSolaire {...p} pose={p.pose} />;
+  const pose = p.pose;
   return (
     <div className="planche-controle planche-reseaux" data-planche-reseaux={p.onglet}>
       <div className="planche-reseaux-onglets" role="tablist">
@@ -252,7 +279,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           <p className="inspecteur-aide">{t("planche.reseaux.symboles")}</p>
         </>
       )}
-      {p.onglet === "appareils" && p.pose && p.pose.mode !== "cable" && <FormulairePose {...p} pose={p.pose} />}
+      {p.onglet === "appareils" && pose && pose.mode !== "cable" && <FormulairePose {...p} pose={pose} />}
       {p.onglet === "appareils" && (!p.pose || p.pose.mode === "cable") && (
         <>
         <table className="planche-reseaux-table">
@@ -287,7 +314,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
-      {p.onglet === "nomenclature" && <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>}
+      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
 }
@@ -568,6 +595,156 @@ function FormulaireCable(p: PropsPanneauReseaux & { readonly pose: CableVue }) {
         {t("planche.reseaux.cable.encart.apres")}
       </div>
       <p className="inspecteur-aide">{t("planche.reseaux.cable.aide")}</p>
+    </div>
+  );
+}
+
+/** Panneaux solaires (maquettes f21-lot4a et f21-lot4b) : champs saisis (vides au départ), résultat calculé par l'outil. */
+function FormulaireSolaire(p: PropsPanneauReseaux & { readonly pose: SolaireVue }) {
+  const x = p.pose;
+  const champ = (c: string) => (v: string) => p.onPose?.(c, v);
+  const ligne = (libelle: string, contenu: ReactNode, attr?: string) => (
+    <tr data-planche-reseaux-pose-ligne={attr}>
+      <th scope="row">{libelle}</th>
+      <td>{contenu}</td>
+    </tr>
+  );
+  const nonEvaluee = t("planche.reseaux.non-evaluee");
+  const metres = (c: "marge" | "joint" | "recul") => (
+    <>
+      <ChampValide valeur={x[c]} champ={c} onValider={champ(c)} desactive={p.lecture} /> m
+    </>
+  );
+  return (
+    <div className="planche-controle planche-reseaux" data-planche-reseaux="solaire">
+      <div className="planche-reseaux-pose" data-planche-reseaux-pose="solaire">
+        <table className="planche-reseaux-fiche">
+          <tbody>
+            {ligne(t(x.plate ? "planche.reseaux.solaire.toiture" : "planche.reseaux.solaire.pan"), x.pan ?? t("planche.reseaux.solaire.cliquer-pan"), "pan")}
+            {ligne(
+              t("planche.reseaux.solaire.panneau"),
+              <>
+                <ChampValide valeur={x.largeur} champ="largeur" onValider={champ("largeur")} desactive={p.lecture} /> x <ChampValide valeur={x.longueur} champ="longueur" onValider={champ("longueur")} desactive={p.lecture} /> m
+              </>,
+            )}
+            {ligne(
+              t("planche.reseaux.solaire.orientation"),
+              <>
+                {(["portrait", "paysage"] as const).map((o) => (
+                  <button key={o} type="button" className={`planche-reseaux-angle${x.orientation === o ? " actif" : ""}`} aria-pressed={x.orientation === o} disabled={p.lecture} onClick={() => champ("orientation")(o)} data-planche-reseaux-orientation={o}>
+                    {t(`planche.reseaux.solaire.${o}` as CleMessage)}
+                  </button>
+                ))}
+              </>,
+            )}
+            {x.plate &&
+              ligne(
+                t("planche.reseaux.solaire.inclinaison"),
+                <>
+                  <ChampValide valeur={x.inclinaison} champ="inclinaison" onValider={champ("inclinaison")} desactive={p.lecture} /> {t("planche.reseaux.solaire.degres")}
+                </>,
+              )}
+            {ligne(t("planche.reseaux.solaire.marge"), metres("marge"))}
+            {ligne(t("planche.reseaux.solaire.joint"), metres("joint"))}
+            {ligne(t("planche.reseaux.solaire.recul"), metres("recul"))}
+            {ligne(t("planche.reseaux.solaire.fixations-par"), <ChampValide valeur={x.fixations} champ="fixations" onValider={champ("fixations")} desactive={p.lecture} />)}
+            {x.plate && ligne(t("planche.reseaux.solaire.emplacement"), x.emplacement ?? t("planche.reseaux.solaire.emplacement-absent"), "emplacement")}
+            {x.plate && ligne(t("planche.reseaux.solaire.soleil"), x.soleil ?? nonEvaluee, "soleil")}
+            {x.plate && ligne(t("planche.reseaux.solaire.entraxe"), x.entraxe ? <b>{x.entraxe}</b> : nonEvaluee, "entraxe")}
+          </tbody>
+        </table>
+        <p className="planche-reseaux-cables-titre">{t("planche.reseaux.solaire.resultat")}</p>
+        <table className="planche-reseaux-fiche">
+          <tbody>
+            {x.resultat?.rangees && ligne(t("planche.reseaux.solaire.rangees"), x.resultat.rangees, "rangees")}
+            {ligne(t("planche.reseaux.solaire.panneaux"), x.resultat ? <b>{x.resultat.panneaux}</b> : nonEvaluee, "panneaux")}
+            {ligne(t("planche.reseaux.solaire.surface"), x.resultat?.surface ?? nonEvaluee, "surface")}
+            {ligne(t("planche.reseaux.solaire.fixations"), x.resultat?.fixations ?? nonEvaluee, "fixations")}
+          </tbody>
+        </table>
+        {p.erreur && <p className="planche-message" role="alert" data-planche-reseaux-erreur>{p.erreur}</p>}
+        {!p.lecture && (
+          <div className="planche-reseaux-boutons">
+            <button type="button" className="primaire" disabled={!x.peutPoser} onClick={p.onPoser} data-planche-reseaux-poser>
+              {t("planche.reseaux.pose.poser")}
+            </button>
+            <button type="button" onClick={p.onAnnulerPose} data-planche-reseaux-pose-annuler>
+              {t("planche.reseaux.annuler")}
+            </button>
+          </div>
+        )}
+        <div className="planche-reseaux-encart">{t(x.plate ? "planche.reseaux.solaire.encart-plate" : "planche.reseaux.solaire.encart")}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
+function Nomenclature(p: PropsPanneauReseaux) {
+  const n = p.nomenclature ?? { appareils: [], cables: [] };
+  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
+  return (
+    <div data-planche-reseaux-nomenclature>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.pose.local")}</th>
+            <th>{t("planche.reseaux.genre")}</th>
+            <th>{t("planche.reseaux.trame.reperes")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.appareils.map((l) => (
+            <tr key={`${l.local ?? ""}|${l.element?.id ?? l.genre}|${l.reperes[0] ?? ""}`} data-planche-reseaux-nomenclature-appareil={l.local ?? "hors-local"}>
+              <td>{l.nomLocal ?? <i>{t("planche.reseaux.nomenclature.hors-local")}</i>}</td>
+              <td>
+                {l.element ? l.element.nom : t(`planche.reseaux.genre.${l.genre}` as CleMessage)}
+                {l.element && <span className="planche-reseaux-detail"> {t("planche.reseaux.nomenclature.bibliotheque", { version: String(l.element.version) })}</span>}
+              </td>
+              <td>{reperesRegroupes(l.reperes, t("planche.reseaux.nomenclature.jusqua"))}</td>
+              <td className="n">{l.nombre}</td>
+            </tr>
+          ))}
+          <tr>
+            <td colSpan={3}>
+              <b>{t("planche.reseaux.nomenclature.total")}</b>
+            </td>
+            <td className="n" data-planche-reseaux-nomenclature-total={total}>
+              <b>{total}</b>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.cables")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.circuit")}</th>
+            <th>{t("planche.reseaux.cable")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre-cables")}</th>
+            <th className="n">{t("planche.reseaux.longueur")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.cables.map((l) => (
+            <tr key={l.circuit} data-planche-reseaux-nomenclature-circuit={l.circuit}>
+              <td>{l.nom}</td>
+              <td>{l.cable ?? t("planche.reseaux.non-saisi")}</td>
+              <td className="n">{l.nombre}</td>
+              <td className="n">{l.longueur === null ? t("planche.reseaux.non-evaluee") : `${texteMetres(l.longueur, p.separateur)} m`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="planche-reseaux-boutons">
+        <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
+          {t("planche.reseaux.nomenclature.exporter")}
+        </button>
+      </div>
+      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
     </div>
   );
 }

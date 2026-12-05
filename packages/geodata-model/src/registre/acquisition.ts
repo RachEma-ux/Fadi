@@ -56,7 +56,7 @@ export const LIBELLES_MOTIFS: Readonly<Record<(typeof MOTIFS_FIXES)[number], str
   couverture: "Couverture effective non vérifiée",
   qualite: "Qualité non évaluée",
   confidentialite: "Transmission d'une donnée privée non autorisée",
-  portee: "Une donnée privée ne peut pas rejoindre le commun",
+  portee: "Portée de stockage différente de celle de la demande",
   budget: "Budget de requêtes ou d'octets invalide",
   "duree-cache": "Durée de cache absente ou invalide",
 };
@@ -91,7 +91,9 @@ export function diagnostiquerAcquisition(c: ConditionsSource, f: FormeAcquisitio
   if (c.qualiteVerifiee !== true) motifs.push("qualite");
   const appelDistant = f.modalite !== "permanent" || f.aLaDemande;
   if (f.portee === "privee" && appelDistant && f.divulgationAutorisee !== true) motifs.push("confidentialite");
-  if (f.portee === "privee" && (f.porteeStockage ?? f.portee) === "commune") motifs.push("portee");
+  // Portées croisées refusées dans les deux sens (repris de #710) : une demande privée ne remplit jamais le commun, une
+  // demande commune ne range jamais sa copie dans un espace privé.
+  if ((f.porteeStockage ?? f.portee) !== f.portee) motifs.push("portee");
   for (const u of droitsRequis(f)) if (c.droits[u] !== "autorise") motifs.push(`droit:${u}`);
   return motifs;
 }
