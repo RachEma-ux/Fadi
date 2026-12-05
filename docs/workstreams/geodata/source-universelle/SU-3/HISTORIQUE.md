@@ -10,3 +10,4 @@ Heures en heure suisse (Europe/Zurich).
 | 2026-12-05 | 18 h 05 | `81ac7633` — volet « Site de projet » (mini-barre, Alt+B), dessin, reprise de zone ou d'emplacement, calque du site masqué à l'export, puce « Site privé actif », `en.json`, tests de barre, de raccourcis et d'indépendance. |
 | 2026-12-05 | 18 h 17 | `ce8cd72e` — requêtes SQL sans interpolation (garde BD-2.5), couleurs existantes (cliquet Design). Typecheck, tests et build relancés. |
 | 2026-12-05 | 18 h 25 | Documentation du lot, sections SU-3 de `STATUS.md` et `HANDOFF.md`. |
+| 2026-12-05 | 18 h 25 | Superviseur : migration renumérotée `0025_geodata_sites.sql` (0023 et 0024 pris par SU-1, fusionné avant). |
