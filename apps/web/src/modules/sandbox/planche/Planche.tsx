@@ -554,6 +554,11 @@ import {
   repereMenuiserie,
   suivreMenuiseries,
   type ParametresMenuiserie,
+  solPlinthesDeOccurrence,
+  modifierSolPlinthes,
+  retirerElementSolPlinthes,
+  suivreSolsPlinthes,
+  type ParametresSolPlinthes,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -861,6 +866,8 @@ import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-ramp
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
 import { BarreMenuiserie, type ChampMenuiserie, type SaisieMenuiserieBarre } from "./barre-menuiserie";
 import { PanneauMenuiserie } from "./panneau-menuiserie";
+import { BarreSolPlinthes, type ChampSolPlinthes, type SaisieSolPlinthesBarre } from "./barre-sol-plinthes";
+import { PanneauSolPlinthes } from "./panneau-sol-plinthes";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
@@ -1122,7 +1129,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "reseaux-electriques";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1456,6 +1463,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Famille F07, lot 5 : valeurs de l'outil Menuiserie ; double-clic sur une menuiserie générée : son panneau s'ouvre.
   const menuiserieRef = useRef<ParametresMenuiserie | null>(null);
   const ouvrirMenuiserieRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 6 : valeurs de l'outil Sol et plinthes ; double-clic sur un sol ou une plinthe générés : leur panneau.
+  const solPlinthesRef = useRef<ParametresSolPlinthes | null>(null);
+  const ouvrirSolPlinthesRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1778,6 +1788,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
+      ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
@@ -1924,6 +1935,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         // Une menuiserie qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
       }
     }
+    // Famille F07, lot 6 : sol et plinthe suivent leur local (face redessinée, supprimé) et les baies qui le bordent, dans
+    // le même pas d'historique ; modifiés à la main, ils ne sont plus suivis.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreSolsPlinthes(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Un sol ou une plinthe qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
+      }
+    }
     // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
     // qu'elle efface y est masqué, jamais effacé de la base ; dans le même pas d'historique.
     if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
@@ -2004,6 +2025,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const rampeOuverteClic = !gcOuvert && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? rampeDeOccurrence(ctx.modele, tr.dans) : null;
       // Famille F07, lot 5 : de même, un double-clic sur une menuiserie générée ouvre son panneau.
       const menuiserieOuverteClic = !gcOuvert && !rampeOuverteClic && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? menuiserieDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 6 : de même, un double-clic sur un sol ou une plinthe générés ouvre leur panneau.
+      const solPlinthesOuvertClic = !gcOuvert && !rampeOuverteClic && !menuiserieOuverteClic && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? solPlinthesDeOccurrence(ctx.modele, tr.dans) : null;
       if (gcOuvert) {
         ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
         change = true;
@@ -2012,6 +2035,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         change = true;
       } else if (menuiserieOuverteClic) {
         ouvrirMenuiserieRef.current(menuiserieOuverteClic.id, menuiserieOuverteClic.occurrence);
+        change = true;
+      } else if (solPlinthesOuvertClic && tr.dans) {
+        ouvrirSolPlinthesRef.current(solPlinthesOuvertClic.id, tr.dans);
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -7870,6 +7896,55 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const r = retirerMenuiserie(m, id);
       if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
       return { modele: r.modele, selection: [], message: t("planche.menuiserie.retiree") };
+    });
+  /**
+   * Sol et plinthes (famille F07, lot 6, point 108) : valeurs saisies dans la barre, champs vides au départ ; un champ vide
+   * = élément non généré ; contrôle au clic.
+   */
+  const [saisieSolPlinthes, setSaisieSolPlinthes] = useState<SaisieSolPlinthesBarre>({ sol: "", hauteur: "", epaisseur: "" });
+  const parametresSolPlinthes = ((): ParametresSolPlinthes => {
+    const n = (c: ChampSolPlinthes) => (saisieSolPlinthes[c].trim() === "" ? null : (lireNombreSaisi(saisieSolPlinthes[c]) ?? Number.NaN));
+    return { sol: n("sol"), hauteur: n("hauteur"), epaisseur: n("epaisseur") };
+  })();
+  const cleSolPlinthes = JSON.stringify(saisieSolPlinthes);
+  useEffect(() => {
+    solPlinthesRef.current = parametresSolPlinthes;
+    rafraichir();
+  }, [cleSolPlinthes, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Panneau du sol et des plinthes rouverts (double-clic) : chaque valeur modifiée les régénère en un pas.
+  const [solPlinthesOuvert, setSolPlinthesOuvert] = useState<string | null>(null);
+  const numeroSolPlinthes = (m: typeof hist.present.modele, id: string) => {
+    const s = m.annotations?.solsPlinthes?.[id];
+    return (s && m.annotations?.locaux?.[s.local]?.numero) ?? "?";
+  };
+  ouvrirSolPlinthesRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setSolPlinthesOuvert(id);
+    setPanneau("sol-plinthes");
+    setMessage(t("planche.sol-plinthes.ouverte", { numero: numeroSolPlinthes(histRef.current.present.modele, id) }));
+  };
+  const regenererSolPlinthes = (id: string, nom: string, changement: Partial<ParametresSolPlinthes>) =>
+    operer(nom, (m) => {
+      const r = modifierSolPlinthes(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.sol-plinthes.erreur.${r.erreur}`) };
+      const s = r.modele.annotations?.solsPlinthes?.[id];
+      const occ = s?.occurrencePlinthe ?? s?.occurrenceSol;
+      return { modele: r.modele, selection: occ ? [occ] : [], message: s ? t("planche.sol-plinthes.modifiee.ok", { numero: numeroSolPlinthes(r.modele, id) }) : t("planche.sol-plinthes.retiree") };
+    });
+  const modifierValeurSolPlinthes = (id: string, champ: ChampSolPlinthes, texte: string) => {
+    if (texte.trim() === "") {
+      // Vider la hauteur ou l'épaisseur retire la plinthe ; vider le sol retire le sol.
+      return regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), champ === "sol" ? { sol: null } : { hauteur: null, epaisseur: null });
+    }
+    const v = lireNombreSaisi(texte);
+    if (v === null || v <= 0) return setMessage(t("planche.sol-plinthes.erreur.nombre"));
+    regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { [champ]: v });
+  };
+  const retirerElementSolPlinthesOuvert = (id: string, element: "sol" | "plinthe") =>
+    operer(t("planche.sol-plinthes.retirer.operation"), (m) => {
+      const r = retirerElementSolPlinthes(m, id, element);
+      if (!r.ok) return { modele: m, message: t(`planche.sol-plinthes.erreur.${r.erreur}`) };
+      return { modele: r.modele, selection: [], message: t("planche.sol-plinthes.retiree") };
     });
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
@@ -15490,6 +15565,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                   />
                 );
               })()}
+            {panneau === "sol-plinthes" &&
+              (() => {
+                const s = solPlinthesOuvert ? hist.present.modele.annotations?.solsPlinthes?.[solPlinthesOuvert] : undefined;
+                if (!s) return <p className="inspecteur-aide" data-planche-sol-plinthes-absent>{t("planche.sol-plinthes.erreur.absent")}</p>;
+                return (
+                  <PanneauSolPlinthes
+                    modele={hist.present.modele}
+                    entree={s}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurSolPlinthes(s.id, c, x)}
+                    onRegenerer={() => regenererSolPlinthes(s.id, t("planche.sol-plinthes.regenerer.operation"), {})}
+                    onRetirerSol={() => retirerElementSolPlinthesOuvert(s.id, "sol")}
+                    onRetirerPlinthe={() => retirerElementSolPlinthesOuvert(s.id, "plinthe")}
+                  />
+                );
+              })()}
             {panneau === "terrain-site" && (
               <PanneauTerrain
                 saisie={saisieTerrain}
@@ -16892,6 +16984,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
       )}
       {outilId === "menuiserie" && <BarreMenuiserie saisie={saisieMenuiserie} onSaisie={setSaisieMenuiserie} lecture={readOnly} />}
+      {outilId === "sol-plinthes" && (
+        <BarreSolPlinthes
+          saisie={saisieSolPlinthes}
+          onSaisie={setSaisieSolPlinthes}
+          lecture={readOnly}
+          solFini={niveauDeTravail ? (niveauDeTravail.solFini !== undefined ? t("planche.sol-plinthes.solfini.lu", { niveau: niveauDeTravail.nom, valeur: ecrireMetres(niveauDeTravail.solFini) }) : t("planche.sol-plinthes.solfini.absent")) : null}
+        />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -16901,7 +17001,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>

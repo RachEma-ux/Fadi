@@ -338,6 +338,8 @@ export interface ContexteOutil {
   readonly parametresRampe?: import("./rampe.js").ParametresOutilRampe;
   /** (Famille F07, lot 5, point 99) Valeurs saisies dans la barre de l'outil Menuiserie (contrôlées selon le genre de la baie visée). */
   readonly parametresMenuiserie?: import("../menuiseries-generees.js").ParametresMenuiserie;
+  /** (Famille F07, lot 6) Sol et plinthe saisis dans la barre de l'outil Sol et plinthes. */
+  readonly parametresSolPlinthes?: import("../sols-plinthes.js").ParametresSolPlinthes;
   readonly parametresToiture?: { readonly type: import("../toitures.js").TypeToiture; readonly pente: number | null; readonly epaisseur: number; readonly decalage: number };
   /** (Famille F21, lot 1) Appareil à poser (panneau Réseaux électriques) ; absent = rien de choisi. */
   readonly parametresAppareil?: import("./appareil-electrique.js").ParametresOutilAppareil;

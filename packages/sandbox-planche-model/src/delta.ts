@@ -25,6 +25,7 @@ import { estObjetEscalierV2, type ObjetEscalierV2 } from "./objet-escalier-v2.js
 import { estEscalier, type Escalier } from "./escaliers.js";
 import { estGardeCorps, type GardeCorps } from "./garde-corps.js";
 import { estMenuiserieGeneree, type MenuiserieGeneree } from "./menuiseries-generees.js";
+import { estSolPlinthes, type SolPlinthes } from "./sols-plinthes.js";
 import { estRampe, type Rampe } from "./rampes.js";
 import { estVariante, variantesCoherentes, type Variante } from "./variantes.js";
 import { estTypeMur, type TypeMur } from "./types-murs.js";
@@ -78,6 +79,7 @@ export interface DeltaAnnotations {
   readonly gardeCorps?: DeltaTable<GardeCorps>;
   readonly rampes?: DeltaTable<Rampe>;
   readonly menuiseriesGenerees?: DeltaTable<MenuiserieGeneree>;
+  readonly solsPlinthes?: DeltaTable<SolPlinthes>;
   readonly variantes?: DeltaTable<Variante>;
   readonly typesMurs?: DeltaTable<TypeMur>;
   readonly fonds?: DeltaTable<Fond>;
@@ -103,7 +105,7 @@ export interface DeltaPlanche {
 }
 
 const CLES_CONTEXTE = ["sommets", "aretes", "faces", "courbes", "occurrences"] as const;
-const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees", "variantes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "references", "circuits", "appareils", "cables"] as const;
+const CLES_ANNOTATIONS = ["guides", "cotes", "textes", "plansDeCoupe", "materiaux", "balises", "scenes", "extrusions", "pieces", "reperes", "correspondances", "niveaux", "locaux", "murs", "dalles", "toitures", "escaliers", "escaliersV2", "gardeCorps", "rampes", "menuiseriesGenerees", "solsPlinthes", "variantes", "typesMurs", "motifs", "notes", "feuilles", "reserves", "fonds", "references", "circuits", "appareils", "cables"] as const;
 
 function differenceTable<T>(a: Readonly<Record<Id, T>> | undefined, b: Readonly<Record<Id, T>> | undefined): DeltaTable<T> | undefined {
   if (a === b) return undefined;
@@ -229,6 +231,7 @@ export function appliquerDeltaPlanche(m: Modele, delta: DeltaPlanche): Modele {
     if (an["gardeCorps"] !== undefined && Object.keys(an["gardeCorps"] as object).length === 0) delete an["gardeCorps"];
     if (an["rampes"] !== undefined && Object.keys(an["rampes"] as object).length === 0) delete an["rampes"];
     if (an["menuiseriesGenerees"] !== undefined && Object.keys(an["menuiseriesGenerees"] as object).length === 0) delete an["menuiseriesGenerees"];
+    if (an["solsPlinthes"] !== undefined && Object.keys(an["solsPlinthes"] as object).length === 0) delete an["solsPlinthes"];
     if (an["variantes"] !== undefined && Object.keys(an["variantes"] as object).length === 0) delete an["variantes"];
     if (an["typesMurs"] !== undefined && Object.keys(an["typesMurs"] as object).length === 0) delete an["typesMurs"];
     if (an["fonds"] !== undefined && Object.keys(an["fonds"] as object).length === 0) delete an["fonds"];
@@ -424,6 +427,7 @@ export function lireModelePlanche(brut: unknown): Modele | null {
     if (an["gardeCorps"] !== undefined && !(estObjet(an["gardeCorps"]) && Object.entries(an["gardeCorps"]).every(([id, v]) => estGardeCorps(id, v)))) return null;
     if (an["rampes"] !== undefined && !(estObjet(an["rampes"]) && Object.entries(an["rampes"]).every(([id, v]) => estRampe(id, v)))) return null;
     if (an["menuiseriesGenerees"] !== undefined && !(estObjet(an["menuiseriesGenerees"]) && Object.entries(an["menuiseriesGenerees"]).every(([id, v]) => estMenuiserieGeneree(id, v)))) return null;
+    if (an["solsPlinthes"] !== undefined && !(estObjet(an["solsPlinthes"]) && Object.entries(an["solsPlinthes"]).every(([id, v]) => estSolPlinthes(id, v)))) return null;
     if (an["typesMurs"] !== undefined && !(estObjet(an["typesMurs"]) && Object.entries(an["typesMurs"]).every(([id, v]) => estTypeMur(id, v)))) return null;
     if (an["variantes"] !== undefined && !(estObjet(an["variantes"]) && Object.entries(an["variantes"]).every(([id, v]) => estVariante(id, v)) && variantesCoherentes(an as never))) return null;
     if (an["fonds"] !== undefined && !(estObjet(an["fonds"]) && Object.entries(an["fonds"]).every(([id, v]) => estFond(id, v)))) return null;
@@ -452,7 +456,7 @@ export function estDeltaPlanche(v: unknown): v is DeltaPlanche {
     if (!estObjet(an)) return false;
     for (const [k, t] of Object.entries(an)) {
       if ((CLES_ANNOTATIONS as readonly string[]).includes(k)) {
-        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "escaliersV2" ? table(t, estObjetEscalierV2) : k === "variantes" ? table(t, estVariante) : k === "gardeCorps" ? table(t, estGardeCorps) : k === "rampes" ? table(t, estRampe) : k === "menuiseriesGenerees" ? table(t, estMenuiserieGeneree) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "notes" ? table(t, estNoteProjet) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "references" ? table(t, estReference) : k === "circuits" ? table(t, estCircuit) : k === "appareils" ? table(t, estAppareilElectrique) : k === "cables" ? table(t, estCableElectrique) : table(t))) return false;
+        if (!(k === "extrusions" ? table(t, estExtrusion) : k === "pieces" ? table(t, estLienPiece) : k === "reperes" ? table(t, (id, x) => repereEnregistreValide(x) && x.id === id) : k === "niveaux" ? table(t, estNiveau) : k === "locaux" ? table(t, estLocal) : k === "murs" ? table(t, estMur) : k === "dalles" ? table(t, estDalle) : k === "toitures" ? table(t, estToiture) : k === "escaliers" ? table(t, estEscalier) : k === "escaliersV2" ? table(t, estObjetEscalierV2) : k === "variantes" ? table(t, estVariante) : k === "gardeCorps" ? table(t, estGardeCorps) : k === "rampes" ? table(t, estRampe) : k === "menuiseriesGenerees" ? table(t, estMenuiserieGeneree) : k === "solsPlinthes" ? table(t, estSolPlinthes) : k === "typesMurs" ? table(t, estTypeMur) : k === "motifs" ? table(t, estMotif) : k === "notes" ? table(t, estNoteProjet) : k === "feuilles" ? table(t, estFeuille) : k === "reserves" ? table(t, estReserve) : k === "fonds" ? table(t, estFond) : k === "references" ? table(t, estReference) : k === "circuits" ? table(t, estCircuit) : k === "appareils" ? table(t, estAppareilElectrique) : k === "cables" ? table(t, estCableElectrique) : table(t))) return false;
       } else if (k === "repere" || k === "reglages") {
         if (!(t === null || estObjet(t))) return false;
       } else if (k === "enveloppe") {

@@ -58,6 +58,7 @@ export * from "./chemins.js";
 export * from "./garde-corps.js";
 export * from "./rampes.js";
 export * from "./menuiseries-generees.js";
+export * from "./sols-plinthes.js";
 export * from "./variantes.js";
 export * from "./scenes-liste.js";
 export * from "./baies.js";
