@@ -80,12 +80,25 @@ export interface DecoupeMatiere {
   readonly tauxChute: number | null;
 }
 
-/** Pièces d'une ligne du débit des panneaux, une par occurrence. */
-function piecesDeLigne(l: LignePanneau, i: number): PieceDecoupe[] {
+/** Repère propre d'une occurrence, retrouvée par son chemin depuis la racine (imbrications comprises). */
+function repereDuChemin(m: Modele, chemin: readonly Id[]): string | null {
+  let c = m.racine;
+  for (let k = 0; k < chemin.length; k++) {
+    const occ = c.occurrences[chemin[k]!];
+    if (!occ) return null;
+    if (k === chemin.length - 1) return occ.repere ?? null;
+    const d = m.definitions[occ.definition];
+    if (!d) return null;
+    c = d.contenu;
+  }
+  return null;
+}
+
+/** Pièces d'une ligne du débit des panneaux, une par occurrence, chacune avec son propre repère. */
+function piecesDeLigne(m: Modele, l: LignePanneau, i: number): PieceDecoupe[] {
   const alongFil = l.fil === "longueur" ? l.debit.longueur : l.debit.largeur;
   const traversFil = l.fil === "longueur" ? l.debit.largeur : l.debit.longueur;
-  const reperes = l.reperes;
-  return l.occurrences.map((_, k) => ({ repere: reperes.length === 1 ? reperes[0]! : (reperes[k] ?? null), designation: l.designation, alongFil, traversFil, rotation: !l.filVerrouille, ligne: i }));
+  return l.chemins.map((ch) => ({ repere: repereDuChemin(m, ch), designation: l.designation, alongFil, traversFil, rotation: !l.filVerrouille, ligne: i }));
 }
 
 interface Bande {
@@ -190,7 +203,7 @@ export function optimiserDecoupe(m: Modele, lignes: readonly LignePanneau[], tra
   const total = lignes.reduce((s, l) => s + l.nombre, 0);
   return [...parMatiere.values()].map(({ materiau, lignes: ls }) => {
     const format = materiau ? (mats[materiau]?.format ?? null) : null;
-    const pieces = ls.flatMap(({ l, i }) => piecesDeLigne(l, i));
+    const pieces = ls.flatMap(({ l, i }) => piecesDeLigne(m, l, i));
     const vide = (nonEvalue: MotifNonEvalue): DecoupeMatiere => ({ materiau, format, nonEvalue, formats: [], pieces: pieces.length, tropGrandes: [], chute: null, tauxChute: null });
     if (!format) return vide("sans-format");
     if (trait === null || !Number.isFinite(trait) || trait < 0) return vide("sans-trait");
@@ -250,6 +263,21 @@ export interface LibellesPlanDecoupe {
 }
 
 const A4 = { largeur: 297, hauteur: 210 } as const;
+/** Ligne de base du pied du cartouche (nom du projet), en mm depuis le haut de la page. */
+const PIED_Y = 192;
+
+/**
+ * Lignes du cartouche pour les pièces et les coupes, dans un budget commun : tout si cela tient ; sinon chaque liste
+ * reçoit au moins deux lignes (une ligne et « + n »), le reste partagé, ce qu'une liste n'utilise pas allant à l'autre.
+ */
+export function repartirLignes(pieces: number, coupes: number, budget: number): [number, number] {
+  if (pieces + coupes <= budget) return [pieces, coupes];
+  const b = Math.max(budget, 4);
+  const moitie = Math.floor(b / 2);
+  if (pieces <= moitie) return [pieces, b - pieces];
+  if (coupes <= b - moitie) return [b - coupes, coupes];
+  return [moitie, b - moitie];
+}
 
 /**
  * Pages A4 paysage, une par format placé : plan à l'échelle de la page (pièces repérées et cotées, coupes
@@ -305,19 +333,25 @@ export function pagesPlansDecoupe(decoupes: readonly DecoupeMatiere[], trait: nu
       ligne(l.traitSaisi, { gris: true, taille: 2.4 });
       ligne(`${mm(trait)} mm`, { gras: true });
       y += 2;
-      ligne(l.pieces, { gris: true, taille: 2.4 });
+      // Budget vertical commun aux pièces et aux coupes (revue Codex de #697) : le cartouche s'arrête au-dessus du pied.
       const groupes = groupesPiecesFormat(f);
-      for (const g of groupes.slice(0, 18)) ligne(`${g.piece.repere ?? g.piece.designation} ${mm(g.dx)} × ${mm(g.dy)}${g.nombre > 1 ? ` · ${g.nombre}` : ""}`, { taille: 2.5 });
-      if (groupes.length > 18) ligne(`+ ${groupes.length - 18}`, { taille: 2.5 });
+      const suites = suitesCoupes(f.coupes);
+      const PAS = 2.5 + 1.6;
+      const fixe = 2.4 + 1.6 + (2 + 2.4 + 1.6) + (2 + 2.4 + 1.6) + (2.8 + 1.6);
+      const [nP, nC] = repartirLignes(groupes.length, suites.length, Math.floor((PIED_Y - 3 - y - fixe) / PAS));
+      ligne(l.pieces, { gris: true, taille: 2.4 });
+      const pieces = nP < groupes.length ? groupes.slice(0, nP - 1) : groupes;
+      for (const g of pieces) ligne(`${g.piece.repere ?? g.piece.designation} ${mm(g.dx)} × ${mm(g.dy)}${g.nombre > 1 ? ` · ${g.nombre}` : ""}`, { taille: 2.5 });
+      if (pieces.length < groupes.length) ligne(`+ ${groupes.length - pieces.length}`, { taille: 2.5 });
       y += 2;
       ligne(l.coupes, { gris: true, taille: 2.4 });
-      const suites = suitesCoupes(f.coupes);
-      for (const c of suites.slice(0, 14)) ligne(l.suiteCoupes(c.de, c.a, c.genre), { taille: 2.5 });
-      if (suites.length > 14) ligne(`+ ${suites.length - 14}`, { taille: 2.5 });
+      const coupes = nC < suites.length ? suites.slice(0, nC - 1) : suites;
+      for (const c of coupes) ligne(l.suiteCoupes(c.de, c.a, c.genre), { taille: 2.5 });
+      if (coupes.length < suites.length) ligne(`+ ${suites.length - coupes.length}`, { taille: 2.5 });
       y += 2;
       ligne(l.chute, { gris: true, taille: 2.4 });
       ligne(`${Math.round((f.chute / (F.longueur * F.largeur)) * 100)} % · ${(Math.round(f.chute * 100) / 100).toFixed(2).replace(".", l.separateur)} m²`, { gras: true });
-      prims.push({ genre: "texte", x: xc + 3, y: 192, taille: 2.4, texte: l.projet, gris: true });
+      prims.push({ genre: "texte", x: xc + 3, y: PIED_Y, taille: 2.4, texte: l.projet, gris: true });
       prims.push({ genre: "texte", x: xc + 3, y: 196.5, taille: 2.2, texte: l.pied, gris: true });
       pages.push({ largeur: A4.largeur, hauteur: A4.hauteur, primitives: prims, fenetres: [], echelles: [] });
     });

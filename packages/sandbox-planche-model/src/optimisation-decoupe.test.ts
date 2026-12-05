@@ -1,9 +1,9 @@
 /** Famille F08, lot 2 : optimisation de la découpe (guillotine par bandes, trait de scie, fil). */
 import { describe, expect, it } from "vitest";
-import { definirPanneau, echelle, grouperVide, modeleVide, modifierAnnotations, transformer, type Id, type Modele } from "./geometrie-libre.js";
+import { definirPanneau, echelle, grouperVide, modeleVide, modifierAnnotations, numeroterPieces, transformer, type Id, type Modele } from "./geometrie-libre.js";
 import { type MetadonneesPanneau, poserPanneau } from "./panneaux-bois.js";
 import { listeDebitPanneaux } from "./debit-panneaux.js";
-import { PIECES_DECOUPE_MAX, optimiserDecoupe, placerSurFormats, type PieceDecoupe } from "./optimisation-decoupe.js";
+import { PIECES_DECOUPE_MAX, optimiserDecoupe, pagesPlansDecoupe, placerSurFormats, repartirLignes, type PieceDecoupe } from "./optimisation-decoupe.js";
 import { v3 } from "./vecteur.js";
 
 const R0 = { origine: v3(0, 0, 0), x: v3(1, 0, 0), y: v3(0, 1, 0), z: v3(0, 0, 1) };
@@ -62,6 +62,19 @@ describe("optimisation de la découpe : maquette 2a", () => {
     expect(JSON.stringify(optimiserDecoupe(m, l, 0.004))).toBe(JSON.stringify(optimiserDecoupe(m, l, 0.004)));
   });
 
+  it("revue Codex de #697 : chaque pièce garde le repère de son occurrence (P1, P1, P2 identiques)", () => {
+    let m = modifierAnnotations(modeleVide(), (a) => {
+      a.materiaux["mdf"] = { id: "mdf", nom: "MDF", couleur: "#aaaaaa", format: { longueur: 2.8, largeur: 2.07 } };
+    }).modele;
+    for (let k = 0; k < 3; k++) m = poser(m, "Tablette", 0.6, 0.3, 0.019, "mdf");
+    const occs = Object.keys(m.racine.occurrences) as Id[];
+    m = numeroterPieces(m, [{ occurrence: occs[0]!, repere: "P1" }, { occurrence: occs[1]!, repere: "P1" }, { occurrence: occs[2]!, repere: "P2" }]).modele;
+    const l = listeDebitPanneaux(m);
+    expect(l).toHaveLength(1);
+    const d = optimiserDecoupe(m, l, 0.004)[0]!;
+    expect(d.formats[0]!.pieces.map((q) => q.piece.repere).sort()).toEqual(["P1", "P1", "P2"]);
+  });
+
   it("pièce mise à l'échelle : la matière n'est pas évaluée", () => {
     let m = modifierAnnotations(modeleVide(), (a) => {
       a.materiaux["mdf"] = { id: "mdf", nom: "MDF", couleur: "#aaaaaa", format: { longueur: 2.8, largeur: 2.07 } };
@@ -116,5 +129,27 @@ describe("plans de coupe en PDF", () => {
     expect(textes).toEqual(expect.arrayContaining(["Chêne plaqué 19", "2800,0 × 2070,0 mm", "4,0 mm", "1 refente", "2 à 5 tronçonnages", "6 affleurage", "Joue 600,0 × 399,2 · 2", "81 % · 4,70 m²"]));
     const lu = relirePdf(pdfFeuilles(pages, "plans-de-coupe"));
     expect(lu?.pages).toHaveLength(1);
+  });
+});
+
+describe("plans de coupe en PDF : cartouche borné (revue Codex de #697)", () => {
+  it("18 pièces repérées et 36 suites de coupes : rien sous le pied ni hors du cadre", () => {
+    const F = { longueur: 2.8, largeur: 2.07 };
+    const pieces = Array.from({ length: 18 }, (_, k) => piece(1.4, 0.1, false, `P${k + 1}`));
+    const r = placerSurFormats(pieces, F, 0.004);
+    const d = { materiau: "m" as Id, format: F, nonEvalue: null, formats: r.formats, pieces: 18, tropGrandes: [], chute: 0, tauxChute: 0 };
+    const L = { titre: () => "t", matiere: "M", formatSaisi: "F", traitSaisi: "T", pieces: "P", coupes: "C", chute: "Chute", filDuFormat: "fil", suiteCoupes: (de: number, a: number) => `${de}-${a}`, projet: "Projet", pied: "Pied", separateur: "," as const };
+    for (const page of pagesPlansDecoupe([d], 0.004, () => "MDF", L)) {
+      const cartouche = page.primitives.flatMap((p) => (p.genre === "texte" && p.x > 222 ? [p] : []));
+      const corps = cartouche.filter((p) => p.texte !== "Projet" && p.texte !== "Pied");
+      expect(Math.max(...corps.map((p) => p.y))).toBeLessThan(189);
+      expect(corps.some((p) => p.texte === "Chute")).toBe(true);
+      expect(corps.some((p) => p.texte.startsWith("+ "))).toBe(true);
+    }
+  });
+  it("répartition : tout si cela tient, sinon le reste d'une liste courte va à l'autre", () => {
+    expect(repartirLignes(3, 4, 20)).toEqual([3, 4]);
+    expect(repartirLignes(3, 30, 20)).toEqual([3, 17]);
+    expect(repartirLignes(30, 30, 20)).toEqual([10, 10]);
   });
 });
