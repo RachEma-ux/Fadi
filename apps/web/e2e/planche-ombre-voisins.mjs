@@ -174,7 +174,8 @@ await section.screenshot({ path: `${OUT}/2-section.png` });
 const avantModele = JSON.stringify(await modele());
 await commande("Shift+N");
 await section.locator("[data-planche-voisins-tableau]").waitFor({ timeout: 60000 });
-const ligne = (orientation) => section.locator("[data-planche-voisins-face]", { hasText: orientation });
+// Ligne d'une face par son orientation exacte (« 0° » ne doit pas trouver « 180° »).
+const ligne = (orientation) => section.locator("[data-planche-voisins-face]").filter({ has: page.locator("td:nth-child(2)", { hasText: new RegExp(`^${orientation}$`) }) });
 const ajoutee = async (orientation) => Number((await ligne(orientation).locator("[data-planche-voisins-ajoutee]").innerText()).replace(",", "."));
 check("Lot 5 : une ligne par face du voisin", (await section.locator("[data-planche-voisins-face]").count()) === 5);
 check("Lot 5 : façade sud, ombre ajoutée par la tour (> 2 h/j)", (await ajoutee("180°")) > 2, String(await ajoutee("180°")));

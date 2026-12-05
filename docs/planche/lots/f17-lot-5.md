@@ -57,6 +57,6 @@ Règle d'or : famille `emplacement`, porte Site.
 - `apps/web` : `ombre-voisins-ui.test.ts` (3 tests), `ensoleillement-hors-fil.test.ts`, `heures-ensoleillement-ui.test.ts`,
   `extension-site.test.ts` (unicité des raccourcis de la porte Site), pictogrammes régénérés, `plafonds.test.ts`.
 - Recette `apps/web/e2e/planche-ombre-voisins.mjs` (CI, tranche `planche`, reprise par E2E_DEFAUT) ; non-régression
-  `planche-heures-ensoleillement.mjs` et `interface-anglais.mjs`. **Non lancées en local au 5 décembre** : le verrou
-  commun des recettes était tenu par le serveur PostgreSQL, qui en avait hérité au démarrage ; à lancer avant la PR.
+  `planche-heures-ensoleillement.mjs` et `interface-anglais.mjs`. En local le 5 décembre : 30, 35 et 7 contrôles verts
+  (API servie avec WEB_DIST hors du dossier caché `.claude`, verrou `flock -o`).
 - Suites vertes : paquet 2 383 tests, Sandbox web 645 tests ; `tsc` du paquet et de `apps/web` verts ; `vite build` vert.
