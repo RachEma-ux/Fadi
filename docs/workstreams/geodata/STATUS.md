@@ -373,3 +373,14 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 ## Préconditions de clôture
 
 Release de production et recette d'usage par le maître d'ouvrage.
+
+## SU-1 — Registre universel en base (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su1-registre-en-base` (reprise corrigée de la PR #688) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-1/HISTORIQUE.md` (tests et recette locale sur PostgreSQL sans PostGIS).
+Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`src/registre/`), modalités `permanent` /
+`distant` / `hybride` (+ `a-la-demande`, portée `commune` / `privee`), porte d'acquisition sur `USAGES` ; tables
+`geodata_registre_*` (migrations 0023 / 0024) chargées par `geodata-reference --archiver` / `--registre-sources`,
+idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
+exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
+tourner en CI (PostGIS absent du poste de l'agent).
