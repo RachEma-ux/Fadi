@@ -38908,7 +38908,7 @@
         },
         {
           "type": "test_automatise",
-          "fichier": "apps/web/src/modules/studio/vue3d/picking.test.ts",
+          "fichier": "apps/web/src/lib/moteur-3d/picking.test.ts",
           "controles": [
             "objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien"
           ],
@@ -71963,7 +71963,7 @@
         },
         {
           "type": "test_automatise",
-          "fichier": "apps/web/src/modules/studio/vue3d/picking.test.ts",
+          "fichier": "apps/web/src/lib/moteur-3d/picking.test.ts",
           "controles": [
             "propriété : chaque triangle se résout vers l'objet dont la plage le contient",
             "objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien"
@@ -77479,7 +77479,7 @@
         },
         {
           "type": "test_automatise",
-          "fichier": "apps/web/src/modules/studio/vue3d/picking.test.ts",
+          "fichier": "apps/web/src/lib/moteur-3d/picking.test.ts",
           "controles": [
             "propriété : chaque triangle se résout vers l'objet dont la plage le contient",
             "objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien"
@@ -90363,7 +90363,7 @@
         },
         {
           "type": "test_automatise",
-          "fichier": "apps/web/src/modules/studio/vue3d/picking.test.ts",
+          "fichier": "apps/web/src/lib/moteur-3d/picking.test.ts",
           "ligne": 8,
           "controle": "triangle du lot → identifiant Studio, objets sans triangle ignorés, bornes",
           "limite": "Contrôle automatisé exécuté en CI ; rapproché puis contre-vérifié indépendamment le 25 octobre 2026. Lignes citées au commit 4e026ac (avant les tests ajoutés par cette branche). Pas une recette utilisateur.",
@@ -90389,7 +90389,7 @@
         },
         {
           "type": "test_automatise",
-          "fichier": "apps/web/src/modules/studio/vue3d/picking.test.ts",
+          "fichier": "apps/web/src/lib/moteur-3d/picking.test.ts",
           "ligne": 39,
           "controle": "objet supprimé : jamais désigné ; l'objet derrière l'est, sinon rien",
           "limite": "Contrôle automatisé exécuté en CI ; rapproché puis contre-vérifié indépendamment le 25 octobre 2026. Lignes citées au commit 4e026ac (avant les tests ajoutés par cette branche). Pas une recette utilisateur.",
