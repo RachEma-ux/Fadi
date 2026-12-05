@@ -119,6 +119,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   "sol-plinthes": "fadi:sol-plinthes",
   "appareil-electrique": "plug",
   "tracer-cables": "plug-connected",
+  "panneaux-solaires": "solar-panel",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -235,6 +236,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F21, lot 2 (maquette f21-lot2a, validation n° 102) : tracer les câbles, porte Bâtiment, Maj+J (lettre convenue au lot 0).
   "tracer-cables": "Ctrl+Maj+Espace, Maj+B, Maj+J",
+  // Famille F21, lot 4 (maquettes f21-lot4a et f21-lot4b, validation n° 112) : panneaux solaires, porte Bâtiment, Maj+P (lettre convenue au lot 0).
+  "panneaux-solaires": "Ctrl+Maj+Espace, Maj+B, Maj+P",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
