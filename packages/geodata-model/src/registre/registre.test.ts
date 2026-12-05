@@ -118,6 +118,7 @@ describe("porte d'acquisition", () => {
   it("donnée privée : transmission non autorisée, stockage commun refusé", () => {
     expect(diagnostiquerAcquisition(ok, { ...forme, portee: "privee" })).toEqual(["confidentialite"]);
     expect(diagnostiquerAcquisition(ok, { ...forme, portee: "privee", divulgationAutorisee: true, porteeStockage: "commune" })).toEqual(["portee"]);
+    expect(diagnostiquerAcquisition(ok, { ...forme, porteeStockage: "privee" })).toEqual(["portee"]);
   });
   it("budget et durée de cache", () => {
     expect(evaluerAcquisition(ok, forme, { maxOctets: Infinity, maxRequetes: 1, dureeCacheSecondes: 0 }).motifs).toEqual(["budget", "duree-cache"]);

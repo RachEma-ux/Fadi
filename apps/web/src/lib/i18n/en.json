@@ -15817,7 +15817,7 @@
 "Couverture effective non vérifiée": "Effective coverage not verified",
 "Qualité non évaluée": "Quality not assessed",
 "Transmission d'une donnée privée non autorisée": "Transmission of private data not authorized",
-"Une donnée privée ne peut pas rejoindre le commun": "Private data cannot join the common catalogue",
+"Portée de stockage différente de celle de la demande": "Storage scope differs from the request scope",
 "Budget de requêtes ou d'octets invalide": "Invalid request or byte budget",
 "Durée de cache absente ou invalide": "Cache duration missing or invalid",
 "Droit non autorisé": "Right not authorized"
