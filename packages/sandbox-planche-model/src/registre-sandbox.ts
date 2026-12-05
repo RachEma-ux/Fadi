@@ -28,7 +28,7 @@ export type FamilleEntree = FamilleOutil | FamilleCommandeSandbox | "panneau";
  * un clic par panneau ; `colonne-bas` bas de la colonne (Info modèle, comme le (i) de SketchUp). Tous les outils et
  * commandes figurent aussi dans « Outils ▾ ».
  */
-export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
+export type EmplacementEntree = EmplacementOutil | "actions" | "fil-ariane" | "outils" | "panneau-navigateur" | "panneau-debit" | "panneau-controle" | "panneau-dynamique" | "panneau-emplacement" | "panneau-scripts" | "panneau-niveaux" | "panneau-variantes" | "panneau-locaux" | "panneau-numerotation" | "panneau-plan-vectoriel" | "panneau-feuilles" | "panneau-accrochage" | "panneau-metre" | "panneau-info-entite" | "panneau-reserves" | "panneau-enveloppe" | "panneau-consultations" | "panneau-fonds" | "panneau-references" | "panneau-pdf-recu" | "panneau-feuilles-dxf" | "panneau-statut-travaux" | "panneau-balises" | "panneau-scenes" | "panneau-gabarit" | "panneau-natif-image" | "panneau-versions" | "panneau-comparer" | "panneau-brouillon" | "panneau-fiche-projet" | "panneau-extrusion" | "panneau-composants-agence" | "panneau-soustraire" | "panneau-vues-mesures" | "panneau-ifc-structure" | "panneau-import-ifc" | "panneau-import-fabricant" | "panneau-import-kml" | "panneau-redressement" | "panneau-visionneuse" | "panneau-lot-echange" | "panneau-nuage" | "panneau-ombres" | "panneau-plan-de-vol" | "panneau-scene-presentation" | "panneau-publication" | "panneau-plan-decoupe" | "barre-mur" | "barre-piece" | "colonne" | "colonne-bas" | "barre-reperes";
 /** `livree` : l'entrée existe dans l'interface ; `prevue` : déclarée, pas encore offerte (aucune à ce jour). */
 export type DisponibiliteEntree = "livree" | "prevue";
 
@@ -365,6 +365,9 @@ const commandes: EntreeSandbox[] = [
   c("etiquettes", "debit", "tags", "Alt+Maj+E", "panneau-debit"),
   c("effacer-etiquettes", "debit", "tag-off", "Alt+Maj+W", "panneau-debit"),
   c("exporter-debit", "debit", "file-export", "Alt+Maj+X", "panneau-debit"),
+  // F08, lot 2 (validation 101) : optimiser la découpe des panneaux, exporter les plans de coupe ; porte Mise en page.
+  c("optimiser-decoupe", "debit", "chart-treemap", "Ctrl+Maj+Espace, Maj+S, O", "outils", true),
+  c("exporter-plans-decoupe", "debit", "layout-board", "Ctrl+Maj+Espace, Maj+S, Maj+O", "panneau-plan-decoupe", true),
   // Édition d'une pièce (L17) : bloc de la pièce dans l'Info entité.
   c("piece-section", "piece", "arrows-left-right", "Alt+Maj+S", "barre-piece"),
   c("piece-rotation", "piece", "rotate", "Alt+Maj+H", "barre-piece"),
@@ -849,6 +852,8 @@ const panneaux: EntreeSandbox[] = [
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
   p("reseaux-electriques", "bolt", "outils", true),
+  // F08, lot 2 : plan de coupe des panneaux (formats, pièces placées, coupes numérotées).
+  p("plan-decoupe", "chart-treemap", "outils", true),
   p("session-dessin", "users", "outils", true),
   p("terrain-site", "mountain", "outils", true),
   p("agents", "robot", "outils", true),
@@ -914,6 +919,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],
   ["commande:reseaux-electriques", "panneau:reseaux-electriques"],
+  ["commande:optimiser-decoupe", "panneau:plan-decoupe"],
   ["commande:session-dessin", "panneau:session-dessin"],
   ["commande:terrain-site", "panneau:terrain-site"],
   ["commande:agents", "panneau:agents"],
