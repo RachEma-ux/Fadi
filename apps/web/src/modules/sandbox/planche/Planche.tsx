@@ -914,6 +914,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
+import { creerIdentitePlancheEscaliers } from "./escaliers-droit-confirmation-hote";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
@@ -1839,6 +1840,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
   const niveauTravailRef = useRef<string | null>(null);
   const revisionEscaliersRef = useRef(0);
+  const [identitePlancheEscaliers] = useState(creerIdentitePlancheEscaliers);
   const poseEscalierHoteEnCours = useRef(false);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean } = {}) => {
     const avantHist = histRef.current;
@@ -9736,7 +9738,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
       if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
       const lire = () => ({
-        planche: indexRef.current,
+        planche: identitePlancheEscaliers(indexRef.current.courante),
         revision: revisionEscaliersRef.current,
         canalActif: plancheMontee.current
           && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
