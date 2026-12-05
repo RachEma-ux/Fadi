@@ -7223,6 +7223,13 @@
   color: #1b4d42;
   cursor: pointer;
 }
+/* Famille F17, lot 5 (n° 103) : onglets des dates, choix de la carte, boutons de désignation non choisis. */
+.sandbox-planche .planche-f17-dates button[aria-pressed="false"] {
+  font-weight: 400;
+  border-width: 1px;
+  border-color: #b7c9c0;
+  color: #4b5a52;
+}
 .sandbox-planche .planche-f17-ajouter {
   align-self: flex-start;
   font: inherit;
