@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { applyStudioCommands, newStudioDocument, type StudioCommand } from "@parcours/atelier-model";
 import { architectureDesignable, estOuverture, solidesDesignables } from "./designation";
-import { designer } from "./picking";
+import { designer } from "../../../lib/moteur-3d/picking";
 
 const boite = (id: string, layerId?: string): StudioCommand => ({ toolId: "studio.solide.boite", params: { id, type: "box", ...(layerId ? { layerId } : {}), placement: { origin: { x: 0, y: 0, z: 0 }, rotation: 0 }, width: 1, depth: 1, height: 1 } });
 const calque = (id: string, locked: boolean, visible = true): StudioCommand => ({ toolId: "studio.calque.modifier", params: { id, name: id, visible, locked } });

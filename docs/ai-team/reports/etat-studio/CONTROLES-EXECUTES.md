@@ -2,7 +2,7 @@
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` depuis le registre ; la CI (workflow
 > « Continuité de développement ») le recalcule à chaque commit et échoue s’il diffère : il est donc tenu au HEAD testé.
-> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `f09bd2e9c22fb4590d78e44247f6a55266851ab3fc6693451300b58272946f0e`.
+> Registre lu : `docs/workstreams/studio/task-register.json`, SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0`.
 
 **Une CI verte n’est pas une couverture exhaustive** (X.4-03) : elle prouve seulement que les contrôles listés en partie 1
 ont réussi aux exécutions citées. Les scénarios de la partie 2 ne sont pas couverts, quel que soit l’état de la CI.
@@ -120,6 +120,7 @@ la date et l’environnement de l’étape qui a réussi.
 | `apps/web/src/lib/inventaire-catalogues-outils.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 5 | 2 | 1 | 2026-10-19 12:39 | 2026-10-19 12:39 |
 | `apps/web/src/lib/local-store-migration.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 1 | 1 | 1 | 2026-10-26 03:10 | 2026-10-26 03:10 |
 | `apps/web/src/lib/local-store-quarantaine.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 3 | 1 | 1 | 2026-10-26 03:10 | 2026-10-26 03:10 |
+| `apps/web/src/lib/moteur-3d/picking.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 3 | 4 | 2 | 2026-10-19 10:41 | 2026-10-25 13:26 |
 | `apps/web/src/modules/atelier/nouveau/exact/moteur-exact.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 1 | 1 | 1 | 2026-10-18 22:20 | 2026-10-18 22:20 |
 | `apps/web/src/modules/collaboration/commandes-collaboration.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 1 | 1 | 1 | 2026-10-26 04:35 | 2026-10-26 04:35 |
 | `apps/web/src/modules/studio/batiment/batiment-ui.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 2 | 1 | 1 | 2026-10-26 10:40 | 2026-10-26 10:40 |
@@ -197,7 +198,6 @@ la date et l’environnement de l’étape qui a réussi.
 | `apps/web/src/modules/studio/vue3d/groupe-3d.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 4 | 2 | 1 | 2026-10-26 04:35 | 2026-10-26 04:35 |
 | `apps/web/src/modules/studio/vue3d/instanciation.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 2 | 1 | 1 | 2026-10-26 04:35 | 2026-10-26 04:35 |
 | `apps/web/src/modules/studio/vue3d/moteur-3d.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 4 | 1 | 1 | 2026-10-26 04:35 | 2026-10-26 04:35 |
-| `apps/web/src/modules/studio/vue3d/picking.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 3 | 4 | 2 | 2026-10-19 10:41 | 2026-10-25 13:26 |
 | `apps/web/src/modules/studio/vue3d/qualite-rendu.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 3 | 3 | 1 | 2026-10-25 20:16 | 2026-10-25 20:16 |
 | `apps/web/src/modules/studio/vue3d/scene-rendu.preuves-b.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 1 | 1 | 1 | 2026-10-25 21:49 | 2026-10-25 21:49 |
 | `apps/web/src/modules/studio/vue3d/scene-rendu.preuves-d2.test.ts` | suite Vitest / node --test du job validate ou du workflow cité | 2 | 1 | 1 | 2026-10-25 21:49 | 2026-10-25 21:49 |

@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { applyStudioCommands, newStudioDocument, studioMesh3d, type StudioCommand } from "@parcours/atelier-model";
-import { designer } from "./picking";
+import { designer } from "../../../lib/moteur-3d/picking";
 import { cleForme, impactDe, SceneRendu, SEUIL_INSTANCIATION, type EntreeRendu } from "./scene-rendu";
 
 const aspect = { couleur: 0xb9d3cf, mode: "shaded" as const, apparence: false, double: false };

@@ -15,6 +15,8 @@ import type { AppareilElectrique, CableElectrique, Circuit } from "./reseaux-ele
 import type { ObjetEscalierV2 } from "./objet-escalier-v2.js";
 import type { Escalier } from "./escaliers.js";
 import type { GardeCorps } from "./garde-corps.js";
+import type { MenuiserieGeneree } from "./menuiseries-generees.js";
+import type { SolPlinthes } from "./sols-plinthes.js";
 import type { Rampe } from "./rampes.js";
 import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
@@ -503,6 +505,8 @@ export interface BaieMur {
   readonly cote: "gauche" | "droite";
   /** (C2, D4b, D7-F11-195) Repère de menuiserie saisi (« F1 », « P2 » …) ; absent = « ? » sur l'étiquette. */
   readonly repere?: string;
+  /** (Famille F07, lot 5) Menuiserie générée liée à la baie (`annotations.menuiseriesGenerees`) ; elle suit la baie. */
+  readonly menuiserie?: Id;
 }
 
 /**
@@ -705,6 +709,10 @@ export interface Annotations {
   readonly gardeCorps?: Readonly<Record<Id, GardeCorps>>;
   /** (Famille F07, lot 3, point 94) Rampes par tronçons ; opérations dans `rampes.ts`. */
   readonly rampes?: Readonly<Record<Id, Rampe>>;
+  /** (Famille F07, lot 5) Menuiseries générées depuis les baies ; opérations dans `menuiseries-generees.ts`. */
+  readonly menuiseriesGenerees?: Readonly<Record<Id, MenuiserieGeneree>>;
+  /** (Famille F07, lot 6, point 108) Sol et plinthes générés depuis les locaux ; opérations dans `sols-plinthes.ts`. */
+  readonly solsPlinthes?: Readonly<Record<Id, SolPlinthes>>;
   /** (Cas 4, lot C1, étape 5, D3-F3-027) Variantes nommées de toute la Planche ; opérations dans `variantes.ts`. */
   readonly variantes?: Readonly<Record<Id, Variante>>;
   /** (Cas 4, suite C1, point 2 : D4-F5-004) Types de murs en couches de la Planche ; opérations dans `types-murs.ts`. */
@@ -766,6 +774,8 @@ export interface AnnotationsMutables {
   escaliersV2: Record<Id, ObjetEscalierV2>;
   gardeCorps: Record<Id, GardeCorps>;
   rampes: Record<Id, Rampe>;
+  menuiseriesGenerees: Record<Id, MenuiserieGeneree>;
+  solsPlinthes: Record<Id, SolPlinthes>;
   variantes: Record<Id, Variante>;
   typesMurs: Record<Id, TypeMur>;
   motifs: Record<Id, MotifHachure>;

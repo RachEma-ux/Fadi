@@ -1,7 +1,7 @@
 # Rapprochements d'agrégation des recettes Studio
 
 > Document **généré** par `node scripts/registre/etat-studio.mjs --ecrire` (module `scripts/registre/rattachements-studio.mjs`) ;
-> la CI le recalcule à chaque commit. Registre SHA-256 `f09bd2e9c22fb4590d78e44247f6a55266851ab3fc6693451300b58272946f0e`.
+> la CI le recalcule à chaque commit. Registre SHA-256 `eb6b56915c3f64803f8b7a937b97ee215d4f732d5e231cc16b723239bcbfb8e0`.
 
 Pour chaque agrégat (A.2-09, REC-A-02, REC-B-01, REC-C-02, REC-E-01, REC-E-02, F.3-04, J6), chaque TEST-xxx / AC-xxx cité
 (relu dans la description du registre ; facettes déclarées pour REC-B-01 et J6, qui n'en citent pas) est rapproché de
@@ -69,7 +69,7 @@ et ne déclare aucun agrégat clos : le report des preuves et la clôture resten
 | Groupe | Cité | Obligation | Statut / tests | Preuves exécutées au registre | Preuves au code hors registre (lots à reporter, ou partielles) | Ce qui manque réellement |
 |---|---|---|---|---|---|---|
 | cités par la description | TEST-022 | TEST-022 | Vérifié / Exécuté | `apps/web/src/modules/studio/planche2d/mesure-spatiale.test.ts` (1) | — | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. |
-| cités par la description | TEST-023 | TEST-023 | Vérifié / Exécuté | `apps/web/src/modules/studio/vue3d/picking.test.ts` (2) | — | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. |
+| cités par la description | TEST-023 | TEST-023 | Vérifié / Exécuté | `apps/web/src/lib/moteur-3d/picking.test.ts` (2) | — | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. |
 | cités par la description | TEST-024 | TEST-024 | Vérifié / Exécuté | `apps/web/e2e/studio-navigation.mjs` (2) | — | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. |
 | cités par la description | TEST-025 | TEST-025 | Vérifié / Exécuté | `apps/web/src/modules/studio/planche2d/rendus/comparaison-moteurs.test.ts` (2), `apps/web/e2e/studio-rendu.mjs` (1) | — | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. Pour TR-EX-100 à 104, les écarts réels relevés sont publiés dans docs/ai-team/reports/claude-f4-tracabilite/TRACABILITE-EX.md. |
 | cités par la description | AC-004 | TR-AC-004 | Vérifié / Exécuté | `apps/web/src/modules/studio/planche2d/ambiguites.preuves-g2.test.ts` (3), `apps/web/e2e/studio-g2.mjs` (4) | partielles : `apps/web/src/modules/studio/planche2d/accrochage.preuves-b.test.ts` (2) | rien au dépôt ; reste hors dépôt : Conserver la preuve ; recette utilisateur sur appareil réel non évaluée. |

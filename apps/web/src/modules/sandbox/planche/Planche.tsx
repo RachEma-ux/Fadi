@@ -137,6 +137,19 @@ import {
   definitionDepuisFichier,
   suivreOuvertures,
   suivreAppareils,
+  suivreCables,
+  cablesDuCircuit,
+  cablesSansAppareil,
+  supprimerCable,
+  nomenclatureAppareils,
+  nomenclatureCables,
+  csvNomenclatureElectrique,
+  longueurCable,
+  ID_TRACER_CABLES,
+  apercuOutilCable,
+  MOTIFS_ERREUR_CABLE,
+  type EtatCable,
+  type ParametresOutilCable,
   apercuTrame,
   poserTrame,
   appareilsSansSupport,
@@ -520,6 +533,13 @@ import {
   nomCircuitSuivant,
   supprimerCircuit,
   lireNombreSaisi,
+  calculerCalepinage,
+  calepiner,
+  calepinageDe,
+  csvDecompteCalepinage,
+  departSurFace,
+  modifierCalepinage,
+  nomCalepinage,
   type JonctionMur,
   type ReferenceMur,
   type GenreBaie,
@@ -548,6 +568,17 @@ import {
   lireRampe,
   erreurParametresRampe,
   type ParametresOutilRampe,
+  menuiserieDeOccurrence,
+  modifierMenuiserie,
+  retirerMenuiserie,
+  repereMenuiserie,
+  suivreMenuiseries,
+  type ParametresMenuiserie,
+  solPlinthesDeOccurrence,
+  modifierSolPlinthes,
+  retirerElementSolPlinthes,
+  suivreSolsPlinthes,
+  type ParametresSolPlinthes,
   resegmenterCourbe,
   escalierIntact,
   dalleDArrivee,
@@ -803,13 +834,15 @@ import { IconeSandbox, Pictogramme } from "../pictogrammes/Pictogramme";
 import { curseurOutil } from "../pictogrammes/curseur";
 import { usePreferencesSandbox } from "../preferences/usePreferencesSandbox";
 import { PanneauPersonnaliser } from "../preferences/PanneauPersonnaliser";
-import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
+import { COMMANDES_CONTROLE, disponibiliteControle, type IdCommandeControle, COMMANDES_RESERVES, disponibiliteReserve, type IdCommandeReserve, COMMANDES_ENVELOPPE, disponibiliteEnveloppe, type IdCommandeEnveloppe, COMMANDES_CONSULTATION, disponibiliteConsultation, type IdCommandeConsultation, COMMANDES_FONDS, disponibiliteFond, type IdCommandeFond, COMMANDES_REFERENCES, disponibiliteReference, type IdCommandeReference, COMMANDES_PDF, disponibilitePdf, type IdCommandePdf, COMMANDES_DXF, disponibiliteDxf, type IdCommandeDxf, COMMANDES_TRAVAUX, disponibiliteTravaux, type IdCommandeTravaux, COMMANDES_IFC, disponibiliteIfc, type IdCommandeIfc, COMMANDES_FABRICANT, disponibiliteFabricant, type IdCommandeFabricant, COMMANDES_KML, disponibiliteKml, type IdCommandeKml, COMMANDES_REDRESSEMENT, disponibiliteRedressement, type IdCommandeRedressement, COMMANDES_SOLEIL, type IdCommandeSoleil, COMMANDES_TERRAIN, disponibiliteTerrain, type IdCommandeTerrain, COMMANDES_VISIONNEUSE, disponibiliteVisionneuse, type IdCommandeVisionneuse, COMMANDES_LOT, disponibiliteLot, type IdCommandeLot, COMMANDES_NUAGE, disponibiliteNuage, type IdCommandeNuage, COMMANDES_TELEMETRE, COMMANDES_PLAN_DE_VOL, disponibilitePlanDeVol, type IdCommandePlanDeVol, COMMANDES_SCENE_PRESENTATION, disponibiliteScenePresentation, type IdCommandeScenePresentation, COMMANDES_LECTEUR, disponibiliteLecteur, COMMANDES_PUBLICATION, disponibilitePublication, type IdCommandePublication, COMMANDES_BIBLIOTHEQUE, COMMANDES_ELEVATIONS, COMMANDES_TYPES_MURS, COMMANDES_MENUISERIES, COMMANDES_EDITION_MUR, disponibiliteEditionMur, type IdCommandeEditionMur, COMMANDES_SESSION_DESSIN, COMMANDES_RESEAUX, disponibiliteSoleil, COMMANDES_REPETER, COMMANDES_MATIERES, type IdCommandeMatiere, COMMANDES_AGENTS, COMMANDES_HISTORIQUE, COMMANDES_RESERVATION, COMMANDES_REDUCTION_MAILLAGE, disponibiliteReductionMaillage, COMMANDES_VOLUME_BATIMENT, disponibiliteVolumeBatiment, COMMANDES_MURS_SCAN, disponibiliteMursScan, COMMANDES_CONGE, disponibiliteConge, COMMANDES_DYNAMIQUE, disponibiliteDynamique, type IdCommandeDynamique, COMMANDES_EMPLACEMENT, disponibiliteEmplacement, type IdCommandeEmplacement, COMMANDES_SCRIPTS, disponibiliteScripts, type IdCommandeScripts, COMMANDES_NUMEROTATION, disponibiliteNumerotation, type IdCommandeNumerotation, COMMANDES_NIVEAUX, disponibiliteNiveau, type IdCommandeNiveau, COMMANDES_LOCAUX, disponibiliteLocal, type IdCommandeLocal, COMMANDES_MUR, disponibiliteMur, type IdCommandeMur, COMMANDES_PLAN, disponibilitePlan, type IdCommandePlan, COMMANDES_FEUILLES, disponibiliteFeuille, type IdCommandeFeuille, COMMANDES_ACCROCHAGE, GENRE_FORCE, disponibiliteAccrochage, type IdCommandeAccrochage, disponibiliteDebit, type IdCommandeDebit, COMMANDES_DECOUPE, disponibiliteDecoupe, type IdCommandeDecoupe, COMMANDES_PIECE, COMMANDES_BARRE_PIECE, disponibilitePiece, occurrenceSeuleSelectionnee, type IdCommandePiece, COMMANDES_CONTEXTE, COMMANDES_DEBIT, COMMANDES_NAVIGATEUR, COMMANDES_OBJETS, COMMANDES_VUE, COMMANDE_DETACHER_LIEN, COMMANDE_FINALISER_VOLUME, PAS_ZOOM, ciblesDeplacement, disponibiliteNavigateur, disponibiliteObjet, disponibiliteVue, type IdCommandeVue, filAriane, liensRompus, type EtatSelectionObjets, type IdCommandeContexte, type IdCommandeNavigateur, type IdCommandeObjet } from "./commandes-objets";
 import { BarreOutilsFlottante, type BoutonBarre } from "./BarreOutilsFlottante";
 import { barreDeLOutil, barresLivrees, barresPersonnelles, entreesDe, extensionDeLaCommande, groupeDeCommande, idBarreGroupe, nomDeCopie, normaliserBarres, type BarreNommee } from "./barres-nommees";
 import { SECTIONS } from "./barres-outils";
 import { PanneauProfiles, type ChoixSection } from "./panneau-profiles";
 import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
+import type { PanneauPlanDecoupe as TypePanneauPlanDecoupe, PlanDecoupeVue as TypePlanDecoupeVue } from "./panneau-plan-decoupe";
+import { REGLAGES_DECOUPE_DEFAUT, type ReglagesDecoupe, cleMatiere, matiereAffichee, texteSuiteCoupes } from "./panneau-plan-decoupe-etat";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
 import { motifResteSolide } from "./motif-solide";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
@@ -854,6 +887,10 @@ import { BarreGardeCorps, type ChampGardeCorps, type SaisieGardeCorpsBarre } fro
 import { PanneauGardeCorps } from "./panneau-garde-corps";
 import { BarreRampe, type ChampRampe, type SaisieRampeBarre } from "./barre-rampe";
 import { PanneauRampe, ProfilRampe } from "./panneau-rampe";
+import { BarreMenuiserie, type ChampMenuiserie, type SaisieMenuiserieBarre } from "./barre-menuiserie";
+import { PanneauMenuiserie } from "./panneau-menuiserie";
+import { BarreSolPlinthes, type ChampSolPlinthes, type SaisieSolPlinthesBarre } from "./barre-sol-plinthes";
+import { PanneauSolPlinthes } from "./panneau-sol-plinthes";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
@@ -863,7 +900,7 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
-import { PanneauReseaux, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
+import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
 const TAILLE_SYMBOLE_APPAREIL = 0.12;
 const COULEUR_BALISE_ELECTRICITE = "#c2410c";
@@ -884,6 +921,7 @@ import { calculerMursScan, imageGriseDuFond, type IssueScan } from "./murs-scan-
 import { calculerReduction, revisionContenu, type IssueReduction } from "./reduction-hors-fil";
 import { type ModificationFeuille, poseDeElement } from "@parcours/sandbox-planche-model";
 import { declarerEnPanneau, definirMatierePanneau, modifierPanneau, reperesPanneau, type ChangementPanneau } from "@parcours/sandbox-planche-model";
+import { type DecoupeMatiere, optimiserDecoupe, pagesPlansDecoupe } from "@parcours/sandbox-planche-model";
 import { chantsParMatiere, csvDebitPanneaux, etiquettesPanneaux, lignesExportables, listeDebitPanneaux, reperesPanneauxRenumerotes, totauxParMatiere, trierDebitPanneaux, type LignePanneau } from "@parcours/sandbox-planche-model";
 import { lireBibliothequeElements, type ElementLu } from "./bibliotheque-client";
 import { chercherClassification } from "./classifications-client";
@@ -899,6 +937,7 @@ import { BarreMur } from "./barre-mur";
 import { BarreBaie, type SaisieBaieBarre } from "./barre-baie";
 import { BarrePinceau } from "./barre-pinceau";
 import { BarreDalle, type SaisieDalleBarre } from "./barre-dalle";
+import { BarreCalepinage, SectionCalepinage, lireMesuresCalepinage, lireSaisieCalepinage, saisieCalepinageVide, saisieDeReglages, type EtatBarreCalepinage, type SaisieCalepinage } from "./barre-calepinage";
 import { PanneauCopierChemin, PanneauDeformer, PanneauEtirer, PanneauLirePente, PanneauPlier, PanneauProjeterFace, PanneauRendreCoplanaire } from "./panneau-modification-f02";
 import { BarreToiture, type SaisieToitureBarre } from "./barre-toiture";
 import { BarreEscalier, type SaisieEscalierBarre } from "./barre-escalier";
@@ -915,6 +954,7 @@ import { LOCALE } from "../../../lib/i18n";
 import { sectionDepuisFace, sectionSaisie } from "./sections-planche";
 import { BoutonOutils, titreOperation, type CommandeListe, type FamilleExtension, type LigneBarre } from "./BoutonOutils";
 import { avancerCaptureEscalier, captureEscalierInitiale, type EtatCaptureEscalier, type ImplantationEscalier } from "./capture-escalier-natif";
+import { creerIdentitePlancheEscaliers } from "./escaliers-droit-confirmation-hote";
 import { ACTION_MODIFIER_DROIT_NATIF, modifierEscalierDroitDepuisCarte, ACTION_ESCALIER_DROIT_NATIF, ACTION_POSER_ETUDE_ESCALIER, ACTION_LIRE_ETUDE_ESCALIER, poserEscalierDroitDepuisCarte, poserEtudeEscalierDepuisCarte, lireEtudeEscalierDepuisCarte } from "./escaliers-droit-raccord-hote";
 import { CarteEscalierBimHote } from "./carte-escalier-bim-hote";
 import { traduireReponseEscalierPourCarte } from "./escaliers-v2-i18n";
@@ -1034,6 +1074,8 @@ interface CrochetRecette {
       propositionsMurs: () => Readonly<Record<string, number>> | null;
       apercuEscalier: () => number;
       apercuConge: () => Readonly<Record<string, number>> | null;
+      /** (F12, lot 4) Contours d'éléments de l'aperçu du calepinage ; `null` sans aperçu. */
+      apercuCalepinage: () => number | null;
       /** F21, lot 1 : polylignes des symboles d'appareils et de l'aperçu de trame dessinées par la vue. */
       reseaux: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
@@ -1115,7 +1157,7 @@ type AttenteFabrication =
   | { readonly genre: "ecart"; readonly avant: Modele; readonly apres: Modele; readonly selection: readonly string[]; readonly dans: string | undefined; readonly chemin: readonly string[]; readonly ecart: number }
   | { readonly genre: "profondeur"; readonly definition: string; readonly cle: string; readonly apres: Modele };
 type CibleGabarit = { readonly definition: string; readonly nom: string; readonly occurrence: string; readonly chemin: readonly string[] };
-type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "reseaux-electriques";
+type Panneau = "metres" | "personnaliser" | "instructeur" | "materiaux" | "balises" | "info-entite" | "composants" | "styles" | "ombres" | "scenes" | "affichage" | "adoucir" | "info-modele" | "navigateur" | "debit" | "reperes" | "controle" | "dynamique" | "emplacement" | "scripts" | "niveaux" | "locaux" | "numerotation" | "plan-vectoriel" | "feuilles" | "reserves" | "enveloppe" | "consultations" | "fonds" | "references" | "pdf-recu" | "accrochage" | "metre-mesure" | "feuilles-dxf" | "statut-travaux" | "gabarit" | "echange-import" | "echange-export" | "natif-image" | "coller-trace" | "versions-jalons" | "comparer" | "brouillon" | "fiche-projet" | "extrusion" | "composants-agence" | "soustraire" | "vues-mesures" | "ifc-structure" | "import-ifc" | "import-fabricant" | "import-kml" | "redressement" | "visionneuse" | "lot-echange" | "nuage" | "telemetre" | "variantes" | "bibliotheque" | "elevations" | "types-murs" | "menuiseries" | "scinder-mur" | "joindre-murs" | "session-dessin" | "plan-de-vol" | "scene-presentation" | "agents" | "propositions" | "reduire-maillage" | "volume-batiment" | "murs-scan" | "conge" | "publication" | "terrain-site" | "garde-corps" | "rampe" | "menuiserie" | "sol-plinthes" | "reseaux-electriques" | "plan-decoupe";
 /**
  * Colonne de droite (lot 4, comme le plateau de SketchUp) : chaque panneau à un clic, dans l'ordre du registre, Info
  * modèle en bas (emplacement « colonne-bas ») ; la sous-liste « Objets et vue » a disparu.
@@ -1130,9 +1172,9 @@ const pictoPanneau = (id: Panneau): DescriptionPictogramme => entreePanneau(id).
 /** Panneaux au cadre commun (titre, fermer) ; Instructeur, Matériaux et Balises ont le leur. */
 const PANNEAUX_COMMUNS: ReadonlySet<string> = new Set([...entreesSandbox("panneau").map((p) => p.id).filter((id) => id !== "instructeur" && id !== "materiaux" && id !== "balises" && id !== "agents" && id !== "propositions"), "accrochage", "metre-mesure", "gabarit", "echange-import", "echange-export", "natif-image", "coller-trace", "versions-jalons", "comparer", "brouillon", "fiche-projet", "extrusion", "composants-agence", "soustraire", "vues-mesures"]);
 /** Panneaux du cas 4 du catalogue : leur en-tête montre leur icône et le raccourci qui les ouvre (maquettes des étapes). */
-const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques"]);
+const PANNEAUX_EN_TETE_COMPLETE: ReadonlySet<string> = new Set(["niveaux", "locaux", "metres", "plan-vectoriel", "feuilles", "reserves", "enveloppe", "consultations", "fonds", "references", "pdf-recu", "feuilles-dxf", "statut-travaux", "ifc-structure", "import-ifc", "import-fabricant", "import-kml", "redressement", "visionneuse", "lot-echange", "nuage", "telemetre", "variantes", "bibliotheque", "elevations", "menuiseries", "types-murs", "scinder-mur", "joindre-murs", "session-dessin", "plan-de-vol", "scene-presentation", "reduire-maillage", "volume-batiment", "murs-scan", "conge", "publication", "terrain-site", "reseaux-electriques", "plan-decoupe"]);
 /** Commande qui ouvre un panneau quand elle ne porte pas son nom (Fichier ▸ Partager un lien → Liens de consultation). */
-const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation" };
+const COMMANDE_DU_PANNEAU: Readonly<Record<string, string>> = { consultations: "partager-lien", publication: "publier-presentation", "plan-decoupe": "optimiser-decoupe" };
 /** Précision d'affichage (Info modèle) : préférence de l'appareil (R10), jamais une donnée de la Planche. */
 /** Longueurs en mètres d'un texte d'outil (« 2.40 m », « ~ 1,5 m ») réécrites dans l'unité du projet ; mètres : inchangé. */
 export function convertirLongueursAffichees(texte: string, unite: UniteSaisie | undefined, sep: "." | ","): string {
@@ -1418,6 +1460,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const boiteNuageRef = useRef<(b: BoiteNuage) => void>(() => {});
   /** (Cas 4, lot C4, étape 7f) Clic de l'outil Sélection sur un point mesuré, panneau du nuage ouvert : le choisit. */
   const choisirPointNuageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  /** (F12, lot 4) Barre « Calepiner » ouverte : un clic sur la face place le départ ; Mesures et Entrée ; Échap ferme. */
+  const choisirDepartCalepinageRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
+  const mesuresCalepinageRef = useRef<(texte: string) => boolean>(() => false);
+  const fermerCalepinageRef = useRef<() => boolean>(() => false);
   const choisirCoupeRef = useRef<(ev: EvenementOutil) => boolean>(() => false);
   const captureEscalierRef = useRef<{
     cle: number; z: readonly [number, number]; etat: EtatCaptureEscalier;
@@ -1439,6 +1485,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
   /** (F21, lot 1) Appareil à poser, choisi au panneau Réseaux électriques (la place vient de la vue). */
   const parametresAppareilRef = useRef<ParametresOutilAppareil | null>(null);
+  /** (F21, lot 2) Circuit du câble à tracer, choisi au panneau Réseaux électriques. */
+  const parametresCableRef = useRef<ParametresOutilCable | null>(null);
   /** (F21, lot 1) Mode trame : le champ Mesures prend « 3x2 » ou un entraxe ; rend `true` s'il a pris la saisie. */
   const saisieTrameRef = useRef<(texte: string) => boolean>(() => false);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
@@ -1446,6 +1494,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Famille F07, lot 3 : niveaux et valeurs de l'outil Rampe ; double-clic sur une rampe : son panneau s'ouvre.
   const rampeRef = useRef<ParametresOutilRampe | null>(null);
   const ouvrirRampeRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 5 : valeurs de l'outil Menuiserie ; double-clic sur une menuiserie générée : son panneau s'ouvre.
+  const menuiserieRef = useRef<ParametresMenuiserie | null>(null);
+  const ouvrirMenuiserieRef = useRef<(id: string, occurrence: string) => void>(() => {});
+  // Famille F07, lot 6 : valeurs de l'outil Sol et plinthes ; double-clic sur un sol ou une plinthe générés : leur panneau.
+  const solPlinthesRef = useRef<ParametresSolPlinthes | null>(null);
+  const ouvrirSolPlinthesRef = useRef<(id: string, occurrence: string) => void>(() => {});
   const toitureRef = useRef<{ type: TypeToiture; pente: number | null; epaisseur: number; decalage: number } | null>({ type: "deux-pans", pente: 35, epaisseur: 0.3, decalage: 0 });
   /** Pente saisie dans la barre de la Toiture, gardée même quand la barre est sur « Plate » (passage d'une plate en pente). */
   const penteBarreToitureRef = useRef<number | null>(35);
@@ -1459,6 +1513,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Lot L14 : réglages de la liste de débit (portée, renumérotation, masse volumique déclarée avec sa source, tri).
   const [reglagesDebit, setReglagesDebit] = useState<ReglagesDebit>(REGLAGES_DEBIT_DEFAUT);
   const [noteDebit, setNoteDebit] = useState<string | null>(null);
+  // F08, lot 2 : réglages du Plan de coupe (état d'interface) et dernier résultat d'« Optimiser ».
+  const [reglagesDecoupe, setReglagesDecoupe] = useState<ReglagesDecoupe>(REGLAGES_DECOUPE_DEFAUT);
+  const [decoupes, setDecoupes] = useState<DecoupeMatiere[] | null>(null);
   // Extension « Contrôle et nettoyage » : ce que le nettoyage retire (choix de la séance) et le dernier résultat.
   const [choixNettoyage, setChoixNettoyage] = useState<ChoixNettoyage>(CHOIX_NETTOYAGE_DEFAUT);
   const [noteControle, setNoteControle] = useState<string | null>(null);
@@ -1767,7 +1824,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(escalierRef.current ? { parametresEscalier: escalierRef.current } : {}),
       ...(gardeCorpsRef.current ? { parametresGardeCorps: gardeCorpsRef.current } : {}),
       ...(rampeRef.current ? { parametresRampe: rampeRef.current } : {}),
+      ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
+      ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
+      ...(parametresCableRef.current ? { parametresCable: parametresCableRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1840,6 +1900,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   /** Niveaux d'étage (cas 4) : niveau de travail, auquel les objets créés à la racine sont rattachés. État d'interface. */
   const niveauTravailRef = useRef<string | null>(null);
   const revisionEscaliersRef = useRef(0);
+  const [identitePlancheEscaliers] = useState(creerIdentitePlancheEscaliers);
   const poseEscalierHoteEnCours = useRef(false);
   const poserHistorique = useCallback((h0: Historique, _options: { libelle?: string; envoyer?: boolean; distant?: boolean; auteur?: string; sansJournal?: boolean } = {}) => {
     const avantHist = histRef.current;
@@ -1881,6 +1942,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       } catch {
         // Un appareil qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
       }
+      // F21, lot 2 : chaque câble refait son chemin depuis ses appareils (coins glissés gardés), dans le même pas.
+      try {
+        const suivi = suivreCables(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
+      }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
     // copie modifiée ou effacée par l'opération devient une exception locale.
@@ -1901,6 +1969,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
       } catch {
         // Une ouverture qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
+      }
+    }
+    // Famille F07, lot 5 : une menuiserie générée suit sa baie (dimensions, genre, mur scindé, déplacé ou changé de type)
+    // dans le même pas d'historique ; sa baie disparue, elle est retirée ; modifiée à la main, elle n'est plus suivie.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreMenuiseries(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Une menuiserie qui ne peut pas suivre reste telle quelle : jamais de perte de l'opération.
+      }
+    }
+    // Famille F07, lot 6 : sol et plinthe suivent leur local (face redessinée, supprimé) et les baies qui le bordent, dans
+    // le même pas d'historique ; modifiés à la main, ils ne sont plus suivis.
+    if (h.present.operation !== null && h.futur.length === 0 && h.present !== avantHist.futur[0] && h.present.modele !== avantHist.present.modele) {
+      try {
+        const suivi = suivreSolsPlinthes(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Un sol ou une plinthe qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
       }
     }
     // Cas 4, lot C1, étape 5 (D3-F3-027) : ce que l'opération crée va dans la variante active ; un objet de la base
@@ -1981,11 +2069,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const gcOuvert = tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? gardeCorpsDeOccurrence(ctx.modele, tr.dans) : null;
       // Famille F07, lot 3 : de même, un double-clic sur une rampe ouvre son panneau.
       const rampeOuverteClic = !gcOuvert && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? rampeDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 5 : de même, un double-clic sur une menuiserie générée ouvre son panneau.
+      const menuiserieOuverteClic = !gcOuvert && !rampeOuverteClic && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? menuiserieDeOccurrence(ctx.modele, tr.dans) : null;
+      // Famille F07, lot 6 : de même, un double-clic sur un sol ou une plinthe générés ouvre leur panneau.
+      const solPlinthesOuvertClic = !gcOuvert && !rampeOuverteClic && !menuiserieOuverteClic && tr.dans && ctx.dans === undefined && ev.genre === "clic" && ev.double ? solPlinthesDeOccurrence(ctx.modele, tr.dans) : null;
       if (gcOuvert) {
         ouvrirGardeCorpsRef.current(gcOuvert.id, gcOuvert.occurrence);
         change = true;
       } else if (rampeOuverteClic) {
         ouvrirRampeRef.current(rampeOuverteClic.id, rampeOuverteClic.occurrence);
+        change = true;
+      } else if (menuiserieOuverteClic) {
+        ouvrirMenuiserieRef.current(menuiserieOuverteClic.id, menuiserieOuverteClic.occurrence);
+        change = true;
+      } else if (solPlinthesOuvertClic && tr.dans) {
+        ouvrirSolPlinthesRef.current(solPlinthesOuvertClic.id, tr.dans);
         change = true;
       } else if (tr.dans !== undefined) {
         poserDans(tr.dans ?? undefined, tr.chemin);
@@ -3427,6 +3525,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setGrille(false);
       return;
     }
+    if (fermerCalepinageRef.current()) return;
     setTexte(null);
     if (edition) {
       // Échap pendant la saisie d'un texte : le texte proposé reste (§4.26).
@@ -3465,6 +3564,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const valider = useCallback(() => {
     // Une saisie déjà validée n'est pas renvoyée : Entrée seule va à l'outil (confirmation du Mètre, fin de chaîne).
     const saisie = texteRef.current?.statut === "frappe" ? texteRef.current.texte.trim() : "";
+    if (mesuresCalepinageRef.current(saisie)) return;
     if (attenteNomJalonRef.current) {
       if (!saisie) return setMessage(t("planche.version.jalon-taper-nom"));
       setAttenteNomJalon(false);
@@ -3582,6 +3682,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             if (ev.genre === "clic") validerEditionRef.current();
             return;
           }
+          if (choisirDepartCalepinageRef.current(ev)) return;
           if (choisirPointNuageRef.current(ev)) return;
           if (choisirCoupeRef.current(ev)) return;
           envoyer(ev);
@@ -3652,6 +3753,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       propositionsMurs: () => vueRef.current?.propositionsMursAffichees() ?? null,
       apercuEscalier: () => vueRef.current?.apercuEscalierAffiche() ?? 0,
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
+      apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
@@ -4826,6 +4928,48 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     operer(t("planche.debit.effacer-etiquettes"), (m) => ({ modele: effacerEtiquettesPieces(m).modele }));
   };
+  // F08, lot 2 (validation 101) : un résultat ne vaut que pour les lignes et le trait de scie qui l'ont produit.
+  useEffect(() => setDecoupes(null), [lignesPanneaux, reglagesDecoupe.trait]);
+  const nomMatiereDecoupe = (id: string | null) => (id ? (hist.present.modele.annotations?.materiaux?.[id]?.nom ?? id) : t("planche.debit.panneaux.sans-matiere"));
+  const disponibiliteCommandeDecoupe = (id: IdCommandeDecoupe) => disponibiliteDecoupe(id, { pieces: lignesPanneaux.length, formats: (decoupes ?? []).reduce((s, d) => s + d.formats.length, 0) });
+  /** Trait de scie saisi en mm, en mètres ; vide ou illisible = `null` (« non évalué »). */
+  const traitDecoupe = (): number | null => {
+    const v = reglagesDecoupe.trait.trim() === "" ? null : lireNombreSaisi(reglagesDecoupe.trait);
+    return v === null || !(v >= 0) ? null : v / 1000;
+  };
+  const executerDecoupe = (id: IdCommandeDecoupe) => {
+    if (id === "optimiser-decoupe") setPanneau("plan-decoupe");
+    if (!disponibiliteCommandeDecoupe(id).disponible) return;
+    if (id === "optimiser-decoupe") {
+      const r = optimiserDecoupe(hist.present.modele, lignesPanneaux, traitDecoupe());
+      setDecoupes(r);
+      setReglagesDecoupe((x) => ({ ...x, format: 0 }));
+      const evaluees = r.filter((d) => d.nonEvalue === null);
+      const nonEvaluees = r.filter((d) => d.nonEvalue !== null).map((d) => nomMatiereDecoupe(d.materiau));
+      const details = evaluees.map((d) => t(d.formats.length === 1 ? "planche.decoupe.note.matiere.un" : "planche.decoupe.note.matiere", { formats: String(d.formats.length), pieces: String(d.formats.reduce((s, f) => s + f.pieces.length, 0)), chute: String(Math.round((d.tauxChute ?? 0) * 100)), matiere: nomMatiereDecoupe(d.materiau) }));
+      const reste = nonEvaluees.length > 0 ? t("planche.decoupe.note.non-evalue", { matieres: nonEvaluees.join(", ") }) : "";
+      setMessage(details.length > 0 ? t("planche.decoupe.note.optimisee", { details: details.join(" ; ") + (reste ? ` · ${reste}` : "") }) : t("planche.decoupe.note.aucune", { matieres: nonEvaluees.join(", ") }));
+      return;
+    }
+    const trait = traitDecoupe();
+    if (!decoupes || trait === null) return;
+    const pages = pagesPlansDecoupe(decoupes, trait, nomMatiereDecoupe, {
+      titre: (i, n) => t("planche.decoupe.pdf.titre", { numero: String(i), formats: String(n) }),
+      matiere: t("planche.decoupe.matiere"),
+      formatSaisi: t("planche.decoupe.pdf.format"),
+      traitSaisi: t("planche.decoupe.pdf.trait"),
+      pieces: t("planche.decoupe.pdf.pieces"),
+      coupes: t("planche.decoupe.pdf.coupes"),
+      chute: t("planche.decoupe.col.chute"),
+      filDuFormat: t("planche.decoupe.fil-du-format"),
+      suiteCoupes: texteSuiteCoupes,
+      projet: nomCourant,
+      pied: t("planche.decoupe.pdf.pied"),
+      separateur: LANGUE_INTERFACE === "en" ? "." : ",",
+    });
+    telechargerFichier(new Blob([pdfFeuilles(pages, "plans-de-coupe") as BlobPart], { type: "application/pdf" }), "plans-de-coupe.pdf");
+    setMessage(t(pages.length === 1 ? "planche.decoupe.note.exporte.un" : "planche.decoupe.note.exporte", { nombre: String(pages.length) }));
+  };
   /** Extension « Contrôle et nettoyage » : relevé de la Planche entière (calculé panneau ouvert, ou à la demande). */
   const rapportControle = useMemo(() => (panneau === "controle" ? controlerModele(hist.present.modele) : null), [panneau, hist.present.modele]);
   // Panneau fermé : le relevé n'est calculé que si l'extension est active, et une fois par modèle (pas à chaque rendu).
@@ -5474,17 +5618,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     else if (id === "ombres-cumulees") setNoteCumul(motif);
   };
   const executerSoleil = (id: IdCommandeSoleil) => {
-    if (id === "course-solaire") {
-      setPanneau("ombres");
-      choisirOutil(ID_COURSE_SOLAIRE);
-      return;
-    }
     const d = disponibiliteSoleil(id, etatSoleil());
     if (!d.disponible) {
       if (d.motif) {
         setMessage(t(d.motif));
         noterRefusSoleil(id, t(d.motif));
       }
+      return;
+    }
+    if (id === "course-solaire") {
+      setPanneau("ombres");
+      choisirOutil(ID_COURSE_SOLAIRE);
       return;
     }
     if (id === "heures-ensoleillement") {
@@ -5520,9 +5664,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   surPointObserveRef.current = (point) => {
     // Cas 4, lot C3, étape 1 : l'outil Altitude au point reçoit aussi le point cliqué.
     if (outilRef.current === ID_ALTITUDE_TERRAIN) return void altitudeAuPointClique(point);
+    // F17, lot R : sans Emplacement, rien n'est calculé (aucune latitude devinée).
+    if (!emplacementActif) {
+      setCourseSolaireCalc(null);
+      return void setMessage(t("planche.f17.course.refus.emplacement"));
+    }
     dernierPointObserve.current = point;
     const o = vueRef.current?.lireOptions() ?? options;
-    const fuseau = emplacementActif?.fuseau ?? null;
+    const fuseau = emplacementActif.fuseau ?? null;
     setCourseSolaireCalc(
       courseSolaire({
         point,
@@ -5531,7 +5680,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         latitude: o.latitude,
         longitude: emplacementActif ? emplacementActif.longitude : null,
         nord: o.nord,
-        decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, o.annee, mois, jour, 12) : null,
+        decalage: fuseau ? (mois, jour, heure) => decalageLegal(fuseau, o.annee, mois, jour, heure) : null,
         journee: courseJournee ? dateDuRang(o.annee, o.jour) : null,
       }),
     );
@@ -7949,6 +8098,110 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     demandeOutilRef.current("garde-corps");
     setMessage(t("planche.rampe.garde-corps.choisir", { repere: repereRampe(histRef.current.present.modele, id) }));
   };
+  /**
+   * Menuiserie (famille F07, lot 5, point 99) : valeurs saisies dans la barre, champs vides au départ ; leur contrôle se
+   * fait au clic, selon le genre de la baie visée (une porte n'a ni vitrage ni petits-bois).
+   */
+  const [saisieMenuiserie, setSaisieMenuiserie] = useState<SaisieMenuiserieBarre>({ dormant: "", profondeur: "", ouvrant: "", vitrage: "", seuil: "", pose: "tableau", decalage: "", colonnes: "1", rangees: "1", petitBois: "" });
+  const parametresMenuiserie = ((): ParametresMenuiserie => {
+    const n = (c: ChampMenuiserie) => lireNombreSaisi(saisieMenuiserie[c]) ?? Number.NaN;
+    return { dormant: n("dormant"), profondeur: n("profondeur"), ouvrant: n("ouvrant"), vitrage: n("vitrage"), seuil: saisieMenuiserie.seuil.trim() === "" ? 0 : n("seuil"), pose: saisieMenuiserie.pose, decalage: n("decalage"), colonnes: n("colonnes"), rangees: n("rangees"), petitBois: n("petitBois") };
+  })();
+  const cleMenuiserie = JSON.stringify(saisieMenuiserie);
+  useEffect(() => {
+    menuiserieRef.current = parametresMenuiserie;
+    rafraichir();
+  }, [cleMenuiserie, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Panneau d'une menuiserie rouverte (double-clic) : chaque valeur modifiée la régénère en un pas.
+  const [menuiserieOuverte, setMenuiserieOuverte] = useState<string | null>(null);
+  ouvrirMenuiserieRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setMenuiserieOuverte(id);
+    setPanneau("menuiserie");
+    const g = histRef.current.present.modele.annotations?.menuiseriesGenerees?.[id];
+    setMessage(t("planche.menuiserie.ouverte", { repere: g ? repereMenuiserie(histRef.current.present.modele, g) : "?" }));
+  };
+  const regenererMenuiserie = (id: string, nom: string, changement: Partial<ParametresMenuiserie>) =>
+    operer(nom, (m) => {
+      const r = modifierMenuiserie(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
+      const g = r.modele.annotations!.menuiseriesGenerees![id]!;
+      return { modele: r.modele, selection: [g.occurrence], message: t("planche.menuiserie.modifiee.ok", { repere: repereMenuiserie(r.modele, g) }) };
+    });
+  const modifierValeurMenuiserie = (id: string, champ: ChampMenuiserie, texte: string) => {
+    const v = lireNombreSaisi(texte);
+    if (v === null || v < 0) return setMessage(t("planche.menuiserie.erreur.nombre"));
+    regenererMenuiserie(id, t("planche.menuiserie.modifier"), { [champ]: v });
+  };
+  const retirerMenuiserieOuverte = (id: string) =>
+    operer(t("planche.menuiserie.retirer.operation"), (m) => {
+      const r = retirerMenuiserie(m, id);
+      if (!r.ok) return { modele: m, message: t(`planche.menuiserie.erreur.${r.erreur}`) };
+      return { modele: r.modele, selection: [], message: t("planche.menuiserie.retiree") };
+    });
+  /**
+   * Sol et plinthes (famille F07, lot 6, point 108) : valeurs saisies dans la barre, champs vides au départ ; un champ vide
+   * = élément non généré ; contrôle au clic.
+   */
+  const [saisieSolPlinthes, setSaisieSolPlinthes] = useState<SaisieSolPlinthesBarre>({ sol: "", hauteur: "", epaisseur: "" });
+  const parametresSolPlinthes = ((): ParametresSolPlinthes => {
+    const n = (c: ChampSolPlinthes) => (saisieSolPlinthes[c].trim() === "" ? null : (lireNombreSaisi(saisieSolPlinthes[c]) ?? Number.NaN));
+    return { sol: n("sol"), hauteur: n("hauteur"), epaisseur: n("epaisseur") };
+  })();
+  const cleSolPlinthes = JSON.stringify(saisieSolPlinthes);
+  useEffect(() => {
+    solPlinthesRef.current = parametresSolPlinthes;
+    rafraichir();
+  }, [cleSolPlinthes, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Panneau du sol et des plinthes rouverts (double-clic) : chaque valeur modifiée les régénère en un pas.
+  const [solPlinthesOuvert, setSolPlinthesOuvert] = useState<string | null>(null);
+  /** Plinthe ajoutée depuis le panneau : première valeur tapée (hauteur ou épaisseur) en attente de l'autre. */
+  const brouillonPlintheRef = useRef<{ readonly id: string; readonly hauteur?: number; readonly epaisseur?: number } | null>(null);
+  const numeroSolPlinthes = (m: typeof hist.present.modele, id: string) => {
+    const s = m.annotations?.solsPlinthes?.[id];
+    return (s && m.annotations?.locaux?.[s.local]?.numero) ?? "?";
+  };
+  ouvrirSolPlinthesRef.current = (id, occurrence) => {
+    setSelection([occurrence]);
+    setSolPlinthesOuvert(id);
+    setPanneau("sol-plinthes");
+    setMessage(t("planche.sol-plinthes.ouverte", { numero: numeroSolPlinthes(histRef.current.present.modele, id) }));
+  };
+  const regenererSolPlinthes = (id: string, nom: string, changement: Partial<ParametresSolPlinthes>) =>
+    operer(nom, (m) => {
+      const r = modifierSolPlinthes(m, id, changement);
+      if (!r.ok) return { modele: m, message: t(`planche.sol-plinthes.erreur.${r.erreur}`) };
+      const s = r.modele.annotations?.solsPlinthes?.[id];
+      const occ = s?.occurrencePlinthe ?? s?.occurrenceSol;
+      return { modele: r.modele, selection: occ ? [occ] : [], message: s ? t("planche.sol-plinthes.modifiee.ok", { numero: numeroSolPlinthes(r.modele, id) }) : t("planche.sol-plinthes.retiree") };
+    });
+  const modifierValeurSolPlinthes = (id: string, champ: ChampSolPlinthes, texte: string) => {
+    if (texte.trim() === "") {
+      // Vider la hauteur ou l'épaisseur retire la plinthe ; vider le sol retire le sol.
+      return regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), champ === "sol" ? { sol: null } : { hauteur: null, epaisseur: null });
+    }
+    const v = lireNombreSaisi(texte);
+    if (v === null || v <= 0) return setMessage(t("planche.sol-plinthes.erreur.nombre"));
+    // Plinthe absente : hauteur et épaisseur ne valent qu'ensemble ; la première tapée attend l'autre.
+    const e = histRef.current.present.modele.annotations?.solsPlinthes?.[id];
+    if (champ !== "sol" && e && (e.hauteur === null || e.epaisseur === null)) {
+      const b = brouillonPlintheRef.current?.id === id ? brouillonPlintheRef.current : { id };
+      const suite = { ...b, [champ]: v };
+      if (suite.hauteur === undefined || suite.epaisseur === undefined) {
+        brouillonPlintheRef.current = suite;
+        return setMessage(t("planche.sol-plinthes.plinthe.attente"));
+      }
+      brouillonPlintheRef.current = null;
+      return regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { hauteur: suite.hauteur, epaisseur: suite.epaisseur });
+    }
+    regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { [champ]: v });
+  };
+  const retirerElementSolPlinthesOuvert = (id: string, element: "sol" | "plinthe") =>
+    operer(t("planche.sol-plinthes.retirer.operation"), (m) => {
+      const r = retirerElementSolPlinthes(m, id, element);
+      if (!r.ok) return { modele: m, message: t(`planche.sol-plinthes.erreur.${r.erreur}`) };
+      return { modele: r.modele, selection: [], message: t("planche.sol-plinthes.retiree") };
+    });
   const [saisieToiture, setSaisieToiture] = useState<SaisieToitureBarre>({ type: "deux-pans", pente: "35", epaisseur: "0,30", base: "0,00" });
   const parametresToiture = (() => {
     const p = lireNombreSaisi(saisieToiture.pente);
@@ -9882,7 +10135,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const canal = p.fiche.panneaux.find((panneau) => panneau.id === panneauId);
       if (p.fiche.id !== "escaliers" || panneauId !== "escaliers" || !canal || ouvert?.extension !== p.fiche.id || ouvert.panneau !== panneauId) return Promise.resolve({ ok: false, erreur: "action_refusee", detail: "" });
       const lire = () => ({
-        planche: indexRef.current,
+        planche: identitePlancheEscaliers(indexRef.current.courante),
         revision: revisionEscaliersRef.current,
         canalActif: plancheMontee.current
           && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
@@ -9894,6 +10147,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         panneauActif: () => plancheMontee.current && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
           && panneauExtensionRef.current.panneau === panneauId,
       });
+      // La simulation ne crée rien et ne doit pas verrouiller une pose demandée au même instant.
+      if (action === ACTION_POSER_ETUDE_ESCALIER && (donnees as { mode?: unknown } | null)?.mode === "simulation") {
+        return poserEtudeEscalierDepuisCarte({
+          paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
+          dialoguer: async () => null,
+          appliquerSiCourant: () => false,
+        });
+      }
       if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
       poseEscalierHoteEnCours.current = true;
       const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
@@ -11724,7 +11985,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // L'outil « Poser un appareil électrique » (Maj+B, Maj+E) ouvre le panneau sur l'onglet Appareils, en mode pose ; « Trame
   // de luminaires » (Maj+B, Maj+G) l'ouvre en mode trame : un clic sur la face de sol d'un local le choisit, l'aperçu bleu
   // se met à jour, « Poser » pose toute la trame en un pas. Aucune hauteur, taille ni repère n'est fourni par la Planche.
-  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | null>(null);
+  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | null>(null);
+  // F21, lot 2 (maquettes f21-lot2a et f21-lot2b) : l'outil « Tracer les câbles » (Maj+B, Maj+J) ouvre le panneau sur
+  // l'onglet Circuits, en mode câble ; le circuit du câble se choisit au panneau (par défaut celui choisi dans la liste).
+  const [cableCircuit, setCableCircuit] = useState("");
+  const [cableChoisi, setCableChoisi] = useState<string | null>(null);
   const [reseauChoix, setReseauChoix] = useState("g:prise");
   const [reseauCircuit, setReseauCircuit] = useState("");
   const [reseauRepere, setReseauRepere] = useState("");
@@ -11765,6 +12030,61 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     if (panneau !== "reseaux-electriques") setReseauMode((x) => (x === "trame" ? null : x));
   }, [panneau]);
+  /**
+   * Appareil dessiné dans la vue : balise visible ; sur un mur, mur porteur non masqué et dans l'étage isolé (comme les
+   * battants des baies) ; au plafond ou au sol, dans la tranche d'altitude de l'étage isolé. Sert au dessin et à la visée
+   * de l'outil Tracer les câbles (un appareil caché ne se clique pas).
+   */
+  const appareilAffiche = (m: Modele, a: AppareilElectrique): boolean => {
+    if (a.balise && m.annotations?.balises?.[a.balise]?.visible === false) return false;
+    const etageVu = etageRef.current;
+    if (a.support !== null) {
+      const w = m.annotations?.murs?.[a.support];
+      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
+      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
+    }
+    const n = etageVu ? m.annotations?.niveaux?.[etageVu] : undefined;
+    if (!n || !a.point) return true;
+    return a.point.z >= n.altitude - 1e-6 && a.point.z < n.altitude + n.hauteur - 1e-6;
+  };
+  parametresCableRef.current = { circuit: circuitValide(cableCircuit), couleurBalise: COULEUR_BALISE_ELECTRICITE, visible: (a) => appareilAffiche(histRef.current.present.modele, a) };
+  useEffect(() => {
+    if (outilId === ID_TRACER_CABLES) {
+      setPanneau("reseaux-electriques");
+      setReseauOnglet("circuits");
+      setReseauMode("cable");
+      setReseauErreur(null);
+      setCableCircuit((c) => circuitValide(c) ?? circuitValide(reseauChoisi ?? "") ?? circuits(histRef.current.present.modele)[0]?.id ?? "");
+    } else setReseauMode((x) => (x === "cable" ? null : x));
+  }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Câbles posés, pour la liste par circuit de l'onglet Circuits. */
+  const lignesCables = ((): LigneCable[] => {
+    const m = hist.present.modele;
+    const signales = new Set(cablesSansAppareil(m).map((c) => c.id));
+    const rep = (id: string) => m.annotations?.appareils?.[id]?.repere ?? "?";
+    return circuits(m).flatMap((ci) =>
+      cablesDuCircuit(m, ci.id).map((c) => {
+        const trace = longueurCable({ ...c, reserve: null });
+        return { id: c.id, circuit: ci.id, nom: t("planche.reseaux.cables.de-a", { depart: rep(c.depart), arrivee: rep(c.arrivee) }), trace, reserve: c.reserve, total: longueurCable(c), signale: signales.has(c.id) };
+      }),
+    );
+  })();
+  const modifierCableUi = (id: string) => {
+    const c = hist.present.modele.annotations?.cables?.[id];
+    if (!c) return;
+    setCableCircuit(c.circuit);
+    parametresCableRef.current = { ...parametresCableRef.current!, circuit: c.circuit };
+    choisirOutil(ID_TRACER_CABLES);
+    configurerOutil("modifier", id);
+  };
+  const supprimerCableUi = (id: string) => {
+    const nom = lignesCables.find((c) => c.id === id)?.nom ?? id;
+    const r = supprimerCable(hist.present.modele, id);
+    if (!r.ok) return;
+    setCableChoisi(null);
+    const note = t("planche.reseaux.cables.supprime", { nom });
+    operer(note, () => ({ modele: r.modele, message: note }));
+  };
   const executerTrame = () => {
     if (panneau === "reseaux-electriques" && reseauMode === "trame") return setPanneau(null);
     if (outilRef.current === ID_APPAREIL_ELECTRIQUE) choisirOutil("selection");
@@ -11843,16 +12163,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!v) return;
     const m = hist.present.modele;
     const balises = m.annotations?.balises ?? {};
-    // Comme les battants des baies : mur porteur masqué ou hors de l'étage isolé, l'appareil n'est pas dessiné.
-    const etageVu = etageRef.current;
-    const murVisible = (a: AppareilElectrique) => {
-      if (a.support === null) return true;
-      const w = m.annotations?.murs?.[a.support];
-      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
-      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
-    };
     const appareils = Object.values(m.annotations?.appareils ?? {})
-      .filter((a) => (!a.balise || balises[a.balise]?.visible !== false) && murVisible(a))
+      .filter((a) => appareilAffiche(m, a))
       .flatMap((a) => {
         const lignes = symboleAppareil(m, a, TAILLE_SYMBOLE_APPAREIL);
         if (!lignes) return [];
@@ -11865,11 +12177,50 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const fictif: AppareilElectrique = { id: "apercu", element: saisieTrame.element, genre: saisieTrame.genre, repere: "", circuit: null, support: null, cote: null, distance: null, point: { x: p.x, y: p.y, z: apercuDeTrame.base.z }, local: null, hauteur: apercuDeTrame.hauteur, reference: apercuDeTrame.base.reference, balise: null };
         trame.push(...(symboleAppareil(m, fictif, TAILLE_SYMBOLE_APPAREIL) ?? []));
       }
-    v.poserReseaux(appareils.length || trame.length ? { appareils, trame } : null);
-  }, [hist.present.modele, apercuDeTrame, etageChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
+    // F21, lot 2 : câbles posés (balise masquée : cachés), le câble choisi dans la liste en bleu. Un câble est dessiné
+    // quand au moins un de ses appareils l'est : un câble d'un autre étage isolé est caché, un câble entre deux étages
+    // reste visible depuis chacun d'eux.
+    const affiche = (id: string) => {
+      const a = m.annotations?.appareils?.[id];
+      return !!a && appareilAffiche(m, a);
+    };
+    const cables = Object.values(m.annotations?.cables ?? {})
+      .filter((c) => (!c.balise || balises[c.balise]?.visible !== false) && (affiche(c.depart) || affiche(c.arrivee)))
+      .map((c) => ({ chemin: c.chemin, choisi: c.id === cableChoisi }));
+    v.poserReseaux(appareils.length || trame.length || cables.length ? { appareils, trame, cables } : null);
+  }, [hist.present.modele, apercuDeTrame, etageChoisi, cableChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que le panneau affiche en mode pose : lu de l'outil (appareil) ou de la saisie (trame). */
-  const poseReseaux = ((): PoseAppareilVue | TrameVue | null => {
+  /** Erreur de l'outil Tracer les câbles : la sienne, sinon le motif du refus de l'aperçu. */
+  const vueOutilErreurCable = (): string | null => {
+    const e = etatMachineRef.current as EtatCable | null;
+    if (!e) return null;
+    const ap = apercuOutilCable(e, contexte());
+    return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_CABLE[ap] : null);
+  };
+  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | null => {
     const m = hist.present.modele;
+    if (reseauMode === "cable") {
+      const e = outilId === ID_TRACER_CABLES ? (etatMachineRef.current as EtatCable | null) : null;
+      const ap = e ? apercuOutilCable(e, contexte()) : null;
+      const ok = ap && typeof ap !== "string" ? ap : null;
+      const rep = (id: string | null) => (id ? m.annotations?.appareils?.[id]?.repere ?? null : null);
+      const mt = (x: number) => `${texteMetres(x, separateurReseaux)} m`;
+      return {
+        mode: "cable",
+        circuit: circuitValide(cableCircuit) ?? "",
+        depart: rep(e?.depart ?? null) ? t("planche.reseaux.cable.clique", { repere: rep(e!.depart)! }) : null,
+        arrivee: rep(e?.arrivee ?? null) ? t("planche.reseaux.cable.clique", { repere: rep(e!.arrivee)! }) : null,
+        passage: texteMetres(e?.passage ?? 0, separateurReseaux),
+        chemin: ok ? t(ok.manuel ? "planche.reseaux.cable.chemin-glisse" : "planche.reseaux.cable.chemin-calcule", { coins: String(ok.coins.length) }) : null,
+        manuel: ok?.manuel ?? false,
+        trace: ok ? mt(ok.trace) : null,
+        reserve: e?.reserve === null || e?.reserve === undefined ? "" : texteMetres(e.reserve, separateurReseaux),
+        total: ok ? mt(ok.total) : null,
+        plafond: ok ? (ok.plafond.depuis === "etage" ? t("planche.reseaux.cable.plafond.etage") : t(ok.plafond.depuis === "depart" ? "planche.reseaux.cable.plafond.depart" : "planche.reseaux.cable.plafond.arrivee", { origine: t(`planche.reseaux.trame.origine.${ok.plafond.origine}`) })) : null,
+        edition: !!e?.edition,
+        peutPoser: !readOnly && ok !== null,
+      };
+    }
     if (reseauMode === "appareil") {
       const e = outilId === ID_APPAREIL_ELECTRIQUE ? (etatMachineRef.current as EtatAppareil | null) : null;
       const p = e ? placeAppareil(e) : null;
@@ -11924,6 +12275,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   const surPoseReseaux = (champ: string, valeur: string) => {
     setReseauErreur(null);
+    if (reseauMode === "cable") {
+      if (champ === "circuit") {
+        setCableCircuit(valeur);
+        parametresCableRef.current = { ...parametresCableRef.current!, circuit: circuitValide(valeur) };
+        rafraichir();
+      } else configurerOutil(champ, valeur);
+      return;
+    }
     if (reseauMode === "appareil") {
       if (champ === "choix") setReseauChoix(valeur);
       else if (champ === "circuit") setReseauCircuit(valeur);
@@ -11938,12 +12297,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
   };
   const poserReseauUi = () => {
-    if (reseauMode === "appareil") configurerOutil("poser", "");
+    if (reseauMode === "appareil" || reseauMode === "cable") configurerOutil("poser", "");
     else if (reseauMode === "trame") poserTrameUi();
   };
   const annulerPoseReseaux = () => {
     setReseauErreur(null);
-    if (reseauMode === "appareil") {
+    if (reseauMode === "appareil" || reseauMode === "cable") {
       configurerOutil("annuler", "");
       choisirOutil("selection");
     }
@@ -11951,7 +12310,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
-    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
+    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
   // Panneau ouvert : chaque clic sur un mur l'ajoute à la liste s'il est raccordé au dernier (trois au plus). Les réglages
   // sont un état d'interface ; « Poser sur une feuille » ajoute la vue (un pas d'annulation), recalculée à chaque rendu.
@@ -12675,6 +13034,177 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
     setPanneau(null);
   };
+  // --- Calepiner un revêtement (F12, lot 4, validation 100 ; maquettes f12-lot4a-*.png à f12-lot4e-*.png) -------------
+  // La barre s'ouvre sur la face choisie (ou sur un groupe de calepinage pour « Modifier le calepinage ») ; l'aperçu est
+  // dessiné dans la vue, rien n'entre dans le modèle avant « Calepiner » (ou Entrée), qui pose le groupe en un pas.
+  // Aucune dimension n'est proposée : sans saisie, rien n'est calculé.
+  const [calepinageOuvert, setCalepinageOuvert] = useState<{ readonly face: string; readonly groupe: string | null; readonly dans: string | undefined } | null>(null);
+  const [saisieCalepinage, setSaisieCalepinage] = useState<SaisieCalepinage>(() => saisieCalepinageVide(1));
+  const [noteCalepinage, setNoteCalepinage] = useState<string | null>(null);
+  const optionsCalepinage = (d: string | undefined) => (d !== undefined ? { dans: d } : {});
+  const matieresCalepinage = useMemo(
+    () => Object.values(hist.present.modele.annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur })).sort((a, b) => a.nom.localeCompare(b.nom, "fr")),
+    [hist.present.modele.annotations?.materiaux],
+  );
+  const lectureCalepinage = lireSaisieCalepinage(saisieCalepinage);
+  const calculCalepinage = useMemo(
+    () => (calepinageOuvert && lectureCalepinage.ok ? calculerCalepinage(hist.present.modele, calepinageOuvert.face, lectureCalepinage.reglages, optionsCalepinage(calepinageOuvert.dans)) : null),
+    [calepinageOuvert, hist.present.modele, saisieCalepinage], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  /** Nom de la face : objet ouvert qui la contient, sinon sa matière, sinon « face ». */
+  const nomFaceCalepinage = (() => {
+    if (!calepinageOuvert) return "";
+    const m = hist.present.modele;
+    if (calepinageOuvert.dans !== undefined) return nomObjet(m, calepinageOuvert.dans) ?? t("planche.calepinage.face.sans-nom");
+    const f = contexteDe(m, undefined).faces[calepinageOuvert.face];
+    const mat = f?.materiauRecto ? m.annotations?.materiaux?.[f.materiauRecto]?.nom : undefined;
+    return mat ?? t("planche.calepinage.face.sans-nom");
+  })();
+  const etatBarreCalepinage: EtatBarreCalepinage = (() => {
+    if (!lectureCalepinage.ok) {
+      return lectureCalepinage.manque === "vide"
+        ? { genre: "invite", texte: t(saisieCalepinage.motif === "hexagone" ? "planche.calepinage.invite.hexagone" : "planche.calepinage.invite") }
+        : { genre: "refus", texte: t(`planche.calepinage.erreur.${lectureCalepinage.manque}`) };
+    }
+    if (!calculCalepinage) return { genre: "invite", texte: t("planche.calepinage.invite") };
+    if (!calculCalepinage.ok) {
+      return calculCalepinage.erreur === "plafond"
+        ? { genre: "refus", texte: t("planche.calepinage.erreur.plafond", { n: (calculCalepinage.estimation ?? 0).toLocaleString("fr-CH"), max: (5000).toLocaleString("fr-CH") }) }
+        : { genre: "refus", texte: t(`planche.calepinage.erreur.${calculCalepinage.erreur}`) };
+    }
+    return { genre: "decompte", entiers: calculCalepinage.decompte.entiers, coupes: calculCalepinage.decompte.coupes };
+  })();
+  const fermerCalepinage = () => {
+    setCalepinageOuvert(null);
+    vueRef.current?.poserApercuCalepinage(null);
+  };
+  const executerCalepiner = () => {
+    if (calepinageOuvert) return fermerCalepinage();
+    if (readOnly) return setMessage(t("planche.debit.motif.lecture"));
+    const m = hist.present.modele;
+    const s = vue.selection ?? [];
+    const c = contexteDe(m, dans);
+    if (s.length === 1 && c.faces[s[0]!]) {
+      setSaisieCalepinage(saisieCalepinageVide(1 + Math.floor(Math.random() * 9999)));
+      setCalepinageOuvert({ face: s[0]!, groupe: null, dans });
+      setNoteCalepinage(null);
+      return setMessage(t("planche.calepinage.intro"));
+    }
+    const meta = s.length === 1 ? calepinageDe(m, s[0]!, optionsCalepinage(dans)) : null;
+    if (meta) return modifierCalepinageChoisi(s[0]!);
+    setMessage(t("planche.calepinage.motif.selection"));
+  };
+  const modifierCalepinageChoisi = (groupe: string) => {
+    const meta = calepinageDe(hist.present.modele, groupe, optionsCalepinage(dans));
+    if (!meta || readOnly) return;
+    setSaisieCalepinage(saisieDeReglages(meta.reglages));
+    setCalepinageOuvert({ face: meta.face, groupe, dans });
+    setMessage(t("planche.calepinage.intro.modifier"));
+  };
+  const poserCalepinage = () => {
+    const cal = calepinageOuvert;
+    if (!cal || !lectureCalepinage.ok || !calculCalepinage?.ok) return;
+    const r = lectureCalepinage.reglages;
+    const nom = nomCalepinage(nomFaceCalepinage);
+    operer(t(cal.groupe ? "planche.calepinage.operation.modifier" : "planche.calepinage.operation"), (m) => {
+      const o = optionsCalepinage(cal.dans);
+      const x = cal.groupe ? modifierCalepinage(m, cal.groupe, r, o) : calepiner(m, cal.face, r, nom, o);
+      if (!x.ok) return { modele: m, message: t(`planche.calepinage.erreur.${x.erreur}`, { n: String(x.estimation ?? 0), max: "5000" }) };
+      return { modele: x.modele, selection: [x.occurrence], message: t(cal.groupe ? "planche.calepinage.fait.modifier" : "planche.calepinage.fait", { n: String(x.decompte.entiers + x.decompte.coupes) }) };
+    });
+    fermerCalepinage();
+  };
+  fermerCalepinageRef.current = () => {
+    if (!calepinageOuvert) return false;
+    fermerCalepinage();
+    setMessage(t("planche.calepinage.abandon"));
+    return true;
+  };
+  mesuresCalepinageRef.current = (texte) => {
+    if (!calepinageOuvert) return false;
+    if (!texte) {
+      if (calculCalepinage?.ok) poserCalepinage();
+      return true;
+    }
+    const s2 = lireMesuresCalepinage(saisieCalepinage, texte);
+    if (!s2) {
+      setMessage(t(saisieCalepinage.motif === "hexagone" ? "planche.calepinage.mesures.hexagone" : "planche.calepinage.mesures"));
+      return true;
+    }
+    setSaisieCalepinage(s2);
+    setTexte(null);
+    return true;
+  };
+  choisirDepartCalepinageRef.current = (ev) => {
+    const cal = calepinageOuvert;
+    if (!cal || ev.genre !== "clic") return false;
+    const m = histRef.current.present.modele;
+    const M = cal.dans !== undefined ? (matriceChemin(m, cheminRef.current) ?? IDENTITE) : IDENTITE;
+    const I = inverserMatrice(M);
+    if (!I) return false;
+    const o = appliquerMatrice(I, ev.rayon.origine);
+    const d = sub(appliquerMatrice(I, { x: ev.rayon.origine.x + ev.rayon.direction.x, y: ev.rayon.origine.y + ev.rayon.direction.y, z: ev.rayon.origine.z + ev.rayon.direction.z }), o);
+    const p = departSurFace(m, cal.face, o, d, ev.tolerance, optionsCalepinage(cal.dans));
+    if (!p) return false;
+    setSaisieCalepinage((s) => ({ ...s, depart: p }));
+    setMessage(t("planche.calepinage.depart.pose"));
+    return true;
+  };
+  // La barre se ferme si sa face disparaît (Annuler) ou si l'on change de contexte.
+  useEffect(() => {
+    if (!calepinageOuvert) return;
+    const m = hist.present.modele;
+    let present = false;
+    try {
+      present = !!contexteDe(m, calepinageOuvert.dans).faces[calepinageOuvert.face] && (calepinageOuvert.groupe === null || !!calepinageDe(m, calepinageOuvert.groupe, optionsCalepinage(calepinageOuvert.dans)));
+    } catch {
+      present = false;
+    }
+    if (!present || dans !== calepinageOuvert.dans) fermerCalepinage();
+  }, [hist.present.modele, dans, calepinageOuvert]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Aperçu dans la vue (repère du contexte ouvert) : contours, départ et axe du motif.
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!calepinageOuvert || !calculCalepinage?.ok) return v.poserApercuCalepinage(null);
+    const m = hist.present.modele;
+    const M = calepinageOuvert.dans !== undefined ? (matriceChemin(m, chemin) ?? IDENTITE) : IDENTITE;
+    const w = (q: Vec3) => appliquerMatrice(M, q);
+    const c = calculCalepinage;
+    const lg = Math.sqrt(c.decompte.surfaceFace) / 3;
+    v.poserApercuCalepinage({
+      contours: c.elements.map((e) => e.boucles[0]!.map(w)),
+      depart: w(c.depart),
+      axe: [w(c.depart), w(ajouterV(c.depart, echelleV(c.axe, lg)))],
+    });
+  }, [calepinageOuvert, calculCalepinage, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Groupe de calepinage seul choisi (Info entité). */
+  const calepinageChoisi = (() => {
+    const s = vue.selection ?? [];
+    if (s.length !== 1) return null;
+    const meta = calepinageDe(hist.present.modele, s[0]!, optionsCalepinage(dans));
+    return meta ? { groupe: s[0]!, meta } : null;
+  })();
+  const csvCalepinageChoisi = () => {
+    if (!calepinageChoisi) return "";
+    const mats = hist.present.modele.annotations?.materiaux ?? {};
+    return csvDecompteCalepinage(calepinageChoisi.meta, (id) => (id ? (mats[id]?.nom ?? id) : t("planche.calepinage.info.sans-matiere")));
+  };
+  const copierDecompteCalepinage = () => {
+    const texte = csvCalepinageChoisi();
+    if (!texte) return;
+    if (!navigator.clipboard) return setNoteCalepinage(t("planche.calepinage.copie-impossible"));
+    void navigator.clipboard.writeText(texte).then(
+      () => setNoteCalepinage(t("planche.calepinage.copie")),
+      () => setNoteCalepinage(t("planche.calepinage.copie-impossible")),
+    );
+  };
+  const exporterDecompteCalepinage = () => {
+    const texte = csvCalepinageChoisi();
+    if (!texte) return;
+    telechargerFichier(new Blob([texte], { type: "text/csv;charset=utf-8" }), `${nomFichierPlanche()}.calepinage.csv`);
+    setNoteCalepinage(t("planche.calepinage.csv.fait"));
+  };
   // --- Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a) -------------------------------------------
   // Session ouverte sur la Planche et rattachée à un projet ; membres du projet seuls. Chaque opération terminée part au
   // serveur (`SuiviSession`), qui l'enregistre dans l'ordre d'arrivée ; le dessin enregistré devient celui de tous, un
@@ -13015,6 +13545,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMatPalette({ nom: f.name.slice(0, 80), palette: lu.palette });
   };
   const executerMatiere = (id: IdCommandeMatiere) => {
+    if (id === "calepiner") return executerCalepiner();
     if (id === "materiaux") {
       if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
       setMatOnglet("modele");
@@ -13618,7 +14149,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     } else if (c.famille === "vue") {
       const id = c.id as IdCommandeVue;
       if (disponibiliteVue(id, etatVue()).disponible) executerVue(id);
-    } else if (c.famille === "debit") executerDebit(c.id as IdCommandeDebit);
+    } else if (c.famille === "debit" && COMMANDES_DECOUPE.some((x) => x.id === c.id)) executerDecoupe(c.id as IdCommandeDecoupe);
+    else if (c.famille === "debit") executerDebit(c.id as IdCommandeDebit);
     else if (c.famille === "piece") executerPiece(c.id as IdCommandePiece);
     else if (c.famille === "controle") executerControle(c.id as IdCommandeControle);
     else if (c.famille === "dynamique") executerDynamique(c.id as IdCommandeDynamique);
@@ -13711,6 +14243,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         ...COMMANDES_DEBIT.map((c) => {
           const d = disponibiliteCommandeDebit(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.debit.motif.vide"), executer: () => executerDebit(c.id) };
+        }),
+        // F08, lot 2 : Optimiser la découpe, Exporter les plans de coupe, mêmes disponibilités que le panneau.
+        ...COMMANDES_DECOUPE.map((c) => {
+          const d = disponibiliteCommandeDecoupe(c.id);
+          return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.decoupe.motif.vide"), executer: () => executerDecoupe(c.id) };
         }),
         // Extension « Contrôle et nettoyage » : mêmes disponibilités et exécution que la barre de son panneau.
         ...COMMANDES_CONTROLE.map((c) => {
@@ -13827,7 +14364,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -14403,6 +14940,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               }}
             />
           )}
+          {panneau === "plan-decoupe" && (() => {
+            // F08, lot 2 (maquette 2a) : le format affiché de la matière choisie, dans la vue.
+            const d = matiereAffichee(decoupes, reglagesDecoupe.matiere);
+            const i = Math.min(reglagesDecoupe.format, Math.max(0, (d?.formats.length ?? 1) - 1));
+            return d && d.formats[i] ? <PlanDecoupeVue key={`${cleMatiere(d)}-${i}`} decoupe={d} format={d.formats[i]!} numero={i + 1} nomMatiere={nomMatiereDecoupe(d.materiau)} /> : null;
+          })()}
           {panneau === "plan-de-vol" && planVol && planVol.plans.length > 0 && (
             <FrisePlanDeVol
               plages={plagesDuPlan(planVol)}
@@ -15337,7 +15880,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <header className="canevas-panneau-tete">
             <h3>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -15350,6 +15893,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <div className="canevas-panneau-corps">
             {panneau === "debit" && (
               <PanneauDebit lignes={lignesDebit} panneaux={donneesDebitPanneaux} reglages={reglagesDebit} onReglages={setReglagesDebit} onLigne={selectionnerLigneDebit} executer={executerDebit} disponibilite={disponibiliteCommandeDebit} lecture={readOnly} note={noteDebit} />
+            )}
+            {panneau === "plan-decoupe" && (
+              <PanneauPlanDecoupe decoupes={decoupes} lignes={lignesPanneaux} nomMatiere={nomMatiereDecoupe} reglages={reglagesDecoupe} onReglages={setReglagesDecoupe} portee={reglagesDebit.portee} onPortee={(p) => setReglagesDebit({ ...reglagesDebit, portee: p })} executer={executerDecoupe} disponibilite={disponibiliteCommandeDecoupe} />
             )}
             {panneau === "emplacement" && (
               <PanneauEmplacement emplacement={emplacement} lecture={readOnly} flecheNord={options.flecheNord} onEnregistrer={(e) => { nordSaisiRef.current = true; poserEmplacement(e, t(e ? "planche.emplacement.note.enregistre" : "planche.emplacement.note.retire")); }} executer={executerEmplacement} disponibilite={disponibiliteCommandeEmplacement} note={noteEmplacement}
@@ -15504,7 +16050,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}
-                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "trame" ? erreurTrame : null)}
+                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onOnglet={setReseauOnglet}
@@ -15519,6 +16065,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onPose={surPoseReseaux}
                 onPoser={poserReseauUi}
                 onAnnulerPose={annulerPoseReseaux}
+                cables={lignesCables}
+                cableChoisi={cableChoisi && hist.present.modele.annotations?.cables?.[cableChoisi] ? cableChoisi : null}
+                onChoisirCable={setCableChoisi}
+                onModifierCable={modifierCableUi}
+                onSupprimerCable={supprimerCableUi}
+                nomenclature={reseauOnglet === "nomenclature" ? { appareils: nomenclatureAppareils(hist.present.modele), cables: nomenclatureCables(hist.present.modele) } : { appareils: [], cables: [] }}
+                onExporterNomenclature={() => {
+                  telechargerFichier(new Blob([csvNomenclatureElectrique(hist.present.modele)], { type: "text/csv;charset=utf-8" }), "nomenclature-electrique.csv");
+                  setMessage(t("planche.reseaux.nomenclature.exporte"));
+                }}
               />
             )}
             {panneau === "garde-corps" &&
@@ -15553,6 +16109,41 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                     onRegenerer={() => regenererRampe(r.id, t("planche.rampe.regenerer.operation"), {})}
                     onModifierChemin={() => modifierCheminRampe(r.id)}
                     onGardeCorps={() => gardeCorpsSurRampe(r.id)}
+                  />
+                );
+              })()}
+            {panneau === "menuiserie" &&
+              (() => {
+                const g = menuiserieOuverte ? hist.present.modele.annotations?.menuiseriesGenerees?.[menuiserieOuverte] : undefined;
+                if (!g || !hist.present.modele.racine.occurrences[g.occurrence]) return <p className="inspecteur-aide" data-planche-menuiserie-absente>{t("planche.menuiserie.erreur.absent")}</p>;
+                return (
+                  <PanneauMenuiserie
+                    modele={hist.present.modele}
+                    menuiserie={g}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurMenuiserie(g.id, c, x)}
+                    onPose={(pose) => regenererMenuiserie(g.id, t("planche.menuiserie.modifier"), { pose })}
+                    onAligner={(retrait) => regenererMenuiserie(g.id, t("planche.menuiserie.modifier"), { decalage: retrait })}
+                    onRegenerer={() => regenererMenuiserie(g.id, t("planche.menuiserie.regenerer.operation"), {})}
+                    onRetirer={() => retirerMenuiserieOuverte(g.id)}
+                  />
+                );
+              })()}
+            {panneau === "sol-plinthes" &&
+              (() => {
+                const s = solPlinthesOuvert ? hist.present.modele.annotations?.solsPlinthes?.[solPlinthesOuvert] : undefined;
+                if (!s) return <p className="inspecteur-aide" data-planche-sol-plinthes-absent>{t("planche.sol-plinthes.erreur.absent")}</p>;
+                return (
+                  <PanneauSolPlinthes
+                    modele={hist.present.modele}
+                    entree={s}
+                    lecture={readOnly}
+                    ecrire={ecrireMetres}
+                    onModifier={(c, x) => modifierValeurSolPlinthes(s.id, c, x)}
+                    onRegenerer={() => regenererSolPlinthes(s.id, t("planche.sol-plinthes.regenerer.operation"), {})}
+                    onRetirerSol={() => retirerElementSolPlinthesOuvert(s.id, "sol")}
+                    onRetirerPlinthe={() => retirerElementSolPlinthesOuvert(s.id, "plinthe")}
                   />
                 );
               })()}
@@ -16420,6 +17011,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 ) : null;
               }}
               echelle={<SectionRemiseEchelle mesureeDefaut={longueurMesure} separateur={SEPARATEUR_DECIMAL} mesuree={echelleMesuree} reelle={echelleReelle} onMesuree={setEchelleMesuree} onReelle={setEchelleReelle} executer={executerAccrochage} disponibilite={disponibiliteCommandeAccrochage} note={noteEchelle} />} />}
+            {panneau === "info-entite" && calepinageChoisi && (
+              <SectionCalepinage
+                meta={calepinageChoisi.meta}
+                matieres={matieresCalepinage}
+                separateur={SEPARATEUR_DECIMAL}
+                lecture={readOnly}
+                note={noteCalepinage}
+                onModifier={() => modifierCalepinageChoisi(calepinageChoisi.groupe)}
+                onCopier={copierDecompteCalepinage}
+                onExporter={exporterDecompteCalepinage}
+              />
+            )}
             {panneau === "info-entite" && historique && objetHistorique && (
               <SectionHistoriqueObjet nom={nomObjet(hist.present.modele, objetHistorique) ?? objetHistorique} historique={historique} chargement={chargementHistorique} session={sessionUi?.session.nom ?? null} couleurs={couleursSession} lecture={readOnly || sessionUi?.droit === "lecture"} onRetablir={retablirHistorique} />
             )}
@@ -16454,6 +17057,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
                       <p className="inspecteur-aide">{t("planche.l5.course.masques-note")}</p>
                     </div>
+                    {!emplacementActif && (
+                      <p className="inspecteur-aide planche-f17-refus" role="status" data-planche-course-refus>
+                        {t("planche.f17.course.refus.panneau")}
+                      </p>
+                    )}
                     {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
                     <SectionEtudeSolaire
                       dates={etude.dates}
@@ -16978,6 +17586,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {/* (F16, lot 3) Pinceau de propriétés : barre dans la vue, cases de ce qui est recopié. */}
       {outilId === "pinceau-proprietes" && vue.pinceau && <BarrePinceau modele={vue.pinceau.modele} options={vue.pinceau.options} lecture={readOnly} onOption={(c, coche) => configurerOutil(c, coche ? "oui" : "non")} />}
       {outilId === "baie" && <BarreBaie saisie={saisieBaie} onSaisie={setSaisieBaie} valide={parametresBaie !== null} lecture={readOnly} mention={mentionElement("baie")} />}
+      {calepinageOuvert && (
+        <BarreCalepinage
+          saisie={saisieCalepinage}
+          onSaisie={setSaisieCalepinage}
+          nomFace={nomFaceCalepinage}
+          matieres={matieresCalepinage}
+          etat={etatBarreCalepinage}
+          possible={!readOnly && !!calculCalepinage?.ok}
+          onCalepiner={poserCalepinage}
+          onAnnuler={() => fermerCalepinageRef.current()}
+          lecture={readOnly}
+        />
+      )}
       {outilId === "dalle" && (
         <BarreDalle
           saisie={saisieDalle}
@@ -17004,6 +17625,15 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {outilId === "rampe" && (
         <BarreRampe saisie={{ ...saisieRampe, depart: departRampe, arrivee: arriveeRampe }} onSaisie={setSaisieRampe} niveaux={niveaux} valide={parametresRampe !== null} lecture={readOnly} />
       )}
+      {outilId === "menuiserie" && <BarreMenuiserie saisie={saisieMenuiserie} onSaisie={setSaisieMenuiserie} lecture={readOnly} />}
+      {outilId === "sol-plinthes" && (
+        <BarreSolPlinthes
+          saisie={saisieSolPlinthes}
+          onSaisie={setSaisieSolPlinthes}
+          lecture={readOnly}
+          solFini={niveauDeTravail ? (niveauDeTravail.solFini !== undefined ? t("planche.sol-plinthes.solfini.lu", { niveau: niveauDeTravail.nom, valeur: ecrireMetres(niveauDeTravail.solFini) }) : t("planche.sol-plinthes.solfini.absent")) : null}
+        />
+      )}
       {outilId === "escalier" && (
         <BarreEscalier
           saisie={{ ...saisieEscalier, depart: departEscalier, arrivee: arriveeEscalier }}
@@ -17013,7 +17643,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           lecture={readOnly}
         />
       )}
-      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && optionsAffichees.length > 0 && (
+      {outilId !== "mur" && outilId !== "baie" && outilId !== "dalle" && outilId !== "toiture" && outilId !== "escalier" && outilId !== "garde-corps" && outilId !== "rampe" && outilId !== "menuiserie" && outilId !== "sol-plinthes" && optionsAffichees.length > 0 && (
         <div ref={optionsRef} onKeyDown={naviguerOptions} className="planche-options-outil" role="toolbar" aria-label={t("planche.options")} data-planche-options>
           {optionsAffichees.map((o) => (
             <span key={o.id} className="planche-option" role="group" aria-label={libelleOption(outilId, o.id)} data-planche-option={o.id}>
@@ -17231,6 +17861,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
 
 /** Panneaux des extensions livrées, chargés à leur première ouverture (règle 3 de la proposition du 25 novembre 2026). */
 const PanneauDebit = differe<Parameters<typeof TypePanneauDebit>[0]>(() => import("./panneau-debit").then((m) => m.PanneauDebit));
+const PanneauPlanDecoupe = differe<Parameters<typeof TypePanneauPlanDecoupe>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PanneauPlanDecoupe));
+const PlanDecoupeVue = differe<Parameters<typeof TypePlanDecoupeVue>[0]>(() => import("./panneau-plan-decoupe").then((m) => m.PlanDecoupeVue));
 const PanneauControle = differe<Parameters<typeof TypePanneauControle>[0]>(() => import("./panneau-controle").then((m) => m.PanneauControle));
 const PanneauDynamique = differe<Parameters<typeof TypePanneauDynamique>[0]>(() => import("./panneau-dynamique").then((m) => m.PanneauDynamique));
 const PanneauEmplacement = differe<Parameters<typeof TypePanneauEmplacement>[0]>(() => import("./panneau-emplacement").then((m) => m.PanneauEmplacement));
@@ -17238,6 +17870,7 @@ const PanneauScripts = differe<Parameters<typeof TypePanneauScripts>[0]>(() => i
 /** Panneau préchargé par extension livrée : son code n'est demandé que si l'extension est active. */
 const PANNEAUX_DIFFERES: readonly { readonly panneau: string; readonly precharger: () => void }[] = [
   { panneau: "debit", precharger: PanneauDebit.precharger },
+  { panneau: "plan-decoupe", precharger: PanneauPlanDecoupe.precharger },
   { panneau: "controle", precharger: PanneauControle.precharger },
   { panneau: "dynamique", precharger: PanneauDynamique.precharger },
   { panneau: "emplacement", precharger: PanneauEmplacement.precharger },

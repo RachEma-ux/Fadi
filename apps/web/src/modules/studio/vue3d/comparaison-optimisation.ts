@@ -32,8 +32,8 @@ import { entreesArchitecture, entreesContenu, entreesLibres, volumeSeul, type Le
 
 /** Commandes appliquées par le brouillon, comme pendant une session d'édition (contrat de commandes, A.5-01). */
 const commander = (doc: StudioDocument, cs: readonly StudioCommand[]): StudioDocument => documentBrouillon(appliquerBrouillon(creerBrouillon(doc), [...cs]));
-import { idImpact } from "./picking";
-import { libererObjet, vider } from "./ressources-gpu";
+import { idImpact } from "../../../lib/moteur-3d/picking";
+import { libererObjet, vider } from "../../../lib/moteur-3d/ressources-gpu";
 import { impactDe, SceneRendu, type EntreeRendu } from "./scene-rendu";
 
 export interface CameraEtat { position: THREE.Vector3Like; cible: THREE.Vector3Like; fov: number; aspect: number }

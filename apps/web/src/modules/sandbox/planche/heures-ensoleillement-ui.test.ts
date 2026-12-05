@@ -43,4 +43,10 @@ describe("heures d'ensoleillement : sélection, poignée du pas, commandes (F17,
     expect(disponibiliteSoleil("ombres-cumulees", { emplacement: true, facesAnalyse: 1, calculEnCours: true }).disponible).toBe(false);
     expect(disponibiliteSoleil("ombres-cumulees", { facesAnalyse: 1 }).disponible).toBe(false);
   });
+
+  it("F17, lot R : course solaire refusée sans Emplacement (aucune latitude devinée), permise avec, même en consultation", () => {
+    expect(disponibiliteSoleil("course-solaire", {})).toEqual({ disponible: false, motif: "planche.f17.course.refus.emplacement" });
+    expect(disponibiliteSoleil("course-solaire", { emplacement: true }).disponible).toBe(true);
+    expect(disponibiliteSoleil("course-solaire", { emplacement: true, lecture: true }).disponible).toBe(true);
+  });
 });

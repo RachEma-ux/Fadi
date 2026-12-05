@@ -34,9 +34,9 @@
       }
     },
     "projections": {
-      "motifs": ["packages/atelier-model/src/studio/projections.ts", "packages/atelier-model/src/studio/exporteurs/", "packages/atelier-model/src/studio/export.ts", "packages/atelier-model/src/studio/ifc.ts", "apps/web/src/modules/studio/vue3d/scene-rendu.ts", "apps/web/src/modules/studio/vue3d/entrees-scene.ts", "apps/web/src/modules/studio/vue3d/picking.ts"],
+      "motifs": ["packages/atelier-model/src/studio/projections.ts", "packages/atelier-model/src/studio/exporteurs/", "packages/atelier-model/src/studio/export.ts", "packages/atelier-model/src/studio/ifc.ts", "apps/web/src/modules/studio/vue3d/scene-rendu.ts", "apps/web/src/modules/studio/vue3d/entrees-scene.ts", "apps/web/src/lib/moteur-3d/picking.ts", "apps/web/src/lib/moteur-3d/ressources-gpu.ts"],
       "tests": {
-        "exactitude": ["packages/atelier-model/src/studio/projections.test.ts", "packages/atelier-model/src/studio/projections.preuves-a.test.ts", "packages/atelier-model/src/studio/export.test.ts", "apps/web/src/modules/studio/vue3d/comparaison-optimisation.test.ts", "apps/web/src/modules/studio/vue3d/scene-rendu.preuves-b.test.ts", "apps/web/src/modules/studio/workers/chemins-optimises.test.ts"],
+        "exactitude": ["packages/atelier-model/src/studio/projections.test.ts", "packages/atelier-model/src/studio/projections.preuves-a.test.ts", "packages/atelier-model/src/studio/export.test.ts", "apps/web/src/modules/studio/vue3d/comparaison-optimisation.test.ts", "apps/web/src/modules/studio/vue3d/scene-rendu.preuves-b.test.ts", "apps/web/src/lib/moteur-3d/picking.test.ts", "apps/web/src/lib/moteur-3d/ressources-gpu.test.ts", "apps/web/src/modules/studio/workers/chemins-optimises.test.ts"],
         "historique": ["packages/atelier-model/src/studio/history.test.ts"],
         "permissions": ["apps/api/src/routes/studio-permissions.test.ts"],
         "persistance": ["apps/web/e2e/studio-persistance.mjs"],
