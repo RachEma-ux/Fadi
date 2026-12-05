@@ -70,6 +70,7 @@ const brancherGeoData = async (page) => {
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich" });
 const page = await context.newPage();
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
@@ -175,6 +176,8 @@ const info = occs[0]?.donnees?.["terrain-site"] ?? null;
 check("41 profils lus, un par rang", profils.length === 41, String(profils.length));
 check("terrain posé en un pas : un groupe verrouillé", occs.length === 1 && occs[0].verrouille === true);
 check("1 lacune laissée en trou : 4 800 − 6 triangles", info?.lacunes === 1 && info?.triangles === 4794, JSON.stringify({ lacunes: info?.lacunes, triangles: info?.triangles }));
+check("système vertical du ±0,00 gardé sur le terrain (recette F09 : pas de « NGF » en dur)", info?.systemeVertical === "NGF-IGN69", String(info?.systemeVertical));
+check("centre dit en hémisphères (recette F09 : jamais « -x E »)", /\d N · \d+,\d{4} [EO]$/.test(await panneau.locator("[data-planche-terrain-centre]").innerText().then((t) => t.replace(/\s*Modifier$/, "").trim())), await panneau.locator("[data-planche-terrain-centre]").innerText());
 check("panneau : terrain chargé, lacune dite", (await panneau.getAttribute("data-planche-terrain")) === "charge" && (await panneau.locator("[data-planche-terrain-lacunes]").getAttribute("data-planche-terrain-lacunes")) === "1");
 await page.screenshot({ path: `${OUT}/2-terrain-charge.png` });
 
@@ -202,6 +205,7 @@ await page.mouse.click(e.x, e.y);
 await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pasCote, { timeout: 10000 }).catch(() => undefined);
 const cotes1 = Object.values((await modele()).annotations?.cotes ?? {});
 check("clic : une cote de niveau NGF posée en un pas", (await pas()) === pasCote + 1 && cotes1.length === cotesAvant + 1 && cotes1.some((c) => c.genre === "niveau" && c.reference === "ngf"));
+check("la cote garde le zéro du terrain et son système vertical (recette F09)", cotes1.some((c) => c.genre === "niveau" && c.altitudeZero === 410 && c.systeme === "NGF-IGN69"), JSON.stringify(cotes1.filter((c) => c.genre === "niveau").map((c) => [c.altitudeZero, c.systeme])));
 await page.keyboard.press("Escape");
 await page.waitForTimeout(150);
 if ((await racine.locator("[data-planche-terrain]").count()) === 0) await accord("g");

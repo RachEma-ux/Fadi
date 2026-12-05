@@ -7,14 +7,16 @@
  *   contenus et formulaires (XObject Form) ; traits peints (S, s, B, b…) en segments, en millimètres papier, origine en
  *   bas à gauche de la page ; aplats (f, F, f*) comptés, jamais repris ; textes relevés pour proposer l'échelle.
  * - Arcs reconstruits : une courbe de Bézier qui suit un cercle à `TOLERANCE_ARC_MM` près devient un vrai arc ; les arcs
- *   consécutifs d'un même cercle sont réunis (un cercle complet en quatre Bézier redevient un cercle). Les autres courbes
- *   sont posées en segments, comptées.
+ *   consécutifs d'un même cercle sont réunis (un cercle complet en quatre Bézier redevient un cercle). (F03, lot 3,
+ *   point 86) Les autres courbes de Bézier qui se suivent dans un sous-chemin forment une seule courbe libre, avec
+ *   autant de segments qu'avant (4 à 32 par morceau) ; une courbe coupée par une découpe reste en segments, comptée.
  * - Images (page scannée) : JPEG (DCTDecode) ou pixels 8 bits gris / RVB (FlateDecode), avec leur matrice sur la page.
  * - Échelle : proposée d'après le texte (« 1:100 », « 1/50 ») ou d'après la barre d'échelle pointée ; jamais appliquée
  *   sans confirmation (l'insertion la demande en argument).
  * - Insertion : une page en arêtes du modèle, dans un groupe nommé d'après le fichier et la page, à l'altitude du niveau.
  */
-import { ajouterArc, ajouterPolygone, ajouterSegments, grouperVide, type Id, type Modele } from "./geometrie-libre.js";
+import { ajouterArc, ajouterCourbeControlee, ajouterPolygone, ajouterSegments, grouperVide, type Id, type Modele } from "./geometrie-libre.js";
+import { SEGMENTS_LIBRE_MAX, echantillonner, segmentsMinimum, type ControleCourbe } from "./courbes-libres.js";
 import type { PoseFond } from "./fonds.js";
 import { decompresser } from "./compression.js";
 import { crc32 } from "./zip.js";
@@ -50,6 +52,12 @@ export interface ImagePdf {
   readonly composantes: 1 | 3;
   readonly matrice: readonly [number, number, number, number, number, number];
 }
+/** (F03, lot 3) Courbe libre (mm papier) : morceaux de Bézier qui se suivent ; `segments` = la somme d'avant. */
+export interface CourbePdf {
+  readonly ancres: readonly { readonly point: PointPdf; readonly entree?: PointPdf; readonly sortie?: PointPdf }[];
+  readonly fermee: boolean;
+  readonly segments: number;
+}
 export interface PagePdf {
   readonly numero: number;
   /** Format de la page affichée (mm, rotation appliquée). */
@@ -57,8 +65,10 @@ export interface PagePdf {
   readonly hauteur: number;
   readonly traits: readonly TraitPdf[];
   readonly arcs: readonly ArcPdf[];
-  /** Courbes de Bézier non circulaires posées en segments. */
+  /** Courbes de Bézier non circulaires posées en segments (coupées par une découpe). */
   readonly courbesEnSegments: number;
+  /** (F03, lot 3) Courbes libres : suites de Bézier non circulaires. */
+  readonly courbes: readonly CourbePdf[];
   /** Chemins seulement remplis (aplats) : non repris. */
   readonly aplats: number;
   readonly textes: readonly string[];
@@ -412,9 +422,9 @@ export function arcDeBezier(p: readonly PointPdf[]): ArcPdf | null {
 }
 
 /** Points d'une courbe de Bézier non circulaire, posée en segments (4 à 32 selon sa longueur). */
+const segmentsBezier = (p: readonly PointPdf[]): number => Math.max(4, Math.min(32, Math.ceil((dist(p[0]!, p[1]!) + dist(p[1]!, p[2]!) + dist(p[2]!, p[3]!)) / 2)));
 function aplatir(p: readonly PointPdf[]): PointPdf[] {
-  const l = dist(p[0]!, p[1]!) + dist(p[1]!, p[2]!) + dist(p[2]!, p[3]!);
-  const n = Math.max(4, Math.min(32, Math.ceil(l / 2)));
+  const n = segmentsBezier(p);
   const r: PointPdf[] = [];
   for (let i = 0; i <= n; i++) r.push(bezier(p, i / n));
   return r;
@@ -511,13 +521,15 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
   const arcs: ArcPdf[] = [];
   const textes: string[] = [];
   const images: ImagePdf[] = [];
+  const courbes: CourbePdf[] = [];
+  let segmentsCourbes = 0;
   let courbesEnSegments = 0;
   let aplats = 0;
   let nonLus = 0;
   let trop = false;
   const pousser = (a: PointPdf, b: PointPdf) => {
     if (dist(a, b) < 1e-6) return;
-    if (traits.length >= TRAITS_PDF_MAX) {
+    if (traits.length + segmentsCourbes >= TRAITS_PDF_MAX) {
       trop = true;
       return;
     }
@@ -550,6 +562,35 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
     }
     for (const sp of chemins) {
       let courant: ArcPdf | null = null;
+      type Ancre = { point: PointPdf; entree?: PointPdf; sortie?: PointPdf };
+      let suite: { ancres: Ancre[]; segments: number } | null = null;
+      const fermerSuite = () => {
+        const c = suite;
+        suite = null;
+        if (!c) return;
+        const A = c.ancres;
+        let fermee = false;
+        if (A.length > 2 && dist(A[0]!.point, A[A.length - 1]!.point) < 1e-6) {
+          if (A.length === 3) {
+            // Deux morceaux : le premier est coupé en son milieu (forme inchangée), une courbe fermée a trois points.
+            const p = [A[0]!.point, A[0]!.sortie!, A[1]!.entree!, A[1]!.point];
+            const mi = (u: PointPdf, v: PointPdf) => ({ x: (u.x + v.x) / 2, y: (u.y + v.y) / 2 });
+            const q0 = mi(p[0]!, p[1]!), q1 = mi(p[1]!, p[2]!), q2 = mi(p[2]!, p[3]!), r0 = mi(q0, q1), r1 = mi(q1, q2);
+            A[0]!.sortie = q0;
+            A[1]!.entree = q2;
+            A.splice(1, 0, { point: mi(r0, r1), entree: r0, sortie: r1 });
+          }
+          const der = A.pop()!;
+          if (der.entree) A[0]!.entree = der.entree;
+          fermee = true;
+        }
+        if (traits.length + segmentsCourbes + c.segments > TRAITS_PDF_MAX) {
+          trop = true;
+          return;
+        }
+        segmentsCourbes += c.segments;
+        courbes.push({ ancres: A, fermee, segments: c.segments });
+      };
       const fermerArc = () => {
         if (courant) arcs.push(courant);
         courant = null;
@@ -557,11 +598,14 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
       for (const e of sp) {
         if (e.k === "l") {
           fermerArc();
+          // Trait de fermeture nul (h après une courbe revenue à son départ) : la suite reste ouverte à la fermeture.
+          if (dist(e.a, e.b) >= 1e-6) fermerSuite();
           pousser(e.a, e.b);
           continue;
         }
         const a = arcDeBezier(e.p);
         if (a) {
+          fermerSuite();
           const c = courant as ArcPdf | null;
           // Suite du même cercle, même sens : réunie (un cercle en quatre Bézier redevient un cercle).
           if (c && dist(c.centre, a.centre) < TOLERANCE_ARC_MM && Math.abs(c.rayon - a.rayon) < TOLERANCE_ARC_MM && Math.sign(c.angle) === Math.sign(a.angle) && Math.abs(c.angle + a.angle) <= 2 * Math.PI + ANGLE_CERCLE) {
@@ -575,16 +619,27 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
           continue;
         }
         fermerArc();
-        const ligne = aplatir(e.p);
-        // Courbe dégénérée en droite (points de contrôle alignés) : un seul trait, pas une courbe en segments.
+        // Courbe dégénérée en droite (points de contrôle alignés) : un seul trait, pas une courbe.
         const droite = cercle3(e.p[0]!, e.p[1]!, e.p[3]!) === null && cercle3(e.p[0]!, e.p[2]!, e.p[3]!) === null;
-        if (droite) pousser(e.p[0]!, e.p[3]!);
-        else {
-          courbesEnSegments++;
-          for (let i = 1; i < ligne.length; i++) pousser(ligne[i - 1]!, ligne[i]!);
+        if (droite) {
+          fermerSuite();
+          pousser(e.p[0]!, e.p[3]!);
+          continue;
+        }
+        // (F03, lot 3) Morceau de Bézier : il prolonge la suite courante s'il part de sa fin, sinon il en ouvre une.
+        const s = suite as { ancres: Ancre[]; segments: number } | null;
+        const der = s?.ancres[s.ancres.length - 1];
+        if (s && der && dist(der.point, e.p[0]!) < 1e-6) {
+          der.sortie = e.p[1]!;
+          s.ancres.push({ point: e.p[3]!, entree: e.p[2]! });
+          s.segments += segmentsBezier(e.p);
+        } else {
+          fermerSuite();
+          suite = { ancres: [{ point: e.p[0]!, sortie: e.p[1]! }, { point: e.p[3]!, entree: e.p[2]! }], segments: segmentsBezier(e.p) };
         }
       }
       fermerArc();
+      fermerSuite();
     }
   };
 
@@ -778,7 +833,7 @@ function lirePage(doc: Document, page: Dict, numero: number): PagePdf | null {
     else contenu += latin1(o) + "\n";
   }
   executer(contenu, herite("Resources"), base, 0);
-  return { numero, largeur, hauteur, traits, arcs, courbesEnSegments, aplats, textes: textes.map((s) => s.replace(/[\0-\x1f]/g, " ").trim()).filter(Boolean), images, nonLus, tropDeTraits: trop };
+  return { numero, largeur, hauteur, traits, arcs, courbesEnSegments, courbes, aplats, textes: textes.map((s) => s.replace(/[\0-\x1f]/g, " ").trim()).filter(Boolean), images, nonLus, tropDeTraits: trop };
 }
 
 /** Image d'une page : JPEG tel quel, ou pixels 8 bits gris / RVB décompressés ; null = non prise en charge. */
@@ -898,14 +953,37 @@ export function accrocherPdf(page: PagePdf, p: PointPdf, tol: number): { readonl
     essai({ x: a.centre.x + a.rayon * Math.cos(a.debut + a.angle), y: a.centre.y + a.rayon * Math.sin(a.debut + a.angle) });
     essai(a.centre);
   }
+  // (F03, lot 3) Ancres des courbes libres.
+  for (const c of page.courbes ?? []) for (const a of c.ancres) essai(a.point);
   return best ? { point: best, accroche: true } : { point: p, accroche: false };
+}
+
+/** Page vectorielle : au moins un trait, un arc ou une courbe libre. */
+export const estPageVectorielle = (page: PagePdf): boolean => page.traits.length + page.arcs.length + (page.courbes?.length ?? 0) > 0;
+
+/** Chemin SVG (mm papier) des courbes libres d'une page, `max` courbes au plus. */
+export function cheminCourbesPdf(page: PagePdf, max = Infinity): string {
+  const f = (q: PointPdf) => `${q.x.toFixed(2)} ${q.y.toFixed(2)}`;
+  let d = "";
+  for (const c of (page.courbes ?? []).slice(0, max)) {
+    const A = c.ancres;
+    if (!A.length) continue;
+    d += `M${f(A[0]!.point)}`;
+    const n = c.fermee ? A.length : A.length - 1;
+    for (let i = 0; i < n; i++) {
+      const a = A[i]!, z = A[(i + 1) % A.length]!;
+      d += `C${f(a.sortie ?? a.point)} ${f(z.entree ?? z.point)} ${f(z.point)}`;
+    }
+    if (c.fermee) d += "Z";
+  }
+  return d;
 }
 
 export const estCercleComplet = (a: ArcPdf): boolean => Math.abs(Math.abs(a.angle) - 2 * Math.PI) < 1e-9;
 
 export type ErreurInsertionPdf = "echelle" | "vide" | "limite" | "position";
 export type ResultatInsertionPdf =
-  | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly traits: number; readonly arcs: number }
+  | { readonly ok: true; readonly modele: Modele; readonly occurrence: Id; readonly traits: number; readonly arcs: number; readonly courbes: number }
   | { readonly ok: false; readonly erreur: ErreurInsertionPdf };
 
 /**
@@ -921,7 +999,8 @@ export function insererPagePdf(
   if (!estEchellePdf(o.echelle)) return { ok: false, erreur: "echelle" };
   if (![o.x, o.y, o.altitude].every(Number.isFinite)) return { ok: false, erreur: "position" };
   if (page.tropDeTraits) return { ok: false, erreur: "limite" };
-  if (page.traits.length === 0 && page.arcs.length === 0) return { ok: false, erreur: "vide" };
+  const courbes = page.courbes ?? [];
+  if (page.traits.length === 0 && page.arcs.length === 0 && courbes.length === 0) return { ok: false, erreur: "vide" };
   const k = o.echelle / 1000;
   const V = (p: PointPdf): Vec3 => v3(o.x + p.x * k, o.y + p.y * k, o.altitude);
   const g = grouperVide(m, { nom: o.nom, description: o.description });
@@ -943,7 +1022,21 @@ export function insererPagePdf(
     const pts = pointsArc({ centre, normale: n, rayon, depart, angle: Math.abs(a.angle) }, cotes);
     modele = ajouterArc(modele, pts, { centre, rayon, normale: n }, { dans }).modele;
   }
-  return { ok: true, modele, occurrence: dans, traits: page.traits.length, arcs: page.arcs.length };
+  // (F03, lot 3) Courbes libres ; une courbe refusée telle quelle (croisement) est posée en segments, comme avant.
+  for (const c of courbes) {
+    const controle: ControleCourbe = { type: "bezier", fermee: c.fermee, ancres: c.ancres.map((a) => ({ point: V(a.point), ...(a.entree ? { entree: V(a.entree) } : {}), ...(a.sortie ? { sortie: V(a.sortie) } : {}) })) };
+    const n = Math.min(SEGMENTS_LIBRE_MAX, Math.max(segmentsMinimum(controle), c.segments));
+    try {
+      modele = ajouterCourbeControlee(modele, controle, n, { dans }).modele;
+    } catch {
+      const q = echantillonner(controle, n);
+      const segs: [Vec3, Vec3][] = [];
+      for (let i = 0; i + 1 < q.length; i++) segs.push([q[i]!, q[i + 1]!]);
+      if (controle.fermee) segs.push([q[q.length - 1]!, q[0]!]);
+      modele = ajouterSegments(modele, segs, { dans }).modele;
+    }
+  }
+  return { ok: true, modele, occurrence: dans, traits: page.traits.length, arcs: page.arcs.length, courbes: courbes.length };
 }
 
 /**
