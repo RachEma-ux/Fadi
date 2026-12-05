@@ -70,6 +70,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
+  // GeoData Colorgram, CG-C (migration 0028) : brouillons, palettes privées, favoris, catalogue chargé par l'import.
+  "public.geodata_colorgram_ambiances", "public.geodata_colorgram_brouillons", "public.geodata_colorgram_favoris",
+  "public.geodata_colorgram_palettes", "public.geodata_colorgram_palettes_demo",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];

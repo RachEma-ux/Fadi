@@ -14,7 +14,9 @@
  * `--archiver` (seul, ou avec `--fiche toutes`) copie d'abord en base tous les fichiers livrés, tels quels (`geodata_fichiers`,
  * D-GD-29 : l'interface ne garde aucune donnée) ; aucun compte n'est requis. Il charge ensuite le registre des sources de
  * prix immobiliers (`prix/prix-sources.json` → `geodata_prix_sources`, idempotent) ; `--prix-sources` fait ces deux
- * étapes seules.
+ * étapes seules. `--archiver` charge aussi le catalogue Colorgram (`colorgram/ambiances.json` et
+ * `colorgram/palettes-demonstration.json` → `geodata_colorgram_ambiances` / `geodata_colorgram_palettes_demo`, CG-C,
+ * idempotent par empreinte ; fichier absent = rien n'est écrit).
  * `--livraison` (D-GD-29, à la place de `--preparateur` / `--publier-par`) : les fiches livrées sont préparées et publiées
  * par la chaîne de livraison elle-même, sans compte (`preparee_par` et `publiee_par` nuls, journal « livraison ») — c'est
  * le mode du démarrage de l'API sans `GEODATA_IMPORT_AUTO_PAR` ; la responsabilité est celle du dépôt (fiche relue,
@@ -56,6 +58,7 @@ import { archiverFichiers, ligneBilanArchive } from "../lib/geodata/archive-fich
 import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage.js";
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
+import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 
 /** Sources provisoires admises sur cet environnement (D-GD-54, `GEODATA_SOURCES_PROVISOIRES=oui`). */
@@ -304,6 +307,8 @@ async function archiver() {
     console.log(ligneBilanArchive(await archiverFichiers(pool, dossierFiches(), { provisoires: PROVISOIRES })));
     // Registre des sources de prix (lot P2) : chargé après l'archive, qui en garde le fichier tel quel.
     await registrePrix(pool);
+    // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données en base (D-GD-29).
+    await catalogueColorgram(pool);
     for (const chemin of fichesLivrees()) {
       try {
         const fiche = JSON.parse(readFileSync(chemin, "utf8")) as FicheSource;
@@ -330,6 +335,15 @@ async function registrePrix(pool: Pool) {
     console.error(`Registre des sources de prix non chargé : ${e instanceof Error ? e.message : e}`);
   } finally {
     client.release();
+  }
+}
+
+/** Catalogue Colorgram chargé après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
+async function catalogueColorgram(pool: Pool) {
+  try {
+    console.log(ligneBilanCatalogueColorgram(await chargerCatalogueColorgram(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Catalogue Colorgram non chargé : ${e instanceof Error ? e.message : e}`);
   }
 }
 

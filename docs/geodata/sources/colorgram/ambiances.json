@@ -1,0 +1,9 @@
+{
+  "schema": "fadi.geodata.colorgram.ambiances/1",
+  "version": "0",
+  "source": {
+    "libelle": "Paramètres d'ambiance Colorgram — fichier en attente de livraison (CG-C, #692) : aucune ambiance en base",
+    "licence": null
+  },
+  "ambiances": []
+}
