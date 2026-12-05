@@ -20,7 +20,7 @@
  * Un plan privé n'est visible que de l'espace qui l'a créé (404 pour les autres, GEO 08).
  */
 import { Router, type Request, type Response } from "express";
-import { LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, type Capacite, type MotifPlan } from "@parcours/geodata-model";
+import { LIBELLES_MOTIFS_ACTIVATION, LIBELLES_USAGES, libelleMotifPlan, lireDemandePlan, lireSaisieActivation, type Capacite, type MotifPlan } from "@parcours/geodata-model";
 import { capacites, erreur, espacePersonnel, requete, transaction } from "../../lib/geodata/acces.js";
 import { resoudreFiche } from "../../lib/geodata/acquisitions/fiches.js";
 import {
@@ -74,8 +74,12 @@ acquisitionsRouter.post("/registre-sources/:id/activation", async (req, res) => 
   const s = lireSaisieActivation(req.body);
   if (!s.ok) { erreur(res, 400, "invalid_input", s.motif, { champs: [s.champ] }); return; }
   try {
-    const activation = await transaction((c) => activerSource(c, req.params.id, s.saisie, req.user!.id, resoudreFiche));
-    res.status(201).json({ activation });
+    const r = await transaction((c) => activerSource(c, req.params.id, s.saisie, req.user!.id, resoudreFiche));
+    if (!r.ok) {
+      erreur(res, 422, "activation_refusee", "Activation refusée : conditions non vérifiées.", { motifs: r.motifs, libelles: r.motifs.map((m) => LIBELLES_MOTIFS_ACTIVATION[m]) });
+      return;
+    }
+    res.status(201).json({ activation: r.activation });
   } catch (e) { echec(res, e); }
 });
 

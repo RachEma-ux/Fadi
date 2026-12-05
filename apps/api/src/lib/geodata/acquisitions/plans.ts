@@ -114,7 +114,8 @@ export const SQL_ACTIVATION_COURANTE = `SELECT id, source_id, cible_type, cible_
 /**
  * Active une source : décision d'un responsable de publication (contrôlé par la route), rattachée à une fiche approuvée
  * relue — droits relus dans la fiche, jamais saisis ; usage commercial et consultation autorisés par la fiche exigés.
- * Refus motivé et journalisé ; une source déjà activée doit d'abord être révoquée.
+ * Refus motivé et journalisé (renvoyé, non levé : le journal du refus est validé) ; une source déjà activée doit d'abord
+ * être révoquée.
  */
 export async function activerSource(ex: Executeur, sourceId: string, s: SaisieActivation, acteur: string, resoudre: Resolveur) {
   if (!(await ex.query(SQL_SOURCE_EXISTE, [sourceId])).rows.length) throw new ErreurPlan(404, "source_absente", "Source inconnue.");
@@ -123,8 +124,9 @@ export async function activerSource(ex: Executeur, sourceId: string, s: SaisieAc
   const fiche = resoudre(s.cible);
   const motifs = motifsActivation(fiche);
   if (motifs.length) {
+    // Refus consigné (la transaction de l'appelant est validée : le refus reste au journal).
     await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "refus", { fiche: s.cible, motifs });
-    throw new ErreurPlan(422, "activation_refusee", "Activation refusée : conditions non vérifiées.", { motifs });
+    return { ok: false as const, motifs };
   }
   const id = newId("gdact");
   const droits = droitsComplets(fiche.droits);
@@ -134,7 +136,7 @@ export async function activerSource(ex: Executeur, sourceId: string, s: SaisieAc
     [id, sourceId, s.cible.type, s.cible.fiche, fiche.versionRef, fiche.empreinteFiche, JSON.stringify(droits), s.couverturePreuve.trim(), s.qualitePreuve?.trim() ?? null, s.motif.trim(), acteur],
   );
   await journaliser(ex, acteur, "acquisition.source.activation", sourceId, "succes", { activation: id, fiche: s.cible, versionRef: fiche.versionRef, qualiteEvaluee: s.qualitePreuve !== null });
-  return { id, sourceId, cible: s.cible, versionRef: fiche.versionRef, droits, qualiteEvaluee: s.qualitePreuve !== null };
+  return { ok: true as const, activation: { id, sourceId, cible: s.cible, versionRef: fiche.versionRef, droits, qualiteEvaluee: s.qualitePreuve !== null } };
 }
 
 /** Révoque l'activation courante (rien n'est effacé) ; les plans se réévaluent et sont refusés à leur prochaine action. */

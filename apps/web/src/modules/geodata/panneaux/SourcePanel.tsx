@@ -2,11 +2,12 @@
  * Onglet Source (programme « Source universelle », SU-1 ; repris de la PR #688) : registre universel des sources, lu en
  * base par l'API (D-GD-29 : aucune source, aucune taxonomie ni légende dans ce code). La carte reste à gauche ; le
  * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
- * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté.
+ * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté. Plans d'acquisition (SU-5) : `PlansAcquisition`.
  */
 import { useEffect, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type RegistreSourcesRecu } from "../client";
+import { PlansAcquisition } from "./PlansAcquisition";
 
 const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
@@ -93,6 +94,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
               </div>)}
               <p>Budget et durée de cache : évalués seulement avec un plan d’acquisition.</p>
             </div>}
+            <PlansAcquisition source={s.id} />
             <dl>
               <dt>Identifiant</dt><dd translate="no">{s.id}</dd>
               <dt>Niveau de preuve</dt><dd translate="no">{s.niveau_preuve} — {preuves.get(s.niveau_preuve) ?? s.niveau_preuve}</dd>
