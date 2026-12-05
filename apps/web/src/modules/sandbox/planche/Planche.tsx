@@ -893,7 +893,8 @@ import { PanneauSolPlinthes } from "./panneau-sol-plinthes";
 import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
-import { lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
+import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
+import { cleImageTexture as cleImageTextureMatiere, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
 import { lireNuanciers } from "./nuanciers-client";
 import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -1075,6 +1076,8 @@ interface CrochetRecette {
       apercuConge: () => Readonly<Record<string, number>> | null;
       /** (F12, lot 4) Contours d'éléments de l'aperçu du calepinage ; `null` sans aperçu. */
       apercuCalepinage: () => number | null;
+      /** (F12, lot 5a) Faces texturées dessinées dans la vue : empreinte → nombre de faces. */
+      facesTexturees: () => Record<string, number> | null;
       /** F21, lot 1 : polylignes des symboles d'appareils et de l'aperçu de trame dessinées par la vue. */
       reseaux: () => Readonly<Record<string, number>> | null;
       /** (F06, lot 3) Segments surlignés par motif du diagnostic de solide (recette). */
@@ -3753,6 +3756,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       apercuEscalier: () => vueRef.current?.apercuEscalierAffiche() ?? 0,
       apercuConge: () => vueRef.current?.apercuCongeAffiche() ?? null,
       apercuCalepinage: () => vueRef.current?.apercuCalepinageAffiche() ?? null,
+      facesTexturees: () => vueRef.current?.facesTextureesAffichees() ?? null,
       reseaux: () => vueRef.current?.reseauxAffiches() ?? null,
       defautsSolide: () => vueRef.current?.defautsSolideAffiches() ?? null,
       consultation: () => (consultationRef.current ? (consultationRef.current.jalon?.id ?? "courante") : null),
@@ -15316,13 +15320,28 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               onOnglet={ongletMatieres}
               bibliotheque={matBibliotheque}
               onAjouterBibliotheque={(x, peindre) => {
-                const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x);
-                if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
-                setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
-                if (peindre) {
-                  setMateriau(r.id);
-                  if (!readOnly) choisirOutil("peinture");
-                }
+                const poser = (image?: string) => {
+                  const r = ajouterDepuisBibliotheque(histRef.current.present.modele, x, image);
+                  if (!r.deja) appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.ajouter"));
+                  setMessage(t(r.deja ? "planche.matieres.bibliotheque.deja" : "planche.matieres.bibliotheque.ajoutee", { nom: x.nom }));
+                  if (peindre) {
+                    setMateriau(r.id);
+                    if (!readOnly) choisirOutil("peinture");
+                  }
+                };
+                // (F12, lot 5a) Une matière texturée entre avec son image (lue par son empreinte, gardée une fois dans la
+                // Planche) ; sans image lisible, elle entre unie et le message le dit.
+                const m0 = histRef.current.present.modele;
+                if (!x.texture || matiereIssueDeBibliotheque(m0, x.id) || m0.annotations?.textures?.[cleImageTextureMatiere(x.texture.empreinte)]) return void poser();
+                setMessage(t("planche.textures.chargement", { nom: x.nom }));
+                void imageTextureBibliotheque(x.texture.empreinte).then((image) => {
+                  poser(image ?? undefined);
+                  if (!image) setMessage(t("planche.textures.sans-image", { nom: x.nom }));
+                });
+              }}
+              onRetirerTexture={(id) => {
+                const m = retirerTextureMatiere(histRef.current.present.modele, id);
+                if (m) appliquer({ etat: null, modele: m }, t("planche.textures.op.retirer"));
               }}
               nuanciers={matNuanciers}
               onCreerDepuisTeinte={(x, peindre) => {

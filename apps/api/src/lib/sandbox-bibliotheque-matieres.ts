@@ -5,10 +5,15 @@
  * bibliothèque d'éléments). Le serveur lit le fichier avec les règles du modèle de la Planche (`lireFichierMatieres`) et
  * relit chaque matière rangée (`lireMatiereBibliotheque`) avant de la rendre : une ligne qui ne les passe pas n'est
  * jamais rendue.
+ *
+ * (F12, lot 5a ; validation 111 du 5.12.2026) Une matière peut porter une texture : l'image choisie avec le fichier,
+ * archivée telle quelle dans `sandbox_bibliotheque_fichiers` (une fois par empreinte), sa taille réelle et sa licence
+ * rangées dans `sandbox_bibliotheque_matieres_textures`. L'image se lit par son empreinte, seulement si une texture
+ * l'emploie (`lireImageTexture`).
  */
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type MatiereBibliotheque, type RefusLigneMatiere } from "@parcours/sandbox-planche-model";
+import { associerImages, lireFichierMatieres, lireMatiereBibliotheque, matieresAJour, type ImageRecue, type MatiereBibliotheque, type RefusLigneMatiere, type TypeImageTexture } from "@parcours/sandbox-planche-model";
 import { db, pool } from "../db/client.js";
 import { audit } from "./audit.js";
 import { newId } from "./ids.js";
@@ -22,6 +27,15 @@ interface LigneMatiere {
   opacite: number | null;
   epaisseur: number | null;
   source: string;
+  /** (F12, lot 5a) Texture jointe ; toutes nulles pour une matière unie. */
+  t_empreinte?: string | null;
+  t_largeur?: number | null;
+  t_hauteur?: number | null;
+  t_licence?: string | null;
+  t_auteur?: string | null;
+  t_largeur_px?: number | null;
+  t_hauteur_px?: number | null;
+  t_type?: string | null;
 }
 
 const versMatiere = (l: LigneMatiere): MatiereBibliotheque | null =>
@@ -34,15 +48,37 @@ const versMatiere = (l: LigneMatiere): MatiereBibliotheque | null =>
     ...(l.opacite !== null ? { opacite: Number(l.opacite) } : {}),
     ...(l.epaisseur !== null ? { epaisseur: Number(l.epaisseur) } : {}),
     source: l.source,
+    ...(l.t_empreinte
+      ? {
+          texture: {
+            empreinte: l.t_empreinte,
+            largeur: Number(l.t_largeur),
+            hauteur: Number(l.t_hauteur),
+            licence: l.t_licence,
+            ...(l.t_auteur !== null && l.t_auteur !== undefined ? { auteur: l.t_auteur } : {}),
+            largeurPx: Number(l.t_largeur_px),
+            hauteurPx: Number(l.t_hauteur_px),
+            type: l.t_type,
+          },
+        }
+      : {}),
   });
+
+/** Colonnes de la texture jointe (alias `t` pour la texture, `ti` pour son image archivée). */
+const COLONNES_TEXTURE = `ti.empreinte AS t_empreinte, t.largeur AS t_largeur, t.hauteur AS t_hauteur, t.licence AS t_licence, t.auteur AS t_auteur,
+       t.largeur_px AS t_largeur_px, t.hauteur_px AS t_hauteur_px, t.type AS t_type`;
+const JOINTURE_TEXTURE = `LEFT JOIN sandbox_bibliotheque_matieres_textures t ON t.id = m.id AND t.version = m.version
+       LEFT JOIN sandbox_bibliotheque_fichiers ti ON ti.id = t.image_id`;
 
 export type MatiereLue = MatiereBibliotheque & { readonly fichier: { readonly id: string; readonly nom: string; readonly importeLe: string } };
 
 /** Matières à jour (version la plus haute de chaque identifiant), avec leur fichier d'origine. */
 export async function lireBibliothequeMatieres(): Promise<readonly MatiereLue[]> {
   const r = await pool.query<LigneMatiere & { fichier_id: string; fichier_nom: string; importe_le: Date }>(
-    `SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source, m.fichier_id, f.nom AS fichier_nom, f.importe_le
-       FROM sandbox_bibliotheque_matieres m JOIN sandbox_bibliotheque_fichiers f ON f.id = m.fichier_id`,
+    `SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source, m.fichier_id, f.nom AS fichier_nom, f.importe_le,
+            ${COLONNES_TEXTURE}
+       FROM sandbox_bibliotheque_matieres m JOIN sandbox_bibliotheque_fichiers f ON f.id = m.fichier_id
+       ${JOINTURE_TEXTURE}`,
   );
   const fichiers = new Map<string, { id: string; nom: string; importeLe: string }>();
   const lus: MatiereBibliotheque[] = [];
@@ -63,22 +99,34 @@ export interface RefusVersionMatiere {
 }
 
 export type JugementImportMatieres =
-  | { readonly ok: true; readonly nouvelles: readonly MatiereBibliotheque[]; readonly deja: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }
+  | { readonly ok: true; readonly nouvelles: readonly MatiereBibliotheque[]; readonly deja: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[]; readonly images: readonly ImageRecue[] }
   | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes" | "aucune-matiere"; readonly detail: string };
 
 const memesValeurs = (a: MatiereBibliotheque, b: MatiereBibliotheque): boolean =>
-  a.nom === b.nom && a.categorie === b.categorie && a.couleur === b.couleur && a.opacite === b.opacite && a.epaisseur === b.epaisseur && a.source === b.source;
+  a.nom === b.nom && a.categorie === b.categorie && a.couleur === b.couleur && a.opacite === b.opacite && a.epaisseur === b.epaisseur && a.source === b.source && memeTexture(a, b);
+
+/** Même texture (ou aucune des deux), champ par champ. */
+function memeTexture(a: MatiereBibliotheque, b: MatiereBibliotheque): boolean {
+  if (!a.texture || !b.texture) return !a.texture && !b.texture;
+  const x = a.texture, y = b.texture;
+  return x.empreinte === y.empreinte && x.largeur === y.largeur && x.hauteur === y.hauteur && x.licence === y.licence && x.auteur === y.auteur && x.largeurPx === y.largeurPx && x.hauteurPx === y.hauteurPx && x.type === y.type;
+}
 
 type LireRanges = (cles: readonly { readonly id: string; readonly version: number }[]) => Promise<readonly LigneMatiere[]>;
 const requeteRanges = (cles: readonly { readonly id: string; readonly version: number }[]) =>
-  sql`SELECT id, version, nom, categorie, couleur, opacite, epaisseur, source FROM sandbox_bibliotheque_matieres
-       WHERE (id, version) IN (SELECT x->>'id', (x->>'version')::int FROM jsonb_array_elements(${JSON.stringify(cles)}::jsonb) x)`;
+  sql`SELECT m.id, m.version, m.nom, m.categorie, m.couleur, m.opacite, m.epaisseur, m.source, ${sql.raw(COLONNES_TEXTURE)}
+       FROM sandbox_bibliotheque_matieres m ${sql.raw(JOINTURE_TEXTURE)}
+       WHERE (m.id, m.version) IN (SELECT x->>'id', (x->>'version')::int FROM jsonb_array_elements(${JSON.stringify(cles)}::jsonb) x)`;
 const rangesHorsTransaction: LireRanges = async (cles) => (await db.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows;
 
-/** Juge un fichier contre la base : nouvelles, déjà rangées à l'identique, lignes refusées, versions déjà prises. */
-export async function jugerFichierMatieres(texte: string, lireRanges: LireRanges = rangesHorsTransaction): Promise<JugementImportMatieres> {
-  const lu = lireFichierMatieres(texte);
-  if (!lu.ok) return lu;
+/**
+ * Juge un fichier contre la base : nouvelles, déjà rangées à l'identique, lignes refusées, versions déjà prises.
+ * (F12, lot 5a) Les images reçues avec le fichier sont jointes aux lignes qui les nomment ; `images` = celles employées.
+ */
+export async function jugerFichierMatieres(texte: string, images: readonly ImageRecue[] = [], lireRanges: LireRanges = rangesHorsTransaction): Promise<JugementImportMatieres> {
+  const brut = lireFichierMatieres(texte);
+  if (!brut.ok) return brut;
+  const lu = associerImages(brut, images);
   const nouvelles: MatiereBibliotheque[] = [];
   const deja: MatiereBibliotheque[] = [];
   const versions: RefusVersionMatiere[] = [];
@@ -96,7 +144,8 @@ export async function jugerFichierMatieres(texte: string, lireRanges: LireRanges
     }
   }
   if (!nouvelles.length && !deja.length) return { ok: false, erreur: "aucune-matiere", detail: "aucune ligne valable dans le fichier" };
-  return { ok: true, nouvelles, deja, refus: lu.refus, versions };
+  const employees = new Set(nouvelles.flatMap((x) => (x.texture ? [x.texture.empreinte] : [])));
+  return { ok: true, nouvelles, deja, refus: lu.refus, versions, images: lu.images.filter((x) => employees.has(x.empreinte)) };
 }
 
 export interface FichierMatieres {
@@ -112,12 +161,12 @@ export interface FichierMatieres {
  * Importe un fichier : le juge sous verrou (un import à la fois), archive ses octets tels quels (une seule fois par
  * empreinte), range les matières nouvelles et journalise. Les lignes refusées ne sont pas rangées ; elles sont rendues.
  */
-export async function importerFichierMatieres(compte: string, nom: string, octets: Buffer, ip: string | null): Promise<(JugementImportMatieres & { ok: false }) | { readonly ok: true; readonly fichier: FichierMatieres; readonly ajoutees: number; readonly deja: number; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }> {
+export async function importerFichierMatieres(compte: string, nom: string, octets: Buffer, ip: string | null, images: readonly ImageRecue[] = []): Promise<(JugementImportMatieres & { ok: false }) | { readonly ok: true; readonly fichier: FichierMatieres; readonly ajoutees: number; readonly deja: number; readonly refus: readonly RefusLigneMatiere[]; readonly versions: readonly RefusVersionMatiere[] }> {
   const texte = new TextDecoder("utf-8").decode(octets);
   const empreinte = createHash("sha256").update(octets).digest("hex");
   return db.transaction(async (tx) => {
     await tx.execute(sql`LOCK TABLE sandbox_bibliotheque_matieres IN SHARE ROW EXCLUSIVE MODE`);
-    const jugement = await jugerFichierMatieres(texte, async (cles) => (await tx.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows);
+    const jugement = await jugerFichierMatieres(texte, images, async (cles) => (await tx.execute<LigneMatiere & Record<string, unknown>>(requeteRanges(cles))).rows);
     if (!jugement.ok) return jugement;
     const insere = await tx.execute<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date }>(
       sql`INSERT INTO sandbox_bibliotheque_fichiers (id, nom, taille, empreinte, contenu, importe_par)
@@ -125,18 +174,35 @@ export async function importerFichierMatieres(compte: string, nom: string, octet
           ON CONFLICT (empreinte) DO NOTHING RETURNING id, nom, taille, empreinte, importe_le`,
     );
     const ligne = insere.rows[0] ?? (await tx.execute<{ id: string; nom: string; taille: number; empreinte: string; importe_le: Date }>(sql`SELECT id, nom, taille, empreinte, importe_le FROM sandbox_bibliotheque_fichiers WHERE empreinte = ${empreinte}`)).rows[0]!;
+    // (F12, lot 5a) Chaque image employée est archivée telle quelle, une seule fois par empreinte.
+    const imagesArchivees = new Map<string, string>();
+    for (const img of jugement.images) {
+      const r = await tx.execute<{ id: string }>(
+        sql`INSERT INTO sandbox_bibliotheque_fichiers (id, nom, taille, empreinte, contenu, importe_par)
+            VALUES (${newId("sbxbib")}, ${img.nom}, ${img.octets.length}, ${img.empreinte}, ${Buffer.from(img.octets)}, ${compte})
+            ON CONFLICT (empreinte) DO NOTHING RETURNING id`,
+      );
+      imagesArchivees.set(img.empreinte, r.rows[0]?.id ?? (await tx.execute<{ id: string }>(sql`SELECT id FROM sandbox_bibliotheque_fichiers WHERE empreinte = ${img.empreinte}`)).rows[0]!.id);
+    }
     for (const x of jugement.nouvelles) {
       await tx.execute(
         sql`INSERT INTO sandbox_bibliotheque_matieres (id, version, nom, categorie, couleur, opacite, epaisseur, source, fichier_id)
             VALUES (${x.id}, ${x.version}, ${x.nom}, ${x.categorie}, ${x.couleur}, ${x.opacite ?? null}, ${x.epaisseur ?? null}, ${x.source}, ${ligne.id})`,
       );
+      const t = x.texture;
+      if (t) {
+        await tx.execute(
+          sql`INSERT INTO sandbox_bibliotheque_matieres_textures (id, version, image_id, largeur, hauteur, licence, auteur, largeur_px, hauteur_px, type)
+              VALUES (${x.id}, ${x.version}, ${imagesArchivees.get(t.empreinte)!}, ${t.largeur}, ${t.hauteur}, ${t.licence}, ${t.auteur ?? null}, ${t.largeurPx}, ${t.hauteurPx}, ${t.type})`,
+        );
+      }
     }
     const total = await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM sandbox_bibliotheque_matieres WHERE fichier_id = ${ligne.id}`);
     await audit(tx, {
       actorId: compte,
       action: "admin.bibliotheque_matieres.imported",
       target: { type: "bibliotheque_fichier", id: ligne.id },
-      metadata: { nom, empreinte, ajoutees: jugement.nouvelles.length, deja: jugement.deja.length, refus: jugement.refus.length, versionsExistantes: jugement.versions.length },
+      metadata: { nom, empreinte, images: jugement.images.length, ajoutees: jugement.nouvelles.length, deja: jugement.deja.length, refus: jugement.refus.length, versionsExistantes: jugement.versions.length },
       ip,
     });
     const importeLe = ligne.importe_le instanceof Date ? ligne.importe_le.toISOString() : new Date(ligne.importe_le).toISOString();
@@ -160,4 +226,19 @@ export async function listerFichiersMatieres(): Promise<readonly FichierMatieres
       ORDER BY f.importe_le DESC, f.id LIMIT 500`,
   );
   return r.rows.map((l) => ({ id: l.id, nom: l.nom, taille: l.taille, empreinte: l.empreinte, importeLe: l.importe_le.toISOString(), matieres: l.n }));
+}
+
+/**
+ * (F12, lot 5a) Image d'une texture, par son empreinte : seulement une image qu'une texture de la bibliothèque emploie
+ * (un fichier CSV archivé n'est jamais rendu ici). `null` sinon.
+ */
+export async function lireImageTexture(empreinte: string): Promise<{ readonly contenu: Buffer; readonly type: TypeImageTexture } | null> {
+  if (!/^[0-9a-f]{64}$/.test(empreinte)) return null;
+  const r = await pool.query<{ contenu: Buffer; type: TypeImageTexture }>(
+    `SELECT f.contenu, t.type FROM sandbox_bibliotheque_fichiers f
+       JOIN sandbox_bibliotheque_matieres_textures t ON t.image_id = f.id
+      WHERE f.empreinte = $1 LIMIT 1`,
+    [empreinte],
+  );
+  return r.rows[0] ?? null;
 }
