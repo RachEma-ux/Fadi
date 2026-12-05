@@ -20,7 +20,7 @@ Les noms de tests de cette matrice sont des références de couverture, sauf lor
 | 01, frontières | ADR-MOTEUR3D-01, complément #683 | `scripts/frontieres.json`, séparation des trois hôtes | `check-frontieres.test.mjs` | Contrat CE et portage C2 à décider | Figer seulement les décisions attestées et conserver la séquence #558 |
 | 02, CE-01, GDE-8.1 | §4 du concept | `validerComposition` (`geodata-composition/1`), `DemandeTache`, `ResultatNonEngage` | Composition, ordonnanceur, hôte | Provenance et portée des droits encore propres aux hôtes | Définir un pilote de contrat par références versionnées, sans recopier les compositions |
 | 03, étapes 2–6 | ADR-MOTEUR3D-01, C2 | Copies identiques `navigation.ts` Atelier/Sandbox, Studio `picking.ts` et `ressources-gpu.ts` | Navigation, recettes Atelier/Planche, `fadiMesures3D` | Primitives locales à mutualiser une à une | Navigation sur branche #558, puis picking/GPU après son jalon |
-| 04, CE-02 à CE-08 | Complément Compute | Ordonnanceur interactif/fond, pools Workers, jobs Studio durables, PostGIS, stockage objet | Concurrence, délai, annulation, droits et stockage dans les suites natives | Aucun registre transversal confirmé, cache et stockage ont des durées et clés différentes | Comparer exécuteurs interactifs et durables, définir un seul adaptateur pilote après CE-01 |
+| 04, CE-02 à CE-08 | Complément Compute | Ordonnanceur interactif/fond, pools Workers, essais Studio persistés, exports terrain PostGIS, stockage objet | Concurrence, délai, annulation, droits et stockage dans les suites natives | Aucun registre transversal confirmé, cache et stockage ont des durées et clés différentes | Comparer exécuteurs interactifs et durables, définir un seul adaptateur pilote après CE-01 |
 | 05, GDE-8.4 | C3, ADR repères, GeoData | `terrain-site.ts`, `geodata/etudes.ts`, IFC Planche | `terrain-site.test.ts`, `planche-terrain.mjs` | Recette commune terrain/parcelle/BIM et verticalité à prouver | Préserver WGS84, vertical déclaré et local dans le pont |
 | 06, GDE-01 à 14 | #682/#683, tests T01–T12 | `Composition`, styles, révision des zones, plan 2D proposé #686 | `diagramme-zone.test.ts` proposé, E2E P.118 du contour | Résultats immuables, 3D, interaction, mise à jour et transfert à intégrer | Préserver les 14 exigences et 12 sous-lots de la spécification |
 | 07, familles | Catalogue des 36 familles | Terrain, étude solaire F17, niveaux, métrés selon les hôtes | F17, terrain, métrés | Couverture et données qualifiées par famille à établir | Inventorier les gabarits et confirmer disponibilité, méthode et exemple par famille |
@@ -34,6 +34,18 @@ Les noms de tests de cette matrice sont des références de couverture, sauf lor
 | 15, exports | C2 D, F22, GDE-11 | `geodata/exports.ts`, `fabrication.ts`, lecteur C2 | Recettes GeoData et fabrication | Couverture unité/ID/provenance par format à mesurer | Vérifier droits et attributions avant export composé |
 | 16, robustesse | ADR 3D, T08/T10, garde DB-3 | Métriques `window.fadiMesures3D`, télémétrie des tâches | E2E Atelier, preuves pool | Baseline actuelle mobile/CPU/GPU/mémoire non mesurée dans ce lot | Mesurer au SHA fixé avant toute promesse de budget |
 | 17, P.118 | #682 et preuves #686 | Contour P.118 de source API, modèles natifs, recettes Atelier | Recette de contour proposée, `parcours-scenario.mjs` | Enchaînement complet et valeurs métier restent à vérifier sur source | Recette jetable autorisée, versions exactes et preuves par étape |
+
+## Caractérisation CE-00 en lecture seule
+
+| Mécanisme | Signal de réemploi et limite |
+| --- | --- |
+| Studio navigateur | `Ordonnanceur` distingue interaction et fond, remplace une tâche de même clé, transmet l’annulation, protège l’engagement par la révision et ignore les réponses périmées. `executeurHotes` s’appuie sur `HoteWorker`. Candidat pour le pilote interactif après qualification du contrat. |
+| Studio serveur | `creerEssaiStudio` vérifie droits, portée et révision sous transaction, puis exécute l’essai et persiste un résultat `termine` ou `echec`. Ce chemin fournit un exemple d’essai révisé et confirmé. Il ne démontre pas un consommateur asynchrone de jobs. |
+| GeoData durable | `apps/api/src/lib/geodata/terrain/exports.ts` réserve un export terrain en attente via PostgreSQL et `FOR UPDATE SKIP LOCKED`. Les contraintes de reprise et d’autorisation doivent être caractérisées sur ce flux avant une adaptation générique. |
+| Cache de géométrie et ressources GPU | `Scene3D.cache` utilise une `WeakMap` par objet et une clé de maillage. `scene-rendu.ts` maintient les objets Three incrémentalement. Les durées de vie et métriques de rendu restent distinctes d’une révision de calcul persistée. |
+| Stockage | `cleObjet` adresse les fichiers par espace et SHA-256. `reprendreFichiers` vérifie taille et empreinte après relecture puis met à jour la ligne sous conditions. Les espaces existants et les droits sont à qualifier avant d’y inscrire un nouvel artefact Compute. |
+
+Pour CE-01, conserver la méthode et sa version, les révisions sources et l’origine de l’artefact au passage de frontière. La clé de remplacement d’un job interactif ne suffit pas à définir une identité de résultat durable. Prouver en particulier l’invalidation par révision, méthode et portée d’accès.
 
 ## Dépendances et risques
 
@@ -67,9 +79,9 @@ flowchart LR
 
 | Lot | Exigences | Branche | PR | Avancement | CI | Blocage | Prochaine action |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 00 | CE-00, GDE-8.0 | docs/682-mission-dot | En revue | Audit initial | À relever | Références intégrales, baseline | Caractérisation du Compute et mesures |
+| 00 | CE-00, GDE-8.0 | docs/682-mission-dot | #689 | Audit initial | À relever | Références intégrales, baseline | Caractérisation du Compute et mesures |
 | 01–02 | Frontières, CE-01, GDE-8.1 | À dédier | #683 pour le concept | ADR 3D acceptée, extension proposée | Voir #683 | Contrats à qualifier | Choisir le pilote réutilisant les types |
-| 03 | MOTEUR_3D-02 à 06 | feat/558-navigation-partagee | À relever | Navigation en première tranche | À relever | Jalons suivants distincts | Vérifier les hôtes puis avancer vers picking/GPU |
+| 03 | MOTEUR_3D-02 à 06 | feat/558-navigation-partagee | #690 | Navigation en première tranche | À relever | Jalons suivants distincts | Vérifier les hôtes puis avancer vers picking/GPU |
 | 04–05 | CE-02 à 08, repères | À dédier | #682 | À qualifier | — | CE-01 et preuve BIM–GIS | Pilotes exécuteurs et C3 |
 | 06–08 | GDE et GeoData | feat/682-diagramme-2d | #686, #688 | Premier plan 2D proposé | Voir #686 | Dépendances 3D, droits et données | Préserver flux 2D et compléter le contrat |
 | 09–12 | Studio, BIM, C2, MCP | À dédier | #682 | Réemploi à qualifier | — | Calcul, références, autorisations | Connecter chaque hôte avec une recette |
