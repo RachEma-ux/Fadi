@@ -137,6 +137,16 @@ import {
   definitionDepuisFichier,
   suivreOuvertures,
   suivreAppareils,
+  suivreCables,
+  cablesDuCircuit,
+  cablesSansAppareil,
+  supprimerCable,
+  longueurCable,
+  ID_TRACER_CABLES,
+  apercuOutilCable,
+  MOTIFS_ERREUR_CABLE,
+  type EtatCable,
+  type ParametresOutilCable,
   apercuTrame,
   poserTrame,
   appareilsSansSupport,
@@ -877,7 +887,7 @@ import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
 import { PanneauMenuiseries } from "./panneau-menuiseries";
 import { PanneauJoindreMurs, PanneauScinderMur } from "./panneau-scinder-joindre";
-import { PanneauReseaux, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
+import { PanneauReseaux, type CableVue, type LigneCable, type OngletReseaux, type PoseAppareilVue, type SaisieCircuit, type TrameVue } from "./panneau-reseaux";
 /** (F21, lot 1) Constantes de dessin : taille du symbole conventionnel d'un appareil sans élément (m) et couleur de la balise « Électricité » créée d'office. Jamais une dimension de projet. */
 const TAILLE_SYMBOLE_APPAREIL = 0.12;
 const COULEUR_BALISE_ELECTRICITE = "#c2410c";
@@ -1454,6 +1464,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const gardeCorpsRef = useRef<ParametresOutilGardeCorps | null>(null);
   /** (F21, lot 1) Appareil à poser, choisi au panneau Réseaux électriques (la place vient de la vue). */
   const parametresAppareilRef = useRef<ParametresOutilAppareil | null>(null);
+  /** (F21, lot 2) Circuit du câble à tracer, choisi au panneau Réseaux électriques. */
+  const parametresCableRef = useRef<ParametresOutilCable | null>(null);
   /** (F21, lot 1) Mode trame : le champ Mesures prend « 3x2 » ou un entraxe ; rend `true` s'il a pris la saisie. */
   const saisieTrameRef = useRef<(texte: string) => boolean>(() => false);
   // Double-clic sur un garde-corps : son panneau s'ouvre (au lieu d'entrer dans le groupe).
@@ -1791,6 +1803,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(menuiserieRef.current ? { parametresMenuiserie: menuiserieRef.current } : {}),
       ...(solPlinthesRef.current ? { parametresSolPlinthes: solPlinthesRef.current } : {}),
       ...(parametresAppareilRef.current ? { parametresAppareil: parametresAppareilRef.current } : {}),
+      ...(parametresCableRef.current ? { parametresCable: parametresCableRef.current } : {}),
       altitudesBoite: altitudesBoiteRef.current,
       poseComposant: poseComposantRef.current,
       aujourdhui: dateDuJour(),
@@ -1904,6 +1917,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
       } catch {
         // Un appareil qui ne peut pas suivre reste tel quel : jamais de perte de l'opération.
+      }
+      // F21, lot 2 : chaque câble refait son chemin depuis ses appareils (coins glissés gardés), dans le même pas.
+      try {
+        const suivi = suivreCables(h.present.modele);
+        if (suivi !== h.present.modele) h = { ...h, present: { ...h.present, modele: suivi } };
+      } catch {
+        // Un câble qui ne peut pas suivre garde son chemin : jamais de perte de l'opération.
       }
     }
     // Lot C1, étape 1c (D4-F5-117) : les copies des étages liés suivent leur source, dans le même pas d'historique ; une
@@ -11745,7 +11765,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // L'outil « Poser un appareil électrique » (Maj+B, Maj+E) ouvre le panneau sur l'onglet Appareils, en mode pose ; « Trame
   // de luminaires » (Maj+B, Maj+G) l'ouvre en mode trame : un clic sur la face de sol d'un local le choisit, l'aperçu bleu
   // se met à jour, « Poser » pose toute la trame en un pas. Aucune hauteur, taille ni repère n'est fourni par la Planche.
-  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | null>(null);
+  const [reseauMode, setReseauMode] = useState<"appareil" | "trame" | "cable" | null>(null);
+  // F21, lot 2 (maquettes f21-lot2a et f21-lot2b) : l'outil « Tracer les câbles » (Maj+B, Maj+J) ouvre le panneau sur
+  // l'onglet Circuits, en mode câble ; le circuit du câble se choisit au panneau (par défaut celui choisi dans la liste).
+  const [cableCircuit, setCableCircuit] = useState("");
+  const [cableChoisi, setCableChoisi] = useState<string | null>(null);
   const [reseauChoix, setReseauChoix] = useState("g:prise");
   const [reseauCircuit, setReseauCircuit] = useState("");
   const [reseauRepere, setReseauRepere] = useState("");
@@ -11786,6 +11810,61 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     if (panneau !== "reseaux-electriques") setReseauMode((x) => (x === "trame" ? null : x));
   }, [panneau]);
+  /**
+   * Appareil dessiné dans la vue : balise visible ; sur un mur, mur porteur non masqué et dans l'étage isolé (comme les
+   * battants des baies) ; au plafond ou au sol, dans la tranche d'altitude de l'étage isolé. Sert au dessin et à la visée
+   * de l'outil Tracer les câbles (un appareil caché ne se clique pas).
+   */
+  const appareilAffiche = (m: Modele, a: AppareilElectrique): boolean => {
+    if (a.balise && m.annotations?.balises?.[a.balise]?.visible === false) return false;
+    const etageVu = etageRef.current;
+    if (a.support !== null) {
+      const w = m.annotations?.murs?.[a.support];
+      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
+      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
+    }
+    const n = etageVu ? m.annotations?.niveaux?.[etageVu] : undefined;
+    if (!n || !a.point) return true;
+    return a.point.z >= n.altitude - 1e-6 && a.point.z < n.altitude + n.hauteur - 1e-6;
+  };
+  parametresCableRef.current = { circuit: circuitValide(cableCircuit), couleurBalise: COULEUR_BALISE_ELECTRICITE, visible: (a) => appareilAffiche(histRef.current.present.modele, a) };
+  useEffect(() => {
+    if (outilId === ID_TRACER_CABLES) {
+      setPanneau("reseaux-electriques");
+      setReseauOnglet("circuits");
+      setReseauMode("cable");
+      setReseauErreur(null);
+      setCableCircuit((c) => circuitValide(c) ?? circuitValide(reseauChoisi ?? "") ?? circuits(histRef.current.present.modele)[0]?.id ?? "");
+    } else setReseauMode((x) => (x === "cable" ? null : x));
+  }, [outilId]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Câbles posés, pour la liste par circuit de l'onglet Circuits. */
+  const lignesCables = ((): LigneCable[] => {
+    const m = hist.present.modele;
+    const signales = new Set(cablesSansAppareil(m).map((c) => c.id));
+    const rep = (id: string) => m.annotations?.appareils?.[id]?.repere ?? "?";
+    return circuits(m).flatMap((ci) =>
+      cablesDuCircuit(m, ci.id).map((c) => {
+        const trace = longueurCable({ ...c, reserve: null });
+        return { id: c.id, circuit: ci.id, nom: t("planche.reseaux.cables.de-a", { depart: rep(c.depart), arrivee: rep(c.arrivee) }), trace, reserve: c.reserve, total: longueurCable(c), signale: signales.has(c.id) };
+      }),
+    );
+  })();
+  const modifierCableUi = (id: string) => {
+    const c = hist.present.modele.annotations?.cables?.[id];
+    if (!c) return;
+    setCableCircuit(c.circuit);
+    parametresCableRef.current = { ...parametresCableRef.current!, circuit: c.circuit };
+    choisirOutil(ID_TRACER_CABLES);
+    configurerOutil("modifier", id);
+  };
+  const supprimerCableUi = (id: string) => {
+    const nom = lignesCables.find((c) => c.id === id)?.nom ?? id;
+    const r = supprimerCable(hist.present.modele, id);
+    if (!r.ok) return;
+    setCableChoisi(null);
+    const note = t("planche.reseaux.cables.supprime", { nom });
+    operer(note, () => ({ modele: r.modele, message: note }));
+  };
   const executerTrame = () => {
     if (panneau === "reseaux-electriques" && reseauMode === "trame") return setPanneau(null);
     if (outilRef.current === ID_APPAREIL_ELECTRIQUE) choisirOutil("selection");
@@ -11864,16 +11943,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!v) return;
     const m = hist.present.modele;
     const balises = m.annotations?.balises ?? {};
-    // Comme les battants des baies : mur porteur masqué ou hors de l'étage isolé, l'appareil n'est pas dessiné.
-    const etageVu = etageRef.current;
-    const murVisible = (a: AppareilElectrique) => {
-      if (a.support === null) return true;
-      const w = m.annotations?.murs?.[a.support];
-      const o = w ? m.racine.occurrences[w.occurrence] : undefined;
-      return !!o && !o.masquee && (!etageVu || o.niveau === etageVu);
-    };
     const appareils = Object.values(m.annotations?.appareils ?? {})
-      .filter((a) => (!a.balise || balises[a.balise]?.visible !== false) && murVisible(a))
+      .filter((a) => appareilAffiche(m, a))
       .flatMap((a) => {
         const lignes = symboleAppareil(m, a, TAILLE_SYMBOLE_APPAREIL);
         if (!lignes) return [];
@@ -11886,11 +11957,50 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const fictif: AppareilElectrique = { id: "apercu", element: saisieTrame.element, genre: saisieTrame.genre, repere: "", circuit: null, support: null, cote: null, distance: null, point: { x: p.x, y: p.y, z: apercuDeTrame.base.z }, local: null, hauteur: apercuDeTrame.hauteur, reference: apercuDeTrame.base.reference, balise: null };
         trame.push(...(symboleAppareil(m, fictif, TAILLE_SYMBOLE_APPAREIL) ?? []));
       }
-    v.poserReseaux(appareils.length || trame.length ? { appareils, trame } : null);
-  }, [hist.present.modele, apercuDeTrame, etageChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
+    // F21, lot 2 : câbles posés (balise masquée : cachés), le câble choisi dans la liste en bleu. Un câble est dessiné
+    // quand au moins un de ses appareils l'est : un câble d'un autre étage isolé est caché, un câble entre deux étages
+    // reste visible depuis chacun d'eux.
+    const affiche = (id: string) => {
+      const a = m.annotations?.appareils?.[id];
+      return !!a && appareilAffiche(m, a);
+    };
+    const cables = Object.values(m.annotations?.cables ?? {})
+      .filter((c) => (!c.balise || balises[c.balise]?.visible !== false) && (affiche(c.depart) || affiche(c.arrivee)))
+      .map((c) => ({ chemin: c.chemin, choisi: c.id === cableChoisi }));
+    v.poserReseaux(appareils.length || trame.length || cables.length ? { appareils, trame, cables } : null);
+  }, [hist.present.modele, apercuDeTrame, etageChoisi, cableChoisi]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Ce que le panneau affiche en mode pose : lu de l'outil (appareil) ou de la saisie (trame). */
-  const poseReseaux = ((): PoseAppareilVue | TrameVue | null => {
+  /** Erreur de l'outil Tracer les câbles : la sienne, sinon le motif du refus de l'aperçu. */
+  const vueOutilErreurCable = (): string | null => {
+    const e = etatMachineRef.current as EtatCable | null;
+    if (!e) return null;
+    const ap = apercuOutilCable(e, contexte());
+    return e.erreur ?? (typeof ap === "string" ? MOTIFS_ERREUR_CABLE[ap] : null);
+  };
+  const poseReseaux = ((): PoseAppareilVue | TrameVue | CableVue | null => {
     const m = hist.present.modele;
+    if (reseauMode === "cable") {
+      const e = outilId === ID_TRACER_CABLES ? (etatMachineRef.current as EtatCable | null) : null;
+      const ap = e ? apercuOutilCable(e, contexte()) : null;
+      const ok = ap && typeof ap !== "string" ? ap : null;
+      const rep = (id: string | null) => (id ? m.annotations?.appareils?.[id]?.repere ?? null : null);
+      const mt = (x: number) => `${texteMetres(x, separateurReseaux)} m`;
+      return {
+        mode: "cable",
+        circuit: circuitValide(cableCircuit) ?? "",
+        depart: rep(e?.depart ?? null) ? t("planche.reseaux.cable.clique", { repere: rep(e!.depart)! }) : null,
+        arrivee: rep(e?.arrivee ?? null) ? t("planche.reseaux.cable.clique", { repere: rep(e!.arrivee)! }) : null,
+        passage: texteMetres(e?.passage ?? 0, separateurReseaux),
+        chemin: ok ? t(ok.manuel ? "planche.reseaux.cable.chemin-glisse" : "planche.reseaux.cable.chemin-calcule", { coins: String(ok.coins.length) }) : null,
+        manuel: ok?.manuel ?? false,
+        trace: ok ? mt(ok.trace) : null,
+        reserve: e?.reserve === null || e?.reserve === undefined ? "" : texteMetres(e.reserve, separateurReseaux),
+        total: ok ? mt(ok.total) : null,
+        plafond: ok ? (ok.plafond.depuis === "etage" ? t("planche.reseaux.cable.plafond.etage") : t(ok.plafond.depuis === "depart" ? "planche.reseaux.cable.plafond.depart" : "planche.reseaux.cable.plafond.arrivee", { origine: t(`planche.reseaux.trame.origine.${ok.plafond.origine}`) })) : null,
+        edition: !!e?.edition,
+        peutPoser: !readOnly && ok !== null,
+      };
+    }
     if (reseauMode === "appareil") {
       const e = outilId === ID_APPAREIL_ELECTRIQUE ? (etatMachineRef.current as EtatAppareil | null) : null;
       const p = e ? placeAppareil(e) : null;
@@ -11945,6 +12055,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   })();
   const surPoseReseaux = (champ: string, valeur: string) => {
     setReseauErreur(null);
+    if (reseauMode === "cable") {
+      if (champ === "circuit") {
+        setCableCircuit(valeur);
+        parametresCableRef.current = { ...parametresCableRef.current!, circuit: circuitValide(valeur) };
+        rafraichir();
+      } else configurerOutil(champ, valeur);
+      return;
+    }
     if (reseauMode === "appareil") {
       if (champ === "choix") setReseauChoix(valeur);
       else if (champ === "circuit") setReseauCircuit(valeur);
@@ -11959,12 +12077,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     });
   };
   const poserReseauUi = () => {
-    if (reseauMode === "appareil") configurerOutil("poser", "");
+    if (reseauMode === "appareil" || reseauMode === "cable") configurerOutil("poser", "");
     else if (reseauMode === "trame") poserTrameUi();
   };
   const annulerPoseReseaux = () => {
     setReseauErreur(null);
-    if (reseauMode === "appareil") {
+    if (reseauMode === "appareil" || reseauMode === "cable") {
       configurerOutil("annuler", "");
       choisirOutil("selection");
     }
@@ -11972,7 +12090,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   /** Entrée du registre dont l'en-tête du panneau montre le raccourci (mode pose du panneau Réseaux : l'outil ou la trame). */
   const entreePanneauTete = (p: string) =>
-    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
+    p === "reseaux-electriques" && reseauMode === "appareil" ? entreeSandbox("outil", ID_APPAREIL_ELECTRIQUE) : p === "reseaux-electriques" && reseauMode === "cable" ? entreeSandbox("outil", ID_TRACER_CABLES) : p === "reseaux-electriques" && reseauMode === "trame" ? entreeSandbox("commande", "trame-luminaires") : entreeSandbox("commande", COMMANDE_DU_PANNEAU[p] ?? p);
   // --- Élévations développées cotées (cas 4, lot C1, étape 8 : D5-F6-032) -------------------------------------------------
   // Panneau ouvert : chaque clic sur un mur l'ajoute à la liste s'il est raccordé au dernier (trois au plus). Les réglages
   // sont un état d'interface ; « Poser sur une feuille » ajoute la vue (un pas d'annulation), recalculée à chaque rendu.
@@ -15352,7 +15470,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           <header className="canevas-panneau-tete">
             <h3>
               {PANNEAUX_EN_TETE_COMPLETE.has(panneau) && <Pictogramme picto={pictoPanneau(panneau)} />}
-              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
+              {panneau === "reseaux-electriques" && reseauMode ? t(reseauMode === "trame" ? "planche.reseaux.titre.trame" : reseauMode === "cable" ? "planche.reseaux.titre.cable" : "planche.reseaux.titre.poser") : panneau === "echange-import" && rapportImport ? t("planche.echange.titre-import", { format: rapportImport.rapport.format.toUpperCase() }) : panneau === "coller-trace" && fichierColle !== null ? t("planche.echange.svg.titre") : t(`panneau.${panneau}` as "panneau.info-entite")}
               {panneau === "controle" && vueControle !== "releve" ? ` · ${t(`planche.controle.vue.${vueControle}`)}` : ""}
               {panneau === "info-entite" && planChoisi() ? ` · ${t("planche.info.plan")}` : ""}
               {panneau === "telemetre" && etatTelemetre.connecte && !etatTelemetre.profil ? ` · ${t("planche.telemetre.titre-inconnu")}` : ""}
@@ -15519,7 +15637,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 appareils={Object.values(hist.present.modele.annotations?.appareils ?? {})}
                 onglet={reseauOnglet}
                 choisi={reseauChoisi && hist.present.modele.annotations?.circuits?.[reseauChoisi] ? reseauChoisi : null}
-                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "trame" ? erreurTrame : null)}
+                erreur={reseauErreur ?? (reseauMode === "appareil" && outilId === ID_APPAREIL_ELECTRIQUE ? ((etatMachineRef.current as EtatAppareil | null)?.erreur ?? null) : reseauMode === "cable" && outilId === ID_TRACER_CABLES ? (vueOutilErreurCable() ?? null) : reseauMode === "trame" ? erreurTrame : null)}
                 lecture={readOnly}
                 separateur={LANGUE_INTERFACE === "en" ? "." : ","}
                 onOnglet={setReseauOnglet}
@@ -15534,6 +15652,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onPose={surPoseReseaux}
                 onPoser={poserReseauUi}
                 onAnnulerPose={annulerPoseReseaux}
+                cables={lignesCables}
+                cableChoisi={cableChoisi && hist.present.modele.annotations?.cables?.[cableChoisi] ? cableChoisi : null}
+                onChoisirCable={setCableChoisi}
+                onModifierCable={modifierCableUi}
+                onSupprimerCable={supprimerCableUi}
               />
             )}
             {panneau === "garde-corps" &&

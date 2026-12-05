@@ -248,7 +248,7 @@ describe("Registre des machines de tracé", () => {
     const { MACHINES_TRACE } = await import("./registre-trace.js");
     const { machineParId } = await import("./index.js");
     const ids = MACHINES_TRACE.map((m) => m.id);
-    expect(ids).toEqual(["selection", "lasso", "gomme", "ligne", "main-levee", "courbe-bezier", "courbe-points", "modifier-courbe", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "appareil-electrique", "reserve", "calage"]);
+    expect(ids).toEqual(["selection", "lasso", "gomme", "ligne", "main-levee", "courbe-bezier", "courbe-points", "modifier-courbe", "mur", "baie", "dalle", "toiture", "escalier", "garde-corps", "rampe", "menuiserie", "sol-plinthes", "appareil-electrique", "tracer-cables", "reserve", "calage"]);
     for (const id of ids) {
       expect(outilParId(id)).not.toBeNull();
       expect(machineParId(id)?.id).toBe(id);

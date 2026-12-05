@@ -72,7 +72,7 @@ describe("Circuits électriques (F21, lot 0)", () => {
   it("bilan : appareils comptés, longueur « non évaluée » (null) sans câble, sinon chemin + réserve saisie", () => {
     const a = creer(modeleVide(), "C1");
     expect(bilanCircuits(a.modele)).toEqual([{ circuit: a.modele.annotations!.circuits![a.id], appareils: 0, longueur: null }]);
-    const cable = { id: "y1", circuit: a.id, depart: "x1", arrivee: "x2", chemin: [v3(0, 0, 0.3), v3(0, 0, 2.5), v3(3, 0, 2.5)], reserve: 0.5 };
+    const cable = { id: "y1", circuit: a.id, depart: "x1", arrivee: "x2", chemin: [v3(0, 0, 0.3), v3(0, 0, 2.5), v3(3, 0, 2.5)], reserve: 0.5, passage: 0, coins: null, balise: null };
     expect(longueurCable(cable)).toBeCloseTo(5.7, 12);
     const m = modifierAnnotations(a.modele, (an) => {
       an.cables["y1"] = cable;
@@ -94,10 +94,12 @@ describe("Circuits électriques (F21, lot 0)", () => {
     expect(estAppareilElectrique("x1", { ...ok, support: "w1", cote: null, distance: 1.2, point: null })).toBe(false);
     expect(estAppareilElectrique("x1", { ...ok, element: { id: "prise-2pt", version: 1, nom: "Prise 2P+T", largeur: 0.08, hauteur: 0.08 } })).toBe(true);
     expect(estAppareilElectrique("x1", { ...ok, element: { id: "prise-2pt", version: 0, nom: "Prise", largeur: 0.08, hauteur: 0.08 } })).toBe(false);
-    const c = { id: "y1", circuit: "e1", depart: "x1", arrivee: "x2", chemin: [v3(0, 0, 0), v3(1, 0, 0)], reserve: null };
+    const c = { id: "y1", circuit: "e1", depart: "x1", arrivee: "x2", chemin: [v3(0, 0, 0), v3(1, 0, 0)], reserve: null, passage: 0.15, coins: [{ x: 1, y: 2 }], balise: null };
     expect(estCableElectrique("y1", c)).toBe(true);
     expect(estCableElectrique("y1", { ...c, chemin: [v3(0, 0, 0)] })).toBe(false);
     expect(estCableElectrique("y1", { ...c, reserve: -1 })).toBe(false);
+    expect(estCableElectrique("y1", { ...c, passage: -0.1 })).toBe(false);
+    expect(estCableElectrique("y1", { ...c, coins: [{ x: 1 }] })).toBe(false);
   });
 
   it("balise « Électricité » posée d'office : créée une fois, reprise si elle existe déjà (même nom)", () => {
@@ -115,7 +117,7 @@ describe("Circuits électriques (F21, lot 0)", () => {
     const a = creer(modeleVide(), "C1", "TD rez", "3G1,5");
     const m = modifierAnnotations(a.modele, (an) => {
       an.appareils["x1"] = { id: "x1", element: null, genre: "interrupteur", repere: "S1", circuit: a.id, support: "w9", cote: "droite", distance: 0.4, point: null, local: null, hauteur: 1.1, reference: "fini", balise: null };
-      an.cables["y1"] = { id: "y1", circuit: a.id, depart: "x1", arrivee: "x1", chemin: [v3(0, 0, 1.1), v3(0, 0, 2.5)], reserve: null };
+      an.cables["y1"] = { id: "y1", circuit: a.id, depart: "x1", arrivee: "x1", chemin: [v3(0, 0, 1.1), v3(0, 0, 2.5)], reserve: null, passage: 0, coins: null, balise: null };
     }).modele;
     const relu = lireModelePlanche(JSON.parse(JSON.stringify(m)));
     expect(relu?.annotations?.circuits).toEqual(m.annotations!.circuits);

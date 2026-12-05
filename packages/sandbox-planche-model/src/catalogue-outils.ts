@@ -1120,6 +1120,23 @@ export const OUTILS: readonly Outil[] = [
     statutReleve: "fadi",
   },
   {
+    id: "tracer-cables",
+    libelle: "Tracer les câbles",
+    libelleSketchUp: "—",
+    famille: "dessin",
+    raccourci: null,
+    emplacement: "grille",
+    etapes: [
+      e("Draw cables: click the start device, then the end device. Measurements: « run ; slack ».", "Tracer les câbles : cliquez l'appareil de départ puis celui d'arrivée. Mesures : « passage ; réserve ».", "Run ; slack", "Passage ; réserve", "dimensions2", { condition: "circuit choisi dans le panneau Réseaux électriques" }),
+    ],
+    modificateurs: [],
+    inferences: [],
+    apresFin: "Le chemin mur-plafond-mur s'affiche avec ses coins en poignées ; « Poser » (ou Entrée) pose le câble en un pas, avec la balise Électricité ; l'outil reste actif pour le câble suivant.",
+    offre: "gratuite",
+    sourceReference: "ecarts-fadi-reseaux-electriques.md § 3",
+    statutReleve: "fadi",
+  },
+  {
     id: "reserve",
     libelle: "Réserve",
     libelleSketchUp: "—",
