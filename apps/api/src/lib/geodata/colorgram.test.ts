@@ -1,12 +1,12 @@
 /**
  * Colorgram CG-C — contrôles serveur purs (sans base) et chargement du catalogue sur un exécuteur simulé :
  * entrées hostiles, liste blanche des champs (aucune clé de fournisseur rangée), bornes, compatibilité des anciennes
- * cartes, fichiers livrés vides valides, idempotence par empreinte.
+ * cartes, fichiers livrés (23 ambiances, 120 palettes de démonstration sourcées) valides, idempotence par empreinte.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { appliquer, createColorgramSession, editColorgramSession, originalColorgramPalette, resolvePalette, type SessionColorgram } from "@parcours/geodata-model";
+import { appliquer, COLORGRAM_MOODS, COLORGRAM_ROLES, createColorgramSession, editColorgramSession, originalColorgramPalette, resolvePalette, type SessionColorgram } from "@parcours/geodata-model";
 import {
   chargerCatalogueDans, CHEMIN_AMBIANCES, CHEMIN_PALETTES_DEMO, COLORGRAM_SESSION_OCTETS_MAX, controlerNom, controlerPalette,
   controlerSession, controlerStyleCarte, lireFichierAmbiances, lireFichierPalettesDemo, lireFichiersCatalogue, lireStyleCarte,
@@ -107,10 +107,59 @@ const fichierAmbiances = (ambiances: unknown[]) => ({ schema: SCHEMA_AMBIANCES, 
 const fichierPalettes = (palettes: unknown[]) => ({ schema: SCHEMA_PALETTES_DEMO, version: "1", source: { libelle: "Essai", licence: "Interne" }, palettes });
 
 describe("Colorgram CG-C — fichiers du catalogue (D-GD-29)", () => {
-  it("les fichiers livrés (vides en attente de livraison) sont valides", () => {
-    const amb = lireFichierAmbiances(JSON.parse(readFileSync(`${DOSSIER}${CHEMIN_AMBIANCES}`, "utf8")));
-    const pal = lireFichierPalettesDemo(JSON.parse(readFileSync(`${DOSSIER}${CHEMIN_PALETTES_DEMO}`, "utf8")));
-    expect(amb.ok && pal.ok).toBe(true);
+  const SOURCE = "Fadi-GeoData-Colorgram.html";
+  const brutAmbiances = JSON.parse(readFileSync(`${DOSSIER}${CHEMIN_AMBIANCES}`, "utf8")) as { ambiances: { id: string; source?: unknown }[] };
+  const brutPalettes = JSON.parse(readFileSync(`${DOSSIER}${CHEMIN_PALETTES_DEMO}`, "utf8")) as { palettes: { id: string; source?: unknown }[] };
+
+  it("ambiances livrées : les 23 ambiances du modèle, dans l'ordre, chacune sourcée dans la maquette du maître d'ouvrage", () => {
+    const amb = lireFichierAmbiances(brutAmbiances);
+    if (!amb.ok) throw new Error(`${amb.champ} — ${amb.detail}`);
+    expect(amb.valeur.source.libelle).toContain(SOURCE);
+    expect(amb.valeur.ambiances.map((a) => a.id)).toEqual([...COLORGRAM_MOODS]);
+    for (const a of brutAmbiances.ambiances) expect(a.source, a.id).toEqual(expect.stringContaining(`${SOURCE}, ligne 10`));
+  });
+
+  it("palettes livrées : 120 palettes V1 de quatre couleurs, sans verrou ni date fictive, chacune sourcée", () => {
+    const pal = lireFichierPalettesDemo(brutPalettes);
+    if (!pal.ok) throw new Error(`${pal.champ} — ${pal.detail}`);
+    expect(pal.valeur.source.libelle).toContain(SOURCE);
+    expect(pal.valeur.palettes).toHaveLength(120);
+    for (const [i, p] of pal.valeur.palettes.entries()) {
+      expect(p.publieeLe).toBeNull();
+      expect(p.palette.colors).toHaveLength(4);
+      expect(p.palette.colors.every((c) => /^#[0-9A-F]{6}$/.test(c.hex) && !c.locked)).toBe(true);
+      expect(brutPalettes.palettes[i]!.source, p.id).toEqual(expect.stringContaining(`${SOURCE}, ligne 41 makeLibrary(), entrée ${p.id}`));
+    }
+    // Six palettes pour les cinq premières ambiances, cinq pour les suivantes (maquette, ligne 41).
+    const parAmbiance = COLORGRAM_MOODS.map((m) => pal.valeur.palettes.filter((p) => p.palette.mood === m).length);
+    expect(parAmbiance).toEqual(COLORGRAM_MOODS.map((_, i) => (i < 5 ? 6 : 5)));
+  });
+
+  it("palettes livrées : chaque HEX est celui que produit la maquette (lignes 28, 29, 41) depuis les ambiances livrées — aucune couleur saisie à la main", () => {
+    const amb = lireFichierAmbiances(brutAmbiances);
+    const pal = lireFichierPalettesDemo(brutPalettes);
+    if (!amb.ok || !pal.ok) throw new Error("fichiers invalides");
+    const parametres = new Map(amb.valeur.ambiances.map((a) => [a.id, a]));
+    // Transcription des fonctions `hsl`, `generated` et `makeLibrary` de la maquette (algorithme, aucune donnée).
+    const hsl = (h: number, s: number, l: number): string => {
+      h = ((h % 360) + 360) % 360; s = Math.max(0, Math.min(100, s)) / 100; l = Math.max(0, Math.min(100, l)) / 100;
+      const a = s * Math.min(l, 1 - l);
+      const f = (n: number) => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0"); };
+      return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
+    };
+    const noms = ["Atelier", "Horizon", "Trame", "Sillage", "Matière", "Équilibre"];
+    const attendues: { id: string; nom: string; hex: string[]; bindings: Record<string, string | null> }[] = [];
+    COLORGRAM_MOODS.forEach((m, i) => {
+      const { hue, saturation, lightness } = parametres.get(m)!;
+      for (let j = 0; j < (i < 5 ? 6 : 5); j++) {
+        let seed = (i + 1) * 1237 + j * 947;
+        const r = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+        const hex = Array.from({ length: 4 }, (_, k) => hsl(hue + (r() - 0.5) * 90 + k * 11, saturation + (r() - 0.5) * 25, lightness + (r() - 0.5) * 38 + (k === 0 ? 13 : 0)));
+        const bindings = Object.fromEntries(COLORGRAM_ROLES.map((role, k) => [role, k < 4 ? `lib-${i}-${j}-${k}` : null]));
+        attendues.push({ id: `lib-${i}-${j}`, nom: `${noms[j]} · ${m}`, hex, bindings });
+      }
+    });
+    expect(pal.valeur.palettes.map((p) => ({ id: p.id, nom: p.nom, hex: p.palette.colors.map((c) => c.hex), bindings: { ...p.palette.bindings } }))).toEqual(attendues);
   });
 
   it("ambiances : liste fermée du modèle, sans doublon, paramètres bornés", () => {

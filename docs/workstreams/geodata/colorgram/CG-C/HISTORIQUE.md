@@ -16,6 +16,13 @@ Heures en heure suisse (Europe/Zurich, CET).
   contraintes vérifiées (forme non versionnée refusée, identifiant de carte hostile refusé) ; chargeur rejoué en SQL réel
   (chargement, inchangé à empreinte égale, retrait sans effacement) ; requêtes de révision des routes vérifiées.
 - **18 h 40 – 19 h 00** — Tests et vérifications (voir STATUS GeoData, section Colorgram CG-C).
+- **22 h 50 – 22 h 59** — Catalogue rempli (part de Codex 1 reprise par Claude) : `ambiances.json` = 23 ambiances
+  (teinte, saturation, luminosité) de `Fadi-GeoData-Colorgram.html`, ligne 10 ; `palettes-demonstration.json` =
+  120 palettes de quatre couleurs produites par `makeLibrary()` de la maquette (ligne 41, avec lignes 9, 10, 28, 29 ;
+  générateur à graine fixe, déterministe), HEX tels quels, `publieeLe: null`, aucun verrou ; champ `source` par entrée.
+  Valeurs comparées à l'exécution des lignes originales de la maquette : identiques. Tests : `colorgram.test.ts`
+  recalcule chaque HEX. typecheck, `vitest run packages/geodata-model apps/api/src/lib/geodata` (418 verts, 2 ignorés :
+  GDAL absent) et build verts ; suites DB-3 non exécutées ici.
 
 ## Choix
 

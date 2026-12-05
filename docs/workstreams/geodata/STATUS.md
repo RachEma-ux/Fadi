@@ -392,8 +392,8 @@ Release de production et recette d'usage par le maître d'ouvrage.
 - **Implémenté** : migration additive `0028_geodata_colorgram.sql` (brouillons par compte × carte, palettes privées,
   favoris, catalogue ambiances / palettes de démonstration, colonne `geodata_cartes.colorgram`, rôle de fichier
   `colorgram`) ; routes `/geodata/api/colorgram/*` ; champ `colorgram` de `POST/PUT /cartes` et de la duplication ;
-  chargement du catalogue par `geodata-reference --archiver` ; fichiers du catalogue vides et valides (l'API répond
-  `etats: vide`) ; client `apiColorgram`.
+  chargement du catalogue par `geodata-reference --archiver` ; fichiers du catalogue remplis (23 ambiances, 120 palettes de
+  démonstration extraites de `Fadi-GeoData-Colorgram.html`, sourcées par entrée) ; client `apiColorgram`.
 - **Vérifié localement** : voir `colorgram/CG-C/HISTORIQUE.md` et le rapport de lot (typecheck, tests, build, gardes).
   Suite API sur base `geodata-colorgram.test.ts` **non exécutée** (garde DB-3, PostGIS absent) : inscrite dans
   `scripts/check-api-tests-db3.mjs`, à prouver en CI.

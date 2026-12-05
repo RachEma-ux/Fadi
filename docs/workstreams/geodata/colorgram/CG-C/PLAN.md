@@ -7,7 +7,7 @@
 | 3 | `lib/geodata/colorgram.ts` : contrôles (liste blanche), formats du catalogue, chargeur idempotent | Implémenté | `colorgram.test.ts` (14 tests) ; chargeur rejoué sur PostgreSQL 16 jetable |
 | 4 | Routes `/geodata/api/colorgram/*` ; `colorgram` dans `POST/PUT /cartes`, duplication | Implémenté | `geodata-colorgram.test.ts` (10 tests, garde DB-3 : non exécutée ici) |
 | 5 | Chaîne d'import : rôle `colorgram`, chargement après l'archive | Implémenté | `archive-fichiers.test.ts` |
-| 6 | Fichiers du catalogue vides et valides | Implémenté | `colorgram.test.ts` ; l'API renvoie `etats: vide` |
+| 6 | Fichiers du catalogue remplis : 23 ambiances, 120 palettes de démonstration, extraites de la maquette du maître d'ouvrage et sourcées par entrée | Implémenté | `colorgram.test.ts` (HEX recalculés depuis l'algorithme de la maquette) |
 | 7 | Client `apiColorgram` (web) | Implémenté | `client-colorgram.test.ts` (2 tests) |
 | 8 | CI verte, revue, fusion | À faire | — |
 

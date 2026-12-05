@@ -1,9 +1,4690 @@
 {
   "schema": "fadi.geodata.colorgram.palettes/1",
-  "version": "0",
+  "version": "1",
   "source": {
-    "libelle": "Palettes originales de démonstration Colorgram — fichier en attente de livraison (CG-C, #692) : aucune palette en base",
+    "libelle": "Maquette du maître d'ouvrage « Fadi-GeoData-Colorgram.html » (SHA-256 c4bd207a…), ligne 41 makeLibrary() (avec lignes 9, 10, 28, 29) : 120 palettes originales de démonstration, HEX tels que produits par la maquette ; contrat V1, sections 3 et 10 (CG01)",
     "licence": null
   },
-  "palettes": []
+  "palettes": [
+    {
+      "id": "lib-0-0",
+      "nom": "Atelier · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-0 (index 0)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-0-0",
+            "hex": "#EDF5F3",
+            "locked": false
+          },
+          {
+            "id": "lib-0-0-1",
+            "hex": "#9DD0B8",
+            "locked": false
+          },
+          {
+            "id": "lib-0-0-2",
+            "hex": "#BCE1DB",
+            "locked": false
+          },
+          {
+            "id": "lib-0-0-3",
+            "hex": "#CDD9DC",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-0-0",
+          "vegetation": "lib-0-0-1",
+          "roads": "lib-0-0-2",
+          "buildings": "lib-0-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-0-1",
+      "nom": "Horizon · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-1 (index 1)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-1-0",
+            "hex": "#AFCAA7",
+            "locked": false
+          },
+          {
+            "id": "lib-0-1-1",
+            "hex": "#A5D8C4",
+            "locked": false
+          },
+          {
+            "id": "lib-0-1-2",
+            "hex": "#A2C6CB",
+            "locked": false
+          },
+          {
+            "id": "lib-0-1-3",
+            "hex": "#87C499",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-1-0",
+          "vegetation": "lib-0-1-1",
+          "roads": "lib-0-1-2",
+          "buildings": "lib-0-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-0-2",
+      "nom": "Trame · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-2 (index 2)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-2-0",
+            "hex": "#DBE8DF",
+            "locked": false
+          },
+          {
+            "id": "lib-0-2-1",
+            "hex": "#BCD0CA",
+            "locked": false
+          },
+          {
+            "id": "lib-0-2-2",
+            "hex": "#8DA2B0",
+            "locked": false
+          },
+          {
+            "id": "lib-0-2-3",
+            "hex": "#CEE2E0",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-2-0",
+          "vegetation": "lib-0-2-1",
+          "roads": "lib-0-2-2",
+          "buildings": "lib-0-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-0-3",
+      "nom": "Sillage · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-3 (index 3)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-3-0",
+            "hex": "#98BAB6",
+            "locked": false
+          },
+          {
+            "id": "lib-0-3-1",
+            "hex": "#C4D9D4",
+            "locked": false
+          },
+          {
+            "id": "lib-0-3-2",
+            "hex": "#5FAF6F",
+            "locked": false
+          },
+          {
+            "id": "lib-0-3-3",
+            "hex": "#9AA9B8",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-3-0",
+          "vegetation": "lib-0-3-1",
+          "roads": "lib-0-3-2",
+          "buildings": "lib-0-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-0-4",
+      "nom": "Matière · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-4 (index 4)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-4-0",
+            "hex": "#CBD9CA",
+            "locked": false
+          },
+          {
+            "id": "lib-0-4-1",
+            "hex": "#CCE0DE",
+            "locked": false
+          },
+          {
+            "id": "lib-0-4-2",
+            "hex": "#C5DBCF",
+            "locked": false
+          },
+          {
+            "id": "lib-0-4-3",
+            "hex": "#CFE8DE",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-4-0",
+          "vegetation": "lib-0-4-1",
+          "roads": "lib-0-4-2",
+          "buildings": "lib-0-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-0-5",
+      "nom": "Équilibre · Auto",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-0-5 (index 5)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-0-5-0",
+            "hex": "#F8FCFA",
+            "locked": false
+          },
+          {
+            "id": "lib-0-5-1",
+            "hex": "#D5E8E7",
+            "locked": false
+          },
+          {
+            "id": "lib-0-5-2",
+            "hex": "#9DD3C7",
+            "locked": false
+          },
+          {
+            "id": "lib-0-5-3",
+            "hex": "#96B9C2",
+            "locked": false
+          }
+        ],
+        "mood": "Auto",
+        "bindings": {
+          "ground": "lib-0-5-0",
+          "vegetation": "lib-0-5-1",
+          "roads": "lib-0-5-2",
+          "buildings": "lib-0-5-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-0",
+      "nom": "Atelier · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-0 (index 6)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-0-0",
+            "hex": "#EDE9E7",
+            "locked": false
+          },
+          {
+            "id": "lib-1-0-1",
+            "hex": "#ACA9A7",
+            "locked": false
+          },
+          {
+            "id": "lib-1-0-2",
+            "hex": "#848780",
+            "locked": false
+          },
+          {
+            "id": "lib-1-0-3",
+            "hex": "#DADCD8",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-0-0",
+          "vegetation": "lib-1-0-1",
+          "roads": "lib-1-0-2",
+          "buildings": "lib-1-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-1",
+      "nom": "Horizon · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-1 (index 7)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-1-0",
+            "hex": "#BBB7A9",
+            "locked": false
+          },
+          {
+            "id": "lib-1-1-1",
+            "hex": "#B6B2AC",
+            "locked": false
+          },
+          {
+            "id": "lib-1-1-2",
+            "hex": "#C9D5C4",
+            "locked": false
+          },
+          {
+            "id": "lib-1-1-3",
+            "hex": "#BEB299",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-1-0",
+          "vegetation": "lib-1-1-1",
+          "roads": "lib-1-1-2",
+          "buildings": "lib-1-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-2",
+      "nom": "Trame · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-2 (index 8)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-2-0",
+            "hex": "#DCDED7",
+            "locked": false
+          },
+          {
+            "id": "lib-1-2-1",
+            "hex": "#C0BCB2",
+            "locked": false
+          },
+          {
+            "id": "lib-1-2-2",
+            "hex": "#BAB5AF",
+            "locked": false
+          },
+          {
+            "id": "lib-1-2-3",
+            "hex": "#E0E2D9",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-2-0",
+          "vegetation": "lib-1-2-1",
+          "roads": "lib-1-2-2",
+          "buildings": "lib-1-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-3",
+      "nom": "Sillage · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-3 (index 9)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-3-0",
+            "hex": "#A9A19C",
+            "locked": false
+          },
+          {
+            "id": "lib-1-3-1",
+            "hex": "#CAC5B9",
+            "locked": false
+          },
+          {
+            "id": "lib-1-3-2",
+            "hex": "#B3A987",
+            "locked": false
+          },
+          {
+            "id": "lib-1-3-3",
+            "hex": "#ABB4AA",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-3-0",
+          "vegetation": "lib-1-3-1",
+          "roads": "lib-1-3-2",
+          "buildings": "lib-1-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-4",
+      "nom": "Matière · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-4 (index 10)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-4-0",
+            "hex": "#CDCDC9",
+            "locked": false
+          },
+          {
+            "id": "lib-1-4-1",
+            "hex": "#D3CFC0",
+            "locked": false
+          },
+          {
+            "id": "lib-1-4-2",
+            "hex": "#929476",
+            "locked": false
+          },
+          {
+            "id": "lib-1-4-3",
+            "hex": "#808080",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-4-0",
+          "vegetation": "lib-1-4-1",
+          "roads": "lib-1-4-2",
+          "buildings": "lib-1-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-1-5",
+      "nom": "Équilibre · Concrete",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-1-5 (index 11)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-1-5-0",
+            "hex": "#F4F3F3",
+            "locked": false
+          },
+          {
+            "id": "lib-1-5-1",
+            "hex": "#DBD9C8",
+            "locked": false
+          },
+          {
+            "id": "lib-1-5-2",
+            "hex": "#CECFCD",
+            "locked": false
+          },
+          {
+            "id": "lib-1-5-3",
+            "hex": "#B0BEA6",
+            "locked": false
+          }
+        ],
+        "mood": "Concrete",
+        "bindings": {
+          "ground": "lib-1-5-0",
+          "vegetation": "lib-1-5-1",
+          "roads": "lib-1-5-2",
+          "buildings": "lib-1-5-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-0",
+      "nom": "Atelier · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-0 (index 12)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-0-0",
+            "hex": "#EAC59C",
+            "locked": false
+          },
+          {
+            "id": "lib-2-0-1",
+            "hex": "#C33357",
+            "locked": false
+          },
+          {
+            "id": "lib-2-0-2",
+            "hex": "#97BA37",
+            "locked": false
+          },
+          {
+            "id": "lib-2-0-3",
+            "hex": "#7B9329",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-0-0",
+          "vegetation": "lib-2-0-1",
+          "roads": "lib-2-0-2",
+          "buildings": "lib-2-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-1",
+      "nom": "Horizon · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-1 (index 13)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-1-0",
+            "hex": "#D3427F",
+            "locked": false
+          },
+          {
+            "id": "lib-2-1-1",
+            "hex": "#D03650",
+            "locked": false
+          },
+          {
+            "id": "lib-2-1-2",
+            "hex": "#8C3A36",
+            "locked": false
+          },
+          {
+            "id": "lib-2-1-3",
+            "hex": "#C67E5A",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-1-0",
+          "vegetation": "lib-2-1-1",
+          "roads": "lib-2-1-2",
+          "buildings": "lib-2-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-2",
+      "nom": "Trame · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-2 (index 14)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-2-0",
+            "hex": "#E09186",
+            "locked": false
+          },
+          {
+            "id": "lib-2-2-1",
+            "hex": "#D73F4C",
+            "locked": false
+          },
+          {
+            "id": "lib-2-2-2",
+            "hex": "#DC9A77",
+            "locked": false
+          },
+          {
+            "id": "lib-2-2-3",
+            "hex": "#A19921",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-2-0",
+          "vegetation": "lib-2-2-1",
+          "roads": "lib-2-2-2",
+          "buildings": "lib-2-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-3",
+      "nom": "Sillage · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-3 (index 15)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-3-0",
+            "hex": "#C09435",
+            "locked": false
+          },
+          {
+            "id": "lib-2-3-1",
+            "hex": "#C36363",
+            "locked": false
+          },
+          {
+            "id": "lib-2-3-2",
+            "hex": "#C8A05C",
+            "locked": false
+          },
+          {
+            "id": "lib-2-3-3",
+            "hex": "#8ED155",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-3-0",
+          "vegetation": "lib-2-3-1",
+          "roads": "lib-2-3-2",
+          "buildings": "lib-2-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-4",
+      "nom": "Matière · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-4 (index 16)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-4-0",
+            "hex": "#D5718C",
+            "locked": false
+          },
+          {
+            "id": "lib-2-4-1",
+            "hex": "#CB736B",
+            "locked": false
+          },
+          {
+            "id": "lib-2-4-2",
+            "hex": "#C8BB2C",
+            "locked": false
+          },
+          {
+            "id": "lib-2-4-3",
+            "hex": "#977433",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-4-0",
+          "vegetation": "lib-2-4-1",
+          "roads": "lib-2-4-2",
+          "buildings": "lib-2-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-2-5",
+      "nom": "Équilibre · Brick",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-2-5 (index 17)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-2-5-0",
+            "hex": "#E6C0B1",
+            "locked": false
+          },
+          {
+            "id": "lib-2-5-1",
+            "hex": "#D28374",
+            "locked": false
+          },
+          {
+            "id": "lib-2-5-2",
+            "hex": "#81972D",
+            "locked": false
+          },
+          {
+            "id": "lib-2-5-3",
+            "hex": "#B9DC51",
+            "locked": false
+          }
+        ],
+        "mood": "Brick",
+        "bindings": {
+          "ground": "lib-2-5-0",
+          "vegetation": "lib-2-5-1",
+          "roads": "lib-2-5-2",
+          "buildings": "lib-2-5-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-0",
+      "nom": "Atelier · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-0 (index 18)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-0-0",
+            "hex": "#D2ADAC",
+            "locked": false
+          },
+          {
+            "id": "lib-3-0-1",
+            "hex": "#829150",
+            "locked": false
+          },
+          {
+            "id": "lib-3-0-2",
+            "hex": "#C4825E",
+            "locked": false
+          },
+          {
+            "id": "lib-3-0-3",
+            "hex": "#5A9835",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-0-0",
+          "vegetation": "lib-3-0-1",
+          "roads": "lib-3-0-2",
+          "buildings": "lib-3-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-1",
+      "nom": "Horizon · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-1 (index 19)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-1-0",
+            "hex": "#C59248",
+            "locked": false
+          },
+          {
+            "id": "lib-3-1-1",
+            "hex": "#87A051",
+            "locked": false
+          },
+          {
+            "id": "lib-3-1-2",
+            "hex": "#A6864D",
+            "locked": false
+          },
+          {
+            "id": "lib-3-1-3",
+            "hex": "#C2AB6F",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-1-0",
+          "vegetation": "lib-3-1-1",
+          "roads": "lib-3-1-2",
+          "buildings": "lib-3-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-2",
+      "nom": "Trame · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-2 (index 20)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-2-0",
+            "hex": "#CBD687",
+            "locked": false
+          },
+          {
+            "id": "lib-3-2-1",
+            "hex": "#8AAE53",
+            "locked": false
+          },
+          {
+            "id": "lib-3-2-2",
+            "hex": "#948D2F",
+            "locked": false
+          },
+          {
+            "id": "lib-3-2-3",
+            "hex": "#758C48",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-2-0",
+          "vegetation": "lib-3-2-1",
+          "roads": "lib-3-2-2",
+          "buildings": "lib-3-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-3",
+      "nom": "Sillage · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-3 (index 21)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-3-0",
+            "hex": "#AE553F",
+            "locked": false
+          },
+          {
+            "id": "lib-3-3-1",
+            "hex": "#8AB85A",
+            "locked": false
+          },
+          {
+            "id": "lib-3-3-2",
+            "hex": "#BECD87",
+            "locked": false
+          },
+          {
+            "id": "lib-3-3-3",
+            "hex": "#CD966B",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-3-0",
+          "vegetation": "lib-3-3-1",
+          "roads": "lib-3-3-2",
+          "buildings": "lib-3-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-4",
+      "nom": "Matière · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-4 (index 22)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-4-0",
+            "hex": "#C9B475",
+            "locked": false
+          },
+          {
+            "id": "lib-3-4-1",
+            "hex": "#C06761",
+            "locked": false
+          },
+          {
+            "id": "lib-3-4-2",
+            "hex": "#92B470",
+            "locked": false
+          },
+          {
+            "id": "lib-3-4-3",
+            "hex": "#969A40",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-4-0",
+          "vegetation": "lib-3-4-1",
+          "roads": "lib-3-4-2",
+          "buildings": "lib-3-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-3-5",
+      "nom": "Équilibre · Wood",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-3-5 (index 23)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-3-5-0",
+            "hex": "#D1DFB1",
+            "locked": false
+          },
+          {
+            "id": "lib-3-5-1",
+            "hex": "#C97769",
+            "locked": false
+          },
+          {
+            "id": "lib-3-5-2",
+            "hex": "#B36342",
+            "locked": false
+          },
+          {
+            "id": "lib-3-5-3",
+            "hex": "#96BF7F",
+            "locked": false
+          }
+        ],
+        "mood": "Wood",
+        "bindings": {
+          "ground": "lib-3-5-0",
+          "vegetation": "lib-3-5-1",
+          "roads": "lib-3-5-2",
+          "buildings": "lib-3-5-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-0",
+      "nom": "Atelier · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-0 (index 24)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-0-0",
+            "hex": "#BABEC6",
+            "locked": false
+          },
+          {
+            "id": "lib-4-0-1",
+            "hex": "#5C617B",
+            "locked": false
+          },
+          {
+            "id": "lib-4-0-2",
+            "hex": "#ACAFB2",
+            "locked": false
+          },
+          {
+            "id": "lib-4-0-3",
+            "hex": "#756E79",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-0-0",
+          "vegetation": "lib-4-0-1",
+          "roads": "lib-4-0-2",
+          "buildings": "lib-4-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-1",
+      "nom": "Horizon · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-1 (index 25)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-1-0",
+            "hex": "#7F908B",
+            "locked": false
+          },
+          {
+            "id": "lib-4-1-1",
+            "hex": "#5F6388",
+            "locked": false
+          },
+          {
+            "id": "lib-4-1-2",
+            "hex": "#848AAA",
+            "locked": false
+          },
+          {
+            "id": "lib-4-1-3",
+            "hex": "#939DB9",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-1-0",
+          "vegetation": "lib-4-1-1",
+          "roads": "lib-4-1-2",
+          "buildings": "lib-4-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-2",
+      "nom": "Trame · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-2 (index 26)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-2-0",
+            "hex": "#ACB1B3",
+            "locked": false
+          },
+          {
+            "id": "lib-4-2-1",
+            "hex": "#616196",
+            "locked": false
+          },
+          {
+            "id": "lib-4-2-2",
+            "hex": "#77748A",
+            "locked": false
+          },
+          {
+            "id": "lib-4-2-3",
+            "hex": "#726787",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-2-0",
+          "vegetation": "lib-4-2-1",
+          "roads": "lib-4-2-2",
+          "buildings": "lib-4-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-3",
+      "nom": "Sillage · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-3 (index 27)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-3-0",
+            "hex": "#CED2E3",
+            "locked": false
+          },
+          {
+            "id": "lib-4-3-1",
+            "hex": "#6864A2",
+            "locked": false
+          },
+          {
+            "id": "lib-4-3-2",
+            "hex": "#634F7F",
+            "locked": false
+          },
+          {
+            "id": "lib-4-3-3",
+            "hex": "#A4AAAE",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-3-0",
+          "vegetation": "lib-4-3-1",
+          "roads": "lib-4-3-2",
+          "buildings": "lib-4-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-4",
+      "nom": "Matière · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-4 (index 28)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-4-0",
+            "hex": "#89B7B1",
+            "locked": false
+          },
+          {
+            "id": "lib-4-4-1",
+            "hex": "#888790",
+            "locked": false
+          },
+          {
+            "id": "lib-4-4-2",
+            "hex": "#A6B7BB",
+            "locked": false
+          },
+          {
+            "id": "lib-4-4-3",
+            "hex": "#615F96",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-4-0",
+          "vegetation": "lib-4-4-1",
+          "roads": "lib-4-4-2",
+          "buildings": "lib-4-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-4-5",
+      "nom": "Équilibre · Metal",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-4-5 (index 29)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-4-5-0",
+            "hex": "#BDCBD4",
+            "locked": false
+          },
+          {
+            "id": "lib-4-5-1",
+            "hex": "#8F8B9B",
+            "locked": false
+          },
+          {
+            "id": "lib-4-5-2",
+            "hex": "#95989C",
+            "locked": false
+          },
+          {
+            "id": "lib-4-5-3",
+            "hex": "#B0A1B9",
+            "locked": false
+          }
+        ],
+        "mood": "Metal",
+        "bindings": {
+          "ground": "lib-4-5-0",
+          "vegetation": "lib-4-5-1",
+          "roads": "lib-4-5-2",
+          "buildings": "lib-4-5-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-5-0",
+      "nom": "Atelier · Mono",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-5-0 (index 30)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-5-0-0",
+            "hex": "#C3C3C3",
+            "locked": false
+          },
+          {
+            "id": "lib-5-0-1",
+            "hex": "#735F5E",
+            "locked": false
+          },
+          {
+            "id": "lib-5-0-2",
+            "hex": "#6E6E6E",
+            "locked": false
+          },
+          {
+            "id": "lib-5-0-3",
+            "hex": "#848484",
+            "locked": false
+          }
+        ],
+        "mood": "Mono",
+        "bindings": {
+          "ground": "lib-5-0-0",
+          "vegetation": "lib-5-0-1",
+          "roads": "lib-5-0-2",
+          "buildings": "lib-5-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-5-1",
+      "nom": "Horizon · Mono",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-5-1 (index 31)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-5-1-0",
+            "hex": "#8B8B8B",
+            "locked": false
+          },
+          {
+            "id": "lib-5-1-1",
+            "hex": "#717171",
+            "locked": false
+          },
+          {
+            "id": "lib-5-1-2",
+            "hex": "#BFBAB0",
+            "locked": false
+          },
+          {
+            "id": "lib-5-1-3",
+            "hex": "#B6B6B6",
+            "locked": false
+          }
+        ],
+        "mood": "Mono",
+        "bindings": {
+          "ground": "lib-5-1-0",
+          "vegetation": "lib-5-1-1",
+          "roads": "lib-5-1-2",
+          "buildings": "lib-5-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-5-2",
+      "nom": "Trame · Mono",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-5-2 (index 32)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-5-2-0",
+            "hex": "#B3B3B3",
+            "locked": false
+          },
+          {
+            "id": "lib-5-2-1",
+            "hex": "#797979",
+            "locked": false
+          },
+          {
+            "id": "lib-5-2-2",
+            "hex": "#A0A09F",
+            "locked": false
+          },
+          {
+            "id": "lib-5-2-3",
+            "hex": "#8D8D81",
+            "locked": false
+          }
+        ],
+        "mood": "Mono",
+        "bindings": {
+          "ground": "lib-5-2-0",
+          "vegetation": "lib-5-2-1",
+          "roads": "lib-5-2-2",
+          "buildings": "lib-5-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-5-3",
+      "nom": "Sillage · Mono",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-5-3 (index 33)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-5-3-0",
+            "hex": "#DCDCDC",
+            "locked": false
+          },
+          {
+            "id": "lib-5-3-1",
+            "hex": "#808080",
+            "locked": false
+          },
+          {
+            "id": "lib-5-3-2",
+            "hex": "#888888",
+            "locked": false
+          },
+          {
+            "id": "lib-5-3-3",
+            "hex": "#B9B9B9",
+            "locked": false
+          }
+        ],
+        "mood": "Mono",
+        "bindings": {
+          "ground": "lib-5-3-0",
+          "vegetation": "lib-5-3-1",
+          "roads": "lib-5-3-2",
+          "buildings": "lib-5-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-5-4",
+      "nom": "Matière · Mono",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-5-4 (index 34)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-5-4-0",
+            "hex": "#A4A4A4",
+            "locked": false
+          },
+          {
+            "id": "lib-5-4-1",
+            "hex": "#888888",
+            "locked": false
+          },
+          {
+            "id": "lib-5-4-2",
+            "hex": "#766A6A",
+            "locked": false
+          },
+          {
+            "id": "lib-5-4-3",
+            "hex": "#8B8B8B",
+            "locked": false
+          }
+        ],
+        "mood": "Mono",
+        "bindings": {
+          "ground": "lib-5-4-0",
+          "vegetation": "lib-5-4-1",
+          "roads": "lib-5-4-2",
+          "buildings": "lib-5-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-6-0",
+      "nom": "Atelier · Soft",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-6-0 (index 35)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-6-0-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-6-0-1",
+            "hex": "#90B1A0",
+            "locked": false
+          },
+          {
+            "id": "lib-6-0-2",
+            "hex": "#BCCCD7",
+            "locked": false
+          },
+          {
+            "id": "lib-6-0-3",
+            "hex": "#C3DAD1",
+            "locked": false
+          }
+        ],
+        "mood": "Soft",
+        "bindings": {
+          "ground": "lib-6-0-0",
+          "vegetation": "lib-6-0-1",
+          "roads": "lib-6-0-2",
+          "buildings": "lib-6-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-6-1",
+      "nom": "Horizon · Soft",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-6-1 (index 36)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-6-1-0",
+            "hex": "#BCCBD6",
+            "locked": false
+          },
+          {
+            "id": "lib-6-1-1",
+            "hex": "#96BBAA",
+            "locked": false
+          },
+          {
+            "id": "lib-6-1-2",
+            "hex": "#A6ADBD",
+            "locked": false
+          },
+          {
+            "id": "lib-6-1-3",
+            "hex": "#90A9B0",
+            "locked": false
+          }
+        ],
+        "mood": "Soft",
+        "bindings": {
+          "ground": "lib-6-1-0",
+          "vegetation": "lib-6-1-1",
+          "roads": "lib-6-1-2",
+          "buildings": "lib-6-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-6-2",
+      "nom": "Trame · Soft",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-6-2 (index 37)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-6-2-0",
+            "hex": "#EFF4F2",
+            "locked": false
+          },
+          {
+            "id": "lib-6-2-1",
+            "hex": "#9DC4B6",
+            "locked": false
+          },
+          {
+            "id": "lib-6-2-2",
+            "hex": "#F9FCFA",
+            "locked": false
+          },
+          {
+            "id": "lib-6-2-3",
+            "hex": "#C3C9E1",
+            "locked": false
+          }
+        ],
+        "mood": "Soft",
+        "bindings": {
+          "ground": "lib-6-2-0",
+          "vegetation": "lib-6-2-1",
+          "roads": "lib-6-2-2",
+          "buildings": "lib-6-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-6-3",
+      "nom": "Sillage · Soft",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-6-3 (index 38)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-6-3-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-6-3-1",
+            "hex": "#A4CCC1",
+            "locked": false
+          },
+          {
+            "id": "lib-6-3-2",
+            "hex": "#DDE8E5",
+            "locked": false
+          },
+          {
+            "id": "lib-6-3-3",
+            "hex": "#8CBBB6",
+            "locked": false
+          }
+        ],
+        "mood": "Soft",
+        "bindings": {
+          "ground": "lib-6-3-0",
+          "vegetation": "lib-6-3-1",
+          "roads": "lib-6-3-2",
+          "buildings": "lib-6-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-6-4",
+      "nom": "Matière · Soft",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-6-4 (index 39)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-6-4-0",
+            "hex": "#DDE7DE",
+            "locked": false
+          },
+          {
+            "id": "lib-6-4-1",
+            "hex": "#ACD4CC",
+            "locked": false
+          },
+          {
+            "id": "lib-6-4-2",
+            "hex": "#B9DADD",
+            "locked": false
+          },
+          {
+            "id": "lib-6-4-3",
+            "hex": "#CED5DC",
+            "locked": false
+          }
+        ],
+        "mood": "Soft",
+        "bindings": {
+          "ground": "lib-6-4-0",
+          "vegetation": "lib-6-4-1",
+          "roads": "lib-6-4-2",
+          "buildings": "lib-6-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-7-0",
+      "nom": "Atelier · Light",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-7-0 (index 40)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-7-0-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-7-0-1",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-7-0-2",
+            "hex": "#FBFAFD",
+            "locked": false
+          },
+          {
+            "id": "lib-7-0-3",
+            "hex": "#EBF4F5",
+            "locked": false
+          }
+        ],
+        "mood": "Light",
+        "bindings": {
+          "ground": "lib-7-0-0",
+          "vegetation": "lib-7-0-1",
+          "roads": "lib-7-0-2",
+          "buildings": "lib-7-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-7-1",
+      "nom": "Horizon · Light",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-7-1 (index 41)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-7-1-0",
+            "hex": "#D4E6E9",
+            "locked": false
+          },
+          {
+            "id": "lib-7-1-1",
+            "hex": "#9FD0C3",
+            "locked": false
+          },
+          {
+            "id": "lib-7-1-2",
+            "hex": "#DDEAEA",
+            "locked": false
+          },
+          {
+            "id": "lib-7-1-3",
+            "hex": "#B2B8D2",
+            "locked": false
+          }
+        ],
+        "mood": "Light",
+        "bindings": {
+          "ground": "lib-7-1-0",
+          "vegetation": "lib-7-1-1",
+          "roads": "lib-7-1-2",
+          "buildings": "lib-7-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-7-2",
+      "nom": "Trame · Light",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-7-2 (index 42)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-7-2-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-7-2-1",
+            "hex": "#B7C8C5",
+            "locked": false
+          },
+          {
+            "id": "lib-7-2-2",
+            "hex": "#C4CFD3",
+            "locked": false
+          },
+          {
+            "id": "lib-7-2-3",
+            "hex": "#F3F2F6",
+            "locked": false
+          }
+        ],
+        "mood": "Light",
+        "bindings": {
+          "ground": "lib-7-2-0",
+          "vegetation": "lib-7-2-1",
+          "roads": "lib-7-2-2",
+          "buildings": "lib-7-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-7-3",
+      "nom": "Sillage · Light",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-7-3 (index 43)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-7-3-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-7-3-1",
+            "hex": "#BED1CF",
+            "locked": false
+          },
+          {
+            "id": "lib-7-3-2",
+            "hex": "#9DB1CA",
+            "locked": false
+          },
+          {
+            "id": "lib-7-3-3",
+            "hex": "#B1C5D9",
+            "locked": false
+          }
+        ],
+        "mood": "Light",
+        "bindings": {
+          "ground": "lib-7-3-0",
+          "vegetation": "lib-7-3-1",
+          "roads": "lib-7-3-2",
+          "buildings": "lib-7-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-7-4",
+      "nom": "Matière · Light",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-7-4 (index 44)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-7-4-0",
+            "hex": "#F5F8F9",
+            "locked": false
+          },
+          {
+            "id": "lib-7-4-1",
+            "hex": "#C6D9D9",
+            "locked": false
+          },
+          {
+            "id": "lib-7-4-2",
+            "hex": "#FCFCFD",
+            "locked": false
+          },
+          {
+            "id": "lib-7-4-3",
+            "hex": "#F5F5F9",
+            "locked": false
+          }
+        ],
+        "mood": "Light",
+        "bindings": {
+          "ground": "lib-7-4-0",
+          "vegetation": "lib-7-4-1",
+          "roads": "lib-7-4-2",
+          "buildings": "lib-7-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-8-0",
+      "nom": "Atelier · Dark",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-8-0 (index 45)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-8-0-0",
+            "hex": "#666F89",
+            "locked": false
+          },
+          {
+            "id": "lib-8-0-1",
+            "hex": "#62597C",
+            "locked": false
+          },
+          {
+            "id": "lib-8-0-2",
+            "hex": "#14181C",
+            "locked": false
+          },
+          {
+            "id": "lib-8-0-3",
+            "hex": "#4F576C",
+            "locked": false
+          }
+        ],
+        "mood": "Dark",
+        "bindings": {
+          "ground": "lib-8-0-0",
+          "vegetation": "lib-8-0-1",
+          "roads": "lib-8-0-2",
+          "buildings": "lib-8-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-8-1",
+      "nom": "Horizon · Dark",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-8-1 (index 46)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-8-1-0",
+            "hex": "#352856",
+            "locked": false
+          },
+          {
+            "id": "lib-8-1-1",
+            "hex": "#6B5C89",
+            "locked": false
+          },
+          {
+            "id": "lib-8-1-2",
+            "hex": "#42557F",
+            "locked": false
+          },
+          {
+            "id": "lib-8-1-3",
+            "hex": "#291F3E",
+            "locked": false
+          }
+        ],
+        "mood": "Dark",
+        "bindings": {
+          "ground": "lib-8-1-0",
+          "vegetation": "lib-8-1-1",
+          "roads": "lib-8-1-2",
+          "buildings": "lib-8-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-8-2",
+      "nom": "Trame · Dark",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-8-2 (index 47)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-8-2-0",
+            "hex": "#44728B",
+            "locked": false
+          },
+          {
+            "id": "lib-8-2-1",
+            "hex": "#18131F",
+            "locked": false
+          },
+          {
+            "id": "lib-8-2-2",
+            "hex": "#393A58",
+            "locked": false
+          },
+          {
+            "id": "lib-8-2-3",
+            "hex": "#744978",
+            "locked": false
+          }
+        ],
+        "mood": "Dark",
+        "bindings": {
+          "ground": "lib-8-2-0",
+          "vegetation": "lib-8-2-1",
+          "roads": "lib-8-2-2",
+          "buildings": "lib-8-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-8-3",
+      "nom": "Sillage · Dark",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-8-3 (index 48)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-8-3-0",
+            "hex": "#6D74B3",
+            "locked": false
+          },
+          {
+            "id": "lib-8-3-1",
+            "hex": "#21182A",
+            "locked": false
+          },
+          {
+            "id": "lib-8-3-2",
+            "hex": "#281F43",
+            "locked": false
+          },
+          {
+            "id": "lib-8-3-3",
+            "hex": "#2A2A3A",
+            "locked": false
+          }
+        ],
+        "mood": "Dark",
+        "bindings": {
+          "ground": "lib-8-3-0",
+          "vegetation": "lib-8-3-1",
+          "roads": "lib-8-3-2",
+          "buildings": "lib-8-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-8-4",
+      "nom": "Matière · Dark",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-8-4 (index 49)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-8-4-0",
+            "hex": "#3E716E",
+            "locked": false
+          },
+          {
+            "id": "lib-8-4-1",
+            "hex": "#2B1D36",
+            "locked": false
+          },
+          {
+            "id": "lib-8-4-2",
+            "hex": "#1A121F",
+            "locked": false
+          },
+          {
+            "id": "lib-8-4-3",
+            "hex": "#6C4285",
+            "locked": false
+          }
+        ],
+        "mood": "Dark",
+        "bindings": {
+          "ground": "lib-8-4-0",
+          "vegetation": "lib-8-4-1",
+          "roads": "lib-8-4-2",
+          "buildings": "lib-8-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-9-0",
+      "nom": "Atelier · Warm",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-9-0 (index 50)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-9-0-0",
+            "hex": "#ECC1CD",
+            "locked": false
+          },
+          {
+            "id": "lib-9-0-1",
+            "hex": "#E7D2A0",
+            "locked": false
+          },
+          {
+            "id": "lib-9-0-2",
+            "hex": "#D18F57",
+            "locked": false
+          },
+          {
+            "id": "lib-9-0-3",
+            "hex": "#E7CDAB",
+            "locked": false
+          }
+        ],
+        "mood": "Warm",
+        "bindings": {
+          "ground": "lib-9-0-0",
+          "vegetation": "lib-9-0-1",
+          "roads": "lib-9-0-2",
+          "buildings": "lib-9-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-9-1",
+      "nom": "Horizon · Warm",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-9-1 (index 51)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-9-1-0",
+            "hex": "#CF896E",
+            "locked": false
+          },
+          {
+            "id": "lib-9-1-1",
+            "hex": "#ECDEAB",
+            "locked": false
+          },
+          {
+            "id": "lib-9-1-2",
+            "hex": "#B69842",
+            "locked": false
+          },
+          {
+            "id": "lib-9-1-3",
+            "hex": "#BACA6B",
+            "locked": false
+          }
+        ],
+        "mood": "Warm",
+        "bindings": {
+          "ground": "lib-9-1-0",
+          "vegetation": "lib-9-1-1",
+          "roads": "lib-9-1-2",
+          "buildings": "lib-9-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-9-2",
+      "nom": "Trame · Warm",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-9-2 (index 52)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-9-2-0",
+            "hex": "#E1D8AC",
+            "locked": false
+          },
+          {
+            "id": "lib-9-2-1",
+            "hex": "#F1E9B6",
+            "locked": false
+          },
+          {
+            "id": "lib-9-2-2",
+            "hex": "#E6E9A1",
+            "locked": false
+          },
+          {
+            "id": "lib-9-2-3",
+            "hex": "#EDBEAC",
+            "locked": false
+          }
+        ],
+        "mood": "Warm",
+        "bindings": {
+          "ground": "lib-9-2-0",
+          "vegetation": "lib-9-2-1",
+          "roads": "lib-9-2-2",
+          "buildings": "lib-9-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-9-3",
+      "nom": "Sillage · Warm",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-9-3 (index 53)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-9-3-0",
+            "hex": "#FAE4E7",
+            "locked": false
+          },
+          {
+            "id": "lib-9-3-1",
+            "hex": "#B2AD43",
+            "locked": false
+          },
+          {
+            "id": "lib-9-3-2",
+            "hex": "#BCD783",
+            "locked": false
+          },
+          {
+            "id": "lib-9-3-3",
+            "hex": "#D4C767",
+            "locked": false
+          }
+        ],
+        "mood": "Warm",
+        "bindings": {
+          "ground": "lib-9-3-0",
+          "vegetation": "lib-9-3-1",
+          "roads": "lib-9-3-2",
+          "buildings": "lib-9-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-9-4",
+      "nom": "Matière · Warm",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-9-4 (index 54)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-9-4-0",
+            "hex": "#E7B087",
+            "locked": false
+          },
+          {
+            "id": "lib-9-4-1",
+            "hex": "#BBC045",
+            "locked": false
+          },
+          {
+            "id": "lib-9-4-2",
+            "hex": "#DB5E4E",
+            "locked": false
+          },
+          {
+            "id": "lib-9-4-3",
+            "hex": "#D0E6B9",
+            "locked": false
+          }
+        ],
+        "mood": "Warm",
+        "bindings": {
+          "ground": "lib-9-4-0",
+          "vegetation": "lib-9-4-1",
+          "roads": "lib-9-4-2",
+          "buildings": "lib-9-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-10-0",
+      "nom": "Atelier · Cold",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-10-0 (index 55)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-10-0-0",
+            "hex": "#A7C7E0",
+            "locked": false
+          },
+          {
+            "id": "lib-10-0-1",
+            "hex": "#76B7DD",
+            "locked": false
+          },
+          {
+            "id": "lib-10-0-2",
+            "hex": "#6885D2",
+            "locked": false
+          },
+          {
+            "id": "lib-10-0-3",
+            "hex": "#A3B9E1",
+            "locked": false
+          }
+        ],
+        "mood": "Cold",
+        "bindings": {
+          "ground": "lib-10-0-0",
+          "vegetation": "lib-10-0-1",
+          "roads": "lib-10-0-2",
+          "buildings": "lib-10-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-10-1",
+      "nom": "Horizon · Cold",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-10-1 (index 56)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-10-1-0",
+            "hex": "#5658BF",
+            "locked": false
+          },
+          {
+            "id": "lib-10-1-1",
+            "hex": "#93B4D0",
+            "locked": false
+          },
+          {
+            "id": "lib-10-1-2",
+            "hex": "#5250BA",
+            "locked": false
+          },
+          {
+            "id": "lib-10-1-3",
+            "hex": "#7C64C2",
+            "locked": false
+          }
+        ],
+        "mood": "Cold",
+        "bindings": {
+          "ground": "lib-10-1-0",
+          "vegetation": "lib-10-1-1",
+          "roads": "lib-10-1-2",
+          "buildings": "lib-10-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-10-2",
+      "nom": "Trame · Cold",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-10-2 (index 57)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-10-2-0",
+            "hex": "#93D1D3",
+            "locked": false
+          },
+          {
+            "id": "lib-10-2-1",
+            "hex": "#9CB7D7",
+            "locked": false
+          },
+          {
+            "id": "lib-10-2-2",
+            "hex": "#542DAD",
+            "locked": false
+          },
+          {
+            "id": "lib-10-2-3",
+            "hex": "#2876A1",
+            "locked": false
+          }
+        ],
+        "mood": "Cold",
+        "bindings": {
+          "ground": "lib-10-2-0",
+          "vegetation": "lib-10-2-1",
+          "roads": "lib-10-2-2",
+          "buildings": "lib-10-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-10-3",
+      "nom": "Sillage · Cold",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-10-3 (index 58)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-10-3-0",
+            "hex": "#CEDAEA",
+            "locked": false
+          },
+          {
+            "id": "lib-10-3-1",
+            "hex": "#A5BBDE",
+            "locked": false
+          },
+          {
+            "id": "lib-10-3-2",
+            "hex": "#93D3DA",
+            "locked": false
+          },
+          {
+            "id": "lib-10-3-3",
+            "hex": "#6064CD",
+            "locked": false
+          }
+        ],
+        "mood": "Cold",
+        "bindings": {
+          "ground": "lib-10-3-0",
+          "vegetation": "lib-10-3-1",
+          "roads": "lib-10-3-2",
+          "buildings": "lib-10-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-10-4",
+      "nom": "Matière · Cold",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-10-4 (index 59)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-10-4-0",
+            "hex": "#8B82C6",
+            "locked": false
+          },
+          {
+            "id": "lib-10-4-1",
+            "hex": "#35549C",
+            "locked": false
+          },
+          {
+            "id": "lib-10-4-2",
+            "hex": "#79A7C4",
+            "locked": false
+          },
+          {
+            "id": "lib-10-4-3",
+            "hex": "#6E3A96",
+            "locked": false
+          }
+        ],
+        "mood": "Cold",
+        "bindings": {
+          "ground": "lib-10-4-0",
+          "vegetation": "lib-10-4-1",
+          "roads": "lib-10-4-2",
+          "buildings": "lib-10-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-11-0",
+      "nom": "Atelier · Pastel",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-11-0 (index 60)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-11-0-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-11-0-1",
+            "hex": "#DFD4E9",
+            "locked": false
+          },
+          {
+            "id": "lib-11-0-2",
+            "hex": "#F8F3F6",
+            "locked": false
+          },
+          {
+            "id": "lib-11-0-3",
+            "hex": "#D083C1",
+            "locked": false
+          }
+        ],
+        "mood": "Pastel",
+        "bindings": {
+          "ground": "lib-11-0-0",
+          "vegetation": "lib-11-0-1",
+          "roads": "lib-11-0-2",
+          "buildings": "lib-11-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-11-1",
+      "nom": "Horizon · Pastel",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-11-1 (index 61)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-11-1-0",
+            "hex": "#CDB1DB",
+            "locked": false
+          },
+          {
+            "id": "lib-11-1-1",
+            "hex": "#E8DEF0",
+            "locked": false
+          },
+          {
+            "id": "lib-11-1-2",
+            "hex": "#EAD1D7",
+            "locked": false
+          },
+          {
+            "id": "lib-11-1-3",
+            "hex": "#E9CED4",
+            "locked": false
+          }
+        ],
+        "mood": "Pastel",
+        "bindings": {
+          "ground": "lib-11-1-0",
+          "vegetation": "lib-11-1-1",
+          "roads": "lib-11-1-2",
+          "buildings": "lib-11-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-11-2",
+      "nom": "Trame · Pastel",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-11-2 (index 62)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-11-2-0",
+            "hex": "#F5EAF2",
+            "locked": false
+          },
+          {
+            "id": "lib-11-2-1",
+            "hex": "#F1E8F5",
+            "locked": false
+          },
+          {
+            "id": "lib-11-2-2",
+            "hex": "#C7B6D6",
+            "locked": false
+          },
+          {
+            "id": "lib-11-2-3",
+            "hex": "#C095C4",
+            "locked": false
+          }
+        ],
+        "mood": "Pastel",
+        "bindings": {
+          "ground": "lib-11-2-0",
+          "vegetation": "lib-11-2-1",
+          "roads": "lib-11-2-2",
+          "buildings": "lib-11-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-11-3",
+      "nom": "Sillage · Pastel",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-11-3 (index 63)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-11-3-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-11-3-1",
+            "hex": "#F9F3FA",
+            "locked": false
+          },
+          {
+            "id": "lib-11-3-2",
+            "hex": "#C58BD0",
+            "locked": false
+          },
+          {
+            "id": "lib-11-3-3",
+            "hex": "#EED0DF",
+            "locked": false
+          }
+        ],
+        "mood": "Pastel",
+        "bindings": {
+          "ground": "lib-11-3-0",
+          "vegetation": "lib-11-3-1",
+          "roads": "lib-11-3-2",
+          "buildings": "lib-11-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-11-4",
+      "nom": "Matière · Pastel",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-11-4 (index 64)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-11-4-0",
+            "hex": "#E5D6E9",
+            "locked": false
+          },
+          {
+            "id": "lib-11-4-1",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-11-4-2",
+            "hex": "#F9F4F9",
+            "locked": false
+          },
+          {
+            "id": "lib-11-4-3",
+            "hex": "#CE9992",
+            "locked": false
+          }
+        ],
+        "mood": "Pastel",
+        "bindings": {
+          "ground": "lib-11-4-0",
+          "vegetation": "lib-11-4-1",
+          "roads": "lib-11-4-2",
+          "buildings": "lib-11-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-12-0",
+      "nom": "Atelier · Vintage",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-12-0 (index 65)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-12-0-0",
+            "hex": "#DFCDB5",
+            "locked": false
+          },
+          {
+            "id": "lib-12-0-1",
+            "hex": "#A8C781",
+            "locked": false
+          },
+          {
+            "id": "lib-12-0-2",
+            "hex": "#7C9C5E",
+            "locked": false
+          },
+          {
+            "id": "lib-12-0-3",
+            "hex": "#9A9C66",
+            "locked": false
+          }
+        ],
+        "mood": "Vintage",
+        "bindings": {
+          "ground": "lib-12-0-0",
+          "vegetation": "lib-12-0-1",
+          "roads": "lib-12-0-2",
+          "buildings": "lib-12-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-12-1",
+      "nom": "Horizon · Vintage",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-12-1 (index 66)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-12-1-0",
+            "hex": "#B1BA69",
+            "locked": false
+          },
+          {
+            "id": "lib-12-1-1",
+            "hex": "#AACF89",
+            "locked": false
+          },
+          {
+            "id": "lib-12-1-2",
+            "hex": "#DDBCAF",
+            "locked": false
+          },
+          {
+            "id": "lib-12-1-3",
+            "hex": "#ABD096",
+            "locked": false
+          }
+        ],
+        "mood": "Vintage",
+        "bindings": {
+          "ground": "lib-12-1-0",
+          "vegetation": "lib-12-1-1",
+          "roads": "lib-12-1-2",
+          "buildings": "lib-12-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-12-2",
+      "nom": "Trame · Vintage",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-12-2 (index 67)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-12-2-0",
+            "hex": "#D2ABA3",
+            "locked": false
+          },
+          {
+            "id": "lib-12-2-1",
+            "hex": "#C3A8A5",
+            "locked": false
+          },
+          {
+            "id": "lib-12-2-2",
+            "hex": "#C6B296",
+            "locked": false
+          },
+          {
+            "id": "lib-12-2-3",
+            "hex": "#AA975F",
+            "locked": false
+          }
+        ],
+        "mood": "Vintage",
+        "bindings": {
+          "ground": "lib-12-2-0",
+          "vegetation": "lib-12-2-1",
+          "roads": "lib-12-2-2",
+          "buildings": "lib-12-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-12-3",
+      "nom": "Sillage · Vintage",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-12-3 (index 68)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-12-3-0",
+            "hex": "#ECE7DA",
+            "locked": false
+          },
+          {
+            "id": "lib-12-3-1",
+            "hex": "#CCB2AC",
+            "locked": false
+          },
+          {
+            "id": "lib-12-3-2",
+            "hex": "#ABA581",
+            "locked": false
+          },
+          {
+            "id": "lib-12-3-3",
+            "hex": "#BCC7A7",
+            "locked": false
+          }
+        ],
+        "mood": "Vintage",
+        "bindings": {
+          "ground": "lib-12-3-0",
+          "vegetation": "lib-12-3-1",
+          "roads": "lib-12-3-2",
+          "buildings": "lib-12-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-12-4",
+      "nom": "Matière · Vintage",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-12-4 (index 69)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-12-4-0",
+            "hex": "#B6C392",
+            "locked": false
+          },
+          {
+            "id": "lib-12-4-1",
+            "hex": "#D4BCB3",
+            "locked": false
+          },
+          {
+            "id": "lib-12-4-2",
+            "hex": "#9CAA52",
+            "locked": false
+          },
+          {
+            "id": "lib-12-4-3",
+            "hex": "#B78459",
+            "locked": false
+          }
+        ],
+        "mood": "Vintage",
+        "bindings": {
+          "ground": "lib-12-4-0",
+          "vegetation": "lib-12-4-1",
+          "roads": "lib-12-4-2",
+          "buildings": "lib-12-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-13-0",
+      "nom": "Atelier · Spring",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-13-0 (index 70)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-13-0-0",
+            "hex": "#D7EDE0",
+            "locked": false
+          },
+          {
+            "id": "lib-13-0-1",
+            "hex": "#97D4A6",
+            "locked": false
+          },
+          {
+            "id": "lib-13-0-2",
+            "hex": "#B8D88B",
+            "locked": false
+          },
+          {
+            "id": "lib-13-0-3",
+            "hex": "#7DCF91",
+            "locked": false
+          }
+        ],
+        "mood": "Spring",
+        "bindings": {
+          "ground": "lib-13-0-0",
+          "vegetation": "lib-13-0-1",
+          "roads": "lib-13-0-2",
+          "buildings": "lib-13-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-13-1",
+      "nom": "Horizon · Spring",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-13-1 (index 71)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-13-1-0",
+            "hex": "#AEDD77",
+            "locked": false
+          },
+          {
+            "id": "lib-13-1-1",
+            "hex": "#A0DBB3",
+            "locked": false
+          },
+          {
+            "id": "lib-13-1-2",
+            "hex": "#89C271",
+            "locked": false
+          },
+          {
+            "id": "lib-13-1-3",
+            "hex": "#C9E7E2",
+            "locked": false
+          }
+        ],
+        "mood": "Spring",
+        "bindings": {
+          "ground": "lib-13-1-0",
+          "vegetation": "lib-13-1-1",
+          "roads": "lib-13-1-2",
+          "buildings": "lib-13-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-13-2",
+      "nom": "Trame · Spring",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-13-2 (index 72)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-13-2-0",
+            "hex": "#B9ECB9",
+            "locked": false
+          },
+          {
+            "id": "lib-13-2-1",
+            "hex": "#A9E2C0",
+            "locked": false
+          },
+          {
+            "id": "lib-13-2-2",
+            "hex": "#D3F2D3",
+            "locked": false
+          },
+          {
+            "id": "lib-13-2-3",
+            "hex": "#7ED87A",
+            "locked": false
+          }
+        ],
+        "mood": "Spring",
+        "bindings": {
+          "ground": "lib-13-2-0",
+          "vegetation": "lib-13-2-1",
+          "roads": "lib-13-2-2",
+          "buildings": "lib-13-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-13-3",
+      "nom": "Sillage · Spring",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-13-3 (index 73)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-13-3-0",
+            "hex": "#FDFDF9",
+            "locked": false
+          },
+          {
+            "id": "lib-13-3-1",
+            "hex": "#B3E7CD",
+            "locked": false
+          },
+          {
+            "id": "lib-13-3-2",
+            "hex": "#B3E2C0",
+            "locked": false
+          },
+          {
+            "id": "lib-13-3-3",
+            "hex": "#CAECDD",
+            "locked": false
+          }
+        ],
+        "mood": "Spring",
+        "bindings": {
+          "ground": "lib-13-3-0",
+          "vegetation": "lib-13-3-1",
+          "roads": "lib-13-3-2",
+          "buildings": "lib-13-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-13-4",
+      "nom": "Matière · Spring",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-13-4 (index 74)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-13-4-0",
+            "hex": "#BCE2A3",
+            "locked": false
+          },
+          {
+            "id": "lib-13-4-1",
+            "hex": "#BEEDD9",
+            "locked": false
+          },
+          {
+            "id": "lib-13-4-2",
+            "hex": "#85E0B9",
+            "locked": false
+          },
+          {
+            "id": "lib-13-4-3",
+            "hex": "#A2CC8C",
+            "locked": false
+          }
+        ],
+        "mood": "Spring",
+        "bindings": {
+          "ground": "lib-13-4-0",
+          "vegetation": "lib-13-4-1",
+          "roads": "lib-13-4-2",
+          "buildings": "lib-13-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-14-0",
+      "nom": "Atelier · Summer",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-14-0 (index 75)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-14-0-0",
+            "hex": "#F2E1C5",
+            "locked": false
+          },
+          {
+            "id": "lib-14-0-1",
+            "hex": "#E9DF68",
+            "locked": false
+          },
+          {
+            "id": "lib-14-0-2",
+            "hex": "#F3D99C",
+            "locked": false
+          },
+          {
+            "id": "lib-14-0-3",
+            "hex": "#BFEA6D",
+            "locked": false
+          }
+        ],
+        "mood": "Summer",
+        "bindings": {
+          "ground": "lib-14-0-0",
+          "vegetation": "lib-14-0-1",
+          "roads": "lib-14-0-2",
+          "buildings": "lib-14-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-14-1",
+      "nom": "Horizon · Summer",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-14-1 (index 76)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-14-1-0",
+            "hex": "#C8DC6A",
+            "locked": false
+          },
+          {
+            "id": "lib-14-1-1",
+            "hex": "#EDEE73",
+            "locked": false
+          },
+          {
+            "id": "lib-14-1-2",
+            "hex": "#E6E579",
+            "locked": false
+          },
+          {
+            "id": "lib-14-1-3",
+            "hex": "#CAF4C7",
+            "locked": false
+          }
+        ],
+        "mood": "Summer",
+        "bindings": {
+          "ground": "lib-14-1-0",
+          "vegetation": "lib-14-1-1",
+          "roads": "lib-14-1-2",
+          "buildings": "lib-14-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-14-2",
+      "nom": "Trame · Summer",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-14-2 (index 77)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-14-2-0",
+            "hex": "#EABBAD",
+            "locked": false
+          },
+          {
+            "id": "lib-14-2-1",
+            "hex": "#E7F27F",
+            "locked": false
+          },
+          {
+            "id": "lib-14-2-2",
+            "hex": "#B2D45B",
+            "locked": false
+          },
+          {
+            "id": "lib-14-2-3",
+            "hex": "#D9DE80",
+            "locked": false
+          }
+        ],
+        "mood": "Summer",
+        "bindings": {
+          "ground": "lib-14-2-0",
+          "vegetation": "lib-14-2-1",
+          "roads": "lib-14-2-2",
+          "buildings": "lib-14-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-14-3",
+      "nom": "Sillage · Summer",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-14-3 (index 78)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-14-3-0",
+            "hex": "#FDF9EC",
+            "locked": false
+          },
+          {
+            "id": "lib-14-3-1",
+            "hex": "#D9E69B",
+            "locked": false
+          },
+          {
+            "id": "lib-14-3-2",
+            "hex": "#DEF7CA",
+            "locked": false
+          },
+          {
+            "id": "lib-14-3-3",
+            "hex": "#DAF8CA",
+            "locked": false
+          }
+        ],
+        "mood": "Summer",
+        "bindings": {
+          "ground": "lib-14-3-0",
+          "vegetation": "lib-14-3-1",
+          "roads": "lib-14-3-2",
+          "buildings": "lib-14-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-14-4",
+      "nom": "Matière · Summer",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-14-4 (index 79)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-14-4-0",
+            "hex": "#CFF187",
+            "locked": false
+          },
+          {
+            "id": "lib-14-4-1",
+            "hex": "#D9EBA6",
+            "locked": false
+          },
+          {
+            "id": "lib-14-4-2",
+            "hex": "#EBBFA6",
+            "locked": false
+          },
+          {
+            "id": "lib-14-4-3",
+            "hex": "#E6CD7E",
+            "locked": false
+          }
+        ],
+        "mood": "Summer",
+        "bindings": {
+          "ground": "lib-14-4-0",
+          "vegetation": "lib-14-4-1",
+          "roads": "lib-14-4-2",
+          "buildings": "lib-14-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-15-0",
+      "nom": "Atelier · Autumn",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-15-0 (index 80)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-15-0-0",
+            "hex": "#D2D072",
+            "locked": false
+          },
+          {
+            "id": "lib-15-0-1",
+            "hex": "#94523D",
+            "locked": false
+          },
+          {
+            "id": "lib-15-0-2",
+            "hex": "#CFB486",
+            "locked": false
+          },
+          {
+            "id": "lib-15-0-3",
+            "hex": "#C3CE2F",
+            "locked": false
+          }
+        ],
+        "mood": "Autumn",
+        "bindings": {
+          "ground": "lib-15-0-0",
+          "vegetation": "lib-15-0-1",
+          "roads": "lib-15-0-2",
+          "buildings": "lib-15-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-15-1",
+      "nom": "Horizon · Autumn",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-15-1 (index 81)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-15-1-0",
+            "hex": "#E4B2B1",
+            "locked": false
+          },
+          {
+            "id": "lib-15-1-1",
+            "hex": "#A35F3E",
+            "locked": false
+          },
+          {
+            "id": "lib-15-1-2",
+            "hex": "#D1C754",
+            "locked": false
+          },
+          {
+            "id": "lib-15-1-3",
+            "hex": "#7B3324",
+            "locked": false
+          }
+        ],
+        "mood": "Autumn",
+        "bindings": {
+          "ground": "lib-15-1-0",
+          "vegetation": "lib-15-1-1",
+          "roads": "lib-15-1-2",
+          "buildings": "lib-15-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-15-2",
+      "nom": "Trame · Autumn",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-15-2 (index 82)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-15-2-0",
+            "hex": "#C59A60",
+            "locked": false
+          },
+          {
+            "id": "lib-15-2-1",
+            "hex": "#B36E3E",
+            "locked": false
+          },
+          {
+            "id": "lib-15-2-2",
+            "hex": "#9EB640",
+            "locked": false
+          },
+          {
+            "id": "lib-15-2-3",
+            "hex": "#BCA347",
+            "locked": false
+          }
+        ],
+        "mood": "Autumn",
+        "bindings": {
+          "ground": "lib-15-2-0",
+          "vegetation": "lib-15-2-1",
+          "roads": "lib-15-2-2",
+          "buildings": "lib-15-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-15-3",
+      "nom": "Sillage · Autumn",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-15-3 (index 83)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-15-3-0",
+            "hex": "#D99DB3",
+            "locked": false
+          },
+          {
+            "id": "lib-15-3-1",
+            "hex": "#C37F3E",
+            "locked": false
+          },
+          {
+            "id": "lib-15-3-2",
+            "hex": "#A12526",
+            "locked": false
+          },
+          {
+            "id": "lib-15-3-3",
+            "hex": "#5F881E",
+            "locked": false
+          }
+        ],
+        "mood": "Autumn",
+        "bindings": {
+          "ground": "lib-15-3-0",
+          "vegetation": "lib-15-3-1",
+          "roads": "lib-15-3-2",
+          "buildings": "lib-15-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-15-4",
+      "nom": "Matière · Autumn",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-15-4 (index 84)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-15-4-0",
+            "hex": "#B6614F",
+            "locked": false
+          },
+          {
+            "id": "lib-15-4-1",
+            "hex": "#CB9246",
+            "locked": false
+          },
+          {
+            "id": "lib-15-4-2",
+            "hex": "#723A23",
+            "locked": false
+          },
+          {
+            "id": "lib-15-4-3",
+            "hex": "#C98441",
+            "locked": false
+          }
+        ],
+        "mood": "Autumn",
+        "bindings": {
+          "ground": "lib-15-4-0",
+          "vegetation": "lib-15-4-1",
+          "roads": "lib-15-4-2",
+          "buildings": "lib-15-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-16-0",
+      "nom": "Atelier · Winter",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-16-0 (index 85)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-16-0-0",
+            "hex": "#C9D9E3",
+            "locked": false
+          },
+          {
+            "id": "lib-16-0-1",
+            "hex": "#7BABB1",
+            "locked": false
+          },
+          {
+            "id": "lib-16-0-2",
+            "hex": "#8882B3",
+            "locked": false
+          },
+          {
+            "id": "lib-16-0-3",
+            "hex": "#BCB3CB",
+            "locked": false
+          }
+        ],
+        "mood": "Winter",
+        "bindings": {
+          "ground": "lib-16-0-0",
+          "vegetation": "lib-16-0-1",
+          "roads": "lib-16-0-2",
+          "buildings": "lib-16-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-16-1",
+      "nom": "Horizon · Winter",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-16-1 (index 86)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-16-1-0",
+            "hex": "#FEFEFF",
+            "locked": false
+          },
+          {
+            "id": "lib-16-1-1",
+            "hex": "#81AFBB",
+            "locked": false
+          },
+          {
+            "id": "lib-16-1-2",
+            "hex": "#7F7194",
+            "locked": false
+          },
+          {
+            "id": "lib-16-1-3",
+            "hex": "#6992B7",
+            "locked": false
+          }
+        ],
+        "mood": "Winter",
+        "bindings": {
+          "ground": "lib-16-1-0",
+          "vegetation": "lib-16-1-1",
+          "roads": "lib-16-1-2",
+          "buildings": "lib-16-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-16-2",
+      "nom": "Trame · Winter",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-16-2 (index 87)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-16-2-0",
+            "hex": "#B8D5D5",
+            "locked": false
+          },
+          {
+            "id": "lib-16-2-1",
+            "hex": "#88B2C4",
+            "locked": false
+          },
+          {
+            "id": "lib-16-2-2",
+            "hex": "#BDD5DA",
+            "locked": false
+          },
+          {
+            "id": "lib-16-2-3",
+            "hex": "#B4B1D3",
+            "locked": false
+          }
+        ],
+        "mood": "Winter",
+        "bindings": {
+          "ground": "lib-16-2-0",
+          "vegetation": "lib-16-2-1",
+          "roads": "lib-16-2-2",
+          "buildings": "lib-16-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-16-3",
+      "nom": "Sillage · Winter",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-16-3 (index 88)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-16-3-0",
+            "hex": "#EBEEF2",
+            "locked": false
+          },
+          {
+            "id": "lib-16-3-1",
+            "hex": "#90B6CC",
+            "locked": false
+          },
+          {
+            "id": "lib-16-3-2",
+            "hex": "#A5B4C2",
+            "locked": false
+          },
+          {
+            "id": "lib-16-3-3",
+            "hex": "#9B7FA8",
+            "locked": false
+          }
+        ],
+        "mood": "Winter",
+        "bindings": {
+          "ground": "lib-16-3-0",
+          "vegetation": "lib-16-3-1",
+          "roads": "lib-16-3-2",
+          "buildings": "lib-16-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-16-4",
+      "nom": "Matière · Winter",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-16-4 (index 89)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-16-4-0",
+            "hex": "#ABA8C5",
+            "locked": false
+          },
+          {
+            "id": "lib-16-4-1",
+            "hex": "#ABB7C1",
+            "locked": false
+          },
+          {
+            "id": "lib-16-4-2",
+            "hex": "#7A8ABD",
+            "locked": false
+          },
+          {
+            "id": "lib-16-4-3",
+            "hex": "#B1B9DA",
+            "locked": false
+          }
+        ],
+        "mood": "Winter",
+        "bindings": {
+          "ground": "lib-16-4-0",
+          "vegetation": "lib-16-4-1",
+          "roads": "lib-16-4-2",
+          "buildings": "lib-16-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-17-0",
+      "nom": "Atelier · Earth",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-17-0 (index 90)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-17-0-0",
+            "hex": "#C2CF83",
+            "locked": false
+          },
+          {
+            "id": "lib-17-0-1",
+            "hex": "#6E9036",
+            "locked": false
+          },
+          {
+            "id": "lib-17-0-2",
+            "hex": "#8DB95C",
+            "locked": false
+          },
+          {
+            "id": "lib-17-0-3",
+            "hex": "#9CBF7E",
+            "locked": false
+          }
+        ],
+        "mood": "Earth",
+        "bindings": {
+          "ground": "lib-17-0-0",
+          "vegetation": "lib-17-0-1",
+          "roads": "lib-17-0-2",
+          "buildings": "lib-17-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-17-1",
+      "nom": "Horizon · Earth",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-17-1 (index 91)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-17-1-0",
+            "hex": "#E5C7BE",
+            "locked": false
+          },
+          {
+            "id": "lib-17-1-1",
+            "hex": "#6D8551",
+            "locked": false
+          },
+          {
+            "id": "lib-17-1-2",
+            "hex": "#956250",
+            "locked": false
+          },
+          {
+            "id": "lib-17-1-3",
+            "hex": "#8C7753",
+            "locked": false
+          }
+        ],
+        "mood": "Earth",
+        "bindings": {
+          "ground": "lib-17-1-0",
+          "vegetation": "lib-17-1-1",
+          "roads": "lib-17-1-2",
+          "buildings": "lib-17-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-17-2",
+      "nom": "Trame · Earth",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-17-2 (index 92)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-17-2-0",
+            "hex": "#C2B071",
+            "locked": false
+          },
+          {
+            "id": "lib-17-2-1",
+            "hex": "#709353",
+            "locked": false
+          },
+          {
+            "id": "lib-17-2-2",
+            "hex": "#835E32",
+            "locked": false
+          },
+          {
+            "id": "lib-17-2-3",
+            "hex": "#B6CA7A",
+            "locked": false
+          }
+        ],
+        "mood": "Earth",
+        "bindings": {
+          "ground": "lib-17-2-0",
+          "vegetation": "lib-17-2-1",
+          "roads": "lib-17-2-2",
+          "buildings": "lib-17-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-17-3",
+      "nom": "Sillage · Earth",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-17-3 (index 93)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-17-3-0",
+            "hex": "#C9D8AB",
+            "locked": false
+          },
+          {
+            "id": "lib-17-3-1",
+            "hex": "#A15E54",
+            "locked": false
+          },
+          {
+            "id": "lib-17-3-2",
+            "hex": "#C3B984",
+            "locked": false
+          },
+          {
+            "id": "lib-17-3-3",
+            "hex": "#579B4B",
+            "locked": false
+          }
+        ],
+        "mood": "Earth",
+        "bindings": {
+          "ground": "lib-17-3-0",
+          "vegetation": "lib-17-3-1",
+          "roads": "lib-17-3-2",
+          "buildings": "lib-17-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-17-4",
+      "nom": "Matière · Earth",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-17-4 (index 94)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-17-4-0",
+            "hex": "#B28061",
+            "locked": false
+          },
+          {
+            "id": "lib-17-4-1",
+            "hex": "#AE6957",
+            "locked": false
+          },
+          {
+            "id": "lib-17-4-2",
+            "hex": "#A1A86F",
+            "locked": false
+          },
+          {
+            "id": "lib-17-4-3",
+            "hex": "#BDBB8D",
+            "locked": false
+          }
+        ],
+        "mood": "Earth",
+        "bindings": {
+          "ground": "lib-17-4-0",
+          "vegetation": "lib-17-4-1",
+          "roads": "lib-17-4-2",
+          "buildings": "lib-17-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-18-0",
+      "nom": "Atelier · Nature",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-18-0 (index 95)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-18-0-0",
+            "hex": "#A4C59F",
+            "locked": false
+          },
+          {
+            "id": "lib-18-0-1",
+            "hex": "#468566",
+            "locked": false
+          },
+          {
+            "id": "lib-18-0-2",
+            "hex": "#A0D58A",
+            "locked": false
+          },
+          {
+            "id": "lib-18-0-3",
+            "hex": "#95CDD2",
+            "locked": false
+          }
+        ],
+        "mood": "Nature",
+        "bindings": {
+          "ground": "lib-18-0-0",
+          "vegetation": "lib-18-0-1",
+          "roads": "lib-18-0-2",
+          "buildings": "lib-18-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-18-1",
+      "nom": "Horizon · Nature",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-18-1 (index 96)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-18-1-0",
+            "hex": "#C9ECD7",
+            "locked": false
+          },
+          {
+            "id": "lib-18-1-1",
+            "hex": "#479374",
+            "locked": false
+          },
+          {
+            "id": "lib-18-1-2",
+            "hex": "#72BE72",
+            "locked": false
+          },
+          {
+            "id": "lib-18-1-3",
+            "hex": "#5DAC6B",
+            "locked": false
+          }
+        ],
+        "mood": "Nature",
+        "bindings": {
+          "ground": "lib-18-1-0",
+          "vegetation": "lib-18-1-1",
+          "roads": "lib-18-1-2",
+          "buildings": "lib-18-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-18-2",
+      "nom": "Trame · Nature",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-18-2 (index 97)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-18-2-0",
+            "hex": "#A6CB78",
+            "locked": false
+          },
+          {
+            "id": "lib-18-2-1",
+            "hex": "#48A285",
+            "locked": false
+          },
+          {
+            "id": "lib-18-2-2",
+            "hex": "#5EA271",
+            "locked": false
+          },
+          {
+            "id": "lib-18-2-3",
+            "hex": "#A5C8C1",
+            "locked": false
+          }
+        ],
+        "mood": "Nature",
+        "bindings": {
+          "ground": "lib-18-2-0",
+          "vegetation": "lib-18-2-1",
+          "roads": "lib-18-2-2",
+          "buildings": "lib-18-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-18-3",
+      "nom": "Sillage · Nature",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-18-3 (index 98)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-18-3-0",
+            "hex": "#B5E1B5",
+            "locked": false
+          },
+          {
+            "id": "lib-18-3-1",
+            "hex": "#49B198",
+            "locked": false
+          },
+          {
+            "id": "lib-18-3-2",
+            "hex": "#3C936E",
+            "locked": false
+          },
+          {
+            "id": "lib-18-3-3",
+            "hex": "#62B957",
+            "locked": false
+          }
+        ],
+        "mood": "Nature",
+        "bindings": {
+          "ground": "lib-18-3-0",
+          "vegetation": "lib-18-3-1",
+          "roads": "lib-18-3-2",
+          "buildings": "lib-18-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-18-4",
+      "nom": "Matière · Nature",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-18-4 (index 99)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-18-4-0",
+            "hex": "#67BD97",
+            "locked": false
+          },
+          {
+            "id": "lib-18-4-1",
+            "hex": "#4EBCAB",
+            "locked": false
+          },
+          {
+            "id": "lib-18-4-2",
+            "hex": "#98CAC3",
+            "locked": false
+          },
+          {
+            "id": "lib-18-4-3",
+            "hex": "#A3D1BA",
+            "locked": false
+          }
+        ],
+        "mood": "Nature",
+        "bindings": {
+          "ground": "lib-18-4-0",
+          "vegetation": "lib-18-4-1",
+          "roads": "lib-18-4-2",
+          "buildings": "lib-18-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-19-0",
+      "nom": "Atelier · Sky",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-19-0 (index 100)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-19-0-0",
+            "hex": "#C8CDEA",
+            "locked": false
+          },
+          {
+            "id": "lib-19-0-1",
+            "hex": "#D9E8F5",
+            "locked": false
+          },
+          {
+            "id": "lib-19-0-2",
+            "hex": "#63A7C3",
+            "locked": false
+          },
+          {
+            "id": "lib-19-0-3",
+            "hex": "#E6D8F6",
+            "locked": false
+          }
+        ],
+        "mood": "Sky",
+        "bindings": {
+          "ground": "lib-19-0-0",
+          "vegetation": "lib-19-0-1",
+          "roads": "lib-19-0-2",
+          "buildings": "lib-19-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-19-1",
+      "nom": "Horizon · Sky",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-19-1 (index 101)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-19-1-0",
+            "hex": "#FFFFFF",
+            "locked": false
+          },
+          {
+            "id": "lib-19-1-1",
+            "hex": "#4A86D2",
+            "locked": false
+          },
+          {
+            "id": "lib-19-1-2",
+            "hex": "#C7D9F1",
+            "locked": false
+          },
+          {
+            "id": "lib-19-1-3",
+            "hex": "#92B4DE",
+            "locked": false
+          }
+        ],
+        "mood": "Sky",
+        "bindings": {
+          "ground": "lib-19-1-0",
+          "vegetation": "lib-19-1-1",
+          "roads": "lib-19-1-2",
+          "buildings": "lib-19-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-19-2",
+      "nom": "Trame · Sky",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-19-2 (index 102)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-19-2-0",
+            "hex": "#B4CBDE",
+            "locked": false
+          },
+          {
+            "id": "lib-19-2-1",
+            "hex": "#6D8ABF",
+            "locked": false
+          },
+          {
+            "id": "lib-19-2-2",
+            "hex": "#A7AFE1",
+            "locked": false
+          },
+          {
+            "id": "lib-19-2-3",
+            "hex": "#6654BF",
+            "locked": false
+          }
+        ],
+        "mood": "Sky",
+        "bindings": {
+          "ground": "lib-19-2-0",
+          "vegetation": "lib-19-2-1",
+          "roads": "lib-19-2-2",
+          "buildings": "lib-19-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-19-3",
+      "nom": "Sillage · Sky",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-19-3 (index 103)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-19-3-0",
+            "hex": "#EAEAFA",
+            "locked": false
+          },
+          {
+            "id": "lib-19-3-1",
+            "hex": "#758CC7",
+            "locked": false
+          },
+          {
+            "id": "lib-19-3-2",
+            "hex": "#958CCC",
+            "locked": false
+          },
+          {
+            "id": "lib-19-3-3",
+            "hex": "#A2C7D5",
+            "locked": false
+          }
+        ],
+        "mood": "Sky",
+        "bindings": {
+          "ground": "lib-19-3-0",
+          "vegetation": "lib-19-3-1",
+          "roads": "lib-19-3-2",
+          "buildings": "lib-19-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-19-4",
+      "nom": "Matière · Sky",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-19-4 (index 104)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-19-4-0",
+            "hex": "#90DEE3",
+            "locked": false
+          },
+          {
+            "id": "lib-19-4-1",
+            "hex": "#7D8DCF",
+            "locked": false
+          },
+          {
+            "id": "lib-19-4-2",
+            "hex": "#8D5BCE",
+            "locked": false
+          },
+          {
+            "id": "lib-19-4-3",
+            "hex": "#4F5ECB",
+            "locked": false
+          }
+        ],
+        "mood": "Sky",
+        "bindings": {
+          "ground": "lib-19-4-0",
+          "vegetation": "lib-19-4-1",
+          "roads": "lib-19-4-2",
+          "buildings": "lib-19-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-20-0",
+      "nom": "Atelier · Sea",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-20-0 (index 105)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-20-0-0",
+            "hex": "#91D7C0",
+            "locked": false
+          },
+          {
+            "id": "lib-20-0-1",
+            "hex": "#A1D6C9",
+            "locked": false
+          },
+          {
+            "id": "lib-20-0-2",
+            "hex": "#52AFC2",
+            "locked": false
+          },
+          {
+            "id": "lib-20-0-3",
+            "hex": "#4F4199",
+            "locked": false
+          }
+        ],
+        "mood": "Sea",
+        "bindings": {
+          "ground": "lib-20-0-0",
+          "vegetation": "lib-20-0-1",
+          "roads": "lib-20-0-2",
+          "buildings": "lib-20-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-20-1",
+      "nom": "Horizon · Sea",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-20-1 (index 106)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-20-1-0",
+            "hex": "#CDE5EC",
+            "locked": false
+          },
+          {
+            "id": "lib-20-1-1",
+            "hex": "#AADDD5",
+            "locked": false
+          },
+          {
+            "id": "lib-20-1-2",
+            "hex": "#47769E",
+            "locked": false
+          },
+          {
+            "id": "lib-20-1-3",
+            "hex": "#69BAD6",
+            "locked": false
+          }
+        ],
+        "mood": "Sea",
+        "bindings": {
+          "ground": "lib-20-1-0",
+          "vegetation": "lib-20-1-1",
+          "roads": "lib-20-1-2",
+          "buildings": "lib-20-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-20-2",
+      "nom": "Trame · Sea",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-20-2 (index 107)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-20-2-0",
+            "hex": "#7ECA93",
+            "locked": false
+          },
+          {
+            "id": "lib-20-2-1",
+            "hex": "#399B94",
+            "locked": false
+          },
+          {
+            "id": "lib-20-2-2",
+            "hex": "#98AADF",
+            "locked": false
+          },
+          {
+            "id": "lib-20-2-3",
+            "hex": "#3949A8",
+            "locked": false
+          }
+        ],
+        "mood": "Sea",
+        "bindings": {
+          "ground": "lib-20-2-0",
+          "vegetation": "lib-20-2-1",
+          "roads": "lib-20-2-2",
+          "buildings": "lib-20-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-20-3",
+      "nom": "Sillage · Sea",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-20-3 (index 108)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-20-3-0",
+            "hex": "#B9E0D9",
+            "locked": false
+          },
+          {
+            "id": "lib-20-3-1",
+            "hex": "#39AAAB",
+            "locked": false
+          },
+          {
+            "id": "lib-20-3-2",
+            "hex": "#7F7CCB",
+            "locked": false
+          },
+          {
+            "id": "lib-20-3-3",
+            "hex": "#7DC9C6",
+            "locked": false
+          }
+        ],
+        "mood": "Sea",
+        "bindings": {
+          "ground": "lib-20-3-0",
+          "vegetation": "lib-20-3-1",
+          "roads": "lib-20-3-2",
+          "buildings": "lib-20-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-20-4",
+      "nom": "Matière · Sea",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-20-4 (index 109)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-20-4-0",
+            "hex": "#6D9EBB",
+            "locked": false
+          },
+          {
+            "id": "lib-20-4-1",
+            "hex": "#39B0BB",
+            "locked": false
+          },
+          {
+            "id": "lib-20-4-2",
+            "hex": "#49CEB7",
+            "locked": false
+          },
+          {
+            "id": "lib-20-4-3",
+            "hex": "#316BB7",
+            "locked": false
+          }
+        ],
+        "mood": "Sea",
+        "bindings": {
+          "ground": "lib-20-4-0",
+          "vegetation": "lib-20-4-1",
+          "roads": "lib-20-4-2",
+          "buildings": "lib-20-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-21-0",
+      "nom": "Atelier · Sunset",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-21-0 (index 110)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-21-0-0",
+            "hex": "#EBCF9D",
+            "locked": false
+          },
+          {
+            "id": "lib-21-0-1",
+            "hex": "#EAA0B7",
+            "locked": false
+          },
+          {
+            "id": "lib-21-0-2",
+            "hex": "#EACD85",
+            "locked": false
+          },
+          {
+            "id": "lib-21-0-3",
+            "hex": "#8BD242",
+            "locked": false
+          }
+        ],
+        "mood": "Sunset",
+        "bindings": {
+          "ground": "lib-21-0-0",
+          "vegetation": "lib-21-0-1",
+          "roads": "lib-21-0-2",
+          "buildings": "lib-21-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-21-1",
+      "nom": "Horizon · Sunset",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-21-1 (index 111)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-21-1-0",
+            "hex": "#F8E1E8",
+            "locked": false
+          },
+          {
+            "id": "lib-21-1-1",
+            "hex": "#EFABBA",
+            "locked": false
+          },
+          {
+            "id": "lib-21-1-2",
+            "hex": "#D9D966",
+            "locked": false
+          },
+          {
+            "id": "lib-21-1-3",
+            "hex": "#E0C399",
+            "locked": false
+          }
+        ],
+        "mood": "Sunset",
+        "bindings": {
+          "ground": "lib-21-1-0",
+          "vegetation": "lib-21-1-1",
+          "roads": "lib-21-1-2",
+          "buildings": "lib-21-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-21-2",
+      "nom": "Trame · Sunset",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-21-2 (index 112)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-21-2-0",
+            "hex": "#E29D86",
+            "locked": false
+          },
+          {
+            "id": "lib-21-2-1",
+            "hex": "#F3B7C0",
+            "locked": false
+          },
+          {
+            "id": "lib-21-2-2",
+            "hex": "#A1C34C",
+            "locked": false
+          },
+          {
+            "id": "lib-21-2-3",
+            "hex": "#BDDE3D",
+            "locked": false
+          }
+        ],
+        "mood": "Sunset",
+        "bindings": {
+          "ground": "lib-21-2-0",
+          "vegetation": "lib-21-2-1",
+          "roads": "lib-21-2-2",
+          "buildings": "lib-21-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-21-3",
+      "nom": "Sillage · Sunset",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-21-3 (index 113)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-21-3-0",
+            "hex": "#F1E9C9",
+            "locked": false
+          },
+          {
+            "id": "lib-21-3-1",
+            "hex": "#BB3E45",
+            "locked": false
+          },
+          {
+            "id": "lib-21-3-2",
+            "hex": "#EFB7B2",
+            "locked": false
+          },
+          {
+            "id": "lib-21-3-3",
+            "hex": "#E7B198",
+            "locked": false
+          }
+        ],
+        "mood": "Sunset",
+        "bindings": {
+          "ground": "lib-21-3-0",
+          "vegetation": "lib-21-3-1",
+          "roads": "lib-21-3-2",
+          "buildings": "lib-21-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-21-4",
+      "nom": "Matière · Sunset",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-21-4 (index 114)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-21-4-0",
+            "hex": "#D87282",
+            "locked": false
+          },
+          {
+            "id": "lib-21-4-1",
+            "hex": "#C64542",
+            "locked": false
+          },
+          {
+            "id": "lib-21-4-2",
+            "hex": "#DFAE92",
+            "locked": false
+          },
+          {
+            "id": "lib-21-4-3",
+            "hex": "#CDC355",
+            "locked": false
+          }
+        ],
+        "mood": "Sunset",
+        "bindings": {
+          "ground": "lib-21-4-0",
+          "vegetation": "lib-21-4-1",
+          "roads": "lib-21-4-2",
+          "buildings": "lib-21-4-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-22-0",
+      "nom": "Atelier · Night",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-22-0 (index 115)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-22-0-0",
+            "hex": "#356DA7",
+            "locked": false
+          },
+          {
+            "id": "lib-22-0-1",
+            "hex": "#6B4A89",
+            "locked": false
+          },
+          {
+            "id": "lib-22-0-2",
+            "hex": "#8B56A7",
+            "locked": false
+          },
+          {
+            "id": "lib-22-0-3",
+            "hex": "#223260",
+            "locked": false
+          }
+        ],
+        "mood": "Night",
+        "bindings": {
+          "ground": "lib-22-0-0",
+          "vegetation": "lib-22-0-1",
+          "roads": "lib-22-0-2",
+          "buildings": "lib-22-0-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-22-1",
+      "nom": "Horizon · Night",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-22-1 (index 116)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-22-1-0",
+            "hex": "#6A64CA",
+            "locked": false
+          },
+          {
+            "id": "lib-22-1-1",
+            "hex": "#7A4B97",
+            "locked": false
+          },
+          {
+            "id": "lib-22-1-2",
+            "hex": "#913697",
+            "locked": false
+          },
+          {
+            "id": "lib-22-1-3",
+            "hex": "#6545A1",
+            "locked": false
+          }
+        ],
+        "mood": "Night",
+        "bindings": {
+          "ground": "lib-22-1-0",
+          "vegetation": "lib-22-1-1",
+          "roads": "lib-22-1-2",
+          "buildings": "lib-22-1-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-22-2",
+      "nom": "Trame · Night",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-22-2 (index 117)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-22-2-0",
+            "hex": "#68338B",
+            "locked": false
+          },
+          {
+            "id": "lib-22-2-1",
+            "hex": "#8B4CA6",
+            "locked": false
+          },
+          {
+            "id": "lib-22-2-2",
+            "hex": "#31416C",
+            "locked": false
+          },
+          {
+            "id": "lib-22-2-3",
+            "hex": "#582E5A",
+            "locked": false
+          }
+        ],
+        "mood": "Night",
+        "bindings": {
+          "ground": "lib-22-2-0",
+          "vegetation": "lib-22-2-1",
+          "roads": "lib-22-2-2",
+          "buildings": "lib-22-2-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-22-3",
+      "nom": "Sillage · Night",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-22-3 (index 118)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-22-3-0",
+            "hex": "#5276BC",
+            "locked": false
+          },
+          {
+            "id": "lib-22-3-1",
+            "hex": "#9D4EB4",
+            "locked": false
+          },
+          {
+            "id": "lib-22-3-2",
+            "hex": "#1B1A53",
+            "locked": false
+          },
+          {
+            "id": "lib-22-3-3",
+            "hex": "#433CB0",
+            "locked": false
+          }
+        ],
+        "mood": "Night",
+        "bindings": {
+          "ground": "lib-22-3-0",
+          "vegetation": "lib-22-3-1",
+          "roads": "lib-22-3-2",
+          "buildings": "lib-22-3-3",
+          "studyBoundary": null
+        }
+      }
+    },
+    {
+      "id": "lib-22-4",
+      "nom": "Matière · Night",
+      "publieeLe": null,
+      "source": "Fadi-GeoData-Colorgram.html, ligne 41 makeLibrary(), entrée lib-22-4 (index 119)",
+      "palette": {
+        "schemaVersion": 1,
+        "colors": [
+          {
+            "id": "lib-22-4-0",
+            "hex": "#3C2E70",
+            "locked": false
+          },
+          {
+            "id": "lib-22-4-1",
+            "hex": "#162D3A",
+            "locked": false
+          },
+          {
+            "id": "lib-22-4-2",
+            "hex": "#6B4AB5",
+            "locked": false
+          },
+          {
+            "id": "lib-22-4-3",
+            "hex": "#512A65",
+            "locked": false
+          }
+        ],
+        "mood": "Night",
+        "bindings": {
+          "ground": "lib-22-4-0",
+          "vegetation": "lib-22-4-1",
+          "roads": "lib-22-4-2",
+          "buildings": "lib-22-4-3",
+          "studyBoundary": null
+        }
+      }
+    }
+  ]
 }
