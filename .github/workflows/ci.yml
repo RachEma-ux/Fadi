@@ -1266,7 +1266,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler (apps/web/e2e/planche-cables-electriques.mjs)
+      - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler ; lot 3 : onglet Nomenclature (appareils par local, câbles par circuit) et Exporter le CSV (apps/web/e2e/planche-cables-electriques.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
