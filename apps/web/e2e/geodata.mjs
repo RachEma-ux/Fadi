@@ -1181,6 +1181,10 @@ await page.locator("[data-gd-recherche]").fill("lon -7 lat 32.5");
 await page.locator("[data-gd-recherche]").press("Enter");
 await page.locator("[data-gd-resultat='coordonnees']").click();
 await page.waitForTimeout(1500);
+// La recherche flottante peut recouvrir le point de clic (mini-barre plus haute depuis SU-3) : on la referme et on vérifie que le clic tombe sur la carte.
+if (await page.locator("[data-gd-recherche]").count()) { await page.locator("[data-gd-loupe]").click(); await page.locator("[data-gd-recherche]").waitFor({ state: "detached" }); }
+const cibleHors = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.classList.contains("maplibregl-canvas") ?? false, [canevas.x + canevas.width * 0.5, canevas.y + canevas.height * 0.6]);
+check("clics : le point de clic hors entité tombe sur la carte", cibleHors);
 await page.mouse.click(canevas.x + canevas.width * 0.5, canevas.y + canevas.height * 0.6);
 await attendreSelection("");
 check("clics : un clic hors de toute entité efface la sélection", (await selectionCourante()) === "");
