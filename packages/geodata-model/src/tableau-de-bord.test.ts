@@ -89,6 +89,8 @@ describe("tableau de bord (D-GD-37)", () => {
 
   it("onglets : une adresse par onglet, toute autre adresse revient aux cartes", () => {
     expect(ongletDeChemin("/geodata")).toBe("cartes");
+    expect(ongletDeChemin("/geodata/source")).toBe("source");
+    expect(cheminOnglet("source")).toBe("/geodata/source");
     expect(ongletDeChemin("/geodata/chiffres-cles")).toBe("chiffres-cles");
     expect(ongletDeChemin("/geodata/tableaux/")).toBe("tableaux");
     expect(ongletDeChemin("/geodata/inconnu")).toBe("cartes");

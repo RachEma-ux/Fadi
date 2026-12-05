@@ -45,6 +45,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_fichiers",
   // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.
   "public.sandbox_bibliotheque_matieres",
+  // F12, lot 5a (migration 0029) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).
+  "public.sandbox_bibliotheque_matieres_textures",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
   "public.sandbox_classification_tables",
@@ -72,6 +74,10 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
+  // GeoData « Source universelle », SU-1 (migration 0023) : registre universel des sources et taxonomie.
+  "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
+  "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
+  "public.geodata_registre_sous_familles",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];

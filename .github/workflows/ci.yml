@@ -1646,6 +1646,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-heures-ensoleillement node apps/web/e2e/planche-heures-ensoleillement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des ombres capturées (famille F17, lot 4) — Maj+T, F / Maj+S / Maj+O ; aire calculée à la main, groupe nommé sous sa balise, un pas d'annulation, refus motivés, série, ombres cumulées hors du fil principal (apps/web/e2e/planche-ombres-capturees.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ombres-capturees node apps/web/e2e/planche-ombres-capturees.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrain du site (cas 4, lot C3, étape 1) — Maj+T, G ; profils de GeoData simulés, référence verticale contrôlée, terrain verrouillé en un pas, altitude au point, grille de cotes NGF (apps/web/e2e/planche-terrain.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1741,6 +1746,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-calepinage node apps/web/e2e/planche-calepinage.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 5a, matière texturée — fichier choisi avec ses images, essai avec refus motivés (taille, licence, image absente, bornes), image archivée par empreinte, Ajouter et peindre en un pas, face texturée à sa taille réelle (pixels de la vue), section Texture, Retirer la texture, Annuler, mêmes pixels sans texture, réouverture, téléphone (apps/web/e2e/planche-textures.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-textures node apps/web/e2e/planche-textures.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

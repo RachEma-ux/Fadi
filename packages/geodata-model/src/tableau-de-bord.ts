@@ -310,6 +310,8 @@ export function versCsv(entetes: readonly string[], lignes: readonly (readonly (
 // ——— Onglets et adresses ———
 
 export const ONGLETS_GEODATA = [
+  // Onglet Source (programme « Source universelle », SU-1, repris de la PR #688) : registre des sources lu en base.
+  { cle: "source", chemin: "source", libelle: "Source" },
   { cle: "cartes", chemin: "", libelle: "Cartes thématiques" },
   { cle: "chiffres-cles", chemin: "chiffres-cles", libelle: "Chiffres clés 2024" },
   { cle: "tableaux", chemin: "tableaux", libelle: "Tableaux RGPH 2024" },

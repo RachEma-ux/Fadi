@@ -516,3 +516,26 @@
 .geodata-page .gd-site-lecture ul{list-style:none;padding:0;margin:4px 0}
 .geodata-page .gd-site-lecture li{padding:2px 0;overflow-wrap:anywhere}
 @media (max-width:700px){.geodata-page .gd-puce-site-prive{top:130px;max-width:calc(100% - 80px)}}
+
+/* Onglet Source (SU-1, reprise de la PR 688) : carte à gauche, registre à droite ; en colonne sur téléphone. */
+
+.geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:0 0 46%;min-width:0;overflow:auto;padding:14px;background:var(--surface);border-left:1px solid var(--gd-ligne);z-index:5;overflow-wrap:anywhere}
+.geodata-page .gd-source-panel h2{margin:0 0 8px}
+.geodata-page .gd-source-panel .gd-source-filtres{display:grid;gap:8px;margin:10px 0}
+.geodata-page .gd-source-panel label{display:grid;gap:3px}
+.geodata-page .gd-source-panel input,.geodata-page .gd-source-panel select{width:100%;max-width:100%}
+.geodata-page .gd-source-panel details{padding:10px 0;border-bottom:1px solid var(--gd-ligne)}
+.geodata-page .gd-source-panel summary{cursor:pointer;font-weight:600}
+.geodata-page .gd-source-panel dl{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,2fr);gap:5px;margin:8px 0}
+.geodata-page .gd-source-panel dt{font-weight:600}
+.geodata-page .gd-source-panel dd{margin:0;min-width:0}
+.geodata-page .gd-source-panel .gd-source-modes{display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:700px){
+.geodata-page[data-gd-onglet-actif="source"] .gd-corps{flex-direction:column}
+.geodata-page[data-gd-onglet-actif="source"] .gd-carte{min-height:140px;flex:1 1 44%;padding-bottom:0}
+.geodata-page[data-gd-onglet-actif="source"] .gd-source-panel{flex:1 1 56%;min-height:0;border-left:0;border-top:1px solid var(--gd-ligne);padding-bottom:72px}
+.geodata-page[data-gd-onglet-actif="source"] .gd-panneau{z-index:6}
+}
+.geodata-page .gd-source-panel .gd-source-vide{padding:10px;border:1px dashed var(--gd-ligne);border-radius:6px}
+.geodata-page .gd-source-panel .gd-source-diagnostic{margin:8px 0;padding:8px;border-left:3px solid var(--gd-ligne)}
+.geodata-page .gd-source-panel .gd-source-diagnostic ul{margin:4px 0 4px 18px;padding:0}
