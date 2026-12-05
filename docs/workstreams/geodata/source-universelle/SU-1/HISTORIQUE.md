@@ -33,3 +33,11 @@ porte `politique-acquisition.ts`, onglet `SourcePanel.tsx`, client, CSS, traduct
     inconnue → 404 ; usage inconnu → 400.
 - **18 h 03** — `539718ae` : onglet Source lu en base, client, CSS, traductions, option `--registre-sources`, recette e2e
   étendue.
+- **18 h 05 – 18 h 25** — vérifications complètes : `npm run typecheck` (tous les espaces de travail, 0 erreur) ;
+  geodata-model 40 fichiers / 310 tests réussis ; API 1 264 tests réussis hors base, 1 échec corrigé
+  (`sql-interpolation-garde` : boucle `UPDATE ${table}` remplacée par des requêtes écrites en entier), 34 suites refusées
+  par la garde DB-3 comme sur `main` (aucune nouvelle suite SU-1 n'importe `db/client.ts`) ; web 269 fichiers réussis,
+  1 échec corrigé (`design/plafonds` : `#fff` et le faux code couleur « #688 » d'un commentaire CSS) ; `npm run build`
+  réussi. Commit `128cc2ef`.
+- Non exécuté sur ce poste : recette `apps/web/e2e/geodata.mjs` (PostGIS absent, démon Docker indisponible) et contrôle de
+  montée de version des migrations (`scripts/validation/migration-montee-version.mjs`) : à constater en CI.
