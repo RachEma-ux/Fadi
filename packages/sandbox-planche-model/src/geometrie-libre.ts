@@ -74,6 +74,7 @@ import {
   versLocal,
 } from "./profiles.js";
 import type { MetadonneesPanneau } from "./panneaux-bois.js";
+import type { MetadonneesCalepinage } from "./calepinage.js";
 
 // ————————————————————————————————————————————————————————————— Types publics
 
@@ -234,6 +235,8 @@ export interface MetadonneesDefinition {
    * du choix (table, édition, source, code, libellé) : l'export n'appelle pas le serveur.
    */
   readonly classifications?: readonly ClassificationObjet[];
+  /** (F12, lot 4) Groupe de calepinage : face calepinée, réglages et décompte (« Modifier le calepinage »). */
+  readonly calepinage?: MetadonneesCalepinage;
 }
 
 /** (F16, lot 4) Code d'une table de classification posé sur un composant. */
@@ -776,7 +779,7 @@ interface DefTravail extends MetadonneesDefinition {
   contenu: Ctx;
 }
 
-const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications"] as const;
+const META_DEF = ["description", "collerA", "decouperOuverture", "faceCamera", "piece", "dynamique", "donnees", "volumeCompose", "classeIfc", "proprietesIfc", "panneau", "classifications", "calepinage"] as const;
 function metaDe(d: MetadonneesDefinition): MetadonneesDefinition {
   const r: Record<string, unknown> = {};
   for (const k of META_DEF) if (d[k] !== undefined) r[k] = d[k];

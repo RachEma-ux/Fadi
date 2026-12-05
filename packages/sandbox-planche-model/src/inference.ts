@@ -36,6 +36,7 @@ import {
   transformerNormale,
 } from "./geometrie-libre.js";
 import { type Vec3, AXE_X, AXE_Y, AXE_Z, EPS, ORIGINE, TOL, add, cross, dist, dot, len, lerp, normalize, scale, sub } from "./vecteur.js";
+import { facesSousCalepinage } from "./calepinage.js";
 
 export type TypeInference =
   | "extremite"
@@ -1125,8 +1126,10 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       const bal = a.balise ?? balise;
       aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
     }
+    // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
+    const couvertes = facesSousCalepinage(m, c);
     for (const f of Object.values(c.faces)) {
-      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id)) continue;
+      if (f.masquee || !rendre || !montrer(f.id) || cachee(f.balise) || variante(pile, f.id) || couvertes.has(f.id)) continue;
       const mat = f.materiauRecto ?? materiau;
       const balF = f.balise ?? balise;
       faces.push({
