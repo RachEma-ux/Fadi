@@ -10,11 +10,11 @@
 
 ## En cours
 
-- [ ] MOTEUR_3D-01 — ADR-MOTEUR3D-01 et règle `lib/moteur-3d` dans `frontieres.json` (branche `docs/558-noyau-3d-adr`).
+- [ ] GDE-8.0 — Cadrage et audit, Issue #682 ; documentation proposée, audit de code complet et tests à réaliser.
 
 ## Terminé
 
-- Aucune tâche validée.
+- [x] MOTEUR_3D-01 — ADR acceptée, PR #559 fusionnée le 3 décembre 2026 ; déploiement non vérifié.
 
 ## Bloqué
 
@@ -25,3 +25,11 @@
 - Chaque tâche liée à une preuve, une Issue et une PR si elle modifie le dépôt.
 - Étapes 2 à 5 : recettes e2e qui lisent `window.fadiMesures3D` vertes, appels de dessin du projet P.118 inchangés,
   three.js absent du paquet principal.
+
+## Priorité Geospatial Diagram Engine — 4 décembre 2026
+
+- Issue mère [#682](https://github.com/RachEma-ux/Fadi/issues/682) : capacité transversale des deux moteurs, extension 8 ; travaux indépendants 2D et audit en parallèle, étapes 2–5 protégées.
+- [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
+
+- [ ] GDE-8.1–8.3 : contrats, calques sémantiques, premier flux 2D et gabarits après validation des dépendances.
+- [ ] GDE-8.4–8.11 : lecteur partagé/SIG, axonométrie, éclaté, styles, catalogue, C2, exports, intégration et recette, selon dépendances et autorisations.
