@@ -456,9 +456,11 @@ function dansBoucles(x: number, y: number, boucles: readonly (readonly P2[])[]):
  * Local visé : celui dont le plan de sol est traversé par le rayon dans sa face (le plus proche de l'œil) ; sinon celui
  * qui contient le point inféré en plan, à son altitude (à `tolerance` près).
  */
-export function localSousRayon(m: Modele, rayon: { readonly origine: Vec3; readonly direction: Vec3 } | null, point: Vec3 | null, tolerance = 0.05): Id | null {
+export function localSousRayon(m: Modele, rayon: { readonly origine: Vec3; readonly direction: Vec3 } | null, point: Vec3 | null, tolerance = 0.05, facesVisibles?: ReadonlySet<Id>): Id | null {
   let meilleur: { id: Id; score: number } | null = null;
   for (const l of Object.values(m.annotations?.locaux ?? {})) {
+    // Face du local masquée (ou hors de la géométrie visible) : le local ne peut pas être visé.
+    if (facesVisibles && !facesVisibles.has(l.face)) continue;
     const lu = lireLocal(m, l.id);
     if (!lu) continue;
     let score: number | null = null;

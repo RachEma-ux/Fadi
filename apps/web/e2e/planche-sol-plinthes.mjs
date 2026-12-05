@@ -9,7 +9,7 @@
  * - double-clic sur le sol : le panneau s'ouvre (pas d'entrée dans le groupe), local lu, coupure, longueur ; hauteur de
  *   plinthe changée : régénérée en un pas, même identifiant ;
  * - largeur de la porte changée dans Info entité : la plinthe suit dans le même pas ;
- * - Retirer la plinthe : le sol reste ;
+ * - Retirer la plinthe : le sol reste ; hauteur puis épaisseur tapées au panneau la rajoutent en un pas ;
  * - aucune erreur JavaScript. Captures dans OUT.
  *
  *   BASE_URL=http://localhost:3001 OUT=atelier-captures/planche-sol-plinthes node apps/web/e2e/planche-sol-plinthes.mjs
@@ -211,6 +211,19 @@ await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annot
 [s] = await entrees();
 m = await modele();
 check("Retirer la plinthe : le sol reste", !!m.racine.occurrences[s.occurrenceSol] && s.hauteur === null);
+// Plinthe rajoutée depuis le panneau : la hauteur attend l'épaisseur, puis les deux ensemble la génèrent en un pas.
+const pasAvantAjout = await pas();
+const champHauteur = panneau.locator("[data-planche-sol-plinthes-valeur='hauteur']");
+await champHauteur.fill("0,08");
+await champHauteur.press("Enter");
+await page.waitForTimeout(200);
+const enAttente = (await pas()) === pasAvantAjout && ((await page.locator("body").textContent()) ?? "").includes("tapez aussi l'autre valeur");
+const champEpaisseur = panneau.locator("[data-planche-sol-plinthes-valeur='epaisseur']");
+await champEpaisseur.fill("0,015");
+await champEpaisseur.press("Enter");
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.solsPlinthes ?? {})[0]?.occurrencePlinthe !== null);
+[s] = await entrees();
+check("plinthe rajoutée au panneau : hauteur en attente, puis les deux en un pas", enAttente && (await pas()) === pasAvantAjout + 1 && s.hauteur === 0.08 && s.epaisseur === 0.015, JSON.stringify(s));
 await vue.focus();
 await page.keyboard.press("Escape");
 

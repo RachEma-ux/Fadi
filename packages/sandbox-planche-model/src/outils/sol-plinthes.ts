@@ -35,8 +35,12 @@ export interface EtatSolPlinthes {
   readonly erreur: string | null;
 }
 
-function inferenceSolPlinthes(ctx: ContexteOutil, r: Rayon, tolerance: number): Inference {
-  return inferer({ rayon: r, tolerance, geometrie: geometrieVisible(ctx.modele, etatOutil(ctx)) });
+/** Inférence et local visé : seuls les locaux dont la face est visible (ni masquée, ni hors du contexte) sont visés. */
+function viser(ctx: ContexteOutil, r: Rayon, tolerance: number): { readonly inference: Inference; readonly cible: string | null } {
+  const geometrie = geometrieVisible(ctx.modele, etatOutil(ctx));
+  const inference = inferer({ rayon: r, tolerance, geometrie });
+  const visibles = new Set(geometrie.faces.filter((f) => !f.dansObjet).map((f) => f.id));
+  return { inference, cible: localSousRayon(ctx.modele, r, inference.point, undefined, visibles) };
 }
 
 function generer(e: EtatSolPlinthes, ctx: ContexteOutil, local: string): Transition<EtatSolPlinthes> {
@@ -68,12 +72,11 @@ export const machineSolPlinthes: MachineOutil<EtatSolPlinthes> = {
   traiter(etat, ev, ctx): Transition<EtatSolPlinthes> {
     switch (ev.genre) {
       case "survol": {
-        const i = inferenceSolPlinthes(ctx, ev.rayon, ev.tolerance);
-        return { etat: { ...etat, inference: i, cible: localSousRayon(ctx.modele, ev.rayon, i.point) } };
+        const v = viser(ctx, ev.rayon, ev.tolerance);
+        return { etat: { ...etat, inference: v.inference, cible: v.cible } };
       }
       case "clic": {
-        const i = inferenceSolPlinthes(ctx, ev.rayon, ev.tolerance);
-        const c = localSousRayon(ctx.modele, ev.rayon, i.point);
+        const { inference: i, cible: c } = viser(ctx, ev.rayon, ev.tolerance);
         if (!c) return { etat: { ...etat, inference: i, cible: null, erreur: ERREUR_SOL_PLINTHES_SANS_LOCAL } };
         return generer({ ...etat, inference: i, cible: c }, ctx, c);
       }

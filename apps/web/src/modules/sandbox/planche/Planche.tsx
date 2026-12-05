@@ -7915,6 +7915,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   }, [cleSolPlinthes, rafraichir]); // eslint-disable-line react-hooks/exhaustive-deps
   // Panneau du sol et des plinthes rouverts (double-clic) : chaque valeur modifiée les régénère en un pas.
   const [solPlinthesOuvert, setSolPlinthesOuvert] = useState<string | null>(null);
+  /** Plinthe ajoutée depuis le panneau : première valeur tapée (hauteur ou épaisseur) en attente de l'autre. */
+  const brouillonPlintheRef = useRef<{ readonly id: string; readonly hauteur?: number; readonly epaisseur?: number } | null>(null);
   const numeroSolPlinthes = (m: typeof hist.present.modele, id: string) => {
     const s = m.annotations?.solsPlinthes?.[id];
     return (s && m.annotations?.locaux?.[s.local]?.numero) ?? "?";
@@ -7940,6 +7942,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     const v = lireNombreSaisi(texte);
     if (v === null || v <= 0) return setMessage(t("planche.sol-plinthes.erreur.nombre"));
+    // Plinthe absente : hauteur et épaisseur ne valent qu'ensemble ; la première tapée attend l'autre.
+    const e = histRef.current.present.modele.annotations?.solsPlinthes?.[id];
+    if (champ !== "sol" && e && (e.hauteur === null || e.epaisseur === null)) {
+      const b = brouillonPlintheRef.current?.id === id ? brouillonPlintheRef.current : { id };
+      const suite = { ...b, [champ]: v };
+      if (suite.hauteur === undefined || suite.epaisseur === undefined) {
+        brouillonPlintheRef.current = suite;
+        return setMessage(t("planche.sol-plinthes.plinthe.attente"));
+      }
+      brouillonPlintheRef.current = null;
+      return regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { hauteur: suite.hauteur, epaisseur: suite.epaisseur });
+    }
     regenererSolPlinthes(id, t("planche.sol-plinthes.modifier"), { [champ]: v });
   };
   const retirerElementSolPlinthesOuvert = (id: string, element: "sol" | "plinthe") =>

@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { modifierBaie, poserBaie, type SaisieBaie } from "./baies.js";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
-import { type Modele, ajouterFaceContour, deplacer, modeleVide } from "./geometrie-libre.js";
+import { type Modele, ajouterFaceContour, deplacer, masquerEntites, modeleVide } from "./geometrie-libre.js";
 import { creerLocal, supprimerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau, modifierSolFini } from "./niveaux.js";
@@ -227,6 +227,14 @@ describe("outil Sol et plinthes (lot 6)", () => {
     const t = machineSolPlinthes.traiter(survol.etat, evenement("clic", v3(1, 1, 10), v3(0, 0, -1)) as never, c);
     expect(t.operation).toBe("Sol et plinthes");
     expect(solsPlinthesDuModele(t.modele!)).toHaveLength(1);
+  });
+
+  it("face du local masquée : le local n'est plus visé, rien n'est généré", () => {
+    const { m, local } = sejour();
+    const cache = masquerEntites(m, [m.annotations!.locaux![local]!.face]).modele;
+    const t = machineSolPlinthes.traiter(machineSolPlinthes.initial(), evenement("clic", v3(1, 1, 10), v3(0, 0, -1)) as never, ctx(cache, P));
+    expect(t.etat.erreur).toBe(ERREUR_SOL_PLINTHES_SANS_LOCAL);
+    expect(t.modele).toBeUndefined();
   });
 
   it("hors local, motif ; valeurs vides, motif", () => {
