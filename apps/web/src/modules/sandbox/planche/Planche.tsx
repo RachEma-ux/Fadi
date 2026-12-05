@@ -9750,6 +9750,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         panneauActif: () => plancheMontee.current && paquetsRef.current.includes(p) && panneauExtensionRef.current?.extension === p.fiche.id
           && panneauExtensionRef.current.panneau === panneauId,
       });
+      // La simulation ne crée rien et ne doit pas verrouiller une pose demandée au même instant.
+      if (action === ACTION_POSER_ETUDE_ESCALIER && (donnees as { mode?: unknown } | null)?.mode === "simulation") {
+        return poserEtudeEscalierDepuisCarte({
+          paquet: p, canalOfficiel: canal, donnees, lire, lirePreuve: lirePreuveEscaliersOfficiels, langue: LANGUE_INTERFACE,
+          dialoguer: async () => null,
+          appliquerSiCourant: () => false,
+        });
+      }
       if (poseEscalierHoteEnCours.current) return Promise.resolve({ ok: false, erreur: "action_en_cours", detail: "" });
       poseEscalierHoteEnCours.current = true;
       const cadreOrigine = racineRef.current?.querySelector<HTMLIFrameElement>("[data-planche-panneau-cadre]");
