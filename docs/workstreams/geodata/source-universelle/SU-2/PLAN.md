@@ -6,7 +6,7 @@
 | 1 | Script `scripts/geodata/verifier-registre.mjs` + tests `node --test` ; contrôle du registre d'origine | fait |
 | 2 | Paquet « mondial » : 12 candidats GL-* (EPSG, SRTM, CMIP, AQUA, RAMSAR, GFW, FLOOD, GEM, EMDAT, CLIMATECENTRAL, VIIRS, GEOLOGY) | fait |
 | 3 | Paquet « Maroc » : 23 candidats MA-* (portail data.gov.ma, organisations, fiches de jeux ; Mobility Database, FDSN) | fait |
-| 4 | Fiches D : pages de licence lues, droits par usage | fait (35 fiches) ; reste à approfondir, voir QUALIFICATION |
+| 4 | Fiches D : pages de licence lues, droits par usage | fait pour 34 fiches ; 30 à approfondir (QUALIFICATION § 4) |
 | 5 | Comptages, notes, date, empreinte parente ; contrôle final | fait |
 | 6 | STATUS / HANDOFF ; corps de PR | fait |
 

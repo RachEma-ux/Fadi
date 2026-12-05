@@ -208,3 +208,11 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 ## Arrêt sûr
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
+
+## SU-2 — point de reprise (5 décembre 2026)
+
+Qualification documentaire P1 faite sur la branche `claude/geodata-su2-qualification` (non poussée par l'agent ; le
+superviseur pousse et ouvre la PR). Reprise : `source-universelle/SU-2/QUALIFICATION.md` § 2 (13 candidats restés C) et
+§ 4 (30 fiches D sans licence lue). Toute modification du registre se contrôle par
+`node scripts/geodata/verifier-registre.mjs` ; le format (schéma `source-registry-seed/2`) est celui que SU-1 charge en
+base : ne pas renommer de champ ; les droits documentaires n'autorisent aucune exploitation (porte d'acquisition SU-1/SU-5).
