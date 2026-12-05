@@ -3623,7 +3623,8 @@ describe("gestion des comptes — correctifs de sécurité (revue PR #255)", () 
         expect((await plain.a.get(`/sandbox/bibliotheque/textures/${r.body.fichier.empreinte as string}`)).status).toBe(404);
         expect((await agent().get(`/sandbox/bibliotheque/textures/${empreinte}`)).status).toBe(401);
         // Même version avec une autre texture : refusée, une version rangée ne change jamais.
-        const autre = fichier.replace("0,5;0,25;Licence d'essai;Auteur d'essai", "1;1;Licence d'essai;Auteur d'essai");
+        // Une ligne unie nouvelle accompagne la version refusée : sans aucune matière valable, le fichier serait refusé en entier.
+        const autre = `${fichier.replace("0,5;0,25;Licence d'essai;Auteur d'essai", "1;1;Licence d'essai;Auteur d'essai")}\nbois-unie;Bois uni;Bois;#a77a4a;1;Fiche d'essai 2026;;;;;`;
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t2.csv", contenu: b64(autre), images })).body.versions).toEqual([{ id: "bois-texture", version: 1, motif: "version-existante" }]);
         expect((await boss.a.post("/admin/addons/bibliotheque-matieres?essai=1").send({ nom: "t3.csv", contenu: b64(fichier), images: [{ nom: "a.png", contenu: "%%" }] })).status).toBe(400);
       });
