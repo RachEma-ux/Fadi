@@ -89,3 +89,11 @@ page, comme les autres onglets).
 - `apps/web/e2e/geodata.mjs` : sept onglets, état vide, chargement `--registre-sources`, compte, légende, filtre serveur,
   diagnostic, 390 px.
 - Recette locale sur PostgreSQL 16 sans PostGIS (tables de la migration seules) : voir `HISTORIQUE.md`.
+
+## 9. Repris hors de SU-1 (à ne pas perdre)
+
+- `packages/geodata-model/src/analytique-environnement.ts` et `analytique-environnement.test.ts` (interpolation
+  bilinéaire, preuve analytique, NoData jamais lu comme zéro) : livrés par #688 puis #710, fermées sans fusion ; absents
+  de `main` et de SU-1. **Lot SU-6.** Source : commit `6d109221f8411493b1b3808b0580c5a8ac53c987`, branche
+  `claude/project-thread-38ykf3-688` (ne pas supprimer avant la livraison de SU-6). Consigne du maître d'ouvrage
+  (5 décembre 2026) : la fermeture d'une PR ne perd aucun élément prévu par le concept.
