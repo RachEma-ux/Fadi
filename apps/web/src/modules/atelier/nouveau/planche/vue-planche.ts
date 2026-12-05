@@ -10,7 +10,7 @@
 import * as THREE from "three";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesMasquees, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Rayon, type Scene, type Vec3, type VueOutil } from "@parcours/planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
-import { borneSensibilite, facteurPan, interpreterMolette } from "../navigation";
+import { borneSensibilite, facteurPan, interpreterMolette } from "../../../../lib/moteur-3d/navigation";
 import type { OutilCamera } from "./outils-planche";
 
 /** Rayon d'accrochage à l'écran (px), converti en mètres à la profondeur visée (choix Fadi, cahier-planche §5.1). */

@@ -1264,7 +1264,8 @@ export function disponibiliteEditionMur(id: IdCommandeEditionMur, s: { readonly 
  * « Nomenclature électrique » (Maj+B, Maj+O), toujours disponible, ouvre le panneau Réseaux électriques.
  */
 export interface CommandeReseaux {
-  readonly id: "reseaux-electriques";
+  /** (Lot 1) « Trame de luminaires » (Maj+B, Maj+G) ouvre le panneau en mode trame. */
+  readonly id: "reseaux-electriques" | "trame-luminaires";
   readonly picto: Pictogramme;
   readonly libelle: CleMessage;
   readonly raccourci: string;
@@ -1281,7 +1282,10 @@ export interface CommandeFabrication {
   readonly libelle: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [{ id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" }];
+export const COMMANDES_RESEAUX: readonly CommandeReseaux[] = [
+  { id: "reseaux-electriques", ...depuisRegistre("reseaux-electriques"), libelle: "planche.reseaux.commande" },
+  { id: "trame-luminaires", ...depuisRegistre("trame-luminaires"), libelle: "planche.reseaux.titre.trame" },
+];
 
 export const COMMANDES_FABRICATION: readonly CommandeFabrication[] = (["mettre-a-plat", "exporter-gabarit"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.fabrication.${id}` as const }));
 /** Mettre à plat : des faces ou des objets choisis ; Exporter : un gabarit choisi (ou ouvert). */
@@ -1444,7 +1448,7 @@ export const COMMANDES_MENUISERIES: readonly CommandeMenuiseries[] = [{ id: "men
  * Maj+M « Matières et rendu ». Matériaux ouvre le panneau ; Remplacer et Sélectionner agissent sur la matière choisie
  * pour la Peinture, sinon le panneau s'ouvre et le dit.
  */
-export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau";
+export type IdCommandeMatiere = "materiaux" | "remplacer-materiau" | "selectionner-materiau" | "bibliotheque-materiaux" | "exporter-palette" | "importer-palette" | "nuanciers" | "teintes-du-modele";
 export interface CommandeMatiere {
   readonly id: IdCommandeMatiere;
   readonly picto: Pictogramme;
@@ -1455,6 +1459,11 @@ export const COMMANDES_MATIERES: readonly CommandeMatiere[] = [
   { id: "materiaux", ...depuisRegistre("materiaux"), libelle: "panneau.materiaux" },
   { id: "remplacer-materiau", ...depuisRegistre("remplacer-materiau"), libelle: "planche.matieres.remplacer" },
   { id: "selectionner-materiau", ...depuisRegistre("selectionner-materiau"), libelle: "planche.matieres.selectionner" },
+  { id: "bibliotheque-materiaux", ...depuisRegistre("bibliotheque-materiaux"), libelle: "planche.matieres.bibliotheque" },
+  { id: "exporter-palette", ...depuisRegistre("exporter-palette"), libelle: "planche.matieres.palette.exporter" },
+  { id: "importer-palette", ...depuisRegistre("importer-palette"), libelle: "planche.matieres.palette.importer" },
+  { id: "nuanciers", ...depuisRegistre("nuanciers"), libelle: "planche.nuanciers.commande" },
+  { id: "teintes-du-modele", ...depuisRegistre("teintes-du-modele"), libelle: "planche.nuanciers.teintes.commande" },
 ];
 
 export function disponibiliteNuage(id: IdCommandeNuage, s: { readonly nuage: boolean; readonly choisis: number }): Disponibilite {

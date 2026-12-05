@@ -1,0 +1,410 @@
+/**
+ * Bibliothèque de matières et palettes (famille F12 « Matières, textures », lot 2 ; maquettes
+ * `analyses/familles/F12-Matieres/maquettes/f12-lot2*.png`). Pur : ni React, ni DOM, ni base.
+ *
+ * Interface ≠ base de données (D-GD-29) : aucune matière n'est écrite ici. L'administrateur charge un fichier sourcé
+ * (CSV) ; le serveur le lit avec les règles de ce module, range chaque matière en base (`sandbox_bibliotheque_matieres`)
+ * et archive le fichier tel quel (`sandbox_bibliotheque_fichiers`). La Planche relit les matières par l'API avec ces mêmes
+ * règles. Les catégories viennent du fichier : Fadi n'en impose aucune.
+ *
+ * Fichier attendu : une ligne d'en-tête, puis une ligne par matière ; séparateur « ; » (virgule décimale admise) ou « , » ;
+ * colonnes (ordre libre, accents et casse indifférents) : identifiant, nom, categorie, couleur (#rrggbb), version, source,
+ * puis, facultatives, opacite (de 0,05 à 1, ou en %) et epaisseur (m).
+ *
+ * Ajouter une matière au modèle la COPIE avec sa provenance (identifiant, version, source) : une version plus récente
+ * dans la bibliothèque ne change jamais une Planche toute seule.
+ *
+ * Palette (`.palette.json`) : exporte les matières d'une Planche pour les réimporter dans une autre.
+ * - Elle transporte : nom, couleur, opacité, épaisseur, source, provenance de bibliothèque (identifiant, version) et
+ *   référence de nuancier (nuancier, code, nom, source ; F12, lot 3).
+ * - Elle omet : la hachure de coupe (motif propre à chaque Planche) et l'emploi sur les faces et les objets.
+ * À l'import : même nom (ou « Nom (k) » d'un import précédent) et même couleur = déjà présente (rien n'est ajouté) ; même nom et autre couleur = ajoutée sous
+ * « Nom (2) » ; aucune matière existante n'est modifiée ; tout se fait en un pas.
+ */
+import type { Materiau, ReferenceNuancier } from "./annotations.js";
+import { decouperLigneCsv, nombreCsv, normaliserEnteteCsv } from "./bibliotheque-elements.js";
+import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
+import { lireReferenceNuancier } from "./nuanciers.js";
+
+/** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
+export const BORNES_MATIERES = { lignes: 2000, identifiant: 64, nom: NOM_MATIERE_MAX, categorie: 40, source: 500, version: 1_000_000, palette: 2000 } as const;
+
+export interface MatiereBibliotheque {
+  readonly id: string;
+  readonly version: number;
+  readonly nom: string;
+  readonly categorie: string;
+  /** Couleur écran `#rrggbb`, en minuscules. */
+  readonly couleur: string;
+  readonly opacite?: number;
+  /** Épaisseur (m), pour les matières-panneaux (F08) ; absente = non déclarée. */
+  readonly epaisseur?: number;
+  readonly source: string;
+}
+
+export type MotifRefusMatiere = "identifiant" | "nom" | "categorie" | "couleur" | "version" | "source" | "opacite" | "epaisseur" | "colonnes" | "doublon";
+export interface RefusLigneMatiere {
+  /** Numéro de la ligne dans le fichier (1 = en-tête). */
+  readonly ligne: number;
+  readonly motif: MotifRefusMatiere;
+}
+export type LectureFichierMatieres =
+  | { readonly ok: true; readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[] }
+  | { readonly ok: false; readonly erreur: "vide" | "en-tete" | "trop-de-lignes"; readonly detail: string };
+
+const COLONNES = ["identifiant", "nom", "categorie", "couleur", "version", "source", "opacite", "epaisseur"] as const;
+type Colonne = (typeof COLONNES)[number];
+const OBLIGATOIRES: readonly Colonne[] = ["identifiant", "nom", "categorie", "couleur", "version", "source"];
+const RE_ID = /^[a-z0-9][a-z0-9._-]*$/;
+const RE_COULEUR = /^#[0-9a-fA-F]{6}$/;
+const CHAMPS = ["id", "version", "nom", "categorie", "couleur", "opacite", "epaisseur", "source"];
+
+const estTexte = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length >= 1 && v.length <= max && !/[\u0000-\u0008\u000b-\u001f]/.test(v);
+const estIdentifiant = (v: unknown): v is string => typeof v === "string" && v.length >= 1 && v.length <= BORNES_MATIERES.identifiant && RE_ID.test(v);
+const estVersion = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= BORNES_MATIERES.version;
+const estOpacite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= OPACITE_MATIERE_MIN && v <= 1;
+const estEpaisseur = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+
+/**
+ * Relit une matière (objet rendu par l'API ou rangé en base) avec les règles du fichier ; `null` si elle est mal formée.
+ * Une opacité de 1 est rendue absente (opaque), comme dans la Planche.
+ */
+export function lireMatiereBibliotheque(v: unknown): MatiereBibliotheque | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !CHAMPS.includes(k))) return null;
+  const { id, version, nom, categorie, couleur, opacite, epaisseur, source } = o;
+  if (!estIdentifiant(id) || !estVersion(version) || !estTexte(nom, BORNES_MATIERES.nom) || !estTexte(categorie, BORNES_MATIERES.categorie) || !estTexte(source, BORNES_MATIERES.source)) return null;
+  if (typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
+  if (opacite !== undefined && opacite !== null && !estOpacite(opacite)) return null;
+  if (epaisseur !== undefined && epaisseur !== null && !estEpaisseur(epaisseur)) return null;
+  return {
+    id,
+    version,
+    nom: nom.trim(),
+    categorie: categorie.trim(),
+    couleur: couleur.toLowerCase(),
+    ...(typeof opacite === "number" && opacite < 1 ? { opacite } : {}),
+    ...(typeof epaisseur === "number" ? { epaisseur } : {}),
+    source: source.trim(),
+  };
+}
+
+/** Lit une ligne de données déjà découpée selon l'en-tête ; rend la matière ou le motif du refus. */
+function lireLigne(valeurs: Readonly<Partial<Record<Colonne, string>>>): MatiereBibliotheque | MotifRefusMatiere {
+  const v = (c: Colonne): string => (valeurs[c] ?? "").trim();
+  const id = normaliserEnteteCsv(v("identifiant"));
+  if (!estIdentifiant(id)) return "identifiant";
+  if (!estTexte(v("nom"), BORNES_MATIERES.nom)) return "nom";
+  if (!estTexte(v("categorie"), BORNES_MATIERES.categorie)) return "categorie";
+  if (!RE_COULEUR.test(v("couleur"))) return "couleur";
+  const version = nombreCsv(v("version"));
+  if (version === null || !estVersion(version)) return "version";
+  if (!estTexte(v("source"), BORNES_MATIERES.source)) return "source";
+  let opacite: number | undefined;
+  if (v("opacite") !== "") {
+    const brut = v("opacite");
+    const n = nombreCsv(brut.replace(/%$/, ""));
+    const o = n === null ? null : brut.endsWith("%") || n > 1 ? n / 100 : n;
+    if (o === null || !estOpacite(o)) return "opacite";
+    opacite = o;
+  }
+  let epaisseur: number | undefined;
+  if (v("epaisseur") !== "") {
+    const n = nombreCsv(v("epaisseur"));
+    if (n === null || !estEpaisseur(n)) return "epaisseur";
+    epaisseur = n;
+  }
+  return {
+    id,
+    version,
+    nom: v("nom"),
+    categorie: v("categorie"),
+    couleur: v("couleur").toLowerCase(),
+    ...(opacite !== undefined && opacite < 1 ? { opacite } : {}),
+    ...(epaisseur !== undefined ? { epaisseur } : {}),
+    source: v("source"),
+  };
+}
+
+/**
+ * Lit un fichier de matières. Les lignes refusées sont rendues avec leur numéro et leur motif ; les autres sont gardées.
+ * Un même identifiant à la même version, deux fois dans le fichier, est refusé à sa seconde occurrence.
+ */
+export function lireFichierMatieres(texte: string): LectureFichierMatieres {
+  const lignes = texte.replace(/^﻿/, "").split(/\r\n|\n|\r/);
+  while (lignes.length && lignes[lignes.length - 1]!.trim() === "") lignes.pop();
+  if (!lignes.length || lignes[0]!.trim() === "") return { ok: false, erreur: "vide", detail: "aucune ligne d'en-tête" };
+  if (lignes.length - 1 > BORNES_MATIERES.lignes) return { ok: false, erreur: "trop-de-lignes", detail: `${BORNES_MATIERES.lignes} matières au plus` };
+  const entete = lignes[0]!;
+  const sep = entete.includes(";") ? ";" : ",";
+  const noms = decouperLigneCsv(entete, sep).map((n) => normaliserEnteteCsv(n));
+  const index = new Map<Colonne, number>();
+  for (const [i, n] of noms.entries()) {
+    if (!(COLONNES as readonly string[]).includes(n) || index.has(n as Colonne)) return { ok: false, erreur: "en-tete", detail: `colonne inconnue ou répétée : « ${n} » (attendues : ${COLONNES.join(", ")})` };
+    index.set(n as Colonne, i);
+  }
+  const manquantes = OBLIGATOIRES.filter((c) => !index.has(c));
+  if (manquantes.length) return { ok: false, erreur: "en-tete", detail: `colonnes manquantes : ${manquantes.join(", ")}` };
+  const matieres: MatiereBibliotheque[] = [];
+  const refus: RefusLigneMatiere[] = [];
+  const vus = new Set<string>();
+  for (let i = 1; i < lignes.length; i++) {
+    const brute = lignes[i]!;
+    if (brute.trim() === "") continue;
+    const champs = decouperLigneCsv(brute, sep);
+    if (champs.length > noms.length) {
+      refus.push({ ligne: i + 1, motif: "colonnes" });
+      continue;
+    }
+    const valeurs: Partial<Record<Colonne, string>> = {};
+    for (const [c, j] of index) valeurs[c] = champs[j] ?? "";
+    const lu = lireLigne(valeurs);
+    if (typeof lu === "string") {
+      refus.push({ ligne: i + 1, motif: lu });
+      continue;
+    }
+    const cle = `${lu.id}@${lu.version}`;
+    if (vus.has(cle)) {
+      refus.push({ ligne: i + 1, motif: "doublon" });
+      continue;
+    }
+    vus.add(cle);
+    matieres.push(lu);
+  }
+  return { ok: true, matieres, refus };
+}
+
+/** Matières à jour : la version la plus haute de chaque identifiant, rangées par catégorie puis par nom. */
+export function matieresAJour(matieres: readonly MatiereBibliotheque[]): readonly MatiereBibliotheque[] {
+  const derniers = new Map<string, MatiereBibliotheque>();
+  for (const x of matieres) {
+    const d = derniers.get(x.id);
+    if (!d || x.version > d.version) derniers.set(x.id, x);
+  }
+  return [...derniers.values()].sort((a, b) => a.categorie.localeCompare(b.categorie, "fr") || a.nom.localeCompare(b.nom, "fr") || a.id.localeCompare(b.id));
+}
+
+/** Catégories présentes (telles que le fichier les écrit), avec leur nombre de matières, rangées par nom. */
+export function categoriesMatieres(matieres: readonly MatiereBibliotheque[]): readonly { readonly nom: string; readonly n: number }[] {
+  const n = new Map<string, number>();
+  for (const x of matieres) n.set(x.categorie, (n.get(x.categorie) ?? 0) + 1);
+  return [...n.entries()].map(([nom, k]) => ({ nom, n: k })).sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+}
+
+/** Matière du modèle copiée depuis cette entrée de bibliothèque (même identifiant), s'il y en a une. */
+export function matiereIssueDe(m: Modele, id: string): Materiau | undefined {
+  return Object.values(m.annotations?.materiaux ?? {}).find((x) => x.bibliotheque?.id === id);
+}
+
+const memeNom = (a: string, b: string) => a.trim().toLocaleLowerCase("fr") === b.trim().toLocaleLowerCase("fr");
+
+/** « Nom (k) », tronqué pour rester dans la longueur d'un nom de matière. */
+const nomNumerote = (nom: string, k: number) => nom.slice(0, NOM_MATIERE_MAX - ` (${k})`.length) + ` (${k})`;
+
+/** Premier nom libre : « Nom », sinon « Nom (2) », « Nom (3) »… (borné à la longueur d'un nom de matière). */
+export function nomLibre(pris: readonly string[], nom: string): string {
+  if (!pris.some((p) => memeNom(p, nom))) return nom;
+  for (let k = 2; ; k++) {
+    const essai = nomNumerote(nom, k);
+    if (!pris.some((p) => memeNom(p, essai))) return essai;
+  }
+}
+
+/** `existant` est `nom` ou l'un de ses renommages « Nom (k) » produits par `nomLibre`, troncature comprise. */
+function memeNomOuRenomme(existant: string, nom: string): boolean {
+  if (memeNom(existant, nom)) return true;
+  const k = /\((\d+)\)\s*$/.exec(existant)?.[1];
+  return k !== undefined && Number(k) >= 2 && memeNom(existant, nomNumerote(nom.trim(), Number(k)));
+}
+
+/** Ce que la Planche garde d'une matière de bibliothèque (la catégorie reste dans la bibliothèque). */
+function versMateriau(id: string, x: MatiereBibliotheque, nom: string): Materiau {
+  return {
+    id,
+    nom,
+    couleur: x.couleur,
+    ...(x.opacite !== undefined ? { opacite: x.opacite } : {}),
+    ...(x.epaisseur !== undefined ? { epaisseur: x.epaisseur } : {}),
+    source: x.source,
+    bibliotheque: { id: x.id, version: x.version },
+  };
+}
+
+export type AjoutBibliotheque = { readonly deja: true; readonly id: string } | { readonly deja: false; readonly id: string; readonly modele: Modele };
+
+/**
+ * Ajoute une matière de bibliothèque au modèle, en un pas. Si une matière du modèle en vient déjà (même identifiant de
+ * bibliothèque), rien n'est ajouté et son identifiant est rendu. Un nom déjà pris reçoit « (2) ».
+ */
+export function ajouterDepuisBibliotheque(m: Modele, x: MatiereBibliotheque): AjoutBibliotheque {
+  const existante = matiereIssueDe(m, x.id);
+  if (existante) return { deja: true, id: existante.id };
+  const pris = Object.values(m.annotations?.materiaux ?? {}).map((y) => y.nom);
+  const r = modifierAnnotations(m, (a, id) => {
+    const k = id("m");
+    a.materiaux[k] = versMateriau(k, x, nomLibre(pris, x.nom));
+    return k;
+  });
+  return { deja: false, id: r.extra, modele: r.modele };
+}
+
+// --- Palettes ---------------------------------------------------------------------------------------------------------
+
+export const FORMAT_PALETTE = "fadi-palette" as const;
+export const VERSION_PALETTE = 1 as const;
+
+/** Une matière de palette : ce que le fichier transporte (voir l'en-tête du module pour ce qu'il omet). */
+export interface MatierePalette {
+  readonly nom: string;
+  readonly couleur: string;
+  readonly opacite?: number;
+  readonly epaisseur?: number;
+  readonly source?: string;
+  readonly bibliotheque?: { readonly id: string; readonly version: number };
+  /** (F12, lot 3) Référence de nuancier de la matière. */
+  readonly nuancier?: ReferenceNuancier;
+}
+export interface Palette {
+  readonly format: typeof FORMAT_PALETTE;
+  readonly version: typeof VERSION_PALETTE;
+  readonly matieres: readonly MatierePalette[];
+}
+
+/** Palette d'une Planche : toutes ses matières, rangées par nom. La hachure et l'emploi ne sont pas transportés. */
+export function exporterPalette(m: Modele): Palette {
+  const matieres = Object.values(m.annotations?.materiaux ?? {})
+    .slice()
+    .sort((a, b) => a.nom.localeCompare(b.nom, "fr") || a.id.localeCompare(b.id))
+    .map(
+      (x): MatierePalette => ({
+        nom: x.nom,
+        couleur: x.couleur.toLowerCase(),
+        ...(x.opacite !== undefined ? { opacite: x.opacite } : {}),
+        ...(x.epaisseur !== undefined ? { epaisseur: x.epaisseur } : {}),
+        ...(x.source !== undefined ? { source: x.source } : {}),
+        ...(x.bibliotheque ? { bibliotheque: { id: x.bibliotheque.id, version: x.bibliotheque.version } } : {}),
+        ...(x.nuancier ? { nuancier: { ...x.nuancier } } : {}),
+      }),
+    );
+  return { format: FORMAT_PALETTE, version: VERSION_PALETTE, matieres };
+}
+
+/** Texte du fichier `.palette.json` (indenté, lisible). */
+export const textePalette = (p: Palette): string => `${JSON.stringify(p, null, 2)}\n`;
+
+export type MotifRefusPalette = "json" | "format" | "version" | "trop" | "matiere";
+export type LecturePalette = { readonly ok: true; readonly palette: Palette } | { readonly ok: false; readonly erreur: MotifRefusPalette; readonly detail?: string };
+
+/** Lit un fichier de palette. Tout ou rien : une matière mal formée refuse le fichier entier, avec son rang. */
+export function lirePalette(texte: string): LecturePalette {
+  let brut: unknown;
+  try {
+    brut = JSON.parse(texte.replace(/^﻿/, ""));
+  } catch {
+    return { ok: false, erreur: "json" };
+  }
+  if (typeof brut !== "object" || brut === null || Array.isArray(brut)) return { ok: false, erreur: "format" };
+  const o = brut as Record<string, unknown>;
+  if (o["format"] !== FORMAT_PALETTE || !Array.isArray(o["matieres"])) return { ok: false, erreur: "format" };
+  if (o["version"] !== VERSION_PALETTE) return { ok: false, erreur: "version", detail: String(o["version"]) };
+  const liste = o["matieres"] as unknown[];
+  if (liste.length > BORNES_MATIERES.palette) return { ok: false, erreur: "trop", detail: `${BORNES_MATIERES.palette} matières au plus` };
+  const matieres: MatierePalette[] = [];
+  for (const [i, x] of liste.entries()) {
+    const lu = lireMatierePalette(x);
+    if (!lu) return { ok: false, erreur: "matiere", detail: String(i + 1) };
+    matieres.push(lu);
+  }
+  return { ok: true, palette: { format: FORMAT_PALETTE, version: VERSION_PALETTE, matieres } };
+}
+
+function lireMatierePalette(v: unknown): MatierePalette | null {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  if (Object.keys(o).some((k) => !["nom", "couleur", "opacite", "epaisseur", "source", "bibliotheque", "nuancier"].includes(k))) return null;
+  const { nom, couleur, opacite, epaisseur, source, bibliotheque, nuancier } = o;
+  if (!estTexte(nom, BORNES_MATIERES.nom) || typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
+  if (opacite !== undefined && !(estOpacite(opacite) && opacite < 1)) return null;
+  if (epaisseur !== undefined && !estEpaisseur(epaisseur)) return null;
+  if (source !== undefined && !estTexte(source, BORNES_MATIERES.source)) return null;
+  let b: { id: string; version: number } | undefined;
+  if (bibliotheque !== undefined) {
+    if (typeof bibliotheque !== "object" || bibliotheque === null) return null;
+    const { id, version, ...reste } = bibliotheque as Record<string, unknown>;
+    if (!estIdentifiant(id) || !estVersion(version) || Object.keys(reste).length) return null;
+    b = { id, version };
+  }
+  let ref: ReferenceNuancier | undefined;
+  if (nuancier !== undefined) {
+    const r = lireReferenceNuancier(nuancier);
+    if (!r) return null;
+    ref = r;
+  }
+  return {
+    nom: nom.trim(),
+    couleur: couleur.toLowerCase(),
+    ...(opacite !== undefined ? { opacite } : {}),
+    ...(epaisseur !== undefined ? { epaisseur } : {}),
+    ...(source !== undefined ? { source: source.trim() } : {}),
+    ...(b ? { bibliotheque: b } : {}),
+    ...(ref ? { nuancier: ref } : {}),
+  };
+}
+
+export type ResultatImportLigne = "deja" | "ajoutee" | "renommee";
+export interface LigneImportPalette {
+  readonly nom: string;
+  readonly couleur: string;
+  readonly resultat: ResultatImportLigne;
+  /** Nom sous lequel la matière entre dans le modèle (« Enduit blanc (2) ») ; égal à `nom` sauf si renommée. */
+  readonly nomFinal: string;
+}
+
+/**
+ * Bilan d'import, ligne par ligne, sans rien changer : même nom et même couleur (déjà là) ; nom libre (ajoutée) ; nom
+ * pris avec une autre couleur (ajoutée sous « Nom (2) »). Deux matières identiques dans la palette ne comptent qu'une fois.
+ */
+export function bilanImportPalette(m: Modele, p: Palette): readonly LigneImportPalette[] {
+  const existantes = Object.values(m.annotations?.materiaux ?? {});
+  const pris = existantes.map((x) => x.nom);
+  const ajoutees: { nom: string; couleur: string }[] = [];
+  const lignes: LigneImportPalette[] = [];
+  for (const x of p.matieres) {
+    // Même couleur et même nom, ou le nom renommé d'un import précédent (« Nom (2) ») : réimporter ne duplique rien.
+    const identique = (y: { nom: string; couleur: string }) => y.couleur.toLowerCase() === x.couleur && memeNomOuRenomme(y.nom, x.nom);
+    if (existantes.some(identique) || ajoutees.some(identique)) {
+      lignes.push({ nom: x.nom, couleur: x.couleur, resultat: "deja", nomFinal: x.nom });
+      continue;
+    }
+    const nomFinal = nomLibre(pris, x.nom);
+    pris.push(nomFinal);
+    ajoutees.push({ nom: x.nom, couleur: x.couleur });
+    lignes.push({ nom: x.nom, couleur: x.couleur, resultat: nomFinal === x.nom ? "ajoutee" : "renommee", nomFinal });
+  }
+  return lignes;
+}
+
+/** Importe une palette en un pas selon son bilan ; aucune matière existante n'est modifiée. `null` = rien à ajouter. */
+export function importerPalette(m: Modele, p: Palette): { readonly modele: Modele; readonly ajoutees: number } | null {
+  const bilan = bilanImportPalette(m, p);
+  const a = bilan.flatMap((l, i) => (l.resultat === "deja" ? [] : [{ l, x: p.matieres[i]! }]));
+  if (!a.length) return null;
+  const r = modifierAnnotations(m, (ann, id) => {
+    for (const { l, x } of a) {
+      const k = id("m");
+      ann.materiaux[k] = {
+        id: k,
+        nom: l.nomFinal,
+        couleur: x.couleur,
+        ...(x.opacite !== undefined ? { opacite: x.opacite } : {}),
+        ...(x.epaisseur !== undefined ? { epaisseur: x.epaisseur } : {}),
+        ...(x.source !== undefined ? { source: x.source } : {}),
+        ...(x.bibliotheque ? { bibliotheque: x.bibliotheque } : {}),
+        ...(x.nuancier ? { nuancier: x.nuancier } : {}),
+      };
+    }
+  });
+  return { modele: r.modele, ajoutees: a.length };
+}

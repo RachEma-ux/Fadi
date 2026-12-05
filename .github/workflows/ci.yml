@@ -1251,6 +1251,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-reseaux node apps/web/e2e/planche-reseaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Appareils électriques et trame de luminaires » (famille F21, lot 1) — Maj+B, Maj+E et Maj+B, Maj+G ; prise posée sur un mur en L (hauteur depuis la dalle brute, distance à l'angle, circuit, balise), seconde par Mesures, suivi après scission, trame 3 × 2 bornée au local sous le plafond déclaré, Annuler (apps/web/e2e/planche-appareils-electriques.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1696,6 +1701,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-bibliotheque node apps/web/e2e/planche-bibliotheque.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 2, bibliothèque de matières et palettes — fichier sourcé jugé avant l'ajout, onglet Bibliothèque, Ajouter au modèle / Ajouter et peindre sans doublon, palette exportée puis importée (« Nom (2) »), Annuler, réouverture avec provenance (apps/web/e2e/planche-matieres-bibliotheque.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres-bibliotheque node apps/web/e2e/planche-matieres-bibliotheque.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 3, nuanciers et teintes du modèle — fichier sourcé jugé avant l'ajout, onglet Nuanciers, Créer et peindre sans doublon, Associer / Associer et prendre la teinte, Teintes du modèle (ΔE 2000, Remplacer, CSV), Annuler, réouverture avec référence (apps/web/e2e/planche-matieres-nuanciers.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres-nuanciers node apps/web/e2e/planche-matieres-nuanciers.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

@@ -115,6 +115,7 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   escalier: "stairs-up",
   "garde-corps": "fence",
   rampe: "fadi:rampe",
+  "appareil-electrique": "plug",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -223,6 +224,8 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
   // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
   rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
+  // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
+  "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -610,6 +613,13 @@ const commandes: EntreeSandbox[] = [
   c("materiaux", "matiere", "color-swatch", "Ctrl+Maj+Espace, Maj+M, M", "outils", true),
   c("remplacer-materiau", "matiere", "arrows-exchange", "Ctrl+Maj+Espace, Maj+M, E", "outils", true),
   c("selectionner-materiau", "matiere", "select-all", "Ctrl+Maj+Espace, Maj+M, S", "outils", true),
+  // F12, lot 2 (validation #93) : bibliothèque de matières (onglet du panneau Matériaux) et palettes.
+  c("bibliotheque-materiaux", "matiere", "library", "Ctrl+Maj+Espace, Maj+M, Maj+M", "outils", true),
+  c("exporter-palette", "matiere", "transfer-out", "Ctrl+Maj+Espace, Maj+M, Maj+P", "outils", true),
+  c("importer-palette", "matiere", "transfer-in", "Ctrl+Maj+Espace, Maj+M, Maj+I", "outils", true),
+  // F12 lot 3 (validation 98) : nuanciers chargés par l'administrateur, teintes du modèle (ΔE 2000).
+  c("nuanciers", "matiere", "book-2", "Ctrl+Maj+Espace, Maj+M, Maj+N", "outils", true),
+  c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -620,6 +630,8 @@ const commandes: EntreeSandbox[] = [
   // Réseaux électriques (famille F21, lot 0, point 42 validé le 29.11.2026), famille Bâtiment (Maj+B) en Maj+lettre
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
+  // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
   // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
   // au dépliage et au contrôle d'impression 3D (lots 2 et 3).

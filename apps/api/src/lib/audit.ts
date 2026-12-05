@@ -49,6 +49,9 @@ export type AuditAction =
   | "admin.addon.package.updated"
   // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : cible = le fichier archivé ; nom, empreinte, éléments.
   | "admin.bibliotheque.imported"
+  | "admin.bibliotheque_matieres.imported"
+  // Nuanciers de la Planche (F12, lot 3) : cible = le fichier archivé ; nom, empreinte, teintes ajoutées et refusées.
+  | "admin.nuancier.imported"
   // Tables de classification de la Planche (F16, lot 4) : cible = la table ; nom, édition, empreinte, codes.
   | "admin.classification.imported"
   // Exigences BIM de la Planche (F16, lot 5) : cible = l'ensemble ; nom, édition, empreinte, exigences.
