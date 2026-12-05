@@ -28,3 +28,15 @@ Heures en heure suisse (Europe/Zurich, CET).
   différente est refusée ; `null` revient aux défauts ; colonne illisible lue comme `null`.
 - Liste blanche : toute valeur rangée est reconstruite par le modèle ; un champ inconnu (clé, fond, tuiles) disparaît.
 - Export inchangé : le style n'entre ni dans la composition figée ni dans la réponse ; un fond fournisseur reste refusé.
+
+## Vérifications (5 décembre 2026, 19 h 05, commit `097d76da`)
+
+- `npm run typecheck` : vert (tous les paquets).
+- API (`vitest run`) : 1 273 tests réussis, 0 échec ; 35 suites refusées par la garde DB (PostGIS absent), dont
+  `geodata-colorgram.test.ts` (10 tests, **non exécutés ici**) ; `check-api-tests-db3` : liste mise à jour (+1) ; les
+  9 autres suites hors liste (sandbox, `schema-ecart`) l'étaient déjà avant ce lot.
+- `geodata-model` : 341 tests verts ; web : 271 fichiers, 1 968 tests verts (1 ignoré), dont `client-colorgram.test.ts`.
+- `npm run build` : vert. `check-module-deps`, `check-continuity`, analyse de secrets : conformes.
+- Garde SQL sans interpolation et lint des migrations (`migrations.test.ts`) : verts ; `check-api-tests-db3.test.mjs` : 11/11.
+- Migration et chargeur rejoués sur PostgreSQL 16 jetable (sans PostGIS, tables d'appui minimales), puis supprimé.
+- Non exécutés : suite DB-3, `schema-ecart.test.ts` (base requise), recette e2e, CI.
