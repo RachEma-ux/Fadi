@@ -345,6 +345,8 @@ export interface ContexteOutil {
   readonly parametresAppareil?: import("./appareil-electrique.js").ParametresOutilAppareil;
   /** (Famille F21, lot 2) Circuit du câble à tracer (panneau Réseaux électriques) ; absent = aucun circuit choisi. */
   readonly parametresCable?: import("./tracer-cables.js").ParametresOutilCable;
+  /** (F21, lot 4) Paramètres de l'outil « Panneaux solaires » fournis par le panneau Réseaux électriques. */
+  readonly parametresSolaire?: import("./panneaux-solaires.js").ParametresOutilSolaire;
   readonly parametresBaie?: { readonly genre: import("../annotations.js").GenreBaie; readonly largeur: number; readonly hauteur: number; readonly allege: number; readonly vantaux: 1 | 2 };
   /** (Cas 4, étape 7b) Date du jour « AAAA-MM-JJ » (outil Réserve) ; absent = aucune réserve posée. */
   readonly aujourdhui?: string;
