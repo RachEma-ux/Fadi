@@ -15,7 +15,7 @@ export type CommandeClavier =
   /** P5 : aide des raccourcis (les groupes Alt+N / Alt+A de la colonne sont retirés le 28 novembre 2026). */
   | "aide-raccourcis"
   /** P13 (UX-6) : analyse de site, « Que sait-on d'ici ? ». */
-  | "site";
+  | "site" | "colorgram";
 
 /**
  * Quand une commande répond : `toujours` (même dans un champ de saisie), `hors-saisie`, `hors-saisie-sauf-recherche`
@@ -58,12 +58,13 @@ export const RACCOURCIS: readonly Raccourci[] = [
   r("descendre", "Alt+ArrowDown", "Descendre d'un niveau"),
   r("aide-raccourcis", "?", "Raccourcis clavier"),
   r("site", "Alt+Q", "Que sait-on d'ici ?"),
+  r("colorgram", "Alt+B", "Colorgram", "hors-saisie", true),
 ];
 
 const touche = (c: CommandeClavier) => RACCOURCIS.find((x) => x.commande === c)!.touche;
 
 /** Barre d'outils de la carte (D-GD-40, lot G). */
-export const RACCOURCIS_BARRE = { etiquettes: touche("libelles"), "mini-carte": touche("mini-carte"), imprimer: touche("imprimer"), synthese: touche("synthese"), regrouper: touche("regrouper"), lien: touche("lien"), site: touche("site") } as const;
+export const RACCOURCIS_BARRE = { etiquettes: touche("libelles"), "mini-carte": touche("mini-carte"), imprimer: touche("imprimer"), synthese: touche("synthese"), regrouper: touche("regrouper"), lien: touche("lien"), site: touche("site"), colorgram: touche("colorgram") } as const;
 /** Terrain haute résolution (TER-05). */
 export const RACCOURCIS_TERRAIN = { terrain: touche("terrain"), altitude: touche("altitude"), profil: touche("profil") } as const;
 /** Barre du bas au téléphone (D-GD-52). */

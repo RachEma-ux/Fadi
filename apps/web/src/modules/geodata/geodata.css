@@ -506,3 +506,73 @@
 .geodata-page .gd-graphique-titre{font-weight:600;font-size:.86rem;margin:0 0 4px}
 .geodata-page .gd-legende-pyramide{justify-content:space-between;margin:0 0 4px}
 .geodata-page .gd-vue-masquee{display:none}
+
+/* Colorgram, panneau de présentation GeoData. */
+.geodata-page .gd-colorgram-wheel span{
+  display:block;width:22px;height:22px;border-radius:50%;border:2px solid #fff;
+  box-shadow:0 0 0 1px var(--gd-ligne);pointer-events:none
+}
+.geodata-page .gd-colorgram-wheel[aria-expanded="true"]{border-color:var(--gd-accent);background:#edf5f3}
+.geodata-page .gd-colorgram{
+  display:flex;flex:0 0 clamp(340px,38vw,440px);flex-direction:column;
+  min-width:0;min-height:0;background:#fff;border-left:1px solid var(--gd-ligne)
+}
+.geodata-page .gd-colorgram h2,.geodata-page .gd-colorgram h3{margin:0;font-size:inherit}
+.geodata-page .gd-colorgram h2{font-size:20px}
+.geodata-page .gd-colorgram small{display:block}
+.geodata-page .gd-colorgram-row{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0
+}
+.geodata-page .gd-colorgram-header{justify-content:space-between;padding:10px 0}
+.geodata-page .gd-colorgram > .gd-colorgram-header{padding-inline:14px}
+.geodata-page .gd-colorgram-tabs{
+  display:flex;flex-wrap:wrap;gap:4px;padding:0 8px 6px;border-bottom:1px solid var(--gd-ligne)
+}
+.geodata-page .gd-colorgram-tabs button{flex:1;padding-inline:6px;font-size:12px}
+.geodata-page .gd-colorgram-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px}
+.geodata-page .gd-colorgram-footer{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  border-top:1px solid var(--gd-ligne);padding:8px 12px;background:var(--gd-fond)
+}
+.geodata-page .gd-colorgram-footer p{margin:0}
+.geodata-page .gd-colorgram button.gd-colorgram-primary{background:var(--gd-accent);color:#fff}
+.geodata-page .gd-colorgram-actions{margin:10px 0}
+.geodata-page .gd-colorgram-contrast{color:var(--gd-alerte);font-size:12px}
+.geodata-page .gd-colorgram-list,.geodata-page .gd-colorgram-cards{list-style:none;margin:0;padding:0}
+.geodata-page .gd-colorgram-strip{
+  display:flex;width:100%;height:42px;border-radius:7px;overflow:hidden;border:1px solid var(--gd-ligne)
+}
+.geodata-page .gd-colorgram-strip span{flex:1}
+.geodata-page .gd-colorgram-color{
+  display:grid;grid-template-columns:40px minmax(0,1fr);align-items:start;gap:8px;
+  border:1px solid var(--gd-ligne);border-radius:8px;padding:7px;margin-bottom:6px
+}
+.geodata-page .gd-colorgram-color button{font-size:12px;padding-inline:6px}
+.geodata-page .gd-colorgram-color input.gd-colorgram-chip{width:40px;height:40px;padding:2px}
+.geodata-page .gd-colorgram-hex{width:88px;font-family:ui-monospace,monospace}
+.geodata-page .gd-colorgram-shades{grid-column:1/-1;display:flex;gap:2px}
+.geodata-page .gd-colorgram-shades[hidden]{display:none}
+.geodata-page .gd-colorgram-shades button{flex:1;min-width:0;padding:0}
+.geodata-page .gd-colorgram-shades button[aria-pressed="true"]{outline:2px solid var(--gd-encre)}
+.geodata-page .gd-colorgram-role,.geodata-page .gd-colorgram-history{
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;
+  border-bottom:1px solid var(--gd-ligne);padding:7px 0
+}
+.geodata-page .gd-colorgram-role select{max-width:100%}
+.geodata-page .gd-colorgram-cards{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0
+}
+.geodata-page .gd-colorgram-cards li{border:1px solid var(--gd-ligne);border-radius:8px;padding:5px;min-width:0}
+.geodata-page .gd-colorgram-load{width:100%;text-align:left;overflow-wrap:anywhere;margin-bottom:4px}
+@media(max-width:700px){
+  .geodata-page .gd-corps:has(> .gd-colorgram){flex-direction:column}
+  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{flex:1;min-height:110px}
+  .geodata-page .gd-colorgram{
+    flex:0 1 65%;max-height:calc(100% - 110px);width:100%;border-left:0;border-top:1px solid var(--gd-ligne)
+  }
+  .geodata-page .gd-colorgram button{min-height:36px}
+}
+@media(max-width:700px){
+  .geodata-page .gd-corps:has(> .gd-colorgram){padding-bottom:var(--gd-barre-bas,0px)}
+  .geodata-page .gd-corps:has(> .gd-colorgram) > .gd-carte{padding-bottom:0;--gd-barre-bas:0px}
+}

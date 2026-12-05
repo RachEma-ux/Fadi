@@ -9,6 +9,8 @@
  * et une infobulle ; les outils de tracé sont des bascules (aria-pressed) et retournent à la navigation au second appui.
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { ColorgramWheel } from "./colorgram/Colorgram";
+import type { ComponentProps } from "react";
 import type { OutilCarte } from "../carte/moteur";
 
 /** Position de la barre : écarts au bord droit et au bord haut de la carte (px), pour rester ancrée à droite. */
@@ -69,6 +71,7 @@ function Pictogramme({ d }: { d: string }) {
 
 export interface ActionsBarreCarte {
   outil: OutilCarte;
+  colorgram?: Omit<ComponentProps<typeof ColorgramWheel>, "shortcut"> | undefined;
   pleinEcran: boolean;
   legendeOuverte: boolean;
   /** Libellés affichés sur toutes les couches vectorielles visibles ; `null` = aucune couche ne peut en avoir. */
@@ -155,6 +158,7 @@ export function BarreOutilsCarte(p: ActionsBarreCarte) {
         <svg viewBox="0 0 24 24" width="18" height="10" fill="currentColor" aria-hidden="true" focusable="false"><circle cx="7" cy="9" r="1.6" /><circle cx="12" cy="9" r="1.6" /><circle cx="17" cy="9" r="1.6" /><circle cx="7" cy="15" r="1.6" /><circle cx="12" cy="15" r="1.6" /><circle cx="17" cy="15" r="1.6" /></svg>
       </button>
       <div className="gd-groupe-outils">
+        {p.colorgram && p.carteDisponible && <ColorgramWheel {...p.colorgram} shortcut={RACCOURCIS_BARRE.colorgram} />}
         {bouton("zoom-plus", "Zoom avant", ICONES.zoomPlus, () => p.onZoom(1), { disabled: !p.carteDisponible })}
         {bouton("zoom-moins", "Zoom arrière", ICONES.zoomMoins, () => p.onZoom(-1), { disabled: !p.carteDisponible })}
         {bouton("nord", "Remettre le nord en haut", ICONES.nord, p.onNord, { disabled: !p.carteDisponible })}
