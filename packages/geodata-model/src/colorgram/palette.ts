@@ -1,4 +1,4 @@
-import { COLORGRAM_MOODS, COLORGRAM_ROLES, type ColorEntry, type ColorgramEdit, type ColorId, type Hex, type Mood, type PaletteV1, type ValidationColorgram } from "./types.js";
+import { COLORGRAM_MOODS, COLORGRAM_ROLES, type ColorEntry, type ColorgramEdit, type ColorId, type Hex, type Mood, type MoodParameters, type PaletteV1, type ValidationColorgram } from "./types.js";
 import { COLORGRAM_DEFAULT_PROFILE, rolesFrom } from "./resolveur.js";
 import { generateColorgramHex } from "./ambiances.js";
 
@@ -8,13 +8,30 @@ export const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 export const isId = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 100 && value.trim().length > 0;
-const isMood = (value: unknown): value is Mood => typeof value === "string" && COLORGRAM_MOODS.some(mood => mood === value);
+export const isMood = (value: unknown): value is Mood => typeof value === "string" && COLORGRAM_MOODS.some(mood => mood === value);
 export const isHex = (value: unknown): value is Hex =>
   typeof value === "string" && value.length === 7 && /^#[0-9A-F]{6}$/.test(value);
 
 export function normalizeColorgramHex(value: string): Hex | null {
+  if (typeof value !== "string") return null;
   const upper = value.toUpperCase();
   return isHex(upper) ? upper : null;
+}
+
+const isParameters = (value: MoodParameters): boolean =>
+  record(value) && [value.hue, value.saturation, value.lightness].every(n => typeof n === "number" && Number.isFinite(n));
+
+/** Source de hasard contrôlée : une valeur non finie rend la génération invalide au lieu de produire un HEX corrompu. */
+function tirage(random: () => number): { readonly next: () => number; readonly ok: () => boolean } {
+  let ok = typeof random === "function";
+  return {
+    next: () => {
+      const value = ok ? random() : Number.NaN;
+      if (typeof value !== "number" || !Number.isFinite(value)) { ok = false; return 0; }
+      return value;
+    },
+    ok: () => ok,
+  };
 }
 
 export function validatePalette(value: unknown): ValidationColorgram<PaletteV1> {
@@ -61,7 +78,20 @@ function replacePalette(current: PaletteV1, incoming: PaletteV1, newId: () => Co
   return { ...current, colors, mood: incoming.mood };
 }
 
+/**
+ * Applique une commande d'édition. Le résultat est toujours revalidé : une commande ne peut produire
+ * qu'une palette réhydratable (ambiance connue, verrou booléen, HEX canonique, IDs uniques, liaisons existantes).
+ */
 export function editColorgramPalette(palette: PaletteV1, edit: ColorgramEdit): ValidationColorgram<PaletteV1> {
+  if (!record(edit)) return invalid("edit");
+  if ((edit.type === "generer" || edit.type === "melanger" || edit.type === "ajouter") && !isParameters(edit.parameters)) return invalid("parameters");
+  const result = applyEdit(palette, edit);
+  if (!result.ok) return result;
+  if (result.value === palette) return validatePalette(palette).ok ? result : invalid("palette");
+  return validatePalette(result.value);
+}
+
+function applyEdit(palette: PaletteV1, edit: ColorgramEdit): ValidationColorgram<PaletteV1> {
   const update = (id: ColorId, change: (color: ColorEntry, index: number) => ColorEntry, allowLocked = false) =>
     palette.colors.map((color, index) => color.id === id && (allowLocked || !color.locked) ? change(color, index) : color);
   switch (edit.type) {
@@ -74,22 +104,23 @@ export function editColorgramPalette(palette: PaletteV1, edit: ColorgramEdit): V
     case "choisirAmbiance":
       return valid({ ...palette, mood: edit.mood });
     case "affecter":
-      return validatePalette({ ...palette, bindings: { ...palette.bindings, [edit.role]: edit.id } });
-    case "generer":
-      return validatePalette({
-        ...palette,
-        colors: palette.colors.map((color, index) => color.locked ? color : { ...color, hex: generateColorgramHex(edit.parameters, index, edit.random) }),
-      });
-    case "melanger":
-      return validatePalette({
-        ...palette,
-        colors: update(edit.id, (color, index) => ({ ...color, hex: generateColorgramHex(edit.parameters, index, edit.random) })),
-      });
-    case "ajouter":
-      if (palette.colors.length === 10) return valid(palette);
-      return validatePalette({ ...palette, colors: [...palette.colors, {
-        id: edit.id, locked: false, hex: generateColorgramHex(edit.parameters, palette.colors.length, edit.random),
-      }] });
+      return valid({ ...palette, bindings: { ...palette.bindings, [edit.role]: edit.id } });
+    case "generer": {
+      const hasard = tirage(edit.random);
+      const colors = palette.colors.map((color, index) => color.locked ? color : { ...color, hex: generateColorgramHex(edit.parameters, index, hasard.next) });
+      return hasard.ok() ? valid({ ...palette, colors }) : invalid("random");
+    }
+    case "melanger": {
+      const hasard = tirage(edit.random);
+      const colors = update(edit.id, (color, index) => ({ ...color, hex: generateColorgramHex(edit.parameters, index, hasard.next) }));
+      return hasard.ok() ? valid({ ...palette, colors }) : invalid("random");
+    }
+    case "ajouter": {
+      if (palette.colors.length >= 10) return valid(palette);
+      const hasard = tirage(edit.random);
+      const hex = generateColorgramHex(edit.parameters, palette.colors.length, hasard.next);
+      return hasard.ok() ? valid({ ...palette, colors: [...palette.colors, { id: edit.id, locked: false, hex }] }) : invalid("random");
+    }
     case "supprimer":
       if (palette.colors.length <= 2 || !palette.colors.some(color => color.id === edit.id && !color.locked)) return valid(palette);
       return valid({
@@ -99,19 +130,27 @@ export function editColorgramPalette(palette: PaletteV1, edit: ColorgramEdit): V
       });
     case "charger": {
       const incoming = validatePalette(edit.palette);
-      return incoming.ok ? validatePalette(replacePalette(palette, incoming.value, edit.newId)) : incoming;
+      return incoming.ok ? valid(replacePalette(palette, incoming.value, edit.newId)) : invalid(`palette.${incoming.path}`);
     }
     case "origine": {
       const original = originalColorgramPalette();
       if (!palette.colors.some(color => color.locked)) return valid(original);
+      // Avec des verrous : restauration par ID (jamais par position, une suppression décalerait les rôles),
+      // puis par le premier rôle lié ; une couleur sans origine ni rôle reste telle quelle.
+      const byId = new Map(original.colors.map(color => [color.id, color.hex]));
+      const roleOf = (id: ColorId) => COLORGRAM_ROLES.find(role => palette.bindings[role] === id);
       return valid({
         ...palette,
         mood: original.mood,
-        colors: palette.colors.map((color, index) => {
-          const defaultColor = original.colors[index];
-          return color.locked || defaultColor === undefined ? color : { ...color, hex: defaultColor.hex };
+        colors: palette.colors.map(color => {
+          if (color.locked) return color;
+          const role = roleOf(color.id);
+          const hex = byId.get(color.id) ?? (role === undefined ? undefined : COLORGRAM_DEFAULT_PROFILE.roles[role]);
+          return hex === undefined ? color : { ...color, hex };
         }),
       });
     }
+    default:
+      return invalid("edit.type");
   }
 }
