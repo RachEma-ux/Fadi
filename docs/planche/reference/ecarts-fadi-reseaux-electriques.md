@@ -1,8 +1,8 @@
-# Écarts Fadi — réseaux électriques (famille F21, lots 0 à 2)
+# Écarts Fadi — réseaux électriques (famille F21, lots 0 à 3)
 
 Référence des commandes, de l'outil et du panneau « Réseaux électriques » (famille F21 « Réseaux techniques », maquettes
-`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, `f21-lot1*.png` et `f21-lot2*.png`, point 42 validé par le maître
-d'ouvrage le 29 novembre 2026, lot 2 validé le 5 décembre 2026, n° 102). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
+`analyses/familles/F21-Reseaux/maquettes/f21-lot0*.png`, `f21-lot1*.png`, `f21-lot2*.png` et `f21-lot3*.png`, point 42 validé par le maître
+d'ouvrage le 29 novembre 2026, lots 2 et 3 validés le 5 décembre 2026, n° 102 et 109). SketchUp n'a pas d'outil d'appareillage électrique : l'outil est **déclaré** au catalogue avec le
 statut `fadi`. Fadi ne fournit **aucune** hauteur de pose, aucun entraxe, aucune section ni aucune norme : tout est
 saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions de la plaque seulement).
 
@@ -60,3 +60,16 @@ saisi, lu au clic, ou lu sur un élément de bibliothèque sourcé (dimensions d
   en bleu, les autres en gris (balise Électricité masquée : cachés). « Modifier le chemin » rouvre l'outil sur le câble
   (enregistré en place, un pas) ; « Supprimer » le retire en un pas.
 - Borne de forme (choix Fadi, pas une règle) : 50 coins glissés par câble.
+
+## § 4 — Nomenclature électrique et export CSV (lot 3)
+
+- **Onglet Nomenclature** du panneau Réseaux électriques (Ctrl+Maj+Espace, Maj+B, Maj+O) : comptage seul de ce qui est
+  posé. Appareils par local (ordre des numéros de local, « hors local » en dernier) puis par appareil (élément de
+  bibliothèque cité avec sa version, sinon genre), repères regroupés (« P1 à P3 » dès trois consécutifs) et total ;
+  câbles par circuit : désignation **saisie** au circuit (sinon « non saisi »), nombre de câbles, longueur réserves
+  saisies comprises, « non évaluée » sans câble.
+- **Exporter le CSV** : fichier `nomenclature-electrique.csv`, point-virgule, UTF-8 avec BOM, même présentation que le
+  débit. Colonnes Section, Local / circuit, Désignation, Repère(s), Nombre (u), Longueur (m, trois décimales, virgule),
+  Source (« bibliothèque vN, fichier sourcé », « symbole conventionnel », « tracé » ou « tracé + réserve saisie ») ; une
+  ligne par local et appareil, une par circuit, puis le total (appareils et câbles comptés séparément). Document produit :
+  non traduit. Aucun prix, aucune section, aucune norme.
