@@ -171,3 +171,25 @@ describe("F17, lot R — masques par tranches de 2° contre la hauteur apparente
     expect(estMasque(s, 90, 10)).toBe(false);
   });
 });
+
+describe("F17, lot R — décalage du fuseau lu à chaque pas (validation 106, point 5)", () => {
+  it("dernier dimanche de mars 2026 : le décalage est demandé à l'heure de chaque pas et appliqué à ce pas", () => {
+    // Fuseau qui passe de UTC+1 à UTC+2 à 2 h le 29 mars 2026 (règle d'Europe centrale) ; ailleurs, UTC+1.
+    const demandes: number[] = [];
+    const decalage = (mois: number, jour: number, heure: number) => {
+      if (mois === 3 && jour === 29) demandes.push(heure);
+      return mois === 3 && jour === 29 && heure >= 2 ? 120 : 60;
+    };
+    const c = courseSolaire({ point: { x: 0, y: 0, z: 0 }, maillages: [], annee: 2026, latitude: 46, longitude: 6, decalage, journee: { mois: 3, jour: 29 } }).courses[3]!;
+    expect(c).toMatchObject({ mois: 3, jour: 29, choisie: true });
+    // Un appel par pas de 10 min, de 0 h à 24 h, la nuit avant le changement comprise.
+    expect(demandes).toHaveLength(1440 / PAS_COURSE_MINUTES + 1);
+    expect(demandes[0]).toBe(0);
+    expect(demandes).toContain(1.5);
+    for (const p of c.points) {
+      const s = positionSoleil({ annee: 2026, mois: 3, jour: 29, heure: p.heure, decalageMinutes: decalage(3, 29, p.heure), latitude: 46, longitude: 6 });
+      expect(p.azimut).toBeCloseTo(s.azimut, 9);
+      expect(p.hauteur).toBeCloseTo(s.hauteur, 9);
+    }
+  });
+});

@@ -66,12 +66,14 @@ du test dans ce fichier.
 | 7 | Azimuts vrais (vrai nord de l'Emplacement) | Mission 38 ; FdR 31 | Couverte | R:130 nord à 90° = décalage de 45 tranches ; `soleil-l5.test.ts:31` |
 | 8 | Projection stéréographique | Mission 11 | Couverte par lecture seule (code d'interface) | `panneaux-l5.tsx:152` r = R·tan((90° − h)/2) ; pas de test unitaire (formule dans le composant) |
 | 9 | Relief et bâtiments non modélisés « non évalués », écrit | Mission 46 ; FdR 87 | Couverte | message `planche.l5.course.limites` (`messages.ts:1632`) affiché sous le diagramme (`panneaux-l5.tsx`) |
-| 10 | Sans réfraction et tranches de 2° écrits dans la légende de la course | FdR 86 | **Écart d'interface** (non corrigé) | « sans réfraction » n'est écrit que dans le panneau Ombres (`messages.ts:1646`), pas sous le diagramme ; « tranches de 2° » n'est écrit nulle part pour la course solaire (seulement pour les Heures d'ensoleillement, `messages.ts:1708`) |
-| 11 | Sans Emplacement, refus motivé « comme la course solaire » | FdR 31 | **Écart d'interface** (non corrigé) | `Planche.tsx:5470` ouvre l'outil sans contrôle ; `disponibiliteSoleil` (`commandes-objets.ts:1117`) ne refuse pas `course-solaire` ; la course prend la latitude du panneau Ombres (défaut 46°, `vue-planche.ts:153`) et n'écrit pas « lieu non déclaré », contrairement au pied d'image du lot 2 |
+| 10 | Sans réfraction et tranches de 2° écrits dans la légende de la course | FdR 86 | **Écart d'interface**, corrigé après la validation 106 (voir `docs/planche/lots/f17-lot-r.md`) | « sans réfraction » n'est écrit que dans le panneau Ombres (`messages.ts:1646`), pas sous le diagramme ; « tranches de 2° » n'est écrit nulle part pour la course solaire (seulement pour les Heures d'ensoleillement, `messages.ts:1708`) |
+| 11 | Sans Emplacement, refus motivé « comme la course solaire » | FdR 31 | **Écart d'interface**, corrigé après la validation 106 (voir `docs/planche/lots/f17-lot-r.md`) | `Planche.tsx:5470` ouvre l'outil sans contrôle ; `disponibiliteSoleil` (`commandes-objets.ts:1117`) ne refuse pas `course-solaire` ; la course prend la latitude du panneau Ombres (défaut 46°, `vue-planche.ts:153`) et n'écrit pas « lieu non déclaré », contrairement au pied d'image du lot 2 |
 | 12 | Tracé 3D de la course autour du site | analyse-extensions.md 231 ; Mission 38 | Hors lot R (lot 2, livré) | `etude-solaire.test.ts:63-109` ; e2e `planche-etude-solaire.mjs:247-304` |
 
-Remarque (calcul, non corrigée, hors exigence) : le décalage du fuseau est pris à 12 h pour toute la journée
-(`Planche.tsx`, `decalageLegal(…, 12)`) ; une journée choisie au changement d'heure aurait ses heures du matin décalées d'une heure.
+Remarque (calcul, hors exigence) : le décalage du fuseau était pris à 12 h pour toute la journée
+(`Planche.tsx`, `decalageLegal(…, 12)`). Un jour de changement d'heure, seules les heures qui précèdent le changement
+étaient décalées ; en Europe centrale, ce sont des heures de nuit (soleil couché). Ce point est corrigé après la
+validation 106 : voir `docs/planche/lots/f17-lot-r.md`.
 
 Aucun écart de calcul trouvé : aucune correction de code. Les écarts 10 et 11 demandent une maquette et une décision.
 
@@ -79,5 +81,6 @@ Aucun écart de calcul trouvé : aucune correction de code. Les écarts 10 et 11
 
 `analyses/familles/F17-Analyses/maquettes/f17-lotR/` : `f17-lotR-a-legende-course.png` (écart 10),
 `f17-lotR-b-refus-sans-emplacement.png` (écart 11, refus recommandé), `f17-lotR-c-variante-lieu-non-declare.png`
-(variante), `README.md` (5 points à valider, dont le décalage lu à 12 h un jour de changement d'heure). Aucun code
-d'interface avant validation.
+(variante), `README.md` (5 points à valider, dont le décalage lu à 12 h un jour de changement d'heure). Validation 106
+(5 décembre 2026, coordinateur par délégation) : toutes les recommandations retenues, livrées comme décrit dans
+`docs/planche/lots/f17-lot-r.md`.

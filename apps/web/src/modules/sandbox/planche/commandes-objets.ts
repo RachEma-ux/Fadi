@@ -1122,6 +1122,8 @@ export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?
     if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
     return { disponible: true, motif: null };
   }
+  // F17, lot R (validation 106, maquette f17-lotR-b) : course solaire refusée sans Emplacement, aucune latitude devinée.
+  if (id === "course-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.course.refus.emplacement" };
   if (id === "exporter-ensoleillement-csv") return s.resultatEnsoleillement ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   if ((id === "etude-solaire" || id === "poser-diagramme-solaire") && s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "poser-diagramme-solaire" && !s.emplacement) return { disponible: false, motif: "planche.f17.motif.sans-emplacement" };
