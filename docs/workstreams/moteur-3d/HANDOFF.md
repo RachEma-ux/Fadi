@@ -39,3 +39,6 @@ Mis à jour : 2026-12-04 (UTC).
 - [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
 
 Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire liée à l'Issue #682 (numéro de PR à relever), poursuivre audit/contrats indépendants puis implémentation par lots selon autorisations. Baseline de rédaction : `a3504a08c1032f8ba4af80a766beaa0266b6d8c5`. Pas de test de code effectué dans ce lot documentaire.
+
+
+Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
