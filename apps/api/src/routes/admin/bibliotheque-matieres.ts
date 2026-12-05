@@ -14,7 +14,7 @@
  *                                                     aucune-matiere, detail }.
  *
  *   (F12, lot 5a ; validation 111) Le corps peut porter `images: [{ nom, contenu (octets en base 64) }]` : les images PNG
- *   ou JPEG nommées par la colonne `image` du fichier (au plus 32, 12 Mo chacune, 40 Mo en tout). Une ligne dont l'image
+ *   ou JPEG nommées par la colonne `image` du fichier (au plus 32, 4 Mo chacune, 40 Mo en tout). Une ligne dont l'image
  *   manque, n'est ni PNG ni JPEG ou dépasse 4 096 px est refusée avec son motif (image, image-format, image-bornes) ;
  *   une image sans taille réelle ou sans licence aussi (taille, licence). Seules les images employées sont archivées.
  *   GET  /admin/addons/bibliotheque-matieres/fichiers { fichiers: [{ id, nom, taille, empreinte, importeLe, matieres }] }
@@ -51,7 +51,7 @@ function lireImages(v: unknown): { ok: true; images: ImageRecue[] } | { ok: fals
     if (noms.has(cle)) return { ok: false, statut: 400, detail: `image en double : ${i["nom"]}` };
     noms.add(cle);
     const octets = Buffer.from(i["contenu"], "base64");
-    if (octets.length > OCTETS_TEXTURE_MAX) return { ok: false, statut: 413, detail: `${i["nom"]} : 12 Mo au plus` };
+    if (octets.length > OCTETS_TEXTURE_MAX) return { ok: false, statut: 413, detail: `${i["nom"]} : ${OCTETS_TEXTURE_MAX / (1024 * 1024)} Mo au plus` };
     total += octets.length;
     if (total > BORNES_IMAGES_MATIERES.total) return { ok: false, statut: 413, detail: "images : 40 Mo en tout au plus" };
     images.push({ nom: i["nom"], octets: new Uint8Array(octets), empreinte: createHash("sha256").update(octets).digest("hex") });

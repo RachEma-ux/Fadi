@@ -27,7 +27,7 @@ import { decouperLigneCsv, nombreCsv, normaliserEnteteCsv } from "./bibliotheque
 import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
-import { cleImageTexture, COTE_TEXTURE_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, OCTETS_TEXTURE_MAX, TEXTE_TEXTURE_MAX, type TextureMatiere } from "./textures.js";
+import { cleImageTexture, COTE_TEXTURE_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_TEXTURE_MAX, TEXTE_TEXTURE_MAX, type TextureMatiere } from "./textures.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
 export const BORNES_MATIERES = { lignes: 2000, identifiant: 64, nom: NOM_MATIERE_MAX, categorie: 40, source: 500, version: 1_000_000, palette: 2000 } as const;
@@ -216,7 +216,7 @@ export interface ImageRecue {
 
 /**
  * (F12, lot 5a) Joint les images reçues aux textures demandées : une ligne dont l'image manque, n'est ni PNG ni JPEG, ou
- * dépasse les bornes (4 096 px de côté, 12 Mo) est refusée avec son motif (la matière n'est pas rangée). Les autres
+ * dépasse les bornes (4 096 px de côté, 4 Mo) est refusée avec son motif (la matière n'est pas rangée). Les autres
  * matières reçoivent leur texture. Les noms d'image se comparent sans casse.
  */
 export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>, images: readonly ImageRecue[]): { readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly images: readonly ImageRecue[] } {
@@ -320,7 +320,7 @@ export function ajouterDepuisBibliotheque(m: Modele, x: MatiereBibliotheque, ima
   const pris = Object.values(m.annotations?.materiaux ?? {}).map((y) => y.nom);
   // (F12, lot 5a) Sans son image (data URI, gardée une fois par empreinte), la matière entre sans texture.
   const cleImage = x.texture ? cleImageTexture(x.texture.empreinte) : null;
-  const avecTexture = !!x.texture && (!!m.annotations?.textures?.[cleImage!] || (image !== undefined && estImageTexture(cleImage!, { id: cleImage, empreinte: x.texture.empreinte, image })));
+  const avecTexture = !!x.texture && (!!m.annotations?.textures?.[cleImage!] || (image !== undefined && estImageTexture(cleImage!, { id: cleImage, empreinte: x.texture.empreinte, image }) && imageTextureTient(m, x.texture.empreinte, image)));
   const r = modifierAnnotations(m, (a, id) => {
     const k = id("m");
     const { texture: _, ...sans } = versMateriau(k, x, nomLibre(pris, x.nom));

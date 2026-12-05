@@ -16,11 +16,17 @@ import { modifierAnnotations, type Id, type Modele } from "./geometrie-libre.js"
 import { COTE_FOND_MAX_PX } from "./fonds.js";
 import { cross, dot, len, normalize, sub, type Vec3 } from "./vecteur.js";
 
-/** Bornes d'une image de texture : celles des fonds calés (4 096 px de côté, 12 Mo encodés). */
+/**
+ * Bornes d'une image de texture : 4 096 px de côté (comme les fonds calés) et 4 Mio. L'image voyage en base 64 dans le
+ * document de la Planche, que le serveur borne à 8 Mo par enregistrement (`LIMITE_PLANCHE`) : une texture seule doit y
+ * tenir avec la géométrie, et l'ensemble des images d'une Planche reste sous `IMAGES_TEXTURES_MAX_PLANCHE`.
+ */
 export const COTE_TEXTURE_MAX_PX = COTE_FOND_MAX_PX;
-export const OCTETS_TEXTURE_MAX = 12 * 1024 * 1024;
+export const OCTETS_TEXTURE_MAX = 4 * 1024 * 1024;
 /** Image encodée en base 64 (data URI) : les octets bornés, plus l'en-tête. */
 export const IMAGE_TEXTURE_MAX = Math.ceil((OCTETS_TEXTURE_MAX * 4) / 3) + 64;
+/** Taille cumulée (caractères base 64) des images de textures d'une Planche : 6 Mo, sous la limite d'enregistrement. */
+export const IMAGES_TEXTURES_MAX_PLANCHE = 6_000_000;
 /** Longueur des textes de licence et d'auteur (forme, pas une valeur de matière). */
 export const TEXTE_TEXTURE_MAX = 200;
 
@@ -131,7 +137,7 @@ export function poserTextureMatiere(m: Modele, matiere: Id, texture: TextureMati
   if (!m.annotations?.materiaux[matiere] || !estTextureMatiere(texture)) return null;
   const cle = cleImageTexture(texture.empreinte);
   const img: ImageTexture = { id: cle, empreinte: texture.empreinte, image };
-  if (!m.annotations.textures?.[cle] && !estImageTexture(cle, img)) return null;
+  if (!m.annotations.textures?.[cle] && (!estImageTexture(cle, img) || !imageTextureTient(m, texture.empreinte, image))) return null;
   return modifierAnnotations(m, (a) => {
     a.materiaux[matiere] = { ...a.materiaux[matiere]!, texture };
     if (!a.textures[cle]) a.textures[cle] = img;
@@ -186,4 +192,13 @@ export function coordonneesTexture(exterieur: readonly Vec3[], normale: Vec3, t:
     uv.push(dot(d, R.u) / t.largeur, dot(d, R.v) / t.hauteur);
   }
   return uv;
+}
+
+/** Taille cumulée (caractères) des images de textures de la Planche. */
+export const poidsImagesTextures = (m: Modele): number => Object.values(m.annotations?.textures ?? {}).reduce((s, x) => s + x.image.length, 0);
+
+/** L'image tient-elle encore dans la Planche (budget `IMAGES_TEXTURES_MAX_PLANCHE`) ? Une image déjà rangée tient toujours. */
+export function imageTextureTient(m: Modele, empreinte: string, image: string): boolean {
+  if (m.annotations?.textures?.[cleImageTexture(empreinte)]) return true;
+  return poidsImagesTextures(m) + image.length <= IMAGES_TEXTURES_MAX_PLANCHE;
 }

@@ -894,7 +894,7 @@ import { PanneauElevations } from "./panneau-elevations";
 import { PanneauMateriaux, type EditionMatiere, type OngletMatieres } from "./panneau-materiaux";
 import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
-import { cleImageTexture as cleImageTextureMatiere, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
+import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
 import { lireNuanciers } from "./nuanciers-client";
 import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -15339,9 +15339,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 const m0 = histRef.current.present.modele;
                 if (!x.texture || matiereIssueDeBibliotheque(m0, x.id) || m0.annotations?.textures?.[cleImageTextureMatiere(x.texture.empreinte)]) return void poser();
                 setMessage(t("planche.textures.chargement", { nom: x.nom }));
-                void imageTextureBibliotheque(x.texture.empreinte).then((image) => {
-                  poser(image ?? undefined);
+                // L'image arrive plus tard : rien n'est posé si l'on a changé de Planche entre-temps.
+                const planche = indexRef.current.courante;
+                const empreinte = x.texture.empreinte;
+                void imageTextureBibliotheque(empreinte).then((image) => {
+                  if (indexRef.current.courante !== planche) return;
+                  // Au-delà du budget d'images de la Planche (enregistrement borné par le serveur), la matière entre unie.
+                  const lourde = !!image && !imageTextureTient(histRef.current.present.modele, empreinte, image);
+                  poser(image && !lourde ? image : undefined);
                   if (!image) setMessage(t("planche.textures.sans-image", { nom: x.nom }));
+                  else if (lourde) setMessage(t("planche.textures.trop-lourde", { nom: x.nom }));
                 });
               }}
               onRetirerTexture={(id) => {
