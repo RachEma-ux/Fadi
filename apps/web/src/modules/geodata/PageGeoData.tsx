@@ -20,6 +20,8 @@ import { webglDisponible, type EtatCouche, type MoteurCarte, type ObjetDesigne, 
 import { FicheValeur, LegendeIndicateur, PanneauCatalogue, PanneauCouches, PanneauLegende, TableAttributs } from "./panneaux/consultation";
 import { Etudes, Export, Import, MesCartes } from "./panneaux/travail";
 import { ColorgramPanel, type ColorgramProps } from "./panneaux/colorgram/Colorgram";
+import { useColorgram } from "./panneaux/colorgram/useColorgram";
+import type { Mood } from "@parcours/geodata-model";
 import { BarreOutilsCarte } from "./panneaux/BarreOutilsCarte";
 import { BarreRecherche, type ChoixFond } from "./panneaux/BarreRecherche";
 import { PanneauCollection, useCollection, type ModeCollection } from "./panneaux/collection";
@@ -78,7 +80,8 @@ function empriseGeometrie(g: { type: string; coordinates: unknown }): [number, n
 
 const ID_COLORGRAM = "gd-colorgram";
 
-export function PageGeoData<Mood extends string = string>({ colorgram }: {
+export function PageGeoData({ colorgram: colorgramInjecte }: {
+  /** Hôte injecté (tests) ; sinon le panneau est branché sur la persistance CG-C (`useColorgram`, lot CG-B). */
   colorgram?: Omit<ColorgramProps<Mood>, "onClose">;
 } = {}) {
   const [colorgramOuvert, setColorgramOuvert] = useState(false);
@@ -117,6 +120,12 @@ export function PageGeoData<Mood extends string = string>({ colorgram }: {
   const [colorationsCoupees, setColorationsCoupees] = useState<ReadonlySet<string>>(new Set());
   const [composition, setComposition] = useState<Composition>(COMPOSITION_INITIALE);
   const [carte, setCarte] = useState<CarteRecue | null>(null);
+  // Colorgram branché (CG-B, #692) : brouillon, palettes privées, favoris et style de la carte sous révision.
+  const colorgramHote = useColorgram({
+    carte, ouvert: colorgramOuvert,
+    onCarte: useCallback((c) => setCarte((x) => (x && x.id === c.id ? { ...c, composition: sansColorationThematique(c.composition) } : x)), []),
+  });
+  const colorgram = colorgramInjecte ?? colorgramHote;
   const [etatForce, setEtatForce] = useState<EtatEnregistrement | null>(null);
   const [valeurs, setValeurs] = useState<Map<string, Map<string, ValeurIndicateur>>>(new Map());
   const [filtres, setFiltres] = useState<Map<string, string[]>>(new Map());
