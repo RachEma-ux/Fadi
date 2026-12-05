@@ -10,7 +10,7 @@
  * Géométrie seulement. Aucune dimension n'est proposée : longueur, largeur, joint, décalage, angle du motif et épaisseur
  * sont toujours saisis. Le plafond d'éléments est une borne d'interface (fluidité sur téléphone), pas une règle de métier.
  */
-import { contexte, grouperVide, modifierDefinition, positionsFace, remplacerContenuDefinition, type Contexte, type Face, type Id, type Modele, type OptionsContexte } from "./geometrie-libre.js";
+import { contexte, grouperVide, modifierDefinition, positionsFace, remplacerContenuDefinition, type Contexte, type Face, type Id, type Modele, type Occurrence, type OptionsContexte } from "./geometrie-libre.js";
 import { add, cross, dot, len, normalize, scale, sub, TOL, tourner, type Vec3 } from "./vecteur.js";
 
 export const MOTIFS_CALEPINAGE = ["droit", "decale", "anglaise", "chevron", "hongrie", "hexagone"] as const;
@@ -19,6 +19,8 @@ export const REPARTITIONS_CALEPINAGE = ["une", "alternance", "hasard"] as const;
 export type RepartitionCalepinage = (typeof REPARTITIONS_CALEPINAGE)[number];
 /** Borne d'interface : au-delà, le calcul est refusé avant d'être fait (annoncé dans la barre). */
 export const PLAFOND_CALEPINAGE = 5000;
+/** Emplacements du motif examinés au plus pour une face (boîte de la face dans le repère du motif). */
+export const CANDIDATS_CALEPINAGE = 50000;
 
 export interface ReglagesCalepinage {
   readonly motif: MotifCalepinage;
@@ -47,7 +49,7 @@ export interface ReglagesCalepinage {
   readonly epaisseur?: number;
 }
 
-export type ErreurCalepinage = "face" | "longueur" | "largeur" | "joint" | "decalage" | "angle-motif" | "angle" | "matiere" | "proportions" | "epaisseur" | "graine" | "plafond" | "vide";
+export type ErreurCalepinage = "face" | "longueur" | "largeur" | "joint" | "decalage" | "angle-motif" | "angle" | "matiere" | "proportions" | "epaisseur" | "graine" | "plafond" | "etendue" | "vide";
 
 export interface DecompteCalepinage {
   readonly entiers: number;
@@ -421,6 +423,11 @@ export function calculerCalepinage(m: Modele, face: Id, r: ReglagesCalepinage, o
   if (estimation > PLAFOND_CALEPINAGE) return { ok: false, erreur: "plafond", estimation };
   const xs = anneaux[0]!.map((p) => p[0]), ys = anneaux[0]!.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  // Emplacements examinés : la boîte de la face dans le repère du motif (marge d'un motif), bornée avant de les créer.
+  // Une face étirée et tournée peut avoir peu d'éléments mais une boîte immense.
+  const marge = 2 * (r.longueur + r.largeur + r.joint);
+  const candidats = Math.ceil(((x1 - x0 + marge) * (y1 - y0 + marge)) / aireCellule(r));
+  if (!(candidats <= CANDIDATS_CALEPINAGE)) return { ok: false, erreur: "etendue", estimation };
   const echelle = Math.max(x1 - x0, y1 - y0, r.longueur);
   const bordures = anneaux.flatMap((b) => b.map((p, i) => [p, b[(i + 1) % b.length]!] as const));
   const P3 = ([x, y]: P2): Vec3 => add(R.origine, add(scale(R.u, x), scale(R.v, y)));
@@ -460,6 +467,8 @@ export function calculerCalepinage(m: Modele, face: Id, r: ReglagesCalepinage, o
       entier = d.boucles.length === 1 && d.boucles[0]!.length === 1 && Math.abs(d.aire - aireE) <= 1e-7 * aireE;
       if (entier) boucles = [[x.pts]];
     }
+    // Plafond tenu sur le résultat réel aussi (l'estimation par la surface n'est qu'approchée).
+    if (entiers + coupes >= PLAFOND_CALEPINAGE) return { ok: false, erreur: "plafond", estimation: Math.max(estimation, PLAFOND_CALEPINAGE + 1) };
     const mat = matiereDe(x);
     const k = mat ?? "";
     const pm = (parMatiere[k] ??= { entiers: 0, coupes: 0 });
@@ -680,11 +689,15 @@ export function departSurFace(m: Modele, face: Id, origine: Vec3, direction: Vec
   return dansAnneaux(boucles.map((b) => b.map(loc)), loc(p)) ? p : null;
 }
 
-/** Faces couvertes par un calepinage plat visible du contexte `c` : la vue ne les dessine pas sous le revêtement. */
-export function facesSousCalepinage(m: Modele, c: Contexte): ReadonlySet<Id> {
+/**
+ * Faces couvertes par un calepinage plat visible du contexte `c` : la vue ne les dessine pas sous le revêtement.
+ * `visible` dit si une occurrence est montrée (masquée, balise masquée, variante, étage, isolement…) : un groupe de
+ * calepinage caché rend sa face d'origine.
+ */
+export function facesSousCalepinage(m: Modele, c: Contexte, visible: (oc: Occurrence) => boolean = (oc) => !oc.masquee): ReadonlySet<Id> {
   const s = new Set<Id>();
   for (const oc of Object.values(c.occurrences)) {
-    if (oc.masquee) continue;
+    if (!visible(oc)) continue;
     const meta = m.definitions[oc.definition]?.calepinage;
     if (meta && meta.reglages.epaisseur === undefined && c.faces[meta.face]) s.add(meta.face);
   }

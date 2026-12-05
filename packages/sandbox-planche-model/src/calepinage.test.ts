@@ -143,6 +143,35 @@ describe("F12 lot 4 — calepinage : pose, modification, lecture", () => {
     expect(Object.keys(n.modele.racine.occurrences)).toHaveLength(1);
   });
 
+  it("relecture Codex : face étirée tournée refusée vite (emplacements bornés), plafond tenu sur le résultat réel", () => {
+    // 100 × 0,1 m, carreaux de 5 cm, 45° : peu de surface (≈ 4 000 éléments estimés) mais une boîte immense.
+    const { m, face } = rectangle(100, 0.1);
+    const t0 = Date.now();
+    const a = calculerCalepinage(m, face, base({ longueur: 0.05, largeur: 0.05, angle: 45 }));
+    expect(a.ok === false && a.erreur).toBe("etendue");
+    expect(Date.now() - t0).toBeLessThan(1000);
+    // Sans angle, la même face passe sous le plafond d'emplacements ; le résultat réel reste sous le plafond d'éléments.
+    const b = calculerCalepinage(m, face, base({ longueur: 0.05, largeur: 0.05 }));
+    expect(b.ok && b.decompte.entiers + b.decompte.coupes).toBe(4000);
+    // Estimation 4 960 sous le plafond, résultat réel 71 × 71 = 5 041 (bordures coupées) → refus.
+    const { m: m2, face: f2 } = rectangle(4.93, 4.93);
+    const c = calculerCalepinage(m2, f2, base({ longueur: 0.07, largeur: 0.07 }));
+    expect(c.ok === false && c.erreur === "plafond" && c.estimation! > PLAFOND_CALEPINAGE).toBe(true);
+  });
+
+  it("relecture Codex : un calepinage sur une balise masquée rend sa face d'origine dans la vue", () => {
+    const { m, face } = rectangle(4, 3);
+    const r = calepiner(m, face, base({ joint: 0.01 }), "Calepinage · Sol");
+    if (!r.ok) throw new Error(r.erreur);
+    const cache = modifierAnnotations(r.modele, (a) => {
+      a.balises["b1"] = { id: "b1", nom: "Revêtements", couleur: "#888888", visible: false };
+    }).modele;
+    const avecBalise = { ...cache, racine: { ...cache.racine, occurrences: { ...cache.racine.occurrences, [r.occurrence]: { ...cache.racine.occurrences[r.occurrence]!, balise: "b1" } } } };
+    const vis = geometrieVisible(avecBalise);
+    expect(vis.faces.some((f) => f.id === face)).toBe(true);
+    expect(vis.faces).toHaveLength(1);
+  });
+
   it("joint nul : les éléments partagent leurs arêtes ; épaisseur saisie : éléments en relief, face d'origine dessinée", () => {
     const { m, face } = rectangle(2, 1);
     const r = calepiner(m, face, base({ motif: "decale", decalage: 0.5 }), "Calepinage");
