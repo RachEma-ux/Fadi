@@ -7370,6 +7370,13 @@
   flex: 1;
   min-width: 0;
 }
+/* Lot 4 F17 : « Calculer » et « Effacer la carte » côte à côte (ombres cumulées). */
+.sandbox-planche .planche-f17-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
 .sandbox-planche .planche-f17-tableau {
   width: 100%;
   border-collapse: collapse;

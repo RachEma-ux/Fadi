@@ -1,6 +1,6 @@
 import { ajouterRectangle, facesAnalyse, maillagesPlanche, modeleVide, v3 } from "@parcours/sandbox-planche-model";
 import { describe, expect, it } from "vitest";
-import { calculerEnsoleillementHorsFil, tableDecalages } from "./ensoleillement-hors-fil";
+import { calculerEnsoleillementHorsFil, calculerOmbresCumuleesHorsFil, tableDecalages } from "./ensoleillement-hors-fil";
 
 describe("ensoleillement hors du fil principal (F17, lot 3)", () => {
   const sol = ajouterRectangle(modeleVide(), v3(0, 0, 0), v3(4, 0, 0), v3(0, 4, 0)).modele;
@@ -15,6 +15,17 @@ describe("ensoleillement hors du fil principal (F17, lot 3)", () => {
   it("sans emplacement : refus motivé, aucun résultat", async () => {
     const r = await calculerEnsoleillementHorsFil({ ...demande, lieu: null }).issue;
     expect(r).toEqual({ genre: "refus", refus: "emplacement" });
+  });
+
+  it("ombres cumulées (lot 4) par le même client : sol nu = 0 % à l'ombre ; nuit polaire refusée", async () => {
+    const r = await calculerOmbresCumuleesHorsFil({ ...demande, faces: demande.faces.map((f) => ({ ...f, normale: v3(0, 0, 1) })) }).issue;
+    expect(r?.genre).toBe("fini");
+    if (r?.genre === "fini") {
+      expect(r.resultat.faces[0]!.max).toBe(0);
+      expect(r.resultat.conformite).toBe("non-evaluee");
+    }
+    const nuit = await calculerOmbresCumuleesHorsFil({ ...demande, periode: { ...demande.periode, du: { mois: 12, jour: 21 }, au: { mois: 12, jour: 21 } }, lieu: { annee: 2026, latitude: 80 } }).issue;
+    expect(nuit).toEqual({ genre: "refus", refus: "nuit" });
   });
 
   it("table des décalages : 366 jours, fonction absente → null", () => {

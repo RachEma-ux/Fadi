@@ -1230,7 +1230,9 @@ export function creerServicesExtension(fiche: Pick<FicheExtension, "permissions"
         case "selection.definir":
           return definirSelection(donnees);
         case "matieres.lire":
-          return rendu(Object.values(vue().modele().annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur, motif: x.motif ?? null, opacite: x.opacite ?? 1 })));
+          // (F12, lot 5a) Une matière texturée rend aussi `texture` (empreinte, taille réelle, licence, auteur) ; l'image ne
+          // passe pas par ici. Une matière unie rend exactement ce qu'elle rendait.
+          return rendu(Object.values(vue().modele().annotations?.materiaux ?? {}).map((x) => ({ id: x.id, nom: x.nom, couleur: x.couleur, motif: x.motif ?? null, opacite: x.opacite ?? 1, ...(x.texture ? { texture: { empreinte: x.texture.empreinte, largeur: x.texture.largeur, hauteur: x.texture.hauteur, licence: x.texture.licence, auteur: x.texture.auteur ?? null } } : {}) })));
         case "matieres.creer":
           return creerMatiere(donnees);
         case "motifs.lire":
