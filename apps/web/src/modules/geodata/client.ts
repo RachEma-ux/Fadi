@@ -2,7 +2,7 @@
  * Client minimal de GeoData : le SEUL fichier du module qui appelle le serveur, et seulement sous `/geodata/api` (test
  * d'indépendance). Le client d'API général de Fadi n'est jamais importé : aucune notion de projet, aucun contexte de projet.
  */
-import type { CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
+import type { MatriceDisponibilite, CarteDeCollection, Composition, EmplacementGeoData, DescriptionRaster, DroitsVersion, EtatQualite, NiveauTerrain, ProduitTerrain, ReferenceVerticale, Milieu, MotifAbsence, PaysTerritorial, Qualification, RapportImport, Sexe, StyleCouche, UniteTerritoriale } from "@parcours/geodata-model";
 
 export const RACINE_API = "/geodata/api";
 
@@ -227,6 +227,13 @@ export interface DiagnosticSourceRecu {
   conditions: { autorisationExploitation: boolean; verificationConnecteur: string; couvertureEffective: string; stockageEffectif: string; qualite: string; versionQualifiee: null; droits: Record<string, string> };
   evaluations: { modalite: string; portee: string; aLaDemande: boolean; admissible: boolean; droitsRequis: string[]; motifs: string[]; libelles: string[] }[];
 }
+/** Matrice de disponibilité (SU-4) : calculée par le serveur à partir de la base ; `matrice: null` sans registre en base. */
+export interface DisponibiliteRecue {
+  matrice: MatriceDisponibilite | null;
+  correspondances?: { empreinte: string; date: string | null; nonRattachees: { fiche: string; motif: string }[]; chargeLe: string } | null;
+  /** Emprise (GeoJSON WGS 84) de chaque version publiée rattachée, par identifiant de version. */
+  emprises?: Record<string, unknown>;
+}
 const parametresRegistre = (f: FiltresRegistreEnvoyes): string => {
   const p = new URLSearchParams();
   if (f.domaine) p.set("domaine", f.domaine);
@@ -242,6 +249,13 @@ export const api = {
   registreSources: (f: FiltresRegistreEnvoyes = {}) => appeler<{ registre: RegistreSourcesRecu | null }>(`/registre-sources${parametresRegistre(f)}`),
   /** Diagnostic d'acquisition d'une source (conditions réelles en base) : aucune exécution. */
   diagnosticSource: (id: string) => appeler<DiagnosticSourceRecu>(`/registre-sources/${encodeURIComponent(id)}/diagnostic`),
+  /** Matrice de disponibilité (SU-4) d'un pays ou d'une unité du découpage en base. */
+  disponibilite: (pays: string, code: string | null, rang: number | null) => {
+    const p = new URLSearchParams({ pays });
+    if (code) p.set("code", code);
+    if (code && rang) p.set("rang", String(rang));
+    return appeler<DisponibiliteRecue>(`/disponibilite?${p.toString()}`);
+  },
   /** Découpage territorial en base (lot H, D-GD-28) : pays chargés, unités d'un niveau, une unité. */
   territoires: () => appeler<{ pays: PaysTerritorial[] }>("/territoires"),
   /** Niveaux et liens parent → enfant du découpage en base (D-GD-42) : aucune hiérarchie n'est écrite dans l'interface. */
