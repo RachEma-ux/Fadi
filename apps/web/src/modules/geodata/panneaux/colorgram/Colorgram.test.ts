@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { ColorgramPanel, ColorgramWheel, type ColorgramProps, type Palette } from "./Colorgram";
+import { ColorgramPanel, ColorgramWheel, libelleAmbiance, type ColorgramProps, type Palette } from "./Colorgram";
+import en from "../../../../lib/i18n/en.json";
+import { COLORGRAM_MOODS } from "@parcours/geodata-model";
 
 const defaults = {
   ground: "#F3F4F1", vegetation: "#D4DACE", roads: "#FFFFFF",
@@ -50,5 +52,17 @@ describe("Colorgram GeoData", () => {
     const html = panel({ ...palette, bindings: { ...palette.bindings, studyBoundary: "sol" } });
     expect(html).toContain("Brouillon modifié");
     expect(html).toContain('class="gd-colorgram-primary">Appliquer');
+  });
+  it("affiche les ambiances en français, l'identifiant restant la valeur de l'option", () => {
+    const html = panel();
+    expect(html).toContain('<option value="Auto" selected="">Automatique</option>');
+    const dictionnaire = en as Record<string, string>;
+    for (const mood of COLORGRAM_MOODS) {
+      const libelle = libelleAmbiance(mood, (source) => source);
+      if (mood !== "Nature" && mood !== "Pastel") expect(libelle, mood).not.toBe(mood);
+      expect(dictionnaire[libelle], libelle).toBeTruthy();
+    }
+    expect(libelleAmbiance("Night", (source) => dictionnaire[source] ?? source)).toBe("Night");
+    expect(libelleAmbiance("Inconnue", (source) => source)).toBe("Inconnue");
   });
 });

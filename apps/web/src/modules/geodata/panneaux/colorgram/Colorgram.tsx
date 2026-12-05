@@ -23,6 +23,15 @@ type Edit<Mood extends string> =
   | { type: 'charger'; palette: Palette<Mood>; newId: () => string }
   | { type: 'origine' };
 
+/** Libellés d’interface des 23 identifiants d’ambiance de CG-A ; l’identifiant reste la valeur de l’option. */
+const MOOD_LABELS: Readonly<Record<string, string>> = {
+  Auto: 'Automatique', Concrete: 'Béton', Brick: 'Brique', Wood: 'Bois', Metal: 'Métal', Mono: 'Monochrome',
+  Soft: 'Doux', Light: 'Clair', Dark: 'Sombre', Warm: 'Chaud', Cold: 'Froid', Pastel: 'Pastel', Vintage: 'Rétro',
+  Spring: 'Printemps', Summer: 'Été', Autumn: 'Automne', Winter: 'Hiver', Earth: 'Terre', Nature: 'Nature',
+  Sky: 'Ciel', Sea: 'Mer', Sunset: 'Coucher de soleil', Night: 'Nuit',
+};
+export const libelleAmbiance = (mood: string, t: Translate): string => (MOOD_LABELS[mood] ? t(MOOD_LABELS[mood]) : mood);
+
 type NamedPalette<Mood extends string> = { id: string; name: string; palette: Palette<Mood> };
 type Snapshot = { id: string; at: string; action: string };
 type Translate = (source: string) => string;
@@ -116,7 +125,8 @@ function ColorRow({ color, index, assigned, t, shades, canRemove, busy, canShuff
   canRemove: boolean;
   canShuffle: boolean;
   busy: boolean;
-  onHex: (hex: Hex) => void;
+  /** Rend `true` quand l’hôte a accepté la modification. */
+  onHex: (hex: Hex) => Promise<boolean | undefined> | void;
   onLock: () => void;
   onShuffle: () => void;
   onRemove: () => void;
@@ -148,7 +158,11 @@ function ColorRow({ color, index, assigned, t, shades, canRemove, busy, canShuff
           // Native input previews locally. A committed change adds one history entry.
           node.onchange = () => {
             const hex = node.value.toUpperCase() as Hex;
-            if (!disabled && hex !== color.hex) onHex(hex);
+            if (disabled || hex === color.hex) return;
+            // Un échec garde le brouillon de l’hôte : la pastille revient à la couleur qui fait foi.
+            void Promise.resolve(onHex(hex)).then((ok) => {
+              if (!ok) node.value = color.hex.toLowerCase();
+            });
           };
         }} />
       <div className="gd-colorgram-color-body">
@@ -315,7 +329,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           }}>
             <Swatches colors={palette.colors} />
             <strong translate="no">{title}</strong>
-            <small translate="no">{palette.mood}</small>
+            <small>{libelleAmbiance(palette.mood, t)}</small>
           </button>
           {privatePalette
             ? <button type="button" disabled={busy} aria-label={`${t('Supprimer')} · ${title}`}
@@ -353,7 +367,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <div className="gd-colorgram-row gd-colorgram-actions">
             <select aria-label={t('Ambiance')} value={draft.mood} disabled={busy}
               onChange={(event) => void edit({ type: 'choisirAmbiance', mood: event.target.value as Mood }, 'Changer l’ambiance')}>
-              {moods.map((mood) => <option key={mood}>{mood}</option>)}
+              {moods.map((mood) => <option key={mood} value={mood}>{libelleAmbiance(mood, t)}</option>)}
             </select>
             <button type="button" className="gd-colorgram-primary" disabled={busy || !parameters || draft.colors.every((c) => c.locked)}
               onClick={() => parameters && void edit({ type: 'generer', parameters, random: props.random }, 'Générer')}>{t('Générer')}</button>
@@ -373,7 +387,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
             {draft.colors.map((color, i) => <ColorRow key={color.id} color={color} index={i} t={t}
               busy={busy} canShuffle={!!parameters} canRemove={draft.colors.length > 2} shades={props.shades}
               assigned={roleKeys.filter((role) => draft.bindings[role] === color.id).map((role) => t(roles[role])).join(' · ')}
-              onHex={(hex) => void edit({ type: 'modifier', id: color.id, hex }, 'Modifier une couleur')}
+              onHex={(hex) => edit({ type: 'modifier', id: color.id, hex }, 'Modifier une couleur')}
               onLock={() => void edit({ type: 'verrouiller', id: color.id, locked: !color.locked },
                 color.locked ? 'Déverrouiller' : 'Verrouiller')}
               onShuffle={() => parameters && void edit({ type: 'melanger', id: color.id, parameters, random: props.random }, 'Mélanger')}
@@ -406,7 +420,7 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
           <div className="gd-colorgram-row">
             <select aria-label={t('Filtrer par ambiance')} value={filter} onChange={(event) => setFilter(event.target.value)}>
               <option value="">{t('Toutes les ambiances')}</option>
-              {moods.map((mood) => <option key={mood}>{mood}</option>)}
+              {moods.map((mood) => <option key={mood} value={mood}>{libelleAmbiance(mood, t)}</option>)}
             </select>
             <select aria-label={t('Trier les palettes')} value={sort} onChange={(event) => setSort(event.target.value)}>
               <option value="catalog">{t('Ordre du catalogue')}</option>
