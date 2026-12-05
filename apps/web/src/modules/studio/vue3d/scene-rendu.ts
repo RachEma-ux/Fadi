@@ -19,8 +19,8 @@
  */
 import * as THREE from "three";
 import type { StudioFinitionAffichage, StudioModeAffichage } from "@parcours/atelier-model";
-import { libererObjet } from "./ressources-gpu";
-import { tablePicking, type Impact, type TablePicking } from "./picking";
+import { libererObjet } from "../../../lib/moteur-3d/ressources-gpu";
+import { tablePicking, type Impact, type TablePicking } from "../../../lib/moteur-3d/picking";
 import { parametresMateriau } from "./scenes/scenes-ui";
 
 /** Lots par aspect d'affichage : borne de rendu choisie par Fadi (appels de dessin bornés), pas une mesure métier. */
