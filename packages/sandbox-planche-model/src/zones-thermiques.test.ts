@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
+import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { poserBaie } from "./baies.js";
 import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { creerLocal, mesurerLocal } from "./locaux.js";
@@ -12,16 +13,21 @@ import { ajouterNiveau } from "./niveaux.js";
 import { poserTerrainSite } from "./terrain-site.js";
 import { creerTypeMur } from "./types-murs.js";
 import { lireXml, descendants } from "./xml-mini.js";
+import { exporterIfcStructure, relireIfcStructure } from "./ifc-structure.js";
 import { v3 } from "./vecteur.js";
 import {
   DONNEES_ZONES_VIDES,
   type DonneesZonesThermiques,
+  apercuGbxml,
   azimutNormale,
+  controlerGbxml,
   confirmationsOrphelines,
   confirmerParoi,
   confirmerPropositions,
   constructionDeParoi,
   creerZone,
+  donneesZones,
+  ecrireDonneesZones,
   ecrireGbxml,
   estDonneesZones,
   limitesEspacesIfc,
@@ -241,6 +247,12 @@ describe("export gbXML", () => {
     const sansH = local(ok(ajouterNiveau(modeleVide(), { nom: "RDC", altitude: 0, hauteur: 3 })).modele, 0, 4, 0, "1");
     const d2 = ok(creerZone(sansH.modele, DONNEES_ZONES_VIDES, "Z", [sansH.id])).donnees;
     expect(ecrireGbxml(sansH.modele, d2)).toEqual({ ok: false, erreur: "hauteur", elements: [sansH.id] });
+    // Tous les motifs à la fois, et l'aperçu de ce que contiendra le fichier une fois les parois confirmées.
+    expect(controlerGbxml(sansH.modele, d2).map((x) => x.erreur)).toEqual(["hauteur", "non-confirmees"]);
+    const ap = apercuGbxml(m, d)!;
+    expect([ap.espaces, ap.zones, ap.horsZone, ap.surfaces, ap.ouvertures, ap.constructions]).toEqual([2, 1, 1, 11, 1, 1]);
+    expect(ap.refus.map((x) => x.erreur)).toEqual(["non-confirmees"]);
+    expect(apercuGbxml(m, DONNEES_ZONES_VIDES)).toBeNull();
   });
 
   it("écrit espaces, surfaces typées (paroi partagée une seule fois), ouverture, constructions, zones ; XML bien formé", () => {
@@ -283,5 +295,52 @@ describe("export gbXML", () => {
     const r = ok(ecrireGbxml(m, d, { niveaux: [rdc.id] }));
     expect(r.espaces).toBe(2);
     expect(descendants(lireXml(r.contenu), "BuildingStorey")).toHaveLength(1);
+  });
+});
+
+describe("IFC structuré : limites des espaces", () => {
+  it("IfcRelSpaceBoundary écrites seulement avec des zones, relues ; export sans zone inchangé", () => {
+    const { m, a, b } = maison();
+    const opts = { schema: "IFC4" as const, georef: false, nom: "essai", maintenant: new Date("2026-12-05T10:00:00Z"), reference: null };
+    const sans = exporterIfcStructure(m, opts);
+    expect(sans.contenu).not.toContain("IFCRELSPACEBOUNDARY");
+    expect(sans.limitesEspaces).toBeUndefined();
+    const d = confirmerPropositions(ok(creerZone(m, DONNEES_ZONES_VIDES, "Z", [a, b])).donnees, paroisDesLocaux(m, DONNEES_ZONES_VIDES));
+    const avec = ecrireDonneesZones(m, d);
+    for (const schema of ["IFC2X3", "IFC4", "IFC4X3_ADD2"] as const) {
+      const x = exporterIfcStructure(avec, { ...opts, schema });
+      expect(x.limitesEspaces).toBe(12);
+      const lignes = x.contenu.split("\n").filter((l) => l.includes("IFCRELSPACEBOUNDARY("));
+      expect(lignes).toHaveLength(12);
+      expect(lignes.filter((l) => l.includes(".PHYSICAL.,.INTERNAL.")).length).toBe(2);
+      expect(lignes.filter((l) => l.includes(".VIRTUAL.,.EXTERNAL.")).length).toBe(10);
+      expect(lignes.every((l) => l.includes("'confirm\\X2\\00E9\\X0\\e'") || l.includes("confirm"))).toBe(true);
+      const r = relireIfcStructure(x, schema, x.contenu);
+      expect(r.ecarts).toEqual([]);
+      if (schema === "IFC2X3") expect(x.contenu).not.toContain("IFCVIRTUALELEMENT");
+      else expect(x.contenu.split("IFCVIRTUALELEMENT(").length - 1).toBe(10);
+    }
+    // Le reste de l'export est inchangé par les zones.
+    const x4 = exporterIfcStructure(avec, opts);
+    expect([x4.objets, x4.locaux, x4.baies, x4.typesMurs, x4.globalIds]).toEqual([sans.objets, sans.locaux, sans.baies, sans.typesMurs, sans.globalIds]);
+  });
+});
+
+describe("persistance dans la Planche", () => {
+  it("annotations.zonesThermiques : écrite en un pas, relue, transmise par delta, refusée si invalide, retirée si vide", () => {
+    const { m, a } = maison();
+    expect(donneesZones(m)).toEqual(DONNEES_ZONES_VIDES);
+    const d = ok(creerZone(m, DONNEES_ZONES_VIDES, "Jour", [a])).donnees;
+    const m2 = ecrireDonneesZones(m, d);
+    expect(ecrireDonneesZones(m2, d)).toBe(m2);
+    expect(donneesZones(m2)).toEqual(d);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(m2)))?.annotations?.zonesThermiques).toEqual(d);
+    const brut = JSON.parse(JSON.stringify(m2));
+    brut.annotations.zonesThermiques.zones.z1.locaux = [];
+    expect(lireModelePlanche(brut)).toBeNull();
+    expect(appliquerDeltaPlanche(m, differencePlanche(m, m2)!).annotations?.zonesThermiques).toEqual(d);
+    const m3 = ecrireDonneesZones(m2, DONNEES_ZONES_VIDES);
+    expect(m3.annotations?.zonesThermiques).toBeUndefined();
+    expect(appliquerDeltaPlanche(m2, differencePlanche(m2, m3)!).annotations?.zonesThermiques).toBeUndefined();
   });
 });

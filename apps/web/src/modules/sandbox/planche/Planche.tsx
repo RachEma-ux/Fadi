@@ -817,6 +817,8 @@ import type { PanneauScripts as TypePanneauScripts } from "./panneau-scripts";
 import { differe } from "./chargement-differe";
 import { SectionPointDeBase } from "./panneau-point-de-base";
 import { PanneauLocaux } from "./panneau-locaux";
+import { AFFICHAGE_GENRE, CoupeConstruction, DialogueExportEnergie, LegendeParois, type MotifRefusAffiche, SectionConstructions, SectionParois, SectionZonesThermiques, couleurZone, nomParoi } from "./panneau-zones-thermiques";
+import { type Construction, type GenreParoi, type Paroi, apercuGbxml, confirmerParoi, confirmerPropositions, constructionDeParoi, creerZone, donneesZones, ecrireDonneesZones, ecrireGbxml, mesurerZones, modifierZone, paroisDesLocaux, saisirConductivite, supprimerZone, zoneDuLocal, zonesTriees, type DonneesZonesThermiques } from "@parcours/sandbox-planche-model";
 import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
@@ -6248,6 +6250,199 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (!metreCourant) return;
     telechargerFichier(new Blob([csvMetre(metreCourant, libellesCsvMetres())], { type: "text/csv;charset=utf-8" }), t("planche.metres.csv.fichier"));
   };
+  /**
+   * Zones thermiques (F17, lot 7 ; maquettes f17-lot7a à d, validation 107) : zones formées de locaux existants, parois
+   * proposées d'après la géométrie puis confirmées, conductivités saisies avec leur source, export gbXML. Tout est gardé
+   * dans les annotations (`zonesThermiques`) : chaque geste est un pas d'annulation.
+   */
+  const donneesZT = donneesZones(hist.present.modele);
+  const zonesOrdonnees = zonesTriees(donneesZT);
+  const rangZone = new Map(zonesOrdonnees.map((z, i) => [z.id, i] as const));
+  const [choixZoneEtat, setChoixZone] = useState<readonly string[]>([]);
+  const [zoneChoisieEtat, setZoneChoisie] = useState<string | null>(null);
+  const zoneChoisie = zoneChoisieEtat && donneesZT.zones[zoneChoisieEtat] ? zoneChoisieEtat : null;
+  const [paroiChoisie, setParoiChoisie] = useState<string | null>(null);
+  const [erreurZone, setErreurZone] = useState<string | null>(null);
+  const [erreurConstruction, setErreurConstruction] = useState<string | null>(null);
+  const [constructionChoisie, setConstructionChoisie] = useState(0);
+  const [sectionZones, setSectionZones] = useState<"zones" | "parois" | "constructions">("zones");
+  const [exportEnergie, setExportEnergie] = useState(false);
+  const [niveauxDecoches, setNiveauxDecoches] = useState<ReadonlySet<string>>(new Set());
+  const numeroLocal = (id: string): string => hist.present.modele.annotations?.locaux?.[id]?.numero ?? id;
+  /** Locaux choisis pour une zone : faces de sol choisies dans la vue, plus les lignes choisies au tableau (Maj). */
+  const locauxChoisisZone = (): string[] => {
+    const m = hist.present.modele;
+    const vue_ = selectionRef.current.filter((x) => m.racine.faces[x]).map((f) => localDeLaFace(m, f)?.id).filter((x): x is string => !!x);
+    const existe = new Set(tableLocaux.lignes.map((l) => l.local.id));
+    return [...new Set([...choixZoneEtat, ...vue_])].filter((x) => existe.has(x));
+  };
+  const choisisZone = panneau === "locaux" ? locauxChoisisZone() : [];
+  const zoneAffichee = (id: string): { nom: string; couleur: string } | null => {
+    const z = zoneDuLocal(donneesZT, id);
+    return z ? { nom: z.nom, couleur: couleurZone(rangZone.get(z.id) ?? 0) } : null;
+  };
+  /** Parois de tous les locaux fermés (proposition et confirmation), calculées panneau Locaux ouvert seulement. */
+  const paroisTout: readonly Paroi[] = useMemo(() => (panneau === "locaux" ? paroisDesLocaux(hist.present.modele, donneesZT) : []), [panneau, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  const paroisLocal = paroisTout.filter((p) => p.local === localChoisi);
+  const constructionsZT = useMemo(() => {
+    const r = new Map<string, { construction: Construction; parois: number }>();
+    for (const p of paroisTout) {
+      const c = constructionDeParoi(hist.present.modele, donneesZT, p);
+      if (!c) continue;
+      const k = `${c.origine}|${c.nom}`;
+      const x = r.get(k);
+      r.set(k, { construction: c, parois: (x?.parois ?? 0) + 1 });
+    }
+    return [...r.values()];
+  }, [paroisTout]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Un geste sur les zones : un pas d'annulation, rien si les données ne changent pas. */
+  const ecrireZT = (nom: string, d: DonneesZonesThermiques, message?: string) => {
+    const modele = ecrireDonneesZones(hist.present.modele, d);
+    if (modele === hist.present.modele) return;
+    if (message) setNoteLocal(message);
+    operer(nom, () => ({ modele, ...(message ? { message } : {}) }));
+  };
+  const formerZone = () => {
+    const locaux = locauxChoisisZone();
+    if (locaux.length === 0) return setErreurZone("vide");
+    const pris = new Set(zonesOrdonnees.map((z) => z.nom));
+    let n = zonesOrdonnees.length + 1;
+    while (pris.has(t("planche.zones.nom-defaut", { numero: String(n) }))) n++;
+    const nom = t("planche.zones.nom-defaut", { numero: String(n) });
+    const r = creerZone(hist.present.modele, donneesZT, nom, locaux);
+    if (!r.ok) return setErreurZone(r.erreur);
+    setErreurZone(null);
+    setChoixZone([]);
+    setZoneChoisie(r.id);
+    setSectionZones("zones");
+    ecrireZT(t("planche.zones.former"), r.donnees, t("planche.zones.note.formee", { nom }));
+  };
+  const renommerZone = (id: string, nom: string) => {
+    if (donneesZT.zones[id]?.nom === nom.trim()) return;
+    const r = modifierZone(hist.present.modele, donneesZT, id, { nom });
+    if (!r.ok) return setErreurZone(r.erreur);
+    setErreurZone(null);
+    ecrireZT(t("planche.zones.renommer"), r.donnees);
+  };
+  const retirerDeZone = () => {
+    const z = zoneChoisie ? donneesZT.zones[zoneChoisie] : undefined;
+    if (!z) return setErreurZone("absente");
+    const retires = new Set(locauxChoisisZone());
+    const r = modifierZone(hist.present.modele, donneesZT, z.id, { locaux: z.locaux.filter((l) => !retires.has(l)) });
+    if (!r.ok) return setErreurZone(r.erreur);
+    setErreurZone(null);
+    ecrireZT(t("planche.zones.retirer"), r.donnees);
+  };
+  const supprimerZoneChoisie = () => {
+    const z = zoneChoisie ? donneesZT.zones[zoneChoisie] : undefined;
+    if (!z) return setErreurZone("absente");
+    const r = supprimerZone(donneesZT, z.id);
+    if (!r.ok) return setErreurZone(r.erreur);
+    setErreurZone(null);
+    setZoneChoisie(null);
+    ecrireZT(t("planche.zones.supprimer"), r.donnees, t("planche.zones.note.supprimee", { nom: z.nom }));
+  };
+  const genreParoi = (cle: string, genre: GenreParoi | null) => {
+    setParoiChoisie(cle);
+    setSectionZones("parois");
+    ecrireZT(t("planche.zones.paroi.colonne.retenu"), confirmerParoi(donneesZT, cle, genre));
+  };
+  const confirmerParoisLocal = () => {
+    setSectionZones("parois");
+    ecrireZT(t("planche.zones.confirmer-tout"), confirmerPropositions(donneesZT, paroisLocal));
+  };
+  const rendreParoi = () => {
+    if (paroiChoisie) genreParoi(paroiChoisie, null);
+  };
+  const saisirLambda = (matiere: string, valeur: string, source: string): boolean => {
+    setSectionZones("constructions");
+    const v = Number(valeur.trim().replace(",", "."));
+    const r = saisirConductivite(donneesZT, matiere, { valeur: valeur.trim() === "" ? Number.NaN : v, source });
+    if (!r.ok) {
+      setErreurConstruction(r.erreur);
+      return false;
+    }
+    setErreurConstruction(null);
+    ecrireZT(t("planche.zones.lambda.enregistrer"), r.donnees);
+    return true;
+  };
+  /** Export : niveaux cochés (tous par défaut), aperçu et refus recalculés à chaque rendu de la boîte. */
+  const niveauxExport = (() => {
+    const r = new Map<string, { id: string; nom: string; locaux: number }>();
+    for (const l of tableLocaux.lignes) {
+      if (l.etat !== "ferme" || !l.niveau) continue;
+      const x = r.get(l.niveau.id);
+      r.set(l.niveau.id, { id: l.niveau.id, nom: l.niveau.nom, locaux: (x?.locaux ?? 0) + 1 });
+    }
+    return [...r.values()];
+  })();
+  const optionsGbxml = () => {
+    const coches = niveauxExport.filter((n) => !niveauxDecoches.has(n.id)).map((n) => n.id);
+    return {
+      ...(niveauxDecoches.size > 0 ? { niveaux: coches } : {}),
+      nom: nomCourant || "planche",
+      date: new Date().toISOString().slice(0, 10),
+    };
+  };
+  const apercuExport = exportEnergie ? apercuGbxml(hist.present.modele, donneesZT, optionsGbxml()) : null;
+  const refusExport = (): MotifRefusAffiche[] => {
+    if (!exportEnergie) return [];
+    const nomLocal = (id: string) => {
+      const l = hist.present.modele.annotations?.locaux?.[id];
+      return l ? `${l.numero} ${l.nom}` : id;
+    };
+    const refus = apercuExport?.refus ?? [];
+    if (!apercuExport) {
+      const premier = Object.keys(donneesZT.zones).length === 0 ? "aucune-zone" : "aucun-local";
+      return [{ texte: t(`planche.zones.export.refus.${premier}`), local: null, erreur: premier }];
+    }
+    const r: MotifRefusAffiche[] = [];
+    for (const x of refus) {
+      if (x.erreur === "non-confirmees") {
+        const parLocal = new Map<string, number>();
+        for (const cle of x.elements ?? []) {
+          const local = paroisTout.find((p) => p.cle === cle)?.local;
+          if (local) parLocal.set(local, (parLocal.get(local) ?? 0) + 1);
+        }
+        for (const [local, nombre] of parLocal) r.push({ texte: t("planche.zones.export.refus.non-confirmees", { nombre: String(nombre), local: nomLocal(local) }), local, erreur: x.erreur });
+      } else if (x.erreur === "hauteur" || x.erreur === "local-perce") {
+        for (const local of x.elements ?? []) r.push({ texte: t(`planche.zones.export.refus.${x.erreur}`, { local: numeroLocal(local) }), local, erreur: x.erreur });
+      } else r.push({ texte: t(`planche.zones.export.refus.${x.erreur}`), local: null, erreur: x.erreur });
+    }
+    return r;
+  };
+  const exporterEnergie = () => {
+    const r = ecrireGbxml(hist.present.modele, donneesZT, optionsGbxml());
+    if (!r.ok) return;
+    telechargerFichier(new Blob([r.contenu], { type: "application/xml" }), `${(nomCourant || "planche").replace(/[\\/:*?"<>|]+/g, "-")}.xml`);
+    setExportEnergie(false);
+    setNoteLocal(t("planche.zones.export.fait", { espaces: String(r.espaces), surfaces: String(r.surfaces), ouvertures: String(r.ouvertures) }));
+  };
+  const choisirLocalDuMotif = (local: string) => {
+    setExportEnergie(false);
+    setLocalChoisi(local);
+    setSectionZones("parois");
+    const face = hist.present.modele.annotations?.locaux?.[local]?.face;
+    if (face) setSelection([face]);
+    setPanneau("locaux");
+    rafraichir();
+  };
+  // Vue : sols des locaux zonés teintés à la couleur de leur zone ; parois verticales du local choisi (tirets : proposée).
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (panneau !== "locaux") return v.poserZonesThermiques(null);
+    const zones = paroisTout
+      .filter((p) => p.position === "sol" && p.zone !== null)
+      .map((p) => ({ contour: p.contour ?? [], couleur: couleurZone(rangZone.get(p.zone!) ?? 0) }));
+    const parois = paroisLocal
+      .filter((p) => p.pied)
+      .map((p) => {
+        const etat = t(p.confirmation ? "planche.zones.etat.confirmee" : "planche.zones.etat.proposee");
+        return { cle: p.cle, a: p.pied![0]!, b: p.pied![1]!, couleur: AFFICHAGE_GENRE[p.genre].couleur, lettre: AFFICHAGE_GENRE[p.genre].lettre, confirmee: p.confirmation !== null, libelle: `${nomParoi(p, numeroLocal)} : ${t(`planche.zones.genre.${p.genre}`)} (${etat})`, genre: p.genre, choisie: p.cle === paroiChoisie };
+      });
+    v.poserZonesThermiques({ zones, parois, onChoisir: (cle) => { setParoiChoisie(cle); setSectionZones("parois"); } });
+  }, [panneau, paroisTout, localChoisi, paroiChoisie]); // eslint-disable-line react-hooks/exhaustive-deps
   const faceDeLocal = (): { face: string | null; etat: "aucune" | "horizontale" | "inclinee" | "prise" } => {
     const faces = selectionRef.current.filter((x) => hist.present.modele.racine.faces[x]);
     if (faces.length !== 1) return { face: null, etat: "aucune" };
@@ -6255,13 +6450,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (Math.abs(f.normale.z) < 1 - 1e-6) return { face: f.id, etat: "inclinee" };
     return { face: f.id, etat: localDeLaFace(hist.present.modele, f.id) ? "prise" : "horizontale" };
   };
-  const disponibiliteCommandeLocal = (id: IdCommandeLocal) => disponibiliteLocal(id, { face: faceDeLocal().etat, dansObjet: dans !== undefined, lecture: readOnly, choisi: localChoisi !== null });
+  const disponibiliteCommandeLocal = (id: IdCommandeLocal) => disponibiliteLocal(id, { face: faceDeLocal().etat, dansObjet: dans !== undefined, lecture: readOnly, choisi: localChoisi !== null, locauxChoisis: panneau === "locaux" ? choisisZone.length : locauxChoisisZone().length, zones: zonesOrdonnees.length });
   const executerLocal = (id: IdCommandeLocal) => {
     if (id === "locaux") {
       setPanneau("locaux");
       return;
     }
     if (!disponibiliteCommandeLocal(id).disponible) return;
+    if (id === "zones-thermiques") {
+      setPanneau("locaux");
+      return formerZone();
+    }
+    if (id === "exporter-energie") {
+      setPanneau("locaux");
+      setNiveauxDecoches(new Set());
+      return setExportEnergie(true);
+    }
     if (id === "supprimer-local") return localChoisi ? supprimerUnLocal(localChoisi) : undefined;
     const { face } = faceDeLocal();
     if (!face) return;
@@ -14301,6 +14505,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           );
         })()}
         {resultatHeures && classesHeures && <LegendeAnalyse classes={classesHeures} titre={t("planche.f17.heures.legende")} />}
+        {panneau === "locaux" && sectionZones === "parois" && paroisLocal.some((p) => p.pied) && <LegendeParois />}
+        {panneau === "locaux" && sectionZones === "constructions" && constructionsZT.length > 0 && (
+          <CoupeConstruction construction={constructionsZT[Math.min(constructionChoisie, constructionsZT.length - 1)]!.construction} local={localChoisi ? numeroLocal(localChoisi) : ""} />
+        )}
         {courseSolaireCalc && <DiagrammeCourseSolaire resultat={courseSolaireCalc} reference={referenceNiveaux} onFermer={() => setCourseSolaireCalc(null)} />}
         {consultation ? (
           <div className="planche-bandeau-version planche-bandeau-consultation" role="status" data-planche-consultation={consultation.jalon?.id ?? "courante"}>
@@ -16034,14 +16242,57 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 evalues={tableLocaux.evalues}
                 choisi={localChoisi}
                 lecture={readOnly}
-                onChoisir={(id) => { setLocalChoisi(id); setErreurLocal(null); }}
+                onChoisir={(id, ajouter) => {
+                  setLocalChoisi(id);
+                  setErreurLocal(null);
+                  setParoiChoisie(null);
+                  setChoixZone(ajouter ? (choixZoneEtat.includes(id) ? choixZoneEtat.filter((x) => x !== id) : [...choixZoneEtat, id]) : [id]);
+                }}
                 onModifier={modifierUnLocal}
                 onFauxPlafond={poserFauxPlafond}
                 executer={executerLocal}
                 disponibilite={disponibiliteCommandeLocal}
                 erreur={erreurLocal}
                 note={noteLocal}
-              />
+                zoneDe={zoneAffichee}
+                choisis={new Set(choisisZone)}
+              >
+                <SectionZonesThermiques
+                  zones={mesurerZones(hist.present.modele, donneesZT)}
+                  choisis={choisisZone.map(numeroLocal)}
+                  zoneChoisie={zoneChoisie}
+                  lecture={readOnly}
+                  former={disponibiliteCommandeLocal("zones-thermiques")}
+                  onChoisirZone={(id) => { setZoneChoisie(id); setSectionZones("zones"); }}
+                  onFormer={() => executerLocal("zones-thermiques")}
+                  onRenommer={renommerZone}
+                  onRetirer={retirerDeZone}
+                  onSupprimer={supprimerZoneChoisie}
+                  erreur={erreurZone}
+                />
+                <SectionParois
+                  locaux={tableLocaux.lignes}
+                  localChoisi={localChoisi}
+                  zoneDe={(id) => zoneDuLocal(donneesZT, id)?.nom ?? null}
+                  parois={paroisLocal}
+                  paroiChoisie={paroiChoisie}
+                  lecture={readOnly}
+                  numero={numeroLocal}
+                  onChoisirLocal={(id) => { setLocalChoisi(id); setParoiChoisie(null); setSectionZones("parois"); }}
+                  onChoisirParoi={(cle) => { setParoiChoisie(cle); setSectionZones("parois"); }}
+                  onGenre={genreParoi}
+                  onConfirmerTout={confirmerParoisLocal}
+                  onRendre={rendreParoi}
+                />
+                <SectionConstructions
+                  constructions={constructionsZT}
+                  choisie={constructionChoisie}
+                  onChoisir={(i) => { setConstructionChoisie(i); setSectionZones("constructions"); }}
+                  lecture={readOnly}
+                  onConductivite={saisirLambda}
+                  erreur={erreurConstruction}
+                />
+              </PanneauLocaux>
             )}
             {panneau === "scripts" && (
               <PanneauScripts
@@ -16492,6 +16743,21 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         </section>
       )}
       {menu && <MenuContextuel x={menu.x} y={menu.y} entrees={menu.entrees} onFermer={fermerMenu} />}
+      {/* F17, lot 7 (maquette f17-lot7d) : boîte d'export vers la simulation énergétique. */}
+      {exportEnergie && (
+        <DialogueExportEnergie
+          niveaux={niveauxExport}
+          coches={new Set(niveauxExport.filter((n) => !niveauxDecoches.has(n.id)).map((n) => n.id))}
+          apercu={apercuExport}
+          origine={pointDeBase ? t("planche.zones.export.origine.valeur", { e: nombreF17(pointDeBase.e, 2), n: nombreF17(pointDeBase.n, 2), systeme: pointDeBase.systeme }) : t("planche.zones.export.origine.absent")}
+          nord={hist.present.modele.annotations?.reglages?.emplacement ? `${nombreF17(hist.present.modele.annotations.reglages.emplacement.nord, 1)}°` : t("planche.zones.export.nord.absent")}
+          refus={refusExport()}
+          onCocher={(id, coche) => setNiveauxDecoches((s0) => { const s1 = new Set(s0); if (coche) s1.delete(id); else s1.add(id); return s1; })}
+          onMotif={choisirLocalDuMotif}
+          onExporter={exporterEnergie}
+          onFermer={() => setExportEnergie(false)}
+        />
+      )}
       {filtreOuvert && (
         <DialogueFiltre
           fenetreCle={detache}
@@ -16674,6 +16940,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             {panneau === "reseaux-electriques" && reseauMode === "trame" ? t("planche.reseaux.trame.consigne") : vue.consigne}
           </span>}
           {panneau === "feuilles" && feuilleChoisie && <span className="planche-plan-etat" data-planche-feuilles-etat>{vue.consigne ? " | " : ""}{t("planche.feuilles.etat", { numero: feuilleChoisie.numero, format: `A${feuilleChoisie.format}`, sens: t(`planche.feuilles.sens.${feuilleChoisie.sens}`), nombre: String(feuilleChoisie.fenetres.length), echelles: compositionFeuille?.echelles.length ? ` (${compositionFeuille.echelles.map(libelleEchelle).join(", ")})` : "" })}</span>}
+          {panneau === "locaux" && (
+            <span className="planche-plan-etat" data-planche-zones-etat={exportEnergie ? "export" : sectionZones}>
+              {vue.consigne ? " | " : ""}
+              {exportEnergie ? t("planche.zones.consigne.export") : sectionZones === "parois" ? t("planche.zones.consigne.parois", { numero: localChoisi ? numeroLocal(localChoisi) : "" }) : sectionZones === "constructions" ? t("planche.zones.consigne.constructions") : t("planche.zones.consigne.zones")}
+            </span>
+          )}
           {panneau === "plan-vectoriel" && apercuPlan && <span className="planche-plan-etat" data-planche-plan-etat>{vue.consigne ? " | " : ""}{t("planche.plan.etat", { echelle: String(optionsPlan.echelle), traits: String(apercuPlan.classes), motifs: String(apercuPlan.motifs) })}</span>}
           {verrouInapplicable && <span className="planche-reperes-avertissement" data-reperes-verrou-inapplicable> | {verrouInapplicable}</span>}
           {dans === undefined && liensDesFaces(hist.present.modele, selectionRef.current).length > 0 && <span className="planche-lien" data-planche-lien> | {t("planche.lien.lie")}</span>}

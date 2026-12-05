@@ -472,7 +472,7 @@ export function disponibiliteNiveau(id: IdCommandeNiveau, s: { readonly choisi: 
  * Locaux (cas 4 du catalogue, étape 3) : ouvrir le panneau, créer un local sur la face de sol choisie (règle d'or :
  * icône, barre, raccourci).
  */
-export type IdCommandeLocal = "locaux" | "creer-local" | "supprimer-local";
+export type IdCommandeLocal = "locaux" | "creer-local" | "supprimer-local" | "zones-thermiques" | "exporter-energie";
 export interface CommandeLocal {
   readonly id: IdCommandeLocal;
   readonly picto: Pictogramme;
@@ -484,11 +484,20 @@ export const COMMANDES_LOCAUX: readonly CommandeLocal[] = [
   { id: "locaux", ...depuisRegistre("locaux"), libelle: "planche.locaux.ouvrir", court: "planche.locaux.court.ouvrir" },
   { id: "creer-local", ...depuisRegistre("creer-local"), libelle: "planche.locaux.creer", court: "planche.locaux.court.creer" },
   { id: "supprimer-local", ...depuisRegistre("supprimer-local"), libelle: "planche.locaux.supprimer.libelle", court: "planche.locaux.supprimer" },
+  // F17, lot 7 : former une zone thermique (section « Zones thermiques » du panneau), exporter vers la simulation énergétique.
+  { id: "zones-thermiques", ...depuisRegistre("zones-thermiques"), libelle: "planche.zones.former.libelle", court: "planche.zones.former" },
+  { id: "exporter-energie", ...depuisRegistre("exporter-energie"), libelle: "planche.zones.export.titre", court: "planche.zones.export.court" },
 ];
+/** Commandes de la barre du tableau des locaux (les deux du lot 7 ont leur place dans la section Zones et la porte Échanges). */
+export const COMMANDES_BARRE_LOCAUX: readonly IdCommandeLocal[] = ["creer-local", "supprimer-local"];
 
 /** Disponibilité : le panneau toujours ; créer hors lecture, à la racine, avec une face de sol (horizontale) sans local choisie seule. */
-export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean }): Disponibilite {
+export function disponibiliteLocal(id: IdCommandeLocal, s: { readonly face: "aucune" | "horizontale" | "inclinee" | "prise"; readonly dansObjet: boolean; readonly lecture: boolean; readonly choisi?: boolean; readonly locauxChoisis?: number; readonly zones?: number }): Disponibilite {
   if (id === "locaux") return { disponible: true, motif: null };
+  // Exporter : ouvre la boîte (lecture permise : rien n'est écrit dans la Planche) ; il faut au moins une zone.
+  if (id === "exporter-energie") return (s.zones ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.zones.motif.aucune-zone" };
+  if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
+  if (id === "zones-thermiques") return (s.locauxChoisis ?? 0) > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.zones.motif.locaux" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "supprimer-local") return s.choisi ? { disponible: true, motif: null } : { disponible: false, motif: "planche.locaux.motif.choisi" };
   if (s.dansObjet) return { disponible: false, motif: "planche.locaux.motif.racine" };

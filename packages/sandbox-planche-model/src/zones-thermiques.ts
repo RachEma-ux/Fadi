@@ -26,7 +26,7 @@
  */
 import type { Local } from "./annotations.js";
 import type { Id, Modele } from "./geometrie-libre.js";
-import { positionsFace } from "./geometrie-libre.js";
+import { modifierAnnotations, positionsFace } from "./geometrie-libre.js";
 import { mesurerLocal, locauxTries, type MesureLocal } from "./locaux.js";
 import { baseDesBaies, decalages, mursDuModele, segmentDeBaie } from "./murs.js";
 import { couchesDuMur, murConformeAuType } from "./types-murs.js";
@@ -90,6 +90,19 @@ export function estDonneesZones(v: unknown): v is DonneesZonesThermiques {
   return Object.values(v["conductivites"]).every((c) => objet(c) && fini(c["valeur"]) && c["valeur"] > 0 && typeof c["source"] === "string" && c["source"].trim() !== "" && c["source"].length <= SOURCE_MAX);
 }
 
+/** Données du lot 7 gardées dans la Planche (`annotations.zonesThermiques`), vides si absentes. */
+export const donneesZones = (m: Modele): DonneesZonesThermiques => m.annotations?.zonesThermiques ?? DONNEES_ZONES_VIDES;
+
+/** Écrit les données du lot 7 dans la Planche : un pas d'annulation ; vides, la clé est retirée. Inchangées : même modèle. */
+export function ecrireDonneesZones(m: Modele, d: DonneesZonesThermiques): Modele {
+  if (JSON.stringify(donneesZones(m)) === JSON.stringify(d)) return m;
+  const vide = !Object.keys(d.zones).length && !Object.keys(d.confirmations).length && !Object.keys(d.conductivites).length;
+  return modifierAnnotations(m, (a) => {
+    if (vide) delete a.zonesThermiques;
+    else a.zonesThermiques = d;
+  }).modele;
+}
+
 // ———————————————————————————————————————————————————————————— Zones
 
 export type ErreurZone = "nom" | "nom-pris" | "vide" | "local-inconnu" | "local-pris" | "absente" | "conductivite" | "source";
@@ -142,7 +155,9 @@ export function modifierZone(m: Modele, d: DonneesZonesThermiques, id: Id, chang
   const z = d.zones[id];
   if (!z) return { ok: false, erreur: "absente" };
   const nom = changement.nom ?? z.nom;
-  const locaux = [...new Set(changement.locaux ?? z.locaux)];
+  // Un local effacé depuis est oublié au passage (jamais reporté sur un autre).
+  const existants = m.annotations?.locaux ?? {};
+  const locaux = [...new Set(changement.locaux ?? z.locaux.filter((l) => existants[l]))];
   const e = controlerZone(m, d, nom, locaux, id);
   if (e) return { ok: false, ...e };
   return { ok: true, id, donnees: { ...d, zones: { ...d.zones, [id]: { id, nom: nom.trim(), locaux } } } };
@@ -251,6 +266,8 @@ export interface Paroi {
   readonly motif: "local-voisin" | "aucun-voisin" | "terrain" | "local-dessous" | "local-dessus";
   /** Contour 3D, sens direct vu de l'extérieur du local (normale sortante). `null` si la hauteur n'est pas évaluée. */
   readonly contour: readonly Vec3[] | null;
+  /** Parois verticales : pied [a, b] au niveau du sol du local (tracé dans la vue même sans hauteur) ; `null` pour sol et plafond. */
+  readonly pied: readonly Vec3[] | null;
   /** m² ; `null` = non évaluée. */
   readonly aire: number | null;
   /** Normale sortante (unitaire). */
@@ -382,6 +399,7 @@ export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: Options
           proposition,
           motif: voisin ? "local-voisin" : proposition === "contre-terre" ? "terrain" : "aucun-voisin",
           contour,
+          pied: [{ x: a.x, y: a.y, z: z0 }, { x: b.x, y: b.y, z: z0 }],
           aire: h === null ? null : Math.round(L * h * 1e9) / 1e9,
           normale: { x: n.x, y: n.y, z: 0 },
           azimut: az,
@@ -406,6 +424,7 @@ export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: Options
       proposition: dessous ? (genreVoisin(id, dessous.local.id) === "interieure" ? "plancher-intermediaire" : "adjacente") : terrainSol && terrainSol.z > z0 + MARGE_TERRAIN ? "contre-terre" : "plancher-bas",
       motif: dessous ? "local-dessous" : terrainSol && terrainSol.z > z0 + MARGE_TERRAIN ? "terrain" : "aucun-voisin",
       contour: [...g.contour].reverse(),
+      pied: null,
       aire: surface,
       normale: { x: 0, y: 0, z: -1 },
       azimut: null,
@@ -424,6 +443,7 @@ export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: Options
       proposition: dessus ? (genreVoisin(id, dessus.local.id) === "interieure" ? "plancher-intermediaire" : "adjacente") : "toiture",
       motif: dessus ? "local-dessus" : "aucun-voisin",
       contour: h === null ? null : g.contour.map((p) => ({ x: p.x, y: p.y, z: z0 + h })),
+      pied: null,
       aire: h === null ? null : surface,
       normale: { x: 0, y: 0, z: 1 },
       azimut: null,
@@ -610,18 +630,66 @@ const polyLoop = (pts: readonly Vec3[], r: string): string => `${r}<PolyLoop>\n$
  * confirmée (liste des clés) ; une hauteur non évaluée ; un sol percé (les surfaces gbXML n'ont pas de trou).
  */
 export function ecrireGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml = {}): ResultatGbxml {
-  if (Object.keys(d.zones).length === 0) return { ok: false, erreur: "aucune-zone" };
+  const refus = controlerGbxml(m, d, o);
+  if (refus.length) return { ok: false, ...refus[0]! };
+  return ecrire(m, d, o, false);
+}
+
+export interface RefusGbxml {
+  readonly erreur: ErreurGbxml;
+  /** Locaux en cause (hauteur, local percé) ou clés des parois à confirmer. */
+  readonly elements?: readonly string[];
+}
+
+const locauxExportes = (m: Modele, o: OptionsGbxml): LocalGeo[] => {
   const choisis = o.niveaux ? new Set(o.niveaux) : null;
-  const geos = geometrieLocaux(m).filter((g) => !choisis || (g.mesure.niveau !== null && choisis.has(g.mesure.niveau.id)));
-  if (geos.length === 0) return { ok: false, erreur: "aucun-local" };
+  return geometrieLocaux(m).filter((g) => !choisis || (g.mesure.niveau !== null && choisis.has(g.mesure.niveau.id)));
+};
+
+/** Tous les motifs qui empêchent l'export, dans l'ordre : aucune zone, aucun local, local percé, hauteur, parois à confirmer. */
+export function controlerGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml = {}): RefusGbxml[] {
+  if (Object.keys(d.zones).length === 0) return [{ erreur: "aucune-zone" }];
+  const geos = locauxExportes(m, o);
+  if (geos.length === 0) return [{ erreur: "aucun-local" }];
+  const r: RefusGbxml[] = [];
   const ids = new Set(geos.map((g) => g.local.id));
   const perces = geos.filter((g) => g.trous.length > 0).map((g) => g.local.id);
-  if (perces.length) return { ok: false, erreur: "local-perce", elements: perces };
+  if (perces.length) r.push({ erreur: "local-perce", elements: perces });
   const sansHauteur = geos.filter((g) => g.mesure.hauteur === null).map((g) => g.local.id);
-  if (sansHauteur.length) return { ok: false, erreur: "hauteur", elements: sansHauteur };
-  const parois = paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {}).filter((p) => ids.has(p.local));
-  const nonConfirmees = parois.filter((p) => p.confirmation === null).map((p) => p.cle);
-  if (nonConfirmees.length) return { ok: false, erreur: "non-confirmees", elements: nonConfirmees };
+  if (sansHauteur.length) r.push({ erreur: "hauteur", elements: sansHauteur });
+  const nonConfirmees = paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {}).filter((p) => ids.has(p.local) && p.confirmation === null).map((p) => p.cle);
+  if (nonConfirmees.length) r.push({ erreur: "non-confirmees", elements: nonConfirmees });
+  return r;
+}
+
+export interface ApercuGbxml {
+  readonly espaces: number;
+  readonly zones: number;
+  readonly horsZone: number;
+  readonly surfaces: number;
+  readonly ouvertures: number;
+  readonly constructions: number;
+  readonly constats: readonly { readonly cle: ConstatGbxml; readonly nombre: number }[];
+  readonly refus: readonly RefusGbxml[];
+}
+
+/**
+ * Aperçu de l'export (boîte de dialogue) : ce que le fichier contiendra une fois les parois confirmées comme elles sont
+ * retenues, et les refus qui l'empêchent encore. Rien n'est écrit dans la Planche.
+ */
+export function apercuGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml = {}): ApercuGbxml | null {
+  const refus = controlerGbxml(m, d, o);
+  if (refus[0]?.erreur === "aucune-zone" || refus[0]?.erreur === "aucun-local") return null;
+  const r = ecrire(m, confirmerPropositions(d, paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {})), o, true);
+  if (!r.ok) return null;
+  const horsZone = r.constats.find((c) => c.cle === "locaux-hors-zone")?.nombre ?? 0;
+  return { espaces: r.espaces, zones: r.zones, horsZone, surfaces: r.surfaces, ouvertures: r.ouvertures, constructions: r.constructions, constats: r.constats, refus };
+}
+
+function ecrire(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml, apercu: boolean): ResultatGbxml {
+  const geos = locauxExportes(m, o).filter((g) => !apercu || (g.trous.length === 0 && g.mesure.hauteur !== null));
+  const ids = new Set(geos.map((g) => g.local.id));
+  const parois = paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {}).filter((p) => ids.has(p.local) && p.contour !== null);
 
   const constats = new Map<ConstatGbxml, number>();
   const constater = (c: ConstatGbxml, n = 1): void => void constats.set(c, (constats.get(c) ?? 0) + n);
