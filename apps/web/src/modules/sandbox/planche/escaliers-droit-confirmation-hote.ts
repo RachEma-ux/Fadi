@@ -11,6 +11,15 @@ export type EtatHote = Readonly<{
   lectureSeule: boolean;
   racine: boolean;
 }>;
+/** Jeton propre à la Planche ouverte. Une nouvelle copie de l’index (autosauvegarde, horodatage) ne change pas de dessin. */
+export function creerIdentitePlancheEscaliers(): (id: string) => object {
+  let courante: { id: string } | undefined;
+  return (id) => {
+    if (courante?.id !== id) courante = { id };
+    return courante;
+  };
+}
+
 type Saisie = Readonly<{ pied: Vec3; arrivee: Vec3; parametres: ParametresEscalier; matiere?:Id }>;
 export type FacesApercuEscalier = readonly Readonly<{ exterieur: readonly Vec3[]; trous: readonly (readonly Vec3[])[] }>[];
 type SaisieV2 = Readonly<{ pose: ImplantationEscalierV2; parametres: ParametresTypologieEscalierV2; matiere?: Id; gardeEtude?: ChoixGardeEtudeEscalierV2 }>;
