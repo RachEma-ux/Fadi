@@ -116,6 +116,23 @@ describe("Filtrer la sélection (F05, lot 1)", () => {
     expect(facesRetournees(contexte(r)).size).toBe(0);
   });
 
+  it("garde le même diagnostic pour une coque géoréférencée sans modifier la sélection", () => {
+    let m = pave(modeleVide(), 0);
+    const faces = Object.keys(m.racine.faces);
+    const retournee = faces[2]!;
+    m = inverserFaces(m, [retournee]).modele;
+    const sommets = Object.fromEntries(Object.entries(m.racine.sommets).map(([id, sommet]) => {
+      const { x, y, z } = sommet.position;
+      return [id, { ...sommet, position: v3(x + 700_000_000, y - 400_000_000, z + 300_000_000) }];
+    }));
+    const decale: Modele = { ...m, racine: { ...m.racine, sommets } };
+    const critere = { genre: "etat", etat: "retournees" } as const;
+    expect([...facesRetournees(contexte(decale))]).toEqual([...facesRetournees(contexte(m))]);
+    expect(compterPourFiltre(decale, faces).etats.retournees).toBe(1);
+    expect(filtrerSelection(decale, faces, critere, true)).toEqual([retournee]);
+    expect(filtrerSelection(decale, faces, critere, false)).toEqual(faces.filter((f) => f !== retournee));
+  });
+
   it("travaille dans le contexte ouvert (groupe)", () => {
     const { m, groupe } = scene();
     const c = compterPourFiltre(m, Object.keys(contexte(m, groupe).faces), groupe);
