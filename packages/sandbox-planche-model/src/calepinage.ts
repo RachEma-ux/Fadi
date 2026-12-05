@@ -642,6 +642,44 @@ export function modifierCalepinage(m: Modele, occurrence: Id, r: ReglagesCalepin
   return { ok: true, modele: poser(m, occurrence, def, meta.face, r, c, o), occurrence, decompte: c.decompte };
 }
 
+/**
+ * Point de départ choisi d'un clic sur la face (repère du contexte `o.dans`) : intersection du rayon avec le plan de la
+ * face, accrochée au sommet le plus proche puis au point le plus proche d'une arête, dans la tolérance (m) ; `null` si le
+ * rayon ne rencontre pas la face.
+ */
+export function departSurFace(m: Modele, face: Id, origine: Vec3, direction: Vec3, tolerance: number, o: OptionsContexte = {}): Vec3 | null {
+  const fd = faceDe(m, face, o);
+  if (!fd) return null;
+  const n = normalize(fd.f.normale);
+  const den = dot(direction, n);
+  if (Math.abs(den) < 1e-12) return null;
+  const t = dot(sub(fd.ext[0]!, origine), n) / den;
+  if (!(t >= 0)) return null;
+  const p = add(origine, scale(direction, t));
+  const boucles = [fd.ext, ...fd.trous];
+  let meilleur: Vec3 | null = null;
+  let d = tolerance;
+  for (const b of boucles) for (const q of b) {
+    const e = len(sub(q, p));
+    if (e <= d) (d = e, meilleur = q);
+  }
+  if (meilleur) return meilleur;
+  d = tolerance;
+  for (const b of boucles)
+    for (let i = 0; i < b.length; i++) {
+      const a = b[i]!, ab = sub(b[(i + 1) % b.length]!, a);
+      const l2 = dot(ab, ab);
+      if (l2 <= 0) continue;
+      const q = add(a, scale(ab, Math.min(1, Math.max(0, dot(sub(p, a), ab) / l2))));
+      const e = len(sub(q, p));
+      if (e <= d) (d = e, meilleur = q);
+    }
+  if (meilleur) return meilleur;
+  const u = normalize(sub(fd.ext[1]!, fd.ext[0]!)), v = cross(n, u);
+  const loc = (q: Vec3): P2 => [dot(sub(q, fd.ext[0]!), u), dot(sub(q, fd.ext[0]!), v)];
+  return dansAnneaux(boucles.map((b) => b.map(loc)), loc(p)) ? p : null;
+}
+
 /** Faces couvertes par un calepinage plat visible du contexte `c` : la vue ne les dessine pas sous le revêtement. */
 export function facesSousCalepinage(m: Modele, c: Contexte): ReadonlySet<Id> {
   const s = new Set<Id>();

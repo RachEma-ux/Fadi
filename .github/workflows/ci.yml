@@ -1711,6 +1711,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres-nuanciers node apps/web/e2e/planche-matieres-nuanciers.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 4, calepiner un revêtement — porte Maj+M, Maj+R, rien de proposé sans saisie, aperçu et décompte en direct, départ d'un clic, groupe posé en un pas sur une face en L, Annuler, Info entité et CSV, Modifier en un pas, même graine même répartition après réouverture, plafond, téléphone (apps/web/e2e/planche-calepinage.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-calepinage node apps/web/e2e/planche-calepinage.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

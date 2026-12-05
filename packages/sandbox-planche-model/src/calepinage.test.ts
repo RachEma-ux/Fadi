@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { calculerCalepinage, calepiner, calepinageDe, csvDecompteCalepinage, MOTIFS_CALEPINAGE, modifierCalepinage, PLAFOND_CALEPINAGE, tirage, type ReglagesCalepinage } from "./calepinage.js";
+import { calculerCalepinage, calepiner, calepinageDe, csvDecompteCalepinage, departSurFace, MOTIFS_CALEPINAGE, modifierCalepinage, PLAFOND_CALEPINAGE, tirage, type ReglagesCalepinage } from "./calepinage.js";
 import { lireModelePlanche } from "./delta.js";
 import { ajouterRectangle, ajouterSegments, contexte, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { geometrieVisible } from "./inference.js";
@@ -173,5 +173,16 @@ describe("F12 lot 4 — calepinage : pose, modification, lecture", () => {
     expect(csv).toContain("Essai m1;droit;1,0000;0,5000;0,0000;0,00;2;0;2");
     expect(csv).toContain("total;droit;1,0000;0,5000;0,0000;0,00;4;0;4");
     expect(csv).toContain("surface_posee_m2;2,000");
+  });
+
+  it("départ d'un clic : accroché au sommet, puis à l'arête, sinon le point visé ; hors de la face ou dans le trou, rien", () => {
+    const { m, face } = enL();
+    const bas = v3(0, 0, -1);
+    expect(departSurFace(m, face, v3(0.05, 0.03, 10), bas, 0.1)).toEqual(v3(0, 0, 0));
+    expect(departSurFace(m, face, v3(2, 0.04, 10), bas, 0.1)).toEqual(v3(2, 0, 0));
+    expect(departSurFace(m, face, v3(2, 2, 10), bas, 0.1)).toEqual(v3(2, 2, 0));
+    expect(departSurFace(m, face, v3(4.5, 3.5, 10), bas, 0.1)).toBeNull();
+    expect(departSurFace(m, face, v3(1.25, 1.25, 10), bas, 0.1)).toBeNull();
+    expect(departSurFace(m, face, v3(2, 2, 10), v3(1, 0, 0), 0.1)).toBeNull();
   });
 });
