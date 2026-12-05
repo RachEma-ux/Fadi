@@ -72,6 +72,10 @@ const TABLES_SQL_SEULEMENT = [
   "public.sites_observations",
   "public.sites_parcelles",
   "public.sites_projet",
+  // GeoData « Source universelle », SU-1 (migration 0023) : registre universel des sources et taxonomie.
+  "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
+  "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
+  "public.geodata_registre_sous_familles",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];
