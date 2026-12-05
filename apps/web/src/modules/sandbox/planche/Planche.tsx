@@ -141,6 +141,9 @@ import {
   cablesDuCircuit,
   cablesSansAppareil,
   supprimerCable,
+  nomenclatureAppareils,
+  nomenclatureCables,
+  csvNomenclatureElectrique,
   longueurCable,
   ID_TRACER_CABLES,
   apercuOutilCable,
@@ -15720,6 +15723,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onChoisirCable={setCableChoisi}
                 onModifierCable={modifierCableUi}
                 onSupprimerCable={supprimerCableUi}
+                nomenclature={reseauOnglet === "nomenclature" ? { appareils: nomenclatureAppareils(hist.present.modele), cables: nomenclatureCables(hist.present.modele) } : { appareils: [], cables: [] }}
+                onExporterNomenclature={() => {
+                  telechargerFichier(new Blob([csvNomenclatureElectrique(hist.present.modele)], { type: "text/csv;charset=utf-8" }), "nomenclature-electrique.csv");
+                  setMessage(t("planche.reseaux.nomenclature.exporte"));
+                }}
               />
             )}
             {panneau === "garde-corps" &&

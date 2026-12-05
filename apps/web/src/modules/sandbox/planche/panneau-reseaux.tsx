@@ -8,7 +8,7 @@
  * s'affiche « non évaluée ».
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { AppareilElectrique, LigneCircuit } from "@parcours/sandbox-planche-model";
+import { reperesRegroupes, type AppareilElectrique, type LigneCircuit, type LigneNomenclatureAppareils, type LigneNomenclatureCables } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { texteMetres } from "./panneau-bibliotheque";
 
@@ -109,6 +109,9 @@ export interface PropsPanneauReseaux {
   readonly cableChoisi?: string | null;
   readonly onChoisirCable?: (id: string) => void;
   readonly onModifierCable?: (id: string) => void;
+  /** (Lot 3) Nomenclature : appareils par local, câbles par circuit ; export du fichier CSV. */
+  readonly nomenclature?: { readonly appareils: readonly LigneNomenclatureAppareils[]; readonly cables: readonly LigneNomenclatureCables[] };
+  readonly onExporterNomenclature?: () => void;
   readonly onSupprimerCable?: (id: string) => void;
   readonly choixAppareils?: readonly ChoixAppareil[];
   readonly circuits?: readonly { readonly id: string; readonly nom: string }[];
@@ -287,7 +290,7 @@ export function PanneauReseaux(p: PropsPanneauReseaux) {
           )}
         </>
       )}
-      {p.onglet === "nomenclature" && <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>}
+      {p.onglet === "nomenclature" && <Nomenclature {...p} />}
     </div>
   );
 }
@@ -568,6 +571,76 @@ function FormulaireCable(p: PropsPanneauReseaux & { readonly pose: CableVue }) {
         {t("planche.reseaux.cable.encart.apres")}
       </div>
       <p className="inspecteur-aide">{t("planche.reseaux.cable.aide")}</p>
+    </div>
+  );
+}
+
+/** Onglet Nomenclature (maquette f21-lot3a) : comptage de ce qui est posé, export CSV. */
+function Nomenclature(p: PropsPanneauReseaux) {
+  const n = p.nomenclature ?? { appareils: [], cables: [] };
+  if (!n.appareils.length && !n.cables.length) return <p className="planche-reseaux-vide" data-planche-reseaux-nomenclature>{t("planche.reseaux.nomenclature-vide")}</p>;
+  const total = n.appareils.reduce((s, l) => s + l.nombre, 0);
+  return (
+    <div data-planche-reseaux-nomenclature>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.appareils")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.pose.local")}</th>
+            <th>{t("planche.reseaux.genre")}</th>
+            <th>{t("planche.reseaux.trame.reperes")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.appareils.map((l) => (
+            <tr key={`${l.local ?? ""}|${l.element?.id ?? l.genre}|${l.reperes[0] ?? ""}`} data-planche-reseaux-nomenclature-appareil={l.local ?? "hors-local"}>
+              <td>{l.nomLocal ?? <i>{t("planche.reseaux.nomenclature.hors-local")}</i>}</td>
+              <td>
+                {l.element ? l.element.nom : t(`planche.reseaux.genre.${l.genre}` as CleMessage)}
+                {l.element && <span className="planche-reseaux-detail"> {t("planche.reseaux.nomenclature.bibliotheque", { version: String(l.element.version) })}</span>}
+              </td>
+              <td>{reperesRegroupes(l.reperes, t("planche.reseaux.nomenclature.jusqua"))}</td>
+              <td className="n">{l.nombre}</td>
+            </tr>
+          ))}
+          <tr>
+            <td colSpan={3}>
+              <b>{t("planche.reseaux.nomenclature.total")}</b>
+            </td>
+            <td className="n" data-planche-reseaux-nomenclature-total={total}>
+              <b>{total}</b>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p className="planche-reseaux-cables-titre"><b>{t("planche.reseaux.nomenclature.cables")}</b></p>
+      <table className="planche-reseaux-table">
+        <thead>
+          <tr>
+            <th>{t("planche.reseaux.circuit")}</th>
+            <th>{t("planche.reseaux.cable")}</th>
+            <th className="n">{t("planche.reseaux.nomenclature.nombre-cables")}</th>
+            <th className="n">{t("planche.reseaux.longueur")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.cables.map((l) => (
+            <tr key={l.circuit} data-planche-reseaux-nomenclature-circuit={l.circuit}>
+              <td>{l.nom}</td>
+              <td>{l.cable ?? t("planche.reseaux.non-saisi")}</td>
+              <td className="n">{l.nombre}</td>
+              <td className="n">{l.longueur === null ? t("planche.reseaux.non-evaluee") : `${texteMetres(l.longueur, p.separateur)} m`}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="planche-reseaux-boutons">
+        <button type="button" className="primaire" onClick={p.onExporterNomenclature} data-planche-reseaux-exporter-csv>
+          {t("planche.reseaux.nomenclature.exporter")}
+        </button>
+      </div>
+      <div className="planche-reseaux-encart">{t("planche.reseaux.nomenclature.encart")}</div>
     </div>
   );
 }
