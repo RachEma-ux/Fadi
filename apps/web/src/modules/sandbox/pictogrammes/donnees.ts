@@ -303,6 +303,7 @@ export const PICTOGRAMMES: Readonly<Record<string, DonneesPictogramme>> = {
   "tabler:playlist-add": {"trait":[["path",{"d":"M19 8h-14"}],["path",{"d":"M5 12h9"}],["path",{"d":"M11 16h-6"}],["path",{"d":"M15 16h6"}],["path",{"d":"M18 13v6"}]]},
   "tabler:playlist-x": {"trait":[["path",{"d":"M19 8h-14"}],["path",{"d":"M5 12h7"}],["path",{"d":"M12 16h-7"}],["path",{"d":"M16 14l4 4"}],["path",{"d":"M20 14l-4 4"}]]},
   "tabler:plug": {"trait":[["path",{"d":"M9.785 6l8.215 8.215l-2.054 2.054a5.81 5.81 0 1 1 -8.215 -8.215l2.054 -2.054"}],["path",{"d":"M4 20l3.5 -3.5"}],["path",{"d":"M15 4l-3.5 3.5"}],["path",{"d":"M20 9l-3.5 3.5"}]]},
+  "tabler:plug-connected": {"trait":[["path",{"d":"M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5"}],["path",{"d":"M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5"}],["path",{"d":"M3 21l2.5 -2.5"}],["path",{"d":"M18.5 5.5l2.5 -2.5"}],["path",{"d":"M10 11l-2 2"}],["path",{"d":"M13 14l-2 2"}]]},
   "tabler:plus": {"trait":[["path",{"d":"M12 5l0 14"}],["path",{"d":"M5 12l14 0"}]],"plein":[["path",{"d":"M12 4a1 1 0 0 1 1 1v6h6a1 1 0 0 1 0 2h-6v6a1 1 0 0 1 -2 0v-6h-6a1 1 0 0 1 0 -2h6v-6a1 1 0 0 1 1 -1"}]]},
   "tabler:point": {"trait":[["path",{"d":"M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"}]],"plein":[["path",{"d":"M12 7a5 5 0 1 1 -4.995 5.217l-.005 -.217l.005 -.217a5 5 0 0 1 4.995 -4.783z"}]]},
   "tabler:point-off": {"trait":[["path",{"d":"M9.15 9.194a4 4 0 0 0 5.697 5.617m1.153 -2.811a4 4 0 0 0 -4 -4"}],["path",{"d":"M3 3l18 18"}]]},

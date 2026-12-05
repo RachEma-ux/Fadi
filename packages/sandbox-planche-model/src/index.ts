@@ -48,6 +48,7 @@ export * from "./plier-f02.js";
 export * from "./toitures.js";
 export * from "./reseaux-electriques.js";
 export * from "./appareils-electriques.js";
+export * from "./trace-cables.js";
 export * from "./escaliers.js";
 export * from "./objet-escalier-v2.js";
 export * from "./poser-garde-etude-escalier-v2.js";
