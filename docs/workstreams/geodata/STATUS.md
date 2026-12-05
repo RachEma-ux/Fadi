@@ -373,3 +373,13 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 ## Préconditions de clôture
 
 Release de production et recette d'usage par le maître d'ouvrage.
+
+## Colorgram CG-A — noyau pur (5 décembre 2026)
+
+- Issue #692 ; branche locale `claude/colorgram-cg-a` sur `main@b446dbe8` ; aucune PR (ordre avec #687 à arrêter).
+- Noyau `packages/geodata-model/src/colorgram/` livré par **Codex 1** (commit `11d33581`), revu et corrigé par Claude
+  (8 défauts : ambiance et verrou non validés à l'exécution, métadonnées non réhydratables, Origine par position,
+  nuances et hasard non finis, sortie non revalidée, textes non bornés). Suivi : `colorgram/CG-A/`.
+- Preuves locales : `check-module-deps` conforme ; `npm run typecheck` vert ; `geodata-model` 341 tests verts (44
+  Colorgram) ; `npm test` : tous les paquets et le web verts, API 1 259 tests verts et 34 fichiers non collectés faute
+  de base PostGIS de test (`TestDatabaseRefusal: TARGET_REQUIRED`) ; `npm run build` vert. CI non lancée.

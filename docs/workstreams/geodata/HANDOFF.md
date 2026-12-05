@@ -208,3 +208,10 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 ## Arrêt sûr
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
+
+## Colorgram CG-A — reprise (5 décembre 2026)
+
+Noyau pur Colorgram prêt en local sur `claude/colorgram-cg-a` (base `b446dbe8`, diff initial de Codex 1, revue et
+corrections Claude). Prochaine action : quand l'ordre avec #687 est arrêté, pousser la branche, ouvrir la PR, CI verte.
+Signatures publiées à CG-B inchangées ; écarts de comportement listés dans `colorgram/CG-A/HISTORIQUE.md`. Retour
+arrière : retirer le dossier `colorgram/` et la ligne d'export de `packages/geodata-model/src/index.ts`.
