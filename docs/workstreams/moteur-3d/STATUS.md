@@ -11,7 +11,7 @@ Mis à jour : 2026-12-03 (UTC).
 Baseline `main@3527869`. Les deux copies JavaScript/TypeScript de la navigation ont été comparées à l’octet avant extraction.
 Atelier et Sandbox consomment `apps/web/src/lib/moteur-3d/navigation.ts`. Le type est défini dans ce module pur et réexporté
 par les entrées UI existantes. Les valeurs par défaut et préférences restent dans leurs hôtes. Le garde Sandbox autorise
-ce seul fichier en plus des bibliothèques déjà admises. Les recettes navigateur hôtes et P.118 restent à vérifier en CI.
+ce seul fichier en plus des bibliothèques déjà admises. CAD-07 vérifie C10 à son nouvel emplacement. Les recettes navigateur hôtes et P.118 restent à vérifier en CI.
 
 ## Faits vérifiés
 
