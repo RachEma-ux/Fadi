@@ -10,7 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { cleImageTexture, coordonneesTexture, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { cleImageTexture, coordonneesCalees, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -235,7 +235,8 @@ export function geometrieFacesTexturees(faces: readonly FaceVisible[], t: Pick<T
   const uv: number[] = [];
   for (const f of faces) {
     const tri = trianglesFace(f);
-    const c = coordonneesTexture(f.exterieur, f.normale, t, tri) ?? tri.flatMap(() => [0, 0]);
+    // (F12, lot 5b) Calage de la face (plan, boîte, cylindre), sinon plaquage par défaut.
+    const c = coordonneesCalees(f.exterieur, f.normale, t, f.calage, tri) ?? tri.flatMap(() => [0, 0]);
     for (const p of tri) {
       pos.push(p.x, p.y, p.z);
       nor.push(f.normale.x, f.normale.y, f.normale.z);
@@ -277,6 +278,8 @@ function geometrieSegments(segments: readonly (readonly [Vec3, Vec3])[]): THREE.
   return g;
 }
 
+/** (F12, lot 5b) Poignées de « Caler la texture » : rouge déplace, verte tourne, bleue étire (couleurs des axes). */
+const COULEURS_POIGNEES_CALAGE = { deplacer: "#d62828", tourner: "#2a9d3c", etirer: "#2f6fed" } as const;
 /** (Cas 2, lot 7) Couleurs du surlignage des différences : celles des états « conforme », « à reprendre », « refusé ». */
 const COULEUR_DIFF_AJOUTE = "#2f6f4f";
 const COULEUR_DIFF_MODIFIE = "#b54708";
@@ -355,6 +358,8 @@ export class VuePlanche {
   private readonly groupeConge = new THREE.Group();
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
+  /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
+  private readonly groupeCalage = new THREE.Group();
   /** (F21, lot 1) Symboles des appareils électriques posés et aperçu de la trame de luminaires. */
   private readonly groupeReseaux = new THREE.Group();
   private etiquettesReseaux: Etiquette[] = [];
@@ -507,7 +512,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -739,6 +744,34 @@ export class VuePlanche {
       this.groupeCalepinage.add(l, axe, depart);
     }
     this.rendre();
+  }
+
+  /**
+   * (F12, lot 5b ; maquette f12-lot5c-caler.png) Poignées de « Caler la texture » (rouge déplace, verte tourne, bleue
+   * étire la taille du motif) et cadre pointillé d'un motif, en coordonnées monde. `null` efface.
+   */
+  poserApercuCalage(d: { readonly deplacer: Vec3; readonly tourner: Vec3; readonly etirer: Vec3; readonly cadre: readonly Vec3[] } | null): void {
+    vider(this.groupeCalage);
+    if (d) {
+      const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+      const cadre = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(d.cadre.map(v)), new THREE.LineDashedMaterial({ color: "#1f1f1f", dashSize: 0.05, gapSize: 0.04, depthTest: false }));
+      cadre.computeLineDistances();
+      cadre.renderOrder = 5;
+      cadre.name = "cadre";
+      this.groupeCalage.add(cadre);
+      for (const [nom, p, couleur] of [["deplacer", d.deplacer, COULEURS_POIGNEES_CALAGE.deplacer], ["tourner", d.tourner, COULEURS_POIGNEES_CALAGE.tourner], ["etirer", d.etirer, COULEURS_POIGNEES_CALAGE.etirer]] as const) {
+        const pt = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v(p)]), new THREE.PointsMaterial({ color: couleur, size: 14, sizeAttenuation: false, depthTest: false }));
+        pt.renderOrder = 6;
+        pt.name = nom;
+        this.groupeCalage.add(pt);
+      }
+    }
+    this.rendre();
+  }
+
+  /** Poignées de calage montrées (recette) : leurs noms, vide sans barre. */
+  poigneesCalageAffichees(): readonly string[] {
+    return this.groupeCalage.children.filter((x) => x instanceof THREE.Points).map((x) => x.name);
   }
 
   /** Nombre de contours d'éléments de l'aperçu du calepinage (recette) ; `null` sans aperçu. */

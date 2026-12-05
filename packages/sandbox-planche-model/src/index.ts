@@ -41,6 +41,7 @@ export * from "./menuiseries.js";
 export * from "./dalles.js";
 export * from "./calepinage.js";
 export * from "./textures.js";
+export * from "./calage-texture.js";
 export * from "./modification-f02.js";
 export * from "./etirer-f02.js";
 export * from "./copier-chemin-f02.js";

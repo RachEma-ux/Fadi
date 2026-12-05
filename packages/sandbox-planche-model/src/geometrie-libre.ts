@@ -58,6 +58,7 @@ import { type ControleCourbe, MSG_COURBE_CROISEE, MSG_COURBE_NON_PLANE, SEGMENTS
 import { triangulerFace } from "./maillage.js";
 import { definitionsCitees, MOTIF_RETOUCHE_VOLUME } from "./volume-compose-refs.js";
 import type { VolumeCompose } from "./volume-compose.js";
+import type { CalageTexture } from "./calage-texture.js";
 import { type Annotations, type AnnotationsMutables, type Extrusion, type LienPiece, ANNOTATIONS_VIDES, genreAnnotation } from "./annotations.js";
 import {
   type BoutPiece,
@@ -113,6 +114,8 @@ export interface Face {
   readonly masquee?: boolean;
   /** (Cas 2, lot 4) Balise de la face nue. */
   readonly balise?: Id;
+  /** (F12, lot 5b) Calage de la texture de sa matière (`calage-texture.ts`) ; absent = plaquage par défaut. */
+  readonly calage?: CalageTexture;
 }
 
 /** (F03, lot 0) « libre » : courbe de Bézier ou courbe par points, qui garde sa définition (`controle`). */
@@ -1401,6 +1404,7 @@ function reconstruirePlan(
     recto: string | undefined,
     verso: string | undefined,
     masquee?: boolean,
+    calage?: CalageTexture,
   ): void => {
     const r = regions[ri] as (typeof regions)[number];
     const n = orienter(normale);
@@ -1413,6 +1417,7 @@ function reconstruirePlan(
       ...(recto !== undefined ? { materiauRecto: recto } : {}),
       ...(verso !== undefined ? { materiauVerso: verso } : {}),
       ...(masquee ? { masquee: true } : {}),
+      ...(calage ? { calage } : {}),
     };
     c.faces.set(id, f);
     faites.add(ri);
@@ -1448,7 +1453,8 @@ function reconstruirePlan(
       const libre = candidates.find((a) => !prises.has(a.f.id));
       const id = libre ? libre.f.id : t.id("f");
       prises.add(id);
-      poser(ri, id, doyenne.f.normale, doyenne.f.materiauRecto, doyenne.f.materiauVerso);
+      // (F12, lot 5b) Une face coupée garde le calage de sa texture (coordonnées absolues du contexte).
+      poser(ri, id, doyenne.f.normale, doyenne.f.materiauRecto, doyenne.f.materiauVerso, undefined, doyenne.f.calage);
       continue;
     }
     const src = sources.find((s) => s.s.role === "face" && dansRegion2(ech, s.ext, s.trous));
@@ -3989,6 +3995,18 @@ export function peindreFaces(m: Modele, faces: readonly Id[], materiau: Id | nul
       if (!f) continue;
       const { materiauRecto: _ancien, ...reste } = f;
       c.faces.set(id, materiau ? { ...reste, materiauRecto: materiau } : reste);
+    }
+  });
+}
+
+/** (F12, lot 5b) Pose ou retire (`null`) le calage de texture de faces du contexte, en un pas. */
+export function poserCalagesFaces(m: Modele, calages: ReadonlyMap<Id, CalageTexture | null>, o: OptionsContexte = {}): Resultat {
+  return operer(m, o.dans, (_t, c) => {
+    for (const [id, k] of calages) {
+      const f = c.faces.get(id);
+      if (!f) continue;
+      const { calage: _ancien, ...reste } = f;
+      c.faces.set(id, k ? { ...reste, calage: k } : reste);
     }
   });
 }
