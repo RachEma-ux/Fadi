@@ -10,6 +10,7 @@ export * from "./profiles.js";
 export * from "./assemblages.js";
 export * from "./debit.js";
 export * from "./debit-panneaux.js";
+export * from "./optimisation-decoupe.js";
 export * from "./panneaux-bois.js";
 export * from "./controle.js";
 export * from "./emplacement.js";
