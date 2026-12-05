@@ -12,6 +12,7 @@ import { adminRouter } from "./admin.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { consultationRouter } from "./consultation.js";
+import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
@@ -46,6 +47,8 @@ geodataRouter.get("/espace", async (req, res) => {
 geodataRouter.use(consultationRouter);
 // Registre universel des sources (SU-1) : lecture SQL et diagnostic, aucune exécution.
 geodataRouter.use(registreSourcesRouter);
+// Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
+geodataRouter.use(disponibiliteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);

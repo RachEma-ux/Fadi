@@ -15,7 +15,8 @@
  * D-GD-29 : l'interface ne garde aucune donnée) ; aucun compte n'est requis. Il charge ensuite le registre des sources de
  * prix immobiliers (`prix/prix-sources.json` → `geodata_prix_sources`, idempotent) ; `--prix-sources` fait ces deux
  * étapes seules. `--archiver` charge aussi le registre universel des sources (`registre/registre-universel-v2.json` →
- * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée) ; `--registre-sources` fait l'archive
+ * tables `geodata_registre_*`, SU-1, idempotent par empreinte ; aucune source activée), puis les correspondances de la
+ * matrice de disponibilité (`registre/disponibilite-correspondances.json` → `geodata_disponibilite_*`, SU-4) ; `--registre-sources` fait l'archive
  * et ce chargement seuls.
  * `--livraison` (D-GD-29, à la place de `--preparateur` / `--publier-par`) : les fiches livrées sont préparées et publiées
  * par la chaîne de livraison elle-même, sans compte (`preparee_par` et `publiee_par` nuls, journal « livraison ») — c'est
@@ -59,6 +60,7 @@ import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
+import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
 
 /** Sources provisoires admises sur cet environnement (D-GD-54, `GEODATA_SOURCES_PROVISOIRES=oui`). */
@@ -348,6 +350,12 @@ async function registreSources(pool: Pool) {
     console.log(ligneBilanRegistreSources(await chargerRegistreSources(pool, dossierFiches())));
   } catch (e) {
     console.error(`Registre universel des sources non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+  // Correspondances de la matrice de disponibilité (SU-4) : après le registre, dont elles citent les sous-familles.
+  try {
+    console.log(ligneBilanDisponibilite(await chargerCorrespondancesDisponibilite(pool, dossierFiches())));
+  } catch (e) {
+    console.error(`Correspondances de disponibilité non chargées : ${e instanceof Error ? e.message : e}`);
   }
 }
 
