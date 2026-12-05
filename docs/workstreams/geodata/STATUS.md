@@ -373,3 +373,14 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 ## Préconditions de clôture
 
 Release de production et recette d'usage par le maître d'ouvrage.
+
+## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
+
+- Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
+- CG-A : noyau `packages/geodata-model/src/colorgram/` de Codex 1, revu par Claude (repris de #705 `68ab1d5d` : 8
+  défauts corrigés, dont Origine restaurée par ID puis par rôle). CG-B : panneau `panneaux/colorgram/` de Codex 2, roue
+  dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de projet, #707), ambiances affichées en français. CG-D :
+  recette `tests/recette-colorgram-cgd/` de Dot (29 tests `node:test`, hors CI pour l'instant).
+- Preuves locales : `npm run typecheck` vert ; `geodata-model` 342 tests verts ; web GeoData 112 tests verts ; recette
+  CG-D 29/29 ; `npm run build` vert. CI : sur la PR.
+- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio).
