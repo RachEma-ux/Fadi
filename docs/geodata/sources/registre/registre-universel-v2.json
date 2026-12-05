@@ -21,9 +21,9 @@
   "comptages": {
     "entrees": 109,
     "niveaux_preuve": {
-      "D": 64,
+      "D": 76,
       "R": 6,
-      "C": 35,
+      "C": 23,
       "V": 3,
       "X": 1
     },
@@ -2482,28 +2482,28 @@
       "jeu_ou_service": "EPSG Dataset",
       "territoire_declare": "Monde",
       "url_documentaire": "https://epsg.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Registre et export selon termes",
-      "formats": "SQL/JSON à confirmer",
-      "licence_indicative": "Conditions EPSG à vérifier",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Registre EPSG en ligne ; téléchargement après acceptation des conditions (base MS-Access, scripts SQL Oracle/MySQL/PostgreSQL)",
+      "formats": "MS-Access, scripts SQL",
+      "licence_indicative": "Conditions d'utilisation EPSG (IOGP) : gratuit ; usage, copie et diffusion permis sous conditions ; diffusion à but lucratif interdite ; propriété IOGP à mentionner",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "CRS et transformations : domaine de validité obligatoire",
-      "statut": "candidate",
+      "limites": "CRS et transformations : domaine de validité obligatoire ; sous-ensembles incomplets sans les éléments de la note IOGP 7-1 annexe A ; aucune modification de paramètre attribuable à EPSG ; édition (version du jeu) à fixer à l'acquisition",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
         "tuiles": "inconnu",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2521,6 +2521,20 @@
         "prochaine_action": "Portail non restitué. Identifier édition EPSG Dataset, API/export officiel et conditions IOGP.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://epsg.org/terms-of-use.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://epsg.org/",
+        "urls": [
+          "https://epsg.org/terms-of-use.html"
+        ],
+        "constat": "Conditions d'utilisation EPSG lues : propriété IOGP, gratuité, formats MS-Access et SQL, acceptation à l'enregistrement.",
+        "droits_motif": "Les conditions IOGP permettent explicitement usage, copie et diffusion (mention de la propriété IOGP, information des destinataires, modifications limitées au tableau 1) ; la diffusion à but lucratif est interdite et l'usage dans un produit commercial n'est admis que si la valeur vient de l'apport du fournisseur : commercial laissé inconnu ; tuiles sans objet, inconnu.",
+        "manques": "Numéro d'édition du jeu ; API éventuelle non documentée sur la page lue ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -2942,31 +2956,31 @@
     {
       "id": "GL-SRTM",
       "producteur": "NASA / USGS",
-      "jeu_ou_service": "SRTM/NASADEM",
+      "jeu_ou_service": "NASADEM Merged DEM Global 1 arc second V001 (NASADEM_HGT.001, DOI 10.5067/MEASURES/NASADEM/NASADEM_HGT.001)",
       "territoire_declare": "Quasi mondial",
-      "url_documentaire": "https://www.earthdata.nasa.gov/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Earthdata catalogue et auth à préciser",
-      "formats": "Raster",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Catalogue Earthdata / LP DAAC (collection en nuage LPCLOUD, CMR C2763264762-LPCLOUD) ; modalités d'authentification non lues sur la page",
+      "formats": "HGT en dalles de 1° × 1° (variante NetCDF4 : collection NASADEM_NC distincte)",
+      "licence_indicative": "Données NASA « openly shared, without restriction » (EOSDIS Data Use and Citation Guidance) ; politique Earthdata : données de missions NASA sous CC0 sauf mention contraire",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Couverture latitude et datum selon produit",
-      "statut": "candidate",
+      "limites": "Couverture terres 60° N – 56° S ; acquisition février 2000 ; altitudes rapportées à un géoïde non nommé sur la page lue ; résolution 1″ (≈ 30 m)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2982,6 +2996,21 @@
         "prochaine_action": "Identifier NASADEM_HGT version et catalogue Earthdata; vérifier datum EGM96, format et accès.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.earthdata.nasa.gov/",
+        "urls": [
+          "https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+          "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"
+        ],
+        "constat": "Produit précis identifié (NASADEM_HGT v001), DOI, couverture, format et politique d'usage lus.",
+        "droits_motif": "La fiche de catalogue déclare un partage sans restriction et la politique Earthdata place les données de missions conduites par la NASA sous CC0 : tous les usages autorisés (ne pas suggérer d'approbation de la NASA).",
+        "manques": "Géoïde de référence et procédure d'accès (Earthdata Login) à confirmer ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -3473,29 +3502,29 @@
       "jeu_ou_service": "CMIP6 projections climatiques",
       "territoire_declare": "Monde selon modèle",
       "url_documentaire": "https://esgf-node.llnl.gov/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "ESGF / CDS, sous-ensembles",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "ESGF / CDS, sous-ensembles (nœud d'accès à confirmer)",
       "formats": "NetCDF",
-      "licence_indicative": "Licence selon modèle",
+      "licence_indicative": "CC BY 4.0 pour toutes les données CMIP6 depuis octobre 2022 (conditions d'utilisation CMIP6 v6.2 du 12 octobre 2022)",
       "politique_candidate": [
         "Hybride",
         "Permanent"
       ],
-      "limites": "Scénarios SSP, ensemble, horizon ; pas prévisions certaines",
-      "statut": "candidate",
+      "limites": "Scénarios SSP, ensemble, horizon ; pas des prévisions certaines ; l'attribut « license » des fichiers anciens peut être obsolète (la page de licence CMIP6 prévaut)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3512,6 +3541,20 @@
         "prochaine_action": "Identifier expérience, scénario SSP, modèle et ensemble CMIP6 via ESGF; droits par modèle.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-2.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://esgf-node.llnl.gov/",
+        "urls": [
+          "https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-2.html"
+        ],
+        "constat": "Conditions d'utilisation CMIP6 lues : CC BY 4.0, obligations de citation et de remerciement.",
+        "droits_motif": "Les conditions CMIP6 v6.2 placent les données sous CC BY 4.0 (tous les groupes ont levé NC/SA en octobre 2022) : tous les usages autorisés avec citation, remerciements WCRP/ESGF et table des modèles.",
+        "manques": "Choix expérience / modèle / membre ; nœud ESGF actif non vérifié ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -3827,29 +3870,29 @@
       "producteur": "FAO",
       "jeu_ou_service": "AQUASTAT",
       "territoire_declare": "Pays",
-      "url_documentaire": "https://www.fao.org/aquastat/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Base et fichiers à qualifier",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://www.fao.org/aquastat/en/databases/index.html",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Système de diffusion AQUASTAT (tableau de bord FAO, téléchargement jusqu'à 100 000 points)",
+      "formats": "Tableaux (format de fichier non précisé sur les pages lues)",
+      "licence_indicative": "Conditions des bases statistiques FAO : CC BY 4.0 sauf mention contraire dans les métadonnées, complétée de conditions FAO (pas d'usage promotionnel commercial ; données de tiers possibles)",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Échelles et périodes des ressources en eau",
-      "statut": "candidate",
+      "limites": "Granularité nationale ; plus de 180 variables par pays et par an depuis 1960 ; données de tiers éventuellement soumises au consentement du fournisseur (métadonnées de chaque variable à lire)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3866,6 +3909,22 @@
         "prochaine_action": "Redirection FAO seulement. Identifier série AQUASTAT et téléchargement/API officiel; granularité nationale.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.fao.org/contact-us/terms/db-terms-of-use",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.fao.org/aquastat/",
+        "urls": [
+          "https://www.fao.org/aquastat/en/databases/index.html",
+          "https://www.fao.org/platforms/water-scarcity/news/detail/yearly-data-released-in-the-new-dissemination-system-of-aquastat/en",
+          "https://www.fao.org/contact-us/terms/db-terms-of-use"
+        ],
+        "constat": "Bases AQUASTAT listées (base principale pays, calendriers culturaux, irrigation infranationale, barrages, institutions) ; nouveau système de diffusion annuel ; conditions FAO lues.",
+        "droits_motif": "La FAO publie ses bases statistiques sous CC BY 4.0 (copie, adaptation, rediffusion) ; les conditions additionnelles interdisent l'usage en lien avec la promotion d'une entreprise commerciale : commercial laissé inconnu.",
+        "manques": "Format de téléchargement et métadonnées de licence par variable non lus ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4018,17 +4077,17 @@
       "producteur": "Convention sur les zones humides",
       "jeu_ou_service": "Ramsar Sites Information Service",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://rsis.ramsar.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Fiches et géométries à qualifier",
-      "formats": "SIG/HTML",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://rsis.ramsar.org/about",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Base consultable RSIS ; fiches RIS téléchargeables ; jeux de données exportables ; limites SIG « where available »",
+      "formats": "RIS (documents), exports de données, limites SIG (format non précisé)",
+      "licence_indicative": "Aucune licence publiée sur la page lue ; « open access to the RSIS and its data » déclaré par le Secrétariat",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Couverture limitée aux sites recensés",
-      "statut": "candidate",
+      "limites": "Couverture limitée aux sites inscrits ; exactitude sous la responsabilité de l'autorité administrative de chaque Partie ; limites SIG pas toujours disponibles",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4056,36 +4115,50 @@
         "prochaine_action": "Portail non restitué. Identifier export RSIS et restrictions de réutilisation des limites.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://rsis.ramsar.org/about",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://rsis.ramsar.org/",
+        "urls": [
+          "https://rsis.ramsar.org/about"
+        ],
+        "constat": "Page « about » du RSIS lue : contenu, exports, limites SIG, accès ouvert sans licence.",
+        "droits_motif": "Accès ouvert déclaré sans licence de réutilisation : aucun usage ne peut être dit autorisé ni refusé.",
+        "manques": "Licence de réutilisation à demander au Secrétariat (ramsar@ramsar.org) ; format des exports ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-GFW",
-      "producteur": "Université du Maryland / producteurs Global Forest Watch",
-      "jeu_ou_service": "Hansen Global Forest Change",
+      "producteur": "Université du Maryland (Hansen/UMD/Google/USGS/NASA) ; Global Forest Watch = plateforme de diffusion",
+      "jeu_ou_service": "Hansen Global Forest Change v1.12 (2000–2024)",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://www.globalforestwatch.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Téléchargement de l'édition originale à qualifier",
-      "formats": "GeoTIFF",
-      "licence_indicative": "À vérifier sur jeu et release",
+      "url_documentaire": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement direct de granules 10° × 10° (listes d'URL par couche) ; aussi Google Earth Engine UMD/hansen/global_forest_change_2024_v1_12",
+      "formats": "GeoTIFF 8 bits, ≈ 1″ (≈ 30 m)",
+      "licence_indicative": "Creative Commons Attribution 4.0 International (crédit « Source: Hansen/UMD/Google/USGS/NASA »)",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Perte de couvert arboré ≠ déforestation permanente ; GFW distributeur/plateforme",
-      "statut": "candidate",
+      "limites": "Perte de couvert arboré ≠ déforestation permanente ; gain seulement 2000–2012 ; couverture 80° N – 60° S ; une v1.13 (2025) est signalée par le catalogue Earth Engine",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4104,6 +4177,21 @@
         "prochaine_action": "Identifier Hansen Global Forest Change version, licence et méthode; perte de couvert ≠ déforestation.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.globalforestwatch.org/",
+        "urls": [
+          "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+          "https://developers.google.com/earth-engine/datasets/catalog/UMD_hansen_global_forest_change_2024_v1_12"
+        ],
+        "constat": "Édition v1.12 identifiée sur la page du producteur : couches, format, dalles, licence.",
+        "droits_motif": "Page de l'édition originale : CC BY 4.0 explicite : tous les usages autorisés avec attribution.",
+        "manques": "Choix v1.12 / v1.13 à fixer ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4251,31 +4339,31 @@
     {
       "id": "GL-FLOOD",
       "producteur": "Commission européenne JRC / CEMS",
-      "jeu_ou_service": "Global river flood hazard maps / GloFAS",
+      "jeu_ou_service": "Global river flood hazard maps (CEMS), version 2.1.2 ; GloFAS (prévisions) hors de cette fiche",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://global-flood.emergency.copernicus.eu/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Catalogue et données de scénarios à qualifier",
-      "formats": "GeoTIFF/NetCDF",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement sur le dépôt ouvert du JRC (dossiers par période de retour RP<XXX>)",
+      "formats": "GeoTIFF, grille 3″ (≈ 90 m)",
+      "licence_indicative": "Open Data Commons Open Database License v1.0 (README du JRC)",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Aléa modélisé ; pas carte réglementaire locale",
-      "statut": "candidate",
+      "limites": "Aléa modélisé pour sept périodes de retour ; terres seulement, plans d'eau exclus ; pas une carte réglementaire locale ; prévisions GloFAS non couvertes",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4292,6 +4380,20 @@
         "prochaine_action": "Portail CEMS sans contenu lisible. Identifier collection exacte JRC hazard et GloFAS séparément.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://global-flood.emergency.copernicus.eu/",
+        "urls": [
+          "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt"
+        ],
+        "constat": "README du jeu lu : produit, version, résolution, format, couverture, licence, citation (Baugh et al., 2024).",
+        "droits_motif": "ODbL 1.0 déclarée par le producteur : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées.",
+        "manques": "Liste exacte des périodes de retour ; GloFAS à scinder en fiche distincte si requis ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4344,19 +4446,19 @@
     {
       "id": "GL-GEM",
       "producteur": "Global Earthquake Model Foundation",
-      "jeu_ou_service": "Global seismic hazard / exposure",
+      "jeu_ou_service": "Global Seismic Hazard Map v2023.1.0 (PGA, 10 % en 50 ans, rocher Vs30 760–800 m/s)",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://www.globalquakemodel.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Produits et licence à qualifier",
-      "formats": "Raster/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://zenodo.org/records/8409647",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement Zenodo (archive ZIP, DOI 10.5281/zenodo.8409647) ; modèle d'exposition ouvert (niveau admin 1) sur GitHub ; versions détaillées sur demande de licence",
+      "formats": "ZIP (carte PGA 475 ans) ; modèles OpenQuake NRML",
+      "licence_indicative": "Creative Commons BY-NC-SA 4.0",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Ne remplace pas le règlement parasismique local",
-      "statut": "candidate",
+      "limites": "Ne remplace pas le règlement parasismique local ; valeurs interpolées sur points ≈ 6 km ; moins fiables là où l'aléa varie vite ; une version plus récente que v2023.1.0 est signalée",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4365,7 +4467,7 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
+        "commercial": "refuse",
         "partage": "inconnu",
         "telechargement": "inconnu",
         "export": "inconnu"
@@ -4384,6 +4486,21 @@
         "prochaine_action": "Identifier modèle d’aléa/risque, version, licence commerciale et période de retour.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://zenodo.org/records/8409647",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.globalquakemodel.org/",
+        "urls": [
+          "https://zenodo.org/records/8409647",
+          "https://www.globalquakemodel.org/product/global-exposure-model"
+        ],
+        "constat": "Dépôt Zenodo de la carte d'aléa et page du modèle d'exposition lus : version, contenu, licence CC BY-NC-SA 4.0, licence commerciale sur demande.",
+        "droits_motif": "CC BY-NC-SA 4.0 : usage commercial explicitement exclu (refusé) ; les autres usages ne sont permis qu'à des fins non commerciales, ce qui dépend de la nature de l'exploitation Fadi (non qualifiée) : inconnus.",
+        "manques": "Licence commerciale GEM à demander ; version la plus récente ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4391,17 +4508,17 @@
       "producteur": "CRED / UCLouvain",
       "jeu_ou_service": "EM-DAT catastrophes et dommages",
       "territoire_declare": "Pays/événements",
-      "url_documentaire": "https://www.emdat.be/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Accès selon compte et licence",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://doc.emdat.be/docs/legal/terms-of-use/",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Compte après acceptation des conditions ; accès gratuit réservé aux organismes académiques, à but non lucratif, publics internationaux et médias ; licence annuelle payante pour tout autre usager",
+      "formats": "Tableaux (export du portail)",
+      "licence_indicative": "Conditions d'utilisation EM-DAT (CRED / UCLouvain) ; licence commerciale distincte",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Biais déclaratifs et granularité pays ; droits commerciaux à vérifier",
-      "statut": "candidate",
+      "limites": "Biais déclaratifs et granularité pays/événement ; usage commercial seulement sous licence annuelle écrite",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4410,10 +4527,10 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
+        "commercial": "refuse",
+        "partage": "refuse",
         "telechargement": "inconnu",
-        "export": "inconnu"
+        "export": "refuse"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4429,25 +4546,39 @@
         "prochaine_action": "Portail non restitué. Examiner conditions d’accès EM-DAT et droit commercial; événements agrégés.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://doc.emdat.be/docs/legal/terms-of-use/",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.emdat.be/",
+        "urls": [
+          "https://doc.emdat.be/docs/legal/terms-of-use/"
+        ],
+        "constat": "Conditions d'utilisation EM-DAT lues : public admis, interdictions, citation obligatoire.",
+        "droits_motif": "Les conditions interdisent toute rediffusion de la base ou d'une partie substantielle, les bases dérivées et l'usage commercial sans licence : partage, export et commercial refusés ; les autres usages dépendent du statut de l'usager (non qualifié) : inconnus.",
+        "manques": "Statut de Fadi au regard des conditions ; licence commerciale ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-CLIMATECENTRAL",
       "producteur": "Climate Central",
-      "jeu_ou_service": "Coastal Risk Screening / CoastalDEM",
+      "jeu_ou_service": "CoastalDEM v3.0 (MNT côtier mondial 30 m)",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://www.climatecentral.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Consultation et accès sous licence selon produit",
-      "formats": "Cartes/raster si accord",
-      "licence_indicative": "Commerciale à qualifier",
+      "url_documentaire": "https://www.climatecentral.org/climate-services/coastaldem",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Licence annuelle payante via l'équipe commerciale ; échantillon téléchargeable ; licences par pays possibles",
+      "formats": "Raster livré par téléchargement (format non précisé sur la page lue)",
+      "licence_indicative": "Produit commercial sous accord de licence annuel ; « AS IS » ; conditions d'utilisation Climate Central",
       "politique_candidate": [
         "Distant",
         "Hybride"
       ],
-      "limites": "Présélection, pas dimensionnement hydraulique",
-      "statut": "candidate",
+      "limites": "Présélection, pas dimensionnement hydraulique ; produit modélisé ; jusqu'à 120 m au-dessus de la marée haute ; l'outil gratuit Coastal Risk Finder n'est pas un accès au jeu",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4475,24 +4606,38 @@
         "prochaine_action": "Identifier CoastalDEM et scénarios; demander licence commerciale, ne pas déduire risque réglementaire.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.climatecentral.org/climate-services/coastaldem",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.climatecentral.org/",
+        "urls": [
+          "https://www.climatecentral.org/climate-services/coastaldem"
+        ],
+        "constat": "Page produit CoastalDEM lue : version 3.0, résolution, couverture, mode de licence commerciale.",
+        "droits_motif": "Droits fixés par un contrat non publié : aucun usage qualifiable sans l'accord.",
+        "manques": "Contrat de licence et prix ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-VIIRS",
       "producteur": "Earth Observation Group / NOAA VIIRS",
-      "jeu_ou_service": "Nighttime lights composites",
+      "jeu_ou_service": "VIIRS Nighttime Lights annuels (VNL V2.1 / V2.2) de l'Earth Observation Group",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://eogdata.mines.edu/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Fichiers et conditions d'accès à qualifier",
-      "formats": "GeoTIFF",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://eogdata.mines.edu/products/vnl",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement de fichiers sur eogdata.mines.edu (compte EOG signalé sur le site ; obligation non précisée pour VNL)",
+      "formats": "GeoTIFF compressé (gz) EPSG:4326",
+      "licence_indicative": "« Many of the VIIRS Nighttime Lights data are available under CC BY 4.0 » ; document de licence distinct non lu",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Radiance nocturne, pas pollution lumineuse au niveau du sol",
-      "statut": "candidate",
+      "limites": "Radiance nocturne, pas pollution lumineuse au niveau du sol ; composites V2 2012–2020, V2.1/V2.2 plus récents",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4520,6 +4665,20 @@
         "prochaine_action": "Identifier composite annuel EOG, version, masques et licence du produit choisi.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://eogdata.mines.edu/products/vnl",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://eogdata.mines.edu/",
+        "urls": [
+          "https://eogdata.mines.edu/products/vnl"
+        ],
+        "constat": "Page VNL lue : produits, versions, formats, mention de licence partielle.",
+        "droits_motif": "La page ne rattache pas CC BY 4.0 à un produit précis (« many ») : droits inconnus tant que le document de licence du produit retenu n'est pas lu.",
+        "manques": "Document de licence par produit ; modalités de compte ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4671,18 +4830,18 @@
       "producteur": "OneGeology / services géologiques nationaux",
       "jeu_ou_service": "Catalogue géologique",
       "territoire_declare": "Monde selon services",
-      "url_documentaire": "https://onegeology.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "WMS/WFS selon fournisseur",
-      "formats": "SIG",
-      "licence_indicative": "Licence par service",
+      "url_documentaire": "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Portail OneGeology agrégeant des services OGC (WMS/WFS) des services géologiques ; conditions de chaque fournisseur dans le GetCapabilities ou la page de téléchargement",
+      "formats": "Services OGC WMS/WFS",
+      "licence_indicative": "Politique de propriété intellectuelle OneGeology (août 2015) : droits conservés par chaque fournisseur ; licence par service",
       "politique_candidate": [
         "Distant",
         "Hybride"
       ],
-      "limites": "Échelle et couverture variables ; pas sondages géotechniques",
-      "statut": "candidate",
+      "limites": "Échelle et couverture variables ; pas sondages géotechniques ; présence d'un service marocain non vérifiée",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4711,6 +4870,20 @@
         "prochaine_action": "Identifier service national OneGeology, WMS/WFS, échelle et licence du fournisseur.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://onegeology.org/",
+        "urls": [
+          "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf"
+        ],
+        "constat": "Politique IPR OneGeology lue : rôle de catalogue, droits par fournisseur, gratuité générale, services payants possibles.",
+        "droits_motif": "La politique renvoie aux conditions de chaque fournisseur (« generally yes » pour le commercial, sous réserve de droits de tiers) : aucun usage qualifiable sans le service précis.",
+        "manques": "Service national pertinent (Maroc) et ses conditions ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
