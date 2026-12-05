@@ -719,7 +719,11 @@ export function positionsFace(c: Contexte, f: Face): { exterieur: Vec3[]; trous:
 }
 
 function aireBoucles(ext: readonly Vec3[], trous: readonly (readonly Vec3[])[]): number {
-  return len(newell(ext)) / 2 - trous.reduce((s, t) => s + len(newell(t)) / 2, 0);
+  const aireLocale = (b: readonly Vec3[]): number => {
+    const origine = b[0];
+    return origine ? len(newell(b.map((p) => sub(p, origine)))) / 2 : 0;
+  };
+  return aireLocale(ext) - trous.reduce((s, t) => s + aireLocale(t), 0);
 }
 
 /** Aire nette d'une face (m²), trous déduits. */
@@ -754,10 +758,13 @@ export function volume(m: Modele, occurrence: Id): number | null {
   const occ = trouverOccurrence(m, occurrence) as Occurrence;
   const c = contexte(m, occurrence);
   let v = 0;
+  let origine: Vec3 | undefined;
   for (const f of Object.values(c.faces)) {
     const p = positionsFace(c, f);
     const p0 = p.exterieur[0] as Vec3;
-    v += (dot(f.normale, p0) * aireBoucles(p.exterieur, p.trous)) / 3;
+    // Une origine commune à l’enveloppe fermée évite d’additionner de grands volumes qui s’annulent.
+    origine ??= p0;
+    v += (dot(f.normale, sub(p0, origine)) * aireBoucles(p.exterieur, p.trous)) / 3;
   }
   return Math.abs(v) * Math.abs(determinant3(occ.transformation));
 }
