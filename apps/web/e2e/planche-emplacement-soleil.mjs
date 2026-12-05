@@ -112,6 +112,8 @@ await page.waitForTimeout(300);
 check("Course solaire sans Emplacement : l'outil n'est pas choisi", (await outil()) !== "pointage-course-solaire", await outil());
 const messages = (await page.locator("[data-planche-message]").allTextContents()).join(" | ");
 check("Course solaire sans Emplacement : refus motivé au pied de la vue", messages.includes("Déclarez d'abord l'Emplacement : la course solaire en dépend (aucune latitude devinée)."), messages);
+// Le raccourci refusé n'ouvre rien (règle commune des raccourcis refusés) : on ouvre Ombres pour voir le bouton et le motif.
+await icone("ombres");
 const boutonCourse = racine.locator('[data-planche-ombres-course] [data-planche-commande="course-solaire"]');
 check("Course solaire sans Emplacement : bouton grisé dans Ombres, motif affiché", (await boutonCourse.isDisabled()) && (await racine.locator("[data-planche-course-refus]").innerText()).includes("déclarez d'abord l'Emplacement"));
 await page.screenshot({ path: `${OUT}/0-course-refus-sans-emplacement.png` });

@@ -43,3 +43,10 @@ Aucune commande, aucun raccourci, aucun panneau, aucune couleur nouveaux. La com
   aussi le bouton actif, l'absence de refus et la ligne d'exactitude. `planche-etude-solaire.mjs` déclarait déjà
   l'Emplacement avant la course ; il contrôle en plus l'absence de refus et la ligne d'exactitude. Aucune autre
   recette ne lance la course : `planche-ifc.mjs` ne fait que lister la porte Site.
+- Le raccourci refusé suit la règle commune des raccourcis refusés : il affiche le motif au pied de la vue et n'ouvre
+  aucun panneau. Le bouton grisé et le motif se voient quand on ouvre Ombres, comme sur la maquette b.
+- Recettes lancées en local le 5 décembre 2026, sous verrou, après une nouvelle construction :
+  `planche-emplacement-soleil` (41 contrôles), `planche-etude-solaire` (48), `planche-heures-ensoleillement` (35) et
+  `interface-anglais` (7 ; 0,27 % de textes restés en français, sous le seuil de 2 %) sont toutes vertes. Comme la copie
+  est sous un dossier `.claude/`, le serveur ne servait pas le dist du web, qu'il refuse sur un chemin contenant un
+  segment commençant par un point : `WEB_DIST` pointe donc vers un lien sans point.

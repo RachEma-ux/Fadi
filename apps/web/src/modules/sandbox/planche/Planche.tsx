@@ -5469,7 +5469,6 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const executerSoleil = (id: IdCommandeSoleil) => {
     const d = disponibiliteSoleil(id, etatSoleil());
     if (!d.disponible) {
-      if (id === "course-solaire") setPanneau("ombres");
       if (d.motif) setMessage(t(d.motif));
       return;
     }
