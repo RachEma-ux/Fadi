@@ -384,3 +384,16 @@ Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`sr
 idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
 exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
 tourner en CI (PostGIS absent du poste de l'agent).
+
+## SU-5 — Acquisition contrôlée et stockage sélectif (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su5-acquisition` (partie de la branche SU-1, PR #706) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
+Modèle pur `geodata-model/src/registre/plan-acquisition.ts` (machine d'états, demande stricte sans adresse ni géométrie,
+porte de SU-1 avec usage commercial toujours exigé, adaptateurs, stockage sélectif, activation, éviction du cache hybride) ;
+migration 0027 (`geodata_acquisitions_activations`, `_plans`, `_executions`, `_provenance`) ; activation par le responsable
+de publication sur fiche approuvée (droits relus, jamais saisis ; registre inchangé) ; plans créés et lancés par le
+gestionnaire de données, autorisés par le responsable de publication, porte réévaluée à chaque action ; travailleur
+`geodata-terrain --acquisitions` (file `SKIP LOCKED` + bail, reprise idempotente) avec les adaptateurs terrain existants et
+la chaîne d'import ; durée de vie du cache distant (`GEODATA_TERRAIN_DISTANT_TTL_S`). Suite DB-3
+`routes/geodata-acquisitions.test.ts` : à faire tourner en CI.
