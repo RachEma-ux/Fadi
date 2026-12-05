@@ -9,10 +9,12 @@
  * - Rive de dalle : un clic sur une rive de dalle ou de trémie la suit d'un coin à l'autre ; un clic sur la rive voisine
  *   continue ; Entrée termine.
  * - Rive d'escalier : un clic sur le bord libre d'une volée pose le garde-corps, qui suit sa pente.
+ * - Rive de rampe (lot 3, point 94) : un clic sur le bord gauche ou droit d'une rampe pose le garde-corps, qui suit ses
+ *   tronçons et ses paliers.
  * Un pas d'historique « Garde-corps » ; Échap annule le tracé en cours. Avec `remplace`, le chemin tracé devient celui
  * d'un garde-corps existant (« Modifier le chemin »), puis l'outil rend la main à Sélection.
  */
-import { chainerRive, longueurEnPlan, riveEscalierVisee, riveVisee, type GenreSourceChemin, type SourceChemin } from "../chemins.js";
+import { chainerRive, longueurEnPlan, riveEscalierVisee, riveRampeVisee, riveVisee, type GenreSourceChemin, type SourceChemin } from "../chemins.js";
 import { modifierGardeCorps, poserGardeCorps, type ErreurGardeCorps, type ParametresGardeCorps } from "../garde-corps.js";
 import type { Id } from "../geometrie-libre.js";
 import { type Inference, etatOutil, geometrieVisible, inferer } from "../inference.js";
@@ -27,12 +29,14 @@ export const CONSIGNES_OUTIL_GARDE_CORPS: Readonly<Record<GenreSourceChemin, str
   trace: "Cliquez les points du chemin ou tapez une longueur ; Entrée ou double-clic termine, Échap annule.",
   rive: "Clic sur une rive : elle est suivie d'un coin à l'autre ; clic sur la rive voisine pour continuer, Entrée pour finir, Échap pour annuler.",
   escalier: "Cliquez le bord libre d'une volée : le garde-corps suit sa pente.",
+  rampe: "Cliquez la rive gauche ou droite d'une rampe : le garde-corps suit ses tronçons et ses paliers.",
 };
 export const ERREUR_GARDE_CORPS_PARAMETRES = "Tapez d'abord une hauteur, un pas des poteaux, un barreau, un vide entre barreaux et une main courante valables dans la barre d'options.";
 export const ERREUR_GARDE_CORPS_DANS_OBJET = "Un garde-corps se pose dans le modèle : sortez d'abord du groupe ou du composant ouvert.";
 export const ERREUR_GARDE_CORPS_RIVE = "Aucune rive de dalle ou de trémie à cet endroit.";
 export const ERREUR_GARDE_CORPS_RIVE_VOISINE = "Cette rive ne touche pas les rives déjà suivies.";
 export const ERREUR_GARDE_CORPS_ESCALIER = "Aucun bord de volée à cet endroit.";
+export const ERREUR_GARDE_CORPS_RAMPE = "Aucune rive de rampe à cet endroit.";
 export const MOTIFS_ERREUR_GARDE_CORPS: Readonly<Record<ErreurGardeCorps, string>> = {
   hauteur: "Hauteur : tapez une valeur positive.",
   pas: "Pas des poteaux : tapez une valeur plus grande que la main courante.",
@@ -95,7 +99,7 @@ function poser(e: EtatGardeCorps, ctx: ContexteOutil, chemin: SourceChemin): Tra
 /** Termine le chemin en cours (tracé ou rives suivies). */
 function terminer(e: EtatGardeCorps, ctx: ContexteOutil): Transition<EtatGardeCorps> {
   const suivre = ctx.parametresGardeCorps?.suivre ?? "trace";
-  if (e.points.length < 2 || suivre === "escalier") return { etat: e };
+  if (e.points.length < 2 || suivre === "escalier" || suivre === "rampe") return { etat: e };
   return poser(e, ctx, { genre: suivre, points: e.points });
 }
 
@@ -127,6 +131,11 @@ export const machineGardeCorps: MachineOutil<EtatGardeCorps> = {
           const v = riveEscalierVisee(ctx.modele, i.point, tol(ev.tolerance));
           if (!v) return { etat: { ...e1, erreur: ERREUR_GARDE_CORPS_ESCALIER } };
           return poser(e1, ctx, { genre: "escalier", escalier: v.escalier, cote: v.cote });
+        }
+        if (suivre === "rampe") {
+          const v = riveRampeVisee(ctx.modele, i.point, tol(ev.tolerance));
+          if (!v) return { etat: { ...e1, erreur: ERREUR_GARDE_CORPS_RAMPE } };
+          return poser(e1, ctx, { genre: "rampe", rampe: v.rampe, cote: v.cote });
         }
         if (suivre === "rive") {
           if (ev.double) return terminer(e1, ctx);

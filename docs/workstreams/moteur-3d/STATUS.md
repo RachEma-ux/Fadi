@@ -1,10 +1,17 @@
 # Noyau 3D partagé (moteur-3d) — Statut
 
-Mis à jour : 2026-12-03 (UTC).
+Mis à jour : 2026-12-04 (UTC).
 
 ## État
 
-**Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 reste en PR ; aucun code 3D déplacé.
+**Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
+
+## Étape 2 — Navigation partagée, proposée
+
+Baseline `main@3527869`. Les deux copies JavaScript/TypeScript de la navigation ont été comparées à l’octet avant extraction.
+Atelier et Sandbox consomment `apps/web/src/lib/moteur-3d/navigation.ts`. Le type est défini dans ce module pur et réexporté
+par les entrées UI existantes. Les valeurs par défaut et préférences restent dans leurs hôtes. Le garde Sandbox autorise
+ce seul fichier en plus des bibliothèques déjà admises. CAD-07 vérifie C10 à son nouvel emplacement. Les recettes navigateur hôtes et P.118 restent à vérifier en CI.
 
 ## Faits vérifiés
 
@@ -17,7 +24,7 @@ Mis à jour : 2026-12-03 (UTC).
 
 ## Points ouverts
 
-- CI de la PR #559, fusion et vérification du déploiement préprod encore à confirmer.
+- PR #559 fusionnée le 3 décembre 2026 à 17:44 UTC (merge 3423fc05). Déploiement préprod non vérifié.
 - Étapes 2 à 6 non engagées.
 
 ## Liens de suivi
@@ -30,3 +37,10 @@ Mis à jour : 2026-12-03 (UTC).
 
 - Six étapes fusionnées avec CI verte, acceptées par le maître d'ouvrage.
 - Documentation et `HANDOFF.md` mis à jour.
+
+## Priorité Geospatial Diagram Engine — 4 décembre 2026
+
+- Issue mère [#682](https://github.com/RachEma-ux/Fadi/issues/682) : capacité transversale des deux moteurs, extension 8 ; travaux indépendants 2D et audit en parallèle, étapes 2–5 protégées.
+- [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
+
+Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification, complément moteur et mandat soumis en PR documentaire. Aucun code applicatif ni test exécuté pour ce lot. L'implémentation n'est pas livrée. Confirmer HEAD/CI et approbations avant reprise.

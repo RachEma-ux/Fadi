@@ -3,7 +3,7 @@
  * `analyses/conformite-extensions/bibliotheque/maquette-bib-3-administration.png`). Routes réservées à l'administrateur
  * de la plateforme (404 sinon) : le fichier est jugé d'abord sans rien écrire, puis importé après accord.
  */
-import type { ElementBibliotheque, RefusLigne } from "@parcours/sandbox-planche-model";
+import type { ElementBibliotheque, MatiereBibliotheque, RefusLigne, RefusLigneMatiere, RefusLigneTeinte, TeinteNuancier } from "@parcours/sandbox-planche-model";
 import { apiRequest } from "./api";
 
 export interface FichierBibliothequeAdmin {
@@ -47,3 +47,50 @@ export function refusFichier(err: unknown): { readonly motif: string; readonly d
   const corps = (err as { body?: unknown } | null)?.body as { error?: unknown; motif?: unknown; detail?: unknown } | null | undefined;
   return corps && corps.error === "invalid_file" && typeof corps.motif === "string" ? { motif: corps.motif, detail: typeof corps.detail === "string" ? corps.detail : "" } : null;
 }
+
+// --- Bibliothèque de matières (F12, lot 2 ; maquette `analyses/familles/F12-Matieres/maquettes/f12-lot2b-administration.png`) ---
+
+export interface FichierMatieresAdmin {
+  readonly id: string;
+  readonly nom: string;
+  readonly taille: number;
+  readonly empreinte: string;
+  readonly importeLe: string;
+  readonly matieres: number;
+}
+export interface EssaiMatieres {
+  readonly nouvelles: readonly MatiereBibliotheque[];
+  readonly deja: readonly MatiereBibliotheque[];
+  readonly refus: readonly RefusLigneMatiere[];
+  readonly versions: readonly VersionPrise[];
+}
+
+export const matieresAdminApi = {
+  fichiers: async (): Promise<readonly FichierMatieresAdmin[]> => (await apiRequest<{ fichiers: FichierMatieresAdmin[] }>("/admin/addons/bibliotheque-matieres/fichiers")).fichiers,
+  essayer: (nom: string, contenu: string) => apiRequest<EssaiMatieres>("/admin/addons/bibliotheque-matieres?essai=1", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+  importer: (nom: string, contenu: string) => apiRequest<{ fichier: FichierMatieresAdmin; ajoutees: number; deja: number }>("/admin/addons/bibliotheque-matieres", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+};
+
+// --- Nuanciers (F12, lot 3 ; maquette `analyses/familles/F12-Matieres/maquettes/f12-lot3d-administration.png`) ---
+
+export interface FichierNuancierAdmin {
+  readonly id: string;
+  readonly nom: string;
+  readonly taille: number;
+  readonly empreinte: string;
+  readonly importeLe: string;
+  readonly teintes: number;
+  readonly nuanciers: readonly string[];
+}
+export interface EssaiNuancier {
+  readonly nouvelles: readonly TeinteNuancier[];
+  readonly deja: readonly TeinteNuancier[];
+  readonly refus: readonly RefusLigneTeinte[];
+  readonly versions: readonly { readonly nuancier: string; readonly code: string; readonly version: number; readonly motif: "version-existante" }[];
+}
+
+export const nuanciersAdminApi = {
+  fichiers: async (): Promise<readonly FichierNuancierAdmin[]> => (await apiRequest<{ fichiers: FichierNuancierAdmin[] }>("/admin/addons/nuanciers/fichiers")).fichiers,
+  essayer: (nom: string, contenu: string) => apiRequest<EssaiNuancier>("/admin/addons/nuanciers?essai=1", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+  importer: (nom: string, contenu: string) => apiRequest<{ fichier: FichierNuancierAdmin; ajoutees: number; deja: number }>("/admin/addons/nuanciers", { method: "POST", body: JSON.stringify({ nom, contenu }) }),
+};

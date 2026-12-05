@@ -26,6 +26,30 @@ describe("Bibliothèque d'éléments — lecture du fichier", () => {
     });
   });
 
+  it("(F21, lot 1) lit un appareil électrique : genre de l'appareil et dimensions de la plaque, sans hauteur de pose", () => {
+    const r = lireFichierBibliotheque(
+      [
+        "identifiant;genre;nom;version;source;appareil;largeur;hauteur;allege",
+        "prise-essai;Appareil;Prise d'essai;1;Catalogue d'essai;Prise;0,08;0,08;",
+        "pl-essai;appareil;Point lumineux d'essai;1;Catalogue d'essai;point lumineux;0,10;0,10;",
+        "radiateur;appareil;Radiateur;1;Catalogue d'essai;radiateur;0,6;0,5;",
+        "prise-haute;appareil;Prise;1;Catalogue d'essai;prise;0,08;0,08;1,10",
+      ].join("\n"),
+    );
+    expect(r.ok && r.elements).toEqual([
+      { id: "prise-essai", genre: "appareil", nom: "Prise d'essai", version: 1, source: "Catalogue d'essai", parametres: { appareil: "prise", largeur: 0.08, hauteur: 0.08 } },
+      { id: "pl-essai", genre: "appareil", nom: "Point lumineux d'essai", version: 1, source: "Catalogue d'essai", parametres: { appareil: "point-lumineux", largeur: 0.1, hauteur: 0.1 } },
+    ]);
+    expect(r.ok && r.refus).toEqual([
+      { ligne: 4, motif: "appareil" },
+      { ligne: 5, motif: "champ-hors-genre" },
+    ]);
+    const e = r.ok ? r.elements[0]! : null;
+    expect(lireElementBibliotheque(JSON.parse(JSON.stringify(e)))).toEqual(e);
+    expect(lireElementBibliotheque({ ...e, parametres: { appareil: "prise", largeur: 0.08, hauteur: 0.08, allege: 1.1 } })).toBeNull();
+    expect(poseDeElement(e!)).toEqual({ outil: "appareil-electrique", genre: "prise", largeur: 0.08, hauteur: 0.08 });
+  });
+
   it("séparateur virgule et champs entre guillemets", () => {
     const r = lireFichierBibliotheque('identifiant,genre,nom,version,source,largeur,hauteur,allege,vantaux\np1,porte,"Porte ""essai"", 1 vantail",2,"Doc, page 4",0.9,2.1,0,1\n');
     expect(r.ok && r.elements[0]).toMatchObject({ id: "p1", nom: 'Porte "essai", 1 vantail', source: "Doc, page 4", parametres: { largeur: 0.9, hauteur: 2.1, allege: 0, vantaux: 1 } });

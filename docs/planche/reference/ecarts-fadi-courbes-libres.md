@@ -54,7 +54,7 @@ doigt.
 ## § 5 — Écarts déclarés
 
 - **Modifier la courbe** : livrée au lot 2 (§ 6).
-- **Échanges** (import et export de courbes vraies) : lot 3 de F03 ; l'export DXF écrit la courbe en segments.
+- **Échanges** (import et export de courbes vraies) : livrés au lot 3 (§ 7).
 - **Courbe gauche** (points hors du plan de tracé) : hors du périmètre de la mission.
 - **Porte Modification** : la famille Modification (Maj+Q) s'affiche dans le menu par familles dès qu'elle range un outil,
   même sans commande (règle 21a ; la porte est partagée avec F02, F04, F05 et F18).
@@ -93,3 +93,29 @@ point 81 validé le 30 novembre 2026, avec ses cinq décisions.
 - **Écart d'affichage** : les points et les poignées s'affichent comme les autres poignées de la Planche (petits carrés
   bleus), sans le carré ou le rond qui distinguait angle et lisse sur la maquette. Le point choisi porte l'étiquette
   « Point n ».
+
+## § 7 — Échanges (lot 3)
+
+Maquettes `f03-lot3a-pdf-svg.png`, `f03-lot3b-export-dxf.png`, `f03-lot3c-import-dxf.png` ; point 86 validé le
+30 novembre 2026, avec ses cinq décisions.
+
+- **PDF reçu et tracé SVG collé** (décisions 1 et 2) : les morceaux de Bézier qui se suivent dans un même chemin (PDF : un
+  sous-chemin ; SVG : C, S, Q, T d'un attribut `d`) forment une seule courbe libre. Une quadratique devient une cubique
+  exacte. Les segments restent ceux d'avant : 12 par morceau au SVG, 4 à 32 par morceau au PDF selon sa longueur. Une
+  suite revenue à son départ et fermée (Z, h) devient une courbe fermée, avec sa face ; une suite de deux morceaux est
+  coupée en son milieu (forme inchangée) pour garder trois points. Les arcs reconnus au PDF restent de vrais arcs, les
+  arcs du SVG (A) et les cercles restent approchés. Une courbe que le modèle refuse telle quelle (elle se croise) est posée
+  en segments, comme avant ; au PDF, une courbe coupée par une découpe reste en segments, comptée. Le panneau du PDF et
+  celui du collage disent combien de courbes libres sont posées.
+- **Collage DXF** : une SPLINE de degré 3 au plus devient une courbe libre exacte ; les autres restent refusées.
+- **Export DXF** (décision 3) : la case devient « Arcs, cercles et courbes libres en vraies courbes ». Une courbe libre
+  entière s'écrit en SPLINE exacte de degré 3 (nœuds serrés de multiplicité 3, drapeau « plane » quand elle l'est) ; une
+  courbe figée ou déformée, ou dont seule une partie est exportée, s'écrit en traits. OBJ, STL et IFC restent en segments.
+- **Import DXF** (décision 4) : une SPLINE non rationnelle de degré 1 à 3, à points de contrôle et au vecteur nodal serré,
+  est convertie exactement (insertion de nœuds, puis élévation au degré 3). Une spline rationnelle (poids), par points de
+  passage seuls, de degré supérieur à 3 ou périodique est refusée avec son motif, comptée dans le bilan.
+- **Extensions** (décision 5) : protocole 1.12, sans rupture ; voir le README du bac à sable.
+- **Écart déclaré, format R12** : l'export garde l'en-tête AC1009 (lisible partout), et l'entité SPLINE n'existe qu'à
+  partir de R13. Vérifié avec un lecteur indépendant (ezdxf) : points de contrôle et nœuds sont relus exactement, mais ce
+  lecteur ne garde pas le calque de la SPLINE dans un fichier R12. Un lecteur strict R12 peut l'ignorer : décocher la case
+  écrit des traits.

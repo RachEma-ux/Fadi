@@ -219,15 +219,24 @@ export function silhouetteMasques(point: Vec3, maillages: readonly MaillageMasqu
         const b = ids[(k + 1) % 3]!;
         const ax = p[a]!, ay = p[a + 1]!, az = p[a + 2]!;
         const bx = p[b]!, by = p[b + 1]!, bz = p[b + 2]!;
-        // Écart angulaire vu du point, borné : assez de points pour ne sauter aucune tranche.
-        const ua = Math.atan2(ax - point.x, ay - point.y);
-        const ub = Math.atan2(bx - point.x, by - point.y);
-        let ecart = Math.abs(deg(ub - ua));
-        if (ecart > 180) ecart = 360 - ecart;
-        const segments = Math.min(1440, Math.max(1, Math.ceil(ecart / (pas / 2)), Math.ceil(Math.hypot(bx - ax, by - ay, bz - az) / 0.5)));
-        for (let s = 0; s <= segments; s++) {
-          const f = s / segments;
-          relever(ax + (bx - ax) * f, ay + (by - ay) * f, az + (bz - az) * f);
+        // F17, lot 3 : découpage adaptatif. Un pas uniforme le long d'une longue arête vue de près sautait des tranches ;
+        // ici le pas suit la distance horizontale au point (pas angulaire ≤ un quart de tranche) et reste ≤ 0,5 m.
+        const lh = Math.hypot(bx - ax, by - ay);
+        const l3 = Math.hypot(lh, bz - az);
+        if (l3 < 1e-12) {
+          relever(ax, ay, az);
+          continue;
+        }
+        const angle = ((pas / 4) * Math.PI) / 180;
+        let f = 0;
+        for (let iter = 0; iter < 200000; iter++) {
+          const x = ax + (bx - ax) * f;
+          const y = ay + (by - ay) * f;
+          relever(x, y, az + (bz - az) * f);
+          if (f >= 1) break;
+          const d = Math.max(ECART_POINT, Math.hypot(x - point.x, y - point.y));
+          const pasAngle = lh > 1e-12 ? (d * angle) / lh : 1;
+          f = Math.min(1, f + Math.max(1e-6, Math.min(0.5 / l3, pasAngle)));
         }
       }
       // Triangle au-dessus du point (auvent, plafond) : il couvre le zénith, son intérieur monte jusqu'à 90°.

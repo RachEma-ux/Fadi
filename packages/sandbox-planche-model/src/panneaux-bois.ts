@@ -252,16 +252,22 @@ export function formuleDebit(p: Pick<MetadonneesPanneau, "longueur" | "largeur" 
   };
 }
 
-/** Matière-panneau : épaisseur (m) et source saisies ; `null` efface la valeur. */
-export function definirMatierePanneau(m: Modele, materiau: Id, valeurs: { readonly epaisseur?: number | null; readonly source?: string | null }): ResultatPanneau {
+/** Matière-panneau : épaisseur (m), source et format brut (m) saisis ; `null` efface la valeur. */
+export function definirMatierePanneau(
+  m: Modele,
+  materiau: Id,
+  valeurs: { readonly epaisseur?: number | null; readonly source?: string | null; readonly format?: { readonly longueur: number; readonly largeur: number } | null },
+): ResultatPanneau {
   const mat = m.annotations?.materiaux[materiau];
   if (!mat) return { ok: false, erreur: "absent" };
   if (valeurs.epaisseur !== undefined && valeurs.epaisseur !== null && !positive(valeurs.epaisseur)) return { ok: false, erreur: "cotes" };
+  if (valeurs.format && (!positive(valeurs.format.longueur) || !positive(valeurs.format.largeur))) return { ok: false, erreur: "cotes" };
   const modele = modifierAnnotations(m, (a) => {
-    const { epaisseur, source, ...reste } = mat;
+    const { epaisseur, source, format, ...reste } = mat;
     const e = valeurs.epaisseur === undefined ? epaisseur : valeurs.epaisseur ?? undefined;
     const s = valeurs.source === undefined ? source : valeurs.source?.trim() || undefined;
-    a.materiaux[materiau] = { ...reste, ...(e !== undefined ? { epaisseur: e } : {}), ...(s !== undefined ? { source: s } : {}) };
+    const f = valeurs.format === undefined ? format : valeurs.format ? { longueur: valeurs.format.longueur, largeur: valeurs.format.largeur } : undefined;
+    a.materiaux[materiau] = { ...reste, ...(e !== undefined ? { epaisseur: e } : {}), ...(s !== undefined ? { source: s } : {}), ...(f !== undefined ? { format: f } : {}) };
   }).modele;
   return { ok: true, modele };
 }

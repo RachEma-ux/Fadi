@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { MAX_SEGMENTS_APPEL, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
+import { MAX_SEGMENTS_APPEL, ajouterCourbeControlee, ajouterRectangle, ajouterSegment, appliquer, composer, contexte, creerExecutantExtension, jugerImportPaquet, modeleVide, v3, type AccesPlanche, type AvisExtension, type ExecutantExtension, type Id, type Matrice4, type Modele, type PaquetExtension, type ValeursSaisie } from "@parcours/sandbox-planche-model";
 import { creerHoteExtension, type WorkerExtension } from "./hote-extensions";
 
 const DOSSIER = "../../../../extensions/echanges-dxf/";
@@ -123,9 +123,9 @@ describe("extension « Échanges DXF » — paquet", () => {
     expect(PAQUET).toEqual(assembler());
   });
 
-  it("passe l'import de l'administrateur en protocole 1.5 : une icône et un raccourci par commande (règle d'or)", () => {
+  it("passe l'import de l'administrateur en protocole 1.12 : une icône et un raccourci par commande (règle d'or)", () => {
     expect(jugerImportPaquet(PAQUET)).toMatchObject({ ok: true });
-    expect(PAQUET.fiche.protocole).toBe("1.5");
+    expect(PAQUET.fiche.protocole).toBe("1.12");
     const icones = PAQUET.fiche.commandes.map((c) => c.icone);
     expect(icones.every((i) => typeof i === "string" && PAQUET.pages[i!]?.startsWith("<svg"))).toBe(true);
     expect(new Set(icones).size).toBe(icones.length);
@@ -142,6 +142,30 @@ describe("extension « Échanges DXF » — paquet", () => {
 });
 
 describe("extension « Échanges DXF » — importer", () => {
+  it("(1.2, F03 lot 3) SPLINE de degré ≤ 3 reprise en courbe libre ; rationnelle, par points de passage, de degré 5 ou non serrée : refusée avec son motif", async () => {
+    const sp = (deg: number, noeuds: number[], pts: [number, number][], extra: (string | number)[] = []): (string | number)[] => [0, "SPLINE", 8, "COURBES", 100, "AcDbSpline", 70, 8, 71, deg, 72, noeuds.length, 73, pts.length, ...extra, ...noeuds.flatMap((k) => [40, k]), ...pts.flatMap(([x, y]) => [10, x, 20, y, 30, 0])];
+    const p = planche();
+    p.fichier(dxf(entete(6), entites(
+      sp(2, [0, 0, 0, 0.5, 1, 1, 1], [[0, 0], [1, 2], [3, 2], [4, 0]]),
+      sp(3, [0, 0, 0, 0, 1, 1, 1, 1], [[10, 0], [11, 2], [13, 2], [14, 0]], [41, 1, 41, 2, 41, 2, 41, 1]),
+      [0, "SPLINE", 8, "COURBES", 70, 8, 71, 3, 74, 3, 11, 0, 21, 0, 11, 1, 21, 1, 11, 2, 21, 0],
+      sp(5, [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1], [[0, 0], [1, 1], [2, 0], [3, 1], [4, 0], [5, 1]]),
+      sp(3, [0, 1, 2, 3, 4, 5, 6, 7], [[0, 5], [1, 6], [2, 5], [3, 6]]),
+    )));
+    await p.commande("importer", IMPORT6);
+    expect(p.textes()).toContain("1 spline(s) reprise(s) en courbes libres exactes.");
+    const refus = p.textes().find((x) => x.startsWith("Splines non reprises : "))!;
+    expect(refus).toMatch(/1 \(rationnelle \(poids\)\)/);
+    expect(refus).toMatch(/1 \(points de passage seuls\)/);
+    expect(refus).toMatch(/1 \(degré supérieur à 3\)/);
+    expect(refus).toMatch(/1 \(Spline au vecteur nodal non serré ou incohérent : non lue\)/);
+    const d = p.etat.modele.definitions[occurrences(p.etat.modele)[0]!.definition]!;
+    const libres = Object.values(d.contenu.courbes).filter((c) => c.genre === "libre");
+    expect(libres).toHaveLength(1);
+    // Degré 2 élevé au degré 3, coupé au nœud 0,5 : trois points, extrémités gardées.
+    expect(libres[0]!.controle?.type === "bezier" && libres[0]!.controle.ancres.map((a) => a.point.x)).toEqual([0, expect.any(Number), 4]);
+  });
+
   it("reprend lignes et polylignes à l'échelle de l'unité lue, un groupe balisé par calque, en un seul pas", async () => {
     const p = planche();
     p.fichier(dxf(entete(4), entites(rect("MURS", 0, 0, 12000, 9000), ligne("CLOISONS", [5000, 0], [5000, 9000]), [0, "TEXT", 8, "TEXTES", 10, 0, 20, 0, 1, "Séjour"])));
@@ -311,6 +335,40 @@ describe("extension « Échanges DXF » — exporter et plan masse", () => {
     await q.commande("importer", IMPORT);
     expect(q.textes()[0]).toBe("Plan repris : 4 traits, 2 arcs et cercles, 0 blocs, 3 calques en balises.");
     expect(Math.max(...sommets(q.etat.modele).map((s) => s[0]!))).toBeCloseTo(4, 6);
+  });
+
+  it("(1.2, F03 lot 3) courbe libre écrite en SPLINE exacte de degré 3, relue en courbe libre ; case décochée ou sélection partielle : traits", async () => {
+    const bez = { type: "bezier" as const, fermee: false, ancres: [{ point: v3(0, 0, 0), sortie: v3(1, 2, 0) }, { point: v3(3, 2, 0), entree: v3(2, 2, 0), sortie: v3(4, 2, 0) }, { point: v3(6, 0, 0) }] };
+    const m = ajouterCourbeControlee(modeleVide(), bez, 24).modele;
+    const p = planche(m);
+    await p.commande("exporter", { contenu: "modele", unite: "6", calques: true, arcs: true, nom: "courbe.dxf" });
+    const f = p.etat.fichiers.at(-1)!;
+    const v = paires(f.texte);
+    const i = v.findIndex(([c, x]) => c === 0 && x === "SPLINE");
+    expect(i).toBeGreaterThan(-1);
+    const e = v.slice(i + 1, v.findIndex(([c], k) => k > i && c === 0));
+    expect(e.filter(([c]) => c === 100).map(([, x]) => x)).toEqual(["AcDbEntity", "AcDbSpline"]);
+    expect(e.find(([c]) => c === 71)![1]).toBe("3");
+    expect(e.find(([c]) => c === 70)![1]).toBe("8");
+    expect(e.filter(([c]) => c === 40).map(([, x]) => Number(x))).toEqual([0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2]);
+    expect(e.filter(([c]) => c === 10).map(([, x]) => Number(x))).toEqual([0, 1, 2, 3, 4, 6, 6]);
+    expect(types(f.texte)).toEqual([]);
+    expect(p.textes().at(-1)).toBe("DXF écrit : 0 traits, 0 arcs et cercles, 1 courbes libres (SPLINE), 0 textes, 0 cotes, 1 calques.");
+    // Relu par la commande d'import : une courbe libre exacte, même définition.
+    const q = planche();
+    q.fichier(f.texte);
+    await q.commande("importer", IMPORT6);
+    expect(q.textes()).toContain("1 spline(s) reprise(s) en courbes libres exactes.");
+    const d = q.etat.modele.definitions[occurrences(q.etat.modele)[0]!.definition]!;
+    const k = Object.values(d.contenu.courbes).find((c) => c.genre === "libre")!;
+    expect(k.controle?.type === "bezier" && k.controle.ancres.map((a) => [a.point.x, a.point.y])).toEqual([[0, 0], [3, 2], [6, 0]]);
+    // Case décochée : traits.
+    await p.commande("exporter", { contenu: "modele", unite: "6", calques: true, arcs: false, nom: "traits.dxf" });
+    expect(types(p.etat.fichiers.at(-1)!.texte)).toHaveLength(24);
+    // Une partie seulement de la courbe sélectionnée : ses arêtes en traits, jamais une courbe entière.
+    p.etat.selection = Object.keys(contexte(p.etat.modele, undefined).aretes).slice(0, 3);
+    await p.commande("exporter", { contenu: "selection", unite: "6", calques: true, arcs: true, nom: "partie.dxf" });
+    expect(types(p.etat.fichiers.at(-1)!.texte)).toEqual(["LINE", "LINE", "LINE"]);
   });
 
   it("sélection faite dans un groupe ouvert : l'arête choisie est écrite, seule", async () => {
