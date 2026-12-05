@@ -43,7 +43,7 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_bibliotheque_fichiers",
   // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.
   "public.sandbox_bibliotheque_matieres",
-  // F12, lot 5a (migration 0023) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).
+  // F12, lot 5a (migration 0029) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).
   "public.sandbox_bibliotheque_matieres_textures",
   // F16, lot 4 (migration 0017) : tables de classification importées par l'administrateur.
   "public.sandbox_classification_codes",
