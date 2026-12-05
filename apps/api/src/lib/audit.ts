@@ -49,6 +49,13 @@ export type AuditAction =
   | "admin.addon.package.updated"
   // Bibliothèque d'éléments de la Planche (écart 8, 28.11.2026) : cible = le fichier archivé ; nom, empreinte, éléments.
   | "admin.bibliotheque.imported"
+  | "admin.bibliotheque_matieres.imported"
+  // Nuanciers de la Planche (F12, lot 3) : cible = le fichier archivé ; nom, empreinte, teintes ajoutées et refusées.
+  | "admin.nuancier.imported"
+  // Tables de classification de la Planche (F16, lot 4) : cible = la table ; nom, édition, empreinte, codes.
+  | "admin.classification.imported"
+  // Exigences BIM de la Planche (F16, lot 5) : cible = l'ensemble ; nom, édition, empreinte, exigences.
+  | "admin.exigences.imported"
   // Extensions du dépôt déposées en base au démarrage (28 novembre 2026) : acteur nul (la livraison) ; version, empreinte.
   | "platform.addon.package.deposited"
   | "invitation.created"
@@ -133,7 +140,7 @@ export type AuditAction =
 export interface AuditEntry {
   actorId: string | null;
   action: AuditAction;
-  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier"; id: string } | undefined;
+  target?: { type: "user" | "project" | "invitation" | "support_grant" | "session" | "mail" | "person" | "organization" | "addon" | "bibliotheque_fichier" | "classification_table" | "exigences_ensemble"; id: string } | undefined;
   metadata?: Record<string, unknown> | undefined;
   ip?: string | null | undefined;
 }

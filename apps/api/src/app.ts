@@ -26,6 +26,8 @@ import { sandboxFondsRouter } from "./routes/sandbox-fonds.js";
 import { sandboxReferencesRouter } from "./routes/sandbox-references.js";
 import { sandboxTelemetresRouter } from "./routes/sandbox-telemetres.js";
 import { sandboxBibliothequeRouter } from "./routes/sandbox-bibliotheque.js";
+import { sandboxClassificationsRouter } from "./routes/sandbox-classifications.js";
+import { sandboxExigencesRouter } from "./routes/sandbox-exigences.js";
 import { sandboxProjectionsRouter } from "./routes/sandbox-projections.js";
 import { versionRouter } from "./routes/version.js";
 import { adminRouter } from "./routes/admin/index.js";
@@ -38,7 +40,7 @@ import { sandboxAgentsRouter } from "./routes/sandbox-agents.js";
 import { surveillanceStudio } from "./lib/studio-surveillance.js";
 
 /** Préfixes servis par l'API ; tout le reste est l'application (fichiers du build, ou `index.html` pour une route du client). */
-const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
+const API_PREFIX = /^\/(auth|admin\/(?:users|invitations|trash|audit|surveillance|addons)|projects|organizations|examples|library|notifications|com|preferences|health|sandbox\/preferences|sandbox\/consultations|sandbox\/presentations|presentation\/api|sandbox\/bibliotheque|sandbox\/classifications|sandbox\/exigences|sandbox\/planches|sandbox\/agents|sandbox\/fonds|sandbox\/references|sandbox\/projections|consultation\/api|geodata\/api|sites\/api|version|reviews|mcp)(\/|$)/;
 
 export function createApp() {
   const app = express();
@@ -68,7 +70,7 @@ export function createApp() {
   // de la Planche (8 Mo, après authentification, routes/sessions-dessin.ts) ont leur propre
   // lecture de corps (limite dédiée).
   const jsonBody = express.json({ limit: "256kb" });
-  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
+  app.use((req, res, next) => (/\/atelier\/commands(\/|$)|\/atelier\/import-ifc$|\/atelier\/model(\/|$)|\/steps\/\d+\/files(\/|$)|\/documents\/dessins(\/|$)|^\/projects\/import$|^\/reviews\/[^/]+\/findings$|^\/geodata\/api\/imports$|^\/geodata\/api\/prix\/imports$|^\/geodata\/api\/prix\/officielles\/imports$|^\/admin\/addons\/paquets$|^\/admin\/addons\/bibliotheque$|^\/admin\/addons\/classifications$|^\/admin\/addons\/exigences$|^\/sandbox\/preferences\/fichiers$|^\/sandbox\/consultations\/?$|^\/sandbox\/presentations\/?$|^\/sandbox\/planches(?:\/[^/]+)?\/?$|^\/sandbox\/fonds\/?$|^\/sandbox\/references\/?$|^\/sandbox\/projections\/?$|^\/projects\/[^/]+\/sessions-dessin(?:\/|$)|\/studio\/studies\/[^/]+\/variants\/[^/]+\/(?:modeles-externes|illustrations)$/.test(req.path) ? next() : jsonBody(req, res, next)));
   // Ce qui tourne : commit et date de construction de l'image (« inconnu » en développement). Monté avant attachUser :
   // aucune lecture de session, donc aucune requête à la base, même avec un cookie.
   app.use("/version", versionRouter());
@@ -146,6 +148,8 @@ export function createApp() {
   app.use("/sandbox/references", apiLimiter, sandboxReferencesRouter);
   app.use("/sandbox/telemetres", apiLimiter, sandboxTelemetresRouter);
   app.use("/sandbox/bibliotheque", apiLimiter, sandboxBibliothequeRouter);
+  app.use("/sandbox/classifications", apiLimiter, sandboxClassificationsRouter);
+  app.use("/sandbox/exigences", apiLimiter, sandboxExigencesRouter);
   app.use("/sandbox/projections", apiLimiter, sandboxProjectionsRouter);
   // GeoData (9ᵉ module, ADR-GEODATA-02) : API sous `/geodata/api` ; la page `/geodata` reste celle du client. Les tuiles
   // ont leur propre limite (une carte en demande des dizaines par déplacement).

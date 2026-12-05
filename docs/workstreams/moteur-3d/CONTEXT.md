@@ -33,3 +33,9 @@ nouveaux (parcours guidé par le défilement, avec éléments cliquables), au li
 
 - Le constructeur de lots du noyau part de celui de l'Atelier (reconstruction complète) ; la scène incrémentale de Studio
   pourra le remplacer plus tard, par une décision distincte.
+
+## Priorité Geospatial Diagram Engine — 4 décembre 2026
+
+- Issue mère [#682](https://github.com/RachEma-ux/Fadi/issues/682) : capacité transversale des deux moteurs, extension 8 ; travaux indépendants 2D et audit en parallèle, étapes 2–5 protégées.
+- [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
+- Le périmètre additionnel est proposé pour revue selon les portes de validation. Aucun troisième moteur ni import de module métier par le noyau.

@@ -13,9 +13,10 @@
 import { dallesDuModele } from "./dalles.js";
 import { calculEscalier, escaliersDuModele, longueurVolee, niveauFini, type Escalier } from "./escaliers.js";
 import type { Id, Modele } from "./geometrie-libre.js";
+import { lireRampe, rampesDuModele, riveRampe } from "./rampes.js";
 import type { Vec3 } from "./vecteur.js";
 
-export const SOURCES_CHEMIN = ["trace", "rive", "escalier"] as const;
+export const SOURCES_CHEMIN = ["trace", "rive", "escalier", "rampe"] as const;
 export type GenreSourceChemin = (typeof SOURCES_CHEMIN)[number];
 export type CoteEscalier = "gauche" | "droite";
 
@@ -26,7 +27,9 @@ export type SourceChemin =
   /** Rives de dalle ou de trémie suivies d'un coin à l'autre, au dessus de la dalle. */
   | { readonly genre: "rive"; readonly points: readonly Vec3[] }
   /** Rive libre d'un escalier (côté gauche ou droit en montant). */
-  | { readonly genre: "escalier"; readonly escalier: Id; readonly cote: CoteEscalier };
+  | { readonly genre: "escalier"; readonly escalier: Id; readonly cote: CoteEscalier }
+  /** Rive d'une rampe (côté gauche ou droit en montant ; F07, lot 3), relue sur la rampe à chaque lecture. */
+  | { readonly genre: "rampe"; readonly rampe: Id; readonly cote: CoteEscalier };
 
 /** Chemin lu : points en 3D (au niveau de la rive ou des nez de marche), profil, longueurs. */
 export interface CheminLu {
@@ -93,6 +96,14 @@ export function lignePenteEscalier(m: Modele, e: Escalier, cote: CoteEscalier): 
 
 /** Lit un chemin : les points et le profil, ou `null` (escalier absent ou non évalué, tracé non valable). */
 export function lireChemin(m: Modele, s: SourceChemin): CheminLu | null {
+  if (s.genre === "rampe") {
+    const r = m.annotations?.rampes?.[s.rampe];
+    if (!r || !m.racine.occurrences[r.occurrence]) return null;
+    const k = lireRampe(m, r);
+    if (!k) return null;
+    const pts = riveRampe(k, r.largeur, s.cote);
+    return { points: pts, profil: "pente", longueurPlan: longueurEnPlan(pts), longueur: longueurEnLong(pts) };
+  }
   if (s.genre === "escalier") {
     const e = m.annotations?.escaliers?.[s.escalier];
     if (!e || !m.racine.occurrences[e.occurrence]) return null;
@@ -193,6 +204,34 @@ export function riveEscalierVisee(m: Modele, point: Vec3, tolerance: number): { 
   return meilleur;
 }
 
+/**
+ * Rampe et côté visés près d'un point (F07, lot 3) : le bord le plus proche en plan, à moins de `tolerance` ; entre des
+ * bords confondus en plan, l'altitude départage.
+ */
+export function riveRampeVisee(m: Modele, point: Vec3, tolerance: number): { readonly rampe: Id; readonly cote: CoteEscalier } | null {
+  let meilleur: { rampe: Id; cote: CoteEscalier } | null = null;
+  let cle: [number, number] = [Infinity, Infinity];
+  for (const r of rampesDuModele(m)) {
+    const k = lireRampe(m, r);
+    if (!k) continue;
+    for (const cote of ["gauche", "droite"] as const) {
+      const pts = riveRampe(k, r.largeur, cote);
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1]!;
+        const b = pts[i]!;
+        const d = distanceSegment(point, a, b);
+        if (d > tolerance) continue;
+        const k2: [number, number] = [Math.round(d * 1000), ecartAltitude([a, b], point)];
+        if (k2[0] < cle[0] || (k2[0] === cle[0] && k2[1] < cle[1])) {
+          cle = k2;
+          meilleur = { rampe: r.id, cote };
+        }
+      }
+    }
+  }
+  return meilleur;
+}
+
 /** Écart en hauteur entre un point et une ligne de pente, à l'aplomb du point (projeté sur la ligne en plan) ; sans ligne évaluée : infini. */
 function ecartAltitude(ligne: [Vec3, Vec3] | null, p: Vec3): number {
   if (!ligne) return Infinity;
@@ -209,6 +248,7 @@ export function estSourceChemin(v: unknown): v is SourceChemin {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const s = v as Record<string, unknown>;
   if (s["genre"] === "escalier") return typeof s["escalier"] === "string" && (s["cote"] === "gauche" || s["cote"] === "droite");
+  if (s["genre"] === "rampe") return typeof s["rampe"] === "string" && (s["cote"] === "gauche" || s["cote"] === "droite");
   if (s["genre"] !== "trace" && s["genre"] !== "rive") return false;
   const pts = s["points"];
   return Array.isArray(pts) && pts.every((p) => typeof p === "object" && p !== null && [(p as Vec3).x, (p as Vec3).y, (p as Vec3).z].every((x) => typeof x === "number" && Number.isFinite(x))) && traceValable(pts as Vec3[]);

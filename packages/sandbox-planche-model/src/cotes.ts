@@ -118,7 +118,8 @@ export function valeurCote(m: Modele, c: Cote): number | null {
       return 2 * c.rayon;
     case "niveau": {
       if (c.reference === "projet") return p.a.z;
-      const alt = reglagesDe(m).emplacement?.altitude;
+      // Une cote posée sur le terrain GeoData garde le zéro du terrain ; sinon l'altitude de l'Emplacement.
+      const alt = c.altitudeZero ?? reglagesDe(m).emplacement?.altitude;
       return alt === undefined ? null : p.a.z + alt;
     }
     case "pente": {
@@ -196,6 +197,11 @@ export function formaterLongueurCote(v: number, format: FormatCote, precision: n
   return { texte: arrondie ? `≈ ${texte}` : texte, plein: valeurPleine(v, sep), arrondie, affichee };
 }
 
+/** Système vertical affiché sur une cote d'altitude : celui déclaré à la pose (terrain GeoData), sinon « NGF ». */
+function systemeCote(c: Cote): string {
+  return c.genre === "niveau" && typeof c.systeme === "string" && c.systeme.trim() ? c.systeme.trim() : "NGF";
+}
+
 /** Texte d'une cote (texte forcé prioritaire) et valeur pleine. */
 export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",", format?: FormatCote): ValeurAffichee & { readonly force: boolean } {
   const r = reglagesDe(m);
@@ -204,8 +210,9 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
   const v = valeurCote(m, c);
   let base: ValeurAffichee;
   if (v === null) {
-    const nonEval = c.genre === "niveau" ? "NGF ?" : "—";
-    base = { texte: nonEval, plein: c.genre === "niveau" ? "altitude NGF non déclarée (Emplacement)" : "non évaluable", arrondie: false, affichee: NaN };
+    const sys = c.genre === "niveau" ? systemeCote(c) : "";
+    const nonEval = c.genre === "niveau" ? `${sys} ?` : "—";
+    base = { texte: nonEval, plein: c.genre === "niveau" ? `altitude ${sys} non déclarée (Emplacement)` : "non évaluable", arrondie: false, affichee: NaN };
   } else if (c.genre === "pente") {
     const t = nombre(Math.round(v), 0, sep);
     const arr = Math.abs(Math.round(v) - v) > 1e-7;
@@ -218,7 +225,8 @@ export function texteCote(m: Modele, c: Cote, precision: number, sep: "." | ",",
     const f = formaterLongueurCote(Math.abs(v), st.format, precision, sep);
     const signe = Math.abs(f.affichee) < 1e-12 ? "±" : v > 0 ? "+" : "−";
     const sans = f.texte.replace(/^≈ /, "");
-    base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${c.reference === "ngf" ? " NGF" : ""}`, plein: `${v < 0 ? "−" : ""}${f.plein}${c.reference === "ngf" ? " NGF" : ""}` };
+    const sys = c.reference === "ngf" ? ` ${systemeCote(c)}` : "";
+    base = { ...f, texte: `${f.arrondie ? "≈ " : ""}${signe}${sans}${sys}`, plein: `${v < 0 ? "−" : ""}${f.plein}${sys}` };
   } else if (c.genre === "diametre") {
     const f = formaterLongueurCote(v, st.format, precision, sep);
     base = { ...f, texte: `⌀ ${f.texte}` };

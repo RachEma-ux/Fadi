@@ -1,4 +1,4 @@
-# Écarts Fadi — modification et déformation (famille F02, lots 0 à 5)
+# Écarts Fadi — modification et déformation (famille F02, lots 0 à 6)
 
 Référence des outils de la famille F02 « Modification et déformation » de l'analyse des extensions (dossier
 `analyses/familles/F02-Modification/` du projet : `Mission.md`, feuille de route, maquettes `f02-lot0-porte-modification.png`,
@@ -181,4 +181,38 @@ n'a aucun des deux outils : ils sont **déclarés** au catalogue avec le statut 
 - **Application** : aperçu en pointillé ; Entrée ou le bouton appliquent en un pas (« Projeter sur une face », « Déformer ») ;
   refus motivés et atomiques (rien de sélectionné, échelle nulle, objet sans épaisseur le long de l'axe, tranches hors de 1 à
   512, valeur illisible ou sans effet). Échap rechoisit la face (Projeter) ou remet le point fixe par défaut (Déformer), puis
+  quitte l'outil.
+
+## § 8 — Plier (lot 6, D2-F1-007)
+
+Maquettes `f02-lot6a-plier-angle.png`, `f02-lot6b-plier-rayon.png`, `f02-lot6c-plier-courbe.png`, validées le
+30 novembre 2026 (point 89, sous délégation du maître d'ouvrage), avec les six premières options : l'objet entier se cintre,
+un seul outil à trois modes (angle par défaut, rayon, le long d'une courbe), fibre neutre, charnière sur l'axe moyen et bout de
+départ fixe par défaut, 12 segments réglables de 1 à 512, départ au début de la courbe avec refus d'une courbe trop courte,
+poignée dans la vue en plus de Mesures. SketchUp n'a pas cet outil : il est **déclaré** au catalogue avec le statut `fadi`.
+
+- **Raccourci** : Ctrl+Maj+Espace, Maj+Q, L ; icône et entrée dans la liste Outils, famille Modification, barre Volumes.
+  Mode, charnière et segments se choisissent dans le panneau, sans raccourci ; « 24s » tapé dans Mesures règle aussi les
+  segments.
+- **Repère** : la longueur est l'axe le plus long de la boîte de la sélection ; la charnière est l'axe moyen par défaut (un
+  autre se choisit au panneau) ; le pli se fait vers le troisième axe. La longueur se mesure sur la **fibre neutre** (milieu de
+  l'épaisseur) et se conserve : la face intérieure se raccourcit, l'extérieure s'allonge.
+- **Par angle** : l'objet se cintre de l'angle tapé (de -360° à 360°) ; le rayon de la fibre neutre est déduit
+  (longueur / angle). **Par rayon** : le rayon tapé est celui de la fibre neutre ; l'angle est déduit (longueur / rayon) ; un
+  rayon plus petit que la demi-épaisseur (la face intérieure se retournerait) ou qui dépasse un tour est refusé, avec les
+  valeurs dans le message.
+- **Point fixe** : le bout de départ (le bas de la boîte le long de la longueur) reste en place ; un clic près de l'autre bout
+  fixe celui-ci.
+- **Le long d'une courbe** : un clic sur une arête choisit sa chaîne continue ; l'axe long de l'objet se pose sur la courbe
+  depuis son début (un clic près de la fin part de la fin), longueur conservée ; la courbe doit être plane, son plan donne le
+  plan de pliage ; une courbe plus courte que l'objet est refusée.
+- **Segments** : l'objet est redécoupé en segments perpendiculaires à la longueur (12 par défaut, comme Suivez-moi ; de 1 à
+  512), dont les arêtes de coupe sont adoucies ; le panneau donne le nombre de faces longues redécoupées. Un pliage fort est
+  appliqué par pas de 45° au plus, pour que chaque facette garde son sens.
+- **Poignée** : une pastille au bout libre, sur le bord de l'objet ; glissée, elle donne l'angle (le double de l'angle de la
+  corde) ou le rayon, relus au champ Mesures.
+- **Composants** : la définition est pliée, toutes les occurrences changent.
+- **Application** : aperçu en pointillé ; Entrée ou le bouton « Plier » appliquent en un pas (« Plier ») ; refus motivés et
+  atomiques (rien de sélectionné, valeur illisible ou sans effet, angle hors bornes, rayon trop petit, plus d'un tour,
+  segments hors de 1 à 512, courbe absente, trop courte ou gauche). Échap remet le point fixe et la courbe par défaut, puis
   quitte l'outil.

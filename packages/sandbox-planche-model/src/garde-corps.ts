@@ -214,9 +214,10 @@ export function facesGardeCorps(c: CheminLu, p: ParametresGardeCorps): FacesPoly
   return faces.map((f) => [f]);
 }
 
-/** Niveau de rattachement : départ de l'escalier, niveau de la dalle de la rive, sinon celui donné. */
+/** Niveau de rattachement : départ de l'escalier ou de la rampe, niveau de la dalle de la rive, sinon celui donné. */
 function niveauDuChemin(m: Modele, s: SourceChemin, niveau: Id | null): Id | null {
   if (s.genre === "escalier") return m.annotations?.escaliers?.[s.escalier]?.depart ?? niveau;
+  if (s.genre === "rampe") return m.annotations?.rampes?.[s.rampe]?.depart ?? niveau;
   return niveau;
 }
 

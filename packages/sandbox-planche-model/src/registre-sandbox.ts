@@ -104,14 +104,18 @@ const PICTOS_OUTILS: Readonly<Record<string, string>> = {
   baie: "door",
   dalle: "stack",
   "lire-pente": "fadi:lire-pente",
+  "pinceau-proprietes": "brush",
   "rendre-coplanaire": "fadi:rendre-coplanaire",
   etirer: "fadi:etirer",
   "copier-chemin": "fadi:copier-chemin",
   "projeter-face": "fadi:projeter-face",
   deformer: "fadi:deformer",
+  plier: "fadi:plier",
   toiture: "home",
   escalier: "stairs-up",
   "garde-corps": "fence",
+  rampe: "fadi:rampe",
+  "appareil-electrique": "plug",
   calage: "target-arrow",
   onglet: "fadi:onglet",
   "coupe-profil": "fadi:coupe-profil",
@@ -205,16 +209,23 @@ export const RACCOURCIS_FADI_OUTILS: Readonly<Record<string, string>> = {
   // R comme « rendre coplanaire » (registre des lettres : analyses/familles/portes-lettres.md).
   "lire-pente": "Ctrl+Maj+Espace, Maj+Q, P",
   "rendre-coplanaire": "Ctrl+Maj+Espace, Maj+Q, R",
+  // Famille F16 BIM, lot 3 (point 78) : pinceau de propriétés dans la porte Échanges, Maj+C (C : Classer l'objet).
+  "pinceau-proprietes": "Ctrl+Maj+Espace, Maj+I, Maj+C",
   etirer: "Ctrl+Maj+Espace, Maj+Q, E",
   "copier-chemin": "Ctrl+Maj+Espace, Maj+Q, C",
   "projeter-face": "Ctrl+Maj+Espace, Maj+Q, S",
   deformer: "Ctrl+Maj+Espace, Maj+Q, D",
+  plier: "Ctrl+Maj+Espace, Maj+Q, L",
   // Cas 4, lot C1, étape 4b : toiture reprise de l'Atelier, O comme « toiture » (T est pris).
   toiture: "Ctrl+Maj+Espace, Maj+B, O",
   // Cas 4, lot C1, étape 4c : escalier droit repris de l'Atelier, I comme « escalier » (E et S sont pris).
   escalier: "Ctrl+Maj+Espace, Maj+B, I",
   // Famille F07, lot 1 (point 45) : garde-corps le long d'un chemin, dans la famille Bâtiment, Maj+A (règle des portes 21a).
   "garde-corps": "Ctrl+Maj+Espace, Maj+B, Maj+A",
+  // Famille F07, lot 3 (point 94) : rampe par tronçons, famille Bâtiment, Maj+R (R est pris par Répéter l'étage).
+  rampe: "Ctrl+Maj+Espace, Maj+B, Maj+R",
+  // Famille F21, lot 1 (point 42, maquette f21-lot1a) : poser un appareil électrique, porte Bâtiment, Maj+E (lettres convenues avec F07).
+  "appareil-electrique": "Ctrl+Maj+Espace, Maj+B, Maj+E",
   // Famille F03 Surfaces libres, lots 0 et 1 (point 33 validé le 29 novembre 2026) : porte Modification (Maj+Q), registre
   // commun des lettres `analyses/familles/portes-lettres.md` : B comme « Bézier », T comme « tracé par points ».
   "courbe-bezier": "Ctrl+Maj+Espace, Maj+Q, B",
@@ -380,6 +391,8 @@ const commandes: EntreeSandbox[] = [
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
   c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
+  // F16, lot 5 (point 87) : vérifier les exigences BIM d'un ensemble importé par l'administrateur ; rien n'est corrigé.
+  c("verifier-exigences-bim", "controle", "checklist", "Ctrl+Maj+Espace, Maj+I, X", "panneau-controle", true),
   c("fusionner-volumes", "controle", "box-multiple", "Ctrl+Maj+F6", "panneau-controle", true),
   c("pieces-permis", "controle", "file-certificate", "Ctrl+Maj+F12", "panneau-controle", true),
   // Extension « Composants dynamiques » (25 novembre 2026) : barre de son panneau, hors des 86 entrées du catalogue.
@@ -398,6 +411,10 @@ const commandes: EntreeSandbox[] = [
   c("exporter-serie-soleil", "emplacement", "library-photo", "Ctrl+Maj+Espace, Maj+T, Maj+E", "panneau-scenes", true),
   c("diagramme-solaire-3d", "emplacement", "sunrise", "Ctrl+Maj+Espace, Maj+T, D", "panneau-ombres", true),
   c("poser-diagramme-solaire", "emplacement", "sun-high", "Ctrl+Maj+Espace, Maj+T, Maj+D", "panneau-ombres", true),
+  // Famille F17, socle 0 et lot 3 (4 décembre 2026, validation n° 95) : heures d'ensoleillement par face et leur CSV.
+  // H est à la plateforme de l'extension Site (F09) : Maj+H (heures) et Maj+X (export) sont libres sous la porte Site.
+  c("heures-ensoleillement", "emplacement", "clock-hour-4", "Ctrl+Maj+Espace, Maj+T, Maj+H", "panneau-ombres", true),
+  c("exporter-ensoleillement-csv", "emplacement", "file-spreadsheet", "Ctrl+Maj+Espace, Maj+T, Maj+X", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -596,6 +613,13 @@ const commandes: EntreeSandbox[] = [
   c("materiaux", "matiere", "color-swatch", "Ctrl+Maj+Espace, Maj+M, M", "outils", true),
   c("remplacer-materiau", "matiere", "arrows-exchange", "Ctrl+Maj+Espace, Maj+M, E", "outils", true),
   c("selectionner-materiau", "matiere", "select-all", "Ctrl+Maj+Espace, Maj+M, S", "outils", true),
+  // F12, lot 2 (validation #93) : bibliothèque de matières (onglet du panneau Matériaux) et palettes.
+  c("bibliotheque-materiaux", "matiere", "library", "Ctrl+Maj+Espace, Maj+M, Maj+M", "outils", true),
+  c("exporter-palette", "matiere", "transfer-out", "Ctrl+Maj+Espace, Maj+M, Maj+P", "outils", true),
+  c("importer-palette", "matiere", "transfer-in", "Ctrl+Maj+Espace, Maj+M, Maj+I", "outils", true),
+  // F12 lot 3 (validation 98) : nuanciers chargés par l'administrateur, teintes du modèle (ΔE 2000).
+  c("nuanciers", "matiere", "book-2", "Ctrl+Maj+Espace, Maj+M, Maj+N", "outils", true),
+  c("teintes-du-modele", "matiere", "color-filter", "Ctrl+Maj+Espace, Maj+M, Maj+T", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -606,6 +630,8 @@ const commandes: EntreeSandbox[] = [
   // Réseaux électriques (famille F21, lot 0, point 42 validé le 29.11.2026), famille Bâtiment (Maj+B) en Maj+lettre
   // (partage avec F07) : « Nomenclature électrique » ouvre le panneau Réseaux électriques (circuits, appareils, nomenclature).
   c("reseaux-electriques", "reseau", "bolt", "Ctrl+Maj+Espace, Maj+B, Maj+O", "outils", true),
+  // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
+  c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
   // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
   // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
@@ -804,6 +830,8 @@ const panneaux: EntreeSandbox[] = [
   p("elevations", "fold", "outils", true),
   // Famille F07, lot 1 (point 45) : panneau d'un garde-corps, ouvert par double-clic sur l'objet (hors colonne).
   p("garde-corps", "fence", "outils", true),
+  // Famille F07, lot 3 (point 94) : panneau d'une rampe, ouvert par double-clic sur l'objet (hors colonne).
+  p("rampe", "fadi:rampe", "outils", true),
   p("types-murs", "columns-3", "outils", true),
   p("scinder-mur", "scissors", "outils", true),
   p("joindre-murs", "arrows-join", "outils", true),
@@ -866,6 +894,7 @@ export const PICTOGRAMMES_PARTAGES: readonly (readonly [string, string])[] = Obj
   ["commande:bibliotheque", "panneau:bibliotheque"],
   ["commande:elevations", "panneau:elevations"],
   ["outil:garde-corps", "panneau:garde-corps"],
+  ["outil:rampe", "panneau:rampe"],
   ["commande:types-murs", "panneau:types-murs"],
   ["commande:scinder-mur", "panneau:scinder-mur"],
   ["commande:joindre-murs", "panneau:joindre-murs"],

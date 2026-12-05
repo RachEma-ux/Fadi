@@ -2,7 +2,18 @@
  * Navigation configurable (D-157, ergonomie SketchUp pour le Web) : interprétation des molettes, trackpads et gestes
  * selon les réglages de l'utilisateur (préférence locale, jamais une donnée de projet). Pur : aucun DOM, aucun React.
  */
-import type { ReglagesNavigation } from "./etat-ui";
+export interface ReglagesNavigation {
+  peripherique: "souris" | "trackpad";
+  /** Geste à deux doigts (tactile et trackpad) en 3D : orbite ou panoramique (le pincement zoome toujours). */
+  deuxDoigts: "orbite" | "pan";
+  inverserZoom: boolean;
+  inverserPan: boolean;
+  inverserOrbite: boolean;
+  /** Facteurs de sensibilité (0,25 à 4 ; 1 = normal). */
+  sensibiliteZoom: number;
+  sensibilitePan: number;
+  sensibiliteOrbite: number;
+}
 
 export const SENSIBILITE_MIN = 0.25;
 export const SENSIBILITE_MAX = 4;
