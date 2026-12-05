@@ -23,7 +23,6 @@ const corps = express.json({ limit: "2mb" });
 
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLONNES = "id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le";
 
 const vue = (l: Record<string, unknown>) => ({
   id: l["id"], nom: l["nom"], origine: l["origine"], portee: l["portee"],
@@ -60,13 +59,13 @@ const MESSAGE_CHAMP = { nom: "Nom", origine: "Origine", portee: "Portée", geome
 
 sitesRouter.get("/sites", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const lignes = await requete(`SELECT ${COLONNES} FROM geodata_sites WHERE espace_id = $1 ORDER BY actif DESC, modifie_le DESC, id LIMIT 200`, [espaceId]);
+  const lignes = await requete(`SELECT id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le FROM geodata_sites WHERE espace_id = $1 ORDER BY actif DESC, modifie_le DESC, id LIMIT 200`, [espaceId]);
   res.json({ sites: lignes.map(vue), garde: { actif: lignes.some((l) => l["actif"] === true), motif: MOTIF_SITE_PRIVE_ACTIF } });
 });
 
 sitesRouter.get("/sites/:id", async (req, res) => {
   if (!UUID.test(req.params.id)) return introuvable(res);
-  const [l] = await requete(`SELECT ${COLONNES} FROM geodata_sites WHERE id = $1 AND espace_id = $2`, [req.params.id, await espaceDe(req)]);
+  const [l] = await requete(`SELECT id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le FROM geodata_sites WHERE id = $1 AND espace_id = $2`, [req.params.id, await espaceDe(req)]);
   if (!l) return introuvable(res);
   res.json(vue(l));
 });
@@ -77,7 +76,7 @@ sitesRouter.post("/sites", corps, async (req, res) => {
   if (!v.ok) return erreur(res, 400, "invalid_input", `${MESSAGE_CHAMP[v.champ]} : ${v.motif}`, { champs: [v.champ] });
   const s = v.site;
   const [l] = await requete(
-    `INSERT INTO geodata_sites (espace_id, auteur_id, nom, origine, geom, perimetres) VALUES ($1, $2, $3, $4, ST_SetSRID(ST_GeomFromGeoJSON($5), 4326), $6) RETURNING ${COLONNES}`,
+    `INSERT INTO geodata_sites (espace_id, auteur_id, nom, origine, geom, perimetres) VALUES ($1, $2, $3, $4, ST_SetSRID(ST_GeomFromGeoJSON($5), 4326), $6) RETURNING id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le`,
     [espaceId, req.user!.id, s.nom, s.origine, JSON.stringify(geojsonSite(s.geometrie)), JSON.stringify(s.perimetres)],
   );
   await journal(req.user!.id, "site.cree", l!["id"] as string, "succes", { origine: s.origine });
@@ -96,7 +95,7 @@ sitesRouter.put("/sites/:id", corps, async (req, res) => {
   const s = v.site;
   const [l] = await requete(
     `UPDATE geodata_sites SET nom = $4, origine = $5, geom = ST_SetSRID(ST_GeomFromGeoJSON($6), 4326), perimetres = $7, revision = revision + 1, modifie_le = now()
-      WHERE id = $1 AND espace_id = $2 AND revision = $3 RETURNING ${COLONNES}`,
+      WHERE id = $1 AND espace_id = $2 AND revision = $3 RETURNING id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le`,
     [req.params.id, espaceId, revisionAttendue, s.nom, s.origine, JSON.stringify(geojsonSite(s.geometrie)), JSON.stringify(s.perimetres)],
   );
   if (!l) return erreur(res, 409, "revision_conflict", "Le site a été modifié ailleurs : rechargez-le.", { revisionCourante: actuel["revision"] });
@@ -112,7 +111,7 @@ sitesRouter.post("/sites/:id/activer", async (req, res) => {
     const [s] = (await c.query(`SELECT id FROM geodata_sites WHERE id = $1 AND espace_id = $2 FOR UPDATE`, [req.params.id, espaceId])).rows;
     if (!s) return null;
     await c.query(`UPDATE geodata_sites SET actif = false WHERE espace_id = $1 AND actif AND id <> $2`, [espaceId, req.params.id]);
-    return (await c.query(`UPDATE geodata_sites SET actif = true WHERE id = $1 RETURNING ${COLONNES}`, [req.params.id])).rows[0] as Record<string, unknown>;
+    return (await c.query(`UPDATE geodata_sites SET actif = true WHERE id = $1 RETURNING id, nom, origine, portee, ST_AsGeoJSON(geom, 9)::jsonb AS geometrie, perimetres, actif, revision, cree_le, modifie_le`, [req.params.id])).rows[0] as Record<string, unknown>;
   });
   oublier(req.user!.id);
   if (!l) return introuvable(res);

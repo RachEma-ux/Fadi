@@ -508,8 +508,8 @@
 .geodata-page .gd-vue-masquee{display:none}
 /* Site de projet (SU-3) : puce de la garde de confidentialité (sous la puce de zone), avertissement du volet, pastille
    violette de la mini-barre, périmètres déclarés. Au téléphone (390 px), la puce passe sous les pastilles de thème. */
-.geodata-page .gd-puce-site-prive{position:absolute;left:50%;top:88px;transform:translateX(-50%);z-index:4;max-width:min(420px,80%);background:#f4ecf8;border:1px solid #7b3fa0;color:#4b2163;border-radius:999px;padding:3px 12px;box-shadow:0 2px 8px rgba(23,59,67,.12);font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.geodata-page .gd-outil-pastille .gd-pastille-site{background:#7b3fa0}
+.geodata-page .gd-puce-site-prive{position:absolute;left:50%;top:88px;transform:translateX(-50%);z-index:4;max-width:min(420px,80%);background:#fff;border:1px solid var(--gd-encre);color:var(--gd-encre);font-weight:600;border-radius:999px;padding:3px 12px;box-shadow:0 2px 8px rgba(23,59,67,.12);font-size:.84rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.geodata-page .gd-outil-pastille .gd-pastille-site{background:var(--gd-encre)}
 .geodata-page .gd-avis-confidentialite{border:1px solid var(--gd-ligne);border-radius:8px;padding:6px 10px;margin:0 0 10px;font-size:.86rem}
 .geodata-page .gd-avis-confidentialite p{margin:4px 0}
 .geodata-page .gd-perimetres{border:1px solid var(--gd-ligne);border-radius:8px;padding:6px 10px;margin:8px 0}
