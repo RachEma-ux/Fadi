@@ -948,7 +948,7 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/studio-w3d node apps/web/e2e/studio-w3d.mjs 2>&1 | tee -a e2e.log
-      - name: Recette « Soleil et fuseau réel » (Mission Dot 09) — code F17 exécuté dans Chromium, Casablanca +60 le 19.09.2026 puis GMT le 21.09 et le 21.12, instant UTC conservé, versions Chromium et tzdata consignées (apps/web/e2e/moteur3d-soleil-casablanca.mjs)
+      - name: Recette « Soleil et fuseau réel » (Mission Dot 09) — code F17 exécuté dans Chromium, décalage de Casablanca égal au tzdata du navigateur (Intl) à chaque instant, +60 le 19.09.2026, instant UTC conservé, versions Chromium et tzdata consignées (apps/web/e2e/moteur3d-soleil-casablanca.mjs)
         if: ${{ matrix.shard == 'complements' }}
         run: |
           set -o pipefail

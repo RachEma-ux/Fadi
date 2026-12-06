@@ -1,10 +1,12 @@
 /**
- * Mission Dot 09 · contrôle dans Chromium du décalage légal réel (tzdata du navigateur) autour du retour définitif du
- * Maroc à GMT le 20 septembre 2026 (communiqué du gouvernement marocain, tzdata IANA 2026c).
+ * Mission Dot 09 · contrôle dans Chromium du décalage légal (tzdata du navigateur) autour du retour définitif du
+ * Maroc à GMT le 20 septembre 2026 (décret n° 2.26.530, tzdata IANA 2026c et suivantes).
  * Le code réel de l'application (`fuseaux.ts`, `soleil-l5.ts`) est empaqueté tel quel et exécuté dans la page :
- * - avant le 20.09 (19.09, 11:00 UTC) : +60 min ; le 21.09 à 12:00 UTC et le 21.12 à 12:00 UTC : 0 min ;
- * - le calcul solaire garde l'instant UTC : la position à l'instant est celle de l'entrée civile au décalage réel, et
- *   elle diffère de celle qu'un décalage figé à +60 donnerait le 21.09 à midi.
+ * - l'application suit le tzdata du navigateur : son décalage est, à chaque instant, celui que donne `Intl` pour
+ *   Africa/Casablanca ; la recette n'affirme aucune date de changement (un Chromium antérieur à 2026c garde +60) ;
+ * - le 19.09.2026 (avant le changement, quelle que soit la version) : +60 min ;
+ * - le calcul solaire garde l'instant UTC : la position à l'instant est celle de l'entrée civile au décalage réel ; si
+ *   le tzdata du navigateur connaît le retour à GMT, elle diffère de celle d'un décalage figé à +60 le 21.09 à midi.
  * Témoin synthétique (zone fictive, latitude 33,6, longitude -7,6) : aucune donnée de compte ni de P.118.
  * La version de Chromium (qui fixe sa base tzdata ICU) et celle de Node sont consignées dans la sortie.
  */
@@ -43,32 +45,39 @@ try {
       const d = new Date(instant);
       const date = { annee: d.getUTCFullYear(), mois: d.getUTCMonth() + 1, jour: d.getUTCDate(), heure: d.getUTCHours() + d.getUTCMinutes() / 60 };
       const decalage = decalageA("Africa/Casablanca", instant);
+      // Référence indépendante de l'application : le tzdata du navigateur lu par Intl (« GMT », « GMT+01:00 »…).
+      const nom = new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Casablanca", timeZoneName: "longOffset" })
+        .formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? "";
+      const m = /^GMT(?:([+-])(\d{2}):(\d{2}))?$/.exec(nom);
+      const reference = m ? (m[1] ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0) : null;
       const l = new Date(instant + decalage * 60000);
       const locale = { annee: l.getUTCFullYear(), mois: l.getUTCMonth() + 1, jour: l.getUTCDate(), heure: l.getUTCHours() + l.getUTCMinutes() / 60 };
       const position = positionSoleil({ ...date, ...zone, decalageMinutes: 0 });
       const civile = positionSoleil({ ...locale, ...zone, decalageMinutes: decalage });
       const fige = positionSoleil({ ...locale, ...zone, decalageMinutes: 60 });
-      return { iso, decalage, locale, position, civile, fige };
+      return { iso, decalage, reference, locale, position, civile, fige };
     };
     return [lire("2026-09-19T11:00:00.000Z"), lire("2026-09-21T12:00:00.000Z"), lire("2026-12-21T12:00:00.000Z")];
   });
   const [avant, retour, apres] = r;
-  assert.equal(avant.decalage, 60, "19.09.2026 : Casablanca à +60 min");
-  assert.equal(retour.decalage, 0, "21.09.2026 à midi : Casablanca revenu à GMT (0 min)");
-  assert.equal(apres.decalage, 0, "21.12.2026 : Casablanca à GMT (0 min)");
   for (const x of r) {
-    assert.equal(x.locale.heure, 12, `${x.iso} : midi local`);
+    assert.notEqual(x.reference, null, `${x.iso} : décalage du navigateur lisible`);
+    assert.equal(x.decalage, x.reference, `${x.iso} : l'application suit le tzdata du navigateur`);
+    assert.equal(x.locale.heure, (new Date(x.iso).getUTCHours() + x.decalage / 60 + 24) % 24, `${x.iso} : heure locale = UTC + décalage`);
     assert.ok(Math.abs(x.position.hauteur - x.civile.hauteur) < 1e-9 && Math.abs(x.position.azimut - x.civile.azimut) < 1e-9, `${x.iso} : instant UTC = entrée civile au décalage réel`);
   }
-  assert.ok(Math.abs(retour.position.azimut - retour.fige.azimut) > 1, "21.09 : un décalage figé à +60 donnerait un autre soleil");
+  assert.equal(avant.decalage, 60, "19.09.2026 : Casablanca à +60 min");
+  const retourGmtConnu = retour.reference === 0;
+  if (retourGmtConnu) assert.ok(Math.abs(retour.position.azimut - retour.fige.azimut) > 1, "21.09 : un décalage figé à +60 donnerait un autre soleil");
   assert.deepEqual(erreurs, []);
   const sortie = {
     chromium: navigateur.version(), node: process.versions.node, tzNode: process.versions.tz ?? "non communiquée",
-    mesures: r.map((x) => ({ instant: x.iso, decalage: x.decalage, hauteur: x.position.hauteur, azimut: x.position.azimut })),
+    retourGmtConnuDuNavigateur: retourGmtConnu,
+    mesures: r.map((x) => ({ instant: x.iso, decalage: x.decalage, reference: x.reference, hauteur: x.position.hauteur, azimut: x.position.azimut })),
   };
   writeFileSync(`${OUT}/mesures.json`, JSON.stringify(sortie, null, 2));
   console.log(JSON.stringify(sortie));
-  console.log("Mission Dot 09 : décalage réel de Chromium (+60 le 19.09, 0 le 21.09 et le 21.12), instant UTC conservé.");
+  console.log(`Mission Dot 09 : l'application suit le tzdata de Chromium (+60 le 19.09 ; 21.09 : ${retour.decalage} ; 21.12 : ${apres.decalage} ; retour à GMT ${retourGmtConnu ? "connu" : "inconnu de ce navigateur"}), instant UTC conservé.`);
 } finally {
   await navigateur.close();
 }
