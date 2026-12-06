@@ -104,14 +104,14 @@ async function enTransaction<T>(c: PoolClient, f: () => Promise<T>): Promise<T> 
   }
 }
 
-/** Jeton de bail : chaque prise en pose un ; seule l'instance qui le détient écrit l'issue de l'exécution. */
-const CLAUSE_BAIL = "id = $1 AND etat = 'en-cours' AND bail_jeton = $2";
+// Jeton de bail : chaque prise en pose un ; seule l'instance qui le détient (`id = $1 AND etat = 'en-cours' AND
+// bail_jeton = $2`, écrit en toutes lettres dans chaque requête : aucune interpolation SQL) écrit l'issue de l'exécution.
 
 /** Échec consigné : exécution « échouée », plan « échoué » s'il est encore en cours, provenance et journal. */
 async function echouer(c: PoolClient, executionId: string, jeton: string, planId: string, acteur: string | null, message: string, motifs: readonly string[] = []): Promise<IssueExecution> {
   return enTransaction(c, async () => {
     const [p] = (await c.query<LignePlan>(SQL_PLAN_VERROU, [planId])).rows;
-    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'echouee', termine_le = now(), bail_expire_le = NULL, erreur = $3 WHERE ${CLAUSE_BAIL}`, [executionId, jeton, message.slice(0, 2000)]);
+    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'echouee', termine_le = now(), bail_expire_le = NULL, erreur = $3 WHERE id = $1 AND etat = 'en-cours' AND bail_jeton = $2`, [executionId, jeton, message.slice(0, 2000)]);
     if (!maj.rowCount) return "supplantee" as const;
     if (p && transitionPlan(p.etat, "echouer", false).ok) {
       await c.query("UPDATE geodata_acquisitions_plans SET etat = 'echoue', motifs = CASE WHEN cardinality($2::text[]) > 0 THEN $2::text[] ELSE motifs END, maj_le = now() WHERE id = $1", [planId, motifs]);
@@ -144,7 +144,7 @@ export async function traiterUneExecution(c: PoolClient, o: OptionsTravailleur):
   const renouveler = o.renouvellement;
   const minuterie = renouveler ? setInterval(() => {
     void renouveler.query(
-      `UPDATE geodata_acquisitions_executions SET bail_expire_le = now() + make_interval(secs => $3::float8 / 1000) WHERE ${CLAUSE_BAIL}`,
+      `UPDATE geodata_acquisitions_executions SET bail_expire_le = now() + make_interval(secs => $3::float8 / 1000) WHERE id = $1 AND etat = 'en-cours' AND bail_jeton = $2`,
       [prise.id, jeton, bailMs],
     ).catch(() => undefined);
   }, Math.max(1000, Math.floor(bailMs / 3))) : null;
@@ -159,7 +159,7 @@ async function traiterPrise(c: PoolClient, o: OptionsTravailleur, prise: { id: s
   const acteur = prise.lance_par;
   const [plan] = (await c.query<LignePlan>(SQL_PLAN, [prise.plan_id])).rows;
   if (!plan || plan.etat !== "en-cours") {
-    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'annulee', termine_le = now(), bail_expire_le = NULL, erreur = 'Plan qui n''est plus en cours : rien n''est exécuté.' WHERE ${CLAUSE_BAIL}`, [prise.id, jeton]);
+    const maj = await c.query(`UPDATE geodata_acquisitions_executions SET etat = 'annulee', termine_le = now(), bail_expire_le = NULL, erreur = 'Plan qui n''est plus en cours : rien n''est exécuté.' WHERE id = $1 AND etat = 'en-cours' AND bail_jeton = $2`, [prise.id, jeton]);
     return maj.rowCount ? "annulee" : "supplantee";
   }
   // Porte réévaluée côté serveur : une activation révoquée, une fiche modifiée ou un droit retiré arrête tout.
@@ -189,7 +189,7 @@ async function traiterPrise(c: PoolClient, o: OptionsTravailleur, prise: { id: s
     const maj = await c.query(
       `UPDATE geodata_acquisitions_executions SET etat = $3, termine_le = now(), bail_expire_le = NULL, stockage = $4, octets = $5, requetes = $6, empreinte = $7,
          ressource = $8, resultat = $9, erreur = CASE WHEN $3 = 'annulee' THEN 'Plan annulé pendant l''exécution : le résultat reste dans sa chaîne de revue.' ELSE NULL END
-       WHERE ${CLAUSE_BAIL}`,
+       WHERE id = $1 AND etat = 'en-cours' AND bail_jeton = $2`,
       [prise.id, jeton, annule ? "annulee" : "terminee", r.stockage, r.octets, r.requetes, r.empreinte, r.ressource, JSON.stringify(r.details)],
     );
     // Bail repris par une autre instance (processus jugé arrêté) : elle seule consigne l'issue.
