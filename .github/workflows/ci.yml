@@ -1656,6 +1656,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ombre-voisins node apps/web/e2e/planche-ombre-voisins.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'irradiation (famille F17, lot 6) — fichier météo EPW synthétique et sa source, refus motivés (illisible, heures, 9999, écart, source, albédo), archivage en base, calcul hors fil, cas calculable à la main, légende, CSV (apps/web/e2e/planche-irradiation.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-irradiation node apps/web/e2e/planche-irradiation.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrain du site (cas 4, lot C3, étape 1) — Maj+T, G ; profils de GeoData simulés, référence verticale contrôlée, terrain verrouillé en un pas, altitude au point, grille de cotes NGF (apps/web/e2e/planche-terrain.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

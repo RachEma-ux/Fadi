@@ -374,6 +374,37 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 
 Release de production et recette d'usage par le maître d'ouvrage.
 
+## SU-2 — Qualification documentaire des sources candidates (5 décembre 2026)
+
+Branche `claude/geodata-su2-qualification` (programme Source universelle, `source-universelle/PROGRAMME.md`). Registre
+`docs/geodata/sources/registre/registre-universel-v2.json` (révision parente `01ff54f1…6a624`, repris de #688) :
+35 candidats revus sur pages officielles, **22 passent de C à D** (12 mondiaux, 10 marocains sur des jeux ODbL de
+data.gov.ma), **13 restent C** avec les manques dans `limites` ; 34 fiches D ont leur page de licence lue. Niveaux :
+D 64 → 86, C 35 → 13 (R 6, V 3, X 1 inchangés ; 109 entrées, 737 liens). Droits par usage : 0 → 42 entrées avec au moins
+un usage autorisé (33 avec les huit), 5 avec au moins un refus explicite (GEM, EM-DAT, WDPA, Global Fishing Watch,
+Mubawab) ; `autorisation_exploitation` reste `false`, connecteurs non testés, couverture effective inconnue. Contrôle :
+`node scripts/geodata/verifier-registre.mjs` conforme, `node --test scripts/geodata/verifier-registre.test.mjs` 7/7.
+Détail : `source-universelle/SU-2/QUALIFICATION.md`.
+
+## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
+
+- Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
+  Elle reprend intégralement #705 (fermée, `68ab1d5d`) et le diff CG-D révisé ; rien de #705 n'est perdu.
+- CG-A : noyau `packages/geodata-model/src/colorgram/` livré par **Codex 1** (commit `11d33581`), revu et corrigé par
+  Claude dans #705 (8 défauts : ambiance et verrou non validés à l'exécution, métadonnées non réhydratables, Origine
+  par position, nuances et hasard non finis, sortie non revalidée, textes non bornés). Suivi : `colorgram/CG-A/`.
+  Test ajouté dans #704 : Origine avec verrou après suppression (cas relevé par CG-D), rouge sur l'ancien noyau.
+- CG-B : panneau `panneaux/colorgram/` de **Codex 2**, roue dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de
+  projet, #707), ambiances affichées en français (`en.json`), pastille rétablie après un refus de l'hôte.
+- CG-D : recette révisée de **Dot** (issuecomment-7442375224, SHA-256 `26ffaf3a…da08`), en remplacement de la première :
+  `apps/web/e2e/colorgram/` (modèle, fixtures, oracles, Chromium T1–T17 + mobile + course R/B/R 2D/3D simulée) et
+  `colorgram/CG-D/` (audit, matrice). Hors CI pour l'instant ; commandes dans `colorgram/CG-D/matrice.md`.
+- Preuves locales (5.12) : `npm run typecheck` vert ; `geodata-model` 342 tests verts (45 Colorgram) ; web GeoData 112
+  tests verts ; CG-D 49/49 (30 `node --test` + 19 Chromium sur la maquette d'empreinte `c4bd207a…fa2`) ; `npm run
+  build` vert. CI : sur la PR.
+- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio), branchement de CG-D
+  dans la CI.
+
 ## SU-3 — Site de projet et import KML / KMZ confidentiel (5 décembre 2026)
 
 État : **Implémenté**, non fusionné (branche `claude/geodata-su3-site-projet`). Dossier :

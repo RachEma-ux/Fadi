@@ -560,7 +560,7 @@ export function disponibiliteMur(_id: IdCommandeMur, s: { readonly aretes: numbe
  * Plan vectoriel (cas 4 du catalogue, étape 5) : ouvrir le panneau, exporter le SVG, rafraîchir l'aperçu, aller aux
  * motifs de hachure, en créer, en importer d'un fichier .pat, en supprimer (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
+export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "exporter-facades-communes" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
 export interface CommandePlan {
   readonly id: IdCommandePlan;
   readonly picto: Pictogramme;
@@ -568,12 +568,12 @@ export interface CommandePlan {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
+export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "exporter-facades-communes", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir, rafraîchir et aller aux motifs toujours ; exporter avec un dessin ; modifier les motifs hors lecture. */
 export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: boolean; readonly motifChoisi: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "plan-vectoriel" || id === "rafraichir-plan" || id === "motifs-hachure") return { disponible: true, motif: null };
-  if (id === "exporter-plan-svg") return s.dessin ? { disponible: true, motif: null } : { disponible: false, motif: "planche.plan.motif.vide" };
+  if (id === "exporter-plan-svg" || id === "exporter-facades-communes") return s.dessin ? { disponible: true, motif: null } : { disponible: false, motif: "planche.plan.motif.vide" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "supprimer-motif" && !s.motifChoisi) return { disponible: false, motif: "planche.plan.motif.choisi" };
   return { disponible: true, motif: null };
@@ -911,7 +911,7 @@ export function disponibiliteAccrochage(id: IdCommandeAccrochage, s: { readonly 
  */
 export type IdCommandeBalise = "verrouiller-balise" | "balises-phase" | "classer-selection" | "vue-etat";
 /** F14, lot 1 : renommer et dupliquer la scène active, nouveau dossier de scènes (famille « Matières et rendu », Maj+M). */
-export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
+export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "creer-faces-coupe" | "actualiser-faces-coupe" | "grille-niveaux-faces-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
 export type IdCommandeGabarit = "gabarit" | "importer-gabarit" | "enregistrer-gabarit" | "creer-planche-gabarit";
 export interface CommandeLot4<I extends string> {
   readonly id: I;
@@ -922,7 +922,7 @@ export interface CommandeLot4<I extends string> {
 }
 const lot4 = <I extends string>(famille: "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation") => (id: I): CommandeLot4<I> => ({ id, ...depuisRegistre(id), libelle: `planche.${famille}.${id}` as CleMessage, court: `planche.${famille}.court.${id}` as CleMessage });
 export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["verrouiller-balise", "balises-phase", "classer-selection", "vue-etat"] as const).map(lot4<IdCommandeBalise>("balise"));
-export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
+export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "creer-faces-coupe", "actualiser-faces-coupe", "grille-niveaux-faces-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
 /** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
@@ -1015,11 +1015,18 @@ export function disponibiliteBalise(id: IdCommandeBalise, s: { readonly lecture:
 }
 
 /** Scènes : scènes types avec un gabarit qui en déclare ; décalage et scène face à la coupe avec un plan de coupe choisi. */
-export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean }): Disponibilite {
+export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean; readonly facesCoupe?: number; readonly dans?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "dossier-scenes") return { disponible: true, motif: null };
   if (id === "renommer-scene" || id === "dupliquer-scene") return s.active ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.active" };
   if (id === "scenes-types") return s.typesGabarit > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.gabarit" };
+  if (s.plan && (id === "creer-faces-coupe" || id === "actualiser-faces-coupe" || id === "grille-niveaux-faces-coupe")) {
+    if (s.dans) return { disponible: false, motif: "planche.scene.f10.racine" };
+    const n = s.facesCoupe ?? 0;
+    if (n > 1) return { disponible: false, motif: "planche.scene.f10.erreur.topologie" };
+    if (id === "creer-faces-coupe" && n > 0) return { disponible: false, motif: "planche.scene.f10.erreur.deja-cree" };
+    if ((id === "actualiser-faces-coupe" || id === "grille-niveaux-faces-coupe") && n === 0) return { disponible: false, motif: "planche.scene.f10.erreur.sans-groupe" };
+  }
   return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.plan" };
 }
 
@@ -1118,7 +1125,7 @@ export interface CommandeRedressement {
 export const COMMANDES_REDRESSEMENT: readonly CommandeRedressement[] = (["redresser-photo", "poser-redressee", "effacer-points-redressement"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.redressement.${id}` as CleMessage, court: `planche.redressement.court.${id}` as CleMessage }));
 
 /** Cas 2, lot 5 (n° 110) : course solaire et masques depuis un point (barre du panneau Ombres). */
-export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees" | "ombre-voisins";
+export type IdCommandeSoleil = "course-solaire" | "etude-solaire" | "exporter-serie-soleil" | "diagramme-solaire-3d" | "poser-diagramme-solaire" | "heures-ensoleillement" | "exporter-ensoleillement-csv" | "capturer-ombre" | "capturer-serie-ombres" | "ombres-cumulees" | "ombre-voisins" | "irradiation" | "lire-fichier-meteo" | "exporter-irradiation-csv";
 export interface CommandeSoleil {
   readonly id: IdCommandeSoleil;
   readonly picto: Pictogramme;
@@ -1136,13 +1143,27 @@ export const COMMANDES_SOLEIL: readonly CommandeSoleil[] = [
   ...(["capturer-ombre", "capturer-serie-ombres", "ombres-cumulees"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
   // Famille F17, lot 5 (5 décembre 2026, n° 103) : ombre ajoutée sur les voisins, avant et après projet.
   { id: "ombre-voisins", ...depuisRegistre("ombre-voisins"), libelle: "planche.f17.ombre-voisins", court: "planche.f17.court.ombre-voisins" },
+  // Famille F17, lot 6 (5 décembre 2026, n° 104) : irradiation depuis un fichier météo EPW sourcé.
+  ...(["irradiation", "lire-fichier-meteo", "exporter-irradiation-csv"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.f17.${id}` as CleMessage, court: `planche.f17.court.${id}` as CleMessage })),
 ];
 /**
  * Course solaire et diagramme 3D : toujours disponibles, consultation comprise (rien n'est modifié ; sans position, la
  * latitude du panneau Ombres sert). Créer les scènes et poser le diagramme modifient la Planche : refusés en lecture seule.
  * Exporter la série demande au moins une scène cochée ; poser le diagramme demande l'Emplacement (le diagramme posé en dépend).
  */
-export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number } = {}): Disponibilite {
+export function disponibiliteSoleil(id: IdCommandeSoleil, s: { readonly lecture?: boolean; readonly scenesCochees?: number; readonly emplacement?: boolean; readonly facesAnalyse?: number; readonly calculEnCours?: boolean; readonly serieEnCours?: boolean; readonly resultatEnsoleillement?: boolean; readonly voisins?: number; readonly projet?: number; readonly meteo?: boolean; readonly sourceMeteo?: boolean; readonly calculIrradiationEnCours?: boolean; readonly resultatIrradiation?: boolean } = {}): Disponibilite {
+  // Irradiation (F17, lot 6) : affichage seul, permis en consultation ; fichier météo lu et sa source saisie, Emplacement
+  // et faces exigés. Lire un fichier météo : toujours (rien n'est modifié dans le modèle).
+  if (id === "irradiation") {
+    if (s.calculIrradiationEnCours) return { disponible: false, motif: "planche.f17.motif.calcul-en-cours" };
+    if (!s.meteo) return { disponible: false, motif: "planche.f17.irradiation.motif.sans-fichier" };
+    if (!s.sourceMeteo) return { disponible: false, motif: "planche.f17.irradiation.refus.source" };
+    if (!s.emplacement) return { disponible: false, motif: "planche.f17.irradiation.refus.emplacement" };
+    if ((s.facesAnalyse ?? 0) === 0) return { disponible: false, motif: "planche.f17.motif.sans-faces" };
+    return { disponible: true, motif: null };
+  }
+  if (id === "lire-fichier-meteo") return s.calculIrradiationEnCours ? { disponible: false, motif: "planche.f17.motif.calcul-en-cours" } : { disponible: true, motif: null };
+  if (id === "exporter-irradiation-csv") return s.resultatIrradiation ? { disponible: true, motif: null } : { disponible: false, motif: "planche.f17.motif.sans-resultat" };
   // Capturer l'ombre et la série (F17, lot 4) : elles posent des groupes, donc refusées en lecture seule ; Emplacement et
   // face exigés (refus motivés, rien n'est modifié).
   if (id === "capturer-ombre" || id === "capturer-serie-ombres") {

@@ -113,11 +113,12 @@ export function enBase64(octets: Uint8Array): string {
 }
 
 /** Les octets d'origine du fichier (sinon son texte encodé en UTF-8) sont envoyés tels quels, en base 64. */
-export async function archiverFichierExtension(extension: string, fichier: FichierLu, octets?: Uint8Array): Promise<IssueArchive> {
+export async function archiverFichierExtension(extension: string, fichier: FichierLu, octets?: Uint8Array, source?: string): Promise<IssueArchive> {
   let r: Response;
   try {
     const contenu = enBase64(octets ?? new TextEncoder().encode(fichier.texte));
-    r = await fetch(ADRESSE_FICHIERS, { method: "POST", credentials: "include", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ extension, nom: fichier.nom, contenu }) });
+    // (F17, lot 6) La source saisie d'un fichier météo est rangée avec lui (obligatoire pour `planche-meteo`).
+    r = await fetch(ADRESSE_FICHIERS, { method: "POST", credentials: "include", headers: { Accept: "application/json", "Content-Type": "application/json" }, body: JSON.stringify({ extension, nom: fichier.nom, contenu, ...(source !== undefined ? { source } : {}) }) });
   } catch {
     return { ok: false, motif: "reseau" };
   }

@@ -438,6 +438,12 @@ const commandes: EntreeSandbox[] = [
   // Famille F17, lot 5 (5 décembre 2026, validation n° 103) : ombre ajoutée sur les voisins, avant et après projet.
   // V (proposé par la feuille de route) est à l'extension Site (F09) ; Maj+N est libre sous la porte Site.
   c("ombre-voisins", "emplacement", "building-community", "Ctrl+Maj+Espace, Maj+T, Maj+N", "panneau-ombres", true),
+  // Famille F17, lot 6 (5 décembre 2026, validation n° 104) : irradiation depuis un fichier météo EPW sourcé. I comme
+  // « irradiation », L comme « lire » (L seul est à F09), J libre (Maj+X est le CSV du lot 3). Icônes distinctes : le
+  // nuage et le tableur sont déjà pris, d'où `temperature-sun` (fichier météo) et `file-type-csv`.
+  c("irradiation", "emplacement", "sun-electricity", "Ctrl+Maj+Espace, Maj+T, Maj+I", "panneau-ombres", true),
+  c("lire-fichier-meteo", "emplacement", "temperature-sun", "Ctrl+Maj+Espace, Maj+T, Maj+L", "panneau-ombres", true),
+  c("exporter-irradiation-csv", "emplacement", "file-type-csv", "Ctrl+Maj+Espace, Maj+T, Maj+J", "panneau-ombres", true),
   // Terrain du site depuis GeoData (cas 4, lot C3, étape 1 : D6-F8-040, D6-S-005, D6-S-009 ; point 50), porte Site
   // (Maj+T) : G comme « GeoData », A comme « altitude », N comme « NGF » (lettres inscrites au registre des portes).
   c("terrain-site", "emplacement", "mountain", "Ctrl+Maj+Espace, Maj+T, G", "outils", true),
@@ -481,6 +487,7 @@ const commandes: EntreeSandbox[] = [
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
   c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
   c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
+  c("exporter-facades-communes", "plan", "panorama-horizontal", "Ctrl+Maj+Espace, Maj+S, F", "panneau-plan-vectoriel", true),
   c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
   c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
   c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
@@ -731,6 +738,9 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  c("creer-faces-coupe", "scene", "layers-intersect-2", "Ctrl+Maj+Espace, Maj+S, C", "panneau-info-entite", true),
+  c("actualiser-faces-coupe", "scene", "rotate-rectangle", "Ctrl+Maj+Espace, Maj+S, A", "panneau-info-entite", true),
+  c("grille-niveaux-faces-coupe", "scene", "grid-4x4", "Ctrl+Maj+Espace, Maj+S, N", "panneau-info-entite", true),
   // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
   // partagée avec F12 (règle 21a), rubrique « Scènes ».
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),
