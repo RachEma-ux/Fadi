@@ -452,24 +452,30 @@ export function niveauxReduction(t: TextureMatiere, img: Pick<ImageTexture, "red
 const poidsAvec = (m: Modele, cle: Id, image: string): number =>
   Object.values(m.annotations?.textures ?? {}).reduce((s, x) => s + (x.id === cle ? 0 : x.image.length), 0) + image.length;
 
+export type ResultatReduction = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly motif: "sans-copie" | "pixels" | "image" | "budget" };
+
 /**
  * Réduit la copie gardée d'une texture, en un pas : `image` (même type que l'original, aux pixels `pixels`, plus petits
- * que la copie actuelle) remplace la copie sous la même empreinte. `null` si la texture n'a pas de copie, si les pixels
- * ne réduisent pas ou si l'image est mal formée.
+ * que la copie actuelle) remplace la copie sous la même empreinte. Refusé si la texture n'a pas de copie, si les pixels ne
+ * réduisent pas, si l'image est mal formée, ou si le total des images dépasserait le budget de la Planche (un nouvel
+ * encodage peut peser plus lourd que l'original, même à pixels réduits).
  */
-export function reduireTexture(m: Modele, empreinte: string, image: string, pixels: ReductionTexture): Modele | null {
+export function reduireTexture(m: Modele, empreinte: string, image: string, pixels: ReductionTexture): ResultatReduction {
   const cle = cleImageTexture(empreinte);
   const img = m.annotations?.textures?.[cle];
   const t = Object.values(m.annotations?.materiaux ?? {}).find((x) => x.texture?.empreinte === empreinte)?.texture;
-  if (!img || !t) return null;
+  if (!img || !t) return { ok: false, motif: "sans-copie" };
   const actuel = pixelsCopie(t, img);
-  if (!(pixels.largeurPx <= actuel.largeurPx && pixels.hauteurPx <= actuel.hauteurPx && Math.max(pixels.largeurPx, pixels.hauteurPx) < Math.max(actuel.largeurPx, actuel.hauteurPx))) return null;
-  if (!image.startsWith(`data:${t.type};`)) return null;
+  if (!(pixels.largeurPx <= actuel.largeurPx && pixels.hauteurPx <= actuel.hauteurPx && Math.max(pixels.largeurPx, pixels.hauteurPx) < Math.max(actuel.largeurPx, actuel.hauteurPx))) return { ok: false, motif: "pixels" };
   const nouvelle: ImageTexture = { id: cle, empreinte, image, reduction: { largeurPx: pixels.largeurPx, hauteurPx: pixels.hauteurPx } };
-  if (!estImageTexture(cle, nouvelle)) return null;
-  return modifierAnnotations(m, (a) => {
-    a.textures[cle] = nouvelle;
-  }).modele;
+  if (!image.startsWith(`data:${t.type};`) || !estImageTexture(cle, nouvelle)) return { ok: false, motif: "image" };
+  if (poidsAvec(m, cle, image) > IMAGES_TEXTURES_MAX_PLANCHE) return { ok: false, motif: "budget" };
+  return {
+    ok: true,
+    modele: modifierAnnotations(m, (a) => {
+      a.textures[cle] = nouvelle;
+    }).modele,
+  };
 }
 
 export type RetourOriginal = { readonly ok: true; readonly modele: Modele } | { readonly ok: false; readonly motif: "sans-reduction" | "image" | "trop-grande" | "budget" };

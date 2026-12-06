@@ -98,13 +98,14 @@ export function SectionTexturesModele({
   lecture,
   onReduire,
   onRevenir,
-  onSelectionnerMatiere,
+  onSelectionnerMatieres,
 }: {
   modele: Modele;
   lecture: boolean;
   onReduire: (empreinte: string, image: string, pixels: ReductionTexture) => void;
   onRevenir: (empreinte: string) => void;
-  onSelectionnerMatiere: (id: Id) => void;
+  /** Sélectionne les éléments de toutes les matières qui emploient l'image. */
+  onSelectionnerMatieres: (ids: readonly Id[], empreinte: string) => void;
 }) {
   const lignes = useMemo(() => releveTextures(modele, emploiMatieres(modele)), [modele]);
   const etats = useEtatsServeur(lignes);
@@ -194,7 +195,7 @@ export function SectionTexturesModele({
                     <button type="button" onClick={() => onRevenir(l.empreinte)} data-planche-texture-original={l.empreinte}>{t("planche.textures-modele.original")}</button>
                   )}
                   {e.cle === "manquante" && (
-                    <button type="button" onClick={() => onSelectionnerMatiere(l.matieres[0]!.id)} data-planche-texture-selectionner={l.empreinte}>{t("planche.textures-modele.selectionner")}</button>
+                    <button type="button" onClick={() => onSelectionnerMatieres(l.matieres.map((x) => x.id), l.empreinte)} data-planche-texture-selectionner={l.empreinte}>{t("planche.textures-modele.selectionner")}</button>
                   )}
                 </td>
               </tr>

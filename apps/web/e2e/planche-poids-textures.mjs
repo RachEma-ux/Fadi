@@ -65,7 +65,10 @@ const debordeDuPanneau = (n) => {
   const bord = Math.min(panneau.getBoundingClientRect().right, window.innerWidth);
   return n.scrollWidth > n.clientWidth + 1 || [...n.querySelectorAll("table, button, p")].some((e) => e.getBoundingClientRect().right > bord + 1);
 };
-const PARQUET = damier(2048, [200, 150, 90], [150, 100, 60]);
+// Bloc de texte propre à chaque passage : l'empreinte du parquet est nouvelle, aucun serveur ne la connaît avant qu'il soit
+// rangé (les pixels ne changent pas).
+const marquer = (png, texte) => Buffer.concat([png.subarray(0, png.length - 12), bloc("tEXt", Buffer.from(`Comment\0${texte}`, "latin1")), png.subarray(png.length - 12)]);
+const PARQUET = marquer(damier(2048, [200, 150, 90], [150, 100, 60]), `recette-poids-textures-${Date.now()}-${Math.random()}`);
 const BRIQUE = damier(4200, [170, 70, 40], [220, 210, 190]);
 const E_PARQUET = createHash("sha256").update(PARQUET).digest("hex");
 const E_BRIQUE = createHash("sha256").update(BRIQUE).digest("hex");
@@ -82,10 +85,12 @@ try {
   await inscrireDansLaPage(page, `poids-textures-${Date.now()}@example.com`, "planche-poids-textures-ci-123", BASE);
   await page.waitForURL(/\/(accueil|projets)$/);
   // Images d'essai rangées par le compte de la recette (lot 5c) : originaux relus pour « Revenir à l'original ».
-  for (const [nom, octets] of [["parquet-essai.png", PARQUET], ["brique-essai.png", BRIQUE]]) {
+  // Le parquet n'est rangé qu'après les contrôles de la vue : d'ici là, seule sa copie dans la Planche le dessine.
+  const ranger = async (nom, octets) => {
     const r = await page.request.post(`${BASE}/sandbox/textures`, { headers: { "Content-Type": "application/octet-stream", "X-Fadi-Nom": nom }, data: octets });
     check(`image d'essai rangée sous /sandbox/textures (${nom})`, r.status() === 201 || r.status() === 200, String(r.status()));
-  }
+  };
+  await ranger("brique-essai.png", BRIQUE);
   await page.goto(`${BASE}/sandbox`);
   await page.waitForSelector("[data-planche-vue] canvas", { timeout: 60000 });
   await page.waitForFunction(() => !!window.fadiPlanche);
@@ -101,10 +106,11 @@ try {
   const saisir = async (t) => { await page.keyboard.type(t); await page.keyboard.press("Enter"); await page.waitForTimeout(150); };
   const rect = async (coin, dims) => { await vue.focus(); await page.keyboard.press("r"); await cliquer(coin); await saisir(dims); };
 
-  // --- Dessin d'essai : trois rectangles, trois matières -------------------------------------------------------------
+  // --- Dessin d'essai : quatre rectangles, quatre matières (deux emploient l'image du béton) ----------------------------
   await rect({ x: 0, y: 0, z: 0 }, "2;1");
   await rect({ x: 3, y: 0, z: 0 }, "2;1");
   await rect({ x: 6, y: 0, z: 0 }, "2;1");
+  await rect({ x: 3, y: 3, z: 0 }, "2;1");
   await vue.focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+Shift+Space");
@@ -113,7 +119,7 @@ try {
   await page.keyboard.press("m");
   const panneauMat = page.locator("[data-planche-panneau='materiaux']");
   await panneauMat.waitFor();
-  for (const nom of ["Parquet d'essai", "Brique d'essai", "Béton d'essai"]) {
+  for (const nom of ["Parquet d'essai", "Brique d'essai", "Béton d'essai", "Béton bis"]) {
     await panneauMat.locator("[data-planche-materiau-nom]").fill(nom);
     await panneauMat.locator("[data-planche-materiau-creer]").click();
     await page.waitForTimeout(100);
@@ -122,17 +128,19 @@ try {
   const m0 = await modele();
   const ids = Object.fromEntries(Object.values(m0.annotations.materiaux).map((x) => [x.nom, x.id]));
   const faces0 = Object.values(m0.racine.faces).sort((a, b) => a.id.localeCompare(b.id, "fr", { numeric: true }));
-  check("dessin d'essai : trois faces, trois matières", faces0.length === 3 && Object.keys(ids).length === 3);
+  check("dessin d'essai : quatre faces, quatre matières", faces0.length === 4 && Object.keys(ids).length === 4);
   const fichier = (() => {
     const m = structuredClone(m0);
     const tex = (empreinte, px) => ({ empreinte, largeur: 0.5, hauteur: 0.5, licence: "Licence d'essai libre", auteur: "Auteur de recette", largeurPx: px, hauteurPx: px, type: "image/png" });
     m.annotations.materiaux[ids["Parquet d'essai"]].texture = tex(E_PARQUET, 2048);
     m.annotations.materiaux[ids["Brique d'essai"]].texture = tex(E_BRIQUE, 4200);
     m.annotations.materiaux[ids["Béton d'essai"]].texture = tex(E_BETON, 1024);
+    m.annotations.materiaux[ids["Béton bis"]].texture = tex(E_BETON, 1024);
     m.annotations.textures = { [`tx-${E_PARQUET}`]: { id: `tx-${E_PARQUET}`, empreinte: E_PARQUET, image: `data:image/png;base64,${PARQUET.toString("base64")}` } };
-    // Positions des rectangles : x = 0, 3 et 6.
+    // Rectangles en (0, 0), (3, 0), (6, 0) et (3, 3). « Béton d'essai » peint celui en (6, 0), « Béton bis » celui en (3, 3).
     const xDe = (f) => Math.min(...f.exterieur.map((s) => m.racine.sommets[s].position.x));
-    for (const f of Object.values(m.racine.faces)) f.materiauRecto = ids[xDe(f) < 1 ? "Parquet d'essai" : xDe(f) < 4 ? "Brique d'essai" : "Béton d'essai"];
+    const yDe = (f) => Math.min(...f.exterieur.map((s) => m.racine.sommets[s].position.y));
+    for (const f of Object.values(m.racine.faces)) f.materiauRecto = ids[yDe(f) > 2 ? "Béton bis" : xDe(f) < 1 ? "Parquet d'essai" : xDe(f) < 4 ? "Brique d'essai" : "Béton d'essai"];
     const texteModele = JSON.stringify({ format: "sandbox-planche-brouillon/1", enregistreA: new Date().toISOString(), modele: m });
     return JSON.stringify({ format: "fadi-planche/1", nom: "Poids des textures (recette)", exporteLe: new Date().toISOString(), empreinte: createHash("sha256").update(texteModele, "utf8").digest("hex"), modele: texteModele });
   })();
@@ -146,7 +154,7 @@ try {
   await page.locator("[data-planche-panneau='natif-image'] .canevas-fermer").first().evaluate((b) => b.click()).catch(() => {});
   await page.waitForTimeout(300);
   const m1 = await modele();
-  check("fichier natif d'essai ouvert : trois matières texturées, une seule copie", Object.values(m1.annotations.materiaux).filter((x) => x.texture).length === 3 && Object.keys(m1.annotations.textures ?? {}).length === 1);
+  check("fichier natif d'essai ouvert : quatre matières texturées, une seule copie", Object.values(m1.annotations.materiaux).filter((x) => x.texture).length === 4 && Object.keys(m1.annotations.textures ?? {}).length === 1);
 
   // --- 1. Info modèle, section Textures --------------------------------------------------------------------------------
   await page.locator("[data-planche-panneau-icone='info-modele']").click();
@@ -159,7 +167,7 @@ try {
   const etats = async () => Object.fromEntries(await Promise.all([E_PARQUET, E_BRIQUE, E_BETON].map(async (e) => [e, await ligne(e).getAttribute("data-planche-texture-etat")])));
   const e1 = await etats();
   check(
-    "section Textures : trois lignes ; copie entière, servie par le serveur, manquante",
+    "section Textures : trois lignes (une image, une ligne : deux matières pour le béton) ; copie entière, servie par le serveur, manquante",
     (await section.locator("[data-planche-texture-ligne]").count()) === 3 && e1[E_PARQUET] === "entiere" && e1[E_BRIQUE] === "servie" && e1[E_BETON] === "manquante",
     JSON.stringify(Object.values(e1)),
   );
@@ -172,6 +180,9 @@ try {
   await im.screenshot({ path: `${OUT}/f12-6a-info-modele-textures.png` });
 
   // --- 2. Réduire, Annuler, Revenir à l'original -----------------------------------------------------------------------
+  // Tant que le parquet n'est pas sur le serveur, la vue le dessine depuis la copie de la Planche, et la suit.
+  const vueParquet = (px) => page.waitForFunction(({ e, px }) => window.fadiPlanche.sourcesTextures()?.[e] === "planche" && window.fadiPlanche.largeursTextures()?.[e] === px, { e: E_PARQUET, px }, { timeout: 15000 }).then(() => true, () => false);
+  check("vue : le parquet dessiné depuis sa copie entière (2 048 px)", await vueParquet(2048));
   await ligne(E_PARQUET).locator("[data-planche-texture-reduire]").click();
   const dlg = section.locator("[data-planche-textures-reduire]");
   await dlg.waitFor();
@@ -192,10 +203,14 @@ try {
     `${JSON.stringify(reduite.reduction)} pas ${p0} → ${await pas()}`,
   );
   check("ligne : « réduite à 1024 px »", (await ligne(E_PARQUET).getAttribute("data-planche-texture-etat")) === "reduite");
+  check("vue : la copie réduite est dessinée (1 024 px), sans recharger la page", await vueParquet(1024), JSON.stringify(await P((e) => [window.fadiPlanche.sourcesTextures()?.[e], window.fadiPlanche.largeursTextures()?.[e]], E_PARQUET)));
   await vue.focus();
   await page.keyboard.press("Control+z");
   await page.waitForTimeout(300);
   check("Annuler : copie entière rétablie", !(await modele()).annotations.textures[`tx-${E_PARQUET}`].reduction && (await ligne(E_PARQUET).getAttribute("data-planche-texture-etat")) === "entiere");
+  check("vue : Annuler redessine la copie entière (2 048 px)", await vueParquet(2048));
+  // L'original du parquet est rangé maintenant : « Revenir à l'original » le relit sur le serveur.
+  await ranger("parquet-essai.png", PARQUET);
   await ligne(E_PARQUET).locator("[data-planche-texture-reduire]").click();
   await page.waitForFunction(() => !document.querySelector("[data-planche-textures-reduire-ok]")?.hasAttribute("disabled"), null, { timeout: 30000 });
   await dlg.locator("[data-planche-textures-niveau='vignette']").click();
@@ -214,8 +229,12 @@ try {
   await ligne(E_BETON).locator("[data-planche-texture-selectionner]").click();
   await page.waitForTimeout(200);
   const sel = await P(() => window.fadiPlanche.selection?.() ?? null);
-  const beton = Object.values(m3.racine.faces).find((f) => f.materiauRecto === ids["Béton d'essai"]);
-  check("Sélectionner ses faces : la face de la texture manquante", Array.isArray(sel) ? sel.length === 1 && sel[0] === beton.id : /1/.test((await page.locator(".planche-message").allTextContents()).join(" ")), JSON.stringify(sel));
+  const betons = Object.values(m3.racine.faces).filter((f) => f.materiauRecto === ids["Béton d'essai"] || f.materiauRecto === ids["Béton bis"]).map((f) => f.id).sort();
+  check(
+    "Sélectionner ses faces : les faces de toutes les matières qui emploient l'image manquante (2)",
+    Array.isArray(sel) && betons.length === 2 && JSON.stringify([...sel].sort()) === JSON.stringify(betons),
+    JSON.stringify(sel),
+  );
   await page.locator("[data-planche-panneau='info-modele'] .canevas-fermer").evaluate((b) => b.click());
 
   // --- 4. Relevé avant le lien de consultation et avant l'export ---------------------------------------------------------

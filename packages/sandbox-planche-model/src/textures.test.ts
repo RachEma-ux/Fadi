@@ -7,6 +7,8 @@ import {
   niveauxReduction,
   octetsDataUri,
   reduireTexture,
+  IMAGES_TEXTURES_MAX_PLANCHE,
+  poidsImagesTextures,
   releveTextures,
   revenirOriginalTexture,
   cleImageTexture,
@@ -331,17 +333,31 @@ describe("F12 lot 6 — poids des textures, réduction annulable, textures manqu
   it("réduire en un pas sous la même empreinte, puis revenir à l'original ; la relecture garde la réduction", () => {
     const m = avecCopie();
     const petite = dataUri(png(1024, 512));
-    const r = reduireTexture(m, E1, petite, { largeurPx: 1024, hauteurPx: 512 })!;
+    const reduite = reduireTexture(m, E1, petite, { largeurPx: 1024, hauteurPx: 512 });
+    if (!reduite.ok) throw new Error(reduite.motif);
+    const r = reduite.modele;
     expect(r.annotations!.textures![cleImageTexture(E1)]).toMatchObject({ image: petite, reduction: { largeurPx: 1024, hauteurPx: 512 } });
     expect(releveTextures(r, emploiMatieres(r))[0]!.copie?.reduction).toEqual({ largeurPx: 1024, hauteurPx: 512 });
     expect(lireModelePlanche(JSON.parse(JSON.stringify(r)))?.annotations?.textures?.[cleImageTexture(E1)]?.reduction).toEqual({ largeurPx: 1024, hauteurPx: 512 });
     // Refus : pas plus petit, autre type que l'original, pas de copie.
-    expect(reduireTexture(m, E1, petite, { largeurPx: 4096, hauteurPx: 2048 })).toBeNull();
-    expect(reduireTexture(m, E1, dataUri(jpeg(1024, 512), "image/jpeg"), { largeurPx: 1024, hauteurPx: 512 })).toBeNull();
-    expect(reduireTexture(planche(), E1, petite, { largeurPx: 1024, hauteurPx: 512 })).toBeNull();
+    expect(reduireTexture(m, E1, petite, { largeurPx: 4096, hauteurPx: 2048 })).toEqual({ ok: false, motif: "pixels" });
+    expect(reduireTexture(m, E1, dataUri(jpeg(1024, 512), "image/jpeg"), { largeurPx: 1024, hauteurPx: 512 })).toEqual({ ok: false, motif: "image" });
+    expect(reduireTexture(planche(), E1, petite, { largeurPx: 1024, hauteurPx: 512 })).toEqual({ ok: false, motif: "sans-copie" });
     const retour = revenirOriginalTexture(r, E1, dataUri(png(4096, 2048)));
     expect(retour.ok && retour.modele.annotations!.textures![cleImageTexture(E1)]).toEqual({ id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4096, 2048)) });
     expect(revenirOriginalTexture(m, E1, dataUri(png(4096, 2048)))).toEqual({ ok: false, motif: "sans-reduction" });
+  });
+  it("réduire : refusé si le nouvel encodage, plus lourd, ferait dépasser le budget des images de la Planche", () => {
+    // Une autre copie occupe presque tout le budget ; la « réduction » ré-encodée pèse plus que la copie actuelle.
+    const lourde = (o: number) => dataUri(new Uint8Array([...png(4096, 2048), ...new Uint8Array(o)]));
+    let m = avecCopie();
+    const autre = lourde(Math.floor(((IMAGES_TEXTURES_MAX_PLANCHE - m.annotations!.textures![cleImageTexture(E1)]!.image.length - 200) * 3) / 4));
+    m = modifierAnnotations(m, (a) => {
+      a.textures[cleImageTexture(E2)] = { id: cleImageTexture(E2), empreinte: E2, image: autre };
+    }).modele;
+    expect(poidsImagesTextures(m)).toBeLessThanOrEqual(IMAGES_TEXTURES_MAX_PLANCHE);
+    expect(reduireTexture(m, E1, dataUri(new Uint8Array([...png(1024, 512), ...new Uint8Array(600)])), { largeurPx: 1024, hauteurPx: 512 })).toEqual({ ok: false, motif: "budget" });
+    expect(reduireTexture(m, E1, dataUri(png(1024, 512)), { largeurPx: 1024, hauteurPx: 512 }).ok).toBe(true);
   });
   it("une réduction mal formée est refusée à la relecture", () => {
     const img = { id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4, 2)) };
