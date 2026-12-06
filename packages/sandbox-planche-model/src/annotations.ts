@@ -22,6 +22,7 @@ import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
+import type { ParametresMatiere } from "./matieres-parametriques.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -192,6 +193,8 @@ export interface Materiau {
   readonly nuancier?: ReferenceNuancier;
   /** (F12, lot 5a) Texture : image (gardée sous son empreinte dans `annotations.textures`) et taille réelle du motif. */
   readonly texture?: TextureMatiere;
+  /** (F12, lot 7a) Matière paramétrique : paramètres saisis dont sont tirées sa texture et sa hachure ; absents = aucune. */
+  readonly parametrique?: ParametresMatiere;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */
@@ -668,7 +671,7 @@ export interface MotifHachure {
   readonly nom: string;
   readonly familles: readonly FamilleHachure[];
   /** Origine : saisi dans le panneau, ou importé d'un fichier .pat (nom du fichier). */
-  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string };
+  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string } | { readonly genre: "parametrique" };
 }
 
 export interface Annotations {
