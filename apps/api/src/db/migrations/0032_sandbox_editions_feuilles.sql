@@ -1,4 +1,4 @@
--- C2 D6. Index PDF émis immuable. Le numéro de migration doit être arbitré avant intégration.
+-- C2 D6. Index PDF émis immuable (numéro 0032 arbitré par le coordinateur).
 CREATE TABLE sandbox_feuille_editions (
   ordre bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   proprietaire_id text NOT NULL,
@@ -46,12 +46,33 @@ CREATE VIEW sandbox_feuille_editions_lecteurs AS
       WHERE mp.organization_id = o.id AND mp.status = 'active' AND pp.user_id = e.proprietaire_id
     );
 
--- Le rôle d'exécution ne réécrit ni PDF, ni empreinte, ni visa. Le retrait de la Planche reste une cascade SQL.
-DO $droits$
+-- Index émis immuable, quel que soit le rôle : ni PDF, ni empreinte, ni visa réécrits. Seul le retrait (`revoque_le`)
+-- se pose, une fois. Le retrait de la Planche ou de l'organisation reste une cascade SQL (profondeur de déclencheur > 1).
+-- Déclencheurs plutôt que REVOKE : init.sql (gelé) rétablit les droits de fadi_app après une restauration (D-7) ;
+-- les déclencheurs, eux, sont repris par la sauvegarde (même principe que catalogue_versions_no_update, 0011).
+CREATE OR REPLACE FUNCTION sandbox_feuille_editions_immuable() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 BEGIN
-  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'fadi_app') THEN
-    REVOKE UPDATE, DELETE ON sandbox_feuille_editions, sandbox_feuille_visas FROM fadi_app;
-    GRANT UPDATE (revoque_le) ON sandbox_feuille_editions TO fadi_app;
+  IF TG_OP = 'DELETE' THEN
+    IF pg_trigger_depth() > 1 THEN RETURN OLD; END IF;
+    RAISE EXCEPTION 'feuille_edition_immuable : une édition émise ne se supprime pas (édition %)', OLD.ordre;
   END IF;
+  IF (NEW.revoque_le IS NOT DISTINCT FROM OLD.revoque_le OR (OLD.revoque_le IS NULL AND NEW.revoque_le IS NOT NULL))
+     AND (to_jsonb(NEW) - 'revoque_le') = (to_jsonb(OLD) - 'revoque_le') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'feuille_edition_immuable : seule la révocation se pose, une fois (édition %)', OLD.ordre;
 END;
-$droits$;
+$$;
+CREATE OR REPLACE TRIGGER sandbox_feuille_editions_immuable BEFORE UPDATE OR DELETE ON sandbox_feuille_editions
+  FOR EACH ROW EXECUTE FUNCTION sandbox_feuille_editions_immuable();
+
+CREATE OR REPLACE FUNCTION sandbox_feuille_visas_immuable() RETURNS trigger
+  LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND pg_trigger_depth() > 1 THEN RETURN OLD; END IF;
+  RAISE EXCEPTION 'feuille_visa_immuable : un visa ne se modifie ni ne se supprime (édition %)', OLD.edition_ordre;
+END;
+$$;
+CREATE OR REPLACE TRIGGER sandbox_feuille_visas_immuable BEFORE UPDATE OR DELETE ON sandbox_feuille_visas
+  FOR EACH ROW EXECUTE FUNCTION sandbox_feuille_visas_immuable();
