@@ -148,6 +148,19 @@ try {
   const enregistrer = async () => (await atteindre(page.getByRole("toolbar", { name: "Actions de l’espace" }), ':is(button)[aria-label="Enregistrer"], :is(button)[aria-label="Réessayer la sauvegarde"]')).click();
   // Un changement d'état peut suivre une relance différée (retour du réseau, renvoi d'enveloppe) : 40 s au plus.
   const attendreEtat = (code) => page.locator(`[data-studio-hors-ligne="${code}"]`).waitFor({ timeout: 40000 });
+  /**
+   * Retour du réseau quand une enveloppe en attente doit être refusée (`stale_revision`) : l'attente de la réponse 409
+   * du renvoi est posée AVANT de rétablir le réseau, puis on attend cet état observable avant l'interface de conflit
+   * (sinon l'attente de l'état « conflit » courait contre la reprise elle-même).
+   */
+  const revenirEnLigneEnConflit = async () => {
+    const refus = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `${variantePath}/commands` && r.status() === 409, { timeout: 40000 });
+    await context.setOffline(false);
+    const reponse = await refus;
+    const corps = await reponse.json().catch(() => null);
+    check("retour en ligne : l'enveloppe en attente est renvoyée et refusée (stale_revision)", JSON.stringify(corps ?? {}).includes("stale_revision"), JSON.stringify(corps));
+    await attendreEtat("conflit");
+  };
 
   // Ouverture en ligne : la variante est lue (mémorisée sur l'appareil) et le service worker prend la page en charge.
   await page.goto(url);
@@ -234,8 +247,7 @@ try {
   await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
   const ligneAutre = `autre-${Date.now()}`;
   const tete2 = await autreApi("post", `${variantePath}/commands`, { contractVersion: "studio-commands/1", requestId: `autre-${Date.now()}`, baseRevisionId: tete1.revision.id, commands: [{ toolId: "studio.dessin.ligne", params: { id: ligneAutre, type: "line", start: { x: 0, y: 8 }, end: { x: 4, y: 8 } } }] });
-  await context.setOffline(false);
-  await attendreEtat("conflit");
+  await revenirEnLigneEnConflit();
   await page.locator("[data-studio-erreur-planche]").filter({ hasText: "Conflit de révision" }).waitFor();
   const enConflit = await api("get", variantePath);
   check("conflit : la tête de la seconde session n'est pas écrasée", enConflit.revision.id === tete2.revision.id && (await revisions()).length === depart + 2);
@@ -269,8 +281,7 @@ try {
   await autreApi("post", `${variantePath}/commands`, { contractVersion: "studio-commands/1", requestId: `autre-sup-${Date.now()}`, baseRevisionId: tete3.revision.id, commands: [{ toolId: "studio.dessin.supprimer", params: { ids: [cible.id] } }] });
   await enregistrer();
   await page.locator('[data-studio-hors-ligne="en-attente"]').waitFor();
-  await context.setOffline(false);
-  await attendreEtat("conflit");
+  await revenirEnLigneEnConflit();
   await page.locator("[data-studio-reporter]").click();
   await page.locator("[data-studio-erreur-planche]").filter({ hasText: "résolution manuelle" }).waitFor();
   check("report impossible : brouillon conservé pour une résolution manuelle", (await brouillonLocal(page, cle))?.conflit !== null && (await etat.getAttribute("data-studio-hors-ligne")) === "conflit");
