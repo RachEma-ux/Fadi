@@ -9,6 +9,9 @@
  * - Composition en primitives (mm, y vers le bas), rendue en SVG (aperçu) et en PDF vectoriel multipage à l'échelle
  *   exacte : 1 mm de la feuille = 1 mm du PDF ; relecture du fichier émis pour contrôler ses formats.
  */
+import type { InstantaneRevision } from "./revision-feuille.js";
+import { sha256Hex } from "./empreinte.js";
+import { texteCanonique } from "./versions-l7.js";
 import type { FamilleHachure, Feuille, FenetreVue, MotifHachure, PlanDeCoupe, Scene } from "./annotations.js";
 import { type Id, type Modele, type StatutTravaux, modifierAnnotations } from "./geometrie-libre.js";
 import { dessinerCote } from "./cotes.js";
@@ -583,6 +586,7 @@ const SOMMETS_COMPOSES_MAX = 2000;
 export interface CompositionFeuille {
   readonly largeur: number;
   readonly hauteur: number;
+  readonly revision?: InstantaneRevision;
   readonly primitives: readonly PrimitiveFeuille[];
   readonly fenetres: readonly FenetreComposee[];
   readonly echelles: readonly number[];
@@ -897,12 +901,13 @@ function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): 
 }
 
 /** Compose une feuille : cadre, fenêtres de vue (plan vectoriel à l'échelle), titres des vues, cartouche. */
-export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): CompositionFeuille {
+export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, capturerRevision = false): CompositionFeuille {
   const { largeur, hauteur } = dimensionsFeuille(f, f.rouleau ? longueurRouleau(m, f) : undefined);
   const prims: PrimitiveFeuille[] = [];
   const cadre = { x: CADRE.reliure, y: CADRE.marge, largeur: largeur - CADRE.reliure - CADRE.marge, hauteur: hauteur - 2 * CADRE.marge };
   prims.push({ genre: "cadre", ...cadre, epaisseur: 0.7 });
   const fenetres: FenetreComposee[] = [];
+  const plagesRevision: { id: string; debut: number; fin: number }[] = [];
   const ouvertes: { fenetre: string; points: P2[] }[] = [];
   const zonesCoupe: { fenetre: string; points: P2[] }[] = [];
   const motifs = m.annotations?.motifs ?? {};
@@ -932,6 +937,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     const rp = w.remplacements;
     if (w.demiTeinte?.length || rp?.plumes?.length) plagesFenetres.push({ debut, fin: -1, demi: new Set(w.demiTeinte ?? []), ...(rp?.plumes?.length ? { plumes: new Map(rp.plumes.map((x) => [x.balise, x.plume])) } : {}) });
     const clore = () => {
+      if (capturerRevision) plagesRevision.push({ id: w.id, debut, fin: prims.length });
       const d = plagesFenetres[plagesFenetres.length - 1];
       if (d && d.debut === debut && d.fin === -1) plagesFenetres[plagesFenetres.length - 1] = { ...d, fin: prims.length };
     };
@@ -1121,10 +1127,22 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
   // (C2, D4c) Tableau des points, légende des notes, symboles du gabarit et flèches de principe : habillage de la feuille.
+  const debutReperage = prims.length;
   reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre, perimees);
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
   const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective" && !perimees.has(w.id)).map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
+  const revision: InstantaneRevision | null = capturerRevision
+    ? { feuille: f.id, largeur, hauteur, marques: plagesRevision.flatMap((p) => {
+      const w = fenetres.find((w) => w.id === p.id);
+      return w ? [{ id: p.id, cadre: [w.x, w.y, w.x + w.largeur, w.y + w.hauteur] as const,
+        signature: sha256Hex(texteCanonique(prims.slice(p.debut, p.fin))) }] : [];
+    }) } : null;
+  // Les éléments hors vue sont différenciés sans attribuer le changement à un objet BIM non identifié.
+  const instantane = revision && debutReperage < debutCartouche
+    ? { ...revision, marques: [...revision.marques, { id: "reperage-feuille", cadre: [cadre.x, cadre.y, cadre.x + cadre.largeur, cadre.y + cadre.hauteur] as const,
+        signature: sha256Hex(texteCanonique(prims.slice(debutReperage, debutCartouche))) }] }
+    : revision;
   // Cartouche : trois rangs de 9 mm ; libellé au-dessus de la valeur, un champ vide reste vide.
   const R = CARTOUCHE.rang;
   const x0 = cadre.x + cadre.largeur - CARTOUCHE.largeur;
@@ -1184,7 +1202,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     ...(utilises.has(CALQUE_COTES) ? [{ id: CALQUE_COTES, nom: noms.cotes }] : []),
     { id: CALQUE_HABILLAGE, nom: noms.habillage },
   ];
-  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
+  return { largeur, hauteur, primitives: avecCalque, fenetres, echelles, mire, calques, ...(instantane ? { revision: instantane } : {}), ...(zones ? { zones } : {}), ...(ouvertes.length ? { ouvertes } : {}), ...(zonesCoupe.length ? { zonesCoupe } : {}) };
 }
 
 /** Applique couleurs, plumes de l'agence, demi-teinte (par fenêtre) et tremblé du croquis aux traits composés. */

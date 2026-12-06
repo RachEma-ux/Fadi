@@ -30,6 +30,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_versions", "public.geodata_zones", "public.schema_migrations",
   // #379 (BD-5) : journal des applications de la base de départ, écrit par la migration seulement.
   "admin.schema_applications",
+  // C2 D6 (migration 0032) : index PDF émis immuable et visas, en SQL brut.
+  "public.sandbox_feuille_editions", "public.sandbox_feuille_visas",
   // Tables SQL introduites sur main avant l’intégration des migrations versionnées.
   "admin.atelier_mesures_verrou",
   "public.geodata_emplacements",
