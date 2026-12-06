@@ -1,3 +1,4 @@
+import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
 /**
  * Vue three.js (WebGL2, R14) du mode Planche (cahier-planche §3.6, lot 2). Pur DOM / three.js, sans React : elle
@@ -369,6 +370,11 @@ export class VuePlanche {
   private readonly cible = new THREE.Vector3(0, 0, 0);
   private readonly groupeModele = new THREE.Group();
   private readonly groupeSelection = new THREE.Group();
+  private readonly groupeNomenclature = new THREE.Group();
+  private facesMetres = new Set<string>();
+  private occurrencesMetres = new Set<string>();
+  private inventaireVisible: { faces: ReadonlySet<string>; occurrences: ReadonlySet<string> } | null = null;
+
   private readonly groupeApercu = new THREE.Group();
   private readonly groupeAnnotations = new THREE.Group();
   /** Poché de la matière coupée (cas 4, étape 5), posé sur le plan de coupe actif. */
@@ -540,7 +546,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -936,6 +942,7 @@ export class VuePlanche {
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
+    vider(this.groupeNomenclature);
     vider(this.groupeApercu);
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
@@ -1070,6 +1077,8 @@ export class VuePlanche {
     const o = this.options;
     const etage = this.rappels.etage?.() ?? null;
     this.geometrie = geometrieVisible(modele, { chemin, isole: this.rappels.isolement?.() ?? null, masquerReste: o.masquerReste, masquerSemblables: o.masquerSemblables, ...(o.etatTravaux !== "tout" ? { etat: o.etatTravaux } : {}), ...(etage ? { etage } : {}) });
+    this.inventaireVisible = null;
+    this.majSurlignageNomenclature();
     const materiaux = modele.annotations?.materiaux ?? {};
     const balises = modele.annotations?.balises ?? {};
     const couleurDe = (f: FaceVisible): string => {
@@ -2362,6 +2371,41 @@ export class VuePlanche {
       max.z = Math.max(max.z, p.z);
     }
     return { min, max };
+  }
+
+  /** Témoin de la géométrie affichée, y compris isolement, variantes et niveaux. */
+  lireInventaireVisible(): { faces: ReadonlySet<string>; occurrences: ReadonlySet<string> } {
+    if (this.inventaireVisible) return this.inventaireVisible;
+    const faces = new Set<string>();
+    const occurrences = new Set<string>();
+    const entrer = (ch: readonly string[] = []) => {
+      for (let i = 1; i <= ch.length; i++) occurrences.add(cleOccurrenceMetre(ch.slice(0, i)));
+    };
+    for (const f of this.geometrie.faces) { faces.add(cleFaceMetre(f.id, f.cheminOccurrence ?? [])); entrer(f.cheminOccurrence); }
+    for (const a of this.geometrie.aretes) entrer(a.cheminOccurrence);
+    return this.inventaireVisible = { faces, occurrences };
+  }
+
+  surlignerNomenclature(faces: readonly string[] = [], occurrences: readonly string[] = []): void {
+    this.facesMetres = new Set(faces); this.occurrencesMetres = new Set(occurrences);
+    this.majSurlignageNomenclature();
+    this.rendre();
+  }
+
+  private majSurlignageNomenclature(): void {
+    vider(this.groupeNomenclature);
+    if (!this.facesMetres.size && !this.occurrencesMetres.size) return;
+    const de = (ch: readonly string[] = []) => {
+      for (let i = ch.length; i > 0; i--) if (this.occurrencesMetres.has(cleOccurrenceMetre(ch.slice(0, i)))) return true;
+      return false;
+    };
+    const faces = this.geometrie.faces.filter((f) => de(f.cheminOccurrence) || this.facesMetres.has(cleFaceMetre(f.id, f.cheminOccurrence ?? [])));
+    const aretes = this.occurrencesMetres.size ? this.geometrie.aretes.filter((a) => de(a.cheminOccurrence)) : [];
+    if (faces.length) this.groupeNomenclature.add(new THREE.Mesh(geometrieFaces(faces), new THREE.MeshBasicMaterial({
+      color: "#b45309", transparent: true, opacity: 0.38, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    })));
+    if (aretes.length) this.groupeNomenclature.add(new THREE.LineSegments(geometrieSegments(aretes.map((a) => [a.a, a.b] as const)),
+      new THREE.LineBasicMaterial({ color: "#b45309" })));
   }
 
   /** Surcouches de l'outil : sélection et survol, aperçu, inférence, cadre de sélection. */

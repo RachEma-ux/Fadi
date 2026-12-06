@@ -188,6 +188,8 @@ export interface Presque {
 }
 
 export interface AreteVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
+  readonly cheminOccurrence?: readonly Id[];
   /** Arête adoucie (Adoucir / lisser, lot 5) : non tracée par la vue. */
   readonly adoucie?: boolean;
   /** (Cas 4, C4 étape 5) Statut des travaux de l'objet le plus proche qui en porte un. */
@@ -216,6 +218,8 @@ function calageMonde(M: Matrice4, k: CalageTexture): CalageTexture {
 }
 
 export interface FaceVisible {
+  /** Chemin physique de l’occurrence, distinct de l’ID local d’une définition partagée. */
+  readonly cheminOccurrence?: readonly Id[];
   readonly id: Id;
   readonly exterieur: readonly Vec3[];
   readonly trous: readonly (readonly Vec3[])[];
@@ -1143,7 +1147,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
     for (const a of Object.values(c.aretes)) {
       if (a.masquee || !rendre || !montrer(a.id) || cachee(a.balise) || variante(pile, a.id)) continue;
       const bal = a.balise ?? balise;
-      aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
+      aretes.push({ id: a.id, a: p(a.a), b: p(a.b), ...(pile.length ? { cheminOccurrence: pile } : {}), ...marque, ...(a.adoucie ? { adoucie: true } : {}), ...(bal ? { balise: bal } : {}), ...(verrouille || verrou(a.balise) ? { verrouillee: true } : {}) });
     }
     // (F12, lot 4) Une face sous un calepinage plat visible n'est pas dessinée : le revêtement la couvre.
     const couvertes = facesSousCalepinage(m, c, (oc) => occurrenceMontree(oc, pile, statut));
@@ -1153,6 +1157,7 @@ export function geometrieVisible(m: Modele, o: OptionsGeometrieVisible = {}): Ge
       const balF = f.balise ?? balise;
       faces.push({
         id: f.id,
+        ...(pile.length ? { cheminOccurrence: pile } : {}),
         exterieur: f.exterieur.map(p),
         trous: f.trous.map((b) => b.map(p)),
         normale: transformerNormale(M, f.normale),

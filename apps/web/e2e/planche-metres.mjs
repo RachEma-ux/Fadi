@@ -129,6 +129,36 @@ await panneau.waitFor();
 check("téléphone : tableau masqué, cartes affichées", !(await panneau.locator(".planche-metres-table").isVisible()) && (await panneau.locator(".planche-metres-carte").count()) === 3 && (await panneau.locator(".planche-metres-carte").first().isVisible()));
 await page.screenshot({ path: `${OUT}/2-telephone.png` });
 
+// --- F11.2 : onglets natifs, surbrillance et même table en CSV ---------------------------------------------------
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.locator("[data-planche-f11-onglet='matieres']").click();
+const matieres = page.locator("[data-planche-f11-nomenclature='matieres']");
+await matieres.locator("[data-planche-f11-portee]").selectOption("tout");
+// La graine peint toutes ses faces : aucune ligne « Sans matière » ne doit apparaître (le cas inverse est couvert
+// par panneau-nomenclatures.test.tsx). La surbrillance se vérifie sur la ligne Béton.
+const beton = matieres.locator("tbody tr").filter({ hasText: "Béton" });
+await beton.waitFor();
+check("F11.2 : aucune ligne « Sans matière » quand toutes les faces sont peintes", await matieres.locator("[data-planche-f11-matiere='sans']").count() === 0);
+const choixMatiere = beton.getByRole("button");
+await choixMatiere.click();
+check("F11.2 : ligne active sans changer la portée", await choixMatiere.getAttribute("aria-pressed") === "true" &&
+  await matieres.locator("[data-planche-f11-portee]").inputValue() === "tout");
+await matieres.locator("[data-planche-f11-visibles]").check();
+const surbrillanceEffacee = await page.waitForFunction(() => [...document.querySelectorAll("[data-planche-f11-nomenclature='matieres'] tbody button")].every((b) => b.getAttribute("aria-pressed") !== "true"), null, { timeout: 5000 }).then(() => true, () => false);
+check("F11.2 : le changement de filtre efface l’ancienne surbrillance", surbrillanceEffacee);
+const [csvMat] = await Promise.all([page.waitForEvent("download"), matieres.locator("[data-planche-f11-csv]").click()]);
+const texteMat = readFileSync(await csvMat.path(), "utf8");
+check("F11.2 : CSV des matières et total", csvMat.suggestedFilename() === "matieres.csv"
+  && texteMat.includes("Surface nette (m²)") && texteMat.includes("Béton") && texteMat.includes("Total"));
+await page.locator("[data-planche-f11-onglet='composants']").click();
+const composants = page.locator("[data-planche-f11-nomenclature='composants']");
+const tableLot = composants.locator("[data-planche-f11-composant]").filter({ hasText: "Table" });
+check("F11.2 : la même définition de Table a deux occurrences", (await tableLot.locator("td").first().textContent()).trim() === "2");
+await tableLot.locator("summary").click();
+check("F11.2 : deux occurrences identifiables dans la ligne", await tableLot.locator("details li button").count() === 2);
+await composants.locator("[data-planche-f11-grouper]").selectOption("description");
+check("F11.2 : description non renseignée explicitement", (await composants.innerText()).includes("Non renseigné"));
+
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();
 console.log(echecs === 0 ? "Recette Métrés : tout est vert." : `Recette Métrés : ${echecs} échec(s).`);
