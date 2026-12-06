@@ -69,4 +69,4 @@ Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [p
 ## Mission Dot, lot 09 (6.12.2026)
 
 - Qualification du réemploi solaire F17 pour Studio versée dans `QUALIFICATION-09-SOLEIL-F17.md` (texte de Dot, #692) : garder l'instant UTC dans le résultat, le fuseau ne sert qu'à présenter l'heure locale. Aucun code Studio, Planche ni export modifié.
-- Recette `recette-09-soleil-utc.mts` (SHA-256 215cfec5… vérifié) : 5/5 sous `TZ=UTC` et 5/5 sous `TZ=Africa/Casablanca`, rejouée sur la branche reportée sur `main@c2f201c`.
+- Recette `recette-09-soleil-utc.mts` (SHA-256 215cfec5… vérifié) : 5/5 sous `TZ=UTC` et 5/5 sous `TZ=Africa/Casablanca`, rejouée sur la branche reportée sur `main@3b6d779`.

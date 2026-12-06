@@ -13,7 +13,7 @@ Mis à jour : 2026-12-06 (UTC).
 
 - Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.
 - Dernière preuve : tests geodata-model 438 verts, typecheck vert, frontières conformes (branche reportée sur main).
-- Prochaine action : CI verte et relecture Codex, puis fusion par la veille ; les lots Mission Dot suivants (09, 11, 12-13, 14, 17) partent un à un.
+- Fusionnée le 6.12.2026 (3b6d779) ; les lots Mission Dot suivants (09, 11, 12-13, 14, 17) partent un à un.
 
 ## Dernier état vérifié
 
