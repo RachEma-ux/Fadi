@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, modifierFeuille, pdfFeuilles, relirePdf, supprimerFenetre, svgFeuille } from "./feuilles.js";
-import { ajouterRectangle, modeleVide, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, baliserOccurrences, grouper, modeleVide, modifierAnnotations, type Modele } from "./geometrie-libre.js";
+import { modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
 import { creerReserve, leverReserve, supprimerReserve } from "./reserves.js";
 import { pagesProcesVerbal } from "./chantier-feuille-rendu.js";
@@ -117,4 +118,41 @@ it("applique plusieurs zooms à la même projection de comparaison sans la modif
   expect(le2[0]?.cadre).toEqual(le2[1]?.cadre);
   expect(le1[0]?.echelle).toBe(le2[0]?.echelle);
   expect(JSON.stringify(projections)).toBe(avant);
+});
+
+describe("C2 D8 · visibilité de la fenêtre (relecture Codex #737)",()=>{
+  /** Rectangle groupé en un objet balisé « Mobilier » (caché au-delà du 1:50 selon le test) et un rectangle libre ; fenêtre au 1:100. */
+  function balise(){
+    const sol=ajouterRectangle(modeleVide(),v(0,0),v(4,0),v(0,3));
+    const g=grouper(sol.modele,[...Object.keys(sol.modele.racine.faces),...Object.keys(sol.modele.racine.aretes)]);
+    let b="";
+    // Un second rectangle, sans balise, garde la fenêtre non vide quand l'objet balisé est caché.
+    const autre=ajouterRectangle(g.modele,v(5,0),v(1,0),v(0,1)).modele;
+    const ann=modifierAnnotations(autre,(a,id)=>{b=id("b");a.balises[b]={id:b,nom:"Mobilier",couleur:"#808080",visible:true};}).modele;
+    const m0=baliserOccurrences(ann,[g.occurrence],b).modele;
+    const r=ok(creerReserve(m0,{point:v(1,1),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Contrôler le seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    return {m:li.modele,f:f.id,w:w.id,r:r.id,b};
+  }
+  it("le repère d'une réserve suit sa source cachée par l'échelle : ni marque ni PV",()=>{
+    const {m,f,r,b}=balise();
+    expect(page(m,f).reperesChantier?.[0]?.point).not.toBeNull();
+    const c=modifierBalise(m,b,{echelleMax:50}).modele;
+    expect(page(c,f).reperesChantier?.[0]?.point).toBeNull();
+    const pv=ok(modifierChantierFeuille(c,f,{type:"pv",reserves:[r]}));
+    expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f),page(pv.modele,f))).toEqual({ok:false});
+  });
+  it("la comparaison applique les balises cachées par la fenêtre ou par l'échelle",()=>{
+    const {m,f,w,b}=balise();
+    const a=ok(creerVariante(m,"B"));
+    const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+    expect(comparerDocumentsVariantes(a.modele,null,a.id,s,s,true)[0]).not.toBeNull();
+    const traits=(x:Modele)=>(comparerDocumentsVariantes(x,null,a.id,s,s,true)[0]?.svg.match(/<line/g)??[]).length;
+    const tous=traits(a.modele);
+    expect(tous).toBeGreaterThan(4);
+    expect(traits(modifierBalise(a.modele,b,{echelleMax:50}).modele)).toBe(4);
+    expect(traits(ok(modifierFenetre(a.modele,f,w,{remplacements:{cachees:[b]}})).modele)).toBe(4);
+  });
 });

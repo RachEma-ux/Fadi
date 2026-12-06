@@ -1,6 +1,7 @@
 /** BASE_URL=http://127.0.0.1:3001 API_LOG=… node --import tsx apps/web/e2e/planche-chantier-feuille-http.mts
  * Recette HTTP : une seule base jetable, API locale, transport mail console. Pas de navigateur. */
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { request } from "playwright";
 import * as M from "@parcours/sandbox-planche-model";
 import { inscrireAvecContexte } from "./lib-inscription.mjs";
@@ -14,7 +15,7 @@ const ok=<T extends {ok:boolean}>(r:T):Extract<T,{ok:true}>=>{assert.ok(r.ok,JSO
 const racine=base+"/sandbox/planches/pd8";
 try {
   for(const [i,c] of [client,autre].entries()){
-    const r=await inscrireAvecContexte(c,base,{email:`d8-http-${i}-${Date.now()}@example.com`,password:"recette-d8-locale-123"});assert.equal(r.status,201);
+    const r=await inscrireAvecContexte(c,base,{email:`d8-http-${i}-${Date.now()}@example.com`,password:randomBytes(18).toString("hex")});assert.equal(r.status,201);
   }
   const v=M.v3;
   const sol=M.ajouterRectangle(M.modeleVide(),v(0,0,0),v(4,0,0),v(0,3,0)).modele;

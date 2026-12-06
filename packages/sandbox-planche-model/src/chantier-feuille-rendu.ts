@@ -4,7 +4,7 @@ import type { CompositionFeuille, PrimitiveFeuille } from "./feuilles.js";
 import { gardeParCoupe } from "./balises-l4.js";
 import { planDeCoupeActif, type P2 } from "./plan-vectoriel.js";
 import type { Vec3 } from "./vecteur.js";
-import { DESSUS_DEFAUT, hauteurCoupe } from "./vues-derivees.js";
+import { DESSUS_DEFAUT, baliseCacheeALEchelle, hauteurCoupe } from "./vues-derivees.js";
 import { entitesCachees } from "./variantes.js";
 
 export interface RepereChantierCompose {
@@ -26,7 +26,7 @@ export function composerReperesChantier(
     if (objet) {
       const o = m.racine.occurrences[objet];
       if (!o || (scene?.etat ? scene.etat.masques.includes(objet) : o.masquee)) return null;
-      if (o.balise && (w.remplacements?.cachees?.includes(o.balise) ||
+      if (o.balise && (w.remplacements?.cachees?.includes(o.balise) || baliseCacheeALEchelle(m, o.balise, w.echelle) ||
         (scene?.etat ? !scene.etat.balisesVisibles.includes(o.balise) : m.annotations?.balises[o.balise]?.visible === false))) return null;
     }
     if (w.nature === "plan-etage") {

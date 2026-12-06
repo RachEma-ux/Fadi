@@ -1,5 +1,6 @@
 /** Recette transversale C2 sur une seule Planche et une base locale jetable. */
 import assert from "node:assert/strict";
+import {randomBytes} from "node:crypto";
 import {request} from "playwright";
 import * as M from "@parcours/sandbox-planche-model";
 import {inscrireAvecContexte} from "./lib-inscription.mjs";
@@ -24,7 +25,7 @@ async function relire() {
 }
 try {
   for(const [i,c] of [client,autre].entries()) {
-    const r=await inscrireAvecContexte(c,base,{email:`cycle-c2-${i}-${Date.now()}@example.com`,password:"cycle-c2-recette-123"});
+    const r=await inscrireAvecContexte(c,base,{email:`cycle-c2-${i}-${Date.now()}@example.com`,password:randomBytes(18).toString("hex")});
     assert.equal(r.status,201);
   }
   const v=M.v3;

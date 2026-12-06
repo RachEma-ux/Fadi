@@ -4,6 +4,7 @@ import { projectionFenetre, vuePerimee } from "./feuilles.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { projeterPlan, svgPlan, type PlanProjete, type VueProjection } from "./plan-vectoriel.js";
 import { modeleDeVariante } from "./variantes.js";
+import { baliseCacheeALEchelle } from "./vues-derivees.js";
 
 export type SourceComparaison =
   | {readonly type:"vue";readonly scene:Id | null;readonly angle:number;readonly zoom:number}
@@ -26,7 +27,12 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
     const f:Feuille|undefined=m.annotations?.feuilles?.[source.feuilleId];
     const w=f?.fenetres.find(x=>x.id===source.fenetre);
     if (!f||!w||w.elevation||w.nature==="perspective"||w.nature==="axonometrie"||vuePerimee(m,w,f.fenetres)) return null;
-    const p=projectionFenetre(m,w,{fenetres:f.fenetres}).plan;
+    const brut=projectionFenetre(m,w,{fenetres:f.fenetres}).plan;
+    // Même visibilité que la feuille (composerFeuille) : balises cachées par la fenêtre ou au-delà de leur échelle, poches retirées.
+    const cachees=new Set(w.remplacements?.cachees??[]);
+    const cachee=(b:Id|undefined)=>Boolean(b&&(cachees.has(b)||baliseCacheeALEchelle(m,b,w.echelle)));
+    const p:PlanProjete={...brut,traits:brut.traits.filter(t=>!cachee(t.balise)),
+      poches:w.remplacements?.poche==="aucun"?[]:brut.poches.filter(po=>!cachee(po.balise))};
     return p.cadre&&p.traits.length?{p,echelle:w.echelle}:null;
   }
   const s=source.scene?m.annotations?.scenes?.[source.scene]:undefined;
