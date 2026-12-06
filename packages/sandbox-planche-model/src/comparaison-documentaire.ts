@@ -4,7 +4,7 @@ import { projectionFenetre, vuePerimee } from "./feuilles.js";
 import type { Id, Modele } from "./geometrie-libre.js";
 import { projeterPlan, svgPlan, type PlanProjete, type VueProjection } from "./plan-vectoriel.js";
 import { modeleDeVariante } from "./variantes.js";
-import { baliseCacheeALEchelle } from "./vues-derivees.js";
+import { DETAIL_OMIS_DEFAUT, baliseCacheeALEchelle, omettreDetails } from "./vues-derivees.js";
 
 export type SourceComparaison =
   | {readonly type:"vue";readonly scene:Id | null;readonly angle:number;readonly zoom:number}
@@ -31,7 +31,9 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
     // Même visibilité que la feuille (composerFeuille) : balises cachées par la fenêtre ou au-delà de leur échelle, poches retirées.
     const cachees=new Set(w.remplacements?.cachees??[]);
     const cachee=(b:Id|undefined)=>Boolean(b&&(cachees.has(b)||baliseCacheeALEchelle(m,b,w.echelle)));
-    const p:PlanProjete={...brut,traits:brut.traits.filter(t=>!cachee(t.balise)),
+    // Et même seuil de détail (D7-F11-065) : un trait omis sur la feuille n'est pas une différence documentaire.
+    const seuil=w.detailOmis??(w.nature==="plan-etage"?DETAIL_OMIS_DEFAUT:0);
+    const p:PlanProjete={...brut,traits:omettreDetails(brut.traits.filter(t=>!cachee(t.balise)),1000/w.echelle,seuil),
       poches:w.remplacements?.poche==="aucun"?[]:brut.poches.filter(po=>!cachee(po.balise))};
     return p.cadre&&p.traits.length?{p,echelle:w.echelle}:null;
   }

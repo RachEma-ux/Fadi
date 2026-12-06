@@ -156,3 +156,14 @@ describe("C2 D8 · visibilité de la fenêtre (relecture Codex #737)",()=>{
     expect(traits(ok(modifierFenetre(a.modele,f,w,{remplacements:{cachees:[b]}})).modele)).toBe(4);
   });
 });
+
+it("la comparaison applique le seuil de détail de la fenêtre (relecture Codex #737)",()=>{
+  const {m,f,w}=fixture();
+  const petit=ajouterRectangle(m,v(2,2),v(0.01,0),v(0,0.01)).modele;
+  const a=ok(creerVariante(petit,"B"));
+  const s={type:"plan",feuilleId:f,fenetre:w,zoom:1} as const;
+  const traits=(x:Modele)=>(comparerDocumentsVariantes(x,null,a.id,s,s,true)[0]?.svg.match(/<line/g)??[]).length;
+  expect(traits(a.modele)).toBe(8);
+  const seuil=ok(modifierFenetre(a.modele,f,w,{detailOmis:0.5})).modele;
+  expect(traits(seuil)).toBe(4);
+});
