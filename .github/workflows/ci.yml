@@ -1956,6 +1956,11 @@ jobs:
         run: |
           set -o pipefail
           node apps/web/e2e/planche-schema-parametrique.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F18 lot 6b, éditeur de schémas — nœuds et liens dans la vue, aperçu, relance sans doublon, refus expliqués, clavier et 412 px (apps/web/e2e/planche-editeur-schemas.mjs)
+        if: ${{ matrix.shard == 'p2' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-editeur-schemas node apps/web/e2e/planche-editeur-schemas.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Filtrer la sélection » de la Planche — porte Maj+Q, comptes, garder / retirer, Ctrl+Z, téléphone (apps/web/e2e/planche-filtre-selection.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

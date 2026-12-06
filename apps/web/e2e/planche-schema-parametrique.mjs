@@ -60,6 +60,30 @@ assert.deepEqual(await lancer(m,boucle).issue,{ok:false,raison:"cycle"}); assert
 const annule=lancer(m,s);annule.arreter();assert.deepEqual((await annule.issue).raison,"arrete");
 const perime=lancer(m,s);m=m0;assert.deepEqual(await perime.issue,{ok:false,raison:"perime"});
 assert.equal(Object.keys(final.racine.occurrences).length,4);
+const face=Object.keys(m0.racine.faces)[0];
+const native={
+ version:2,id:"lecture-v2",nom:"Lecture native",
+ controles:{u:{min:0.5,max:2,unite:"m"}},
+ noeuds:[
+  {id:"z",type:"parametre",valeur:0},{id:"u",type:"parametre",valeur:1},
+  {id:"a",type:"appel",fonction:"selection",entrees:[]},
+  {id:"b",type:"indice",liste:"a",indice:"z"},{id:"c",type:"appel",fonction:"aire",entrees:["b"]},
+  {id:"p",type:"point",xyz:["z","z","z"]},{id:"g",type:"appel",fonction:"boite",entrees:["p","c","u","u"]},
+  {id:"h",type:"appel",fonction:"composant",entrees:["g"]},
+ ],
+};
+const lancerNatif=(s)=>lancerSchemaParametrique(m,s,{courant:()=>m,creer,selection:[face]});
+const recherche=await lancerNatif(native).issue;
+if(!recherche.ok)throw new Error(JSON.stringify(recherche));
+assert.deepEqual(recherche.modele.racine.faces,m.racine.faces);
+assert.equal(Object.keys(recherche.modele.definitions).length,2);
+const lu2=lireModelePlanche(recherche.modele);
+assert.equal(lu2?.annotations?.schemasParametriques?.["lecture-v2"]?.schema.controles?.u?.max,2);
+const refusMutation={...native,noeuds:[...native.noeuds,{id:"y",type:"appel",fonction:"effacer",entrees:["b"]}]};
+const refus=await lancerNatif(refusMutation).issue;
+assert.equal(refus.raison,"execution");assert.equal(refus.controle.erreur.cle,"introuvable");
+assert.equal(Object.keys(m.racine.occurrences).length,0);
+console.log("F18.6b : vrai Worker ; lecture sélection sur instantané, géométrie de copie imbriquée et refus d’écriture du modèle d’origine.");
 console.log("F18.6a : Worker Scripts, 4 graphes synthétiques, relance sans doublon, relecture et delta, cycle, annulation et résultat périmé refusés.");
 `}});
   await import(pathToFileURL(jeu).href);

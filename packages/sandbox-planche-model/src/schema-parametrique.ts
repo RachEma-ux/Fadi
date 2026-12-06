@@ -1,23 +1,28 @@
 /** F18.6a : petit graphe natif, compilé en texte borné pour le Worker de la Planche. */
 import { MAX_CODE_SCRIPT, MAX_OPERATIONS_SCRIPT } from "./scripts.js";
 
-type Noeud = { readonly id: string } & (
+import { SIGNATURES_SCHEMA } from "./schema-parametrique-catalogue.js";
+import { lireNoeudSchemaNatif, refsSchemaNatif, typeSchemaNatif, type NoeudSchemaNatif, type TypeSchema } from "./schema-parametrique-ports.js";
+
+export type NoeudSchema = { readonly id: string } & (
   | { readonly type: "parametre"; readonly valeur: number }
   | { readonly type: "lecture"; readonly parametre: string }
   | { readonly type: "calcul"; readonly operation: "addition"|"soustraction"|"produit"|"division"|"sinus"|"cosinus"; readonly a: string; readonly b?: string }
   | { readonly type: "serie"; readonly nombre: string; readonly debut: string; readonly pas: string }
   | { readonly type: "geometrie"; readonly forme: "boite"|"segment"; readonly origine: readonly [string,string,string]; readonly mesure: readonly [string,string,string] }
-);
+) | NoeudSchemaNatif;
+export interface ControleSchema { readonly min:number; readonly max:number; readonly unite:"m"|"degres"|"sans"; }
 export interface SchemaParametrique {
-  readonly version: 1;
+  readonly version: 1|2;
+  readonly controles?: Readonly<Record<string,ControleSchema>>;
   readonly id: string;
   readonly nom: string;
-  readonly noeuds: readonly Noeud[];
+  readonly noeuds: readonly NoeudSchema[];
 }
 export interface SchemaParametriqueEnregistre { readonly schema: SchemaParametrique; readonly groupe?: string }
 export type SchemasParametriques = Readonly<Record<string, SchemaParametriqueEnregistre>>;
 export const MAX_SCHEMAS_PLANCHE=24;
-const MAX_NOEUDS=64, MAX_SERIE=64, MAX_FORMES=480;
+export const MAX_NOEUDS=64, MAX_SERIE=64, MAX_FORMES=480;
 const idValide=(v:unknown):v is string=>typeof v==="string" && /^[a-z][a-z0-9-]{0,39}$/.test(v);
 const nomValide=(v:unknown):v is string=>typeof v==="string" && v.trim()===v && v.length>0 && v.length<=60 && !/[\u0000-\u001f\u007f]/.test(v);
 const nombreValide=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v);
@@ -27,9 +32,10 @@ const triplet=(v:unknown):v is readonly [string,string,string]=>Array.isArray(v)
 const binaire:Readonly<Record<string,string>>={addition:"+",soustraction:"-",produit:"*",division:"/"};
 const erreur=(raison:"forme"|"reference"|"cycle"|"type"|"limite",noeud?:string)=>({ok:false as const,raison,...(noeud?{noeud}:{})});
 type ErreurSchema=ReturnType<typeof erreur>;
-const refs=(n:Noeud):readonly string[]=>n.type==="calcul"?n.b?[n.a,n.b]:[n.a]
-  :n.type==="serie"?[n.nombre,n.debut,n.pas]:n.type==="geometrie"?[...n.origine,...n.mesure]:[];
-function lireNoeud(v:unknown):Noeud|null{
+export const refsSchema=(n:NoeudSchema):readonly string[]=>n.type==="calcul"?n.b?[n.a,n.b]:[n.a]
+  :n.type==="serie"?[n.nombre,n.debut,n.pas]:n.type==="geometrie"?[...n.origine,...n.mesure]
+  :n.type==="texte"||n.type==="point"||n.type==="indice"||n.type==="appel"?refsSchemaNatif(n):[];
+function lireNoeud(v:unknown,version:1|2):NoeudSchema|null{
   if(!objet(v)||!idValide(v.id))return null;
   const {id}=v;
   switch(v.type){
@@ -41,30 +47,54 @@ function lireNoeud(v:unknown):Noeud|null{
       return (v.operation==="addition"||v.operation==="soustraction"||v.operation==="produit"||v.operation==="division")&&idValide(v.b)&&exact(v,["id","type","operation","a","b"])?{id,type:v.type,operation:v.operation,a:v.a,b:v.b}:null;
     case "serie":return exact(v,["id","type","nombre","debut","pas"])&&idValide(v.nombre)&&idValide(v.debut)&&idValide(v.pas)?{id,type:v.type,nombre:v.nombre,debut:v.debut,pas:v.pas}:null;
     case "geometrie":return exact(v,["id","type","forme","origine","mesure"])&&(v.forme==="boite"||v.forme==="segment")&&triplet(v.origine)&&triplet(v.mesure)?{id,type:v.type,forme:v.forme,origine:[...v.origine],mesure:[...v.mesure]}:null;
-    default:return null;
+    default:return version===2?lireNoeudSchemaNatif(v,id):null;
   }
 }
-export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly schema:SchemaParametrique;readonly ordre:readonly Noeud[]} {
-  if(!objet(v)||!exact(v,["version","id","nom","noeuds"])||v.version!==1||!idValide(v.id)||!nomValide(v.nom)||!Array.isArray(v.noeuds)||v.noeuds.length===0)return erreur("forme");
+export function validerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonly schema:SchemaParametrique;readonly ordre:readonly NoeudSchema[];readonly types:ReadonlyMap<string,TypeSchema>} {
+  if(!objet(v)||(v.version!==1&&v.version!==2)||!idValide(v.id)||!nomValide(v.nom)||!Array.isArray(v.noeuds)||v.noeuds.length===0)return erreur("forme");
+  const avecControles=Object.hasOwn(v,"controles");
+  if(!exact(v,avecControles?["version","id","nom","noeuds","controles"]:["version","id","nom","noeuds"])||(avecControles&&(v.version!==2||!objet(v.controles))))return erreur("forme");
   if(v.noeuds.length>MAX_NOEUDS)return erreur("limite");
-  const ns=new Map<string,Noeud>();
-  for(const x of v.noeuds){const n=lireNoeud(x);if(!n||ns.has(n.id))return erreur("forme");ns.set(n.id,n);}
-  const ordre:Noeud[]=[], etats=new Map<string,1|2>(), series=new Set<string>();
-  function trier(n:Noeud):ErreurSchema|null{
+  const ns=new Map<string,NoeudSchema>();
+  for(const x of v.noeuds){const n=lireNoeud(x,v.version);if(!n||ns.has(n.id))return erreur("forme");ns.set(n.id,n);}
+  const controles:Record<string,ControleSchema>={};
+  if(avecControles&&objet(v.controles)){
+    if(Object.keys(v.controles).length>ns.size)return erreur("limite");
+    for(const id of Object.keys(v.controles).sort()){
+      const o=v.controles[id],n=ns.get(id);
+      if(n?.type!=="parametre"||!objet(o)||!exact(o,["min","max","unite"])||!nombreValide(o.min)||!nombreValide(o.max)||o.min>=o.max||!Number.isFinite(o.max-o.min)||
+        n.valeur<o.min||n.valeur>o.max||(o.unite!=="m"&&o.unite!=="degres"&&o.unite!=="sans"))return erreur("forme",id);
+      controles[id]={min:o.min,max:o.max,unite:o.unite};
+    }
+  }
+  const ordre:NoeudSchema[]=[], etats=new Map<string,1|2>(), types=new Map<string,TypeSchema>();
+  function trier(n:NoeudSchema):ErreurSchema|null{
     if(etats.get(n.id)===2)return null;
     if(etats.get(n.id)===1)return erreur("cycle",n.id);
     etats.set(n.id,1);
-    for(const r of refs(n)){
+    const refs=refsSchema(n);
+    for(const r of refs){
       const p=ns.get(r);if(!p)return erreur("reference",n.id);
       const e=trier(p);if(e)return e;
-      if(p.type==="geometrie"||(n.type==="serie"&&series.has(p.id)))return erreur("type",n.id);
     }
-    if(n.type==="serie"||(n.type==="calcul"&&refs(n).some(p=>series.has(p))))series.add(n.id);
+    let type:TypeSchema|null;
+    switch(n.type){
+      case "parametre":case "lecture":type="nombre";break;
+      case "calcul":case "serie":case "geometrie":{
+        const permetSerie=n.type!=="serie";
+        if(!refs.every(id=>types.get(id)==="nombre"||(permetSerie&&types.get(id)==="serie")))return erreur("type",n.id);
+        type=n.type==="geometrie"?"rien":n.type==="serie"||refs.some(id=>types.get(id)==="serie")?"serie":"nombre";
+        break;
+      }
+      default:type=typeSchemaNatif(n,types);
+    }
+    if(type===null)return erreur("type",n.id);
+    types.set(n.id,type);
     etats.set(n.id,2);ordre.push(n);return null;
   }
   for(const k of [...ns.keys()].sort()){const e=trier(ns.get(k)!);if(e)return e;}
-  if(!ordre.some(n=>n.type==="geometrie"))return erreur("forme");
-  return {ok:true,schema:{id:v.id,nom:v.nom,version:1,noeuds:[...ns.keys()].sort().map(k=>ns.get(k)!)},ordre};
+  if(!ordre.some(n=>n.type==="geometrie"||(n.type==="appel"&&SIGNATURES_SCHEMA[n.fonction].famille==="geometrie")))return erreur("forme");
+  return {ok:true,schema:{id:v.id,nom:v.nom,version:v.version,noeuds:[...ns.keys()].sort().map(k=>ns.get(k)!),...(avecControles?{controles}:{})},ordre,types};
 }
 export function estSchemasParametriques(v:unknown):v is SchemasParametriques{
   if(!objet(v)||Object.keys(v).length>MAX_SCHEMAS_PLANCHE)return false;
@@ -81,7 +111,7 @@ export function compilerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonl
   const e=(id:string)=>V.get(id)!;
   const limites=Math.min(MAX_FORMES,Math.floor((MAX_OPERATIONS_SCRIPT-1)/4));
   const lignes=[
-    "// Généré par la Planche à partir d'un schéma paramétrique v1.",
+    "// Généré par la Planche à partir d'un schéma paramétrique v" + r.schema.version + ".",
     `const fini = (x) => { if (!Number.isFinite(x)) throw new Error("F18_SCHEMA_NUMBER"); return x; };`,
     `const serie = (n, a, p) => { if (!Number.isInteger(n) || n < 1 || n > ${MAX_SERIE}) throw new Error("F18_SCHEMA_SERIE"); return Array.from({length:n}, (_,i) => fini(a+i*p)); };`,
     "const calc = (f, a, b) => {",
@@ -98,6 +128,7 @@ export function compilerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonl
     "  for (let i=0;i<n;i++) f(...valeurs.map(v => fini(Array.isArray(v)?v[i]:v)));",
     "};",
   ];
+  if(r.schema.version===2)lignes.push("const element = (liste, i) => { if (!Array.isArray(liste) || !Number.isInteger(i) || i < 0 || i >= liste.length) throw new Error('F18_SCHEMA_INDEX'); return liste[i]; };");
   for(const n of r.ordre){
     const k=e(n.id);
     if(n.type==="parametre")lignes.push(`const ${k} = ${JSON.stringify(n.valeur)};`);
@@ -107,14 +138,18 @@ export function compilerSchema(v:unknown):ErreurSchema|{readonly ok:true;readonl
       const op=n.operation==="sinus"?"a => Math.sin(a)":n.operation==="cosinus"?"a => Math.cos(a)":`(a,b) => a ${binaire[n.operation]} b`;
       lignes.push(`const ${k} = calc(${op}, ${x}${n.b?`, ${e(n.b)}`:""});`);
     }
-    if(n.type==="serie")lignes.push(`const ${k} = serie(${refs(n).map(e).join(", ")});`);
+    if(n.type==="serie")lignes.push(`const ${k} = serie(${refsSchema(n).map(e).join(", ")});`);
+    if(n.type==="texte")lignes.push(`const ${k} = ${JSON.stringify(n.valeur)};`);
+    if(n.type==="point")lignes.push(`const ${k} = [${n.xyz.map(e).join(", ")}];`);
+    if(n.type==="indice")lignes.push(`const ${k} = element(${e(n.liste)}, ${e(n.indice)});`);
+    if(n.type==="appel")lignes.push(`const ${k} = planche.${n.fonction}(${n.entrees.map(e).join(", ")});`);
     if(n.type==="geometrie"){
-      const args=refs(n).map(e).join(", ");
+      const args=refsSchema(n).map(e).join(", ");
       lignes.push(n.forme==="boite"?`produire((x,y,z,a,b,c) => formes.push(...planche.boite([x,y,z],a,b,c)), [${args}]);`
         :`produire((x,y,z,a,b,c) => formes.push(...planche.ligne([x,y,z],[a,b,c])), [${args}]);`);
     }
   }
-  lignes.push("if (!formes.length) throw new Error(\"F18_SCHEMA_GEOMETRY\");",`planche.grouper(formes, ${JSON.stringify(r.schema.nom)});`);
+  if(r.schema.version===1)lignes.push("if (!formes.length) throw new Error(\"F18_SCHEMA_GEOMETRY\");",`planche.grouper(formes, ${JSON.stringify(r.schema.nom)});`);
   const code=lignes.join("\n")+"\n";
   return code.length>MAX_CODE_SCRIPT?erreur("limite"):{ok:true,schema:r.schema,code};
 }

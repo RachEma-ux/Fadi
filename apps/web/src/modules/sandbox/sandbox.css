@@ -10625,3 +10625,24 @@
 .sandbox-planche .planche-zones-coupe-couche:last-child {
   border-right: 0;
 }
+
+/* Schémas paramétriques (panneau Scripts) : pas de surcharge du canevas ni des autres panneaux. */
+.sandbox-planche .planche-schema-graphe {
+  max-height: 16rem;
+  overflow: auto;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+}
+.sandbox-planche .planche-schema-graphe svg { display: block; }
+.sandbox-planche .planche-schema-graphe rect { fill: transparent; stroke: currentColor; }
+.sandbox-planche .planche-schema-graphe [data-actif="true"] rect { stroke-width: 2.5; }
+.sandbox-planche .planche-schema-graphe [data-erreur="true"] rect { stroke-dasharray: 3 3; stroke-width: 2.5; }
+.sandbox-planche .planche-schema-graphe text { fill: currentColor; font-size: 11px; }
+.sandbox-planche .planche-schema-graphe .planche-schema-id { opacity: .72; }
+.sandbox-planche .planche-schema-graphe circle { fill: currentColor; }
+.sandbox-planche .planche-schema-onglets [aria-pressed="true"] { text-decoration: underline; }
+.sandbox-planche .planche-schemas pre { max-height: 13rem; overflow: auto; }
+/* Les champs gardent la largeur du panneau à 412 px (marge native du curseur, case à cocher élargie par la règle commune = débordement de 4 px). */
+.sandbox-planche .planche-schemas input { box-sizing: border-box; max-width: 100%; }
+.sandbox-planche .planche-schemas input[type="range"] { margin-inline: 0; }
+.sandbox-planche .planche-schemas input[type="checkbox"] { width: auto; margin-inline: 0 0.35rem; }

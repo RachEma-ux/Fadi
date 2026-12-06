@@ -196,6 +196,9 @@ export interface ResultatScript {
 }
 
 export interface OptionsScript {
+  /** Pour le graphe généré : instantané en lecture seule, dessin dans un autre modèle. */
+  readonly lectureSchema?: {readonly modele:Modele;readonly selection:readonly Id[];readonly nomGroupe:string};
+
   /** Sélection courante, lue par `planche.selection()`. */
   readonly selection?: readonly Id[];
   /** Occurrence ouverte en édition ; absent = racine. */
@@ -476,6 +479,15 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
     },
   });
 
+  const lecture=options.lectureSchema;
+  let api=f.api;
+  if(lecture){
+    const l=creerFonctionsPlanche(lecture.modele,{selection:lecture.selection}).api;
+    const choisir=(fonction:"genre"|"aire"|"longueur"|"points"|"nom")=>(id:unknown)=>
+      typeof id==="string"&&f.existe(id)?f.api[fonction](id):l[fonction](id);
+    api=Object.freeze({...api,selection:l.selection,faces:l.faces,aretes:l.aretes,objets:l.objets,parametre:l.parametre,
+      genre:choisir("genre"),aire:choisir("aire"),longueur:choisir("longueur"),points:choisir("points"),nom:choisir("nom")});
+  }
   let fn: (planche: unknown) => unknown;
   try {
     fn = new Function("planche", `"use strict";\n${code}`) as (planche: unknown) => unknown;
@@ -485,7 +497,13 @@ export function executerScript(code: string, modele: Modele, options: OptionsScr
   const base = decalageLignes();
   options.avantExecution?.();
   try {
-    fn(f.api);
+    fn(api);
+    if(lecture){
+      const r=f.modele().racine;
+      const ids=[...Object.keys(r.aretes),...Object.keys(r.faces),...Object.keys(r.occurrences)];
+      if(!ids.length)throw new Error("F18_SCHEMA_GEOMETRY");
+      f.api.grouper(ids,lecture.nomGroupe);
+    }
   } catch (e) {
     const brut = ligneDansPile(e instanceof Error ? e.stack : undefined);
     const lignes = code.split("\n").length;
