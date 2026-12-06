@@ -43,9 +43,12 @@ export function composerReperesChantier(
     const q=projection(position);
     return q.x>=cadre.min.x-eps&&q.x<=cadre.max.x+eps&&q.y>=cadre.min.y-eps&&q.y<=cadre.max.y+eps?papier(q):null;
   };
-  // Un sommet n'a pas d'identité de variante : il est dessiné si une arête visible de la racine y aboutit.
+  // Un sommet n'a ni identité de variante ni balise : il est dessiné si une arête visible de la racine y aboutit.
+  // Les arêtes d'une balise cachée par la fenêtre, par son échelle ou partout ne sont pas dessinées non plus.
+  const baliseCachee = (b: string | undefined): boolean => Boolean(b && (w.remplacements?.cachees?.includes(b) ||
+    baliseCacheeALEchelle(m, b, w.echelle) || m.annotations?.balises[b]?.visible === false));
   const sommetDessine = (id: string): boolean =>
-    !caches.has(id) && Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id));
+    !caches.has(id) && Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id) && !baliseCachee(a.balise));
   return [
     ...f.chantier.epingles.filter(e=>e.fenetre===w.id).map(e=>{
       const r=m.annotations?.reserves?.[e.reserve];

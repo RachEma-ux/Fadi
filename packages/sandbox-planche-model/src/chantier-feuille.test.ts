@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ajouterFenetre, composerFeuille, creerFeuille, modifierFenetre, modifierFeuille, pdfFeuilles, relirePdf, supprimerFenetre, svgFeuille } from "./feuilles.js";
-import { ajouterRectangle, baliserOccurrences, grouper, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, type Modele } from "./geometrie-libre.js";
+import { ajouterRectangle, baliserEntites, baliserOccurrences, grouper, masquerEntites, modeleVide, modifierAnnotations, peindreFaces, pousserTirer, type Modele } from "./geometrie-libre.js";
 import { ajouterMotifs, associerMotif, familleSimple } from "./plan-vectoriel.js";
 import { ajouterScenes, capturerEtatScene, modifierBalise } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
@@ -222,4 +222,33 @@ it("la comparaison suit le mode de poché de la fenêtre : natif hachuré, gris 
   expect(svg(mode("gris"),2)).not.toContain("url(#");
   expect(svg(mode("gris"))).toMatch(/<path[^>]*fill=/);
   expect(svg(mode("aucun"))).not.toContain("url(#");
+});
+
+describe("C2 D8 · relecture Codex #740 (2)",()=>{
+  it("la comparaison d'un plan garde en tirets les lignes cachées que la feuille dessine",()=>{
+    const dalle=ajouterRectangle(modeleVide(),v(0,0,2),v(8,0,0),v(0,6,0)).modele;
+    const dessous=ajouterRectangle(dalle,v(2,2,0),v(1,0,0),v(0,1,0)).modele;
+    const f=ok(creerFeuille(dessous,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const a=ok(creerVariante(w.modele,"B"));
+    const s={type:"plan",feuilleId:f.id,fenetre:w.id,zoom:1} as const;
+    expect(composerFeuille(a.modele,feuille(a.modele,f.id),L).primitives.some(q=>q.genre==="trait"&&q.classe==="cache")).toBe(true);
+    expect(comparerDocumentsVariantes(a.modele,null,a.id,s,s,true)[0]?.svg).toContain("stroke-dasharray");
+  });
+  it("une remarque dont les arêtes sont sur une balise cachée par la fenêtre n'est plus dessinée",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const petit=ajouterRectangle(grand,v(2,2),v(1,0),v(0,1)).modele;
+    const neufs=[...Object.keys(petit.racine.faces),...Object.keys(petit.racine.aretes)].filter(id=>!grand.racine.faces[id]&&!grand.racine.aretes[id]);
+    let b="";
+    const ann=modifierAnnotations(petit,(a,id)=>{b=id("b");a.balises[b]={id:b,nom:"Détail",couleur:"#808080",visible:true};}).modele;
+    const balise=baliserEntites(ann,neufs,b).modele;
+    const s=Object.keys(petit.racine.sommets).find(id=>!grand.racine.sommets[id])!;
+    const f=ok(creerFeuille(balise,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const ind=ok(modifierFeuille(w.modele,f.id,{indice:"A"}));
+    const r=ok(modifierChantierFeuille(ind.modele,f.id,{type:"remarque",fenetre:w.id,sommet:s,texte:"Vérifier."}));
+    const rem=(x:Modele)=>page(x,f.id).reperesChantier?.find(q=>q.genre==="remarque")?.point;
+    expect(rem(r.modele)).toBeTruthy();
+    expect(rem(ok(modifierFenetre(r.modele,f.id,w.id,{remplacements:{cachees:[b]}})).modele)).toBeNull();
+  });
 });

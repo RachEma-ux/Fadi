@@ -22,7 +22,7 @@ const joint = (a:NonNullable<PlanProjete["cadre"]>,b:NonNullable<PlanProjete["ca
   min:{x:Math.min(a.min.x,b.min.x),y:Math.min(a.min.y,b.min.y)},
   max:{x:Math.max(a.max.x,b.max.x),y:Math.max(a.max.y,b.max.y)},
 });
-function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:number}|null {
+function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:number;cachees:"pointille"|"masquees"}|null {
   if(source.type==="plan"){
     const f:Feuille|undefined=m.annotations?.feuilles?.[source.feuilleId];
     const w=f?.fenetres.find(x=>x.id===source.fenetre);
@@ -37,7 +37,8 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
       poches:w.remplacements?.poche==="aucun"?[]:brut.poches.filter(po=>!cachee(po.balise))
         // « Poché gris » : aplat sans le motif de la matière, comme sur la feuille.
         .map(po=>w.remplacements?.poche==="gris"?{...po,materiau:null}:po)};
-    return p.cadre&&p.traits.length?{p,echelle:w.echelle}:null;
+    // La feuille dessine en tirets les lignes cachées (dont ce qui est au-dessus de la coupe d'un plan d'étage).
+    return p.cadre&&p.traits.length?{p,echelle:w.echelle,cachees:"pointille"}:null;
   }
   const s=source.scene?m.annotations?.scenes?.[source.scene]:undefined;
   if (source.scene&&(!s||s.projection!=="parallele")) return null;
@@ -49,11 +50,12 @@ function former(m:Modele, source:SourceComparaison):{p:PlanProjete;echelle:numbe
   const haut=Math.hypot(direction.x,direction.y)<1e-8?{x:0,y:1,z:0}:{x:0,y:0,z:1};
   const v:VueProjection={direction,haut};
   const p=projeterPlan(s?.etat?appliquerEtatScene(m,s.etat):m,v,{plan:null});
-  return p.cadre&&p.traits.length?{p,echelle:s?.echelle??100}:null;
+  return p.cadre&&p.traits.length?{p,echelle:s?.echelle??100,cachees:"masquees"}:null;
 }
 interface ProjectionDocumentaire {
   readonly p: PlanProjete;
   readonly echelle: number;
+  readonly cachees: "pointille" | "masquees";
   readonly modele: Modele;
 }
 export type ProjectionsDocumentaires = readonly [ProjectionDocumentaire|null,ProjectionDocumentaire|null];
@@ -77,7 +79,7 @@ export function rendreComparaisonDocumentaire(projections:ProjectionsDocumentair
   const image=(p:ProjectionDocumentaire|null,zoom:number):VueComparee|null=>{
     if(!p?.p.cadre)return null;
     const plan=cadrer(p.p,cadre??p.p.cadre,zoom);
-    const svg=svgPlan(plan,p.modele,{echelle:p.echelle,cachees:"masquees",traits:{vu:.18,coupe:.5,cache:.13}});
+    const svg=svgPlan(plan,p.modele,{echelle:p.echelle,cachees:p.cachees,traits:{vu:.18,coupe:.5,cache:.13}});
     return {svg,echelle:p.echelle,cadre:plan.cadre!};
   };
   return [image(a,zoomA),image(b,synchronise?zoomA:zoomB)];
