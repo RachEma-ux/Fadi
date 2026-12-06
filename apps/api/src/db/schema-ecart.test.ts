@@ -54,6 +54,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_exigences_ensembles",
   // F12, lot 3 (migration 0022) : nuanciers importés par l'administrateur.
   "public.sandbox_nuanciers_teintes",
+  // F12, lot 5c (migration 0031) : originaux des textures et leurs dérivés (base ou stockage objet).
+  "public.sandbox_textures",
+  "public.sandbox_textures_derives",
   "public.sandbox_consultations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",

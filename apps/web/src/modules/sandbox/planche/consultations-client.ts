@@ -3,7 +3,8 @@
  * `/sandbox/consultations` (liens du compte : créer, lister, révoquer) et de `/consultation/api` (lecture publique d'une
  * copie figée, sans compte). Le dessin d'origine n'est jamais modifié par un lien.
  */
-import type { Modele } from "@parcours/sandbox-planche-model";
+import type { FormatDerive, Modele, NiveauDerive } from "@parcours/sandbox-planche-model";
+import { relireTexture, type TextureLue } from "./textures-client";
 
 export const ADRESSE_CONSULTATIONS = "/sandbox/consultations";
 export const ADRESSE_CONSULTATION_PUBLIQUE = "/consultation/api";
@@ -58,3 +59,25 @@ export const adresseLien = (jeton: string, origine: string): string => `${origin
 
 /** Un lien est actif s'il n'est ni révoqué ni échu (échéance passée, jour de l'appareil). */
 export const lienActif = (l: LienConsultation, aujourdhui: string): boolean => l.revoqueLe === null && (l.echeance === null || l.echeance >= aujourdhui);
+
+/**
+ * (F12, lot 5c) Textures servies par le serveur, lues par le lien (sans compte) : seulement celles qu'emploie une matière
+ * du dessin figé. `null` si le lien ou la texture est indisponible (la face garde la couleur de sa matière).
+ */
+export async function lireTextureConsultation(jeton: string, empreinte: string): Promise<TextureLue | null> {
+  try {
+    return relireTexture((await appeler<{ texture?: unknown }>(`${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/textures/${empreinte}`)).texture);
+  } catch {
+    return null;
+  }
+}
+
+/** Adresses des fichiers d'une texture par le lien de consultation. */
+export const adressesTexturesConsultation = (jeton: string) => {
+  const base = (e: string) => `${ADRESSE_CONSULTATION_PUBLIQUE}/${encodeURIComponent(jeton)}/textures/${e}`;
+  return {
+    original: (e: string) => `${base(e)}/original`,
+    derive: (e: string, n: NiveauDerive, f: FormatDerive) => `${base(e)}/derives/${n}.${f}`,
+    repli: null,
+  };
+};
