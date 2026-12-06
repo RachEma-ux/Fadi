@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-04 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 
 ## Point de reprise
 
@@ -8,6 +8,12 @@ Mis à jour : 2026-12-04 (UTC).
 - Issue : https://github.com/RachEma-ux/Fadi/issues/558
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
+
+## Checkpoint Mission Dot 07 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.
+- Dernière preuve : tests geodata-model 438 verts, typecheck vert, frontières conformes (branche reportée sur main).
+- Prochaine action : CI verte et relecture Codex, puis fusion par la veille ; les lots Mission Dot suivants (09, 11, 12-13, 14, 17) partent un à un.
 
 ## Dernier état vérifié
 
