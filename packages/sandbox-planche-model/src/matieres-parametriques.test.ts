@@ -150,4 +150,13 @@ describe("F12 lot 7a : palette", () => {
     faux.matieres[0].parametrique.joint = -1;
     expect(lirePalette(JSON.stringify(faux))).toMatchObject({ ok: false, erreur: "matiere" });
   });
+  it("nom long (relecture Codex de #728) : la hachure reste sous la borne des motifs, la Planche se relit", () => {
+    const nom = "B".repeat(80);
+    const r = poserMatiereParametrique(planche(), nom, { ...brique, pasPapier: 1.5 }, img(), IMAGES_TEXTURES_MAX_PLANCHE);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const x = r.modele.annotations!.materiaux[r.id]!;
+    expect(estMotif(x.motif!, r.modele.annotations!.motifs?.[x.motif!])).toBe(true);
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r.modele)))).not.toBeNull();
+  });
 });

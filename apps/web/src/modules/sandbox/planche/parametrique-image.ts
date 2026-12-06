@@ -7,6 +7,20 @@ import { motifParametrique, pixelsMotif, type ImageFabriquee, type MotifParametr
 
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
+/**
+ * Translations de la période qui ramènent une partie de l'élément dans la tuile : toutes celles dont la boîte de l'élément
+ * coupe [0, largeur] × [0, hauteur]. Une lame de bâton rompu ou de point de Hongrie peut s'étendre sur plusieurs périodes
+ * (relecture Codex de #728) : les neuf voisines ne suffisent pas.
+ */
+export function translationsUtiles(pts: readonly (readonly [number, number])[], largeur: number, hauteur: number): [number, number][] {
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const r: [number, number][] = [];
+  for (let i = Math.floor(-x1 / largeur); i <= Math.ceil((largeur - x0) / largeur); i++)
+    for (let k = Math.floor(-y1 / hauteur); k <= Math.ceil((hauteur - y0) / hauteur); k++) r.push([i, k]);
+  return r;
+}
+
 /** Dessine le motif sur un canvas de `largeurPx` × `hauteurPx` (y du motif vers le haut, y de l'image vers le bas). */
 export function dessinerMotif(ctx: CanvasRenderingContext2D, mo: MotifParametrique, p: Pick<ParametresMatiere, "couleurs" | "couleurJoint">, largeurPx: number, hauteurPx: number): void {
   const fx = largeurPx / mo.largeur, fy = hauteurPx / mo.hauteur;
@@ -14,18 +28,17 @@ export function dessinerMotif(ctx: CanvasRenderingContext2D, mo: MotifParametriq
   ctx.fillRect(0, 0, largeurPx, hauteurPx);
   for (const e of mo.elements) {
     ctx.fillStyle = p.couleurs[e.couleur] ?? p.couleurs[0]!;
-    // Chaque élément est posé aux neuf translations voisines de la période : ce qui dépasse d'un bord revient par l'autre.
-    for (let i = -1; i <= 1; i++)
-      for (let k = -1; k <= 1; k++) {
-        ctx.beginPath();
-        e.pts.forEach(([x, y], n) => {
-          const px = (x + i * mo.largeur) * fx, py = hauteurPx - (y + k * mo.hauteur) * fy;
-          if (n === 0) ctx.moveTo(px, py);
-          else ctx.lineTo(px, py);
-        });
-        ctx.closePath();
-        ctx.fill();
-      }
+    // Chaque élément est posé à chaque translation de la période qui le ramène dans la tuile : l'image se raccorde.
+    for (const [i, k] of translationsUtiles(e.pts, mo.largeur, mo.hauteur)) {
+      ctx.beginPath();
+      e.pts.forEach(([x, y], n) => {
+        const px = (x + i * mo.largeur) * fx, py = hauteurPx - (y + k * mo.hauteur) * fy;
+        if (n === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 

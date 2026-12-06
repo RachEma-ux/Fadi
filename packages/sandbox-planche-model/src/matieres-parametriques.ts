@@ -14,6 +14,7 @@
 import type { FamilleHachure, Materiau } from "./annotations.js";
 import { tirage } from "./calepinage.js";
 import { type Id, type Modele, modifierAnnotations } from "./geometrie-libre.js";
+import { NOM_MOTIF_MAX } from "./plan-vectoriel.js";
 import { cleImageTexture, estTextureMatiere, type TextureMatiere } from "./textures.js";
 
 export const GENRES_PARAMETRIQUES = ["brique", "carrelage", "parquet", "pierre"] as const;
@@ -361,7 +362,8 @@ export function poserMatiereParametrique(m: Modele, nom: string, p: ParametresMa
     if (familles) {
       // La hachure paramétrique de la matière est refaite en place ; un motif saisi ou importé n'est jamais écrasé.
       motif = ancien && ancien.source.genre === "parametrique" ? ancien.id : gen("h");
-      a.motifs[motif] = { id: motif, nom: `${n} · hachure`.slice(0, 80), familles, source: { genre: "parametrique" } };
+      // Le nom de la hachure suit la borne des motifs (relue par `estMotif`), plus courte que celle des matières.
+      a.motifs[motif] = { id: motif, nom: `${n} · hachure`.slice(0, NOM_MOTIF_MAX), familles, source: { genre: "parametrique" } };
     } else if (ancien && ancien.source.genre !== "parametrique") motif = ancien.id;
     if (ancien && ancien.source.genre === "parametrique" && motif !== ancien.id && !Object.values(a.materiaux).some((x) => x.id !== nouvel && x.motif === ancien.id)) delete a.motifs[ancien.id];
     a.materiaux[nouvel] = { ...reste, nom: n, couleur: p.couleurs[0]!, texture: t, parametrique: p, ...(motif ? { motif } : {}) };
