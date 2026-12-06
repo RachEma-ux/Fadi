@@ -52,3 +52,26 @@ it("isole la variante active : nouvel objet natif propre, base verrouillée pour
   expect(premiere.modele.racine.occurrences[a.id]).toBe(plan.racine.occurrences[a.id]);
   expect(peutVarierDansVariante(m,[varianteActive(m)!.propres[0]!],"varier")).toBe(true);
 });
+
+it("Varier une occurrence de base en variante active varie une copie et masque l’original seulement dans cette variante", async () => {
+  const { creerVariante, activerVariante, variantesDuModele } = await import("./variantes.js");
+  const { preparerOccurrencesPourVariation } = await import("./variation-localisee.js");
+  const a=composant(modeleVide(),0);
+  const premiere=creerVariante(a.m,"Variante témoin"); if(!premiere.ok)throw new Error(premiere.erreur);
+  const seconde=creerVariante(premiere.modele,"Variante cible"); if(!seconde.ok)throw new Error(seconde.erreur);
+  const original=seconde.modele.racine.occurrences[a.id]!;
+  const p=preparerOccurrencesPourVariation(seconde.modele,[a.id])!;
+  expect(p).not.toBeNull();
+  const id=p.associer(a.id);
+  expect(id).not.toBe(a.id);
+  const change=appliquerVariationOccurrences(p.modele,[{id,translation:v3(3,0,0),angle:0,echelle:1}],[]).modele;
+  expect(change.racine.occurrences[a.id]).toBe(original);
+  expect(change.racine.occurrences[id]!.definition).toBe(original.definition);
+  expect(change.racine.occurrences[id]!.transformation[3]).toBe(3);
+  const v=variantesDuModele(change);
+  expect(v.find(x=>x.id===seconde.id)?.masques).toEqual([a.id]);
+  expect(v.find(x=>x.id===premiere.id)?.masques).toEqual([]);
+  const ailleurs=activerVariante(change,premiere.id);
+  if(!ailleurs.ok)throw new Error(ailleurs.erreur);
+  expect(ailleurs.modele.racine.occurrences[a.id]).toBe(original);
+});

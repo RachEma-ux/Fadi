@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   appliquer, appliquerDispersionNative, appliquerVariationOccurrences, contexte, dispersionNative, positionsFace,
-  peutVarierDansVariante, proposerVariationFaces, proposerVariationOccurrences, pousserTirerFaces, type Modele, type Vec3,
+  peutVarierDansVariante, preparerOccurrencesPourVariation, proposerVariationFaces, proposerVariationOccurrences, pousserTirerFaces, type Modele, type Vec3,
 } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 
@@ -56,7 +56,7 @@ export function PanneauVariation({ mode, modele, dans, ids, cleContexte, lecture
     const champ = (k: Chiffre) => nombre(champs[k]);
     if (!graine.trim()) { setMessage(t("planche.varier.err.reglages")); return; }
     const retenir = (apres: Modele, marques: readonly MarqueVariation[], resume: string, selection: readonly string[]) => setApercu({ avant: modele, apres, marques, idsAvant: [...ids], contexteAvant: cleContexte, resume, selection, cle });
-    if (!peutVarierDansVariante(modele, ids, mode, dans)) return setMessage(t("planche.varier.err.variante"));
+    if ((mode === "disperser" || enFaces) && !peutVarierDansVariante(modele, ids, mode, dans)) return setMessage(t("planche.varier.err.variante"));
     try {
       if (mode === "disperser") {
         const o = sources.find((x) => x.definition === source);
@@ -79,13 +79,16 @@ export function PanneauVariation({ mode, modele, dans, ids, cleContexte, lecture
         if (objets.length === 0 || objets.length !== ids.length) return setMessage(t("planche.varier.err.selection"));
         const p = proposerVariationOccurrences(objets, { graine, translation: [[-champ("dx"), champ("dx")], [-champ("dy"), champ("dy")], [-champ("dz"), champ("dz")]], rotation: [champ("r0"), champ("r1")], echelle: [champ("e0"), champ("e1")], materiaux: matieres, retirerPourcent: champ("retirer"), ...(definition ? { remplacement: { definition, pourcent: champ("proportion") } } : {}) });
         if (!p.ok) return setMessage(t(erreurs[p.raison]));
-        const r = appliquerVariationOccurrences(modele, p.modifications, p.retires, dans ? { dans } : {});
+        const base = preparerOccurrencesPourVariation(modele, objets, dans);
+        if (!base) return setMessage(t("planche.varier.err.variante"));
+        const variantes = p.modifications.map((x) => ({ ...x, id: base.associer(x.id) }));
+        const r = appliquerVariationOccurrences(base.modele, variantes, p.retires.map(base.associer), dans ? { dans } : {});
         const nouveau = contexte(r.modele, dans);
         const marquer = (id: string, retiree: boolean): MarqueVariation[] => {
-          const o = (retiree ? c : nouveau).occurrences[id];
+          const o = retiree ? c.occurrences[id] : nouveau.occurrences[base.associer(id)];
           return o ? [{ position: appliquer(o.transformation, {x:0,y:0,z:0}), retiree }] : [];
         };
-        retenir(r.modele, [...p.modifications.flatMap((x) => marquer(x.id,false)), ...p.retires.flatMap((x) => marquer(x,true))], t("planche.varier.fait.objets", { n: String(p.modifications.length), r: String(p.retires.length), p: String(p.remplacement) }), p.modifications.map((x) => x.id));
+        retenir(r.modele, [...p.modifications.flatMap((x) => marquer(x.id,false)), ...p.retires.flatMap((x) => marquer(x,true))], t("planche.varier.fait.objets", { n: String(p.modifications.length), r: String(p.retires.length), p: String(p.remplacement) }), variantes.map((x) => x.id));
       }
     } catch {
       setMessage(t("planche.varier.err.appliquer"));
