@@ -192,7 +192,7 @@ const f3 = (await feuilles()).at(-1);
 const trio = panneau.locator("[data-planche-trio]");
 await trio.locator("summary").click();
 pas0 = await pas();
-await trio.locator("[data-planche-trio-poser]").click();
+await trio.locator("[data-planche-commande='installer-trio']").click();
 await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.feuilles[id].fenetres.length === 3, f3.id);
 const vuesD5 = (await feuilles()).find((f) => f.id === f3.id).fenetres;
 check("D5 : axonométrie, dessus et coupe en un pas avec une échelle commune", (await pas()) === pas0 + 1 &&
@@ -204,7 +204,7 @@ check("D5 : annuler retire seulement les trois vues ajoutées", (await feuilles(
 await panneau.locator(`[data-planche-feuille='${f3.id}'] button`).click();
 await trio.locator("summary").click();
 pas0 = await pas();
-await trio.locator("[data-planche-trio-jeu]").click();
+await trio.locator("[data-planche-commande='preparer-jeu-trio']").click();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles).length === 6);
 check("D5 : jeu de trois feuilles, seules les nouvelles sont cochées en un pas", (await pas()) === pas0 + 1 &&
   (await panneau.locator("[data-planche-feuille-cocher]:checked").count()) === 3 &&
