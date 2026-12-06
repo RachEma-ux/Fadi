@@ -16023,5 +16023,7 @@
 "Zone, révision, cadre, couche et objet sont nécessaires au SVG.": "Zone, revision, frame, layer and object are required for the SVG.",
 "Le SVG du contour ne contient pas d’analyse jointe.": "The outline SVG does not include attached analyses.",
 "Le plan SVG nécessite le fond neutre et un seul calque de contour, simple, sans filtre, étiquette ni transparence.": "The SVG plan requires the neutral basemap and a single simple outline layer, without filter, labels or transparency.",
-"Le contour source ou la révision demandée ne sont plus disponibles pour cet export.": "The source outline or the requested revision is no longer available for this export."
+"Le contour source ou la révision demandée ne sont plus disponibles pour cet export.": "The source outline or the requested revision is no longer available for this export.",
+"La méthode de calcul a été mise à jour.": "The computation method has been updated.",
+"Plus de 5 000 unités intersectées : réduisez la zone pour calculer une couverture exacte.": "More than 5,000 intersected units: reduce the zone to compute an exact coverage."
 }

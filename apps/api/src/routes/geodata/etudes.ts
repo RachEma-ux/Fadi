@@ -1,6 +1,6 @@
 /**
  * Zones d'étude, annotations et analyses (plan GD-08). Une zone porte sa provenance, son système (EPSG:4326 seul), sa
- * révision ; elle reste indicative et ne devient jamais une parcelle cadastrale. L'analyse V1 « superficie et unités
+ * révision ; elle reste indicative et ne devient jamais une parcelle cadastrale. L'analyse « superficie et unités
  * intersectées » fige ses entrées (géométrie copiée, révision de la zone, version de la couche, méthode) ; elle est
  * immuable — recalculer crée un nouveau résultat — et elle est signalée « à recalculer » si la zone a changé ou si une
  * version plus récente de la source est publiée (GEO 10). Les surfaces d'intersection sont géométriques : aucune
@@ -17,8 +17,8 @@ export const etudesRouter = Router();
 const espaceDe = async (req: Request) => (await espacePersonnel(req.user!.id)).id;
 
 export const METHODE_ANALYSE = "geodata-analyse-superficie";
-export const VERSION_METHODE_ANALYSE = "1";
-export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Résultat géométrique : ni population, ni estimation statistique.";
+export const VERSION_METHODE_ANALYSE = "2";
+export const DESCRIPTION_METHODE = "Aire ellipsoïdale WGS 84 (PostGIS ST_Area sur geography) de la zone figée et de son intersection avec chaque unité de la couche (géométries de référence, non simplifiées). Hors couverture : différence avec l’union des intersections surfaciques, sans double comptage. Résultat géométrique : ni population, ni estimation statistique.";
 
 type NatureZone = "zone" | "annotation";
 
@@ -115,6 +115,7 @@ async function vueAnalyse(espaceId: string, a: Record<string, unknown>) {
     [espaceId, a["zone_id"], a["version_id"]],
   );
   const motifs: string[] = [];
+  if (a["methode"] === METHODE_ANALYSE && a["version_methode"] !== VERSION_METHODE_ANALYSE) motifs.push("La méthode de calcul a été mise à jour.");
   if (etat && etat["zone_revision_courante"] !== a["zone_revision"]) motifs.push("La zone a été modifiée depuis le calcul.");
   if (etat?.["version_plus_recente"]) motifs.push("Une version plus récente de la source est publiée.");
   if (etat?.["version_etat"] === "retiree") motifs.push("La version utilisée a été retirée.");
@@ -169,17 +170,35 @@ etudesRouter.post("/analyses", async (req, res) => {
   const id = newId("gdana");
   const a = await transaction(async (client) => {
     const [z] = (await client.query(`SELECT geom, revision, ST_Area(geom::geography) AS aire FROM geodata_zones WHERE id = $1 AND espace_id = $2 FOR SHARE`, [zoneId, espaceId])).rows;
-    const unites = (await client.query(
-      `SELECT o.code, o.nom, ST_Area(ST_Intersection(o.geom, z.geom)::geography) AS aire_intersection, ST_Area(o.geom::geography) AS aire_unite
-         FROM geodata_objets o, geodata_zones z WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
-        ORDER BY aire_intersection DESC, o.code LIMIT 5000`, [coucheId, zoneId])).rows;
+    // L'ordre final ne concerne que la restitution. Lire au plus 5 001 intersections : au-delà du plafond,
+    // refuser l'analyse au lieu d'afficher une couverture calculée sur un échantillon.
+    const [couverture] = (await client.query(
+      `WITH intersections AS MATERIALIZED (
+          SELECT o.code, o.nom, o.geom AS geom_unite, ST_CollectionExtract(ST_Intersection(o.geom, z.geom), 3) AS geom
+            FROM geodata_objets o, geodata_zones z
+           WHERE z.id = $2 AND o.couche_id = $1 AND ST_Intersects(o.geom, z.geom)
+           LIMIT 5001
+        ), agregat AS (
+          SELECT count(*)::int AS nombre,
+                 CASE WHEN count(*) <= 5000 THEN ST_UnaryUnion(ST_Collect(geom)) END AS union_geom
+            FROM intersections
+        ), mesures AS (
+          SELECT i.code, i.nom, ST_Area(i.geom::geography) AS aire_intersection, ST_Area(i.geom_unite::geography) AS aire_unite
+            FROM intersections i, agregat a WHERE a.nombre <= 5000
+        )
+        SELECT a.nombre,
+               CASE WHEN a.nombre > 5000 THEN NULL
+                    WHEN a.union_geom IS NULL OR ST_IsEmpty(a.union_geom) THEN ST_Area(z.geom::geography)
+                    ELSE ST_Area(ST_Difference(z.geom, a.union_geom)::geography) END AS aire_hors,
+               (SELECT coalesce(jsonb_agg(m ORDER BY m.aire_intersection DESC, m.code), '[]'::jsonb) FROM mesures m) AS unites
+          FROM agregat a, geodata_zones z WHERE z.id = $2`, [coucheId, zoneId])).rows;
+    if (couverture.nombre > 5000) return null;
     const aireZone = Number(z.aire);
-    const couverte = unites.reduce((s, u) => s + Number(u.aire_intersection), 0);
+    const unites = couverture.unites as { code: string; nom: string | null; aire_intersection: number; aire_unite: number }[];
     const resultat = {
       aireZoneM2: aireZone,
       unitesIntersectees: unites.length,
-      // Part de la zone couverte par la couche : si la zone sort de la couverture, la part manquante est déclarée.
-      aireHorsCouvertureM2: Math.max(0, aireZone - couverte),
+      aireHorsCouvertureM2: Number(couverture.aire_hors),
       unites: unites.map((u) => ({
         code: u.code, nom: u.nom, aireIntersectionM2: Number(u.aire_intersection), aireUniteM2: Number(u.aire_unite),
         partDeLaZone: aireZone > 0 ? Number(u.aire_intersection) / aireZone : null, partDeLUnite: Number(u.aire_unite) > 0 ? Number(u.aire_intersection) / Number(u.aire_unite) : null,
@@ -197,6 +216,7 @@ etudesRouter.post("/analyses", async (req, res) => {
     const [ligne] = (await client.query(`SELECT id, zone_id, zone_revision, couche_id, version_id, methode, version_methode, parametres, resultat, cree_le FROM geodata_analyses WHERE id = $1`, [id])).rows;
     return ligne;
   });
+  if (!a) return erreur(res, 422, "analyse_trop_unites", "Plus de 5 000 unités intersectées : réduisez la zone pour calculer une couverture exacte.");
   await journal(req.user!.id, "analyse.creee", id, "succes", { methode: METHODE_ANALYSE });
   res.status(201).json(await vueAnalyse(espaceId, a));
 });
