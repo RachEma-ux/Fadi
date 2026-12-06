@@ -14,3 +14,5 @@
   inconnues ou périmées signalées et ramenées à E0, jamais corrigées).
 - `analytique-environnement.ts` (primitives SU-1) et `champs-recit.ts` exportés par `geodata-model`.
 - Tests : 9 essais `champs-recit.test.ts`, valeurs synthétiques uniquement.
+- Revue Codex (#723) : dates inexistantes refusées (30 février, 24 h) ; l'échantillonnage ne parcourt plus toutes les
+  valeurs de la couche à chaque point (contrôle léger O(pas), grilles des deux pas encadrants comparées).

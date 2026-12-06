@@ -69,7 +69,15 @@ export type CoucheChamp = CoucheChampScalaire | CoucheChampVectoriel;
 export type MotifChamp = "identite" | "repere" | "unite" | "preuve" | "pas" | "instant" | "ordre" | "grille";
 
 const texte = (s: unknown): s is string => typeof s === "string" && s.trim().length > 0;
-const instantValide = (s: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(s) && Number.isFinite(Date.parse(s));
+/** Instant ISO 8601 avec fuseau ; une date inexistante (30 février, 24 h) est refusée, jamais reportée au jour suivant. */
+function instantValide(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(\.\d+)?)?(Z|[+-](\d{2}):(\d{2}))$/.exec(s);
+  if (!m || !Number.isFinite(Date.parse(s))) return false;
+  const [an, mois, jour, h, min, sec] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? "0"].map(Number) as [number, number, number, number, number, number];
+  const d = new Date(Date.UTC(an, mois - 1, jour));
+  const decalageValide = m[8] === "Z" || (Number(m[9]) <= 23 && Number(m[10]) <= 59);
+  return d.getUTCFullYear() === an && d.getUTCMonth() === mois - 1 && d.getUTCDate() === jour && h <= 23 && min <= 59 && sec <= 59 && decalageValide;
+}
 const grilleValide = (g: ChampRegulier) =>
   [g.x0, g.y0, g.dx, g.dy].every(Number.isFinite) && g.dx > 0 && g.dy > 0 && Number.isSafeInteger(g.width) && Number.isSafeInteger(g.height)
   && g.width >= 2 && g.height >= 2 && g.values.length === g.width * g.height && (!g.mask || g.mask.length === g.values.length)
@@ -101,6 +109,24 @@ export function validerCoucheChamp(c: CoucheChamp): MotifChamp[] {
   return [...motifs];
 }
 
+/**
+ * Contrôle léger avant échantillonnage (O(pas), sans parcourir les valeurs) : identité, repère, unité, preuve, instants
+ * valides et ordonnés. Les cellules voisines sont contrôlées par l'échantillonnage lui-même ; `validerCoucheChamp` reste le
+ * contrôle complet, à faire une fois à la réception de la couche.
+ */
+function recevablePourEchantillon(c: CoucheChamp): boolean {
+  if (!texte(c.id) || !texte(c.revision) || !texte(c.repere?.crs) || c.repere.axes !== "x-est_y-nord" || !verifierPreuveAnalytique(c.resultat) || !c.pas.length) return false;
+  if (c.sorte === "scalaire" ? !texte(c.unite) || c.unite !== c.resultat.unit : c.unite !== "m/s" || c.cadre !== "east_north" || c.resultat.unit !== "m/s") return false;
+  let precedent = -Infinity;
+  for (const p of c.pas) {
+    if (!instantValide(p.instant)) return false;
+    const t = Date.parse(p.instant);
+    if (t <= precedent) return false;
+    precedent = t;
+  }
+  return true;
+}
+
 /** Encadrement d'un instant : deux pas voisins et la fraction ; `null` hors de la période (aucune extrapolation). */
 function encadrer(pas: readonly { instant: string }[], instant: string): { i: number; j: number; f: number } | null {
   if (!instantValide(instant) || !pas.length) return null;
@@ -116,9 +142,10 @@ function encadrer(pas: readonly { instant: string }[], instant: string): { i: nu
 
 /** Valeur d'un champ scalaire en un point et un instant ; `null` si une valeur voisine manque (jamais zéro). */
 export function echantillonnerCoucheScalaire(c: CoucheChampScalaire, x: number, y: number, instant: string): number | null {
-  if (validerCoucheChamp(c).length) return null;
+  if (!recevablePourEchantillon(c)) return null;
   const e = encadrer(c.pas, instant);
   if (!e) return null;
+  if (!memeGrille(c.pas[e.i]!.grille, c.pas[e.j]!.grille)) return null;
   const a = echantillonnerChamp(c.pas[e.i]!.grille, x, y);
   if (e.i === e.j) return a;
   const b = echantillonnerChamp(c.pas[e.j]!.grille, x, y);
@@ -127,9 +154,10 @@ export function echantillonnerCoucheScalaire(c: CoucheChampScalaire, x: number, 
 
 /** Vecteur (u, v) et vitesse d'un champ vectoriel en un point et un instant ; `null` si une composante manque. */
 export function echantillonnerCoucheVectorielle(c: CoucheChampVectoriel, x: number, y: number, instant: string): { u: number; v: number; vitesse: number } | null {
-  if (validerCoucheChamp(c).length) return null;
+  if (!recevablePourEchantillon(c)) return null;
   const e = encadrer(c.pas, instant);
   if (!e) return null;
+  if (!memeGrille(c.pas[e.i]!.u, c.pas[e.j]!.u)) return null;
   const lire = (k: number) => echantillonnerVecteur({ u: c.pas[k]!.u, v: c.pas[k]!.v, frame: "east_north", unit: "m/s" }, x, y);
   const a = lire(e.i);
   if (!a) return null;

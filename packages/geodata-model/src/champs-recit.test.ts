@@ -52,6 +52,10 @@ describe("SU-6 — couches de champs versionnées", () => {
     expect(validerCoucheChamp(scalaire({ pas: [{ instant: "21/06/2026", grille: grille([0, 0, 0, 0]) }] }))).toContain("instant");
     expect(validerCoucheChamp(scalaire({ pas: [scalaire().pas[0]!, { instant: "2026-06-21T12:00:00Z", grille: { ...grille([0, 0, 0, 0]), x0: 5 } }] }))).toContain("grille");
     expect(validerCoucheChamp(scalaire({ pas: [] }))).toContain("pas");
+    // Date inexistante : refusée, jamais reportée au 2 mars.
+    expect(validerCoucheChamp(scalaire({ pas: [{ instant: "2026-02-30T10:00:00Z", grille: grille([0, 0, 0, 0]) }] }))).toContain("instant");
+    expect(validerCoucheChamp(scalaire({ pas: [{ instant: "2026-06-21T24:00:00Z", grille: grille([0, 0, 0, 0]) }] }))).toContain("instant");
+    expect(validerCoucheChamp(scalaire({ pas: [{ instant: "2028-02-29T10:00:00+01:00", grille: grille([0, 0, 0, 0]) }] }))).toEqual([]);
   });
   it("interpolation spatiale et temporelle, sans extrapolation", () => {
     const c = scalaire();
@@ -61,6 +65,10 @@ describe("SU-6 — couches de champs versionnées", () => {
     expect(echantillonnerCoucheScalaire(c, 0.5, 0.5, "2026-06-21T09:59:00Z")).toBeNull();
     expect(echantillonnerCoucheScalaire(c, 0.5, 0.5, "2026-06-21T12:01:00Z")).toBeNull();
     expect(echantillonnerCoucheScalaire(c, 3, 0.5, "2026-06-21T11:00:00Z")).toBeNull();
+    expect(echantillonnerCoucheScalaire(c, 0.5, 0.5, "2026-02-30T11:00:00Z")).toBeNull();
+    // Deux pas de grilles différentes : aucune interpolation entre eux.
+    const decalee = scalaire({ pas: [c.pas[0]!, { instant: "2026-06-21T12:00:00Z", grille: { ...grille([10, 20, 30, 40]), x0: 0.5 } }] });
+    expect(echantillonnerCoucheScalaire(decalee, 0.6, 0.5, "2026-06-21T11:00:00Z")).toBeNull();
   });
   it("valeur absente : non évaluée (null), jamais zéro, y compris à un seul des deux instants", () => {
     const c = scalaire({ pas: [scalaire().pas[0]!, { instant: "2026-06-21T12:00:00Z", grille: grille([null, 20, 30, 40]) }] });
