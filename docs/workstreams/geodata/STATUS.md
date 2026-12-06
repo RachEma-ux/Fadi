@@ -1,6 +1,6 @@
 # GeoData — Statut
 
-Mis à jour : 2026-11-03 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 État relevé après la fusion de la PR #301.
 
 ## État
@@ -9,6 +9,10 @@ Mis à jour : 2026-11-03 (UTC).
 
 ## Faits vérifiés
 
+- Lots G00+G01, G05+G07 et G09 (Dot, #692, 6 décembre 2026), branche `claude/project-thread-38ykf3-geodata` :
+  **implémenté et vérifié** en local, non accepté, non fusionné. Typecheck vert, 72 fichiers de tests GeoData
+  (595 tests) verts, recettes `geodata.mjs` et `geodata-terrain.mjs` vertes sous Chromium. Notes : `G00-AUDIT-PERIMETRE.md`,
+  `G01-PREUVES-ET-PORTES.md`, `G05-G07-COUCHES-SELECTION.md`.
 - Améliorations équipe A, suite après P14 (grilles I3 / I6 dans la lecture de site) : **implémenté et vérifié** en
   local, non accepté, **non fusionné** (consigne du maître d'ouvrage du 27 novembre 2026 à 17 h 29 : aucune fusion avant
   le déploiement complet). Modèle pur testé (`site.test.ts`, `reference-site.test.ts`), recette `geodata.mjs` conforme

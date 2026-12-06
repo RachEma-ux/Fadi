@@ -1,6 +1,6 @@
 # GeoData — Reprise de session
 
-Mis à jour : 2026-11-03 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 État relevé après la fusion de la PR #339.
 
 ## Point de reprise
@@ -15,6 +15,11 @@ GeoData V1 implémenté : paquet `packages/geodata-model`, schéma `geodata_*` (
 
 ## Dernier checkpoint
 
+- Lots G00+G01 (audit de périmètre, matrice de conformité), G05+G07 (couches filtrées par rangement, saisie de repère
+  sans conversion inventée, tampon ponctuel indicatif) et G09 (topographie 2D : version publiée, unité verticale, preuve
+  de couverture, contrôle du profil) livrés par Dot (#692, 6 décembre 2026), intégrés sur
+  `claude/project-thread-38ykf3-geodata` : typecheck, tests GeoData et recettes `geodata.mjs`, `geodata-terrain.mjs`
+  verts en local. Prochaine action : PR au signal de la veille, CI verte, fusion par la file.
 - Colonne d'outils à plat (28 novembre 2026, choix du maître d'ouvrage sur maquette v2) : PR #548, branche
   `geodata/colonne-complete` ; D3 et D4 du lot P5 annulées, globe « Plan / satellite » retiré de la mini-barre (Plan et
   Satellite dans « Fond de carte », Alt+S inchangé). Prochaine action : CI verte, fusion par la file, aucune étape manuelle.

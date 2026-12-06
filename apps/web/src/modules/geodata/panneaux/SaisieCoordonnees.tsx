@@ -5,6 +5,7 @@
  * mesures, altitude et profil n'écrivent rien ; zone et annotation passent par le formulaire d'enregistrement existant.
  */
 import { useState } from "react";
+import { type RepereSaisie } from "../etat/selection-mesures";
 import type { OutilCarte } from "../carte/moteur";
 import { SOMMETS_OUTIL, traceDepuisCoordonnees, type TraceSaisi } from "../etat/outils-ops";
 
@@ -14,6 +15,7 @@ const ACTION: Record<Exclude<OutilCarte, "navigation">, string> = {
 };
 
 export function SaisieCoordonnees(p: { outil: OutilCarte; onTrace(t: TraceSaisi): void }) {
+  const [repere, definirRepere] = useState<RepereSaisie>("geographic");
   const [lon, setLon] = useState("");
   const [lat, setLat] = useState("");
   const [points, setPoints] = useState("");
@@ -23,12 +25,24 @@ export function SaisieCoordonnees(p: { outil: OutilCarte; onTrace(t: TraceSaisi)
   return (
     <form className="gd-formulaire gd-saisie-coordonnees" data-gd-saisie-coordonnees={p.outil} onSubmit={(e) => {
       e.preventDefault();
+      if (repere !== "geographic") return; // Aucun référentiel qualifié n’est reçu par cette saisie.
       const r = traceDepuisCoordonnees(p.outil, unPoint ? `${lon.trim()} ${lat.trim()}` : points);
       if ("erreur" in r) { setErreur(r.erreur); return; }
       setErreur(null);
       p.onTrace(r.trace);
     }}>
       <h3>Par coordonnées (sans souris)</h3>
+      <label className="gd-champ">Repère de saisie
+        <select value={repere} data-gd-repere-saisie onChange={(e) => {
+          const v = e.target.value;
+          if (v === "geographic" || v === "cadastral" || v === "local") { definirRepere(v); setErreur(null); }
+        }}>
+          <option value="geographic">Géographique (WGS 84)</option>
+          <option value="cadastral">Cadastral</option>
+          <option value="local">Repère local</option>
+        </select>
+      </label>
+      {repere !== "geographic" ? <p className="gd-discret" role="status" data-gd-repere-non-evalue>Conversion non évaluée : aucun référentiel qualifié.</p> : <>
       <p className="gd-discret" id="gd-saisie-aide">{unPoint ? "WGS 84, en degrés décimaux." : "WGS 84, en degrés décimaux : un point par ligne, longitude puis latitude."}</p>
       {unPoint ? (
         <>
@@ -40,6 +54,7 @@ export function SaisieCoordonnees(p: { outil: OutilCarte; onTrace(t: TraceSaisi)
       )}
       {erreur && <p role="alert" className="gd-alerte" data-gd-saisie-erreur>{erreur}</p>}
       <button type="submit" data-gd-saisie-valider>{ACTION[p.outil]}</button>
+      </>}
     </form>
   );
 }

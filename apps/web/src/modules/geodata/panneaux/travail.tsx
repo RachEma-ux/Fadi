@@ -9,6 +9,9 @@ import { api, ErreurGeoData, type AnalyseRecue, type CarteRecue, type Collection
 import { nouvelIdDemande } from "../composition-ops";
 import type { OutilCarte } from "../carte/moteur";
 import { PlanZone } from "./PlanZone";
+import { TamponPonctuel } from "./TamponPonctuel";
+import type { PointGeographique } from "@parcours/geodata-model";
+import type { TamponCarte } from "../etat/selection-mesures";
 import { SaisieCoordonnees } from "./SaisieCoordonnees";
 import type { TraceSaisi } from "../etat/outils-ops";
 
@@ -107,6 +110,9 @@ export function Etudes(p: {
   zoneFiltre?: string | null; onFiltrerZone?(id: string | null): void;
   /** Tracé saisi au clavier (P7) : même chemin que le tracé dessiné terminé. */
   onTraceCoordonnees?(t: TraceSaisi): void;
+  centreCarte?: PointGeographique | null;
+  tampon?: TamponCarte | null;
+  onTampon?(tampon: TamponCarte | null): void;
 }) {
   const [analyses, setAnalyses] = useState<AnalyseRecue[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -140,6 +146,7 @@ export function Etudes(p: {
       {p.outil !== "navigation" && <p className="gd-discret">{p.outil === "annotation" ? "Cliquez sur la carte pour poser l'annotation." : "Cliquez pour ajouter des sommets (au clavier, carte active : Espace au centre, Retour arrière retire le dernier) ; double-clic, Entrée ou « Terminer le tracé » pour finir ; Échap annule."}</p>}
       {p.outil !== "navigation" && p.outil !== "annotation" && <div className="gd-actions"><button type="button" onClick={p.onTerminer}>Terminer le tracé</button><button type="button" onClick={p.onAnnulerTrace}>Annuler le tracé</button></div>}
       {p.onTraceCoordonnees && p.outil !== "navigation" && <SaisieCoordonnees key={p.outil} outil={p.outil} onTrace={p.onTraceCoordonnees} />}
+      {p.onTampon && <TamponPonctuel centreCarte={p.centreCarte} tampon={p.tampon ?? null} onTampon={p.onTampon} />}
       {mesure && <p role="status" className="gd-mesure" data-gd-mesure>{mesure}<br /><span className="gd-discret">{METHODE_MESURE_INDICATIVE}</span></p>}
       {p.tracePret && (p.tracePret.outil === "zone" || p.tracePret.outil === "annotation") && (
         <form className="gd-formulaire" onSubmit={(e) => {
@@ -153,7 +160,7 @@ export function Etudes(p: {
           <button type="submit" data-gd-enregistrer-zone>Enregistrer</button><button type="button" onClick={p.onAnnulerTrace}>Abandonner</button>
         </form>
       )}
-      <details className="gd-formulaire">
+      <details className="gd-formulaire" data-gd-zone-par-coordonnees>
         <summary>Zone par coordonnées (sans souris)</summary>
         <form onSubmit={(e) => {
           e.preventDefault();

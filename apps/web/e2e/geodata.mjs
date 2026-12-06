@@ -843,16 +843,28 @@ check("pastilles : Alt+T la rouvre", (await page.locator("[data-gd-pastille-them
 await page.keyboard.press("Escape");
 check("pastilles : Échap replie la liste", (await page.locator("[data-gd-pastille-theme]").count()) === 0);
 
+// G05 : filtrer l'ordre de composition par le groupe réel de la couche importée, sans toucher à la composition.
+await onglet(page, "couches");
+const filtreComposition = page.locator("[data-gd-groupe-composition]");
+const couchesAvantG05 = await page.locator("[data-gd-couche-active]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-couche-active")));
+await filtreComposition.waitFor();
+const groupeImporteG05 = await filtreComposition.getByRole("option", { name: /Mes données importées/ }).getAttribute("value");
+await filtreComposition.selectOption(groupeImporteG05);
+check("G05 · filtre d'un groupe réel : la couche importée reste visible avec sa version", await page.locator(`[data-gd-couche-active='${coucheImportee.id}'] [data-gd-version-composition]`).count() === 1);
+await filtreComposition.selectOption("");
+const couchesApresG05 = await page.locator("[data-gd-couche-active]").evaluateAll((els) => els.map((e) => e.getAttribute("data-gd-couche-active")));
+check("G05 · quitter le groupe restaure l'ordre exact, sans écriture", JSON.stringify(couchesApresG05) === JSON.stringify(couchesAvantG05));
+
 // --- Zone par coordonnées (clavier) et analyse (GEO 10 côté interface) ---
 await volet(page, "etudes");
-await page.locator("[data-gd-etudes] details summary").click();
-const champs = page.locator("[data-gd-etudes] details input");
+await page.locator("[data-gd-zone-par-coordonnees] summary").click();
+const champs = page.locator("[data-gd-zone-par-coordonnees] input");
 await champs.nth(0).fill("-9");
 await champs.nth(1).fill("30.05");
 await champs.nth(2).fill("-8.7");
 await champs.nth(3).fill("30.15");
 await champs.nth(4).fill("Zone de recette");
-await page.locator("[data-gd-etudes] details").getByRole("button", { name: "Créer la zone" }).click();
+await page.locator("[data-gd-zone-par-coordonnees]").getByRole("button", { name: "Créer la zone" }).click();
 const zone = page.locator("[data-gd-zone]").filter({ hasText: "Zone de recette" });
 await zone.waitFor();
 const ouvrirPlan = zone.getByText("Plan de situation 2D", { exact: true });
@@ -919,6 +931,12 @@ await page.locator("[data-gd-mesure]").waitFor({ timeout: 5000 }).catch(() => un
 check("P7 · voie clavier : Espace pose deux sommets au centre, la distance s'affiche", /Distance : /.test((await page.locator("[data-gd-mesure]").textContent().catch(() => "")) ?? ""));
 await page.keyboard.press("Backspace");
 check("P7 · voie clavier : Retour arrière retire le dernier sommet (plus de mesure à un sommet)", (await page.locator("[data-gd-mesure]").count()) === 0 && ((await page.locator("[role='status'], [aria-live]").allTextContents()).join(" ")).includes("Dernier sommet retiré : 1."));
+const repereG07 = page.locator("[data-gd-repere-saisie]");
+for (const repere of ["cadastral", "local"]) {
+  await repereG07.selectOption(repere);
+  check(`G07 · repère ${repere} non qualifié : aucune conversion implicite`, await page.locator("[data-gd-repere-non-evalue]").isVisible() && await page.locator("[data-gd-saisie-valider]").count() === 0);
+}
+await repereG07.selectOption("geographic");
 // Saisie de coordonnées : distance, surface et annotation sans souris ; aucune écriture avant « Enregistrer ».
 await page.locator("[data-gd-saisie-points]").fill("-7.62 33.59\n-7.60 33.60");
 await page.locator("[data-gd-saisie-valider]").click();
@@ -937,6 +955,15 @@ await page.locator("[data-gd-saisie-valider]").click();
 await page.locator("[data-gd-enregistrer-zone]").waitFor({ timeout: 5000 }).catch(() => undefined);
 check("P7 · coordonnées : l'annotation saisie ouvre le formulaire d'enregistrement existant", (await page.locator("[data-gd-enregistrer-zone]").count()) === 1);
 await page.getByRole("button", { name: "Abandonner" }).click();
+const tamponG07 = page.locator("[data-gd-tampon]");
+await tamponG07.locator("summary").click();
+await tamponG07.getByRole("button", { name: "Utiliser le centre de la carte" }).click();
+await tamponG07.locator("[data-gd-tampon-rayon]").fill("250");
+await tamponG07.locator("[data-gd-tampon-calculer]").click();
+await page.locator("[data-gd-tampon-mesure='1']").waitFor();
+check("G07 · tampon mesuré : résultat non enregistré et aperçu réel sur la carte", await tamponG07.locator("[data-gd-tampon-resultat]").isVisible() && ecritsZones.length === 0);
+await tamponG07.getByRole("button", { name: "Retirer l’aperçu" }).click();
+check("G07 · retirer l'aperçu laisse la composition intacte", await page.locator("[data-gd-tampon-mesure='1']").count() === 0);
 check("P7 · coordonnées : mesures et annotation abandonnée n'écrivent rien en base", ecritsZones.length === 0, ecritsZones.join(", "));
 page.off("request", noterZone);
 await page.addScriptTag({ path: AXE });

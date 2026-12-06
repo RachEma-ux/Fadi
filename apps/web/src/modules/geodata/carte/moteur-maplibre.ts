@@ -22,6 +22,7 @@ const FOND_NEUTRE = "#eef2f0";
 const SOURCE_ACCUEIL = "gd-accueil";
 const CALQUES_ACCUEIL = ["gd-accueil-remplissage", "gd-accueil-contour"] as const;
 /** Signes de l'analyse de site (P13) : calques hors composition. */
+const CALQUE_TAMPON = "gd-tampon-mesure-contour";
 const CALQUES_SITE = ["gd-site-cercle", "gd-site-point"] as const;
 /** Emprises des versions publiées d'une sous-famille (matrice de disponibilité, SU-4) : calque hors composition. */
 const CALQUES_EMPRISES = ["gd-emprises-remplissage", "gd-emprises-trait"] as const;
@@ -60,6 +61,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
   carte.keyboard.enable();
 
   let pret = false;
+  let tamponActif: readonly (readonly [number, number])[] | null = null;
   let enAttente: (() => void) | null = null;
   let outil: OutilCarte = "navigation";
   let serieClics: SerieClics | null = null;
@@ -640,6 +642,23 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       mini = { carte: m, conteneur: conteneurMini, coucheId };
       m.on("load", synchroniserMini);
     },
+    afficherTampon(anneau) {
+      tamponActif = anneau;
+      const f = () => {
+        if (tamponActif !== anneau) return;
+        if (!carte.getSource("gd-tampon-mesure")) {
+          if (!anneau) return;
+          carte.addSource("gd-tampon-mesure", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+          carte.addLayer({ id: CALQUE_TAMPON, type: "line", source: "gd-tampon-mesure",
+            paint: { "line-color": "#185ca0", "line-width": 2, "line-dasharray": [2, 2] } });
+        }
+        (carte.getSource("gd-tampon-mesure") as GeoJSONSource).setData({ type: "FeatureCollection", features: anneau ? [
+          { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anneau.map(([lon, lat]) => [lon, lat]) } },
+        ] : [] });
+        conteneur.setAttribute("data-gd-tampon-mesure", anneau ? "1" : "");
+      };
+      if (pret) f(); else if (anneau) carte.once("load", f);
+    },
     afficherSite(site) {
       const f = () => {
         if (!carte.getSource("gd-site")) {
@@ -736,7 +755,7 @@ export function creerMoteur(conteneur: HTMLElement, composition: Composition, ev
       if (!pret) return;
       // Le terrain (TER-05) n'appartient pas à la carte enregistrée : ses droits d'export ne sont pas jugés par l'export
       // de la carte, il n'entre donc jamais dans l'image (export PNG, impression).
-      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
+      for (const id of ["gd-territoire-lisere", "gd-territoire-trait", ...CALQUES_ACCUEIL, ...CALQUES_TERRAIN, CALQUE_TAMPON, ...CALQUES_SITE, ...CALQUES_SITE_PRIVE, ...CALQUES_EMPRISES, ...CALQUES_CHAMP]) if (carte.getLayer(id)) carte.setLayoutProperty(id, "visibility", masque ? "none" : "visible");
       await new Promise<void>((resoudre) => {
         const fin = setTimeout(resoudre, 2000);
         carte.once("idle", () => { clearTimeout(fin); resoudre(); });
