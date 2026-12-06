@@ -41,7 +41,7 @@ import { basculerPaquet, extensionSandbox, lireChoixPaquets, reglageEnVigueur, t
 import { fichesComptePaquets, paquetsDuCompte } from "../lib/addon-paquets.js";
 import { empreintePaquet, extensionsDuDepot } from "../lib/extensions-depot.js";
 import { lireLignesPaquets } from "../lib/addon-paquets-lecture.js";
-import { archiverFichierExtension, BORNES_ARCHIVE, estNomArchive, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
+import { archiverFichierExtension, BORNES_ARCHIVE, BORNES_METEO, bornesArchive, estNomArchive, LONGUEUR_SOURCE_ARCHIVE, lireArchive, lireOctetsArchive, listerArchives } from "../lib/sandbox-fichiers.js";
 
 export const sandboxPreferencesRouter = Router();
 sandboxPreferencesRouter.use(requireAuth);
@@ -66,7 +66,9 @@ export async function choixPaquetsDe(userId: string): Promise<ChoixPaquets> {
  * Fichiers de données du cœur de la Planche (cas 2, lots 4 et 6, 27 novembre 2026) : un gabarit d'agence, un fichier
  * importé (IFC, OBJ) et son rapport d'échange sont rangés tels quels en base pour le compte, sous cet identifiant réservé, avec la version de son format.
  */
-export const FICHIERS_DU_COEUR: Readonly<Record<string, string>> = { "planche-gabarit": "fadi-gabarit/1", "planche-echange": "fadi-echange/1", "planche-composant": "fadi-composant/1" };
+export const FICHIERS_DU_COEUR: Readonly<Record<string, string>> = { "planche-gabarit": "fadi-gabarit/1", "planche-echange": "fadi-echange/1", "planche-composant": "fadi-composant/1", "planche-meteo": "fadi-meteo/1" };
+/** (F17, lot 6) Identifiants dont la source, saisie par l'utilisateur, est obligatoire et rangée avec le fichier. */
+const SOURCE_OBLIGATOIRE: ReadonlySet<string> = new Set(["planche-meteo"]);
 
 async function versionExtensionLivreeActive(userId: string, id: string): Promise<string | null> {
   const x = extensionSandbox(id);
@@ -111,26 +113,33 @@ sandboxPreferencesRouter.put("/extensions/:id", async (req, res) => {
  *   POST /fichiers { extension, nom, contenu (octets du fichier en base 64) } → 201 { archive } (200 si ce même fichier était déjà rangé) ; extension
  *        que le compte n'a pas installée → 404 ; forme invalide ou texte non UTF-8 → 400 ; plus de 200 000 caractères
  *        ou de 800 000 octets → 413. Les octets sont rangés tels quels (marque d'ordre comprise) et l'empreinte est la leur.
- *   GET  /fichiers[?extension=…] → { archives: [{ id, extension, version, nom, taille, empreinte, ajouteLe }] }
+ *        (F17, lot 6) `planche-meteo` : fichier météo EPW, 2 500 000 octets au plus, `source` (1 à 500 caractères)
+ *        obligatoire, rangée avec le fichier ; `source` est facultative pour les autres identifiants.
+ *   GET  /fichiers[?extension=…] → { archives: [{ id, extension, version, nom, taille, empreinte, ajouteLe, source }] }
  *   GET  /fichiers/:id → l'archive, ses octets tels qu'ils ont été rangés (`contenu`, base 64) et leur `texte` ; 404 si elle
  *        n'est pas au compte.
  */
 // Corps lu ici (limite dédiée, app.ts l'exempte de la limite générale de 256 ko) : les octets d'un fichier de
 // 200 000 caractères peuvent dépasser 256 ko une fois en base 64.
-sandboxPreferencesRouter.post("/fichiers", express.json({ limit: BORNES_ARCHIVE.corps }), async (req, res) => {
+// La limite du corps est celle des fichiers météo (F17, lot 6) ; les bornes de chaque identifiant sont contrôlées ensuite.
+sandboxPreferencesRouter.post("/fichiers", express.json({ limit: BORNES_METEO.corps }), async (req, res) => {
   const corps = req.body as Record<string, unknown> | null;
-  const { extension, nom, contenu } = corps ?? {};
-  if (!corps || typeof corps !== "object" || Object.keys(corps).some((k) => !["extension", "nom", "contenu"].includes(k)) || typeof extension !== "string" || !/^[a-z0-9-]{1,40}$/.test(extension) || !estNomArchive(nom)) {
-    return void res.status(400).json({ error: "invalid_input", detail: `{ extension, nom (${BORNES_ARCHIVE.nom} caractères au plus, sans chemin), contenu (base 64) }` });
+  const { extension, nom, contenu, source } = corps ?? {};
+  if (!corps || typeof corps !== "object" || Object.keys(corps).some((k) => !["extension", "nom", "contenu", "source"].includes(k)) || typeof extension !== "string" || !/^[a-z0-9-]{1,40}$/.test(extension) || !estNomArchive(nom)) {
+    return void res.status(400).json({ error: "invalid_input", detail: `{ extension, nom (${BORNES_ARCHIVE.nom} caractères au plus, sans chemin), contenu (base 64), source ? }` });
   }
-  const octets = lireOctetsArchive(contenu);
+  const sourceLue = typeof source === "string" ? source.trim() : null;
+  if ((source !== undefined && (sourceLue === null || sourceLue.length < 1 || sourceLue.length > LONGUEUR_SOURCE_ARCHIVE)) || (SOURCE_OBLIGATOIRE.has(extension) && !sourceLue)) {
+    return void res.status(400).json({ error: "invalid_input", detail: `source : 1 à ${LONGUEUR_SOURCE_ARCHIVE} caractères${SOURCE_OBLIGATOIRE.has(extension) ? ", obligatoire" : ""}` });
+  }
+  const octets = lireOctetsArchive(contenu, bornesArchive(extension));
   if (!octets.ok) return void res.status(octets.statut).json({ error: octets.statut === 413 ? "too_large" : "invalid_input", detail: octets.detail });
   // Seule une extension que ce compte a installée (paquet) ou activée (extension livrée du Sandbox, par exemple « Contrôle
   // et nettoyage » pour ses fichiers de règles des pièces du permis) peut faire archiver ; sa version est gardée avec le fichier.
   const paquet = paquetsDuCompte(await lireLignesPaquets(), await choixPaquetsDe(req.user!.id)).find((p) => p.fiche.id === extension);
   const version = paquet?.fiche.version ?? FICHIERS_DU_COEUR[extension] ?? (await versionExtensionLivreeActive(req.user!.id, extension));
   if (!version) return void res.status(404).json({ error: "not_found" });
-  const { archive, deja } = await archiverFichierExtension(req.user!.id, extension, version, nom, octets.octets);
+  const { archive, deja } = await archiverFichierExtension(req.user!.id, extension, version, nom, octets.octets, undefined, sourceLue);
   res.status(deja ? 200 : 201).json({ archive });
 });
 
