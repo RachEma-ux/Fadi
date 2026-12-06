@@ -1,5 +1,5 @@
 import type { Feuille, FenetreVue } from "./annotations.js";
-import type { Modele } from "./geometrie-libre.js";
+import { appliquer, composer, matriceMonde, type Contexte, type Matrice4, type Modele } from "./geometrie-libre.js";
 import type { CompositionFeuille, PrimitiveFeuille } from "./feuilles.js";
 import { gardeParCoupe } from "./balises-l4.js";
 import { planDeCoupeActif, type P2 } from "./plan-vectoriel.js";
@@ -61,10 +61,43 @@ export function composerReperesChantier(
       Object.values(m.racine.aretes).some((a) => (a.a === id || a.b === id) && !a.masquee && !caches.has(a.id) && !baliseCachee(a.balise)) &&
       surTrait(projection(so!.position));
   };
+  // (Relecture Codex #740) Une réserve liée à un objet suit la géométrie que la fenêtre dessine encore (seuil de détail
+  // compris) : au moins une arête de l'objet doit tomber sur les traits dessinés. Une réserve à point libre n'est pas concernée.
+  const objetDessine = (objet: string | null): boolean => {
+    if (!objet || !traits) return true;
+    const M0 = matriceMonde(m, objet);
+    const trouver = (c: Contexte, prof: number): Contexte | undefined => {
+      if (prof > 32) return undefined;
+      const ici = c.occurrences[objet];
+      if (ici) return m.definitions[ici.definition]?.contenu;
+      for (const oc of Object.values(c.occurrences)) { const r = m.definitions[oc.definition] && trouver(m.definitions[oc.definition]!.contenu, prof + 1); if (r) return r; }
+      return undefined;
+    };
+    const d0 = trouver(m.racine, 0);
+    if (!M0 || !d0) return true;
+    let aretes = 0;
+    const parcourir = (c: Contexte, M: Matrice4, prof: number): boolean => {
+      if (prof > 32) return false;
+      for (const a of Object.values(c.aretes)) {
+        const sa = c.sommets[a.a], sb = c.sommets[a.b];
+        if (!sa || !sb || a.masquee) continue;
+        aretes++;
+        const pa = appliquer(M, sa.position), pb = appliquer(M, sb.position);
+        const mi = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2, z: (pa.z + pb.z) / 2 };
+        if (surTrait(projection(pa)) && surTrait(projection(pb)) && surTrait(projection(mi))) return true;
+      }
+      for (const oc of Object.values(c.occurrences)) {
+        const d = m.definitions[oc.definition];
+        if (d && !oc.masquee && parcourir(d.contenu, composer(M, oc.transformation), prof + 1)) return true;
+      }
+      return false;
+    };
+    return parcourir(d0, M0, 0) || aretes === 0;
+  };
   return [
     ...f.chantier.epingles.filter(e=>e.fenetre===w.id).map(e=>{
       const r=m.annotations?.reserves?.[e.reserve];
-      return {genre:"reserve" as const,id:e.reserve,fenetre:w.id,precedent:r?`R-${r.numero}`:"R",point:visible(r?.point,r?.objet??null)};
+      return {genre:"reserve" as const,id:e.reserve,fenetre:w.id,precedent:r?`R-${r.numero}`:"R",point:objetDessine(r?.objet??null)?visible(r?.point,r?.objet??null):null};
     }),
     ...f.chantier.remarques.filter(e=>e.fenetre===w.id).map(e=>({
       genre:"remarque" as const,id:e.id,fenetre:w.id,precedent:`V-${e.id.slice(1)}`,

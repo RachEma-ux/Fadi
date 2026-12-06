@@ -263,4 +263,19 @@ describe("C2 D8 · relecture Codex #740 (2)",()=>{
     expect(rem(r.modele)).toBeTruthy();
     expect(rem(ok(modifierFenetre(r.modele,f.id,w.id,{detailOmis:0.5})).modele)).toBeNull();
   });
+  it("une réserve liée à un objet sous le seuil de détail n'a plus de repère ni de PV",()=>{
+    const grand=ajouterRectangle(modeleVide(),v(0,0),v(8,0),v(0,6)).modele;
+    const petit=ajouterRectangle(grand,v(2,2),v(0.01,0),v(0,0.01)).modele;
+    const neufs=[...Object.keys(petit.racine.faces),...Object.keys(petit.racine.aretes)].filter(id=>!grand.racine.faces[id]&&!grand.racine.aretes[id]);
+    const g=grouper(petit,neufs);
+    const r=ok(creerReserve(g.modele,{point:v(2.005,2.005),objet:g.occurrence,aujourdhui:"2026-12-06",lot:"Gros œuvre",description:"Seuil.",photo}));
+    const f=ok(creerFeuille(r.modele,{numero:"D8",nom:"Plan"}));
+    const w=ok(ajouterFenetre(f.modele,f.id,{scene:null,coupe:"aucune",echelle:100,x:40,y:30}));
+    const li=ok(modifierChantierFeuille(w.modele,f.id,{type:"lier",reserve:r.id,fenetre:w.id}));
+    expect(page(li.modele,f.id).reperesChantier?.[0]?.point).not.toBeNull();
+    const seuil=ok(modifierFenetre(li.modele,f.id,w.id,{detailOmis:0.5})).modele;
+    expect(page(seuil,f.id).reperesChantier?.[0]?.point).toBeNull();
+    const pv=ok(modifierChantierFeuille(seuil,f.id,{type:"pv",reserves:[r.id]}));
+    expect(pagesProcesVerbal(pv.modele,feuille(pv.modele,f.id),page(pv.modele,f.id))).toEqual({ok:false});
+  });
 });
