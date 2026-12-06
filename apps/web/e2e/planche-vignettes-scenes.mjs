@@ -52,7 +52,7 @@ try {
   await page.locator("[data-planche-vue]").focus();
   await page.keyboard.press("Control+Shift+Space");
   await page.keyboard.press("Shift+M");
-  await page.keyboard.press("b");
+  await page.keyboard.press("Shift+V");
   await page.waitForFunction(([a,b,x,y])=>{
     const ra=document.querySelector(`img[data-planche-scene-vignette='${a}']`);
     const rb=document.querySelector(`img[data-planche-scene-vignette='${b}']`);
@@ -64,5 +64,5 @@ try {
   assert.equal(await scenes.locator("[data-planche-liste-scenes]").getAttribute("data-planche-scene-grille"),"oui");
   assert.equal(await scenes.locator("[data-planche-scene-vignette]").count(),2);
   assert.deepEqual(erreurs,[]);
-  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci B sans mutation, grille mobile.");
+  console.log("F14.4 : captures à la création, deux vignettes natives, raccourci Maj+V sans mutation, grille mobile.");
 } finally {await browser.close();}

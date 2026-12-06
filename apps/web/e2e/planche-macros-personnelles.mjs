@@ -57,9 +57,13 @@ try {
   };
   await lancement(a,async()=>{await vue.focus();await page.keyboard.press("Control+Shift+Space");await page.keyboard.press("Shift+l");await page.keyboard.press("1");});
   await lancement(b,async()=>{
-    await vue.focus();await page.keyboard.press("Shift+s");
-    await page.locator("#planche-recherche-champ").fill("Avancer");
-    await page.locator('[data-planche-recherche-ligne="commande:macro-1"]').click();
+    // La recherche du menu Outils indexe les commandes natives ; la palette Maj+S ne les liste pas.
+    await page.locator("[data-planche-recherche]").click();
+    await page.locator("[data-outils-recherche]").fill("Avancer");
+    const resultat = page.locator('[data-outils-commande="macro-1"]');
+    await resultat.waitFor();
+    assert.match(await resultat.innerText(), /Avancer/);
+    await resultat.click();
   });
   await lancement(a,async()=>{
     await page.locator("[data-planche-plus]").click();
@@ -67,9 +71,12 @@ try {
   });
   await lancement(b,async()=>{
     await page.locator("[data-planche-recherche]").click();
-    await page.locator('[data-outils-etiquette="groupe:macros-recette"]').click();
+    const afficher = page.locator('[data-outils-afficher="groupe:macros-recette"]');
+    await afficher.waitFor();
+    if ((await afficher.getAttribute("aria-checked")) !== "true") await afficher.click();
+    assert.equal(await afficher.getAttribute("aria-checked"), "true");
     await page.keyboard.press("Escape");
-    await page.locator('[data-barre-outils="groupe:macros-recette"] [data-barre-outils-operation="macro-1"]').click();
+    await page.locator('[data-barre-outils="groupe:macros-recette"] [data-barre-outils-entree="commande:macro-1"]').click();
   });
   await lancement(a,async()=>{
     await page.locator("[data-planche-recherche]").click();
