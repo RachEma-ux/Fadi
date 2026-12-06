@@ -1,0 +1,69 @@
+# CE-00, lot B0e en local : comportement du serveur (non qualifiant)
+
+| Référence | Valeur |
+|---|---|
+| Plan | `analyses/concepts/Fadi-Plan-Implementation-Exhaustif-V1.md`, §3, lot B0e (bloquant : accès préprod en lecture) |
+| Décision | Coordinateur, 6.12.2026 21 h 37 : B0e fait en local, **déclaré non qualifiant** ; porte B0 → B1 option A (B0e qualifié reste préalable de B3, B5, B6, B7) |
+| Révision | `main@743dbb78`, API construite par `npm run build -w apps/api` |
+| Environnement | Conteneur cloud, 4 processeurs, 16 Go ; PostgreSQL 16.15 local (la préprod tourne en PostgreSQL 17 avec PostGIS) ; Node 22.23.5 ; API et base sur la même machine, sans Docker ni limites de conteneur |
+| Essais rejouables | [`b0e-essais.sh`](b0e-essais.sh) (base locale exigée, lectures de `pg_stat_activity` seulement) ; sortie de trois passages : [`b0e-essais-sortie.txt`](b0e-essais-sortie.txt) |
+
+**Ce rapport ne vaut pas qualification.** Les durées dépendent de cette machine ; seules les conclusions de comportement (vivant ou arrêté, connexions rendues ou non) sont transposables, et encore à confirmer sur la préprod (Docker, limites du Compose, PostgreSQL 17).
+
+## 1. Réglages de connexion relevés dans le code
+
+| Processus | Pool | Réglages | Écouteur d'erreur |
+|---|---|---|---|
+| API (`apps/api/src/db/client.ts`, `pool-options.ts`) | Unique, `application_name` = `fadi-api` | `max` 10 (`DB_POOL_MAX`), inactif 30 s, connexion 10 s, `statement_timeout` 120 s, `idle_in_transaction_session_timeout` 120 s | Oui, sur le pool (connexions inactives) |
+| Travailleur terrain et acquisitions (`apps/api/src/db/geodata-terrain.ts`, modes `--continu` et `--acquisitions`) | `new Pool({ connectionString })` local à la commande | Valeurs par défaut de `pg` : aucun délai de requête ni de transaction inactive | **Non** ; une connexion est gardée pendant toute la boucle, pauses comprises |
+| Import automatique (`geodata-reference.js --exclusif`, processus enfant de l'API) | `Client` dédié qui garde le verrou de session | Défaut | Non (processus court) |
+| Outils ponctuels (migrations, catalogues, contraintes) | `max: 1` | Défaut, `statement_timeout = 0` pour la validation des contraintes | Sans objet |
+
+## 2. Essais de l'API (trois passages)
+
+| Essai | Résultat |
+|---|---|
+| E1 démarrage jusqu'à `/health` 200 | 1,0 à 1,3 s ; 3 connexions `fadi-api` au repos |
+| E2 400 requêtes `/health`, 50 en parallèle | 400 réponses 200 sur 400 à chaque passage ; p50 7 à 20 ms, p95 41 à 62 ms ; **10 connexions au plus** : le plafond du pool tient |
+| E3 base arrêtée pendant que l'API tourne | Passages 1 et 2 : `/health` répond 503 en 10 ms, puis 200 en 20 ms dès la base relancée, sans relancer l'API. **Passage 3 : le processus de l'API s'est arrêté** |
+| E4 arrêt propre (SIGTERM) | Fin en 1,5 s, connexions rendues (0 restante) |
+| E5 arrêt brutal (SIGKILL) | 1 connexion encore vue 0,5 s après, puis libérée ; redémarrage en 1,0 à 1,4 s |
+
+### Arrêt de l'API à la perte de la base (constat principal)
+
+Essai répété à part (base arrêtée 1 s après le démarrage, puis 2 s d'attente) :
+
+- après 200 requêtes en parallèle : **API arrêtée 8 fois sur 8** ;
+- sans charge préalable : **API arrêtée 2 fois sur 4**.
+
+Journal de l'arrêt : `Error: Connection terminated unexpectedly`, `Unhandled 'error' event`, émis par un `Client` de `pg` (`pg/lib/client.js`, version `pg` 8.16.3, `pg-pool` 3.14.0). Les erreurs des connexions inactives sont bien journalisées par l'écouteur du pool (« Connexion inactive à la base perdue », code 57P01) ; l'arrêt vient d'un second événement d'erreur que rien n'écoute. La cause exacte (connexion prise au moment de la coupure ou double événement d'une connexion déjà retirée du pool) n'est pas établie ici.
+
+Effet en préprod, d'après `deploy/preprod/compose.yml` : le service `app` a `restart: unless-stopped`, Docker le relance ; à confirmer par B0e qualifié (durée d'indisponibilité, journaux).
+
+## 3. Essai du travailleur terrain
+
+`node apps/api/dist/geodata-terrain.js --continu 5` sur un volume vide, base arrêtée 4 s après le démarrage : **travailleur arrêté 3 fois sur 3** (`Unhandled 'error' event`). Le service `terrain-worker` du Compose a `restart: "no"` : en préprod, une coupure de la base arrêterait les traitements et les exports du terrain jusqu'au prochain déploiement. Constat local, à confirmer sur la préprod.
+
+## 4. Files et reprise, relevés dans le code
+
+| File | Prise | Pendant le travail | Arrêt brutal du processus | Nombre d'essais |
+|---|---|---|---|---|
+| Courriels (C22, `mailer/outbox.ts`) | Transaction courte `SKIP LOCKED`, échéance repoussée de 5 min (bail) | Envoi hors transaction | Le message redevient éligible à la fin du bail | 3, attente croissante |
+| Exports terrain (C18, `terrain/exports.ts`) | `FOR UPDATE SKIP LOCKED` dans une transaction | **La transaction reste ouverte pendant `gdal_translate`** (verrou de ligne gardé) | Annulation de la transaction : l'export revient « en attente » et sera repris | **Aucun compteur** : un export qui fait tomber le travailleur serait repris sans fin |
+| Traitements terrain (C17, `terrain/traitement.ts`) | `pg_advisory_lock` de session par version | Verrou gardé pendant le calcul | Verrou libéré à la fermeture de la connexion | Réexécution contrôlée (idempotence SHA-256) |
+| Acquisitions (C43, `acquisitions/execution.ts`) | `FOR UPDATE SKIP LOCKED`, bail de 30 min renouvelé au tiers | Travail hors transaction | Bail expiré : l'exécution revient à la file | Selon l'adaptateur |
+| Jobs Studio (C32, `studio-jobs.ts`) | Ligne `en-calcul` | Recalcul par le noyau exact du serveur | Non caractérisé ici | — |
+| Import automatique (C33) | `pg_try_advisory_lock` de session, une instance | Processus enfant | Verrou libéré à la fermeture | Au démarrage suivant |
+
+Le travailleur terrain n'a pas de délai de transaction : un `gdal_translate` long garde la transaction de l'export ouverte sans limite ; sur l'API, la même transaction serait coupée à 120 s.
+
+## 5. Ce qui reste pour B0e qualifié (préprod)
+
+- Rejouer E1 à E5 et l'essai du §3 dans les conteneurs (limites 2 Gio / 2 CPU et 3 Gio / 2 CPU), PostgreSQL 17 + PostGIS, avec la base distante d'un autre conteneur.
+- Mesurer la durée d'indisponibilité de l'API relancée par Docker après une coupure de la base.
+- Vérifier le nombre réel de connexions (API, travailleur, import) contre `max_connections`.
+- Charge avec l'API active pendant un traitement terrain (CPU, mémoire, I/O).
+
+## 6. Suites proposées (hors CE-00, à décider)
+
+Les deux arrêts sur coupure de la base et l'absence de compteur d'essais des exports sont des défauts de robustesse, pas des choix de contrat. Ils relèvent d'une correction ciblée (écouteur d'erreur sur les connexions prises, réglages du pool du travailleur, compteur d'essais des exports, politique de redémarrage du travailleur) à confier par le coordinateur, et non du contrat B1.
