@@ -2,11 +2,13 @@
  * Onglet Source (programme « Source universelle », SU-1 ; repris de la PR #688) : registre universel des sources, lu en
  * base par l'API (D-GD-29 : aucune source, aucune taxonomie ni légende dans ce code). La carte reste à gauche ; le
  * catalogue est à droite (en colonne sous la carte sur téléphone). Les filtres sont appliqués par le serveur. Le
- * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté.
+ * diagnostic dit pourquoi une acquisition serait bloquée ; rien n'est exécuté. Plans d'acquisition (SU-5) : `PlansAcquisition`.
  */
 import { useEffect, useState } from "react";
 import { LIBELLES_MODALITES, LIBELLES_USAGES, USAGES, estModalite, libelleMotif, type MotifBlocage } from "@parcours/geodata-model";
 import { api, type CoucheRecue, type DiagnosticSourceRecu, type RegistreSourcesRecu } from "../client";
+import { PlansAcquisition } from "./PlansAcquisition";
+import { Disponibilite, type ZoneDisponibilite } from "./Disponibilite";
 
 const normaliser = (x: string) => x.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 const lienHttps = (x: string | null) => { try { return x && new URL(x).protocol === "https:" ? x : null; } catch { return null; } };
@@ -14,14 +16,16 @@ const etatDroit = (e: string | undefined) => (e === "autorise" ? "autorisé" : e
 
 type EtatDiagnostic = { etat: "chargement" } | { etat: "erreur" } | { etat: "pret"; d: DiagnosticSourceRecu };
 
-export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerCatalogue, onCentrer }: {
+export function SourcePanel({ couches, erreurCatalogue, territoire, zone, onEmprises, onRechargerCatalogue, onCentrer }: {
   couches: CoucheRecue[] | null; erreurCatalogue: string | null; territoire: string | null;
+  /** Territoire de la matrice de disponibilité (SU-4) : pays courant, unité choisie s'il y en a une. */
+  zone: ZoneDisponibilite | null; onEmprises: (emprises: readonly unknown[] | null) => void;
   onRechargerCatalogue: () => void; onCentrer: (c: CoucheRecue) => void;
 }) {
   const [registre, setRegistre] = useState<RegistreSourcesRecu | null>(null);
   const [etat, setEtat] = useState<"chargement" | "pret" | "erreur">("chargement");
   const [reessai, setReessai] = useState(0);
-  const [mode, setMode] = useState<"registre" | "publie">("registre");
+  const [mode, setMode] = useState<"registre" | "disponibilite" | "publie">("registre");
   const [q, setQ] = useState(""), [texte, setTexte] = useState("");
   const [domaine, setDomaine] = useState(""), [famille, setFamille] = useState(""), [sous, setSous] = useState(""), [preuve, setPreuve] = useState("");
   const [diagnostics, setDiagnostics] = useState<Record<string, EtatDiagnostic>>({});
@@ -56,8 +60,10 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
     <p>Le territoire déclaré ne prouve pas la couverture locale.</p>
     <div className="gd-source-modes" role="group" aria-label="Vue de l'onglet Source">
       <button type="button" aria-pressed={mode === "registre"} onClick={() => setMode("registre")}>Registre documentaire</button>
+      <button type="button" aria-pressed={mode === "disponibilite"} onClick={() => setMode("disponibilite")} data-gd-source-mode="disponibilite">Disponibilité</button>
       <button type="button" aria-pressed={mode === "publie"} onClick={() => setMode("publie")}>Données publiées</button>
     </div>
+    {mode === "disponibilite" ? <Disponibilite zone={zone} onEmprises={onEmprises} /> : <>
     <div className="gd-source-filtres">
       <label>Rechercher une source<input type="search" value={q} maxLength={120} onChange={(e) => setQ(e.target.value)} data-gd-source-recherche /></label>
       {mode === "registre" && registre && <>
@@ -93,6 +99,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
               </div>)}
               <p>Budget et durée de cache : évalués seulement avec un plan d’acquisition.</p>
             </div>}
+            <PlansAcquisition source={s.id} />
             <dl>
               <dt>Identifiant</dt><dd translate="no">{s.id}</dd>
               <dt>Niveau de preuve</dt><dd translate="no">{s.niveau_preuve} — {preuves.get(s.niveau_preuve) ?? s.niveau_preuve}</dd>
@@ -119,6 +126,7 @@ export function SourcePanel({ couches, erreurCatalogue, territoire, onRechargerC
       {!erreurCatalogue && !couches && <p>Chargement du catalogue…</p>}
       {!erreurCatalogue && couches && !couchesFiltrees.length && <p>Aucune couche publiée accessible.</p>}
       {!erreurCatalogue && couchesFiltrees.map((c) => <details key={c.id}><summary translate="no">{c.titre}</summary><dl><dt>Producteur</dt><dd translate="no">{c.version.source.producteur}</dd><dt>Version de données</dt><dd translate="no">{c.version.libelle}</dd><dt>Licence</dt><dd translate="no">{c.version.licence}</dd><dt>Couverture</dt><dd translate="no">{c.version.source.couverture}</dd><dt>Droits par usage</dt><dd><ul className="gd-droits">{USAGES.map((u) => <li key={u} data-droit={c.version.droits[u]}>{LIBELLES_USAGES[u]} : {etatDroit(c.version.droits[u])}</li>)}</ul></dd></dl><button type="button" disabled={!c.emprise} onClick={() => onCentrer(c)}>Centrer sur l’emprise</button></details>)}
+    </>}
     </>}
   </aside>;
 }

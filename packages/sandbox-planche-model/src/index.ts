@@ -181,6 +181,7 @@ export * from "./variation.js";
 
 export * from "./escaliers-bim-v2.js";
 export * from "./nuanciers.js";
+export * from "./zones-thermiques.js";
 
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";

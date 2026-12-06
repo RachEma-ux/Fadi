@@ -3,7 +3,7 @@
  * connaissent que ce contrat ; l'implantation MapLibre (`moteur-maplibre.ts`) est chargée à la demande. La carte n'est
  * jamais le seul accès à l'information : recherche, table et fiches fonctionnent sans elle (repli sans WebGL, GEO 11).
  */
-import type { Composition, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
+import type { Composition, PeintureCalque, RangAdministratif, ValeurIndicateur } from "@parcours/geodata-model";
 import type { Fond } from "../client";
 
 /** État d'affichage d'une couche dans la vue (P3-4). */
@@ -62,6 +62,11 @@ export interface DonneesAffichage {
   readonly zones: { readonly type: "FeatureCollection"; readonly features: readonly unknown[] };
   /** Attributions des couches affichées (toujours visibles sur la carte). */
   readonly attributions: readonly string[];
+  /**
+   * Colorgram CG-E : peintures des calques natifs issues du style appliqué (`renduColorgram2D`) ; un calque déjà peint
+   * qui n'y figure plus retrouve sa couleur native. Absent : apparence native.
+   */
+  readonly colorgram?: readonly PeintureCalque[];
 }
 
 export interface EvenementsMoteur {
@@ -146,6 +151,12 @@ export interface MoteurCarte {
   afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
+  /**
+   * Emprises des versions publiées concernées par la sous-famille ouverte dans la matrice de disponibilité (SU-4), en
+   * GeoJSON WGS 84 ; calque hors composition (jamais enregistré), masqué à l'export comme le contour territorial ; null ou
+   * liste vide : retirées.
+   */
+  afficherEmprises(emprises: readonly unknown[] | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;
   /** Terrain haute résolution (TER-05) ; null : tout retiré. */

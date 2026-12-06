@@ -12,7 +12,7 @@ const nouveauJeton = () => randomBytes(24).toString("base64url");
 const maxPdf = 5 * 1024 * 1024;
 const editionsMaxParPlanche = 100;
 const courants = { projet: "Projet", phase: "Phase", titre: "Titre", date: "Date", numero: "N°", indice: "Indice",
-  echelles: "Échelles", vueDessus: "Dessus", echelle: "Échelle", mire: "Mire" } satisfies LibellesFeuille;
+  echelles: "Échelles", vueDessus: "Dessus", echelle: "ÉCHELLE {e}", mire: "Mire" } satisfies LibellesFeuille;
 
 type Entree = { tentative: string; indice: string; version: number; organisation: string | null };
 export function lireDemandeEdition(body: unknown): Entree | null {

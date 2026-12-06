@@ -72,6 +72,15 @@ async function dejaImporte(c: PoolClient, cle: string, empreinte: string): Promi
 }
 
 /**
+ * Import déjà fait pour cette fiche (empreinte attendue déclarée par la fiche), ou null : permet à une reprise (plan
+ * d'acquisition SU-5, relance de la commande) de ne rien retélécharger quand l'original est déjà archivé et importé.
+ */
+export async function dejaImporteDepuisFiche(c: PoolClient, d: DeclarationTerrain): Promise<ResultatImport | null> {
+  const attendue = d.acquisition.methode === "telechargement" || d.acquisition.methode === "fenetre" ? d.acquisition.empreinte : null;
+  return attendue ? dejaImporte(c, sha256(texteIdempotence("import", [attendue], d)), attendue) : null;
+}
+
+/**
  * Importe le fichier `depot/<fiche.fichier.nom>` du volume terrain selon sa fiche (déjà validée). Refus (`ImportRefuse`)
  * avant toute écriture : fichier absent, trop grand, quota dépassé, empreinte différente de celle de la fiche.
  */
@@ -86,8 +95,7 @@ export async function importerTerrain(
   const st = await stat(chemin).catch(() => null);
   if (!st?.isFile()) {
     // Relance après un import réussi : le fichier a quitté le dépôt ; l'empreinte attendue (fiche) retrouve le traitement.
-    const attendue = d.acquisition.methode === "telechargement" || d.acquisition.methode === "fenetre" ? d.acquisition.empreinte : null;
-    const deja = attendue ? await dejaImporte(c, sha256(texteIdempotence("import", [attendue], d)), attendue) : null;
+    const deja = await dejaImporteDepuisFiche(c, d);
     if (deja) return deja;
     throw new ImportRefuse(`Fichier absent du dépôt : depot/${d.fichier.nom}.`);
   }

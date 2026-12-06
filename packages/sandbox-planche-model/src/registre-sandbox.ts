@@ -482,6 +482,10 @@ const commandes: EntreeSandbox[] = [
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
+  // Famille F17, lot 7 (validation 107, maquettes f17-lot7) : zones thermiques dans le panneau Locaux, porte Bâtiment
+  // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
+  c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
+  c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
@@ -520,6 +524,9 @@ const commandes: EntreeSandbox[] = [
   c("noter-objet", "feuille", "note", "Ctrl+Maj+Espace, Maj+M, Z", "panneau-feuilles", true),
   c("surface-hachuree", "feuille", "hexagons", "Ctrl+Maj+Espace, Maj+M, Maj+H", "panneau-feuilles", true),
   c("poser-symbole", "feuille", "trees", "Ctrl+Maj+Espace, Maj+M, Maj+S", "panneau-feuilles", true),
+  // Présentation (C2, volet D, D5) : trio axonométrie, dessus et coupe sur la feuille vide ; jeu de trois feuilles coché.
+  c("installer-trio", "feuille", "layout-cards", "Ctrl+Maj+Espace, Maj+M, I", "panneau-feuilles", true),
+  c("preparer-jeu-trio", "feuille", "stack-forward", "Ctrl+Maj+Espace, Maj+M, P", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),

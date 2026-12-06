@@ -389,6 +389,27 @@ Détail : `source-universelle/SU-2/QUALIFICATION.md`.
 ## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
 
 - Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
+- CG-A : noyau `packages/geodata-model/src/colorgram/` de Codex 1, revu par Claude (repris de #705 `68ab1d5d` : 8
+  défauts corrigés, dont Origine restaurée par ID puis par rôle). CG-B : panneau `panneaux/colorgram/` de Codex 2, roue
+  dans la barre, raccourci **Alt+W** (Alt+B réservé à Site de projet, #707), ambiances affichées en français. CG-D :
+  recette `tests/recette-colorgram-cgd/` de Dot (29 tests `node:test`, hors CI pour l'instant).
+- Preuves locales : `npm run typecheck` vert ; `geodata-model` 342 tests verts ; web GeoData 112 tests verts ; recette
+  CG-D 29/29 ; `npm run build` vert. CI : sur la PR.
+- Non livré : CG-C (stockage brouillon / carte / palettes privées), CG-E (rendu 2D/3D, Studio).
+
+## Colorgram CG-C — persistance, base, API (5 décembre 2026)
+
+- Issue #692 ; branche `claude/colorgram-cg-c` rebasée sur la tête de #704 (`fdac6c7b`, arbitrage de Roch du 5 décembre 2026 : #705 fermée) ; aucune PR. Suivi :
+  `colorgram/CG-C/`.
+- **Implémenté** : migration additive `0028_geodata_colorgram.sql` (brouillons par compte × carte, palettes privées,
+  favoris, catalogue ambiances / palettes de démonstration, colonne `geodata_cartes.colorgram`, rôle de fichier
+  `colorgram`) ; routes `/geodata/api/colorgram/*` ; champ `colorgram` de `POST/PUT /cartes` et de la duplication ;
+  chargement du catalogue par `geodata-reference --archiver` ; fichiers du catalogue remplis (23 ambiances, 120 palettes de
+  démonstration extraites de `Fadi-GeoData-Colorgram.html`, sourcées par entrée) ; client `apiColorgram`.
+- **Vérifié localement** : voir `colorgram/CG-C/HISTORIQUE.md` et le rapport de lot (typecheck, tests, build, gardes).
+  Suite API sur base `geodata-colorgram.test.ts` **non exécutée** (garde DB-3, PostGIS absent) : inscrite dans
+  `scripts/check-api-tests-db3.mjs`, à prouver en CI.
+
   Elle reprend intégralement #705 (fermée, `68ab1d5d`) et le diff CG-D révisé ; rien de #705 n'est perdu.
 - CG-A : noyau `packages/geodata-model/src/colorgram/` livré par **Codex 1** (commit `11d33581`), revu et corrigé par
   Claude dans #705 (8 défauts : ambiance et verrou non validés à l'exécution, métadonnées non réhydratables, Origine
@@ -430,3 +451,32 @@ Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`sr
 idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
 exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
 tourner en CI (PostGIS absent du poste de l'agent).
+
+## SU-5 — Acquisition contrôlée et stockage sélectif (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su5-acquisition` (partie de la branche SU-1, PR #706) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
+Modèle pur `geodata-model/src/registre/plan-acquisition.ts` (machine d'états, demande stricte sans adresse ni géométrie,
+porte de SU-1 avec usage commercial toujours exigé, adaptateurs, stockage sélectif, activation, éviction du cache hybride) ;
+migration 0027 (`geodata_acquisitions_activations`, `_plans`, `_executions`, `_provenance`) ; activation par le responsable
+de publication sur fiche approuvée (droits relus, jamais saisis ; registre inchangé) ; plans créés et lancés par le
+gestionnaire de données, autorisés par le responsable de publication, porte réévaluée à chaque action ; travailleur
+`geodata-terrain --acquisitions` (file `SKIP LOCKED` + bail, reprise idempotente) avec les adaptateurs terrain existants et
+la chaîne d'import ; durée de vie du cache distant (`GEODATA_TERRAIN_DISTANT_TTL_S`). Suite DB-3
+`routes/geodata-acquisitions.test.ts` : à faire tourner en CI.
+
+## SU-4 — Matrice de disponibilité (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su4-disponibilite` (partie de SU-1, PR #706 non fusionnée) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-4/HISTORIQUE.md`. Matrice pure dans `geodata-model`
+(`src/registre/matrice-disponibilite.ts` : publié > couverture vérifiée > déclaré non vérifié > candidat > inconnu,
+comptes par famille et domaine, aucune déduction de couverture depuis le territoire déclaré, licence non commerciale =
+non exploitable commercialement) ; rattachements fiche → sous-famille et lecture des territoires déclarés en données
+(`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
+`GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
+`geodata.mjs` et requête PostGIS réelle : à constater en CI.
+
+## Colorgram CG-E — rendu du style appliqué (6 décembre 2026)
+
+État : **CG-E1 implémenté** (carte 2D) sur `claude/colorgram-cg-e` (CG-C #720 fusionnée) ; non fusionné, non accepté.
+Preuves : `colorgram/CG-E/HISTORIQUE.md`, 7 tests `colorgram/rendu.test.ts`. CG-E2 (3D Engine, Studio) reste à faire.
