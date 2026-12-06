@@ -7095,7 +7095,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           if (local) parLocal.set(local, (parLocal.get(local) ?? 0) + 1);
         }
         for (const [local, nombre] of parLocal) r.push({ texte: t("planche.zones.export.refus.non-confirmees", { nombre: String(nombre), local: nomLocal(local) }), local, erreur: x.erreur });
-      } else if (x.erreur === "hauteur" || x.erreur === "local-perce") {
+      } else if (x.erreur === "hauteur" || x.erreur === "local-perce" || x.erreur === "recouvrement-partiel") {
         for (const local of x.elements ?? []) r.push({ texte: t(`planche.zones.export.refus.${x.erreur}`, { local: numeroLocal(local) }), local, erreur: x.erreur });
       } else r.push({ texte: t(`planche.zones.export.refus.${x.erreur}`), local: null, erreur: x.erreur });
     }

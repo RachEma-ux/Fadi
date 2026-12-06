@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
 import { appliquerDeltaPlanche, differencePlanche, lireModelePlanche } from "./delta.js";
 import { poserBaie } from "./baies.js";
-import { type Modele, ajouterRectangle, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Modele, ajouterRectangle, deplacer, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
 import { creerLocal, mesurerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
@@ -188,6 +188,20 @@ describe("parois proposées puis confirmées", () => {
     expect(confirmationsOrphelines({ ...d, confirmations: { ...d.confirmations, "l9|sol": "plancher-bas" } }, ps)).toEqual(["l9|sol"]);
   });
 
+  it("sol et plafond : la confirmation ne suit plus la paroi quand le local ou son voisin bouge (#725, constat Codex)", () => {
+    let { m, a } = maison();
+    m = ok(ajouterNiveau(m, { nom: "R+1", altitude: 3, hauteur: 3 })).modele;
+    const haut = local(m, 0, 4.9, 3, "201", 2.5);
+    m = haut.modele;
+    let d = ok(creerZone(m, DONNEES_ZONES_VIDES, "Z", [a, haut.id])).donnees;
+    d = confirmerPropositions(d, paroisDesLocaux(m, d, { nord: null }));
+    const face = m.annotations!.locaux![haut.id]!.face;
+    const loin = deplacer(m, [face], v3(20, 0, 0)).modele;
+    const ps = paroisDesLocaux(loin, d, { nord: null });
+    expect(ps.find((p) => p.local === haut.id && p.position === "sol")).toMatchObject({ proposition: "plancher-bas", confirmation: null });
+    expect(ps.find((p) => p.local === a && p.position === "plafond")).toMatchObject({ proposition: "toiture", confirmation: null });
+  });
+
   it("orientation : même azimut et mêmes secteurs que le Vitrage par façade ; « non évaluée » sans Emplacement", () => {
     expect(azimutNormale({ x: 0, y: 1 }, 0)).toBe(0);
     expect(azimutNormale({ x: 1, y: 0 }, 0)).toBe(90);
@@ -282,6 +296,17 @@ describe("export gbXML", () => {
     // Ordre du schéma : Campus, puis Construction, Layer, Material, Zone.
     expect(x.enfants.map((e) => e.nom)).toEqual(["Campus", "Construction", "Layer", "Layer", "Layer", "Material", "Material", "Material", "Zone", "Zone"]);
     expect(r.contenu).toContain("Maison d&apos;essai");
+  });
+
+  it("local recouvert en partie par un local d'un autre étage : refusé, jamais exporté comme surface partagée entière (#725)", () => {
+    let { m, a } = maison();
+    m = ok(ajouterNiveau(m, { nom: "R+1", altitude: 3, hauteur: 3 })).modele;
+    const haut = local(m, 1, 3, 3, "201", 2.5);
+    m = haut.modele;
+    let d = ok(creerZone(m, DONNEES_ZONES_VIDES, "Z", [a, haut.id])).donnees;
+    d = confirmerPropositions(d, paroisDesLocaux(m, d));
+    expect(ecrireGbxml(m, d)).toEqual({ ok: false, erreur: "recouvrement-partiel", elements: [a, haut.id] });
+    // Même emprise que le local du dessous : accepté (cas du test suivant).
   });
 
   it("par niveau : seuls les locaux du niveau choisi ; local percé refusé", () => {

@@ -283,6 +283,12 @@ export interface Paroi {
 
 const arr = (v: number): string => (Math.round(v * 1000) / 1000).toFixed(3);
 const cleCote = (local: Id, a: P2, b: P2): string => `${local}|v|${arr(a.x)},${arr(a.y)}|${arr(b.x)},${arr(b.y)}`;
+/**
+ * Clé d'une paroi horizontale : le local, la position, l'altitude, le contour et le local voisin. Déplacer le local ou son
+ * voisin change la clé : l'ancienne confirmation ne s'applique plus et la paroi est à confirmer de nouveau.
+ */
+const cleHorizontale = (local: Id, position: "sol" | "plafond", z: number, contour: readonly P2[], voisin: Id | null): string =>
+  `${local}|${position}|${arr(z)}|${contour.map((q) => `${arr(q.x)},${arr(q.y)}`).join(";")}|${voisin ?? "-"}`;
 
 function dansPolygone(x: number, y: number, p: readonly P2[]): boolean {
   let dedans = false;
@@ -292,6 +298,41 @@ function dansPolygone(x: number, y: number, p: readonly P2[]): boolean {
     if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) dedans = !dedans;
   }
   return dedans;
+}
+/** Point sur le bord du polygone (à 1 mm près). */
+function surBord(x: number, y: number, p: readonly P2[]): boolean {
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
+    const a = p[j]!;
+    const b = p[i]!;
+    const L2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+    const t = L2 < 1e-18 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / L2));
+    if (Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y) <= 1e-3) return true;
+  }
+  return false;
+}
+/** Deux segments se coupent strictement (hors extrémités). */
+function secants(a: P2, b: P2, c: P2, d: P2): boolean {
+  const o = (p: P2, q: P2, r: P2): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const d1 = o(c, d, a);
+  const d2 = o(c, d, b);
+  const d3 = o(a, b, c);
+  const d4 = o(a, b, d);
+  return ((d1 > 1e-9 && d2 < -1e-9) || (d1 < -1e-9 && d2 > 1e-9)) && ((d3 > 1e-9 && d4 < -1e-9) || (d3 < -1e-9 && d4 > 1e-9));
+}
+/** Les emprises de deux contours se recouvrent sur une aire non nulle (sommet strictement dedans, ou arêtes sécantes). */
+function emprisesSeRecouvrent(p: readonly P2[], q: readonly P2[]): boolean {
+  const dedans = (x: P2, poly: readonly P2[]): boolean => dansPolygone(x.x, x.y, poly) && !surBord(x.x, x.y, poly);
+  if (p.some((x) => dedans(x, q)) || q.some((x) => dedans(x, p))) return true;
+  for (let i = 0; i < p.length; i++) for (let j = 0; j < q.length; j++) if (secants(p[i]!, p[(i + 1) % p.length]!, q[j]!, q[(j + 1) % q.length]!)) return true;
+  // Contours égaux ou sommets tous sur le bord : le milieu d'une arête de l'un à l'intérieur de l'autre suffit.
+  const milieux = (poly: readonly P2[]): P2[] => poly.map((a, i) => ({ x: (a.x + poly[(i + 1) % poly.length]!.x) / 2, y: (a.y + poly[(i + 1) % poly.length]!.y) / 2 }));
+  const centre = (poly: readonly P2[]): P2 => ({ x: poly.reduce((s, a) => s + a.x, 0) / poly.length, y: poly.reduce((s, a) => s + a.y, 0) / poly.length });
+  return milieux(p).some((x) => dedans(x, q)) || dedans(centre(p), q) || dedans(centre(q), p);
+}
+/** Même emprise : chaque sommet de l'un est dans l'autre ou sur son bord, et les aires sont égales (à 1 cm² près). */
+function memeEmprise(p: readonly P2[], q: readonly P2[]): boolean {
+  const couvre = (a: readonly P2[], b: readonly P2[]): boolean => a.every((x) => dansPolygone(x.x, x.y, b) || surBord(x.x, x.y, b));
+  return couvre(p, q) && couvre(q, p) && Math.abs(Math.abs(aireSigneePlan(p)) - Math.abs(aireSigneePlan(q))) <= 1e-4;
 }
 const aireSigneePlan = (p: readonly P2[]): number => p.reduce((s, a, i) => s + (a.x * p[(i + 1) % p.length]!.y - p[(i + 1) % p.length]!.x * a.y), 0) / 2;
 
@@ -417,7 +458,7 @@ export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: Options
     const terrainSol = dessous ? null : altitudeTerrainSite(m, c.x, c.y);
     const surface = g.mesure.surface;
     pousser({
-      cle: `${id}|sol`,
+      cle: cleHorizontale(id, "sol", z0, g.contour, dessous?.local.id ?? null),
       local: id,
       zone,
       position: "sol",
@@ -436,7 +477,7 @@ export function paroisDesLocaux(m: Modele, d: DonneesZonesThermiques, o: Options
     });
     const dessus = h === null ? null : (geos.filter((v) => v.altitude > z0 + EPS_ETAGE && dansLocal(v, c.x, c.y)).sort((u, v) => u.altitude - v.altitude)[0] ?? null);
     pousser({
-      cle: `${id}|plafond`,
+      cle: cleHorizontale(id, "plafond", z0 + (h ?? 0), g.contour, dessus?.local.id ?? null),
       local: id,
       zone,
       position: "plafond",
@@ -601,7 +642,7 @@ export interface OptionsGbxml {
   readonly nord?: number | null;
 }
 
-export type ErreurGbxml = "aucune-zone" | "aucun-local" | "non-confirmees" | "hauteur" | "local-perce";
+export type ErreurGbxml = "aucune-zone" | "aucun-local" | "non-confirmees" | "hauteur" | "local-perce" | "recouvrement-partiel";
 export type ConstatGbxml = "point-de-base-absent" | "emplacement-absent" | "sans-construction" | "conductivite-non-renseignee" | "locaux-hors-zone" | "baies-non-portees";
 
 export type ResultatGbxml =
@@ -646,7 +687,10 @@ const locauxExportes = (m: Modele, o: OptionsGbxml): LocalGeo[] => {
   return geometrieLocaux(m).filter((g) => !choisis || (g.mesure.niveau !== null && choisis.has(g.mesure.niveau.id)));
 };
 
-/** Tous les motifs qui empêchent l'export, dans l'ordre : aucune zone, aucun local, local percé, hauteur, parois à confirmer. */
+/**
+ * Tous les motifs qui empêchent l'export, dans l'ordre : aucune zone, aucun local, local percé, recouvrement partiel par
+ * un autre étage, hauteur, parois à confirmer.
+ */
 export function controlerGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsGbxml = {}): RefusGbxml[] {
   if (Object.keys(d.zones).length === 0) return [{ erreur: "aucune-zone" }];
   const geos = locauxExportes(m, o);
@@ -655,6 +699,23 @@ export function controlerGbxml(m: Modele, d: DonneesZonesThermiques, o: OptionsG
   const ids = new Set(geos.map((g) => g.local.id));
   const perces = geos.filter((g) => g.trous.length > 0).map((g) => g.local.id);
   if (perces.length) r.push({ erreur: "local-perce", elements: perces });
+  // Un sol ou un plafond recouvert en partie seulement par un local d'un autre étage (ou par plusieurs) devrait être
+  // découpé : non pris en charge, refusé plutôt qu'exporté comme une surface partagée entière.
+  const tous = geometrieLocaux(m);
+  const partiels = geos
+    .filter((g) => {
+      const autres = tous.filter((v) => v.local.id !== g.local.id && Math.abs(v.altitude - g.altitude) > EPS_ETAGE && emprisesSeRecouvrent(g.contour, v.contour));
+      for (const sens of [1, -1]) {
+        const cote = autres.filter((v) => (v.altitude - g.altitude) * sens > 0);
+        if (!cote.length) continue;
+        const proche = Math.min(...cote.map((v) => Math.abs(v.altitude - g.altitude)));
+        const etage = cote.filter((v) => Math.abs(Math.abs(v.altitude - g.altitude) - proche) <= EPS_ETAGE);
+        if (etage.length > 1 || !memeEmprise(g.contour, etage[0]!.contour)) return true;
+      }
+      return false;
+    })
+    .map((g) => g.local.id);
+  if (partiels.length) r.push({ erreur: "recouvrement-partiel", elements: partiels });
   const sansHauteur = geos.filter((g) => g.mesure.hauteur === null).map((g) => g.local.id);
   if (sansHauteur.length) r.push({ erreur: "hauteur", elements: sansHauteur });
   const nonConfirmees = paroisDesLocaux(m, d, o.nord !== undefined ? { nord: o.nord } : {}).filter((p) => ids.has(p.local) && p.confirmation === null).map((p) => p.cle);
