@@ -99,8 +99,9 @@ const ligne = (id) => panneau.locator(`[data-planche-local='${id}']`);
 for (const l of locaux) {
   await ligne(l.id).click();
   // Attendre l'état observable : la ligne choisie, puis le formulaire réaligné sur ce local (son effet de remise à jour
-  // peut repasser après une première saisie) ; la saisie est rejouée tant que la hauteur n'est pas enregistrée.
+  // efface une saisie faite avant lui). Filet journalisé : la saisie est rejouée si la hauteur n'est pas enregistrée.
   await panneau.locator(`[data-planche-local='${l.id}'][aria-selected='true']`).waitFor();
+  await panneau.locator(`[data-planche-locaux-formulaire='${l.id}']`).waitFor();
   const champ = panneau.locator("[data-planche-local-champ='hauteur']");
   let enregistree = false;
   for (let essai = 0; essai < 3 && !enregistree; essai++) {

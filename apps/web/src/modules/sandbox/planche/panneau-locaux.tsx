@@ -76,7 +76,9 @@ export function PanneauLocaux({
   const [saisie, setSaisie] = useState<SaisieLocal>(() => saisieDe(courant));
   // Le local choisi a changé ailleurs (Annuler, autre choix) : le formulaire le suit.
   const cle = courant ? JSON.stringify(courant.local) : "";
-  useEffect(() => setSaisie(saisieDe(courant)), [cle]); // eslint-disable-line react-hooks/exhaustive-deps
+  // `alignee` : clé du local sur lequel le formulaire s'est réaligné (état observable des recettes, E-16).
+  const [alignee, setAlignee] = useState(cle);
+  useEffect(() => { setSaisie(saisieDe(courant)); setAlignee(cle); }, [cle]); // eslint-disable-line react-hooks/exhaustive-deps
   const enregistrer = () => {
     if (!courant) return;
     const avant = saisieDe(courant);
@@ -141,7 +143,7 @@ export function PanneauLocaux({
         })}
       </div>
       {courant && (
-        <div className="planche-debit-reglages planche-locaux-formulaire">
+        <div className="planche-debit-reglages planche-locaux-formulaire" data-planche-locaux-formulaire={alignee === cle ? courant.local.id : ""}>
           {CHAMPS.map((c) => (
             <label key={c} className="planche-debit-champ">
               <span>{t(`planche.locaux.champ.${c}`)}</span>
