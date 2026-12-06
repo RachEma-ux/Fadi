@@ -164,6 +164,7 @@ export * from "./enregistrement-serveur.js";
 export * from "./matieres.js";
 export * from "./bibliotheque-matieres.js";
 export * from "./matieres-parametriques.js";
+export * from "./coloris.js";
 export * from "./filtre-selection.js";
 export * from "./terrain-site.js";
 export * from "./agents-mcp.js";

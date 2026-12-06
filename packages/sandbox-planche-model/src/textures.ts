@@ -173,12 +173,13 @@ export function poserTextureMatiere(m: Modele, matiere: Id, texture: TextureMati
   }).modele;
 }
 
-/** Retire la texture d'une matière, en un pas ; l'image qui n'est plus employée quitte la Planche. `null` sans texture. */
+/** Retire la texture d'une matière, en un pas ; l'image qui n'est plus employée quitte la Planche. `null` sans texture.
+ *  (F12, lot 7b) Le coloris, qui ne vaut que pour la texture, part avec elle. */
 export function retirerTextureMatiere(m: Modele, matiere: Id): Modele | null {
   const x = m.annotations?.materiaux[matiere];
   if (!x?.texture) return null;
   return modifierAnnotations(m, (a) => {
-    const { texture: _, ...reste } = a.materiaux[matiere]!;
+    const { texture: _, coloris: _c, ...reste } = a.materiaux[matiere]!;
     a.materiaux[matiere] = reste;
     const employees = imagesEmployees(a.materiaux);
     for (const k of Object.keys(a.textures)) if (!employees.has(k)) delete a.textures[k];

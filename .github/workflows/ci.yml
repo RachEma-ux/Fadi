@@ -1786,6 +1786,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres-parametriques node apps/web/e2e/planche-matieres-parametriques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 7b, coloris — « Décliner un coloris » offert aux seules matières texturées, neutre sans proposition, réglages par champ et curseur, aperçu dans la vue et vignette filtrée, Appliquer à la sélection en un pas (même empreinte, aucune image en plus), Annuler, coloris d'un coloris, relecture par le serveur, téléphone (apps/web/e2e/planche-coloris.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coloris node apps/web/e2e/planche-coloris.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
