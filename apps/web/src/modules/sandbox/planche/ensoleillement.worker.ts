@@ -7,8 +7,10 @@
  * même générateur rapporté aux heures de soleil levé ; pas de second travailleur.
  * La série d'ombres du lot 4 (`genre: "serie-ombres"`) y est aussi calculée, pour ne pas bloquer la Planche ; la pose
  * reste au fil principal, en un pas d'annulation.
+ * Lot 5 (validation n° 103) : l'ombre ajoutée sur les voisins (`genre: "voisins"`), qui reprend le moteur du lot 3 deux
+ * fois par période (avant, après), passe aussi par ce travailleur.
  */
-import { calculerEnsoleillement, calculerOmbresCumulees, serieOmbres, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
+import { calculerEnsoleillement, calculerOmbreVoisins, calculerOmbresCumulees, serieOmbres, type DemandeOmbreVoisins, type RefusOmbreVoisins, type ResultatOmbreVoisins, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
 
 /** Calcul demandé : heures d'ensoleillement (lot 3, défaut) ou ombres cumulées (lot 4). */
 export type GenreAnalyseSoleil = "ensoleillement" | "ombres";
@@ -18,7 +20,8 @@ export type LieuTransmis = (Omit<LieuAnalyse, "decalage"> & { readonly decalages
 
 export type DemandeEnsoleillementTravailleur =
   | { readonly genre?: GenreAnalyseSoleil; readonly demande: Omit<DemandeEnsoleillement, "lieu"> & { readonly lieu: LieuTransmis } }
-  | { readonly genre: "serie-ombres"; readonly serie: Omit<DemandeSerieOmbres, "lieu"> & { readonly lieu: LieuTransmis } };
+  | { readonly genre: "serie-ombres"; readonly serie: Omit<DemandeSerieOmbres, "lieu"> & { readonly lieu: LieuTransmis } }
+  | { readonly genre: "voisins"; readonly voisins: Omit<DemandeOmbreVoisins, "lieu"> & { readonly lieu: LieuTransmis } };
 
 /** Lieu reconstitué dans le travailleur, décalage lu dans la table. */
 const lieuRecu = (lieu: LieuTransmis): LieuAnalyse | null => {
@@ -31,7 +34,8 @@ export type IssueTravailleur =
   | { readonly ok: true; readonly resultat: ResultatEnsoleillement }
   | { readonly ok: true; readonly ombres: ResultatOmbresCumulees }
   | { readonly ok: true; readonly serie: ResultatSerieOmbres }
-  | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees | RefusSerieOmbres; readonly total?: number };
+  | { readonly ok: true; readonly voisins: ResultatOmbreVoisins }
+  | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees | RefusSerieOmbres | RefusOmbreVoisins; readonly total?: number };
 
 export type ReponseEnsoleillementTravailleur =
   | { readonly genre: "avancement"; readonly faits: number; readonly total: number }
@@ -49,15 +53,19 @@ self.onmessage = (e: MessageEvent<DemandeEnsoleillementTravailleur>) => {
     poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue: r.ok ? { ok: true, serie: r } : r });
     return;
   }
-  const demande: DemandeEnsoleillement = { ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) };
-  const ombres = donnees.genre === "ombres";
-  const gen = ombres ? calculerOmbresCumulees(demande) : calculerEnsoleillement(demande);
+  const voisins = "voisins" in donnees;
+  const ombres = !voisins && donnees.genre === "ombres";
+  const gen: Generator<{ readonly faits: number; readonly total: number }, { readonly ok: true; readonly resultat: unknown } | Extract<IssueTravailleur, { ok: false }>, void> = voisins
+    ? calculerOmbreVoisins({ ...donnees.voisins, lieu: lieuRecu(donnees.voisins.lieu) })
+    : ombres
+      ? calculerOmbresCumulees({ ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) })
+      : calculerEnsoleillement({ ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) });
   let dernier = 0;
   for (;;) {
     const pas = gen.next();
     if (pas.done) {
       const v = pas.value;
-      const issue: IssueTravailleur = !v.ok ? v : ombres ? { ok: true, ombres: v.resultat as ResultatOmbresCumulees } : { ok: true, resultat: v.resultat as ResultatEnsoleillement };
+      const issue: IssueTravailleur = !v.ok ? v : voisins ? { ok: true, voisins: v.resultat as ResultatOmbreVoisins } : ombres ? { ok: true, ombres: v.resultat as ResultatOmbresCumulees } : { ok: true, resultat: v.resultat as ResultatEnsoleillement };
       poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue });
       return;
     }
