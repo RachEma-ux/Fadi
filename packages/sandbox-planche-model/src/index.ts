@@ -195,3 +195,5 @@ export * from "./chantier-feuille.js";
 export * from "./edition-chantier-feuille.js";
 export * from "./chantier-feuille-rendu.js";
 export * from "./comparaison-documentaire.js";
+
+export * from "./fuseau-solaire-utc.js";

@@ -11,6 +11,17 @@
  */
 import { lireArchiveFichier, lireCatalogue, lireFichesPaquetsCompte, lirePaquetsInstalles, lirePreferencesSandbox, type FicheCatalogue, type FichePaquetCompte, type FichierLu, type IssueArchive, type PaquetExtension, type PreferencesSandbox } from "@parcours/sandbox-planche-model";
 
+import { lireTableFuseauSolaire, type TableFuseauSolaire } from "../planche/fuseau-solaire-serveur";
+
+export const ADRESSE_FUSEAU_SOLAIRE = "/sandbox/preferences/fuseau-solaire";
+export async function lireFuseauSolaireServeur(zone: string, annee: number, signal?: AbortSignal): Promise<TableFuseauSolaire | null> {
+  const query = new URLSearchParams({ zone, annee: String(annee) });
+  try {
+    const r = await fetch(`${ADRESSE_FUSEAU_SOLAIRE}?${query}`, { credentials: "include", cache: "no-store", ...(signal ? { signal } : {}) });
+    return r.ok ? lireTableFuseauSolaire(await r.json(), zone) : null;
+  } catch { return null; }
+}
+
 export const ADRESSE_PREFERENCES = "/sandbox/preferences";
 export const ADRESSE_EXTENSIONS = "/sandbox/preferences/extensions";
 export const ADRESSE_FICHIERS = "/sandbox/preferences/fichiers";

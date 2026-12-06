@@ -1654,6 +1654,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-etude-solaire node apps/web/e2e/planche-etude-solaire.mjs 2>&1 | tee -a e2e.log
+      - name: Recette du fuseau solaire F17 — autorité API, Casablanca et deux fuseaux navigateur
+        if: ${{ matrix.shard == 'complements' }}
+        run: |
+          set -o pipefail
+          node apps/web/e2e/moteur3d-fuseau-serveur.mjs 2>&1 | tee -a e2e.log
       - name: Recette des heures d'ensoleillement (famille F17, socle 0 et lot 3) — faces choisies, grille et plafond, période, calcul hors du fil principal annulable, valeurs par face, légende, seuil avec source, CSV (apps/web/e2e/planche-heures-ensoleillement.mjs)
         if: ${{ matrix.shard == 'organisations' }}
         run: |

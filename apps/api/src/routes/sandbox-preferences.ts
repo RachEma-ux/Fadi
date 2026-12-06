@@ -36,6 +36,7 @@ import { db } from "../db/client.js";
 import { sandboxToolPreferences } from "../db/schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { lireCorpsPreferencesSandbox, reponsePreferences } from "../lib/sandbox-preferences.js";
+import { tableFuseauSolaire } from "../lib/fuseau-solaire.js";
 import { lireReglagesPlateforme } from "../lib/addons-lecture.js";
 import { basculerPaquet, extensionSandbox, lireChoixPaquets, reglageEnVigueur, type ChoixPaquets } from "@parcours/sandbox-planche-model";
 import { fichesComptePaquets, paquetsDuCompte } from "../lib/addon-paquets.js";
@@ -48,6 +49,15 @@ sandboxPreferencesRouter.use(requireAuth);
 sandboxPreferencesRouter.use((_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
   next();
+});
+
+// F17 : lecture authentifiée, sans coordonnées ni données de projet ; une table bornée et datée côté serveur.
+sandboxPreferencesRouter.get("/fuseau-solaire", (req, res) => {
+  const { zone, annee } = req.query;
+  if (typeof zone !== "string" || typeof annee !== "string" || !/^\d{4}$/.test(annee)) {
+    return void res.status(400).json({ error: "invalid_input" });
+  }
+  res.json(tableFuseauSolaire(zone, Number(annee)));
 });
 
 sandboxPreferencesRouter.get("/", async (req, res) => {

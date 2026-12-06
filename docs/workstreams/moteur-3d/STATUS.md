@@ -71,3 +71,9 @@ Vérifié : recette Chromium P.118 à 390 × 844 sur PostGIS local et sans WebGL
 CE-01 : proposition de résolution pour zone, composition, analyse, rendu et export documentée pour revue. L’historique des zones reste à arbitrer.
 
 Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [preuves et limites](MISSION-DOT-FADI.md). Aucun lot d’implémentation n’est déclaré livré par ce document.
+
+## Checkpoint F17 — temps légal de Planche
+
+- Candidat local à valider, ni fusion ni mise en ligne attestée : [contrat d’autorité serveur](F17-FUSEAU-SERVEUR.md). Le lecteur et son Worker utilisent la même table versionnée ; un temps légal indéterminé n’est jamais remplacé par l’heure solaire.
+- Contrôles locaux : 75 tests ciblés sur 9 suites, TypeScript Web/API/modèle. Chromium non joué sur ce banc : le lanceur système retourne 127, son binaire étant absent.
+- Suite : jouer `node apps/web/e2e/moteur3d-fuseau-serveur.mjs` sur le banc CI avec l’API de l’image candidate, consigner les données réelles du navigateur et du Node serveur, puis appliquer le contrôle E‑19. Ne pas épingler ni déployer une image sans vérification du canari.

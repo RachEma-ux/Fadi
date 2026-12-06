@@ -201,6 +201,7 @@ export interface OptionsAffichage {
   readonly annee: number;
   readonly longitude: number | null;
   readonly decalage: number | null;
+  readonly heureLegaleIndisponible?: boolean;
   /** (Extension « Emplacement ») Nord vrai, en degrés depuis l'axe vert dans le sens horaire ; flèche du nord affichée. */
   readonly nord: number;
   readonly flecheNord: boolean;
@@ -3329,8 +3330,9 @@ export class VuePlanche {
   /** Options d'affichage (Styles, Affichage, Ombres) : état de vue, jamais une donnée. */
   majOptions(options: Partial<OptionsAffichage>): void {
     this.options = { ...this.options, ...options };
-    this.moteur.shadowMap.enabled = this.options.ombres;
-    this.soleil.castShadow = this.options.ombres;
+    const ombresSolaires = this.options.ombres && !this.options.heureLegaleIndisponible;
+    this.moteur.shadowMap.enabled = ombresSolaires;
+    this.soleil.castShadow = ombresSolaires;
     this.majSoleil();
     this.majFlecheNord();
     if (this.modele) this.majModele(this.modele);
@@ -3346,6 +3348,10 @@ export class VuePlanche {
     // Calcul pur du modèle (`soleil`) : azimut depuis le nord vrai vers l'est, nord vrai tourné de `nord` depuis l'axe vert.
     // Cas 2, lot 5 : algorithme de référence (NOAA), à l'heure légale quand le fuseau et la longitude sont déclarés.
     const o = this.options;
+    if (o.heureLegaleIndisponible) {
+      this.soleil.intensity = intensiteLumiere(false);
+      return;
+    }
     const annee = Number.isFinite(o.annee) ? o.annee : new Date().getFullYear();
     const s = positionSoleil({ annee, ...dateDuRang(annee, o.jour), heure: o.heure, decalageMinutes: o.decalage ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord: o.nord }).direction;
     const d = 120;
@@ -3359,7 +3365,7 @@ export class VuePlanche {
    * vers soi est blanche, quel que soit le point de vue. Avec ombres, le soleil calculé (`majSoleil`) reste en place.
    */
   private eclairerDepuisCamera(): void {
-    if (this.options.ombres) return;
+    if (this.options.ombres && !this.options.heureLegaleIndisponible) return;
     this.soleil.position.copy(this.camera.position);
     this.soleil.target.position.copy(this.cible);
     this.soleil.target.updateMatrixWorld();

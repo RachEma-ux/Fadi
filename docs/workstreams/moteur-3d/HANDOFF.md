@@ -70,3 +70,9 @@ Preuves locales : typecheck, build, quatre tests de géométrie/contrat et recet
 La proposition CE-01 se trouve dans le complément des deux moteurs. La réouverture d’une composition historique nécessite un arbitrage sur les révisions de zone disponibles ; le démonstrateur utilise la révision active. Le test P.118 peut produire une capture de la figure par la variable OUT.
 
 Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
+
+## Checkpoint F17 — temps légal de Planche
+
+- Candidat local à valider, ni fusion ni mise en ligne attestée : [contrat d’autorité serveur](F17-FUSEAU-SERVEUR.md). Le lecteur et son Worker utilisent la même table versionnée ; un temps légal indéterminé n’est jamais remplacé par l’heure solaire.
+- Contrôles locaux : 75 tests ciblés sur 9 suites, TypeScript Web/API/modèle. Chromium non joué sur ce banc : le lanceur système retourne 127, son binaire étant absent.
+- Suite : jouer `node apps/web/e2e/moteur3d-fuseau-serveur.mjs` sur le banc CI avec l’API de l’image candidate, consigner les données réelles du navigateur et du Node serveur, puis appliquer le contrôle E‑19. Ne pas épingler ni déployer une image sans vérification du canari.

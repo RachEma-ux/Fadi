@@ -829,7 +829,9 @@ import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
 import { DialogueFiltre } from "./dialogue-filtre";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
-import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
+import { fuseauxDuNavigateur } from "./fuseaux";
+import { instantSolaireCivil } from "./fuseau-solaire-serveur";
+import { useFuseauSolaire } from "./use-fuseau-solaire";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
 import { DiagrammeCourseSolaire, EtiquetteVise, RappelSysteme, SectionSystemes, SectionZeroProjet } from "./panneaux-l5";
@@ -5679,10 +5681,19 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // (heure d'été comprise) ; sans fuseau ou sans Emplacement, les ombres restent à l'heure solaire.
   const fuseaux = useMemo(() => fuseauxDuNavigateur(), []);
   const fuseauActif = emplacementActif?.fuseau ?? null;
+  const tableHoraireSolaire = useFuseauSolaire(fuseauActif, options.annee);
+  const instantCivil = (annee: number, mois: number, jour: number, heure: number) =>
+    tableHoraireSolaire ? instantSolaireCivil(tableHoraireSolaire, annee, mois, jour, heure) : null;
+  const { mois: moisHoraire, jour: jourHoraire } = dateDuRang(options.annee, options.jour);
+  const instantHoraireSolaire = fuseauActif ? instantCivil(options.annee, moisHoraire, jourHoraire, options.heure) : null;
+  const heureLegaleIndisponible = !!fuseauActif && !instantHoraireSolaire;
   useEffect(() => {
-    const { mois, jour } = dateDuRang(options.annee, options.jour);
-    majOptions({ longitude: emplacementActif ? emplacementActif.longitude : null, decalage: fuseauActif ? decalageLegal(fuseauActif, options.annee, mois, jour, options.heure) : null });
-  }, [emplacementActif?.longitude, emplacementActif === null, fuseauActif, options.annee, options.jour, options.heure, majOptions]);
+    majOptions({
+      longitude: emplacementActif?.longitude ?? null,
+      decalage: instantHoraireSolaire?.minutes ?? null,
+      heureLegaleIndisponible,
+    });
+  }, [emplacementActif?.longitude, instantHoraireSolaire?.minutes, heureLegaleIndisponible, majOptions]);
   const poserFuseau = (fuseau: string | null) => {
     if (!emplacement) return;
     const { fuseau: _ancien, ...reste } = emplacement;
@@ -5770,24 +5781,33 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     dernierPointObserve.current = point;
     const o = vueRef.current?.lireOptions() ?? options;
     const fuseau = emplacementActif.fuseau ?? null;
-    setCourseSolaireCalc(
-      courseSolaire({
+    if (fuseau && !tableHoraireSolaire) {
+      setCourseSolaireCalc(null);
+      return void setMessage(t("planche.f17.fuseau.non-evalue"));
+    }
+    let nonEvalue = false;
+    const calculee = courseSolaire({
         point,
         maillages: maillagesPlanche(histRef.current.present.modele),
         annee: o.annee,
         latitude: o.latitude,
         longitude: emplacementActif ? emplacementActif.longitude : null,
         nord: o.nord,
-        decalage: fuseau ? (mois, jour, heure) => decalageLegal(fuseau, o.annee, mois, jour, heure) : null,
+        decalage: fuseau ? (mois, jour, heure) => {
+          const r = instantCivil(o.annee, mois, jour, heure);
+          if (!r) nonEvalue = true;
+          return r?.minutes ?? null;
+        } : null,
         journee: courseJournee ? dateDuRang(o.annee, o.jour) : null,
-      }),
-    );
+      });
+    setCourseSolaireCalc(nonEvalue ? null : calculee);
+    if (nonEvalue) setMessage(t("planche.f17.fuseau.non-evalue"));
   };
   // La course ouverte suit la case « Ajouter la date des Ombres » et la date des Ombres.
   useEffect(() => {
-    if (courseSolaireCalc && dernierPointObserve.current) surPointObserveRef.current(dernierPointObserve.current);
+    if (dernierPointObserve.current && (courseSolaireCalc || outilRef.current === ID_COURSE_SOLAIRE)) surPointObserveRef.current(dernierPointObserve.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [courseJournee, options.jour, options.annee]);
+  }, [courseJournee, options.jour, options.annee, tableHoraireSolaire, fuseauActif]);
 
   // — Étude solaire (lot 1) : dates et heures, puis une scène par date et par heure depuis la vue courante, en un pas.
   const [etude, setEtude] = useState<{ dates: readonly DateEtude[]; de: number; a: number; pas: number }>({ dates: DATES_ETUDE_DEFAUT, de: 9, a: 17, pas: 2 });
@@ -5797,6 +5817,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const creerEtudeSolaire = () => {
     const o = vueRef.current?.lireOptions() ?? options;
     const plan = planEtudeSolaire({ ...etude, annee: o.annee });
+    if (fuseauActif && plan.ok && plan.entrees.some((e) => !instantCivil(o.annee, e.mois, e.jour, e.heure))) {
+      return setNoteEtude(t("planche.f17.fuseau.non-evalue"));
+    }
     if (!plan.ok) {
       setNoteEtude(refusEtude(plan));
       return;
@@ -5839,7 +5862,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const date = nomDateCompleteF17(annee, mois, j);
     const h = texteHeureEtude(heure);
     const signe = (m: number) => `${m < 0 ? "−" : "+"}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? `:${String(Math.abs(m) % 60).padStart(2, "0")}` : ""}`;
-    const l1 = fuseau && decalage !== null ? t("planche.f17.pied.legale", { date, heure: h, fuseau, decalage: signe(decalage) }) : t("planche.f17.pied.solaire", { date, heure: h });
+    const l1 = fuseau && decalage !== null ? t("planche.f17.pied.legale", { date, heure: h, fuseau, decalage: signe(decalage) }) + (tableHoraireSolaire ? ` · tzdata ${tableHoraireSolaire.tzdata}` : "") : t("planche.f17.pied.solaire", { date, heure: h });
     const sol = positionSoleil({ annee, mois, jour: j, heure, decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null });
     const lieu = emplacementActif?.lieu?.trim() || t("planche.f17.pied.lieu-inconnu");
     const position = emplacementActif
@@ -5884,7 +5907,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const heure = s.soleil?.heure ?? o0.heure;
         const rang = s.soleil?.jour ?? o0.jour;
         const { mois, jour } = dateDuRang(annee, rang);
-        const decalage = fuseauActif ? decalageLegal(fuseauActif, annee, mois, jour, heure) : null;
+        const autorite = fuseauActif ? instantCivil(annee, mois, jour, heure) : null;
+        if (fuseauActif && !autorite) { echec = t("planche.f17.fuseau.non-evalue"); break; }
+        const decalage = autorite?.minutes ?? null;
         v.appliquerScene(s);
         // Ne pas attendre l’effet React du panneau Ombres : le rendu hors écran est synchrone.
         v.majOptions({ annee, jour: rang, heure, decalage, longitude: emplacementActif?.longitude ?? null, ombres: s.ombres ?? o0.ombres });
@@ -5923,23 +5948,33 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   surRayonDiagrammeRef.current = (r) => setRayonDiagramme(Math.min(RAYON_DIAGRAMME_MAX, Math.max(RAYON_DIAGRAMME_MIN, r)));
   const diagramme = (() => {
     const fuseau = emplacementActif?.fuseau ?? null;
-    return diagrammeSolaire3D({
+    if (fuseau && !instantHoraireSolaire) return null;
+    let nonEvalue = false;
+    const d = diagrammeSolaire3D({
       rayon: rayonDiagramme,
       annee: options.annee,
       latitude: options.latitude,
       longitude: emplacementActif ? emplacementActif.longitude : null,
       nord: options.nord,
-      decalage: fuseau ? (mois, jour) => decalageLegal(fuseau, options.annee, mois, jour, 12) : null,
+      decalage: fuseau ? (mois, jour, heure) => {
+        const r = instantCivil(options.annee, mois, jour, heure);
+        if (!r) nonEvalue = true;
+        return r?.minutes ?? null;
+      } : null,
       moment: { jour: options.jour, heure: options.heure },
       journeeChoisie: courseJournee,
     });
+    if (nonEvalue) return null;
+    return d.provenance && tableHoraireSolaire && instantHoraireSolaire
+      ? { ...d, provenance: { ...d.provenance, fuseau: tableHoraireSolaire.zone, tzdata: tableHoraireSolaire.tzdata, instantUtc: instantHoraireSolaire.utc } }
+      : d;
   })();
-  const journeeDiagramme = diagramme.courses.find((c) => c.choisie) ?? null;
-  const cleDiagramme = diagrammeAffiche ? JSON.stringify([rayonDiagramme, options.annee, options.jour, options.heure, options.latitude, options.nord, emplacementActif?.longitude ?? null, emplacementActif?.fuseau ?? null, courseJournee, LANGUE_INTERFACE]) : null;
+  const journeeDiagramme = diagramme?.courses.find((c) => c.choisie) ?? null;
+  const cleDiagramme = diagrammeAffiche && diagramme ? JSON.stringify([tableHoraireSolaire?.tzdata, instantHoraireSolaire?.minutes, rayonDiagramme, options.annee, options.jour, options.heure, options.latitude, options.nord, emplacementActif?.longitude ?? null, emplacementActif?.fuseau ?? null, courseJournee, LANGUE_INTERFACE]) : null;
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
-    if (!cleDiagramme) {
+    if (!cleDiagramme || !diagramme) {
       v.poserDiagrammeSolaire(null);
       return;
     }
@@ -6005,12 +6040,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const facesHeures = useMemo(() => facesDesignees(toutesFacesAnalyse, designationHeures), [toutesFacesAnalyse, designationHeures]);
   const grilleHeures = useMemo(() => (facesHeures.length > 0 ? grilleAnalyse(facesHeures, pasHeures) : null), [facesHeures, pasHeures]);
   const lieuHeures = emplacementActif
-    ? { annee: options.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord, decalage: emplacementActif.fuseau ? (mois: number, jour: number) => decalageLegal(emplacementActif.fuseau!, options.annee, mois, jour, 12) : null }
+    ? { annee: options.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord, ...(fuseauActif ? { fuseauSolaire: tableHoraireSolaire } : {}) }
     : null;
   const instantsHeures = useMemo(
     () => instantsPeriode(periodeHeures, lieuHeures ?? { annee: options.annee, latitude: options.latitude }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [periodeHeures, options.annee, options.latitude, emplacementActif?.longitude, emplacementActif?.fuseau],
+    [periodeHeures, options.annee, options.latitude, emplacementActif?.longitude, emplacementActif?.fuseau, tableHoraireSolaire],
   );
   const nomsFacesHeures = (faces: readonly FaceAnalyse[]) => {
     const rangs = new Map<string, number>();
@@ -6026,6 +6061,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (r.refus === "faces") return t("planche.f17.heures.refus.faces");
     if (r.refus === "pas") return t("planche.f17.heures.refus.pas", { min: nombreF17(PAS_GRILLE_MIN, 1), max: String(PAS_GRILLE_MAX) });
     if (r.refus === "trop") return t("planche.f17.heures.refus.trop", { n: String(r.total ?? 0), max: String(MAX_POINTS_ANALYSE) });
+    if (r.refus === "fuseau") return t("planche.f17.fuseau.non-evalue");
     if (r.refus === "dates") return t("planche.f17.heures.refus.dates");
     if (r.refus === "heures") return t("planche.f17.heures.refus.heures");
     return t("planche.f17.heures.refus.periode-trop", { max: String(MAX_INSTANTS_ANALYSE) });
@@ -6170,6 +6206,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // Refus annoncé avant le calcul, dans l'ordre du calcul pur (`preparerOmbreVoisins`).
   const refusVoisins = (() => {
     if (!emplacementActif) return t("planche.f17.heures.refus.emplacement");
+    if (fuseauActif && !tableHoraireSolaire) return t("planche.f17.fuseau.non-evalue");
     if (projetVoisins.length > 0 && maillagesProjet.length === 0) return t("planche.f17.voisins.refus.projet");
     if (facesDesVoisins.some((f) => projetVoisins.includes((f.chemin[0] as string | undefined) ?? "racine"))) return t("planche.f17.voisins.refus.chevauchement");
     if (datesVoisins.length === 0) return t("planche.f17.voisins.refus.periodes");
@@ -6483,6 +6520,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // L'outil du rayon rendu (Échap, autre outil) : le diagramme reste affiché tant que la case est cochée.
   const poserDiagramme = () => {
+    if (!diagramme) return void setMessage(t("planche.f17.fuseau.non-evalue"));
     operer(t("planche.f17.poser-diagramme-solaire"), (m) => {
       const r = poserDiagrammeSolaire(m, diagramme);
       return { modele: r.modele, selection: [r.occurrence], message: t("planche.f17.diagramme.pose") };
@@ -6490,16 +6528,16 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   };
   // — Lot 4 (F17) : lieu de la date des Ombres (heure légale avec le fuseau de l'Emplacement), faces désignées.
   const soleilOmbres = (() => {
-    if (!emplacementActif) return null;
+    if (!emplacementActif || heureLegaleIndisponible) return null;
     const { mois, jour } = dateDuRang(options.annee, options.jour);
-    const s = positionSoleil({ annee: options.annee, mois, jour, heure: options.heure, decalageMinutes: options.decalage ?? null, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord });
+    const s = positionSoleil({ annee: options.annee, mois, jour, heure: options.heure, decalageMinutes: instantHoraireSolaire?.minutes ?? null, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: options.nord });
     return { azimut: s.azimut, hauteur: s.hauteur };
   })();
-  const lieuOmbre = (heureDecalage: number): LieuAnalyse | null => {
+  const lieuOmbre = (): LieuAnalyse | null => {
     if (!emplacementActif) return null;
     const o = vueRef.current?.lireOptions() ?? options;
     const fuseau = emplacementActif.fuseau ?? null;
-    return { annee: o.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: o.nord, decalage: fuseau ? (mois: number, jour: number) => decalageLegal(fuseau, o.annee, mois, jour, heureDecalage) : null };
+    return { annee: o.annee, latitude: emplacementActif.latitude, longitude: emplacementActif.longitude, nord: o.nord, ...(fuseau ? { fuseauSolaire: tableHoraireSolaire } : {}) };
   };
   const facesPourAnalyse = (): readonly FaceAnalyse[] => {
     if (facesHeures.length > 0) return facesHeures;
@@ -6508,13 +6546,13 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     return facesDesignees(facesAnalyse(histRef.current.present.modele), designationSelection);
   };
   const texteRefusOmbre = (r: RefusSerieOmbres, serie = false): string =>
-    r === "pas" ? t("planche.f17.ombre.refus.pas") : r === "trop" ? t("planche.f17.ombre.refus.trop", { max: String(MAX_SERIE_OMBRES) }) : serie && r === "heure" ? t("planche.f17.serie-ombres.refus.heures") : t(`planche.f17.ombre.refus.${r}`);
+    r === "fuseau" ? t("planche.f17.fuseau.non-evalue") : r === "pas" ? t("planche.f17.ombre.refus.pas") : r === "trop" ? t("planche.f17.ombre.refus.trop", { max: String(MAX_SERIE_OMBRES) }) : serie && r === "heure" ? t("planche.f17.serie-ombres.refus.heures") : t(`planche.f17.ombre.refus.${r}`);
   // Capturer l'ombre : la face choisie (la première désignée), à la date et à l'heure des Ombres ; un seul pas.
   const capturerOmbre = () => {
     const o = vueRef.current?.lireOptions() ?? options;
     const date = dateDuRang(o.annee, o.jour);
     const face = facesPourAnalyse()[0] ?? null;
-    const r = calculerOmbre({ face, maillages: maillagesOmbre(histRef.current.present.modele), lieu: lieuOmbre(o.heure), date, heure: o.heure });
+    const r = calculerOmbre({ face, maillages: maillagesOmbre(histRef.current.present.modele), lieu: lieuOmbre(), date, heure: o.heure });
     if (!r.ok) {
       setResultatOmbre(null);
       setNoteOmbre(texteRefusOmbre(r.refus));
@@ -6538,7 +6576,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const face = facesPourAnalyse()[0] ?? null;
     const modeleLance = histRef.current.present.modele;
     // Calcul hors du fil principal : la Planche reste disponible ; la pose (un pas) se fait à la fin, sur le même modèle.
-    const calcul = calculerSerieOmbresHorsFil({ face, maillages: maillagesOmbre(modeleLance), lieu: lieuOmbre(12), date, de: serieOmbre.de, a: serieOmbre.a, pasMinutes: Math.round(serieOmbre.pas * 60) });
+    const calcul = calculerSerieOmbresHorsFil({ face, maillages: maillagesOmbre(modeleLance), lieu: lieuOmbre(), date, de: serieOmbre.de, a: serieOmbre.a, pasMinutes: Math.round(serieOmbre.pas * 60) });
     calculSerieRef.current = calcul;
     setSerieEnCours(true);
     setNoteSerieOmbres(t("planche.f17.motif.calcul-en-cours"));
@@ -18387,6 +18425,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <>
+                    {(heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <p className="inspecteur-aide" role="status" data-planche-f17-fuseau>{t("planche.f17.fuseau.non-evalue")}</p>}
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
                       <CaseJourneeChoisie coche={courseJournee} {...dateDuRang(options.annee, options.jour)} onCoche={setCourseJournee} />
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}

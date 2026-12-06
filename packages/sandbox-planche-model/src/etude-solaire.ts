@@ -112,6 +112,9 @@ export interface ProvenanceDiagrammeSolaire {
   readonly annee: number; readonly mois: number; readonly jour: number; readonly heure: number;
   readonly latitude: number; readonly longitude: number | null; readonly nord: number;
   readonly decalageMinutes: number | null;
+  readonly fuseau?: string;
+  readonly tzdata?: string;
+  readonly instantUtc?: number;
 }
 export interface DiagrammeSolaire3D {
   /** Entrée exacte du moment du diagramme natif, uniquement quand une date/heure a été calculée. */
@@ -148,7 +151,7 @@ export function diagrammeSolaire3D(o: {
   readonly latitude: number;
   readonly longitude?: number | null;
   readonly nord?: number;
-  readonly decalage?: ((mois: number, jour: number) => number | null) | null;
+  readonly decalage?: ((mois: number, jour: number, heure: number) => number | null) | null;
   /** Date et heure des Ombres (rang du jour dans l'année, heure décimale). */
   readonly moment?: { readonly jour: number; readonly heure: number } | null;
   /** Ajouter la date des Ombres comme quatrième course. */
@@ -160,7 +163,7 @@ export function diagrammeSolaire3D(o: {
   let legale = false;
   const surVoute = (d: Vec3): Vec3 => ({ x: centre.x + d.x * r, y: centre.y + d.y * r, z: centre.z + d.z * r });
   const position = (mois: number, jour: number, heure: number) => {
-    const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: o.decalage?.(mois, jour) ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord });
+    const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: o.decalage?.(mois, jour, heure) ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord });
     legale = legale || s.legale;
     return s;
   };
@@ -199,7 +202,7 @@ export function diagrammeSolaire3D(o: {
   let provenance: ProvenanceDiagrammeSolaire | undefined;
   if (o.moment) {
     const d = dateDuRang(o.annee, o.moment.jour);
-    const decalage = o.decalage?.(d.mois, d.jour) ?? null;
+    const decalage = o.decalage?.(d.mois, d.jour, o.moment.heure) ?? null;
     const s = positionSoleil({ annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
       decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null, nord });
     legale = legale || s.legale;

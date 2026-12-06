@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { tableFuseauSolaire } from "./fuseau-solaire.js";
+
+const casa = "Africa/Casablanca";
+const bascule = Date.UTC(2026,8,20,2);
+const offset = (z: string) => z === casa ? (instant: number) => instant < bascule ? 60 : 0 : null;
+describe("F17 : autorité du serveur, version vérifiée", () => {
+  it("ne crée aucune table sans version qualifiée ni si le canari diverge", () => {
+    expect(tableFuseauSolaire(casa, 2026, { version: undefined, offset })).toMatchObject({ etat:"non-evalue", motif:"version-absente" });
+    expect(tableFuseauSolaire(casa, 2026, { version:"2026b", offset })).toMatchObject({ etat:"non-evalue", motif:"version-perimee" });
+    expect(tableFuseauSolaire(casa, 2026, { version:"2026c", offset:() => () => 60 })).toMatchObject({ etat:"non-evalue", motif:"source-incoherente" });
+  });
+  it("qualifie la période bornée, localise à la minute UTC et refuse zone/année non supportées", () => {
+    const source = { version:"2026c", offset };
+    const r = tableFuseauSolaire(casa, 2026, source);
+    expect(r).toMatchObject({ etat:"qualifie", zone:casa, tzdata:"2026c", initial:60, transitions:[{ utc:bascule, minutes:0 }] });
+    expect(tableFuseauSolaire("Fausse/Zone", 2026, source)).toMatchObject({ etat:"non-evalue", motif:"zone-inconnue" });
+    expect(tableFuseauSolaire(casa, 2101, source)).toMatchObject({ etat:"non-evalue", motif:"periode-invalide" });
+  });
+  it("qualifie la source réelle ou s'abstient explicitement ; le résultat n'est jamais inventé", () => {
+    const r = tableFuseauSolaire(casa, 2026);
+    if (r.etat === "qualifie") {
+      expect(r.tzdata).toBe(process.versions.tz);
+      expect(r.transitions.some((x) => x.minutes === 0 && new Date(x.utc).toISOString().startsWith("2026-09-20"))).toBe(true);
+    } else expect(["version-absente", "version-perimee", "source-incoherente"]).toContain(r.motif);
+  });
+});

@@ -1,0 +1,18 @@
+# F17 — Autorité du temps légal
+
+L'API Sandbox sert, à un compte déjà authentifié, `GET /sandbox/preferences/fuseau-solaire?zone=…&annee=…`. Aucun point géographique, objet de projet ou identifiant utilisateur n'est envoyé par ce service. `fuseau-solaire/1` décrit zone, version tzdata réellement utilisée par Node, intervalle UTC semi-ouvert, décalage initial (minutes) et transitions en UTC. La demande contient une année 1970–2100 ; le serveur couvre l'année et la suivante avec une marge d'un jour ; les secondes historiques ne sont pas inventées. Les plans annuels ne font pas une requête par relevé. L'ancien préfixe SW couvre le chemin.
+
+La source est l'ICU du processus serveur, contrôlée par `process.versions.tz`, plancher **IANA 2026c** et témoin Casablanca +60 le 19 septembre 2026 puis GMT le 21 septembre et le 21 décembre. Un runtime qui ne qualifie pas son jeu renvoie `non-evalue` avec motif, même si un navigateur serait plus récent. L'interface ne dispose d'aucune table de repli. Deux instants possibles ou aucun lors d'un changement d'heure : le temps légal reste non évalué. Le mode heure solaire existant, en l'absence de fuseau sélectionné, reste distinct.
+
+Le lecteur pur résout le décalage de chaque instant, le Worker reçoit la même table versionnée et l'origine d'un diagramme natif conserve la zone, la version, le décalage et l'instant UTC. Les anciens diagrammes restent relisibles ; leur provenance historique n'est pas recalculée. L'irradiation EPW garde son propre temps standard issu du fichier. Aucun autre module ou moteur n'est couplé.
+
+## Qualification de l'environnement avant mise en ligne
+
+**Ne pas confondre le Node du runner et celui de l'API effectivement lancée.** Avant déploiement, vérifier dans l'image candidate `node -p "process.versions.tz"`, puis jouer la recette d'API/Chromium : autorité qualifiée et mêmes UTC/azimut/hauteur sous deux fuseaux du navigateur, y compris si son Intl est inutilisable. L'attendu légal est conservé. Si l'image actuelle ne passe pas le canari, qualifier et épingler une image avec la bonne ICU avant mise en ligne ; indiquer le changement dans la PR, le message de fusion et la vérification après déploiement E‑19. Ne pas publier en affirmant que l'heure légale fonctionne si la qualification de l'image manque.
+
+Aucun retest du navigateur n'est déduit des seuls tests unitaires. Le test métier de #747 portant directement sur le navigateur ancien demeure la preuve du défaut initial, pas le contrat nouvellement fourni.
+
+## Intégration (6.12.2026)
+
+- Image de l'API : `node:22-bookworm-slim` (étiquette flottante) résout aujourd'hui Node 22.23.5, dont `process.versions.tz` vaut `2026e` (≥ 2026c), comme le Node 22.23.5 de la CI et du poste d'intégration. Aucun épinglage n'est donc requis ; une image plus ancienne ferait répondre la route « non évaluée » (`version-perimee`) au lieu d'un temps légal faux. Vérification après déploiement (E-19) : `node -p "process.versions.tz"` dans le conteneur de l'API.
+- Changement d'heure dans une période (Heures d'ensoleillement, Europe/Zurich de février à octobre au pas de 15 min) : le premier patch refusait toute la période dès qu'une heure civile tombait dans l'heure sautée ou répétée, ce qui cassait `planche-heures-ensoleillement`. Correction : `instantsSolairesCivils` rend aucun instant pour une heure sautée (elle n'existe pas), deux pour une heure répétée (elle existe deux fois) ; seules une table absente ou une heure hors de la table refusent la période (`refus: "fuseau"`). Une heure ponctuelle (étude solaire, ombres capturées) reste refusée si elle n'est pas unique.

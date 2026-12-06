@@ -16,7 +16,7 @@
  * Unités : m² (aires), heures (h), part du temps en % ; angles en degrés. Le résultat est un **calcul** : aucune
  * exigence n'est appliquée, `conformite: "non-evaluee"`.
  */
-import { type FaceAnalyse, type LieuAnalyse, aireContourPlan } from "./analyse-solaire.js";
+import { type FaceAnalyse, type LieuAnalyse, aireContourPlan, decalageAnalyse } from "./analyse-solaire.js";
 import { type AvancementEnsoleillement, type DemandeEnsoleillement, type RefusEnsoleillement, type ResultatEnsoleillement, calculerEnsoleillement, preparerEnsoleillement } from "./ensoleillement.js";
 import { type Contexte, type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, contexte, effacerEntites, grouperVide, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
 import { projeterPointSurPlan, projeterSurContour } from "./projeter-face-f02.js";
@@ -47,10 +47,11 @@ export const HYPOTHESES_OMBRES_CUMULEES: readonly string[] = Object.freeze([
   "Part à l'ombre = temps où le soleil est levé mais derrière la face ou masqué, rapporté au temps où le soleil est levé ; la nuit n'est pas comptée.",
 ]);
 
-export type RefusOmbre = "emplacement" | "face" | "date" | "heure" | "nuit" | "dos" | "rien";
+export type RefusOmbre = "emplacement" | "face" | "date" | "heure" | "fuseau" | "nuit" | "dos" | "rien";
 
 /** Refus motivés (texte d'interface, français source ; traduction dans `en.json` à l'implémentation). */
 export const MESSAGES_REFUS_OMBRE: Readonly<Record<RefusOmbre, string>> = Object.freeze({
+  fuseau: "Heure légale non évaluée : aucune source de fuseaux serveur qualifiée pour cet instant.",
   emplacement: "Capturer l'ombre : déclarez d'abord l'Emplacement (panneau Emplacement) ; Fadi ne devine pas le lieu.",
   face: "Capturer l'ombre : choisissez d'abord la face qui reçoit l'ombre.",
   date: "Capturer l'ombre : la date n'existe pas.",
@@ -362,7 +363,8 @@ export function calculerOmbre(d: DemandeOmbre): ResultatOmbre {
   if (!d.face || d.face.exterieur.length < 3) return { ok: false, refus: "face" };
   if (!dateValide(d.lieu.annee, d.date)) return { ok: false, refus: "date" };
   if (!(d.heure >= 0 && d.heure <= 24)) return { ok: false, refus: "heure" };
-  const decalage = d.lieu.decalage ? d.lieu.decalage(d.date.mois, d.date.jour) : null;
+  const decalage = decalageAnalyse(d.lieu, d.date.mois, d.date.jour, d.heure);
+  if (decalage === undefined) return { ok: false, refus: "fuseau" };
   const sol = positionSoleil({ annee: d.lieu.annee, mois: d.date.mois, jour: d.date.jour, heure: d.heure, decalageMinutes: decalage, latitude: d.lieu.latitude, longitude: d.lieu.longitude ?? null, nord: d.lieu.nord ?? 0 });
   if (sol.hauteur <= 0) return { ok: false, refus: "nuit" };
   if (dot(sol.direction, normalize(d.face.normale)) <= RASANT) return { ok: false, refus: "dos" };
@@ -434,7 +436,7 @@ export function serieOmbres(d: DemandeSerieOmbres): ResultatSerieOmbres | { read
   for (const heure of heures) {
     const r = calculerOmbre({ ...d, heure });
     if (r.ok) ombres.push(r.ombre);
-    else if (r.refus === "date") return { ok: false, refus: "date" };
+    else if (r.refus === "date" || r.refus === "fuseau") return { ok: false, refus: r.refus };
     else ignorees.push({ heure, refus: r.refus });
   }
   if (!ombres.length) return { ok: false, refus: ignorees[0]?.refus ?? "rien" };
