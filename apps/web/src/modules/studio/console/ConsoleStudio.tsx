@@ -7,6 +7,8 @@
  *   la page : rien n'est enregistré (`ConsoleOutil`).
  */
 import { Link } from "react-router-dom";
+import { AnalyseEconomique } from "../etudes/AnalyseEconomique";
+import { AnalyseSiteProjet } from "../etudes/AnalyseSiteProjet";
 import { CARTES_CONSOLE } from "./cartes";
 import "./console.css";
 
@@ -29,6 +31,11 @@ export function ConsoleStudio() {
           </li>
         ))}
       </ul>
+      <section aria-label="Outils d’analyse" data-studio-outils-analyse>
+        <h2>Outils d’analyse</h2>
+        <AnalyseSiteProjet etat={{ type: "sans-projet" }} />
+        <AnalyseEconomique etat={{ type: "sans-projet" }} />
+      </section>
     </section>
   );
 }

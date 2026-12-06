@@ -89,6 +89,13 @@ try {
   // 2. Interface : page du projet → étude → variante RDC.
   await page.goto(`${BASE}/studio/projets/${pid}`);
   await page.locator(`[data-studio-etude-carte="${sid}"]`).waitFor();
+  const analyseSite = page.locator("[data-studio-analyse-site]");
+  await analyseSite.locator("summary").press("Enter");
+  const attendu = await page.locator(`[data-studio-etude-carte="${sid}"] a`).first().getAttribute("href");
+  check("S01 : l’analyse renvoie à l’étude du projet courant sans qualifier le site",
+    (await analyseSite.locator("[data-studio-analyse-site-etudes] a").evaluateAll((liens) => liens.map((a) => a.getAttribute("href")))).includes(attendu) &&
+      (await analyseSite.locator("[data-studio-analyse-site-source]").textContent()) === "Non évaluée");
+  await analyseSite.locator("summary").press("Enter");
   check("page Studio du projet : l'étude exemple est listée, aucun bouton de chargement", (await page.locator("[data-studio-charger-exemple]").count()) === 0);
   await page.locator(`[data-studio-etude-carte="${sid}"] a`).first().click();
   await page.waitForURL(new RegExp(`/etudes/${sid}`));

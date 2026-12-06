@@ -381,6 +381,33 @@ try {
 
   // 3. Carte « 00 Sandbox » de la Console : un simple lien vers /sandbox.
   await page.goto(`${BASE}/studio/console`);
+  const analyseSite = page.locator("[data-studio-analyse-site]");
+  await analyseSite.locator("summary").press("Enter");
+  const rubriquesSite = await analyseSite.locator("dl dd").allTextContents();
+  check("S01 : cinq cartes Console et analyse sans projet, pas de données supposées",
+    (await page.locator("[data-studio-console-carte]").count()) === 5 &&
+      rubriquesSite.length === 3 && rubriquesSite.every((v) => v === "Non évaluée") &&
+      (await analyseSite.locator("[data-studio-analyse-site-etudes]").count()) === 0);
+  await analyseSite.locator("summary").press("Enter");
+  const economie = page.locator("[data-studio-analyse-economique]");
+  await economie.locator("summary").press("Enter");
+  const van = economie.locator("[data-studio-scenario-van]");
+  const tri = economie.locator("[data-studio-scenario-tri]");
+  check("S02 : données non évaluées et aucune valeur par défaut",
+    (await van.textContent()) === "Non évaluée" && (await tri.textContent()) === "Non évaluée" &&
+      (await economie.locator("[data-studio-analyse-site-etudes]").count()) === 0);
+  await economie.locator("[data-studio-scenario-devise]").fill("MAD");
+  await economie.locator("[data-studio-scenario-periode]").selectOption("annee");
+  await economie.locator("[data-studio-scenario-taux]").fill("0");
+  await economie.locator("[data-studio-scenario-flux='0']").fill("-100");
+  await economie.locator("[data-studio-scenario-flux='1']").fill("110");
+  check("S02 : taux 0 explicite, VAN 10 MAD et TRI 10 %", (await van.textContent()) === "10 MAD" && (await tri.textContent()) === "10 %");
+  await economie.locator("[data-studio-scenario-flux='1']").clear();
+  check("S02 : effacer un flux retire le résultat sans le remplacer par zéro",
+    (await van.textContent()) === "Non évaluée" && (await tri.textContent()) === "Non évaluée");
+  await economie.locator("[data-studio-scenario-effacer]").click();
+  check("S02 : réinitialisation locale, aucune hypothèse retenue", (await economie.locator("[data-studio-scenario-devise]").inputValue()) === "");
+  await economie.locator("summary").press("Enter");
   const carte = page.locator('[data-studio-console-carte="sandbox"]');
   check("carte « 00 Sandbox » : lien vers /sandbox", (await carte.getAttribute("href")) === "/sandbox", await carte.getAttribute("href"));
   surSandbox = true;

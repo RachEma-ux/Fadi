@@ -23,6 +23,8 @@ import { LOCALE } from "../../lib/i18n";
 import { cheminAccueilStudio, cheminComparaisonStudio, cheminConsoleStudio, cheminEtudeStudio, cheminOutilConsoleStudio, cheminProjetStudio, cheminSandboxStudio, cheminVarianteStudio, estRouteConsole, lireRouteStudio, type RouteConsoleStudio } from "./routes-studio";
 import { definitionDomaine, libelleNumeroteDomaine } from "./domaines/definitions";
 import { ConsoleStudio } from "./console/ConsoleStudio";
+import { AnalyseSiteProjet, type EtatEtudes } from "./etudes/AnalyseSiteProjet";
+import { AnalyseEconomique } from "./etudes/AnalyseEconomique";
 import { StudioRefus } from "./studio-ecrans";
 import { DemarrageStudio, PlancheDifferee } from "./chargement/DemarrageStudio";
 import { PageComparaison } from "./comparaison/PageComparaison";
@@ -259,12 +261,18 @@ function StudioProjet({ projectId, archives }: { projectId: string; archives: bo
   if (!projet.projet) return projet.etat === "indisponible" ? <p role="alert">Projet indisponible. <button type="button" onClick={projet.relire}>Réessayer</button></p> : <StudioRefus quoi="projet" />;
   const p = projet.projet;
   const lecteur = p.lecteur;
+  const etatAnalyse: EtatEtudes = etudes.isError ? { type: "indisponible" } : !etudes.data || etudes.isPlaceholderData ? { type: "chargement" } : { type: "prete", projectId: p.id, etudes: etudes.data.studies };
   return (
     <section className="studio-welcome studio-page" data-studio-projet={p.id}>
       <header className="studio-page-entete">
         <h1>Études du projet</h1>
         {!lecteur && <button type="button" className="studio-bouton-principal" aria-expanded={creation} onClick={() => setCreation((c) => !c)} disabled={etudes.isError} data-studio-nouvelle-etude>Nouvelle étude</button>}
       </header>
+      <section aria-label="Outils d’analyse" data-studio-outils-analyse>
+        <h2>Outils d’analyse</h2>
+        <AnalyseSiteProjet etat={etatAnalyse} />
+        <AnalyseEconomique key={p.id} etat={etatAnalyse} />
+      </section>
       {!lecteur && creation && <NouvelleEtude projectId={p.id} surAnnuler={() => setCreation(false)} />}
       {lecteur && <p data-studio-lecture-seule>Lecture seule : la création d’études est réservée au propriétaire et aux éditeurs.</p>}
       <BasculeArchives archives={archives} vers={(a) => cheminProjetStudio(p.id, { archives: a })} />
