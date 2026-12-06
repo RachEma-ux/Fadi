@@ -20,6 +20,8 @@ import type { Vec3 } from "./vecteur.js";
 export interface PointCoordonne {
   readonly numero: number;
   readonly p: Vec3;
+  /** Sommet stable du modèle pour les poses D5 ; les anciens points restent fixes. */
+  readonly sommet?: Id;
 }
 /** Tableau des points coordonnés posé sur la feuille (coin haut gauche, mm) ; système local ou projeté. */
 export interface TableauPoints {
@@ -57,6 +59,7 @@ export interface SymboleGabarit {
   readonly svg: string;
   readonly taille: number;
   readonly reel?: true;
+  readonly categorie?: "detail-type";
 }
 /** Ancrage D5a en mètres dans le repère du détail, sans modifier le lien d'échelle D4c. */
 export interface AncrageSymboleDetail {
@@ -115,7 +118,7 @@ const idLocal = (v: unknown): v is string => typeof v === "string" && /^[a-z]\d{
 const uniques = (l: readonly { readonly id: string }[]): boolean => new Set(l.map((x) => x.id)).size === l.length;
 
 export function estPointsCoordonnes(v: unknown): v is readonly PointCoordonne[] {
-  return Array.isArray(v) && v.length > 0 && v.length <= POINTS_MAX && v.every((x) => objet(x) && Number.isInteger(x["numero"]) && (x["numero"] as number) >= 1 && estVec3(x["p"])) && new Set(v.map((x) => (x as PointCoordonne).numero)).size === v.length;
+  return Array.isArray(v) && v.length > 0 && v.length <= POINTS_MAX && v.every((x) => objet(x) && Number.isInteger(x["numero"]) && (x["numero"] as number) >= 1 && estVec3(x["p"]) && (x["sommet"] === undefined || (typeof x["sommet"] === "string" && /^s[0-9]{1,15}$/.test(x["sommet"])))) && new Set(v.map((x) => (x as PointCoordonne).numero)).size === v.length;
 }
 export function estTableauPoints(v: unknown): v is TableauPoints {
   return objet(v) && fini(v["x"]) && fini(v["y"]) && (v["systeme"] === "local" || v["systeme"] === "projete");
@@ -148,7 +151,7 @@ export function estFleches(v: unknown): v is readonly FlechePrincipe[] {
 }
 /** Symboles déclarés par un gabarit : nom unique, SVG, taille positive (mm, ou m si `reel`). */
 export function estSymbolesGabarit(v: unknown): v is readonly SymboleGabarit[] {
-  return Array.isArray(v) && v.length <= 500 && v.every((x) => objet(x) && texte(x["nom"], 80) && texte(x["svg"], SVG_SYMBOLE_MAX) && fini(x["taille"]) && (x["taille"] as number) > 0 && (x["reel"] === undefined || x["reel"] === true)) && new Set(v.map((x) => (x as SymboleGabarit).nom)).size === v.length;
+  return Array.isArray(v) && v.length <= 500 && v.every((x) => objet(x) && texte(x["nom"], 80) && texte(x["svg"], SVG_SYMBOLE_MAX) && fini(x["taille"]) && (x["taille"] as number) > 0 && (x["reel"] === undefined || x["reel"] === true) && (x["categorie"] === undefined || x["categorie"] === "detail-type")) && new Set(v.map((x) => (x as SymboleGabarit).nom)).size === v.length;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -172,6 +175,11 @@ function referenceAltitude(m: Modele): number | null {
 
 const fixe = (v: number, sep: "." | ","): string => v.toFixed(3).replace(".", sep);
 
+/** Ne jamais substituer l'ancienne position à un sommet lié devenu introuvable. */
+export function positionPointCoordonne(m: Modele, pt: PointCoordonne): Vec3 | null {
+  return pt.sommet === undefined ? pt.p : m.racine.sommets[pt.sommet]?.position ?? null;
+}
+
 /**
  * Lignes du tableau des points (numéro, X, Y, Z) dans le système demandé : local (coordonnées du dessin) ou projeté
  * (E, N du point de base, H depuis l'altitude de référence, sinon « non évaluée »). Projeté sans point de base : null.
@@ -182,8 +190,10 @@ export function lignesPoints(m: Modele, f: Feuille, systeme: "local" | "projete"
   const points = f.fenetres.flatMap((w) => w.pointsCoordonnes ?? []).sort((a, b) => a.numero - b.numero);
   const ref = referenceAltitude(m);
   const lignes = points.map((pt) => {
-    if (systeme === "local") return [`P${pt.numero}`, fixe(pt.p.x, sep), fixe(pt.p.y, sep), fixe(pt.p.z, sep)] as const;
-    const c = versProjete(pb!, pt.p, ref);
+    const p = positionPointCoordonne(m, pt);
+    if (!p) return [`P${pt.numero}`, l.nonEvaluee, l.nonEvaluee, l.nonEvaluee] as const;
+    if (systeme === "local") return [`P${pt.numero}`, fixe(p.x, sep), fixe(p.y, sep), fixe(p.z, sep)] as const;
+    const c = versProjete(pb!, p, ref);
     return [`P${pt.numero}`, fixe(c.e, sep), fixe(c.n, sep), c.h === null ? l.nonEvaluee : fixe(c.h, sep)] as const;
   });
   const origine = systeme === "local" ? l.local : l.projete.replace("{systeme}", pb!.systeme + (pb!.systemeVertical ? ` / ${pb!.systemeVertical}` : "")).replace("{e}", fixe(pb!.e, sep)).replace("{n}", fixe(pb!.n, sep));
@@ -273,7 +283,9 @@ export interface ContexteReperage {
 export function reperageDeVue(x: ContexteReperage, out: AnnotationsVue, mm: number, sep: "." | ","): void {
   const { m, w } = x;
   for (const pt of w.pointsCoordonnes ?? []) {
-    const q = x.pr(pt.p);
+    const p = positionPointCoordonne(m, pt);
+    if (!p) continue;
+    const q = x.pr(p);
     const r = 1.2 * mm;
     out.traits.push({ a: { x: q.x - r, y: q.y - r }, b: { x: q.x + r, y: q.y + r } }, { a: { x: q.x - r, y: q.y + r }, b: { x: q.x + r, y: q.y - r } });
     out.textes.push({ p: { x: q.x + 1.8 * mm, y: q.y + 1.8 * mm }, cle: `P${pt.numero}`, taille: 0.9 });

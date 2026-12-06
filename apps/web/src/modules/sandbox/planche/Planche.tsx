@@ -377,6 +377,8 @@ import {
   modifierSurface,
   poserSymbole,
   poserSymboleLieDetail,
+  installerTrioDeVues,
+  creerJeuDeVues,
   modifierSymbole,
   ajouterFleche,
   retirerFleche,
@@ -6935,7 +6937,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [motifNomsFeuilles, setMotifNomsFeuilles] = useState("{numero}-{nom}-{indice}");
   const [erreurFeuille, setErreurFeuille] = useState<string | null>(null);
   const [noteFeuille, setNoteFeuille] = useState<string | null>(null);
-  const libellesFeuille = (): LibellesFeuille => ({ projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
+  const libellesFeuille = (): LibellesFeuille => ({ vuePerimee: t("planche.feuilles.vue-perimee"), projet: t("planche.feuilles.cartouche.projet"), phase: t("planche.feuilles.cartouche.phase"), titre: t("planche.feuilles.cartouche.titre"), date: t("planche.feuilles.cartouche.date"), numero: t("planche.feuilles.cartouche.numero"), indice: t("planche.feuilles.cartouche.indice"), echelles: t("planche.feuilles.cartouche.echelles"), vueDessus: t("planche.feuilles.scene.dessus"), echelle: t("planche.feuilles.echelle"), mire: t("planche.feuilles.mire"), calques: { dessin: t("planche.feuilles.calque.dessin"), cotes: t("planche.feuilles.calque.cotes"), habillage: t("planche.feuilles.calque.habillage") }, separateur: LANGUE_INTERFACE === "en" ? "." : ",", elevation: { fini: t("planche.elevations.sol.fini"), brut: t("planche.elevations.sol.brut"), pied: t("planche.elevations.sol.pied"), sansNumero: t("planche.elevations.sans-numero"), introuvable: t("planche.elevations.introuvable") }, vues: { coupe: t("planche.feuilles.nature.coupe"), detail: t("planche.feuilles.detail.lie"), gabarit: { hauteur: t("planche.feuilles.coupe.gabarit.hauteur"), prospect: t("planche.feuilles.coupe.gabarit.prospect"), retrait: t("planche.feuilles.coupe.gabarit.retrait") }, nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), axo: { cavaliere: t("planche.feuilles.axo.titre.cavaliere"), planometrique: t("planche.feuilles.axo.titre.planometrique"), isometrique: t("planche.feuilles.axo.titre.isometrique"), dimetrique: t("planche.feuilles.axo.titre.dimetrique") }, axes: { cavaliere: t("planche.feuilles.axo.axes.cavaliere"), planometrique: t("planche.feuilles.axo.axes.planometrique"), isometrique: t("planche.feuilles.axo.axes.isometrique"), dimetrique: t("planche.feuilles.axo.axes.dimetrique") }, verticalesReduites: t("planche.feuilles.axo.verticales-reduites"), perspective: t("planche.feuilles.nature.perspective") }, profils: { titreProfil: t("planche.feuilles.profil.titre"), titreTravers: t("planche.feuilles.profil.titre-travers"), titreToiture: t("planche.feuilles.toiture.titre"), point: t("planche.feuilles.profil.point"), travers: t("planche.feuilles.profil.station"), pourcent: t("planche.feuilles.toiture.pourcent-valeur"), degres: t("planche.feuilles.toiture.degres-valeur"), faitage: t("planche.feuilles.toiture.faitage"), noue: t("planche.feuilles.toiture.noue"), aretier: t("planche.feuilles.toiture.aretier"), egout: t("planche.feuilles.toiture.egout"), descente: t("planche.feuilles.toiture.descente"), colPoint: t("planche.feuilles.profil.col-point"), colDistance: t("planche.feuilles.profil.col-distance"), colZ: t("planche.feuilles.profil.col-z"), altitude: t("planche.feuilles.profil.col-altitude"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee") }, hauteurTN: { egout: t("planche.feuilles.hauteur-tn.egout"), faitage: t("planche.feuilles.hauteur-tn.faitage"), regle: t("planche.feuilles.hauteur-tn.regle"), nonEvaluee: t("planche.feuilles.hauteur-tn.non-evaluee") }, annotations: { baie: t("planche.feuilles.annotations.libelle.baie"), allege: t("planche.feuilles.annotations.libelle.allege"), sansRepere: t("planche.feuilles.annotations.libelle.sans-repere") }, reperage: { systemeNonDeclare: t("planche.feuilles.reperage.systeme-non-declare"), articleNonLie: t("planche.feuilles.reperage.article-non-lie"), notes: t("planche.feuilles.reperage.libelle.notes"), points: t("planche.feuilles.reperage.libelle.points"), local: t("planche.feuilles.reperage.libelle.local"), projete: t("planche.feuilles.reperage.libelle.projete"), nonEvaluee: t("planche.feuilles.coupe.non-evaluee"), aire: t("planche.feuilles.reperage.libelle.aire") } });
   const compositionFeuille = useMemo(
     () => (panneau === "feuilles" && feuilleChoisie ? composerFeuille(hist.present.modele, feuilleChoisie, libellesFeuille()) : null),
     [panneau, feuilleChoisie, hist.present.modele], // eslint-disable-line react-hooks/exhaustive-deps
@@ -7038,9 +7040,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       setReperage(e);
       if (!e) setNoteFeuille(null);
     },
-    poserPoint: (fen, p) => {
+    poserPoint: (fen, p, sommet) => {
       if (!feuilleChoisie) return;
-      const r = poserPointCoordonne(hist.present.modele, feuilleChoisie.id, fen, p);
+      const r = poserPointCoordonne(hist.present.modele, feuilleChoisie.id, fen, p, sommet);
       operationFeuille(r, t("planche.feuilles.points-coordonnes"), r.ok && r.numero ? t("planche.feuilles.note.point-pose", { n: String(r.numero) }) : null);
     },
     retirerPoint: (n) => feuilleChoisie && void opF(retirerPointCoordonne(hist.present.modele, feuilleChoisie.id, n), "planche.feuilles.points-coordonnes"),
@@ -7997,7 +7999,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const m = hist.present.modele;
     if (id === "nouvelle-feuille") {
       const numero = numeroFeuilleSuivant(m);
-      const r = operationFeuille(creerFeuille(m, { numero, nom: t("planche.feuilles.nom-defaut", { numero }) }), t("planche.feuilles.nouvelle-feuille"), t("planche.feuilles.note.creee", { numero }));
+      const r = operationFeuille(creerFeuille(m, { numero, nom: t("planche.feuilles.nom-defaut", { numero }), cartouche: { projet: plancheDe(indexPlanches).nom } }), t("planche.feuilles.nouvelle-feuille"), t("planche.feuilles.note.creee", { numero }));
       if (r?.ok) {
         setFeuilleChoisie(r.id);
         setFenetreChoisie(null);
@@ -17233,6 +17235,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 onCocher={(id, coche) => setDecochees((d) => { const n = new Set(d); if (coche) n.delete(id); else n.add(id); return n; })}
                 onChoisirFenetre={setFenetreChoisie}
                 onModifierFeuille={modifierUneFeuille}
+                onCreerJeu={(plan) => {
+                  if (readOnly) return;
+                  const m = hist.present.modele;
+                  const r = opF(creerJeuDeVues(m, plan, libellesFeuille(), [
+                    t("planche.feuilles.jeu.axo"), t("planche.feuilles.jeu.plan"), t("planche.feuilles.jeu.coupe"),
+                  ], plancheDe(indexPlanches).nom), "planche.feuilles.jeu.creer");
+                  if (r?.ok) {
+                    setDecochees(new Set(Object.keys(m.annotations?.feuilles ?? {})));
+                    setFeuilleChoisie(r.id);
+                    setFenetreChoisie(null);
+                  }
+                }}
+                onInstallerTrio={(plan) => {
+                  if (readOnly || !feuilleChoisie) return;
+                  const r = opF(installerTrioDeVues(hist.present.modele, feuilleChoisie.id, plan, libellesFeuille()), "planche.feuilles.trio.poser");
+                  if (r?.ok) setFenetreChoisie(null);
+                }}
                 onModifierFenetre={modifierUneFenetre}
                 onMotifNoms={setMotifNomsFeuilles}
                 tableEchelles={hist.present.modele.annotations?.reglages?.echellesAgence ?? []}

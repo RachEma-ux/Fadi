@@ -298,6 +298,27 @@ check("fichier hors ligne : un calque se masque d'une case", (await groupes()).e
 await horsLigne.locator("#recherche").fill("dessus");
 check("fichier hors ligne : recherche de texte sans accents", ((await horsLigne.locator("#compte").textContent()) ?? "").startsWith("1 "));
 await horsLigne.screenshot({ path: `${OUT}/6-fichier-hors-ligne.png` });
+// D5 : deux points d'une fenêtre au 1:50, fichier autonome sans appel réseau.
+const mesureVue = (await feuille()).fenetres[0];
+const svgHorsLigne = horsLigne.locator("#feuille svg");
+const toucher = async (x, y) => {
+  const pt = await svgHorsLigne.evaluate((svg, [x, y]) => {
+    const p = new DOMPoint(x, y).matrixTransform(svg.getScreenCTM());
+    return { x: p.x, y: p.y };
+  }, [x, y]);
+  await horsLigne.mouse.click(pt.x, pt.y);
+};
+await horsLigne.locator("#mesurer").click();
+await toucher(mesureVue.x + 10, mesureVue.y + 12);
+await toucher(mesureVue.x + 30, mesureVue.y + 12);
+// Le clic tombe sur un pixel entier : l'écart toléré est celui d'un pixel par point (20 mm papier ≈ 1 m au 1:50).
+const texteMesure = (await horsLigne.locator("#mesure-resultat").textContent()) ?? "";
+const valeurMesure = Number((texteMesure.match(/Distance projetée : ([\d,]+) m/)?.[1] ?? "").replace(",", "."));
+const pixelPapier = await svgHorsLigne.evaluate((svg) => 1 / svg.getScreenCTM().a);
+check("D5 : la mesure annonce 1 m pour 20 mm papier au 1:50", Number.isFinite(valeurMesure) && Math.abs(valeurMesure - 1) <= (2 * pixelPapier * 50) / 1000, texteMesure);
+await toucher(mesureVue.x + 10, mesureVue.y + 12);
+await toucher(3, 3);
+check("D5 : mesurer hors du cadre de la vue est refusé", (await horsLigne.locator("#mesure-resultat").textContent()).includes("sans ambiguïté"));
 await horsLigne.close();
 // Lisibilité : une plume de 0,05 mm dans la table donne des traits trop fins.
 await champ("plume", "0,05");

@@ -104,6 +104,10 @@ await page.keyboard.press("Control+Alt+Shift+Digit1");
 await panneau.waitFor();
 check("Ctrl+Alt+Maj+1 ouvre les feuilles", (await page.evaluate(() => window.fadiPlanche.panneau())) === "feuilles");
 
+const guide = panneau.locator("[data-planche-premiere-feuille]");
+await guide.locator("summary").click();
+check("D5 : le guide explique la création avant toute feuille", (await guide.getByRole("status").textContent()).includes("créer la feuille"));
+
 // --- Feuille et fenêtre de vue ---------------------------------------------------------------------------------------------
 let pas0 = await pas();
 await vue.focus();
@@ -112,9 +116,13 @@ await page.waitForFunction((n) => window.fadiPlanche.pas() === n + 1, pas0);
 const feuilles = async () => Object.values((await modele()).annotations.feuilles ?? {});
 const f1 = (await feuilles())[0];
 check("Ctrl+Alt+Maj+2 : feuille A3 paysage, en un pas", f1 && f1.format === 3 && f1.sens === "paysage" && f1.fenetres.length === 0, JSON.stringify(f1));
+check("D5 : le guide indique la fenêtre après création", (await guide.getByRole("status").textContent()).includes("ajouter une fenêtre"));
 await commande("ajouter-fenetre").click();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 1);
 await page.waitForSelector("[data-planche-fenetre-taille]");
+check("D5 : le guide indique le cartouche puis l’export après la première fenêtre", (await guide.getByRole("status").textContent()).includes("vérifier le cartouche et exporter"));
+await guide.locator("summary").click();
+
 check("fenêtre de vue de dessus à 1:50 : 80 × 60 mm pour 4 × 3 m", (await panneau.locator("[data-planche-fenetre-taille]").getAttribute("data-planche-fenetre-taille")) === "80x60");
 await panneau.locator("[data-planche-fenetre-champ='echelle']").selectOption("100");
 await page.waitForFunction(() => document.querySelector("[data-planche-fenetre-taille]")?.getAttribute("data-planche-fenetre-taille") === "40x30");
@@ -176,6 +184,31 @@ let regle = true;
 for (const [id, r] of Object.entries(attendus)) regle &&= ((await commande(id).getAttribute("title")) ?? "").includes(r) && (await commande(id).locator("svg").count()) === 1;
 check("chaque commande du panneau : icône et raccourci", regle);
 await page.screenshot({ path: `${OUT}/2-planche.png` });
+
+// D5 : ajouter les trois vues sur une troisième feuille et annuler d'un seul geste.
+await commande("nouvelle-feuille").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles).length === 3);
+const f3 = (await feuilles()).at(-1);
+const trio = panneau.locator("[data-planche-trio]");
+await trio.locator("summary").click();
+pas0 = await pas();
+await trio.locator("[data-planche-trio-poser]").click();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.feuilles[id].fenetres.length === 3, f3.id);
+const vuesD5 = (await feuilles()).find((f) => f.id === f3.id).fenetres;
+check("D5 : axonométrie, dessus et coupe en un pas avec une échelle commune", (await pas()) === pas0 + 1 &&
+  vuesD5[0].nature === "axonometrie" && vuesD5[1].nature === undefined && vuesD5[2].nature === "coupe" &&
+  new Set(vuesD5.map((w) => w.echelle)).size === 1);
+await page.locator("[data-planche-annuler]").click();
+await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.feuilles[id].fenetres.length === 0, f3.id);
+check("D5 : annuler retire seulement les trois vues ajoutées", (await feuilles()).length === 3);
+await panneau.locator(`[data-planche-feuille='${f3.id}'] button`).click();
+await trio.locator("summary").click();
+pas0 = await pas();
+await trio.locator("[data-planche-trio-jeu]").click();
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles).length === 6);
+check("D5 : jeu de trois feuilles, seules les nouvelles sont cochées en un pas", (await pas()) === pas0 + 1 &&
+  (await panneau.locator("[data-planche-feuille-cocher]:checked").count()) === 3 &&
+  !(await panneau.locator(`[data-planche-feuille='${f3.id}'] [data-planche-feuille-cocher]`).isChecked()));
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));
 await browser.close();

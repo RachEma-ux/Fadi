@@ -316,8 +316,8 @@ function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | n
 }
 
 /** Crée une feuille A3 paysage sans fenêtre (un pas). */
-export function creerFeuille(m: Modele, v: { readonly numero: string; readonly nom: string }): ResultatFeuille {
-  const f = { numero: v.numero.trim(), nom: v.nom.trim(), indice: "", format: 3 as const, sens: "paysage" as const, cartouche: { projet: "", phase: "", date: "" } };
+export function creerFeuille(m: Modele, v: { readonly numero: string; readonly nom: string; readonly cartouche?: Partial<Feuille["cartouche"]> }): ResultatFeuille {
+  const f = { numero: v.numero.trim(), nom: v.nom.trim(), indice: "", format: 3 as const, sens: "paysage" as const, cartouche: { projet: v.cartouche?.projet?.trim() ?? "", phase: v.cartouche?.phase?.trim() ?? "", date: v.cartouche?.date?.trim() ?? "" } };
   const e = verifierFeuille(f);
   if (e) return { ok: false, erreur: e };
   let id = "" as Id;
@@ -556,6 +556,9 @@ export interface FenetreComposee {
   /** La fenêtre sort du cadre de la feuille. */
   readonly depasse: boolean;
   readonly vide: boolean;
+  readonly perimee?: true;
+  /** Cadre géométrique mesurable (mm papier), à l’exclusion des titres et des vues sans échelle vraie. */
+  readonly mesurePapier?: { readonly largeur: number; readonly hauteur: number };
   /**
    * (C2, D1a) Symboles demandés : nord vrai posé, absent (Emplacement non saisi : rien n'est posé, l'interface le dit)
    * ou sans objet (vue qui n'est pas un plan). Absent = symboles non demandés.
@@ -600,6 +603,7 @@ export const CALQUE_HABILLAGE = "habillage";
 const LIBELLES_CALQUES = { dessin: "Dessin sans balise", cotes: "Cotes", habillage: "Cadre, cartouche et titres" };
 /** Libellés du cartouche et titre de la vue de dessus : fournis par l'interface (bilingue). */
 export interface LibellesFeuille {
+  readonly vuePerimee?: string;
   readonly projet: string;
   readonly phase: string;
   readonly titre: string;
@@ -878,6 +882,20 @@ function sommetsDistincts(l: readonly { readonly id: Id; readonly x: number; rea
   return r;
 }
 
+/** (C2, D5) Une référence explicite perdue ne doit pas produire silencieusement une autre vue. */
+function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): boolean {
+  if (w.nature === "detail" && w.detail) {
+    const src = fenetres.find((x) => x.id === w.detail?.source);
+    return !src || (src.nature !== "coupe" && src.nature !== "plan-etage") || vuePerimee(m, src, fenetres);
+  }
+  if (w.nature === "plan-etage" && w.etage) return verifierPlanEtage(m, w.etage) !== null;
+  if (w.nature === "coupe" && w.coupeVue) return verifierCoupe(m, w.coupeVue) !== null;
+  if (w.nature === "perspective" && w.perspective) return verifierPerspective(m, w.perspective) !== null;
+  if (w.nature === "axonometrie" || w.nature === "profil" || w.nature === "toiture" || w.elevation) return false;
+  return (w.scene !== null && !m.annotations?.scenes?.[w.scene]) ||
+    (w.coupe !== null && w.coupe !== "aucune" && !m.annotations?.plansDeCoupe?.[w.coupe]);
+}
+
 /** Compose une feuille : cadre, fenêtres de vue (plan vectoriel à l'échelle), titres des vues, cartouche. */
 export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): CompositionFeuille {
   const { largeur, hauteur } = dimensionsFeuille(f, f.rouleau ? longueurRouleau(m, f) : undefined);
@@ -896,7 +914,17 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
   const plagesFenetres: { readonly debut: number; readonly fin: number; readonly demi: ReadonlySet<string>; readonly plumes?: ReadonlyMap<string, number> }[] = [];
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
+  const perimees = new Set(f.fenetres.filter((w) => vuePerimee(m, w, f.fenetres)).map((w) => w.id));
   f.fenetres.forEach((w, i) => {
+    if (perimees.has(w.id)) {
+      const titre = l.vuePerimee ?? "Vue périmée : source indisponible";
+      const pose = poserTitreBrut(prims, w, `${i + 1} — ${titre}`, 0, { textes, titreEchelle: () => "", sep }, null);
+      const largeur = largeurTexte(`${i + 1} — ${titre}`, textes.titres);
+      const hauteur = Math.max(0, pose.bas - w.y);
+      const depasse = w.x < cadre.x || w.y < cadre.y || w.x + largeur > cadre.x + cadre.largeur || pose.bas > cadre.y + cadre.hauteur;
+      fenetres.push({ id: w.id, x: w.x, y: w.y, largeur, hauteur, echelle: w.echelle, titre, depasse, vide: true, perimee: true });
+      return;
+    }
     // (C2, D1a) Table des échelles du gabarit d'agence : plumes, unité et précision des cotes de cette échelle.
     const ligne = ligneDeLEchelle(m, w.echelle);
     const plumes = permis ? { ...(ligne?.plumes ?? EPAISSEURS_TRAITS), coupe: permis.coupe } : (ligne?.plumes ?? EPAISSEURS_TRAITS);
@@ -950,7 +978,8 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
       for (const q of garde) prims.push(q.genre === "poche" && rp.poche === "gris" ? { ...q, motif: null } : q);
     }
     const lw = (c.max.x - c.min.x) * k;
-    let hw = (c.max.y - c.min.y) * k;
+    const hauteurDessin = (c.max.y - c.min.y) * k;
+    let hw = hauteurDessin;
     // (C2, D3d) Habillage de la vue (repères, flèches, arêtes nommées, descentes) et tableau du profil sous le dessin.
     const ld3 = { ...LIBELLES_D3D, ...(l.profils ?? {}) };
     const hab = brut.habillage;
@@ -1087,14 +1116,14 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille): Comp
     }
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
-    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
+    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...((vv || w.nature === "detail") && !axo && !persp && p.traits.length && lw > 0 && hauteurDessin > 0 ? { mesurePapier: { largeur: lw, hauteur: hauteurDessin } } : {}), ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.
   // (C2, D4c) Tableau des points, légende des notes, symboles du gabarit et flèches de principe : habillage de la feuille.
-  reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre);
+  reperageFeuille(m, f, prims, { ...LIBELLES_D4C, ...(l.reperage ?? {}) }, sep, textes.cotes, cadre, perimees);
   rendreSortie(m, prims, f.sortie?.couleurs ?? "noir-blanc", style === "croquis", plagesFenetres);
-  const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective").map((w) => w.echelle))].sort((a, b) => a - b);
+  const echelles = [...new Set(f.fenetres.filter((w) => w.nature !== "perspective" && !perimees.has(w.id)).map((w) => w.echelle))].sort((a, b) => a - b);
   const debutCartouche = prims.length;
   // Cartouche : trois rangs de 9 mm ; libellé au-dessus de la valeur, un champ vide reste vide.
   const R = CARTOUCHE.rang;
@@ -1742,7 +1771,7 @@ export function centreSymboleFeuille(f: Feuille, s: SymbolePose): P2 | null {
 }
 
 /** Tableau des points, légende des notes (au-dessus du cartouche), symboles du gabarit, flèches de principe. */
-function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }): void {
+function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: LibellesD4c, sep: "." | ",", taille: number, cadre: { readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number }, perimees: ReadonlySet<string>): void {
   const rang = taille * 1.8;
   if (f.tableauPoints) {
     const t = lignesPoints(m, f, f.tableauPoints.systeme, sep, l);
@@ -1770,6 +1799,7 @@ function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: Li
   }
   const bib = f.symboles?.length ? symbolesGabarit(m) : [];
   for (const sp of f.symboles ?? []) {
+    if (sp.ancrageDetail && perimees.has(sp.ancrageDetail.fenetre)) continue;
     const def = bib.find((x) => x.nom === sp.nom);
     if (!def) continue;
     const centre = centreSymboleFeuille(f, sp);
@@ -1793,12 +1823,14 @@ function reperageFeuille(m: Modele, f: Feuille, prims: PrimitiveFeuille[], l: Li
 const idSuivant = (prefixe: string, ids: readonly string[]): string => `${prefixe}${Math.max(0, ...ids.map((x) => Number(x.slice(1)) || 0)) + 1}`;
 
 /** (212) Pose un point coordonné dans la fenêtre (numéro suivant de la feuille), un pas. */
-export function poserPointCoordonne(m: Modele, feuille: Id, fenetre: string, p: { readonly x: number; readonly y: number; readonly z: number }): ResultatFeuille & { readonly numero?: number } {
+export function poserPointCoordonne(m: Modele, feuille: Id, fenetre: string, p: { readonly x: number; readonly y: number; readonly z: number }, sommet?: Id): ResultatFeuille & { readonly numero?: number } {
   const f = m.annotations?.feuilles?.[feuille];
   const w = f?.fenetres.find((x) => x.id === fenetre);
   if (!f || !w) return { ok: false, erreur: "absent" };
   const numero = numeroPointSuivant(f);
-  const r = modifierFenetre(m, feuille, fenetre, { pointsCoordonnes: [...(w.pointsCoordonnes ?? []), { numero, p: { x: p.x, y: p.y, z: p.z } }] });
+  const point = sommet === undefined ? p : m.racine.sommets[sommet]?.position;
+  if (!point) return { ok: false, erreur: "points" };
+  const r = modifierFenetre(m, feuille, fenetre, { pointsCoordonnes: [...(w.pointsCoordonnes ?? []), { numero, p: { x: point.x, y: point.y, z: point.z }, ...(sommet !== undefined ? { sommet } : {}) }] });
   return r.ok ? { ...r, numero } : r;
 }
 

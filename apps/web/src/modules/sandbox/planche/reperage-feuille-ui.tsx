@@ -4,7 +4,7 @@
  * Interface seulement : les opérations sont celles du modèle (`feuilles.ts`), passées par la Planche.
  */
 import { useEffect, useState } from "react";
-import { aireSurfaceFenetre, pasCarroyage, traitsSymbole } from "@parcours/sandbox-planche-model";
+import { aireSurfaceFenetre, pasCarroyage, positionPointCoordonne, traitsSymbole } from "@parcours/sandbox-planche-model";
 import type { Feuille, FenetreVue, FenetreComposee, Id, ModificationFenetre, MotifHachure, NoteProjet, SymboleGabarit, Modele } from "@parcours/sandbox-planche-model";
 import { LANGUE_INTERFACE, t } from "../messages";
 
@@ -22,7 +22,7 @@ type P2 = { readonly x: number; readonly y: number };
 type P3 = { readonly x: number; readonly y: number; readonly z: number };
 export interface ActionsReperage {
   readonly changerMode: (e: EtatReperage | null) => void;
-  readonly poserPoint: (fenetre: string, p: P3) => void;
+  readonly poserPoint: (fenetre: string, p: P3, sommet: Id) => void;
   readonly retirerPoint: (numero: number) => void;
   readonly poserTableau: (x: number, y: number, systeme: "local" | "projete") => void;
   readonly retirerTableau: () => void;
@@ -127,6 +127,15 @@ export function AideReperage({ etat, s, donnees, actions }: { etat: EtatReperage
       {t("planche.feuilles.cotation.terminer")}
     </button>
   );
+  const optionSymbole = (x: SymboleGabarit) => {
+    const nonLus = traitsSymbole(x.svg).ignores;
+    return (
+      <option key={x.nom} value={x.nom} disabled={nonLus > 0} data-planche-reperage-non-lus={nonLus}>
+        {`${x.nom} · ${x.reel ? t("planche.feuilles.reperage.taille-reelle", { t: deux(x.taille) }) : t("planche.feuilles.reperage.taille-papier", { t: deux(x.taille) })}${nonLus > 0 ? ` · ${t("planche.feuilles.reperage.symbole-incomplet", { n: String(nonLus) })}` : ""}`}
+      </option>
+    );
+  };
+  const detailsTypes = donnees.symboles.filter((x) => x.categorie === "detail-type");
   return (
     <div className="inspecteur-aide planche-feuilles-reperage-aide" data-planche-reperage={etat.mode} data-planche-reperage-points={s.points.length}>
       {etat.mode === "point" && <span>{t("planche.feuilles.reperage.aide.point")}</span>}
@@ -189,14 +198,12 @@ export function AideReperage({ etat, s, donnees, actions }: { etat: EtatReperage
                 <label>
                   <span>{t("planche.feuilles.reperage.bibliotheque")}</span>
                   <select value={s.symboleChoisi?.nom ?? ""} onChange={(e) => s.setSymbole(e.target.value)} onKeyDown={arreter} data-planche-reperage-symbole>
-                    {donnees.symboles.map((x) => {
-                      const nonLus = traitsSymbole(x.svg).ignores;
-                      return (
-                        <option key={x.nom} value={x.nom} disabled={nonLus > 0} data-planche-reperage-non-lus={nonLus}>
-                          {`${x.nom} · ${x.reel ? t("planche.feuilles.reperage.taille-reelle", { t: deux(x.taille) }) : t("planche.feuilles.reperage.taille-papier", { t: deux(x.taille) })}${nonLus > 0 ? ` · ${t("planche.feuilles.reperage.symbole-incomplet", { n: String(nonLus) })}` : ""}`}
-                        </option>
-                      );
-                    })}
+                    {donnees.symboles.filter((x) => x.categorie !== "detail-type").map(optionSymbole)}
+                    {detailsTypes.length > 0 && (
+                      <optgroup label={t("planche.feuilles.reperage.details-types")} data-planche-details-types>
+                        {detailsTypes.map(optionSymbole)}
+                      </optgroup>
+                    )}
                   </select>
                 </label>
                 {s.detailActif && (
@@ -237,7 +244,7 @@ export function AideReperage({ etat, s, donnees, actions }: { etat: EtatReperage
 }
 
 /** Réglages de repérage d'une fenêtre : carroyage, système, points, notes posées, surfaces hachurées. */
-export function ReperageFenetre({ w, donnees, lecture, onModifier, actions }: { w: FenetreVue; donnees: DonneesReperage; lecture: boolean; onModifier: (v: ModificationFenetre) => void; actions: ActionsReperage }) {
+export function ReperageFenetre({ w, modele, donnees, lecture, onModifier, actions }: { w: FenetreVue; modele: Modele | undefined | null; donnees: DonneesReperage; lecture: boolean; onModifier: (v: ModificationFenetre) => void; actions: ActionsReperage }) {
   const enPlan = !w.elevation && (w.nature === undefined || w.nature === "plan-etage");
   const motifDe = (id: Id | undefined) => donnees.motifs.find((m) => m.id === id);
   const noteDe = (id: Id) => donnees.notes.find((n) => n.id === id);
@@ -258,12 +265,13 @@ export function ReperageFenetre({ w, donnees, lecture, onModifier, actions }: { 
       </p>
       {(w.pointsCoordonnes?.length ?? 0) > 0 && (
         <ul className="planche-feuilles-reperage-liste" data-planche-reperage-liste-points={w.pointsCoordonnes!.length}>
-          {w.pointsCoordonnes!.map((p) => (
-            <li key={p.numero}>
-              <b translate="no">{`P${p.numero}`}</b> <span>{`${trois(p.p.x)} ; ${trois(p.p.y)} ; ${trois(p.p.z)}`}</span>
+          {w.pointsCoordonnes!.map((p) => {
+            const q = modele ? positionPointCoordonne(modele, p) : p.sommet === undefined ? p.p : null;
+            return <li key={p.numero}>
+              <b translate="no">{`P${p.numero}`}</b> <span>{q ? `${trois(q.x)} ; ${trois(q.y)} ; ${trois(q.z)}` : t("planche.feuilles.coupe.non-evaluee")}</span>
               <button type="button" disabled={lecture} onClick={() => actions.retirerPoint(p.numero)} aria-label={t("planche.feuilles.reperage.retirer")} data-planche-reperage-retirer-point={p.numero}>×</button>
-            </li>
-          ))}
+            </li>;
+          })}
         </ul>
       )}
       {(w.notes?.length ?? 0) > 0 && (
