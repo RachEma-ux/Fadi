@@ -47,6 +47,35 @@ async function decor() {
 }
 
 describe("sessions de dessin — /projects/:id/sessions-dessin", () => {
+  it("F23.3 : une proposition appliquée via F19 garde le droit humain d’annuler et la provenance Agent",async()=>{
+    const d=await decor(),h=d.hote.client;
+    const url=`/projects/${d.projet}/sessions-dessin/${d.session}`;
+    await h.post(`${url}/participants`).send({userId:d.editeur.id});
+    expect((await h.put("/sandbox/planches/brouillon").send({nom:"Cuisine",modele:d.base,versionBase:0,operations:[]})).status).toBe(200);
+    const jet=await h.post("/sandbox/agents/jetons").send({nom:"Témoin",motDePasse:"correct-horse-battery",plancheId:"brouillon"});
+    expect(jet.status).toBe(201);
+    const face=Object.keys(d.base.racine.faces)[0]!;
+    const ids=[face,...Object.keys(d.base.racine.aretes)];
+    const lot={versionBase:1,portee:{genre:"selection",ids},demande:"Déplacement",
+      proposition:{contrat:"planche-actions/1",nom:"Opération agent témoin",actions:[{action:"deplacer",params:{elements:face,vecteur:[0,0,1]}}]}};
+    const p=await request(app).post("/mcp/planche").set("Authorization",`Bearer ${jet.body.jeton}`)
+      .send({jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"planche_proposer",arguments:{plancheId:"brouillon",lot}}});
+    expect(p.body.result.structuredContent.etat).toBe("attente");
+    const id=p.body.result.structuredContent.propositionId as string;
+    const l=(await h.get("/sandbox/agents/propositions/brouillon")).body.propositions[0];
+    const delta=differencePlanche(d.base,deplacer(d.base,[face],v3(0,0,1)).modele)!;
+    const donnees={baseSeq:0,delta,requestId:"f233-essai",libelle:"Nom navigateur ignoré",
+      propositionAgent:{planche:"brouillon",id,empreinte:l.empreinte}};
+    expect((await d.editeur.client.post(`${url}/operations`).send(donnees)).status).toBe(404);
+    const a=await h.post(`${url}/operations`).send(donnees);
+    expect(a.status).toBe(201);
+    const ops=(await d.editeur.client.get(url)).body.operations;
+    expect(ops).toHaveLength(1);
+    expect(ops[0]).toMatchObject({seq:1,auteur:"Agent",auteurId:d.hote.id,libelle:"Opération agent témoin"});
+    const annule=differencePlanche(appliquerDeltaPlanche(d.base,ops[0].delta),d.base)!;
+    expect((await h.post(`${url}/operations`).send({baseSeq:1,delta:annule,annule:1,requestId:"f233-annule",libelle:"Annuler"})).status).toBe(201);
+  });
+
   it("dessin de départ de plus de 256 ko : lu par la limite dédiée de 8 Mo, pas refusé par la limite générale (codex PR #578)", async () => {
     const d = await decor();
     let gros = modeleVide();

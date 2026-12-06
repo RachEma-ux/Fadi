@@ -1,3 +1,5 @@
+import { appliquerPropositionDansTransaction,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
+import { propositionsAgents } from "../lib/sandbox-agents.js";
 /**
  * Dessiner à plusieurs (cas 4, lot C1, étape 6, D1-F19-034 ; option 11a accordée par le maître d'ouvrage le
  * 29 novembre 2026) — routes des sessions de dessin de la Planche, montées sous `/projects/:projectId/sessions-dessin`.
@@ -26,7 +28,7 @@ import { Router, type Request, type Response } from "express";
 import express from "express";
 import { z } from "zod";
 import type { PoolClient } from "pg";
-import { appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
+import { differencePlanche,appliquerDeltaPlanche, cibleReservable, estDeltaPlanche, lireModelePlanche, operationsAnnulees, reporterOperation, reservationTouchee, type DeltaPlanche, type Modele, type ReservationSession } from "@parcours/sandbox-planche-model";
 import { pool } from "../db/client.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { accessAllows, loadProjectAccess, projectOr404 } from "../lib/owned-project.js";
@@ -53,7 +55,7 @@ const ouverture = z.object({ plancheId, nom: z.string().trim().max(120), modele:
 const invitation = z.object({ userId: identifiant, droit: droitSchema.optional() }).strict();
 const changementDroit = z.object({ droit: droitSchema }).strict();
 const reservation = z.object({ genre: z.enum(["objet", "balise"]), cible: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) }).strict();
-const operation = z.object({ baseSeq: z.number().int().min(0), delta: z.unknown(), libelle: z.string().trim().max(120), requestId: identifiant, annule: z.number().int().min(1).optional() }).strict();
+const operation = z.object({ baseSeq: z.number().int().min(0), delta: z.unknown(), libelle: z.string().trim().max(120), requestId: identifiant, annule: z.number().int().min(1).optional(), propositionAgent:refPropositionAgentSchema.optional() }).strict();
 
 interface LigneSession {
   id: string;
@@ -172,8 +174,8 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
   await exigerParticipant(s.id, userId);
   const depuis = req.query["depuis"] === undefined ? null : Number(req.query["depuis"]);
   if (depuis !== null && (!Number.isInteger(depuis) || depuis < 0)) throw new Refus(422, "invalid_query", "Numéro d'opération attendu.");
-  const ops = await pool.query<{ seq: number; auteur_id: string; libelle: string; delta: DeltaPlanche; annule: number | null; cree_le: Date }>(
-    "SELECT seq, auteur_id, libelle, delta, annule, cree_le FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND seq > $2 ORDER BY seq", [s.id, depuis ?? 0]);
+  const ops = await pool.query<{ seq: number; auteur_id: string; libelle: string; delta: DeltaPlanche; annule: number | null; cree_le: Date; proposition_agent_id:string|null }>(
+    "SELECT seq, auteur_id, libelle, delta, annule, cree_le, proposition_agent_id FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND seq > $2 ORDER BY seq", [s.id, depuis ?? 0]);
   const noms = await nomsDe([...new Set(ops.rows.map((o) => o.auteur_id))]);
   const base = depuis === null ? (await pool.query<{ modele_base: unknown }>("SELECT modele_base FROM sandbox_sessions_dessin WHERE id = $1", [s.id])).rows[0]!.modele_base : undefined;
   const connectes = new Set(hubDessin()?.connectes(s.id) ?? []);
@@ -183,7 +185,7 @@ sessionsDessinRouter.get("/:id", route(async (req, res, projectId, userId) => {
     droit: await droitDansSession(s.id, userId) ?? "lecture",
     ...(base !== undefined ? { modeleBase: base } : {}),
     reservations: await reservationsDe(pool, s.id),
-    operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: noms.get(o.auteur_id) ?? "", libelle: o.libelle, delta: o.delta, annule: o.annule, creeLe: o.cree_le.toISOString() })),
+    operations: ops.rows.map((o) => ({ seq: o.seq, auteurId: o.auteur_id, auteur: o.proposition_agent_id ? "Agent" : (noms.get(o.auteur_id) ?? ""), libelle: o.libelle, delta: o.delta, annule: o.annule, creeLe: o.cree_le.toISOString() })),
   });
 }));
 
@@ -287,7 +289,11 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
   await sessionDuProjet(pool, projectId, sessionId);
   await exigerParticipant(sessionId, userId);
   if ((await droitDansSession(sessionId, userId)) !== "dessine") throw new Refus(403, "lecture_seule", "Vous suivez cette session en lecture : demandez à l’hôte le droit de dessiner.");
-  const r = await enTransaction(async (c) => {
+  const ref=corps.data.propositionAgent;
+  if(ref&&corps.data.annule!==undefined)throw new Refus(422,"invalid_body","Une proposition ne peut pas annuler une opération.");
+  let reservationAgent:ReturnType<typeof propositionsAgents.reserver>=null;
+  let r;
+  try{r = await enTransaction(async (c) => {
     const s = await sessionDuProjet(c, projectId, sessionId, true);
     if (s.statut !== "ouverte") throw new Refus(409, "session_close", "Cette session est close.");
     const deja = (await c.query<{ seq: number; delta: DeltaPlanche }>("SELECT seq, delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 AND auteur_id = $2 AND request_id = $3", [s.id, userId, corps.data.requestId])).rows[0];
@@ -306,7 +312,21 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
     const ops = (await c.query<{ seq: number; delta: DeltaPlanche }>("SELECT seq, delta FROM sandbox_sessions_dessin_operations WHERE session_id = $1 ORDER BY seq", [s.id])).rows;
     let modeleBase: Modele = base;
     for (const o of ops) if (o.seq <= corps.data.baseSeq) modeleBase = appliquerDeltaPlanche(modeleBase, o.delta);
-    const report = reporterOperation(modeleBase, ops.filter((o) => o.seq > corps.data.baseSeq).map((o) => o.delta), delta);
+    let deltaApplique=delta,libelle=corps.data.libelle,propositionId:string|null=null;
+    if(ref){
+      if(ref.planche!==s.planche_id||s.hote_id!==userId)throw new Refus(404,"not_found","Proposition introuvable pour cette session.");
+      if(corps.data.baseSeq!==s.seq)throw new Refus(409,"perimee","La session de dessin a changé.");
+      const a=propositionsAgents.reserver(userId,ref.planche,ref.id,ref.empreinte);
+      if(!a)throw new Refus(404,"not_found","Proposition introuvable.");
+      reservationAgent=a;
+      const resultat=await appliquerPropositionDansTransaction(c,a,modeleBase);
+      if(!resultat.ok){a.fermer(resultat.motif==="perimee"?"perimee":"refusee");throw new Refus(409,resultat.motif,"Proposition refusée.");}
+      const nouveau=differencePlanche(modeleBase,resultat.modele);
+      if(!estDeltaPlanche(nouveau))throw new Refus(409,"illisible","Delta de la proposition illisible.");
+      if(Buffer.byteLength(JSON.stringify(nouveau))>BORNES_DESSIN.octetsOperation)throw new Refus(413,"trop_grande","Opération trop grande.");
+      deltaApplique=nouveau;libelle=resultat.libelle;propositionId=resultat.journalId;
+    }
+    const report = reporterOperation(modeleBase, ops.filter((o) => o.seq > corps.data.baseSeq).map((o) => o.delta), deltaApplique);
     if (!report.ok) {
       throw new Refus(409, report.motif === "conflit" ? "conflit" : "illisible",
         report.motif === "conflit" ? "Quelqu’un a changé la même chose entre-temps : votre opération n’est pas enregistrée." : "Votre opération ne s’applique plus au dessin enregistré : elle n’est pas enregistrée.",
@@ -322,11 +342,18 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
     }
     const seq = s.seq + 1;
     await c.query(
-      "INSERT INTO sandbox_sessions_dessin_operations (session_id, seq, auteur_id, libelle, delta, annule, request_id) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)",
-      [s.id, seq, userId, corps.data.libelle, JSON.stringify(report.delta), corps.data.annule ?? null, corps.data.requestId]);
+      "INSERT INTO sandbox_sessions_dessin_operations (session_id, seq, auteur_id, libelle, delta, annule, request_id, proposition_agent_id) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)",
+      [s.id, seq, userId, libelle, JSON.stringify(report.delta), corps.data.annule ?? null, corps.data.requestId,propositionId]);
     await c.query("UPDATE sandbox_sessions_dessin SET seq = $2 WHERE id = $1", [s.id, seq]);
     return { seq, delta: report.delta, rejoue: false };
   });
+  const agent=reservationAgent as ReturnType<typeof propositionsAgents.reserver>;
+  agent?.fermer("appliquee");
+  }catch(e){
+    const agent=reservationAgent as ReturnType<typeof propositionsAgents.reserver>;
+    agent?.fermer(e instanceof Refus?"refusee":"attente");
+    throw e;
+  }
   if (!r.rejoue) hubDessin()?.operation(sessionId, r.seq, userId);
   res.status(r.rejoue ? 200 : 201).json({ seq: r.seq, delta: r.delta, rejoue: r.rejoue });
 }));

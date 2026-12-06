@@ -7,6 +7,7 @@
  * le jeton n'est montré qu'une fois, puis révocable. L'adresse du serveur et le relais local se copient ici ; le journal
  * montre ce que l'agent a lu. Rien n'est écrit dans la Planche par l'agent.
  */
+import { PanneauPropositionsAgents,type PropsPropositionsAgents } from "./panneau-propositions-agents";
 import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
@@ -62,10 +63,11 @@ export interface PropsPanneauAgents {
   readonly origine: string;
   readonly onFermer: () => void;
   readonly versionVue: number | null;
+  readonly propositions?:Omit<PropsPropositionsAgents,"planche">;
   readonly lireVue: (d:DemandeVueAgent) => Promise<ReponseVueAgent>;
 }
 
-export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue }: PropsPanneauAgents) {
+export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer, versionVue, lireVue,propositions }: PropsPanneauAgents) {
   const [jetons, setJetons] = useState<readonly JetonAgentLu[]>([]);
   const [journal, setJournal] = useState<readonly EvenementAgentLu[]>([]);
   const [nom, setNom] = useState("");
@@ -178,7 +180,8 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       </header>
       <div className="canevas-panneau-corps planche-agents-corps">
         <p className="planche-agents-note">{t("planche.agents.note")}</p>
-        {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>
+        {propositions&&<PanneauPropositionsAgents key={plancheId} planche={plancheId} {...propositions}/>}
+      {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>
           <h4>{t("planche.agents.vue.titre")}</h4>
           {demandes.map(d=><div key={d.id} data-planche-agents-demande={d.id}>
             <p>{t(d.type==="capture"?"planche.agents.vue.demande-capture":"planche.agents.vue.demande-selection",{nom:d.nomJeton})}</p>

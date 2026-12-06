@@ -105,7 +105,7 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await request(app).get("/mcp/planche")).status).toBe(405);
     const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
     expect(init.body.result.serverInfo.name).toBe("fadi-planche");
-    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture"]);
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat"]);
   });
 
   it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
@@ -143,6 +143,42 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await outil(toutes.jeton, "planche_lire", { plancheId: "absente" })).structuredContent.error).toBe("not_found");
     // Le dernier usage est noté.
     expect((await a.get("/sandbox/agents/jetons")).body.jetons.every((j: { dernierUsageLe: string | null }) => j.dernierUsageLe !== null)).toBe(true);
+  });
+
+  it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{
+    const a=await compte("f233-a@example.com"),b=await compte("f233-b@example.com");
+    await enregistrer(a,"maison","Planche test F23.3");
+    await enregistrer(b,"maison","Autre compte");
+    const j=await creerJeton(a,"maison"),autre=await creerJeton(a,"maison","Deuxième agent");
+    const avant=(await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent;
+    const cible=Object.keys(avant.modele.racine.faces)[0]!;
+    const ids=[cible,...Object.keys(avant.modele.racine.aretes)];
+    const lot={versionBase:1,demande:"Déplacer la face",portee:{genre:"selection",ids},
+      proposition:{contrat:"planche-actions/1",nom:"Déplacement confirmé",actions:[{action:"deplacer",params:{elements:cible,vecteur:[0,0,1]}}]}};
+    const q={plancheId:"maison",lot};
+    const p=await outil(j.jeton,"planche_proposer",q);
+    expect(p.structuredContent.etat).toBe("attente");
+    const id=p.structuredContent.propositionId as string;
+    expect((await outil(autre.jeton,"planche_proposition_etat",{plancheId:"maison",propositionId:id})).structuredContent.etat).toBe("indisponible");
+    expect((await b.get("/sandbox/agents/propositions/maison")).body.propositions).toEqual([]);
+    const l=(await a.get("/sandbox/agents/propositions/maison")).body.propositions[0];
+    expect(l.id).toBe(id);
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent).toEqual(avant);
+    const adresse="/sandbox/agents/propositions/accepter";
+    const reference={id,planche:"maison",empreinte:l.empreinte};
+    expect((await b.post(adresse).send(reference)).status).toBe(404);
+    const r=await a.post(adresse).send(reference);
+    expect(r.status).toBe(200);
+    expect(r.body.version).toBe(2);
+    expect(r.body.libelle).toBe("Déplacement confirmé");
+    expect((await a.post(adresse).send(reference)).status).toBe(404);
+    const historique=(await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions;
+    expect(historique).toHaveLength(1);
+    expect(historique[0]).toMatchObject({acteur:"agent",empreinte:l.empreinte,demande:{demande:lot.demande}});
+    const replay=await a.post(`/sandbox/agents/propositions/maison/${id}/rejouer`);
+    expect(replay.status).toBe(200);
+    expect((await outil(j.jeton,"planche_lire",{plancheId:"maison"})).structuredContent.version).toBe(2);
+    expect((await outil(j.jeton,"planche_proposer",q)).structuredContent.motif).toBe("perimee");
   });
 
   it("quantités natives versionnées : surface 12 m², volume non évalué et aucun changement de Planche", async () => {

@@ -15,11 +15,12 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
 import { eq } from "drizzle-orm";
-import { db } from "../db/client.js";
+import { db,pool } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { verifyPassword } from "../lib/auth.js";
-import { demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
+import { propositionsAgents,listerPropositionsAgent,rejouerPropositionAgent,refuserPropositionAgent,demandesVueAgent, repondreVueAgent, creerJetonAgentPlanche, jetonAgentPlancheSchema, journalAgentsPlanche, listerJetonsAgentPlanche, revoquerJetonAgentPlanche } from "../lib/sandbox-agents.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import { appliquerPropositionDansTransaction,refPropositionAgentSchema } from "../lib/sandbox-agents-propositions-commit.js";
 
 const prive = (_req: unknown, res: Response, next: () => void) => {
   res.setHeader("Cache-Control", "private, no-store");
@@ -58,6 +59,61 @@ sandboxAgentsRouter.post("/vue/:id/reponse",express.json({limit:"250kb"}),async 
 });
 
 sandboxAgentsRouter.use(express.json({ limit: "16kb" }));
+
+sandboxAgentsRouter.get("/propositions/:planche",async(req,res)=>{
+  const planche=String(req.params["planche"]);
+  if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
+  res.json({propositions:await listerPropositionsAgent(req.user!.id,planche)});
+});
+sandboxAgentsRouter.post("/propositions/:planche/:id/refuser",async(req,res)=>{
+  const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
+  const d=z.object({empreinte:z.string().regex(/^[0-9a-f]{64}$/)}).strict().safeParse(req.body);
+  if(!IDENTIFIANT_PLANCHE.test(planche)||!id.success||!d.success)return void res.status(400).json({error:"invalid_input"});
+  if(!refuserPropositionAgent(req.user!.id,planche,id.data,d.data.empreinte))return void res.status(404).json({error:"not_found"});
+  res.json({ok:true});
+});
+
+// L'accord humain fait sauver le résultat re-simulé et son journal dans la même transaction.
+sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
+  const lu=refPropositionAgentSchema.safeParse(req.body);
+  if(!lu.success)return void res.status(400).json({error:"invalid_input"});
+  const compte=req.user!.id,d=lu.data;
+  const r=propositionsAgents.reserver(compte,d.planche,d.id,d.empreinte);
+  if(!r)return void res.status(404).json({error:"not_found"});
+  let c;
+  try{
+    c=await pool.connect();
+    await c.query("BEGIN");
+    await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
+    const a=await appliquerPropositionDansTransaction(c,r);
+    if(!a.ok){await c.query("ROLLBACK");r.fermer(a.motif==="perimee"?"perimee":"refusee");return void res.status(409).json({error:a.motif});}
+    const texte=JSON.stringify(a.modele),taille=Buffer.byteLength(texte);
+    if(taille>8*1024*1024){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}
+    const b=await c.query<{version:number;nom:string;modifie_le:Date}>(
+      "UPDATE sandbox_planches SET modele=$3::jsonb, taille=$4, version=version+1, modifie_le=now() WHERE proprietaire_id=$1 AND id=$2 RETURNING version,nom,modifie_le",
+      [compte,d.planche,texte,taille]);
+    const l=b.rows[0];if(!l)throw new Error("Planche absente sous verrou");
+    await c.query("COMMIT");r.fermer("appliquee");
+    res.json({id:d.planche,version:l.version,nom:l.nom,modifieLe:l.modifie_le.toISOString(),modele:a.modele,libelle:a.libelle});
+  }catch(e){
+    await c?.query("ROLLBACK").catch(()=>undefined);r.fermer("attente");throw e;
+  }finally{c?.release();}
+});
+sandboxAgentsRouter.get("/propositions/:planche/journal",async(req,res)=>{
+  const planche=String(req.params["planche"]);
+  if(!IDENTIFIANT_PLANCHE.test(planche))return void res.status(400).json({error:"invalid_input"});
+  const r=await pool.query<{id:string;empreinte:string;demande:unknown;cree_le:Date}>(
+    "SELECT id,empreinte,demande,cree_le FROM sandbox_agents_propositions_acceptees WHERE proprietaire_id=$1 AND planche_id=$2 ORDER BY cree_le DESC,id LIMIT 50",
+    [req.user!.id,planche]);
+  res.json({propositions:r.rows.map(x=>({...x,acteur:"agent",date:x.cree_le.toISOString()}))});
+});
+
+sandboxAgentsRouter.post("/propositions/:planche/:id/rejouer",async(req,res)=>{
+  const planche=String(req.params["planche"]),id=z.string().uuid().safeParse(req.params["id"]);
+  if(!IDENTIFIANT_PLANCHE.test(planche)||!id.success)return void res.status(400).json({error:"invalid_input"});
+  if(!await rejouerPropositionAgent(req.user!.id,planche,id.data))return void res.status(409).json({error:"indisponible"});
+  res.json({ok:true});
+});
 
 sandboxAgentsRouter.get("/jetons", async (req, res) => {
   res.json(await listerJetonsAgentPlanche(req.user!.id));

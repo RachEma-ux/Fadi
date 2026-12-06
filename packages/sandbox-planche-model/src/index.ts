@@ -190,3 +190,6 @@ export * from "./revision-feuille.js";
 
 export * from "./gabarits-documentaires.js";
 export * from "./edition-gabarits-documentaires.js";
+
+export * from "./agents-propositions.js";
+export * from "./agents-propositions-pont.js";

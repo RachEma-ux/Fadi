@@ -230,7 +230,7 @@ export class ApiSessionsDessin {
     return json<{ reservations: unknown }>(this.appel, `${adresseSession(projet, id)}/reservations/${genre}/${encodeURIComponent(cible)}`, { method: "DELETE" });
   }
 
-  operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number }) {
+  operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number; propositionAgent?:{planche:string;id:string;empreinte:string} }) {
     return json<{ seq: number; delta: DeltaPlanche; rejoue: boolean }>(this.appel, `${adresseSession(projet, id)}/operations`, { method: "POST", body: JSON.stringify(o) });
   }
 }
@@ -323,6 +323,25 @@ export class SuiviSession {
     return true;
   }
 
+  /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
+  async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
+    if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,avant))return false;
+    const delta=differencePlanche(avant,apres);if(!delta)return false;
+    this.enRoute=true;
+    try{
+      const r=await this.api.operation(this.projet,this.id,{baseSeq:this.seq,delta,libelle,requestId:nouvelIdRequete("agent"),propositionAgent});
+      const nouvelles=await this.relire();
+      if(!this.arrete&&!this.file.length&&nouvelles.length)this.rappels.dessin(this.dessin,nouvelles);
+      return r.genre==="ok";
+    }finally{
+      this.enRoute=false;
+      if(this.relectureDemandee){this.relectureDemandee=false;void this.relire().then(n=>{
+        if(n.length&&!this.arrete&&!this.file.length&&!this.enRoute)this.rappels.dessin(this.dessin,n);
+      });}
+      if(this.file.length)void this.vider();
+      this.rappels.etat();
+    }
+  }
   /** Le serveur annonce une opération enregistrée : relue maintenant, ou après l'envoi en cours. */
   annonce(seq: number): void {
     if (seq <= this.seq) return;

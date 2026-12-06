@@ -216,6 +216,8 @@ export interface OptionsAblanc {
   readonly selection?: readonly Id[];
   /** Portée : seuls ces éléments (et ceux que la proposition crée) peuvent être modifiés ou effacés. Absent = aucune borne. */
   readonly portee?: readonly Id[];
+  /** F23.3 : chaque étape et les cibles qu’elle désigne, et pas seulement le diff final. */
+  readonly controlerChaqueEtape?: boolean;
 }
 
 export type RefusAblanc =
@@ -258,6 +260,10 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   const avant = contexte(modele, dans);
   const f = creerFonctionsPlanche(modele, { ...(dans !== undefined ? { dans } : {}), ...(options.selection ? { selection: options.selection } : {}) });
   const resultats: (Id | readonly Id[] | null)[] = [];
+  const admis=options.controlerChaqueEtape&&options.portee?new Set(options.portee):null;
+  const refusPortee=(elements:readonly Id[])=>refuser({genre:"hors_portee",elements:[...new Set(elements)].sort(),
+    message:"La proposition touche un élément hors de la portée donnée."});
+  let avantEtape=avant;
   const resoudre = (v: unknown, i: number): unknown => {
     const un = (r: string): Id | readonly Id[] => {
       const m = MOTIF_REF.exec(r);
@@ -278,14 +284,27 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
         if (val === undefined) return undefined;
         const r = q.genre === "id" || q.genre === "ids" ? resoudre(val, i) : val;
         // « face » attend un seul identifiant : une référence vers une liste d'un seul élément est admise.
+        if(admis&&(q.genre==="id"||q.genre==="ids")){
+          const ids=typeof r==="string"?[r]:Array.isArray(r)?r as Id[]:[];
+          if(ids.some(id=>!admis.has(id))){throw new RefusPortee(ids.filter(id=>!admis.has(id)));}
+        }
         if (q.genre === "id" && Array.isArray(r)) { if (r.length !== 1) throw new RefusReference(i, String(val)); return r[0]; }
         return r;
       });
       // Paramètre facultatif absent en dernière position : la fonction garde sa valeur par défaut.
       while (args.length > 0 && args[args.length - 1] === undefined) args.pop();
       const r = f.api[def.id](...args);
+      if(admis){
+        const apres=contexte(f.modele(),dans);
+        const b=bilanEntre(avantEtape,apres);
+        const hors=[...b.modifies,...b.effaces].filter(id=>!admis.has(id));
+        if(hors.length)return refusPortee(hors);
+        for(const id of b.crees)admis.add(id);
+        avantEtape=apres;
+      }
       resultats.push(def.rend === "rien" ? null : (r as Id | readonly Id[] | null) ?? null);
     } catch (e) {
+      if (e instanceof RefusPortee) return refusPortee(e.elements);
       if (e instanceof RefusReference) return refuser({ genre: "action", action: i, cle: "reference", message: `${def.id} : « ${e.ref} » ne vise aucun élément.` });
       if (e instanceof ErreurScript) return refuser({ genre: "action", action: i, cle: e.cle, message: e.message });
       return refuser({ genre: "action", action: i, cle: "execution", message: e instanceof Error ? e.message : String(e) });
@@ -303,4 +322,8 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
 
 class RefusReference extends Error {
   constructor(readonly action: number, readonly ref: string) { super(ref); }
+}
+
+class RefusPortee extends Error {
+  constructor(readonly elements:readonly Id[]){super("hors_portee");}
 }

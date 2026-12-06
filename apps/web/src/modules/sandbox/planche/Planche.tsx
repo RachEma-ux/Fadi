@@ -958,6 +958,9 @@ import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, ty
 import { BoutonAgents, PanneauAgents } from "./panneau-agents";
 import { pngPourAgent } from "./agents-image";
 import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
+import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
+import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
+import { lignesPropositionAgent } from "./apercu-proposition-agent";
 import { PanneauPropositions } from "./panneau-propositions";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
@@ -13730,10 +13733,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (panneau !== "conge") return;
     setMessage(erreurConge ?? texteApercuConge ?? t("planche.conge.aucun"));
   }, [panneau, erreurConge, texteApercuConge]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [surbrillanceAgent,setSurbrillanceAgent]=useState<{base:Modele; lignes:ReturnType<typeof lignesPropositionAgent>}|null>(null);
+  const surbrillerPropositionAgent=useCallback((p:PropositionAgentLue|null,cible?:string)=>{
+    const base=histRef.current.present.modele;
+    if(!p||p.perimee||dansRef.current||p.base!==empreintePropositionPlanche(base))return setSurbrillanceAgent(null);
+    const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    setSurbrillanceAgent(r.ok?{base,lignes:lignesPropositionAgent(base,r.modele,r.bilan,cible)}:null);
+  },[]);
   // Aperçu dans la vue : nouvelles arêtes en bleu, refus en rouge (repère du contexte ouvert).
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if(panneau==="agents")return v.poserApercuConge(surbrillanceAgent?.base===hist.present.modele?surbrillanceAgent.lignes:null);
     if (panneau !== "conge" || modeConge === "aucun") return v.poserApercuConge(null);
     const m = hist.present.modele;
     const M = dans ? matriceChemin(m, chemin) ?? IDENTITE : IDENTITE;
@@ -13758,7 +13769,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       }
     }
     v.poserApercuConge({ bleu, rouge });
-  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [panneau, modeConge, apercuC3, apercuC2, dans, chemin, surbrillanceAgent]); // eslint-disable-line react-hooks/exhaustive-deps
   const executerConge = () => {
     if (panneau === "conge") return setPanneau(null);
     setPanneau("conge");
@@ -14848,6 +14859,45 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     } finally {
       setSesOccupe(false);
     }
+  };
+  const verifierPropositionAgent=(p:PropositionAgentLue):"perimee"|"indisponible"|null=>{
+    if(readOnly||dansRef.current||Date.now()>=p.expiration||(sessionUi&&(sessionUi.droit!=="dessine"||sessionUi.moi!==sessionUi.session.hoteId||sessionUi.session.plancheId!==indexRef.current.courante)))return "indisponible";
+    const m=histRef.current.present.modele;
+    if(p.perimee||p.base!==empreintePropositionPlanche(m))return "perimee";
+    return null;
+  };
+  const appliquerPropositionAgent=async(p:PropositionAgentLue):Promise<"perimee"|"portee"|"indisponible"|null>=>{
+    const refuse=verifierPropositionAgent(p);if(refuse)return refuse;
+    const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
+    const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
+    const actuelle=()=>indexRef.current.courante===id&&histRef.current.present.modele===base&&
+      suiviSessionRef.current===session&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
+    const simulation=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    if(!simulation.ok)return simulation.raison==="portee"?"portee":"perimee";
+    if(!actuelle())return "perimee";
+    if(session){
+      const ref={planche:id,id:p.id,empreinte:p.empreinte};
+      return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
+    }
+    const suivi=await lireSuivi();
+    if(suivi.versions[id]!==p.demande.versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
+    try{
+      const r=await apiAgentsPlanche.accepterProposition(id,p);
+      if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
+      const dessin=lireModelePlanche(r.modele);
+      if(!dessin||r.id!==id)return "indisponible";
+      await synchro.resoudre(id,{genre:"adopter",version:r.version});
+      if(!actuelle())return "perimee";
+      poserHistorique(enregistrer(histRef.current,dessin,r.libelle,false),{distant:true,auteur:t("planche.agents.proposition.auteur")});
+      const e=await empreinteDessin(dessin,r.nom);
+      await ecrireSuivi(x=>({...x,empreintes:{...(x.empreintes??{}),[id]:e}}));
+      setEtatsServeur(x=>({...x,[id]:{genre:"enregistre",version:r.version,modifieLe:r.modifieLe}}));
+      return null;
+    }catch(e){return e instanceof RefusAgents&&(e.code==="perimee"||e.code==="portee")?e.code:"indisponible";}
+  };
+  const rejouerPropositionAgent=async(p:JournalPropositionAgent)=>{
+    try{return (await apiAgentsPlanche.rejouerProposition(indexRef.current.courante,p.id)).ok;}
+    catch{return false;}
   };
   const quitterSessionUi = async () => {
     const s = sessionUiRef.current;
@@ -16466,7 +16516,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       <BoutonAgents picto={COMMANDES_AGENTS[0]!.picto} ouvert={panneau === "agents"} onBasculer={() => setPanneau(panneau === "agents" ? null : "agents")} />
       {panneau === "agents" && (
         <PanneauAgents key={indexPlanches.courante} plancheId={indexPlanches.courante} nomPlanche={nomCourant}
-          versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null} lireVue={lireVuePourAgent} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
+          versionVue={etatServeur.genre==="enregistre"?etatServeur.version:null} lireVue={lireVuePourAgent}
+          propositions={{verifier:verifierPropositionAgent,surbrillance:surbrillerPropositionAgent,appliquer:appliquerPropositionAgent,rejouer:rejouerPropositionAgent}} picto={COMMANDES_AGENTS[0]!.picto} origine={typeof location === "undefined" ? "" : location.origin} onFermer={() => setPanneau(null)} />
       )}
 
       {/* Volet : au bureau, `display: contents` (barre d'outils à gauche, pied en bas, comme avant) ; au téléphone,

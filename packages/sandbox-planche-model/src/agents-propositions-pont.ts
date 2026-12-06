@@ -1,0 +1,69 @@
+/** État de proposition borné. Le journal durable est écrit uniquement dans la transaction d'application. */
+import type { BilanProposition } from "./agents-planche.js";
+import type { DemandePropositionAgent } from "./agents-propositions.js";
+
+export const DUREE_PROPOSITION_AGENT_MS=10*60*1000;
+export const MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE=4;
+export const MAX_PROPOSITION_EN_ATTENTE_GLOBALE=64;
+export interface ClePropositionAgent {
+  readonly compte:string;
+  readonly jeton:string;
+  readonly planche:string;
+}
+export interface PropositionEnAttente extends ClePropositionAgent {
+  readonly id:string;
+  readonly empreinte:string;
+  readonly expiration:number;
+  readonly nomJeton:string;
+  readonly base:string;
+  readonly demande:DemandePropositionAgent;
+  readonly bilan:BilanProposition;
+}
+export type VerdictPropositionAgent="attente"|"appliquee"|"refusee"|"perimee"|"indisponible";
+const meme=(a:ClePropositionAgent,b:ClePropositionAgent)=>a.compte===b.compte&&a.jeton===b.jeton&&a.planche===b.planche;
+export function creerFilePropositionsAgents(o:{maintenant:()=>number;id:()=>string;programmer:(fn:()=>void,ms:number)=>void}){
+  type Etat={d:PropositionEnAttente;v:Exclude<VerdictPropositionAgent,"indisponible">;reservation:symbol|null};
+  const demandes=new Map<string,Etat>();
+  const nettoyer=()=>{
+    const maintenant=o.maintenant();
+    for(const [id,e] of demandes)if(!e.reservation&&e.d.expiration<=maintenant)demandes.delete(id);
+  };
+  return {
+    ajouter(d:Omit<PropositionEnAttente,"id"|"expiration">):PropositionEnAttente|null{
+      nettoyer();
+      if(demandes.size>=MAX_PROPOSITION_EN_ATTENTE_GLOBALE||[...demandes.values()].filter(e=>e.d.compte===d.compte&&e.v==="attente").length>=MAX_PROPOSITION_EN_ATTENTE_PAR_COMPTE)return null;
+      const id=o.id(),expiration=o.maintenant()+DUREE_PROPOSITION_AGENT_MS;
+      if(demandes.has(id))return null;
+      const p={...d,id,expiration};
+      demandes.set(id,{d:p,v:"attente",reservation:null});
+      o.programmer(nettoyer,DUREE_PROPOSITION_AGENT_MS);
+      return p;
+    },
+    lister(compte:string,planche:string){
+      nettoyer();
+      return [...demandes.values()].flatMap(e=>e.v==="attente"&&!e.reservation&&e.d.compte===compte&&e.d.planche===planche?[e.d]:[]);
+    },
+    statut(cle:ClePropositionAgent,id:string):VerdictPropositionAgent{
+      nettoyer();const e=demandes.get(id);
+      return e&&meme(e.d,cle)?e.v:"indisponible";
+    },
+    revoquer(compte:string,jeton:string){
+      for(const e of demandes.values())if(e.d.compte===compte&&e.d.jeton===jeton&&e.v==="attente")e.v="refusee";
+    },
+    reserver(compte:string,planche:string,id:string,empreinte:string){
+      nettoyer();const e=demandes.get(id);
+      if(!e||e.v!=="attente"||e.reservation||e.d.compte!==compte||e.d.planche!==planche||e.d.empreinte!==empreinte)return null;
+      const reservation=Symbol();e.reservation=reservation;
+      return {
+        donnees:e.d,
+        courante:()=>e.reservation===reservation&&e.v==="attente"&&o.maintenant()<e.d.expiration,
+        fermer:(v:Exclude<VerdictPropositionAgent,"indisponible">)=>{
+          if(e.reservation!==reservation)return;
+          e.reservation=null;
+          if(e.v==="attente")e.v=v;
+          nettoyer();
+        },
+      };
+    },
+  };
+}
