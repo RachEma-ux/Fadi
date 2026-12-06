@@ -49,6 +49,8 @@ function epw({ lat = 46.2, lon = 6.15, heures = 8760, manquante = false } = {}) 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ?? undefined });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: "fr-CH", timezoneId: "Europe/Zurich", acceptDownloads: true });
 const page = await context.newPage();
+// Sélecteur de fichier intercepté dès la création de la page (consigne E-16 #606 : jamais posé juste avant le clic).
+page.on("filechooser", () => {});
 page.setDefaultTimeout(30000);
 const erreurs = [];
 page.on("pageerror", (e) => erreurs.push(e.message));
