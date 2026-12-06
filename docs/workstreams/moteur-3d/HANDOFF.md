@@ -9,11 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
-## Checkpoint CE-00, Voie B (6.12.2026)
+## Checkpoint CE-00 / CE-01, Voie B (6.12.2026)
 
-- Branche `claude/project-thread-ri1z3y`, [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) : lots B0a (inventaire C01 à C48), B0b (graphe des dépendances) et B0c (algorithmes) dans `ce-00/`. Le correctif de robustesse issu des essais B0e (API et travailleur terrain face à une coupure de PostgreSQL) a sa propre PR (branche `claude/project-thread-ri1z3y-pg-robustesse`).
-- Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
-- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
+- [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) (B0a à B0c) fusionnée à `main@fca83c4e`. Branche `claude/project-thread-ri1z3y` repartie de ce main : B0e (essais du serveur en local, non qualifiants, constat séparé des exports X1 à X3) et B1 (ADR-COMPUTE-01 accepté, règle `frontieres.json` pour `lib/calcul`).
+- Correctif de robustesse B0e : [PR #751](https://github.com/RachEma-ux/Fadi/pull/751) (branche `claude/project-thread-ri1z3y-pg-robustesse`).
+- Dernière preuve : `check-frontieres` 43/43, `check-continuity --changed-base origin/main` vert.
+- Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B2 + B3 en une PR (préparés en local, avec « Unité de travail » Studio), B4, X1 (après #751), B5, OCCT. Fiches de décision : porte B0 (option A), OCCT (option B).
 
 ## Checkpoint Mission Dot 07 (6.12.2026)
 

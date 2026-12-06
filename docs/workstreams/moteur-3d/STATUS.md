@@ -6,7 +6,12 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
-## CE-00, Voie B : lots B0a à B0c (PR #748, 6.12.2026)
+## CE-00 / CE-01, Voie B : lots B0e et B1 (6.12.2026)
+
+- `ce-00/B0E-SERVEUR-LOCAL.md` (+ `b0e-essais.sh`, sortie brute) : essais du serveur en local, **non qualifiants** (PostgreSQL 16 local, sans conteneurs). Constat principal : API et travailleur terrain arrêtés à la coupure de la base (correctif [PR #751](https://github.com/RachEma-ux/Fadi/pull/751)). Constat séparé des exports : X1 accusé d'écriture perdu (relevé par Dot), X2 aucun plafond de tentatives, X3 transaction ouverte pendant `gdal_translate`.
+- `ADR-COMPUTE-01` **Accepté** (coordinateur, mode auto délégué, 6 décembre 2026 à 22 h 06, heure suisse) : vocabulaire des tâches, trois plans d'exécution, dossier neutre `apps/web/src/lib/calcul/`. Règle `frontieres.json` (lib/calcul ↛ modules, routes, lib/api, lib/auth-context, lib/access, lib/moteur-3d ; lib/moteur-3d ↛ lib/calcul), essai dans `scripts/check-frontieres.test.mjs` (43/43).
+
+## CE-00, Voie B : lots B0a à B0c (PR #748, 6.12.2026) — fusionnée
 
 - `ce-00/B0A-INVENTAIRE.md` : C01 à C34 de l'audit Compute V2 vérifiés à `main@743dbb78` (C23 déplacé dans `lib/moteur-3d`), C35 à C48 nouveaux (Workers Planche, documents Atelier, service worker, files, synchro, acquisitions, temps réel, surveillance, purge, commande terrain, prix).
 - `ce-00/B0B-GRAPHE-DEPENDANCES.md` et `b0b-graphe.py` (graphe reproductible) ; `ce-00/B0C-ALGORITHMES.md` (doublons relevés : position du soleil, adaptateurs Manifold, clients OCCT).
