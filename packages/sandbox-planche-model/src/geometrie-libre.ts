@@ -475,6 +475,31 @@ export function determinant3(m: Matrice4): number {
 }
 
 /** Normale transformée (inverse transposée de la partie linéaire), unitaire. */
+/**
+ * (F12, lot 5b) Calage de texture transporté par une transformation : origine et axes suivent la matrice (axes
+ * renormés, le second redressé perpendiculaire au premier), le rayon d'un cylindre suit l'échelle ; la taille du motif
+ * reste celle choisie (taille réelle de la texture).
+ */
+export function transformerCalage(m: Matrice4, k: CalageTexture): CalageTexture {
+  const o = appliquer(m, v3(0, 0, 0));
+  const dir = (d: Vec3): Vec3 => normalize(sub(appliquer(m, d), o));
+  const axeU = dir(k.axeU);
+  const echelle = Math.cbrt(Math.abs(determinant3(m)));
+  let axeV: Vec3 | undefined;
+  if (k.axeV) {
+    const w = dir(k.axeV);
+    axeV = normalize(sub(w, scale(axeU, dot(w, axeU))));
+  }
+  return {
+    ...k,
+    origine: appliquer(m, k.origine),
+    axeU,
+    ...(axeV ? { axeV } : {}),
+    ...(k.axe ? { axe: dir(k.axe) } : {}),
+    ...(k.rayon !== undefined ? { rayon: k.rayon * echelle } : {}),
+  };
+}
+
 export function transformerNormale(m: Matrice4, n: Vec3): Vec3 {
   const g = (i: number): number => m[i] ?? 0;
   // Cofacteurs = det · (M⁻¹)ᵀ
@@ -722,7 +747,11 @@ export function positionsFace(c: Contexte, f: Face): { exterieur: Vec3[]; trous:
 }
 
 function aireBoucles(ext: readonly Vec3[], trous: readonly (readonly Vec3[])[]): number {
-  return len(newell(ext)) / 2 - trous.reduce((s, t) => s + len(newell(t)) / 2, 0);
+  const aireLocale = (b: readonly Vec3[]): number => {
+    const origine = b[0];
+    return origine ? len(newell(b.map((p) => sub(p, origine)))) / 2 : 0;
+  };
+  return aireLocale(ext) - trous.reduce((s, t) => s + aireLocale(t), 0);
 }
 
 /** Aire nette d'une face (m²), trous déduits. */
@@ -757,10 +786,13 @@ export function volume(m: Modele, occurrence: Id): number | null {
   const occ = trouverOccurrence(m, occurrence) as Occurrence;
   const c = contexte(m, occurrence);
   let v = 0;
+  let origine: Vec3 | undefined;
   for (const f of Object.values(c.faces)) {
     const p = positionsFace(c, f);
     const p0 = p.exterieur[0] as Vec3;
-    v += (dot(f.normale, p0) * aireBoucles(p.exterieur, p.trous)) / 3;
+    // Une origine commune à l’enveloppe fermée évite d’additionner de grands volumes qui s’annulent.
+    origine ??= p0;
+    v += (dot(f.normale, sub(p0, origine)) * aireBoucles(p.exterieur, p.trous)) / 3;
   }
   return Math.abs(v) * Math.abs(determinant3(occ.transformation));
 }
@@ -1227,6 +1259,8 @@ interface Source {
   readonly role: "face" | "trou";
   /** Identifiant à reprendre (face déplacée par Pousser/Tirer) s'il est libre. */
   readonly idPrefere?: Id;
+  /** (F12, lot 5b) Calage de texture de la face copiée, déjà transformé pour la copie. */
+  readonly calage?: CalageTexture | undefined;
 }
 
 function egalCyclique(a: readonly Id[], b: readonly Id[]): boolean {
@@ -1462,7 +1496,7 @@ function reconstruirePlan(
       const pref = src.s.idPrefere;
       const id = pref !== undefined && !c.faces.has(pref) && !prises.has(pref) ? pref : t.id("f");
       prises.add(id);
-      poser(ri, id, src.s.normale, src.s.materiauRecto, src.s.materiauVerso, src.s.masquee);
+      poser(ri, id, src.s.normale, src.s.materiauRecto, src.s.materiauVerso, src.s.masquee, src.s.calage);
       continue;
     }
     if (opts.auto) {
@@ -3399,6 +3433,8 @@ function copierTransforme(t: Travail, c: Ctx, entites: readonly Id[], matrices: 
       normale: transformerNormale(M, f.normale),
       materiauRecto: f.materiauRecto,
       materiauVerso: f.materiauVerso,
+      // (F12, lot 5b) La copie garde le calage de sa texture, transporté par la même transformation.
+      ...(f.calage ? { calage: transformerCalage(M, f.calage) } : {}),
       role: "face",
     }));
     insererGeometrie(t, c, segments, sources, false);

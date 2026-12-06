@@ -1276,6 +1276,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-cables-electriques node apps/web/e2e/planche-cables-electriques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Panneaux solaires » (famille F21, lot 4) — Maj+B, Maj+P ; champs vides et Poser grisé, toiture plate sans Emplacement refusée, pan en pente calepiné (Mesures largeur et longueur, marge, joints, recul, fixations), cheminée évitée, Tab portrait / paysage, Poser en un pas (composant, balise Solaire), Annuler ; Emplacement saisi, rangées sur toiture plate espacées au soleil de midi du 21 décembre (apps/web/e2e/planche-panneaux-solaires.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-panneaux-solaires node apps/web/e2e/planche-panneaux-solaires.mjs 2>&1 | tee -a e2e.log
       - name: Recette du plan de vol (cas 4, lot C2, volet P, étape 1) — Maj+M, F ; story-board calculé (arrivée, local nommé et mesuré, vue d'ensemble), entrée sautée et dite, vignettes, stations glissées dans la vue, durée réglée sur la frise, aperçu Maj+M, J (flèches, Échap rend la caméra), Accepter en un pas, Annuler (apps/web/e2e/planche-plan-de-vol.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1641,6 +1646,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-heures-ensoleillement node apps/web/e2e/planche-heures-ensoleillement.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des ombres capturées (famille F17, lot 4) — Maj+T, F / Maj+S / Maj+O ; aire calculée à la main, groupe nommé sous sa balise, un pas d'annulation, refus motivés, série, ombres cumulées hors du fil principal (apps/web/e2e/planche-ombres-capturees.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ombres-capturees node apps/web/e2e/planche-ombres-capturees.mjs 2>&1 | tee -a e2e.log
+      - name: Recette de l'ombre sur les voisins (famille F17, lot 5) — voisin et projet désignés, refus motivés, calcul avant / après hors du fil principal, tableau par face et par date, carte de différence et légende commune, seuil avec source (apps/web/e2e/planche-ombre-voisins.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-ombre-voisins node apps/web/e2e/planche-ombre-voisins.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrain du site (cas 4, lot C3, étape 1) — Maj+T, G ; profils de GeoData simulés, référence verticale contrôlée, terrain verrouillé en un pas, altitude au point, grille de cotes NGF (apps/web/e2e/planche-terrain.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

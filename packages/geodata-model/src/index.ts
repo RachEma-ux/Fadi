@@ -35,3 +35,7 @@ export * from "./terrain/priorite.js";
 export * from "./terrain/services.js";
 export * from "./terrain/distant.js";
 export * from "./emplacements.js";
+export * from "./site-prive.js";
+export * from "./kml-site.js";
+export * from "./registre/index.js";
+export { diagrammeZone, lireDefinitionPlanZone, type DefinitionPlanZone } from "./diagramme-zone.js";

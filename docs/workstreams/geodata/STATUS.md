@@ -373,3 +373,29 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 ## Préconditions de clôture
 
 Release de production et recette d'usage par le maître d'ouvrage.
+
+## SU-3 — Site de projet et import KML / KMZ confidentiel (5 décembre 2026)
+
+État : **Implémenté**, non fusionné (branche `claude/geodata-su3-site-projet`). Dossier :
+`source-universelle/SU-3/` (MISSION, PLAN, HISTORIQUE).
+
+- Modèle pur : `packages/geodata-model/src/site-prive.ts`, `kml-site.ts` ; `site-prive.test.ts` (10 tests, fixtures
+  synthétiques) conforme ; suite du paquet 307/307.
+- API : migration `0023_geodata_sites.sql`, `routes/geodata/sites.ts` (garde `gardeSitesPrives`),
+  `lib/geodata/confidentialite.ts`, refus dans `terrain/distant.ts` ; test de garde dans `distant.test.ts` conforme
+  (11/11) ; suite `routes/geodata-sites.test.ts` **non exécutée** en local (garde DB-3 fermée, PostGIS absent).
+- Web : `panneaux/SitePrive.tsx`, `site-prive-ops.ts` (+ test), mini-barre, Alt+B, calque du site masqué à l'export ;
+  tests du module GeoData conformes.
+- Vérifications locales : `npm run typecheck` et `npm run build` conformes ; tests web 1 969 réussis (cliquet Design
+  corrigé), API 1 259 réussis hors base. Recette e2e `geodata.mjs` non lancée (aucune base PostGIS locale).
+
+## SU-1 — Registre universel en base (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su1-registre-en-base` (reprise corrigée de la PR #688) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-1/HISTORIQUE.md` (tests et recette locale sur PostgreSQL sans PostGIS).
+Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`src/registre/`), modalités `permanent` /
+`distant` / `hybride` (+ `a-la-demande`, portée `commune` / `privee`), porte d'acquisition sur `USAGES` ; tables
+`geodata_registre_*` (migrations 0023 / 0024) chargées par `geodata-reference --archiver` / `--registre-sources`,
+idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
+exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
+tourner en CI (PostGIS absent du poste de l'agent).

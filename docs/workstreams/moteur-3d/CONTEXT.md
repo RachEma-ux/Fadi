@@ -40,5 +40,8 @@ nouveaux (parcours guidé par le défilement, avec éléments cliquables), au li
 - [Spécification Geospatial Diagram Engine V1](GEOSPATIAL-DIAGRAM-ENGINE.md) ; [complément 3D Engine et Compute Engine](3D-ENGINE-ET-COMPUTE-ENGINE.md) ; [mandat Codex](CODEX-MISSION-GEOSPATIAL-DIAGRAM.md).
 - Le périmètre additionnel est proposé pour revue selon les portes de validation. Aucun troisième moteur ni import de module métier par le noyau.
 
+## Incrément 2D des zones GeoData
+
+La route des zones fournit directement la géométrie, le nom, la provenance et la révision. Le plan peut donc fonctionner sans charger la scène Studio. Voir [l’audit 8.0](AUDIT-8-0.md).
 
 Volet [MISSION DOT — FADI](MISSION-DOT-FADI.md) : audit des 18 lots, matrice des dépendances et pilotage de #682.

@@ -53,6 +53,8 @@ const COULEUR_DERNIER_RESULTAT = "#9aa5b5";
 const COULEUR_SELECTION = "#1a5fd6";
 /** Plans de niveau (cas 4, niveaux d'étage) : même bleu que les étiquettes de niveau. */
 const COULEUR_NIVEAU = "#1a5fd6";
+/** (F17, lot 5) Objets du projet sur la carte de l'ombre sur les voisins : l'ocre des courses solaires de mars. */
+const COULEUR_PROJET_ANALYSE = "#b54708";
 /** Faces hors enveloppe (cas 4, étape 7c), toujours avec une hachure. */
 const COULEUR_HORS_ENVELOPPE = "#d6336c";
 const COULEUR_SURVOL = "#5b8fe8";
@@ -1612,6 +1614,8 @@ export class VuePlanche {
     readonly mode: "grille" | "carte";
     readonly points: readonly { readonly position: Vec3; readonly normale: Vec3; readonly cote: number; readonly couleur?: string }[];
     readonly poignee: { readonly point: Vec3; readonly texte: string } | null;
+    /** (F17, lot 5) Objets du projet, dessinés en arêtes ocre tiretées par-dessus la carte (affichage seul). */
+    readonly contours?: readonly { readonly positions: readonly number[]; readonly triangles: readonly number[] }[];
   } | null): void {
     vider(this.groupeAnalyse);
     for (const e of this.etiquettesAnalyse) e.el.remove();
@@ -1646,6 +1650,17 @@ export class VuePlanche {
         m.name = "carte-analyse";
         this.groupeAnalyse.add(m);
       }
+    }
+    for (const c of d?.contours ?? []) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute([...c.positions], 3));
+      g.setIndex([...c.triangles]);
+      const l = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), new THREE.LineDashedMaterial({ color: COULEUR_PROJET_ANALYSE, dashSize: 0.6, gapSize: 0.4, depthTest: false }));
+      g.dispose();
+      l.computeLineDistances();
+      l.renderOrder = 3;
+      l.name = "projet-analyse";
+      this.groupeAnalyse.add(l);
     }
     if (d?.poignee) {
       const p = new THREE.Points(new THREE.BufferGeometry().setFromPoints([v3(d.poignee.point)]), new THREE.PointsMaterial({ color: COULEUR_NIVEAU, size: 14, sizeAttenuation: false, depthTest: false }));

@@ -3,35 +3,70 @@
  * Travailleur « Ensoleillement » (F17, lot 3, sur le socle 0) : calcule les heures d'ensoleillement hors du fil
  * principal, signale l'avancement point par point et ne rend le résultat qu'à la fin (aucun résultat partiel).
  * Le décalage légal, qui est une fonction côté fil principal, arrive en table « mois-jour → minutes ».
+ * Lot 4 (validation n° 105) : le même travailleur calcule aussi les ombres cumulées (`genre: "ombres"`), qui sont le
+ * même générateur rapporté aux heures de soleil levé ; pas de second travailleur.
+ * La série d'ombres du lot 4 (`genre: "serie-ombres"`) y est aussi calculée, pour ne pas bloquer la Planche ; la pose
+ * reste au fil principal, en un pas d'annulation.
+ * Lot 5 (validation n° 103) : l'ombre ajoutée sur les voisins (`genre: "voisins"`), qui reprend le moteur du lot 3 deux
+ * fois par période (avant, après), passe aussi par ce travailleur.
  */
-import { calculerEnsoleillement, type DemandeEnsoleillement, type RefusEnsoleillement, type ResultatEnsoleillement } from "@parcours/sandbox-planche-model";
+import { calculerEnsoleillement, calculerOmbreVoisins, calculerOmbresCumulees, serieOmbres, type DemandeOmbreVoisins, type RefusOmbreVoisins, type ResultatOmbreVoisins, type DemandeEnsoleillement, type DemandeSerieOmbres, type LieuAnalyse, type RefusSerieOmbres, type ResultatSerieOmbres, type RefusEnsoleillement, type RefusOmbresCumulees, type ResultatEnsoleillement, type ResultatOmbresCumulees } from "@parcours/sandbox-planche-model";
 
-export interface DemandeEnsoleillementTravailleur {
-  readonly demande: Omit<DemandeEnsoleillement, "lieu"> & { readonly lieu: (Omit<NonNullable<DemandeEnsoleillement["lieu"]>, "decalage"> & { readonly decalages: Readonly<Record<string, number | null>> | null }) | null };
-}
+/** Calcul demandé : heures d'ensoleillement (lot 3, défaut) ou ombres cumulées (lot 4). */
+export type GenreAnalyseSoleil = "ensoleillement" | "ombres";
+
+/** Lieu transmis au travailleur : le décalage légal en table « mois-jour → minutes » (une fonction ne se transmet pas). */
+export type LieuTransmis = (Omit<LieuAnalyse, "decalage"> & { readonly decalages: Readonly<Record<string, number | null>> | null }) | null;
+
+export type DemandeEnsoleillementTravailleur =
+  | { readonly genre?: GenreAnalyseSoleil; readonly demande: Omit<DemandeEnsoleillement, "lieu"> & { readonly lieu: LieuTransmis } }
+  | { readonly genre: "serie-ombres"; readonly serie: Omit<DemandeSerieOmbres, "lieu"> & { readonly lieu: LieuTransmis } }
+  | { readonly genre: "voisins"; readonly voisins: Omit<DemandeOmbreVoisins, "lieu"> & { readonly lieu: LieuTransmis } };
+
+/** Lieu reconstitué dans le travailleur, décalage lu dans la table. */
+const lieuRecu = (lieu: LieuTransmis): LieuAnalyse | null => {
+  if (!lieu) return null;
+  const table = lieu.decalages;
+  return { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null };
+};
+
+export type IssueTravailleur =
+  | { readonly ok: true; readonly resultat: ResultatEnsoleillement }
+  | { readonly ok: true; readonly ombres: ResultatOmbresCumulees }
+  | { readonly ok: true; readonly serie: ResultatSerieOmbres }
+  | { readonly ok: true; readonly voisins: ResultatOmbreVoisins }
+  | { readonly ok: false; readonly refus: RefusEnsoleillement | RefusOmbresCumulees | RefusSerieOmbres | RefusOmbreVoisins; readonly total?: number };
 
 export type ReponseEnsoleillementTravailleur =
   | { readonly genre: "avancement"; readonly faits: number; readonly total: number }
-  | { readonly genre: "fini"; readonly ms: number; readonly issue: { readonly ok: true; readonly resultat: ResultatEnsoleillement } | { readonly ok: false; readonly refus: RefusEnsoleillement; readonly total?: number } };
+  | { readonly genre: "fini"; readonly ms: number; readonly issue: IssueTravailleur };
 
 /** Avancement envoyé au plus toutes les 100 ms. */
 const INTERVALLE_AVANCEMENT_MS = 100;
 
 self.onmessage = (e: MessageEvent<DemandeEnsoleillementTravailleur>) => {
   const t0 = performance.now();
-  const { lieu, ...reste } = e.data.demande;
-  const table = lieu?.decalages ?? null;
-  const demande: DemandeEnsoleillement = {
-    ...reste,
-    lieu: lieu ? { annee: lieu.annee, latitude: lieu.latitude, longitude: lieu.longitude ?? null, nord: lieu.nord ?? 0, decalage: table ? (m, j) => table[`${m}-${j}`] ?? null : null } : null,
-  };
   const poste = (r: ReponseEnsoleillementTravailleur) => (self as unknown as Worker).postMessage(r);
-  const gen = calculerEnsoleillement(demande);
+  const donnees = e.data;
+  if ("serie" in donnees) {
+    const r = serieOmbres({ ...donnees.serie, lieu: lieuRecu(donnees.serie.lieu) });
+    poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue: r.ok ? { ok: true, serie: r } : r });
+    return;
+  }
+  const voisins = "voisins" in donnees;
+  const ombres = !voisins && donnees.genre === "ombres";
+  const gen: Generator<{ readonly faits: number; readonly total: number }, { readonly ok: true; readonly resultat: unknown } | Extract<IssueTravailleur, { ok: false }>, void> = voisins
+    ? calculerOmbreVoisins({ ...donnees.voisins, lieu: lieuRecu(donnees.voisins.lieu) })
+    : ombres
+      ? calculerOmbresCumulees({ ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) })
+      : calculerEnsoleillement({ ...donnees.demande, lieu: lieuRecu(donnees.demande.lieu) });
   let dernier = 0;
   for (;;) {
     const pas = gen.next();
     if (pas.done) {
-      poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue: pas.value });
+      const v = pas.value;
+      const issue: IssueTravailleur = !v.ok ? v : voisins ? { ok: true, voisins: v.resultat as ResultatOmbreVoisins } : ombres ? { ok: true, ombres: v.resultat as ResultatOmbresCumulees } : { ok: true, resultat: v.resultat as ResultatEnsoleillement };
+      poste({ genre: "fini", ms: Math.round(performance.now() - t0), issue });
       return;
     }
     const t = performance.now();
