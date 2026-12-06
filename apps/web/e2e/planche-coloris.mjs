@@ -6,6 +6,7 @@
  * - « Appliquer à la sélection » : nouvelle matière, même empreinte, aucune image en plus, face peinte, un pas ; Annuler ;
  * - vue : le lot de faces est dessiné avec le coloris (nuanceur) ; vignette de la liste filtrée ;
  * - coloris d'un coloris : les réglages repartent de la matière choisie ; « Créer le coloris » sans peindre ;
+ * - nom déjà porté refusé ; trois lots de la même image comptés ;
  * - commande Maj+M puis Maj+O sur la matière choisie (sans texture : le panneau le dit) ; l'aperçu suit la sélection ;
  * - relecture par le serveur, téléphone, aucune erreur JavaScript.
  *
@@ -62,10 +63,11 @@ try {
   // --- Dessin d'essai : deux rectangles, une brique paramétrique sur le premier ----------------------------------------
   await rect({ x: 0, y: 0, z: 0 }, "2;1");
   await rect({ x: 3, y: 0, z: 0 }, "2;1");
+  await rect({ x: 6, y: 0, z: 0 }, "2;1");
   await vue.focus();
   await page.keyboard.press("Space");
   const faces = Object.keys((await modele()).racine.faces).sort((a, b) => a.localeCompare(b, "fr", { numeric: true }));
-  check("dessin d'essai : deux faces", faces.length === 2);
+  check("dessin d'essai : trois faces", faces.length === 3);
   await choisir([faces[0]]);
   await porte("Shift+W");
   const pan = page.locator("[data-planche-panneau='materiaux']");
@@ -178,7 +180,25 @@ try {
   const aRendue = await P((x) => { const a = window.fadiPlanche.modeleAffiche(); return a.racine.faces[x]?.materiauRecto; }, faces[0]);
   check("aperçu : il suit la sélection (face A, puis face B seule)", surA && surB && aRendue === brique.id, `${surA} ${surB} ${aRendue}`);
   check("aperçu : rien n'est écrit", !Object.values((await modele()).annotations.materiaux).some((x) => x.nom === "Brique jaune"));
-  await sec2.locator("[data-planche-coloris-fermer]").click();
+  // Revue de Dot (#736) : un nom déjà porté (espaces de bord compris) est refusé avant tout pas.
+  const pasNom = await pas();
+  await sec2.locator("[data-planche-coloris-nom]").fill(" Brique ocre ");
+  await page.waitForTimeout(200);
+  check("nom déjà porté : « Créer » attend et le dit, aucun pas", (await sec2.locator("[data-planche-coloris-creer]").isDisabled()) && /porte déjà ce nom/.test((await sec2.locator("[data-planche-coloris-attente]").textContent()) ?? "") && (await pas()) === pasNom);
+  // Trois lots de la même image (brique, jaune, verte) : la vue les compte tous.
+  await sec2.locator("[data-planche-coloris-nom]").fill("Brique jaune");
+  await choisir([faces[2]]);
+  await sec2.locator("[data-planche-coloris-appliquer]").click();
+  await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((x) => x.nom === "Brique jaune"));
+  await pan.locator(`[data-planche-materiau-menu='${ocre.id}']`).click();
+  await pan.locator("[data-planche-materiau-action='coloris']").click();
+  await sec2.waitFor();
+  await sec2.locator("[data-planche-coloris-champ='teinte']").fill("100");
+  await sec2.locator("[data-planche-coloris-nom]").fill("Brique verte");
+  await choisir([faces[1]]);
+  await sec2.locator("[data-planche-coloris-appliquer]").click();
+  await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations?.materiaux ?? {}).some((x) => x.nom === "Brique verte"));
+  await page.waitForFunction((e) => (window.fadiPlanche.facesTexturees() ?? {})[e] === 3, E, { timeout: 10000 }).then(() => check("trois lots de la même image : trois faces texturées comptées", true), async () => check("trois lots de la même image : trois faces texturées comptées", false, JSON.stringify(await P(() => window.fadiPlanche.facesTexturees()))));
   await choisir([]);
 
   // Le serveur relit le dessin (coloris) et l'accepte.

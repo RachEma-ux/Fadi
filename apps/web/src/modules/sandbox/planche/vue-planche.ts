@@ -31,6 +31,10 @@ export const TOLERANCE_PX = 10;
 const DELAI_RESOLUTION_MS = 250;
 
 /** (F12, lot 5c) Texture d'une matière gardée par la vue, avec ce qu'il faut pour réévaluer sa résolution. */
+interface GroupeTexture {
+  readonly t: TextureMatiere;
+  readonly faces: readonly FaceVisible[];
+}
 interface EntreeTextureMatiere {
   readonly texture: THREE.Texture;
   chargee: boolean;
@@ -40,8 +44,8 @@ interface EntreeTextureMatiere {
    *  l'original » la remplacent sous la même empreinte, et la vue doit la recharger. */
   copie: string | null;
   readonly enAttente: Set<THREE.MeshLambertMaterial>;
-  t: TextureMatiere;
-  faces: readonly FaceVisible[];
+  /** Lots dessinés avec cette image (un par taille et par coloris) : la résolution couvre le plus grand besoin de tous. */
+  groupes: readonly GroupeTexture[];
   besoin: number | null;
   charger: (url: string, cle: string) => void;
 }
@@ -1251,8 +1255,13 @@ export class VuePlanche {
     if (o.modeFace !== "filaire") this.groupeModele.add(this.facesRecto, this.facesVerso);
     this.facesTexturees = [];
     if (o.modeFace !== "filaire" && texturees.size) {
+      // Revue de Dot (#736) : une image partagée par plusieurs lots (tailles, coloris) est résolue une fois, pour tous.
+      const groupes = new Map<string, GroupeTexture[]>();
+      for (const lot of parTexture.values()) groupes.set(lot.t.empreinte, [...(groupes.get(lot.t.empreinte) ?? []), { t: lot.t, faces: lot.faces }]);
+      const resolues = new Map<string, ReturnType<VuePlanche["textureMatiere"]>>();
       for (const lot of parTexture.values()) {
-        const tx = this.textureMatiere(lot.t, lot.image, lot.faces);
+        const tx = resolues.get(lot.t.empreinte) ?? this.textureMatiere(lot.t, lot.image, groupes.get(lot.t.empreinte) ?? []);
+        resolues.set(lot.t.empreinte, tx);
         // Tant que l'image n'est pas arrivée, la face garde la couleur de sa matière ; l'image la remplace à l'arrivée.
         const materiau = new THREE.MeshLambertMaterial({ color: tx.chargee ? "#ffffff" : lot.couleur, map: tx.chargee ? tx.texture : null, side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
         if (!tx.chargee) tx.enAttente.add(materiau);
@@ -1261,7 +1270,7 @@ export class VuePlanche {
         if (lot.coloris) m.userData["coloris"] = filtreCssColoris(lot.coloris);
         m.castShadow = m.receiveShadow = o.ombres;
         m.userData["texture"] = lot.t.empreinte;
-        m.userData["faces"] = (this.facesTexturees.find((x) => x.userData["texture"] === lot.t.empreinte)?.userData["faces"] ?? 0) + lot.faces.length;
+        m.userData["faces"] = lot.faces.length;
         this.facesTexturees.push(m);
         this.groupeModele.add(m);
       }
@@ -1901,19 +1910,18 @@ export class VuePlanche {
    * (Lot 5c) L'image vient de la copie de la Planche quand elle y est, et du serveur sinon ou en mieux : le dérivé qui
    * couvre les pixels utiles à l'écran pour la face la plus proche (réévalué à chaque mise à jour du modèle).
    */
-  private textureMatiere(t: TextureMatiere, image: string | null, faces: readonly FaceVisible[]): { texture: THREE.Texture; chargee: boolean; enAttente: Set<THREE.MeshLambertMaterial> } {
+  private textureMatiere(t: TextureMatiere, image: string | null, groupes: readonly GroupeTexture[]): { texture: THREE.Texture; chargee: boolean; enAttente: Set<THREE.MeshLambertMaterial> } {
     let x = this.texturesMatieres.get(t.empreinte);
     if (!x) {
       const texture = new THREE.Texture();
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
       texture.anisotropy = 4;
-      x = { texture, chargee: false, cle: null, demandee: null, copie: null, enAttente: new Set(), t, faces, besoin: null, charger: () => undefined };
+      x = { texture, chargee: false, cle: null, demandee: null, copie: null, enAttente: new Set(), groupes, besoin: null, charger: () => undefined };
       this.texturesMatieres.set(t.empreinte, x);
     }
     const entree = x;
-    entree.t = t;
-    entree.faces = faces;
+    entree.groupes = groupes;
     const poser = (img: HTMLImageElement, cle: string) => {
       if (this.texturesMatieres.get(t.empreinte) !== entree) return;
       entree.texture.image = img;
@@ -1957,12 +1965,14 @@ export class VuePlanche {
   private resoudreResolution(entree: EntreeTextureMatiere): void {
     const resoudre = this.rappels.resoudreTexture;
     if (!resoudre) return;
-    const t = entree.t;
-    const besoin = besoinPixels(Math.max(t.largeur, t.hauteur), this.pixelsParMetreFaces(entree.faces), this.moteur.getPixelRatio());
+    const t = entree.groupes[0]?.t;
+    if (!t) return;
+    const besoin = Math.max(0, ...entree.groupes.map((g) => besoinPixels(Math.max(g.t.largeur, g.t.hauteur), this.pixelsParMetreFaces(g.faces), this.moteur.getPixelRatio())));
     if (besoin === entree.besoin) return;
     entree.besoin = besoin;
     void resoudre(t.empreinte, besoin).then((s) => {
-      if (!s || this.texturesMatieres.get(t.empreinte) !== entree) return;
+      // Une réponse arrivée après un nouveau besoin est périmée : seule celle du besoin courant est posée.
+      if (!s || this.texturesMatieres.get(t.empreinte) !== entree || entree.besoin !== besoin) return;
       if (s.cle === entree.cle || s.cle === entree.demandee) return;
       // Une image du serveur ne remplace la copie de la Planche que si c'est un dérivé ou l'original (pas la bibliothèque).
       if (entree.cle === "planche" && s.cle === "bibliotheque") return;
@@ -2010,7 +2020,7 @@ export class VuePlanche {
     const n: Record<string, number> = {};
     for (const m of this.facesTexturees) {
       const e = m.userData["texture"] as string | undefined;
-      if (e) n[e] = (m.userData["faces"] as number) ?? 0;
+      if (e) n[e] = (n[e] ?? 0) + ((m.userData["faces"] as number | undefined) ?? 0);
     }
     return n;
   }

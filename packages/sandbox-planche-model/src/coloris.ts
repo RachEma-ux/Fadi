@@ -101,7 +101,7 @@ export function filtreCssColoris(c: Pick<Coloris, ReglageColoris>): string {
   return `hue-rotate(${c.teinte}deg) saturate(${c.saturation}%) brightness(${c.luminosite}%)`;
 }
 
-export type ResultatColoris = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: "source" | "nom" | "reglages" | "neutre" };
+export type ResultatColoris = { readonly ok: true; readonly modele: Modele; readonly id: Id } | { readonly ok: false; readonly erreur: "source" | "nom" | "nom-pris" | "reglages" | "neutre" };
 
 const NOM_MAX = 80;
 
@@ -111,11 +111,22 @@ const NOM_MAX = 80;
  * réglages ; décliner un coloris d'un coloris repart de la couleur d'origine (les réglages s'appliquent toujours à
  * l'image partagée). Ni paramètres ni hachure ne sont copiés : la matière d'origine reste la seule à les porter.
  */
-export function declinerColoris(m: Modele, idSource: Id, nom: string, reglages: Pick<Coloris, ReglageColoris>): ResultatColoris {
+/** Nom déjà porté par une matière du modèle (espaces de bord retirés, sans tenir compte de la casse). */
+export function nomMatierePris(m: Modele, nom: string): boolean {
+  const n = nom.trim().toLocaleLowerCase("fr");
+  return Object.values(m.annotations?.materiaux ?? {}).some((x) => x.nom.trim().toLocaleLowerCase("fr") === n);
+}
+
+/**
+ * `apercu` : le nom n'est contrôlé que contre le vide (l'aperçu n'écrit rien) ; à la création, un nom déjà porté par une
+ * matière du modèle est refusé (« nom-pris »).
+ */
+export function declinerColoris(m: Modele, idSource: Id, nom: string, reglages: Pick<Coloris, ReglageColoris>, o: { readonly apercu?: boolean } = {}): ResultatColoris {
   const source = m.annotations?.materiaux[idSource];
   if (!source?.texture) return { ok: false, erreur: "source" };
   const n = nom.trim();
   if (!n || n.length > NOM_MAX) return { ok: false, erreur: "nom" };
+  if (!o.apercu && nomMatierePris(m, n)) return { ok: false, erreur: "nom-pris" };
   const origine = source.coloris?.couleurOrigine ?? (RE_COULEUR.test(source.couleur) ? source.couleur.toLowerCase() : null);
   const c = origine ? lireColoris({ teinte: reglages.teinte, saturation: reglages.saturation, luminosite: reglages.luminosite, couleurOrigine: origine }) : null;
   if (!c) return { ok: false, erreur: "reglages" };

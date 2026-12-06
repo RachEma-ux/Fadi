@@ -14653,8 +14653,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   surSelectionApercuMatiereRef.current = () => {
     if (apercuParamActif || apercuColorisActif) setRevisionSelectionApercu((n) => n + 1);
   };
-  const modeleColoris = (source: string, nom: string, reglages: ReglagesColoris, peindre: boolean) => {
-    const r = declinerColoris(histRef.current.present.modele, source, nom, reglages);
+  const modeleColoris = (source: string, nom: string, reglages: ReglagesColoris, peindre: boolean, apercu = false) => {
+    const r = declinerColoris(histRef.current.present.modele, source, nom, reglages, { apercu });
     if (!r.ok || !peindre) return r;
     const faces = facesSelectionnees();
     return faces.length ? { ...r, modele: peindreFacesCote(r.modele, faces, "recto", r.id, { dans: dansRef.current }).modele } : r;
@@ -14668,7 +14668,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       return void v.majModele(r.ok ? r.modele : histRef.current.present.modele);
     }
     if (apercuColorisActif) {
-      const r = modeleColoris(apercuColorisActif.source, apercuColorisActif.nom.trim() || t("planche.coloris.apercu"), apercuColorisActif.reglages, true);
+      const r = modeleColoris(apercuColorisActif.source, apercuColorisActif.nom.trim() || t("planche.coloris.apercu"), apercuColorisActif.reglages, true, true);
       return void v.majModele(r.ok ? r.modele : histRef.current.present.modele);
     }
     v.majModele(histRef.current.present.modele);

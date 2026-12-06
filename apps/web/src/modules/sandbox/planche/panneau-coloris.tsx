@@ -10,6 +10,7 @@ import {
   BORNES_COLORIS,
   REGLAGES_COLORIS,
   colorisNeutre,
+  nomMatierePris,
   filtreCssColoris,
   type Coloris,
   type Materiau,
@@ -62,7 +63,7 @@ export function DeclinerColoris({ modele, source, selectionFaces, onApercu, onCr
     if (texte.trim() !== "" && Number.isFinite(v) && v >= b.min && v <= b.max) setR((avant) => ({ ...avant, [k]: v }));
   };
   const neutre = colorisNeutre(r);
-  const attente = neutre ? t("planche.coloris.attente.neutre") : !nom.trim() ? t("planche.coloris.attente.nom") : null;
+  const attente = neutre ? t("planche.coloris.attente.neutre") : !nom.trim() ? t("planche.coloris.attente.nom") : nomMatierePris(modele, nom) ? t("planche.coloris.erreur.nom-pris") : null;
   const creer = (peindre: boolean) => {
     if (attente) return;
     const e = onCreer(source.id, nom, r, peindre);

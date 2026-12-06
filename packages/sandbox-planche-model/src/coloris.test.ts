@@ -4,6 +4,7 @@ import {
   appliquerColorisRvb,
   colorisNeutre,
   declinerColoris,
+  nomMatierePris,
   filtreCssColoris,
   lireColoris,
 } from "./coloris.js";
@@ -75,6 +76,15 @@ describe("F12 lot 7b : coloris", () => {
     expect(declinerColoris(m, "m1", "  ", rose)).toEqual({ ok: false, erreur: "nom" });
     expect(declinerColoris(m, "m1", "x", { ...rose, teinte: 200 })).toEqual({ ok: false, erreur: "reglages" });
     expect(declinerColoris(m, "m1", "x", { teinte: 0, saturation: 100, luminosite: 100 })).toEqual({ ok: false, erreur: "neutre" });
+  });
+
+  it("nom déjà porté (revue de Dot sur #736) : refusé à la création, espaces de bord et casse ignorés ; l'aperçu passe", () => {
+    const r = declinerColoris(planche(), "m1", "Brique rosée", rose);
+    if (!r.ok) throw new Error(r.erreur);
+    for (const nom of [" Brique rosée ", "brique ROSÉE", "Enduit", " Brique"]) expect(declinerColoris(r.modele, "m1", nom, rose)).toEqual({ ok: false, erreur: "nom-pris" });
+    const a = declinerColoris(r.modele, "m1", " Brique rosée ", rose, { apercu: true });
+    expect(a.ok && a.modele.annotations?.materiaux[a.id]?.nom).toBe("Brique rosée");
+    expect(nomMatierePris(r.modele, "Brique ocre")).toBe(false);
   });
 
   it("relecture : un coloris illisible est refusé ; retirer la texture retire le coloris", () => {
