@@ -12,7 +12,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,
+  catalogueMcpProposition,creerFilePropositionsAgents,simulerPropositionAgent,lireDemandeProposition,lireDemandeScriptAgent,ciblesPorteeProposition,empreintePlanche,
   type ClePropositionAgent,
   dansPorteeJeton, lireModelePlanche, metre, IDENTIFIANT_PLANCHE, JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, PREFIXE_JETON_AGENT_PLANCHE,
   type GestionnairesMcpPlanche, type NomOutilMcpPlanche, type PorteeJetonAgent, type ResultatOutilMcpPlanche,
@@ -230,7 +230,7 @@ async function donnerBaseProposition(cle:ClePropositionAgent){
     [cle.compte,cle.planche,cle.jeton]);
   return r.rows[0]??null;
 }
-async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown):Promise<ResultatOutilMcpPlanche>{
+async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown,script=false):Promise<ResultatOutilMcpPlanche>{
   const absent={contenu:{error:"not_found"},erreur:true};
   if(!dansPorteeJeton(ctx.portee,planche))return absent;
   const cle={compte:ctx.proprietaireId,planche,jeton:ctx.jetonId};
@@ -240,10 +240,20 @@ async function proposer(ctx:ContexteAgentPlanche,planche:string,brut:unknown):Pr
   if(!b)return absent;
   const m=lireModelePlanche(b.modele);
   if(!m)return {contenu:{etat:"refusee",motif:"modele"},erreur:false};
-  const a=simulerPropositionAgent(m,b.version,brut);
-  if(!a.ok)return {contenu:{etat:"refusee",motif:a.raison},erreur:false};
-  // Le reçu ne contient ni le dessin calculé, ni la définition du lot.
-  const p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,base:a.base,demande:a.demande,bilan:a.bilan});
+  let p;
+  if(script){
+    // Avant l'accord, ne calculer aucun geste : seulement syntaxe, portée, version et empreinte de départ.
+    const demande=lireDemandeScriptAgent(brut);
+    if(!demande||demande.versionBase!==b.version||!ciblesPorteeProposition(m,demande.portee))
+      return {contenu:{etat:"refusee",motif:!demande?"invalide":demande.versionBase!==b.version?"perimee":"portee"},erreur:false};
+    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+      base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
+  }else{
+    const a=simulerPropositionAgent(m,b.version,brut);
+    if(!a.ok)return {contenu:{etat:"refusee",motif:a.raison},erreur:false};
+    p=propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,base:a.base,demande:a.demande,bilan:a.bilan});
+  }
+
   return {contenu:p?{etat:"attente",propositionId:p.id,expiration:p.expiration}:{etat:"indisponible"},erreur:false};
 }
 export async function listerPropositionsAgent(compte:string,planche:string){
@@ -262,7 +272,14 @@ export async function rejouerPropositionAgent(compte:string,planche:string,id:st
   const cle={compte,planche,jeton:ligne.jeton_id};
   const b=await donnerBaseProposition(cle);if(!b)return false;
   const m=lireModelePlanche(b.modele);if(!m)return false;
-  const a=simulerPropositionAgent(m,b.version,{...ligne.demande,versionBase:b.version});
+  const demande=lireDemandeProposition({...ligne.demande,versionBase:b.version});
+  if(!demande)return false;
+  if(demande.script!==undefined){
+    if(!ciblesPorteeProposition(m,demande.portee))return false;
+    return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(demande)),nomJeton:b.nom_jeton,
+      base:empreintePlanche(m),demande,bilan:{crees:[],modifies:[],effaces:[]}});
+  }
+  const a=simulerPropositionAgent(m,b.version,demande);
   if(!a.ok)return false;
   return !!propositionsAgents.ajouter({...cle,empreinte:sha(JSON.stringify(a.demande)),nomJeton:b.nom_jeton,base:a.base,
     demande:a.demande,bilan:a.bilan});
@@ -280,7 +297,7 @@ export function gestionnairesMcpPlanche(ctx: ContexteAgentPlanche): Gestionnaire
       // hors de la portée ou d'une Planche absente est notée sans Planche).
       const planche=String(args["plancheId"]);
       const r: ResultatOutilMcpPlanche = nom==="planche_catalogue" ? {contenu:{actions:catalogueMcpProposition()},erreur:false}
-        : nom==="planche_proposer" ? await proposer(ctx,planche,args["lot"])
+        : nom==="planche_proposer"||nom==="planche_proposer_script" ? await proposer(ctx,planche,args["lot"],nom==="planche_proposer_script")
         : nom==="planche_proposition_etat" ? {contenu:{etat:dansPorteeJeton(ctx.portee,planche)?
           propositionsAgents.statut({compte:ctx.proprietaireId,planche,jeton:ctx.jetonId},String(args["propositionId"])):"indisponible"},erreur:false}
         : nom === "planche_lister" ? { contenu: await listerPlanches(ctx), erreur: false }

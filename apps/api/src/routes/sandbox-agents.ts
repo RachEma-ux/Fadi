@@ -85,7 +85,7 @@ sandboxAgentsRouter.post("/propositions/accepter",async(req,res)=>{
     c=await pool.connect();
     await c.query("BEGIN");
     await c.query("SELECT pg_advisory_xact_lock(hashtext('sandbox_planches:' || $1))",[compte]);
-    const a=await appliquerPropositionDansTransaction(c,r);
+    const a=await appliquerPropositionDansTransaction(c,r,undefined,d.resultatScript);
     if(!a.ok){await c.query("ROLLBACK");r.fermer(a.motif==="perimee"?"perimee":"refusee");return void res.status(409).json({error:a.motif});}
     const texte=JSON.stringify(a.modele),taille=Buffer.byteLength(texte);
     if(taille>8*1024*1024){await c.query("ROLLBACK");r.fermer("refusee");return void res.status(413).json({error:"limite"});}

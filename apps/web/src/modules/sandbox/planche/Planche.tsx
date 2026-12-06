@@ -963,6 +963,7 @@ import type { DemandeVueAgent, ReponseVueAgent } from "./agents-client";
 import { apiAgentsPlanche,RefusAgents,type PropositionAgentLue,type JournalPropositionAgent } from "./agents-client";
 import { empreintePlanche as empreintePropositionPlanche,lireModelePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 import { lignesPropositionAgent } from "./apercu-proposition-agent";
+import { lancerScriptProposeApresAccord } from "./agents-script-execution";
 import { PanneauPropositions } from "./panneau-propositions";
 import { creerSessionPropositionsLocales, type EtatPropositionLocale } from "./propositions-locales";
 import { ApiSessionsDessin, CanalDessin, SuiviSession, couleursParticipants, lireDessinDeDepart, lireReservations, type ReservationVue, nouvelIdRequete, operationAAnnulerSession, operationARetablirSession, type CurseurDistant, type MessageCanalDessin, type OperationSession, type ProjetDessin, type Refus as RefusSession, type SessionEnCours, type TraceDistant } from "./session-dessin";
@@ -13739,7 +13740,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [surbrillanceAgent,setSurbrillanceAgent]=useState<{base:Modele; lignes:ReturnType<typeof lignesPropositionAgent>}|null>(null);
   const surbrillerPropositionAgent=useCallback((p:PropositionAgentLue|null,cible?:string)=>{
     const base=histRef.current.present.modele;
-    if(!p||p.perimee||dansRef.current||p.base!==empreintePropositionPlanche(base))return setSurbrillanceAgent(null);
+    if(!p||p.demande.script!==undefined||p.perimee||dansRef.current||p.base!==empreintePropositionPlanche(base))return setSurbrillanceAgent(null);
     const r=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
     setSurbrillanceAgent(r.ok?{base,lignes:lignesPropositionAgent(base,r.modele,r.bilan,cible)}:null);
   },[]);
@@ -14874,18 +14875,22 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const id=indexRef.current.courante,base=histRef.current.present.modele,session=suiviSessionRef.current;
     const nom=nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom);
     const actuelle=()=>indexRef.current.courante===id&&histRef.current.present.modele===base&&
-      suiviSessionRef.current===session&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
-    const simulation=simulerPropositionAgent(base,p.demande.versionBase,p.demande);
-    if(!simulation.ok)return simulation.raison==="portee"?"portee":"perimee";
+      suiviSessionRef.current===session&&panneauRef.current==="agents"&&Date.now()<p.expiration&&nomAffiche(plancheDe(indexRef.current,id)).slice(0,BORNES_PLANCHE_SERVEUR.nom)===nom;
+    const script=p.demande.script!==undefined;
+    const simulation=script
+      ? await lancerScriptProposeApresAccord(base,p.demande,{courant:()=>histRef.current.present.modele,accord:actuelle}).issue
+      : simulerPropositionAgent(base,p.demande.versionBase,p.demande);
+    if(!simulation.ok)return simulation.raison==="portee"?"portee":simulation.raison==="perimee"?"perimee":"indisponible";
     if(!actuelle())return "perimee";
+    const resultatScript=script?empreintePropositionPlanche(simulation.modele):undefined;
     if(session){
-      const ref={planche:id,id:p.id,empreinte:p.empreinte};
+      const ref={planche:id,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})};
       return await session.accepterProposition(ref,base,simulation.modele,p.demande.proposition.nom)?null:"perimee";
     }
     const suivi=await lireSuivi();
     if(suivi.versions[id]!==p.demande.versionBase||suivi.empreintes?.[id]!==await empreinteDessin(base,nom)||!actuelle())return "perimee";
     try{
-      const r=await apiAgentsPlanche.accepterProposition(id,p);
+      const r=await apiAgentsPlanche.accepterProposition(id,p,resultatScript);
       if(!actuelle())return "perimee"; // Une autre édition locale n’est jamais écrasée par la réponse.
       const dessin=lireModelePlanche(r.modele);
       if(!dessin||r.id!==id)return "indisponible";

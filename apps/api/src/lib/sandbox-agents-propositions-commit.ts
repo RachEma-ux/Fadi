@@ -4,7 +4,7 @@ import { propositionsAgents } from "./sandbox-agents.js";
 
 import { z } from "zod";
 import { IDENTIFIANT_PLANCHE } from "@parcours/sandbox-planche-model";
-export const refPropositionAgentSchema=z.object({planche:z.string().regex(IDENTIFIANT_PLANCHE),id:z.string().uuid(),empreinte:z.string().regex(/^[0-9a-f]{64}$/)}).strict();
+export const refPropositionAgentSchema=z.object({planche:z.string().regex(IDENTIFIANT_PLANCHE),id:z.string().uuid(),empreinte:z.string().regex(/^[0-9a-f]{64}$/),resultatScript:z.string().regex(/^[0-9a-f]{16}$/).optional()}).strict();
 
 type Reservation=NonNullable<ReturnType<typeof propositionsAgents.reserver>>;
 type ResultatApplication={readonly ok:false;readonly motif:"perimee"|"indisponible"|"portee"}|{
@@ -12,7 +12,7 @@ type ResultatApplication={readonly ok:false;readonly motif:"perimee"|"indisponib
 };
 
 /** Le verrou de jeton sérialise la révocation face à l'acceptation, et au jeton aucun client ne peut s'auto-confirmer. */
-export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"query">,r:Reservation,modele?:Modele):Promise<ResultatApplication>{
+export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"query">,r:Reservation,modele?:Modele,resultatScript?:string):Promise<ResultatApplication>{
   const d=r.donnees;if(!r.courante())return {ok:false,motif:"indisponible"};
   const q=await c.query<{version:number;modele:unknown}>(
     `SELECT p.version,p.modele
@@ -27,7 +27,12 @@ export async function appliquerPropositionDansTransaction(c:Pick<PoolClient,"que
   const courant=modele??source;
   if(!source||!courant||b.version!==d.demande.versionBase||empreintePlanche(source)!==d.base||empreintePlanche(courant)!==d.base)return {ok:false,motif:"perimee"};
   const a=simulerPropositionAgent(courant,b.version,d.demande);
-  if(!a.ok||JSON.stringify(a.bilan)!==JSON.stringify(d.bilan))return {ok:false,motif:a.ok||a.raison!=="portee"?"perimee":"portee"};
+  if(!a.ok)return {ok:false,motif:a.raison==="portee"?"portee":"perimee"};
+  if(d.demande.script!==undefined){
+    // Ce résultat est un contrôle d'identité, pas une attestation : le serveur garde son propre modèle recalculé.
+    if(!resultatScript||empreintePlanche(a.modele)!==resultatScript)return {ok:false,motif:"perimee"};
+  }else if(JSON.stringify(a.bilan)!==JSON.stringify(d.bilan)||resultatScript!==undefined)return {ok:false,motif:"perimee"};
+
   if(!r.courante())return {ok:false,motif:"indisponible"};
   await c.query(
     "INSERT INTO sandbox_agents_propositions_acceptees (id,proprietaire_id,planche_id,jeton_id,empreinte,demande) VALUES ($1,$2,$3,$4,$5,$6::jsonb)",

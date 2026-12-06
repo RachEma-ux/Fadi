@@ -1,3 +1,4 @@
+import { empreintePlanche,simulerPropositionAgent } from "@parcours/sandbox-planche-model";
 /**
  * Agents de la Planche (famille F23, lot 1) — intégration contre PostgreSQL : jetons de la personne (mot de passe
  * redemandé, montrés une fois, portée, révocation), serveur MCP `/mcp/planche` (jeton seulement, origine étrangère
@@ -105,7 +106,7 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await request(app).get("/mcp/planche")).status).toBe(405);
     const init = await mcp(j.jeton, "initialize", { protocolVersion: "2025-06-18" });
     expect(init.body.result.serverInfo.name).toBe("fadi-planche");
-    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat"]);
+    expect((await mcp(j.jeton, "tools/list")).body.result.tools.map((t: { name: string }) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
   });
 
   it("connecteur personnalisé de claude.ai : origine de Claude admise, 401 avec WWW-Authenticate sans jeton, notification 202", async () => {
@@ -143,6 +144,39 @@ describe("Agents de la Planche — serveur MCP /mcp/planche", () => {
     expect((await outil(toutes.jeton, "planche_lire", { plancheId: "absente" })).structuredContent.error).toBe("not_found");
     // Le dernier usage est noté.
     expect((await a.get("/sandbox/agents/jetons")).body.jetons.every((j: { dernierUsageLe: string | null }) => j.dernierUsageLe !== null)).toBe(true);
+  });
+
+  it("F23.4 lie le texte exact et le résultat canonique : refus sans preuve ou hors portée",async()=>{
+    const a=await compte("f234-script@example.com");
+    await enregistrer(a,"maison","Planche script");
+    const j=await creerJeton(a,"maison");
+    const cible={plancheId:"maison"};
+    const avant=(await outil(j.jeton,"planche_lire",cible)).structuredContent;
+    const face=Object.keys(avant.modele.racine.faces)[0]!;
+    const ids=[face,...Object.keys(avant.modele.racine.aretes)];
+    const source=`// Témoin exact
+planche.deplacer(${JSON.stringify(face)}, [0,0,1]);`;
+    const lot={versionBase:1,demande:"Témoin",nom:"Script confirmé",portee:{genre:"selection",ids},script:source};
+    const proposer=async(d=lot)=>(await outil(j.jeton,"planche_proposer_script",{...cible,lot:d})).structuredContent;
+    const l=(await proposer()).propositionId;
+    const p=(await a.get("/sandbox/agents/propositions/maison")).body.propositions.find((x:{id:string})=>x.id===l);
+    expect(p.demande.script).toBe(source);
+    expect(p.bilan).toEqual({crees:[],modifies:[],effaces:[]});
+    const adresse="/sandbox/agents/propositions/accepter";
+    const ref={id:p.id,planche:"maison",empreinte:p.empreinte};
+    expect((await a.post(adresse).send(ref)).status).toBe(409);
+    const env=(await proposer({...lot,script:source+"\n// Libellé différent"})).propositionId;
+    const q=(await a.get("/sandbox/agents/propositions/maison")).body.propositions.find((x:{id:string})=>x.id===env);
+    expect(q.empreinte).not.toBe(p.empreinte);
+    expect((await outil(j.jeton,"planche_lire",cible)).structuredContent.version).toBe(1);
+    const canon=simulerPropositionAgent(avant.modele,1,q.demande);
+    expect(canon.ok).toBe(true);
+    if(!canon.ok)throw Error("résultat attendu");
+    const ok=await a.post(adresse).send({id:q.id,planche:"maison",empreinte:q.empreinte,resultatScript:empreintePlanche(canon.modele)});
+    expect(ok.status).toBe(200);
+    expect(ok.body.version).toBe(2);
+    const hist=(await a.get("/sandbox/agents/propositions/maison/journal")).body.propositions;
+    expect(hist[0].demande.script).toBe(q.demande.script);
   });
 
   it("F23.3 : proposition à blanc, isolation, accord unique et journal transactionnel", async()=>{

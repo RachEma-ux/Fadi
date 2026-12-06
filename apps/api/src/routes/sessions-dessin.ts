@@ -319,7 +319,7 @@ sessionsDessinRouter.post("/:id/operations", route(async (req, res, projectId, u
       const a=propositionsAgents.reserver(userId,ref.planche,ref.id,ref.empreinte);
       if(!a)throw new Refus(404,"not_found","Proposition introuvable.");
       reservationAgent=a;
-      const resultat=await appliquerPropositionDansTransaction(c,a,modeleBase);
+      const resultat=await appliquerPropositionDansTransaction(c,a,modeleBase,ref.resultatScript);
       if(!resultat.ok){a.fermer(resultat.motif==="perimee"?"perimee":"refusee");throw new Refus(409,resultat.motif,"Proposition refusée.");}
       const nouveau=differencePlanche(modeleBase,resultat.modele);
       if(!estDeltaPlanche(nouveau))throw new Refus(409,"illisible","Delta de la proposition illisible.");

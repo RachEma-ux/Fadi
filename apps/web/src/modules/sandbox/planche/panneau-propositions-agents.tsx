@@ -39,7 +39,7 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
   const raison=p?p.perimee?"perimee":verifier(p):null;
   const empreinte=p?.empreinte,id=p?.id;
   useEffect(()=>{
-    if(p&&!raison)surbrillance(p);else surbrillance(null);
+    if(p&&!raison&&p.demande.script===undefined)surbrillance(p);else surbrillance(null);
     return ()=>surbrillance(null);
   // Le polling renvoie un nouvel objet à contenu égal sans perturber la sélection visuelle.
   },[id,empreinte,raison,surbrillance]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -71,18 +71,18 @@ export function PanneauPropositionsAgents({planche,verifier,surbrillance,appliqu
       <details open><summary>{t("planche.agents.proposition.hypotheses")}</summary>
         <ul>{p.demande.proposition.hypotheses.map((h,i)=><li key={i}>{h.texte} ({h.motif})</li>)}</ul>
       </details>
-      <dl>{(["crees","modifies","effaces"] as const).map(k=>
+      {p.demande.script!==undefined?<pre data-planche-agent-script tabIndex={0} aria-label={t("planche.agents.script.source")}>{p.demande.script}</pre>:<dl>{(["crees","modifies","effaces"] as const).map(k=>
         <div key={k}><dt>{t(`planche.agents.proposition.${k}`)} : {p.bilan[k].length}</dt>
         <dd>{p.bilan[k].slice(0,150).map(id=><button type="button" disabled={!!raison} key={id} onClick={()=>surbrillance(p,id)}>{id}</button>)}</dd></div>)}
-      </dl>
+      </dl>}
       {raison&&<p role="alert" data-planche-agent-proposition-erreur={raison}>{t(`planche.agents.proposition.etat.${raison}`)}</p>}
       <button type="button" disabled={occupe} onClick={()=>void decider(false)} data-planche-agent-proposition-refuser>{t("planche.agents.proposition.refuser")}</button>
-      <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t("planche.agents.proposition.accepter")}</button>
+      <button type="button" disabled={occupe||!!raison} onClick={()=>void decider(true)} data-planche-agent-proposition-accepter>{t(p.demande.script===undefined?"planche.agents.proposition.accepter":"planche.agents.script.accepter")}</button>
     </article>}
     {avis&&<p role="status" data-planche-agent-proposition-avis={avis}>{t(`planche.agents.proposition.etat.${avis}`)}</p>}
     {journal.length>0&&<details data-planche-agent-proposition-journal><summary>{t("planche.agents.proposition.historique")}</summary>
       {journal.map(x=><details key={x.id}><summary>{t("planche.agents.proposition.auteur")} : {x.demande.proposition.nom}</summary>
-        <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{JSON.stringify(x.demande.proposition,null,2)}</pre>
+        <p>{x.demande.demande}</p><code>{x.empreinte}</code><pre>{x.demande.script??JSON.stringify(x.demande.proposition,null,2)}</pre>
         <button type="button" disabled={occupe} onClick={()=>void rejouer(x).then(ok=>{
           setAvis(ok?"rejeu":"indisponible");rafraichir(i=>i+1);
         }).catch(()=>setAvis("indisponible"))}>{t("planche.agents.proposition.rejouer")}</button>

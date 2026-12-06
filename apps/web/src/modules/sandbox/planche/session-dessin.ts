@@ -230,7 +230,7 @@ export class ApiSessionsDessin {
     return json<{ reservations: unknown }>(this.appel, `${adresseSession(projet, id)}/reservations/${genre}/${encodeURIComponent(cible)}`, { method: "DELETE" });
   }
 
-  operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number; propositionAgent?:{planche:string;id:string;empreinte:string} }) {
+  operation(projet: string, id: string, o: { baseSeq: number; delta: DeltaPlanche; libelle: string; requestId: string; annule?: number; propositionAgent?:{planche:string;id:string;empreinte:string;resultatScript?:string} }) {
     return json<{ seq: number; delta: DeltaPlanche; rejoue: boolean }>(this.appel, `${adresseSession(projet, id)}/operations`, { method: "POST", body: JSON.stringify(o) });
   }
 }
@@ -324,7 +324,7 @@ export class SuiviSession {
   }
 
   /** Même circuit F19 et aucun rebase pour une proposition examinée à un numéro précis. */
-  async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
+  async accepterProposition(propositionAgent:{planche:string;id:string;empreinte:string;resultatScript?:string},avant:Modele,apres:Modele,libelle:string):Promise<boolean>{
     if(this.arrete||this.file.length||this.enRoute||differencePlanche(this.dessin,avant))return false;
     const delta=differencePlanche(avant,apres);if(!delta)return false;
     this.enRoute=true;

@@ -78,8 +78,8 @@ export const apiAgentsPlanche = {
   refuserProposition:(planche:string,p:PropositionAgentLue)=>appeler<{ok:true}>(`/propositions/${encodeURIComponent(planche)}/${encodeURIComponent(p.id)}/refuser`,{
     method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({empreinte:p.empreinte}),
   }),
-  accepterProposition:(planche:string,p:PropositionAgentLue)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
-    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte}),
+  accepterProposition:(planche:string,p:PropositionAgentLue,resultatScript?:string)=>appeler<PropositionAgentAppliquee>("/propositions/accepter",{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({planche,id:p.id,empreinte:p.empreinte,...(resultatScript===undefined?{}:{resultatScript})}),
   }),
   demandesVue: (plancheId:string,version:number,signal?:AbortSignal) => appeler<{demandes:DemandeVueAgent[]}>(`/vue/${encodeURIComponent(plancheId)}?version=${version}`,signal?{signal}:{}).then(x=>x.demandes),
   repondreVue: (id:string,version:number,reponse:ReponseVueAgent) => appeler<{ok:true}>(`/vue/${encodeURIComponent(id)}/reponse`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({version,reponse})}),

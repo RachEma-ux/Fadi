@@ -15,9 +15,9 @@ const req = (method: string, params?: unknown, id: string | number = 1) => ({ js
 
 describe("Agents de la Planche — serveur MCP (partie pure)", () => {
   it("n'expose que des outils de lecture et la proposition sans écriture, avec schémas stricts", () => {
-    expect(OUTILS_MCP_PLANCHE.map((o) => o.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat"]);
+    expect(OUTILS_MCP_PLANCHE.map((o) => o.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
     for (const o of OUTILS_MCP_PLANCHE) {
-      expect(o.annotations).toEqual({ readOnlyHint: o.name!=="planche_proposer", destructiveHint: false, idempotentHint: !["planche_selection", "planche_capture", "planche_proposer"].includes(o.name), openWorldHint: false });
+      expect(o.annotations).toEqual({ readOnlyHint: !["planche_proposer","planche_proposer_script"].includes(o.name), destructiveHint: false, idempotentHint: !["planche_selection", "planche_capture", "planche_proposer", "planche_proposer_script"].includes(o.name), openWorldHint: false });
       expect(o.inputSchema["additionalProperties"]).toBe(false);
     }
     expect(PREFIXE_JETON_AGENT_PLANCHE).toBe("fadi_pl_");
@@ -34,7 +34,7 @@ describe("Agents de la Planche — serveur MCP (partie pure)", () => {
 
   it("tools/list puis tools/call : l'appel valide passe au gestionnaire, le résultat est rendu en texte et structuré", async () => {
     const l = await traiterMessageMcpPlanche(req("tools/list"), g);
-    expect(l && "result" in l && (l.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat"]);
+    expect(l && "result" in l && (l.result as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual(["planche_lister", "planche_lire", "planche_quantites", "planche_selection", "planche_capture", "planche_catalogue", "planche_proposer", "planche_proposition_etat", "planche_proposer_script"]);
     appels.length = 0;
     const r = await traiterMessageMcpPlanche(req("tools/call", { name: "planche_lire", arguments: { plancheId: "brouillon" } }, "a"), g);
     expect(appels).toEqual([{ nom: "planche_lire", args: { plancheId: "brouillon" } }]);

@@ -16,7 +16,7 @@
  * Pur : ni réseau, ni base, ni horloge.
  */
 import { CATALOGUE_AGENT,schemaAction } from "./agents-planche.js";
-import { lireDemandeProposition } from "./agents-propositions.js";
+import { lireDemandeProposition,lireDemandeScriptAgent } from "./agents-propositions.js";
 import { IDENTIFIANT_PLANCHE } from "./enregistrement-serveur.js";
 
 /** Préfixe des jetons d'agent de la Planche (maquette 1b) ; seule l'empreinte est gardée par le serveur. */
@@ -30,7 +30,7 @@ export const SERVEUR_MCP_PLANCHE = Object.freeze({ name: "fadi-planche", title: 
 /** Chemin de la route MCP de la Planche sur le serveur de Fadi. */
 export const CHEMIN_MCP_PLANCHE = "/mcp/planche";
 
-export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat";
+export type NomOutilMcpPlanche = "planche_lister" | "planche_lire" | "planche_quantites" | "planche_selection" | "planche_capture" | "planche_catalogue" | "planche_proposer" | "planche_proposition_etat" | "planche_proposer_script";
 
 export interface OutilMcpPlanche {
   readonly name: NomOutilMcpPlanche;
@@ -92,6 +92,16 @@ export const OUTILS_MCP_PLANCHE: readonly OutilMcpPlanche[] = Object.freeze([
     inputSchema:{type:"object",additionalProperties:false,properties:{plancheId:identifiantPlanche,propositionId:{type:"string",maxLength:36,
       pattern:"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},required:["plancheId","propositionId"]},annotations:lecture,
   },
+  {
+    name:"planche_proposer_script",title:"Proposer un script à lire",
+    description:"Dépose un script du catalogue fermé, une commande planche.* par ligne et arguments JSON. Aucun JavaScript libre, aucun calcul avant accord humain.",
+    inputSchema:{type:"object",additionalProperties:false,properties:{
+      plancheId:identifiantPlanche,lot:{type:"object",additionalProperties:false,required:["versionBase","portee","demande","nom","script"],properties:{
+        versionBase:{type:"integer",minimum:1},portee:{type:"object"},demande:{type:"string",maxLength:1000},
+        nom:{type:"string",maxLength:80},script:{type:"string",maxLength:8000},hypotheses:{type:"array"},
+      }},
+    },required:["plancheId","lot"]},annotations:{...lecture,readOnlyHint:false,idempotentHint:false},
+  },
 ] as OutilMcpPlanche[]);
 
 /** Liste `tools/list` (champs MCP). */
@@ -113,7 +123,11 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
     const v = a[k];
     if (typeof v !== "string" || v.length < 1 || v.length > (p.maxLength ?? 128) || !new RegExp(p.pattern ?? ".").test(v)) return `${k} : identifiant attendu`;
   }
-  return outil.name==="planche_proposer"&&!lireDemandeProposition(a["lot"])?"lot : proposition invalide":null;
+  if(outil.name==="planche_proposer"){
+    const v=lireDemandeProposition(a["lot"]);
+    return !v||v.script!==undefined?"lot : proposition invalide":null;
+  }
+  return outil.name==="planche_proposer_script"&&!lireDemandeScriptAgent(a["lot"])?"lot : script proposé invalide":null;
 }
 
 export const catalogueMcpProposition=()=>CATALOGUE_AGENT.map(a=>({action:a.id,titre:a.titre,description:a.description,params:schemaAction(a),rend:a.rend}));

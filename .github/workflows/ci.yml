@@ -1364,6 +1364,16 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-agents-propositions node apps/web/e2e/planche-agents-propositions.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Agents » script proposé (F23, lot 4) — texte du script affiché intact, accord par clic avant tout Worker, pose unique, source journalisée, refus hors portée (apps/web/e2e/planche-agents-script.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-agents-script node apps/web/e2e/planche-agents-script.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Agents » Worker du script proposé (F23, lot 4) — aucun Worker avant accord, vrai Worker, résultat canonique, hors portée, accord périmé et arrêt (apps/web/e2e/planche-script-agent-worker.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-script-agent-worker node apps/web/e2e/planche-script-agent-worker.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Historique d'un objet » de la Planche (F19, lot 2) — Maj+L, H et clic droit ; section d'Info entité (séance, jalons, « non disponible » au-delà) ; rétablir cet objet seul en une opération, Annuler la défait (apps/web/e2e/planche-historique-objet.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
