@@ -81,6 +81,8 @@ export const ICONES_INTERFACE = {
   lecteurMuet: "volume-off",
   // F03, lot 1 : bouton « ↶ Point » du tracé des courbes libres au téléphone (retire le dernier point).
   retirerPoint: "arrow-back-up",
+  // F12, lot 7a : ajouter une couleur à la palette d'une matière paramétrique.
+  couleurAjouter: "plus",
 } as const;
 
 export type IconeInterface = keyof typeof ICONES_INTERFACE;

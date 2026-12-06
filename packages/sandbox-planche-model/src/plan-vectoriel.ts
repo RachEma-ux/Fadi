@@ -446,7 +446,8 @@ export function estMotif(id: Id, v: unknown): v is MotifHachure {
     w["familles"].every(famille) &&
     typeof s === "object" &&
     s !== null &&
-    (s["genre"] === "saisie" || (s["genre"] === "pat" && typeof s["fichier"] === "string" && s["fichier"].length <= 200))
+    // (F12, lot 7a) « parametrique » : hachure tirée de l'appareil d'une matière paramétrique.
+    (s["genre"] === "saisie" || s["genre"] === "parametrique" || (s["genre"] === "pat" && typeof s["fichier"] === "string" && s["fichier"].length <= 200))
   );
 }
 

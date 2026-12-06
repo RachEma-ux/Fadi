@@ -919,6 +919,8 @@ import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
 import { creerResolveurTextures } from "./textures-servies";
 
+import { poserMatiereParametrique, IMAGES_TEXTURES_MAX_PLANCHE, type ImageFabriquee, type ParametresMatiere } from "@parcours/sandbox-planche-model";
+import { fabriquerImage } from "./parametrique-image";
 import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
 import { AvisTexturesManquantes, SectionTexturesModele, poids as poidsTexture } from "./section-textures-modele";
 import { lireOriginal as lireOriginalTexture } from "./textures-client";
@@ -14279,9 +14281,56 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     }
     setMatPalette({ nom: f.name.slice(0, 80), palette: lu.palette });
   };
+  // F12, lot 7a (maquette validée le 6.12) : onglet Paramétrique. L'aperçu montre la matière sur les faces sélectionnées
+  // sans rien écrire ; « Créer » (ou « Appliquer à la sélection ») l'écrit en un pas, avec sa texture et sa hachure.
+  const [matParamEdition, setMatParamEdition] = useState<{ readonly id: string; readonly jeton: number } | null>(null);
+  const [apercuParam, setApercuParam] = useState<{ readonly p: ParametresMatiere; readonly image: ImageFabriquee; readonly nom: string } | null>(null);
+  const facesSelectionnees = (): string[] => {
+    try {
+      const c = contexteDe(histRef.current.present.modele, dansRef.current);
+      return selectionRef.current.filter((id) => !!c.faces[id]);
+    } catch {
+      return [];
+    }
+  };
+  const modeleParametrique = (p: ParametresMatiere, image: ImageFabriquee, nom: string, peindre: boolean, max: number) => {
+    const m0 = histRef.current.present.modele;
+    const r = poserMatiereParametrique(m0, nom, p, image, max, matParamEdition?.id);
+    if (!r.ok || !peindre) return r;
+    const faces = facesSelectionnees();
+    return faces.length ? { ...r, modele: peindreFacesCote(r.modele, faces, "recto", r.id, { dans: dansRef.current }).modele } : r;
+  };
+  const apercuParamActif = panneau === "materiaux" && matOnglet === "parametrique" && !readOnly ? apercuParam : null;
+  useEffect(() => {
+    const v = vueRef.current;
+    if (!v) return;
+    if (!apercuParamActif) return void v.majModele(histRef.current.present.modele);
+    // Aperçu : un nom provisoire si le nom n'est pas encore saisi ; aucune borne de poids (rien n'est écrit).
+    const r = modeleParametrique(apercuParamActif.p, apercuParamActif.image, apercuParamActif.nom.trim() || t("planche.parametrique.apercu"), !matParamEdition, Number.POSITIVE_INFINITY);
+    v.majModele(r.ok ? r.modele : histRef.current.present.modele);
+  }, [apercuParamActif, hist.present.modele]); // eslint-disable-line react-hooks/exhaustive-deps
+  const creerParametrique = (nom: string, p: ParametresMatiere, image: ImageFabriquee, peindre: boolean): string | null => {
+    const r = modeleParametrique(p, image, nom, peindre, IMAGES_TEXTURES_MAX_PLANCHE);
+    if (!r.ok) return t(`planche.parametrique.erreur.${r.erreur}`);
+    const refaite = !!matParamEdition;
+    appliquer({ etat: null, modele: r.modele }, t(refaite ? "planche.parametrique.op.modifier" : "planche.parametrique.op.creer"));
+    setMessage(t(refaite ? "planche.parametrique.modifiee" : peindre ? "planche.parametrique.appliquee" : "planche.parametrique.creee", { nom: nom.trim() }));
+    setMateriau(r.id);
+    if (refaite) {
+      setMatParamEdition(null);
+      setMatOnglet("modele");
+    }
+    return null;
+  };
   const executerMatiere = (id: IdCommandeMatiere) => {
     if (id === "calepiner") return executerCalepiner();
     if (id === "caler-texture") return executerCalerTexture();
+    if (id === "matiere-parametrique") {
+      if (panneau === "materiaux" && matOnglet === "parametrique" && !matParamEdition) return setPanneau(null);
+      setMatParamEdition(null);
+      setPanneau("materiaux");
+      return ongletMatieres("parametrique");
+    }
     if (id === "materiaux") {
       if (panneau === "materiaux" && matOnglet === "modele") return setPanneau(null);
       setMatOnglet("modele");
@@ -15101,7 +15150,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.fabrication.motif.rien"), executer: () => executerFabrication(c.id) };
         }),
         ...COMMANDES_SESSION_DESSIN.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => executerSession() })),
-        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner" || c.id === "caler-texture") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
+        ...COMMANDES_MATIERES.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: readOnly && (c.id === "remplacer-materiau" || c.id === "importer-palette" || c.id === "calepiner" || c.id === "caler-texture" || c.id === "matiere-parametrique") ? t("planche.debit.motif.lecture") : null, executer: () => executerMatiere(c.id) })),
         ...COMMANDES_RESEAUX.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => (c.id === "trame-luminaires" ? executerTrame() : executerReseaux()) })),
         ...COMMANDES_AGENTS.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: null, executer: () => setPanneau(panneau === c.id ? null : c.id) })),
         ...COMMANDES_HISTORIQUE.map((c) => ({ id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: objetHistorique ? null : t("planche.historique.motif"), executer: () => ouvrirHistoriqueRef.current() })),
@@ -16204,7 +16253,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       {panneau === "materiaux" && (
         <section className="planche-panneau" aria-label={t("panneau.materiaux")} data-planche-panneau="materiaux">
           <header className="canevas-panneau-tete">
-            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : matOnglet === "nuanciers" ? "Ctrl+Maj+Espace, Maj+M, Maj+N" : matTeintes ? "Ctrl+Maj+Espace, Maj+M, Maj+T" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
+            <h3>{t("panneau.materiaux")} <small className="planche-matieres-raccourci" data-planche-matieres-raccourci>(<kbd>{afficherRaccourci(matOnglet === "parametrique" ? "Ctrl+Maj+Espace, Maj+M, B" : matOnglet === "bibliotheque" ? "Ctrl+Maj+Espace, Maj+M, Maj+M" : matOnglet === "nuanciers" ? "Ctrl+Maj+Espace, Maj+M, Maj+N" : matTeintes ? "Ctrl+Maj+Espace, Maj+M, Maj+T" : "Ctrl+Maj+Espace, Maj+M, M")}</kbd>)</small></h3>
             <button type="button" className="canevas-fermer" onClick={() => setPanneau(null)} aria-label={t("panneau.fermer", { titre: t("panneau.materiaux") })}><IconeSandbox nom="fermer" /></button>
           </header>
           <div className="canevas-panneau-corps">
@@ -16288,15 +16337,43 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 telechargerFichier(new Blob([`\ufeff${csv}`], { type: "text/csv;charset=utf-8" }), `${nomFichierPlanche()}.teintes-${nuancier.replace(/[^\p{L}\p{N}._-]+/gu, "-").slice(0, 40)}.csv`);
                 setMessage(t("planche.nuanciers.teintes.exporte"));
               }}
+              parametrique={{
+                edition: matParamEdition,
+                selectionFaces: facesSelectionnees().length,
+                onApercu: setApercuParam,
+                onCreer: creerParametrique,
+                onFermer: () => {
+                  setMatParamEdition(null);
+                  setMatOnglet("modele");
+                },
+              }}
+              onModifierParametres={(id) => {
+                setMatParamEdition({ id, jeton: Date.now() });
+                setMatOnglet("parametrique");
+              }}
               palette={matPalette}
               onAnnulerPalette={() => setMatPalette(null)}
               onImporterPalette={() => {
                 if (!matPalette) return;
-                const r = importerPalette(histRef.current.present.modele, matPalette.palette);
+                const avant = histRef.current.present.modele;
+                const r = importerPalette(avant, matPalette.palette);
                 setMatPalette(null);
                 if (!r) return setMessage(t("planche.matieres.palette.rien"));
-                appliquer({ etat: null, modele: r.modele }, t("planche.matieres.op.palette"));
-                setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
+                // (F12, lot 7a) Une matière paramétrique entre avec ses paramètres : sa texture et sa hachure sont refaites
+                // ici (fabriquées dans le navigateur), dans le même pas que l'import.
+                const nouvelles = Object.values(r.modele.annotations?.materiaux ?? {}).filter((x) => x.parametrique && !x.texture && !avant.annotations?.materiaux[x.id]);
+                const planche = indexRef.current.courante;
+                void (async () => {
+                  let m = r.modele;
+                  for (const x of nouvelles) {
+                    const img = await fabriquerImage(x.parametrique!);
+                    const q = img ? poserMatiereParametrique(m, x.nom, x.parametrique!, img, IMAGES_TEXTURES_MAX_PLANCHE, x.id) : null;
+                    if (q?.ok) m = q.modele;
+                  }
+                  if (indexRef.current.courante !== planche || histRef.current.present.modele !== avant) return;
+                  appliquer({ etat: null, modele: m }, t("planche.matieres.op.palette"));
+                  setMessage(t("planche.matieres.palette.importee", { n: String(r.ajoutees) }));
+                })();
               }}
               onSelectionner={selectionnerMatiere}
               onApercu={(ids) => {
