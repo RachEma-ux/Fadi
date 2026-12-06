@@ -16,3 +16,16 @@ Aucun retest du navigateur n'est déduit des seuls tests unitaires. Le test mét
 
 - Image de l'API : `node:22-bookworm-slim` (étiquette flottante) résout aujourd'hui Node 22.23.5, dont `process.versions.tz` vaut `2026e` (≥ 2026c), comme le Node 22.23.5 de la CI et du poste d'intégration. Aucun épinglage n'est donc requis ; une image plus ancienne ferait répondre la route « non évaluée » (`version-perimee`) au lieu d'un temps légal faux. Vérification après déploiement (E-19) : `node -p "process.versions.tz"` dans le conteneur de l'API.
 - Changement d'heure dans une période (Heures d'ensoleillement, Europe/Zurich de février à octobre au pas de 15 min) : le premier patch refusait toute la période dès qu'une heure civile tombait dans l'heure sautée ou répétée, ce qui cassait `planche-heures-ensoleillement`. Correction : `instantsSolairesCivils` rend aucun instant pour une heure sautée (elle n'existe pas), deux pour une heure répétée (elle existe deux fois) ; seules une table absente ou une heure hors de la table refusent la période (`refus: "fuseau"`). Une heure ponctuelle (étude solaire, ombres capturées) reste refusée si elle n'est pas unique.
+
+### Changements d'heure signalés (condition du coordinateur, 7.12.2026)
+
+Une heure civile sautée (passage à l'heure d'été) ou répétée (retour à l'heure d'hiver) n'est jamais retirée en silence.
+Chaque calcul la signale avec son motif dans le panneau Ombres (`data-planche-f17-changements-heure`) :
+- diagramme solaire 3D : heure sautée, points exclus ; heure répétée, les deux instants sur la course (ordre du temps
+  universel), le premier sur la ligne d'heure ; heure des Ombres non unique, soleil du moment non placé et motif dit
+  (`data-planche-f17-fuseau="sautee|repetee"`) ;
+- course solaire depuis un point : heure sautée exclue, heure répétée tracée une fois (premier instant), signalée ;
+- heures d'ensoleillement (période) : pas de calcul sautés exclus, répétés comptés deux fois, signalés par jour ;
+- ombre capturée, étude solaire et série d'images : refus motivé (« heure absente » ou « instant non unique ») avec la
+  date et l'heure.
+Témoins : `fuseau-solaire-periode.test.ts` (modèle) et `planche-etude-solaire.mjs` (25 octobre et 29 mars à 2:30).

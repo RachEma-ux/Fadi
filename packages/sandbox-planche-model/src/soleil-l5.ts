@@ -11,6 +11,7 @@
  *   relief et les bâtiments non modélisés ne sont pas fournis (non évalués).
  */
 import type { Vec3 } from "./vecteur.js";
+import { type ChangementHeureCivile, motifHeureCivile } from "./fuseau-solaire-utc.js";
 
 const RAD = Math.PI / 180;
 const deg = (r: number): number => r / RAD;
@@ -306,6 +307,8 @@ export interface ResultatCourseSolaire {
   readonly legale: boolean;
   readonly silhouette: SilhouetteMasques;
   readonly courses: readonly CourseDuJour[];
+  /** (F17) Heures civiles sautées (exclues) ou répétées (premier instant tracé), toujours signalées. */
+  readonly changementsHeure?: readonly ChangementHeureCivile[];
 }
 
 /** Dates des trois courses (choix Fadi : le 21 de mars, juin et décembre, dates usuelles des diagrammes solaires). */
@@ -328,17 +331,30 @@ export function courseSolaire(o: {
   readonly longitude?: number | null;
   readonly nord?: number;
   readonly decalage?: ((mois: number, jour: number, heure: number) => number | null) | null;
+  /** (F17) Décalages de chaque instant d'une heure civile (table du serveur) ; prend le pas sur `decalage`. */
+  readonly decalages?: ((mois: number, jour: number, heure: number) => readonly number[] | null) | null;
   /** (F17, lot 2) Journée choisie au calendrier, ajoutée en quatrième course si elle diffère des trois dates fixes. */
   readonly journee?: { readonly mois: number; readonly jour: number } | null;
 }): ResultatCourseSolaire {
   const silhouette = silhouetteMasques(o.point, o.maillages, o.nord ?? 0);
   let legale = false;
+  const changementsHeure: ChangementHeureCivile[] = [];
   const j = o.journee && !DATES_COURSES.some((d) => d.mois === o.journee!.mois && d.jour === o.journee!.jour) ? { ...o.journee, choisie: true } : null;
   const courses = [...DATES_COURSES.map((d) => ({ ...d, choisie: false })), ...(j ? [j] : [])].map(({ mois, jour, choisie }) => {
     const points: PointCourse[] = [];
     for (let minute = 0; minute <= 1440; minute += PAS_COURSE_MINUTES) {
       const heure = minute / 60;
-      const dec = o.decalage?.(mois, jour, heure) ?? null;
+      // (F17) Heure sautée : point exclu ; heure répétée : premier instant tracé (les points sont rangés par heure civile).
+      // Les deux cas sont signalés avec leur motif.
+      let dec: number | null;
+      if (o.decalages) {
+        const ds = o.decalages(mois, jour, heure);
+        if (!ds) continue;
+        const motif = motifHeureCivile(ds);
+        if (motif) changementsHeure.push({ mois, jour, heure, motif });
+        if (ds.length === 0) continue;
+        dec = Math.max(...ds);
+      } else dec = o.decalage?.(mois, jour, heure) ?? null;
       const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: dec, latitude: o.latitude, longitude: o.longitude ?? null });
       legale = legale || s.legale;
       if (s.hauteur <= 0) continue;
@@ -353,7 +369,7 @@ export function courseSolaire(o: {
     }
     return { mois, jour, points, masquees, ...(choisie ? { choisie: true } : {}) };
   });
-  return { point: o.point, legale, silhouette, courses };
+  return { point: o.point, legale, silhouette, courses, ...(o.decalages ? { changementsHeure } : {}) };
 }
 
 /** Heure décimale écrite « 10 h 40 ». */

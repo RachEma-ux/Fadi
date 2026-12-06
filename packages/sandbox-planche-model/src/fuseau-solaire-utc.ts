@@ -63,3 +63,28 @@ export function instantSolaireCivil(t: TableFuseauSolaire, annee: number, mois: 
   });
   return candidats.length === 1 ? candidats[0]! : null;
 }
+
+/**
+ * Heure civile touchée par un changement d'heure : « sautee » (elle n'existe pas, aucun instant) ou « repetee » (elle
+ * existe deux fois, deux instants). Le calcul le signale toujours avec son motif, jamais en silence.
+ */
+export type MotifHeureCivile = "sautee" | "repetee";
+export interface ChangementHeureCivile { readonly mois: number; readonly jour: number; readonly heure: number; readonly motif: MotifHeureCivile }
+export interface ResumeChangementHeure { readonly mois: number; readonly jour: number; readonly motif: MotifHeureCivile; readonly de: number; readonly a: number; readonly n: number }
+
+/** Motif d'une heure civile d'après ses instants : `null` pour une heure ordinaire (un seul instant). */
+export const motifHeureCivile = (instants: readonly unknown[]): MotifHeureCivile | null =>
+  instants.length === 0 ? "sautee" : instants.length > 1 ? "repetee" : null;
+
+/** Regroupe les heures signalées par jour et par motif : première et dernière heure, nombre d'heures touchées. */
+export function resumerChangementsHeure(l: readonly ChangementHeureCivile[]): ResumeChangementHeure[] {
+  const groupes = new Map<string, { mois: number; jour: number; motif: MotifHeureCivile; de: number; a: number; heures: Set<number> }>();
+  for (const c of l) {
+    const cle = `${c.mois}-${c.jour}-${c.motif}`;
+    const g = groupes.get(cle) ?? { mois: c.mois, jour: c.jour, motif: c.motif, de: c.heure, a: c.heure, heures: new Set<number>() };
+    g.de = Math.min(g.de, c.heure); g.a = Math.max(g.a, c.heure); g.heures.add(c.heure);
+    groupes.set(cle, g);
+  }
+  return [...groupes.values()].map(({ heures, ...g }) => ({ ...g, n: heures.size }))
+    .sort((x, y) => x.mois - y.mois || x.jour - y.jour || x.de - y.de);
+}

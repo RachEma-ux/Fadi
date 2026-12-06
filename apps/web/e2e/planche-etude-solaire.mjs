@@ -303,6 +303,47 @@ await diag.locator("[data-planche-diagramme-afficher]").uncheck();
 await page.waitForTimeout(150);
 check("Diagramme 3D : décoché, il disparaît de la vue", (await etiquettes("course")).length === 0);
 
+// 3 bis. (F17, temps légal du serveur) Changements d'heure : une heure sautée ou répétée est signalée avec son motif au
+// diagramme, jamais retirée en silence ; le soleil du moment n'est pas placé si l'heure des Ombres n'est pas unique.
+const dateOmbres = async (date, heure) => {
+  await ombres.locator('[data-planche-option="date"]').fill(date);
+  await ombres.locator('[data-planche-option="heure"]').fill(heure);
+  await ombres.locator('[data-planche-option="heure"]').dispatchEvent("input");
+  await page.waitForTimeout(400);
+};
+await diag.locator("[data-planche-diagramme-afficher]").check();
+await dateOmbres("2026-10-25", "2.5");
+{
+  const liste = racine.locator('[data-planche-f17-changements-heure="diagramme"]');
+  const texte = (await liste.count()) ? await liste.innerText() : "";
+  check("Changement d'heure (25 octobre, 2:30) : heure répétée signalée au diagramme avec son motif, moment non placé",
+    texte.includes("25 octobre") && texte.includes("heure répétée") && (await liste.locator('[data-planche-f17-changement-heure="repetee"]').count()) === 1 &&
+    (await racine.locator('[data-planche-f17-fuseau="repetee"]').count()) === 1 && (await etiquettes("soleil")).length === 0 &&
+    (await etiquettes("course")).some((e) => e.startsWith("25 octobre")), texte);
+}
+await dateOmbres("2026-03-29", "2.5");
+{
+  const liste = racine.locator('[data-planche-f17-changements-heure="diagramme"]');
+  const texte = (await liste.count()) ? await liste.innerText() : "";
+  check("Changement d'heure (29 mars, 2:30) : heure absente signalée au diagramme, points exclus, moment non placé",
+    texte.includes("29 mars") && texte.includes("heure absente") && (await liste.locator('[data-planche-f17-changement-heure="sautee"]').count()) === 1 &&
+    (await racine.locator('[data-planche-f17-fuseau="sautee"]').count()) === 1 && (await etiquettes("soleil")).length === 0, texte);
+}
+await page.screenshot({ path: `${OUT}/4c-diagramme-changement-heure.png` });
+await dateOmbres("2026-08-15", "14.5");
+check("Date ordinaire (15 août) : aucun changement d'heure signalé, soleil du moment revenu",
+  (await racine.locator('[data-planche-f17-changements-heure="diagramme"]').count()) === 0 && (await etiquettes("soleil")).join("") === "soleil du moment · 15 août 14:30", (await etiquettes("soleil")).join(""));
+{
+  // Heures d'ensoleillement : la période par défaut traverse le passage à l'heure d'été (29 mars, jour calculé) ; ses pas
+  // de calcul sautés sont exclus et dits avec leur motif.
+  const liste = racine.locator('[data-planche-f17-changements-heure="periode"]');
+  const texte = (await liste.count()) ? await liste.innerText() : "";
+  check("Heures d'ensoleillement : heure absente du 29 mars signalée avec son motif, pas de calcul exclus",
+    texte.includes("29 mars") && texte.includes("pas de calcul exclus") && (await liste.locator('[data-planche-f17-changement-heure="sautee"]').count()) === 1, texte.replace(/\n/g, " / "));
+}
+await diag.locator("[data-planche-diagramme-afficher]").uncheck();
+await page.waitForTimeout(150);
+
 // 5. Course solaire depuis un point : la date des Ombres en quatrième course (pointillé), périodes masquées.
 check("Course solaire : case « Ajouter la date des Ombres (15 août) » cochée", (await racine.locator("[data-planche-course-journee]").innerText()).includes("15 août") && (await racine.locator("[data-planche-course-journee] input").isChecked()));
 await commande("s");

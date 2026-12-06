@@ -9,6 +9,7 @@
  */
 import { type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, definirDonneesOccurrence, grouperVide, modifierAnnotations } from "./geometrie-libre.js";
 import { sha256Hex } from "./empreinte.js";
+import { type ChangementHeureCivile, motifHeureCivile } from "./fuseau-solaire-utc.js";
 import { signatureGroupe } from "./murs.js";
 import { dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
 import type { Vec3 } from "./vecteur.js";
@@ -130,6 +131,8 @@ export interface DiagrammeSolaire3D {
   readonly soleil: Vec3 | null;
   /** `true` : heure légale (fuseau et longitude connus) ; sinon heure solaire. */
   readonly legale: boolean;
+  /** (F17) Heures civiles sautées (points exclus) ou répétées (deux instants) rencontrées, toujours signalées. */
+  readonly changementsHeure?: readonly ChangementHeureCivile[];
 }
 
 /** Les trois courses fixes du diagramme, comme la course solaire depuis un point (cas 2, lot 5). */
@@ -152,6 +155,11 @@ export function diagrammeSolaire3D(o: {
   readonly longitude?: number | null;
   readonly nord?: number;
   readonly decalage?: ((mois: number, jour: number, heure: number) => number | null) | null;
+  /**
+   * (F17) Décalages de chaque instant d'une heure civile (table du serveur) : `[]` heure sautée, deux valeurs heure
+   * répétée. Prend le pas sur `decalage`. `null` = non résolu (l'appelant refuse le diagramme).
+   */
+  readonly decalages?: ((mois: number, jour: number, heure: number) => readonly number[] | null) | null;
   /** Date et heure des Ombres (rang du jour dans l'année, heure décimale). */
   readonly moment?: { readonly jour: number; readonly heure: number } | null;
   /** Ajouter la date des Ombres comme quatrième course. */
@@ -162,18 +170,31 @@ export function diagrammeSolaire3D(o: {
   const nord = o.nord ?? 0;
   let legale = false;
   const surVoute = (d: Vec3): Vec3 => ({ x: centre.x + d.x * r, y: centre.y + d.y * r, z: centre.z + d.z * r });
-  const position = (mois: number, jour: number, heure: number) => {
-    const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: o.decalage?.(mois, jour, heure) ?? null, latitude: o.latitude, longitude: o.longitude ?? null, nord });
-    legale = legale || s.legale;
-    return s;
+  const changementsHeure: ChangementHeureCivile[] = [];
+  /**
+   * Positions du soleil à une heure civile, dans l'ordre du temps universel. Avec `decalages` (F17, table du serveur) :
+   * une heure sautée n'en donne aucune, une heure répétée en donne deux, et chacune est signalée avec son motif.
+   */
+  const positions = (mois: number, jour: number, heure: number) => {
+    const ds = o.decalages ? o.decalages(mois, jour, heure) : [o.decalage?.(mois, jour, heure) ?? null];
+    if (!ds) return [];
+    if (o.decalages) {
+      const motif = motifHeureCivile(ds);
+      if (motif) changementsHeure.push({ mois, jour, heure, motif });
+    }
+    return ds.map((d) => {
+      const s = positionSoleil({ annee: o.annee, mois, jour, heure, decalageMinutes: d, latitude: o.latitude, longitude: o.longitude ?? null, nord });
+      legale = legale || s.legale;
+      return { s, ut: heure * 60 - (d ?? 0) };
+    }).sort((a, b) => a.ut - b.ut);
   };
   const course = (mois: number, jour: number, choisie: boolean): CourseDiagramme => {
-    const points: Vec3[] = [];
+    const pts: { p: Vec3; ut: number }[] = [];
     for (let m = 0; m <= 1440; m += PAS_DIAGRAMME_MINUTES) {
-      const s = position(mois, jour, m / 60);
-      if (s.hauteur > 0) points.push(surVoute(s.direction));
+      for (const { s, ut } of positions(mois, jour, m / 60)) if (s.hauteur > 0) pts.push({ p: surVoute(s.direction), ut });
     }
-    return { mois, jour, choisie, points };
+    // Les deux instants d'une heure répétée restent sur la course, dans l'ordre du temps universel.
+    return { mois, jour, choisie, points: (o.decalages ? pts.sort((a, b) => a.ut - b.ut) : pts).map((x) => x.p) };
   };
   const courses = DATES_DIAGRAMME.map((d) => course(d.mois, d.jour, false));
   const choisie = o.journeeChoisie && o.moment ? dateDuRang(o.annee, o.moment.jour) : null;
@@ -185,8 +206,9 @@ export function diagrammeSolaire3D(o: {
     const pts: Vec3[] = [];
     let etiquette: Vec3 | null = null;
     for (const mo of mois) {
-      const s = position(mo, 21, h);
-      if (s.hauteur <= 0) continue;
+      // Ligne d'heure : une heure répétée prend son premier instant (le second est signalé).
+      const s = positions(mo, 21, h)[0]?.s;
+      if (!s || s.hauteur <= 0) continue;
       const p = surVoute(s.direction);
       pts.push(p);
       if (mo === 6) etiquette = p;
@@ -202,15 +224,20 @@ export function diagrammeSolaire3D(o: {
   let provenance: ProvenanceDiagrammeSolaire | undefined;
   if (o.moment) {
     const d = dateDuRang(o.annee, o.moment.jour);
-    const decalage = o.decalage?.(d.mois, d.jour, o.moment.heure) ?? null;
-    const s = positionSoleil({ annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
-      decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null, nord });
-    legale = legale || s.legale;
-    provenance = { annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
-      latitude: o.latitude, longitude: o.longitude ?? null, nord, decalageMinutes: s.legale ? decalage : null };
-    if (s.hauteur > 0) soleil = surVoute(s.direction);
+    const ds = o.decalages ? o.decalages(d.mois, d.jour, o.moment.heure) : [o.decalage?.(d.mois, d.jour, o.moment.heure) ?? null];
+    // Moment sur une heure sautée ou répétée : pas de soleil ni de provenance (l'instant n'est pas unique), signalé.
+    if (ds && o.decalages && ds.length !== 1) changementsHeure.push({ mois: d.mois, jour: d.jour, heure: o.moment.heure, motif: motifHeureCivile(ds)! });
+    if (ds && ds.length === 1) {
+      const decalage = ds[0] ?? null;
+      const s = positionSoleil({ annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
+        decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null, nord });
+      legale = legale || s.legale;
+      provenance = { annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
+        latitude: o.latitude, longitude: o.longitude ?? null, nord, decalageMinutes: s.legale ? decalage : null };
+      if (s.hauteur > 0) soleil = surVoute(s.direction);
+    }
   }
-  return { centre, rayon: r, courses, heures, cardinaux, soleil, legale, ...(provenance ? { provenance } : {}) };
+  return { centre, rayon: r, courses, heures, cardinaux, soleil, legale, changementsHeure, ...(provenance ? { provenance } : {}) };
 }
 
 /** Nom de la balise et du groupe posés dans le modèle (données du projet, non traduites). */

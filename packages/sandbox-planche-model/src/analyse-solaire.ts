@@ -9,7 +9,7 @@
  * Tout est pur et découpable (générateurs) : l'interface fait tourner le calcul hors du fil principal, l'annule et ne
  * montre jamais un résultat partiel comme complet. Aucune donnée climatique, réglementaire ou de projet n'est ici.
  */
-import { instantSolaireCivil, instantsSolairesCivils, type TableFuseauSolaire } from "./fuseau-solaire-utc.js";
+import { type ChangementHeureCivile, instantSolaireCivil, instantsSolairesCivils, motifHeureCivile, type MotifHeureCivile, type TableFuseauSolaire } from "./fuseau-solaire-utc.js";
 import { type Contexte, type Face, type Id, type Matrice4, type Modele, appliquer, composer, positionsFace, transformerNormale } from "./geometrie-libre.js";
 import { dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
 import { type Vec3, cross, dot, len, normalize, scale, sub, add, v3 } from "./vecteur.js";
@@ -210,6 +210,12 @@ export interface LieuAnalyse {
 }
 
 /** `undefined` indique un temps légal demandé mais non résolu, distinct du mode solaire (`null`). */
+/** (F17) Motif d'une heure civile touchée par un changement d'heure (table du serveur seulement), sinon `null`. */
+export function motifHeureAnalyse(l: LieuAnalyse, mois: number, jour: number, heure: number, annee = l.annee): MotifHeureCivile | null {
+  if (!l.fuseauSolaire) return null;
+  const civils = instantsSolairesCivils(l.fuseauSolaire, annee, mois, jour, heure);
+  return civils ? motifHeureCivile(civils) : null;
+}
 export function decalageAnalyse(l: LieuAnalyse, mois: number, jour: number, heure: number, annee = l.annee): number | null | undefined {
   if (l.fuseauSolaire !== undefined) return l.fuseauSolaire ? instantSolaireCivil(l.fuseauSolaire, annee, mois, jour, heure)?.minutes : undefined;
   return l.decalage?.(mois, jour) ?? null;
@@ -236,7 +242,7 @@ const joursAnnee = (annee: number) => rangDuJour(annee, 12, 31);
  * pèse le nombre de jours qu'il représente (le dernier peut en représenter moins). `jours` = nombre de jours de la
  * période (pour une moyenne par jour).
  */
-export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly ok: true; readonly instants: readonly InstantAnalyse[]; readonly jours: number; readonly calcules: number } | { readonly ok: false; readonly refus: RefusPeriode } {
+export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly ok: true; readonly instants: readonly InstantAnalyse[]; readonly jours: number; readonly calcules: number; /** (F17) Heures sautées (exclues) ou répétées (comptées deux fois), toujours signalées. */ readonly changementsHeure: readonly ChangementHeureCivile[] } | { readonly ok: false; readonly refus: RefusPeriode } {
   if (!dateValide(l.annee, p.du) || !dateValide(l.annee, p.au)) return { ok: false, refus: "dates" };
   if (!(p.de >= 0 && p.a <= 24 && p.de < p.a)) return { ok: false, refus: "heures" };
   if (!(Number.isInteger(p.pasJours) && p.pasJours >= 1 && p.pasJours <= 31 && p.pasMinutes >= 5 && p.pasMinutes <= 60)) return { ok: false, refus: "pas" };
@@ -249,6 +255,7 @@ export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly o
   const calcules = Math.ceil(jours / p.pasJours);
   if (calcules * tranches > MAX_INSTANTS_ANALYSE) return { ok: false, refus: "trop" };
   const instants: InstantAnalyse[] = [];
+  const changementsHeure: ChangementHeureCivile[] = [];
   for (let k = 0; k < calcules; k++) {
     const rang = ((r0 - 1 + k * p.pasJours) % n) + 1;
     const poids = Math.min(p.pasJours, jours - k * p.pasJours);
@@ -263,6 +270,8 @@ export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly o
       if (l.fuseauSolaire !== undefined) {
         const civils = l.fuseauSolaire ? instantsSolairesCivils(l.fuseauSolaire, anneeInstant, mois, jour, heure) : null;
         if (!civils) return { ok: false, refus: "fuseau" };
+        const motif = motifHeureCivile(civils);
+        if (motif) changementsHeure.push({ mois, jour, heure, motif });
         decalages = civils.map((c) => c.minutes);
       } else decalages = [l.decalage?.(mois, jour) ?? null];
       for (const decalage of decalages) {
@@ -272,7 +281,7 @@ export function instantsPeriode(p: PeriodeAnalyse, l: LieuAnalyse): { readonly o
       }
     }
   }
-  return { ok: true, instants, jours, calcules };
+  return { ok: true, instants, jours, calcules, changementsHeure };
 }
 
 // ——————————————————————————————————————————————————————————————— Légende commune

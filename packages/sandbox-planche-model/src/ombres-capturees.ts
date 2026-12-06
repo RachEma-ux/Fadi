@@ -16,7 +16,7 @@
  * Unités : m² (aires), heures (h), part du temps en % ; angles en degrés. Le résultat est un **calcul** : aucune
  * exigence n'est appliquée, `conformite: "non-evaluee"`.
  */
-import { type FaceAnalyse, type LieuAnalyse, aireContourPlan, decalageAnalyse } from "./analyse-solaire.js";
+import { type FaceAnalyse, type LieuAnalyse, aireContourPlan, decalageAnalyse, motifHeureAnalyse } from "./analyse-solaire.js";
 import { type AvancementEnsoleillement, type DemandeEnsoleillement, type RefusEnsoleillement, type ResultatEnsoleillement, calculerEnsoleillement, preparerEnsoleillement } from "./ensoleillement.js";
 import { type Contexte, type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, contexte, effacerEntites, grouperVide, modifierAnnotations, positionsFace } from "./geometrie-libre.js";
 import { projeterPointSurPlan, projeterSurContour } from "./projeter-face-f02.js";
@@ -47,11 +47,13 @@ export const HYPOTHESES_OMBRES_CUMULEES: readonly string[] = Object.freeze([
   "Part à l'ombre = temps où le soleil est levé mais derrière la face ou masqué, rapporté au temps où le soleil est levé ; la nuit n'est pas comptée.",
 ]);
 
-export type RefusOmbre = "emplacement" | "face" | "date" | "heure" | "fuseau" | "nuit" | "dos" | "rien";
+export type RefusOmbre = "emplacement" | "face" | "date" | "heure" | "fuseau" | "heure-sautee" | "heure-repetee" | "nuit" | "dos" | "rien";
 
 /** Refus motivés (texte d'interface, français source ; traduction dans `en.json` à l'implémentation). */
 export const MESSAGES_REFUS_OMBRE: Readonly<Record<RefusOmbre, string>> = Object.freeze({
   fuseau: "Heure légale non évaluée : aucune source de fuseaux serveur qualifiée pour cet instant.",
+  "heure-sautee": "Capturer l'ombre : cette heure n'existe pas ce jour-là (passage à l'heure d'été), aucun instant n'est calculé.",
+  "heure-repetee": "Capturer l'ombre : cette heure existe deux fois ce jour-là (retour à l'heure d'hiver), l'instant n'est pas unique.",
   emplacement: "Capturer l'ombre : déclarez d'abord l'Emplacement (panneau Emplacement) ; Fadi ne devine pas le lieu.",
   face: "Capturer l'ombre : choisissez d'abord la face qui reçoit l'ombre.",
   date: "Capturer l'ombre : la date n'existe pas.",
@@ -363,6 +365,8 @@ export function calculerOmbre(d: DemandeOmbre): ResultatOmbre {
   if (!d.face || d.face.exterieur.length < 3) return { ok: false, refus: "face" };
   if (!dateValide(d.lieu.annee, d.date)) return { ok: false, refus: "date" };
   if (!(d.heure >= 0 && d.heure <= 24)) return { ok: false, refus: "heure" };
+  const motif = motifHeureAnalyse(d.lieu, d.date.mois, d.date.jour, d.heure);
+  if (motif) return { ok: false, refus: motif === "sautee" ? "heure-sautee" : "heure-repetee" };
   const decalage = decalageAnalyse(d.lieu, d.date.mois, d.date.jour, d.heure);
   if (decalage === undefined) return { ok: false, refus: "fuseau" };
   const sol = positionSoleil({ annee: d.lieu.annee, mois: d.date.mois, jour: d.date.jour, heure: d.heure, decalageMinutes: decalage, latitude: d.lieu.latitude, longitude: d.lieu.longitude ?? null, nord: d.lieu.nord ?? 0 });

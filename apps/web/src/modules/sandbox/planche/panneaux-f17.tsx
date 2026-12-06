@@ -12,7 +12,7 @@
  * l'Emplacement, période, modèle du diffus, albédo sourcé, calcul annulable, statistiques par face, hypothèses, CSV).
  * Aucun calcul ici : tout vient du modèle pur (`etude-solaire.ts`, `soleil-l5.ts`, `analyse-solaire.ts`, `ensoleillement.ts`).
  */
-import { classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
+import { type ChangementHeureCivile, resumerChangementsHeure, classeAnalyse, type ClassesAnalyse, type ComparaisonSeuil, type DateEtude, HEURES_EPW, type LieuMeteo, MAX_INSTANTS_ANALYSE, MAX_POINTS_ANALYSE, type ModeleCiel, PALETTE_ANALYSE, PAS_HEURES_DIAGRAMME, type PeriodeAnalyse, type PeriodeIrradiation, type ResultatCourseSolaire, type ResultatEnsoleillement, type ResultatIrradiation, type ResultatOmbresCumulees, type ResultatOmbreVoisins, texteHeure, texteHeureEtude } from "@parcours/sandbox-planche-model";
 import { type ReactNode, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
 
@@ -27,6 +27,27 @@ export function nomDateF17(mois: number, jour: number): string {
 /** « 21 juin 2026 ». */
 export function nomDateCompleteF17(annee: number, mois: number, jour: number): string {
   return new Intl.DateTimeFormat(LANGUE_INTERFACE === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(Date.UTC(annee, mois - 1, jour));
+}
+
+/**
+ * (F17, temps légal du serveur) Heures civiles touchées par un changement d'heure : sautées (instants exclus) ou répétées
+ * (deux instants). Chaque jour touché est dit avec son motif et ce que le calcul en a fait ; rien n'est retiré en silence.
+ */
+export function ChangementsHeure({ liste, contexte }: { readonly liste: readonly ChangementHeureCivile[] | undefined; readonly contexte: "diagramme" | "course" | "periode" }) {
+  const resume = resumerChangementsHeure(liste ?? []);
+  if (!resume.length) return null;
+  return (
+    <div className="inspecteur-aide" role="status" data-planche-f17-changements-heure={contexte}>
+      <p>{t("planche.f17.changement-heure.titre")}</p>
+      <ul>
+        {resume.map((c) => (
+          <li key={`${c.mois}-${c.jour}-${c.motif}`} data-planche-f17-changement-heure={c.motif}>
+            {t(`planche.f17.changement-heure.${c.motif}.${contexte}`, { date: nomDateF17(c.mois, c.jour), de: texteHeureEtude(c.de), a: texteHeureEtude(c.a), n: String(c.n) })}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Nom d'une scène de l'étude : « 21 juin, 13:00 ». */

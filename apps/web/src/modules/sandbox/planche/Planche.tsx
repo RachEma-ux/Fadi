@@ -813,7 +813,7 @@ import {
 import { COMMANDES_REPERES, type IdCommandeRepere, disponibiliteRepere, nomRepereActif, planSuivant, verrouApplicable } from "./commandes-reperes";
 import { courseSolaire, dateDuRang, lireAltitude, type ResultatCourseSolaire } from "@parcours/sandbox-planche-model";
 import { DATES_ETUDE_DEFAUT, type DateEtude, MAX_SCENES_ETUDE, RAYON_DIAGRAMME_DEFAUT, RAYON_DIAGRAMME_MAX, RAYON_DIAGRAMME_MIN, diagrammeSolaire3D, ecrireZip, planEtudeSolaire, poserDiagrammeSolaire, texteHeureEtude } from "@parcours/sandbox-planche-model";
-import { type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
+import { ChangementsHeure, type LigneSerieOmbres, SectionCapturerOmbre, SectionOmbresCumulees, SectionSerieOmbres, CaseJourneeChoisie, LegendeAnalyse, type MeteoAffichee, SectionDiagrammeSolaire, SectionEtudeSolaire, SectionHeuresEnsoleillement, SectionIrradiation, SectionPeriodesMasquees, SectionSerieImages, nomDateCompleteF17, nomDateF17, nomFaceAnalyse, nomSceneEtude, nombreF17, couleurCourse, type CarteOmbreVoisins, SectionOmbreVoisins } from "./panneaux-f17";
 import { ECART_LIEU_PROPOSE_KM, type FichierMeteo, type ModeleCiel, type PeriodeIrradiation, type ResultatIrradiation, csvIrradiation, distanceKm, lireEpw, preparerIrradiation } from "@parcours/sandbox-planche-model";
 import { type CalculIrradiation, calculerIrradiationHorsFil } from "./irradiation-hors-fil";
 import { albedoDepuisChamps, lireNombreChamp, texteArchivageRefuse, texteLectureEpw, texteRefusIrradiation } from "./irradiation-ui";
@@ -830,7 +830,7 @@ import { DialogueFiltre } from "./dialogue-filtre";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { fuseauxDuNavigateur } from "./fuseaux";
-import { instantSolaireCivil } from "./fuseau-solaire-serveur";
+import { instantSolaireCivil, instantsSolairesCivils, motifHeureCivile } from "./fuseau-solaire-serveur";
 import { useFuseauSolaire } from "./use-fuseau-solaire";
 import { PanneauTerrain, type SaisieTerrain } from "./panneau-terrain";
 import { ErreurTerrainGeoData, lireAltitudeGeoData, lireRangs } from "./terrain-geodata";
@@ -5687,6 +5687,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const { mois: moisHoraire, jour: jourHoraire } = dateDuRang(options.annee, options.jour);
   const instantHoraireSolaire = fuseauActif ? instantCivil(options.annee, moisHoraire, jourHoraire, options.heure) : null;
   const heureLegaleIndisponible = !!fuseauActif && !instantHoraireSolaire;
+  // Heure des Ombres sautée ou répétée au changement d'heure : dite avec son motif, pas comme une source absente.
+  const motifMoment = fuseauActif && tableHoraireSolaire ? motifHeureCivile(instantsSolairesCivils(tableHoraireSolaire, options.annee, moisHoraire, jourHoraire, options.heure) ?? [null]) : null;
+  // Une heure de l'étude ou d'une scène qui tombe sur un changement d'heure : dite avec sa date, son heure et son motif.
+  const texteHeureNonUnique = (annee: number, e: { mois: number; jour: number; heure: number }): string => {
+    const motif = tableHoraireSolaire ? motifHeureCivile(instantsSolairesCivils(tableHoraireSolaire, annee, e.mois, e.jour, e.heure) ?? [null]) : null;
+    return motif ? `${nomSceneEtude(e.mois, e.jour, e.heure)} : ${t(`planche.f17.ombre.refus.heure-${motif}`)}` : t("planche.f17.fuseau.non-evalue");
+  };
+  const decalagesCivils = (annee: number, nonResolu: () => void) => (mois: number, jour: number, heure: number) => {
+    const r = tableHoraireSolaire ? instantsSolairesCivils(tableHoraireSolaire, annee, mois, jour, heure) : null;
+    if (!r) nonResolu();
+    return r ? r.map((c) => c.minutes) : null;
+  };
   useEffect(() => {
     majOptions({
       longitude: emplacementActif?.longitude ?? null,
@@ -5793,11 +5805,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         latitude: o.latitude,
         longitude: emplacementActif ? emplacementActif.longitude : null,
         nord: o.nord,
-        decalage: fuseau ? (mois, jour, heure) => {
-          const r = instantCivil(o.annee, mois, jour, heure);
-          if (!r) nonEvalue = true;
-          return r?.minutes ?? null;
-        } : null,
+        decalages: fuseau ? decalagesCivils(o.annee, () => { nonEvalue = true; }) : null,
         journee: courseJournee ? dateDuRang(o.annee, o.jour) : null,
       });
     setCourseSolaireCalc(nonEvalue ? null : calculee);
@@ -5818,7 +5826,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const o = vueRef.current?.lireOptions() ?? options;
     const plan = planEtudeSolaire({ ...etude, annee: o.annee });
     if (fuseauActif && plan.ok && plan.entrees.some((e) => !instantCivil(o.annee, e.mois, e.jour, e.heure))) {
-      return setNoteEtude(t("planche.f17.fuseau.non-evalue"));
+      return setNoteEtude(texteHeureNonUnique(o.annee, plan.entrees.find((e) => !instantCivil(o.annee, e.mois, e.jour, e.heure))!));
     }
     if (!plan.ok) {
       setNoteEtude(refusEtude(plan));
@@ -5908,7 +5916,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         const rang = s.soleil?.jour ?? o0.jour;
         const { mois, jour } = dateDuRang(annee, rang);
         const autorite = fuseauActif ? instantCivil(annee, mois, jour, heure) : null;
-        if (fuseauActif && !autorite) { echec = t("planche.f17.fuseau.non-evalue"); break; }
+        if (fuseauActif && !autorite) { echec = texteHeureNonUnique(annee, { mois, jour, heure }); break; }
         const decalage = autorite?.minutes ?? null;
         v.appliquerScene(s);
         // Ne pas attendre l’effet React du panneau Ombres : le rendu hors écran est synchrone.
@@ -5948,7 +5956,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   surRayonDiagrammeRef.current = (r) => setRayonDiagramme(Math.min(RAYON_DIAGRAMME_MAX, Math.max(RAYON_DIAGRAMME_MIN, r)));
   const diagramme = (() => {
     const fuseau = emplacementActif?.fuseau ?? null;
-    if (fuseau && !instantHoraireSolaire) return null;
+    if (fuseau && !tableHoraireSolaire) return null;
     let nonEvalue = false;
     const d = diagrammeSolaire3D({
       rayon: rayonDiagramme,
@@ -5956,11 +5964,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       latitude: options.latitude,
       longitude: emplacementActif ? emplacementActif.longitude : null,
       nord: options.nord,
-      decalage: fuseau ? (mois, jour, heure) => {
-        const r = instantCivil(options.annee, mois, jour, heure);
-        if (!r) nonEvalue = true;
-        return r?.minutes ?? null;
-      } : null,
+      decalages: fuseau ? decalagesCivils(options.annee, () => { nonEvalue = true; }) : null,
       moment: { jour: options.jour, heure: options.heure },
       journeeChoisie: courseJournee,
     });
@@ -18425,7 +18429,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 {...(masquees.has("panneau:emplacement") ? {} : { onNord: poserNord })}
                 courseSolaire={
                   <>
-                    {(heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <p className="inspecteur-aide" role="status" data-planche-f17-fuseau>{t("planche.f17.fuseau.non-evalue")}</p>}
+                    {(heureLegaleIndisponible || (diagrammeAffiche && !diagramme)) && <p className="inspecteur-aide" role="status" data-planche-f17-fuseau={motifMoment ?? "non-evalue"}>{t(motifMoment ? `planche.f17.fuseau.moment.${motifMoment}` : "planche.f17.fuseau.non-evalue")}</p>}
                     <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.l5.course.section")} data-planche-ombres-course>
                       <CaseJourneeChoisie coche={courseJournee} {...dateDuRang(options.annee, options.jour)} onCoche={setCourseJournee} />
                       {boutonSoleil("course-solaire", outilId === ID_COURSE_SOLAIRE)}
@@ -18437,6 +18441,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                       </p>
                     )}
                     {courseSolaireCalc && <SectionPeriodesMasquees resultat={courseSolaireCalc} />}
+                    {courseSolaireCalc && <ChangementsHeure liste={courseSolaireCalc.changementsHeure} contexte="course" />}
                     <SectionEtudeSolaire
                       dates={etude.dates}
                       de={etude.de}
@@ -18472,6 +18477,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                         </>
                       }
                     />
+                    {diagrammeAffiche && diagramme && <ChangementsHeure liste={diagramme.changementsHeure} contexte="diagramme" />}
                     <SectionHeuresEnsoleillement
                       annee={options.annee}
                       faces={nomsFacesHeures(facesHeures)}
@@ -18502,6 +18508,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                       exporter={boutonSoleil("exporter-ensoleillement-csv", false, true)}
                       onEffacer={effacerHeures}
                     />
+                    {instantsHeures.ok && <ChangementsHeure liste={instantsHeures.changementsHeure} contexte="periode" />}
                     <SectionCapturerOmbre
                       face={facesHeures[0] ? { nom: nomsFacesHeures(facesHeures)[0]!, aire: facesHeures[0].aire } : null}
                       soleil={soleilOmbres}
