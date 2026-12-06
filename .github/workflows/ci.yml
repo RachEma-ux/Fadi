@@ -1386,6 +1386,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-alleger-import node apps/web/e2e/planche-alleger-import.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F15 lot R, allègement — vrai Worker avec images pendant le calcul, deux occurrences, matières et poses conservées, refus motivé, Annuler, 412 px (apps/web/e2e/planche-f15r-allegement.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-f15r node apps/web/e2e/planche-f15r-allegement.mjs 2>&1 | tee -a e2e.log
       - name: Recette du tableau des menuiseries (famille F07, lot 2) — Maj+B, Maj+M ; une ligne par baie (repère, niveau, genre, L × H, allège, vantaux, sens, mur hôte), tri, filtre, baie montrée hors historique, murs hôtes sélectionnés, export CSV (apps/web/e2e/planche-menuiseries.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
