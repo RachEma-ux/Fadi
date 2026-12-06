@@ -1766,6 +1766,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-caler-texture node apps/web/e2e/planche-caler-texture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 5c, textures servies par le serveur — original rangé par empreinte avec ses tâches de dérivés (vignette, 1K, 2K, 4K ; WebP et KTX2), WebP produits par le navigateur de l'administrateur et contrôlés, file du Compute Engine, refus (type, format), matière ajoutée sans copie de l'image, face texturée depuis un dérivé servi (apps/web/e2e/planche-textures-servies.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-textures-servies node apps/web/e2e/planche-textures-servies.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |

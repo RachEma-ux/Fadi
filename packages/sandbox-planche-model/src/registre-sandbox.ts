@@ -519,6 +519,9 @@ const commandes: EntreeSandbox[] = [
   c("noter-objet", "feuille", "note", "Ctrl+Maj+Espace, Maj+M, Z", "panneau-feuilles", true),
   c("surface-hachuree", "feuille", "hexagons", "Ctrl+Maj+Espace, Maj+M, Maj+H", "panneau-feuilles", true),
   c("poser-symbole", "feuille", "trees", "Ctrl+Maj+Espace, Maj+M, Maj+S", "panneau-feuilles", true),
+  // Présentation (C2, volet D, D5) : trio axonométrie, dessus et coupe sur la feuille vide ; jeu de trois feuilles coché.
+  c("installer-trio", "feuille", "layout-cards", "Ctrl+Maj+Espace, Maj+M, I", "panneau-feuilles", true),
+  c("preparer-jeu-trio", "feuille", "stack-forward", "Ctrl+Maj+Espace, Maj+M, P", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),

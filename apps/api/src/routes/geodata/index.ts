@@ -12,6 +12,7 @@ import { acquisitionsRouter } from "./acquisitions.js";
 import { adminRouter } from "./admin.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
+import { colorgramRouter } from "./colorgram.js";
 import { consultationRouter } from "./consultation.js";
 import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
@@ -59,6 +60,8 @@ geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);
 geodataRouter.use(cartesRouter);
+// Colorgram (CG-C) : brouillon par compte × carte, palettes et favoris privés, catalogue lu en base.
+geodataRouter.use(colorgramRouter);
 geodataRouter.use(etudesRouter);
 // Emplacements enregistrés (« Emplacements Projets ») : /emplacements — lus aussi par la Planche du Sandbox.
 geodataRouter.use(emplacementsRouter);
