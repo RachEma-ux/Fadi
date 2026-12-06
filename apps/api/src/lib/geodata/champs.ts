@@ -188,7 +188,7 @@ export const niveauDeCouche = (c: CoucheChamp): NiveauScientifique => niveauScie
 export interface VersionCitee { readonly id: string; readonly sourceId: string; readonly etat: string; readonly qualification: string; readonly public: boolean; readonly synthetique: boolean; readonly droits: unknown }
 
 /** Motifs de refus d'une couche au vu des versions citées (vide = qualifiée). */
-export function motifsQualification(c: CoucheChamp, versions: ReadonlyMap<string, VersionCitee>): string[] {
+export function motifsQualification(c: { readonly resultat: Pick<ResultatAnalytique, "inputs"> }, versions: ReadonlyMap<string, VersionCitee>): string[] {
   const motifs: string[] = [];
   for (const e of c.resultat.inputs) {
     const v = versions.get(e.versionId);
@@ -202,6 +202,17 @@ export function motifsQualification(c: CoucheChamp, versions: ReadonlyMap<string
     for (const u of USAGES_EXIGES_CHAMP) { const d = verifierUsage(droits, u); if (!d.ok) motifs.push(`${e.versionId} : ${d.motif}`); }
   }
   return motifs;
+}
+
+/** État actuel des versions citées par des couches (lu une fois). Sert au chargement ET à chaque lecture. */
+export async function versionsCitees(ex: Executeur, couches: readonly { readonly resultat: Pick<ResultatAnalytique, "inputs"> }[]): Promise<Map<string, VersionCitee>> {
+  const ids = [...new Set(couches.flatMap((c) => c.resultat.inputs.map((e) => e.versionId)))];
+  const versions = new Map<string, VersionCitee>();
+  if (!ids.length) return versions;
+  const r = await ex.query<{ id: string; source_id: string; etat: string; qualification: string; espace_id: string | null; synthetique: boolean; droits: unknown }>(
+    "SELECT id, source_id, etat, qualification, espace_id, synthetique, droits FROM geodata_versions WHERE id = ANY($1)", [ids]);
+  for (const v of r.rows) versions.set(v.id, { id: v.id, sourceId: v.source_id, etat: v.etat, qualification: v.qualification, public: v.espace_id === null, synthetique: v.synthetique, droits: v.droits });
+  return versions;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -254,14 +265,7 @@ export async function chargerChampsDans(ex: Executeur, fichiers: readonly Fichie
   if (double) throw new Error(`champs : identifiant « ${double} » livré deux fois.`);
   await ex.query("SELECT pg_advisory_xact_lock(hashtext($1))", [VERROU_CHAMPS]);
 
-  // Versions citées, lues une fois.
-  const ids = [...new Set(lus.flatMap((l) => l.valeur.couches.flatMap((c) => c.resultat.inputs.map((e) => e.versionId))))];
-  const versions = new Map<string, VersionCitee>();
-  if (ids.length) {
-    const r = await ex.query<{ id: string; source_id: string; etat: string; qualification: string; espace_id: string | null; synthetique: boolean; droits: unknown }>(
-      "SELECT id, source_id, etat, qualification, espace_id, synthetique, droits FROM geodata_versions WHERE id = ANY($1)", [ids]);
-    for (const v of r.rows) versions.set(v.id, { id: v.id, sourceId: v.source_id, etat: v.etat, qualification: v.qualification, public: v.espace_id === null, synthetique: v.synthetique, droits: v.droits });
-  }
+  const versions = await versionsCitees(ex, lus.flatMap((l) => l.valeur.couches));
 
   let chargees = 0, inchangees = 0, charges = 0, inchanges = 0;
   const refusees: { id: string; motifs: string[] }[] = [];

@@ -115,11 +115,13 @@ describe("SU-6b — API de lecture", () => {
   });
 
   it("niveau illustratif (E0) : décrit, aucune valeur servie", async () => {
-    await charger({ chemin: "champs/essai.json", json: fichierChamps([couche("scen", "r1", "gdver_ok", { nature: "scenario" })]) });
+    await charger({ chemin: "champs/essai.json", json: fichierChamps([couche("scen", "r1", "gdver_ok", { nature: "scenario", value: 42 })]) });
     const a = await compte();
     const c = await a.get(`${API}/champs/scen`);
     expect(c.body).toMatchObject({ niveau: "E0", capacites: { valeurs: false, mention: "illustratif" } });
     expect(c.body.couche.pas[0].grille.values).toBeNull();
+    // La valeur du résultat E0 n'est pas servie ; sa provenance reste jointe.
+    expect(c.body.couche.resultat).toMatchObject({ value: null, methodologyRef: "m1", qualityReportId: "q1" });
     expect((await a.get(`${API}/champs/scen/echantillon?x=0&y=0&instant=2026-07-01T12:00:00Z`)).body).toMatchObject({ valeur: null, motif: "niveau-illustratif" });
   });
 
@@ -130,6 +132,19 @@ describe("SU-6b — API de lecture", () => {
     expect((await a.get(`${API}/recits/ilot`)).body.evaluation).toMatchObject({ niveau: "E2", motifs: [] });
     await charger({ chemin: "champs/essai.json", json: fichierChamps([couche("temp", "r2", "gdver_ok")], [recit("ilot", "1", [{ id: "temp", revision: "r1" }])]) });
     expect((await a.get(`${API}/recits/ilot`)).body.evaluation).toMatchObject({ niveau: "E0", motifs: ["revision-perimee"] });
+  });
+
+  it("version citée retirée après l'import : la couche (et ses anciennes révisions) n'est plus servie, le récit la dit inconnue", async () => {
+    await charger({ chemin: "champs/essai.json", json: fichierChamps([couche("temp", "r1", "gdver_ok")], [recit("ilot", "1", [{ id: "temp", revision: "r1" }])]) });
+    const a = await compte();
+    await pool.query("UPDATE geodata_versions SET etat = 'retiree', motif_retrait = 'Essai de retrait' WHERE id = 'gdver_ok'");
+    expect((await a.get(`${API}/champs`)).body.champs).toEqual([]);
+    const c = await a.get(`${API}/champs/temp`);
+    expect(c.status).toBe(409);
+    expect(c.body).toMatchObject({ error: "champ_non_qualifie", motifs: ["gdver_ok : version non publiée"] });
+    expect((await a.get(`${API}/champs/temp?revision=r1`)).status).toBe(409);
+    expect((await a.get(`${API}/champs/temp/echantillon?x=0&y=0&instant=2026-07-01T12:00:00Z`)).status).toBe(409);
+    expect((await a.get(`${API}/recits/ilot`)).body.evaluation).toMatchObject({ niveau: "E0", motifs: ["reference-inconnue"] });
   });
 
   it("compte connecté exigé", async () => {

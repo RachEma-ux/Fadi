@@ -34,3 +34,7 @@
 - Contrôles : 7 tests purs verts ; migration 0033 et requêtes du chargement rejouées sur PostgreSQL local (unicité de
   la révision courante vérifiée) ; suite DB-3 `geodata-champs.test.ts` non exécutable dans cette session (clé de
   signature de la CI), à constater en CI.
+- Revue Codex (#732) : la valeur d'un résultat E0 n'est plus servie (provenance gardée) ; la qualification des versions
+  citées est revérifiée à chaque lecture (une version retirée coupe aussitôt la couche, anciennes révisions comprises :
+  409 `champ_non_qualifie` ; un récit la dit inconnue) ; le chargement des champs a lieu après la publication des fiches
+  et l'application des retraits déclarés.

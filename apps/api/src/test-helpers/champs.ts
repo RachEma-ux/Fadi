@@ -1,12 +1,12 @@
 /** Couches et récits d'essai (SU-6b) : grilles fictives, versions citées créées par chaque test, jamais livrées. */
 export const grille = (values: (number | null)[], width = 2, height = 2) => ({ width, height, x0: 0, y0: 0, dx: 1, dy: 1, values });
 
-export function couche(id: string, revision: string, versionId: string, options: { nature?: string; sourceId?: string; inconnu?: boolean } = {}) {
+export function couche(id: string, revision: string, versionId: string, options: { nature?: string; sourceId?: string; inconnu?: boolean; value?: number | null } = {}) {
   return {
     id, revision, sorte: "scalaire", unite: "degC",
     repere: { crs: "EPSG:26191", axes: "x-est_y-nord" },
     resultat: {
-      id: `res-${id}`, revision, unit: "degC", nature: options.nature ?? "modelled", value: null,
+      id: `res-${id}`, revision, unit: "degC", nature: options.nature ?? "modelled", value: options.value ?? null,
       inputs: [{ datasetId: options.sourceId ?? "gdsrc_champs", versionId, artifactId: "a1", rightsDecisionIds: ["d1"] }],
       methodologyRef: "m1", qualityReportId: "q1",
     },
