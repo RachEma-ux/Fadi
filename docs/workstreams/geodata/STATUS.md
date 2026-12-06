@@ -443,3 +443,14 @@ gestionnaire de données, autorisés par le responsable de publication, porte r�
 `geodata-terrain --acquisitions` (file `SKIP LOCKED` + bail, reprise idempotente) avec les adaptateurs terrain existants et
 la chaîne d'import ; durée de vie du cache distant (`GEODATA_TERRAIN_DISTANT_TTL_S`). Suite DB-3
 `routes/geodata-acquisitions.test.ts` : à faire tourner en CI.
+
+## SU-4 — Matrice de disponibilité (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su4-disponibilite` (partie de SU-1, PR #706 non fusionnée) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-4/HISTORIQUE.md`. Matrice pure dans `geodata-model`
+(`src/registre/matrice-disponibilite.ts` : publié > couverture vérifiée > déclaré non vérifié > candidat > inconnu,
+comptes par famille et domaine, aucune déduction de couverture depuis le territoire déclaré, licence non commerciale =
+non exploitable commercialement) ; rattachements fiche → sous-famille et lecture des territoires déclarés en données
+(`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
+`GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
+`geodata.mjs` et requête PostGIS réelle : à constater en CI.

@@ -13,6 +13,7 @@ import { adminRouter } from "./admin.js";
 import { cartesRouter } from "./cartes.js";
 import { categoriesRouter } from "./categories.js";
 import { consultationRouter } from "./consultation.js";
+import { disponibiliteRouter } from "./disponibilite.js";
 import { emplacementsRouter } from "./emplacements.js";
 import { etudesRouter } from "./etudes.js";
 import { exportsRouter } from "./exports.js";
@@ -52,6 +53,8 @@ geodataRouter.use(consultationRouter);
 geodataRouter.use(registreSourcesRouter);
 // Acquisition contrôlée (SU-5) : activations et plans ; aucune exécution ni sortie réseau dans l'API.
 geodataRouter.use(acquisitionsRouter);
+// Matrice de disponibilité (SU-4) : territoire × sous-famille, calculée côté serveur.
+geodataRouter.use(disponibiliteRouter);
 geodataRouter.use(territoiresRouter);
 geodataRouter.use(tableauDeBordRouter);
 geodataRouter.use(categoriesRouter);

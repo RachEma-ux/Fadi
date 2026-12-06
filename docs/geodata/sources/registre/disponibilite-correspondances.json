@@ -1,0 +1,677 @@
+{
+  "schema": "fadi-geodata/disponibilite-correspondances/1",
+  "date": "2026-12-05",
+  "registre": "registre/registre-universel-v2.json",
+  "principes": [
+    "Fichier de données du lot SU-4 (programme « Source universelle ») : chargé en base par la chaîne d'import (geodata-reference --archiver ou --registre-sources), jamais lu par l'interface.",
+    "fiches : une fiche qualifiée du dossier des sources n'est rattachée qu'aux sous-familles dont le contenu est évident d'après la fiche (titre, variable, indicateurs) ; chaque lien porte sa justification.",
+    "territoires_declares : lecture du champ territoire_declare du registre. « pays » et « mondial » valent seulement « déclaré, non vérifié » ; une valeur absente de la liste ou « indeterminee » ne documente aucun pays.",
+    "Le territoire déclaré ne prouve jamais la couverture locale ; seule l'emprise d'une version publiée qui intersecte le territoire choisi vaut « publié et consultable »."
+  ],
+  "territoires_declares": [
+    {
+      "valeur": "CH",
+      "portee": "pays",
+      "pays": [
+        "CH"
+      ],
+      "justification": "Code ISO 3166-1 alpha-2 de la Suisse."
+    },
+    {
+      "valeur": "Couverture orbitale",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Couverture orbitale ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "FR",
+      "portee": "pays",
+      "pays": [
+        "FR"
+      ],
+      "justification": "Code ISO 3166-1 alpha-2 de la France."
+    },
+    {
+      "valeur": "MA",
+      "portee": "pays",
+      "pays": [
+        "MA"
+      ],
+      "justification": "Code ISO 3166-1 alpha-2 du Maroc."
+    },
+    {
+      "valeur": "Monde",
+      "portee": "mondial",
+      "pays": [],
+      "justification": "Couverture mondiale déclarée sans réserve."
+    },
+    {
+      "valeur": "Monde (tuiles GLO30 partielles)",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde (tuiles GLO30 partielles) ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon couverture",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon couverture ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon données",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon données ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon flux",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon flux ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon inventaire",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon inventaire ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon modèle",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon modèle ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon produit",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon produit ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Monde selon services",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Monde selon services ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Pays",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Pays ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Pays/régions",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Pays/régions ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Pays/événements",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Pays/événements ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Quasi mondial",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Quasi mondial ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Selon entrée",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Selon entrée ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Site",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Site ») : aucun pays n'en est déduit."
+    },
+    {
+      "valeur": "Terres mondiales",
+      "portee": "mondial",
+      "pays": [],
+      "justification": "Couverture déclarée de toutes les terres émergées."
+    },
+    {
+      "valeur": "Villes couvertes",
+      "portee": "indeterminee",
+      "pays": [],
+      "justification": "Couverture déclarée conditionnelle (« Villes couvertes ») : aucun pays n'en est déduit."
+    }
+  ],
+  "fiches_non_rattachees": [
+    {
+      "fiche": "osm-mar-apiculture",
+      "motif": "Ruches et apiculteurs (« man_made=beehive ou craft=beekeeper ») : élevage (F04.04) ou exploitations (F04.01), rattachement non évident ; laissée sans sous-famille."
+    }
+  ],
+  "fiches": [
+    {
+      "fiche": "chirps-mar-precipitations-2024",
+      "sous_familles": [
+        "D01.02"
+      ],
+      "justification": "Titre et variable : précipitations annuelles 2024 (mm)."
+    },
+    {
+      "fiche": "copernicus-dem-mar-altitude",
+      "sous_familles": [
+        "C01.02"
+      ],
+      "justification": "Copernicus GLO-90 est un modèle numérique de surface (bâti et végétation compris, pas le terrain nu, d'après la description de la fiche) : modèle numérique de surface (C01.02), pas de terrain (C01.01)."
+    },
+    {
+      "fiche": "copernicus-dem-mar-pente",
+      "sous_familles": [
+        "C01.05"
+      ],
+      "justification": "Titre : pente moyenne calculée depuis Copernicus DEM."
+    },
+    {
+      "fiche": "esa-worldcover-mar-occupation-sol",
+      "sous_familles": [
+        "B04.01"
+      ],
+      "justification": "Titre : occupation du sol ESA WorldCover 2021 (classes bâti, eau, végétation, sol nu)."
+    },
+    {
+      "fiche": "feenway-barometre-casablanca",
+      "sous_familles": [
+        "F03.05"
+      ],
+      "justification": "Titre : baromètre de prix immobiliers affichés ; indicateurs = agrégats publiés (prix médian au m², loyer médian, nombre d'annonces), pas les annonces individuelles."
+    },
+    {
+      "fiche": "gsa-mar-productible-pv",
+      "sous_familles": [
+        "G04.04"
+      ],
+      "justification": "Titre : productible photovoltaïque spécifique (Global Solar Atlas)."
+    },
+    {
+      "fiche": "gwa-mar-vent-100m",
+      "sous_familles": [
+        "G04.05"
+      ],
+      "justification": "Titre : vitesse moyenne du vent à 100 m (Global Wind Atlas) : potentiel éolien, vitesse moyenne et hauteur."
+    },
+    {
+      "fiche": "hcp-rgph2024-arrondissements",
+      "sous_familles": [
+        "A03.02",
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E02.08",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03",
+        "G02.03"
+      ],
+      "justification": "Contours d'unités administratives (A03.02) ; indicateurs du RGPH 2024 de la fiche : population légale (E01.01), sexe et âge quinquennal (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation du logement (E02.05), raccordement aux services de base et éléments de confort (E02.06), taux de déficit quantitatif en logement (E02.08), scolarisation, alphabétisation et niveau d'études (E03.01), prévalence du handicap (E03.03), population active et taux d'activité (F02.01), taux de chômage (F02.02), nombre d'établissements à but lucratif (F02.03), mode de transport domicile – lieu de travail (G02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-population-communes",
+      "sous_familles": [
+        "A03.02",
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E02.08",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03",
+        "G02.03"
+      ],
+      "justification": "Contours d'unités administratives (A03.02) ; indicateurs du RGPH 2024 de la fiche : population légale (E01.01), sexe et âge quinquennal (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation du logement (E02.05), raccordement aux services de base et éléments de confort (E02.06), taux de déficit quantitatif en logement (E02.08), scolarisation, alphabétisation et niveau d'études (E03.01), prévalence du handicap (E03.03), population active et taux d'activité (F02.01), taux de chômage (F02.02), nombre d'établissements à but lucratif (F02.03), mode de transport domicile – lieu de travail (G02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-population-provinces",
+      "sous_familles": [
+        "A03.02",
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E02.08",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03",
+        "G02.03"
+      ],
+      "justification": "Contours d'unités administratives (A03.02) ; indicateurs du RGPH 2024 de la fiche : population légale (E01.01), sexe et âge quinquennal (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation du logement (E02.05), raccordement aux services de base et éléments de confort (E02.06), taux de déficit quantitatif en logement (E02.08), scolarisation, alphabétisation et niveau d'études (E03.01), prévalence du handicap (E03.03), population active et taux d'activité (F02.01), taux de chômage (F02.02), nombre d'établissements à but lucratif (F02.03), mode de transport domicile – lieu de travail (G02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-population-regions",
+      "sous_familles": [
+        "A03.02",
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E02.08",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03",
+        "G02.03"
+      ],
+      "justification": "Contours d'unités administratives (A03.02) ; indicateurs du RGPH 2024 de la fiche : population légale (E01.01), sexe et âge quinquennal (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation du logement (E02.05), raccordement aux services de base et éléments de confort (E02.06), taux de déficit quantitatif en logement (E02.08), scolarisation, alphabétisation et niveau d'études (E03.01), prévalence du handicap (E03.03), population active et taux d'activité (F02.01), taux de chômage (F02.02), nombre d'établissements à but lucratif (F02.03), mode de transport domicile – lieu de travail (G02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-prefectures-arrondissements",
+      "sous_familles": [
+        "A03.02",
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E02.08",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03",
+        "G02.03"
+      ],
+      "justification": "Contours d'unités administratives (A03.02) ; indicateurs du RGPH 2024 de la fiche : population légale (E01.01), sexe et âge quinquennal (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation du logement (E02.05), raccordement aux services de base et éléments de confort (E02.06), taux de déficit quantitatif en logement (E02.08), scolarisation, alphabétisation et niveau d'études (E03.01), prévalence du handicap (E03.03), population active et taux d'activité (F02.01), taux de chômage (F02.02), nombre d'établissements à but lucratif (F02.03), mode de transport domicile – lieu de travail (G02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-royaume",
+      "sous_familles": [
+        "E01.01",
+        "E01.03",
+        "E02.01",
+        "E02.03",
+        "E02.05",
+        "E02.06",
+        "E03.01",
+        "E03.03",
+        "F02.01",
+        "F02.02",
+        "F02.03"
+      ],
+      "justification": "Ligne nationale du RGPH 2024 (contour = union des régions, pas une limite nationale officielle : A03.01 non rattachée) ; indicateurs de la fiche : population légale (E01.01), sexe et âge (E01.03), ménages (E02.01), type et âge du logement (E02.03), statut d'occupation (E02.05), éléments de confort et évacuation des eaux usées (E02.06), scolarisation et alphabétisation (E03.01), handicap (E03.03), activité (F02.01), chômage (F02.02), établissements (F02.03)."
+    },
+    {
+      "fiche": "hcp-rgph2024-villes",
+      "sous_familles": [
+        "A02.03",
+        "E01.01",
+        "E02.01"
+      ],
+      "justification": "Titre : villes (localités) du Maroc ; indicateurs de la fiche : population légale (E01.01), ménages (E02.01)."
+    },
+    {
+      "fiche": "osm-mar-agences-de-voyages",
+      "sous_familles": [
+        "E04.05"
+      ],
+      "justification": "Agences de voyages : points de service commerciaux localisés, avec catégorie."
+    },
+    {
+      "fiche": "osm-mar-attractions-touristiques",
+      "sous_familles": [
+        "E05.03"
+      ],
+      "justification": "Titre : attractions touristiques."
+    },
+    {
+      "fiche": "osm-mar-barrages",
+      "sous_familles": [
+        "C04.02"
+      ],
+      "justification": "Titre : barrages (la sous-famille « Plans d'eau » cite les barrages)."
+    },
+    {
+      "fiche": "osm-mar-campings",
+      "sous_familles": [
+        "E05.04"
+      ],
+      "justification": "Campings et aires de caravanes : hébergements touristiques."
+    },
+    {
+      "fiche": "osm-mar-canaux",
+      "sous_familles": [
+        "C04.01"
+      ],
+      "justification": "Titre : canaux d'eau (la sous-famille « Réseau hydrographique » cite les canaux)."
+    },
+    {
+      "fiche": "osm-mar-centrales-electriques",
+      "sous_familles": [
+        "G04.02",
+        "G04.03"
+      ],
+      "justification": "Objets « power=plant » sans distinction de filière : centrales conventionnelles (G04.02) et renouvelables (G04.03) mêlées ; rattachée aux deux, aucune filière n'est déduite."
+    },
+    {
+      "fiche": "osm-mar-eoliennes",
+      "sous_familles": [
+        "G04.03"
+      ],
+      "justification": "Titre : éoliennes (production renouvelable)."
+    },
+    {
+      "fiche": "osm-mar-fournitures-agricoles",
+      "sous_familles": [
+        "E04.05"
+      ],
+      "justification": "Commerces de fournitures agricoles : points de service commerciaux, avec catégorie."
+    },
+    {
+      "fiche": "osm-mar-hotels",
+      "sous_familles": [
+        "E05.04"
+      ],
+      "justification": "Titre : hôtels (hébergements touristiques)."
+    },
+    {
+      "fiche": "osm-mar-information-touristique",
+      "sous_familles": [
+        "E05.03"
+      ],
+      "justification": "Points d'information touristique : services liés aux attractions (« position, type, services »)."
+    },
+    {
+      "fiche": "osm-mar-marinas",
+      "sous_familles": [
+        "G01.05"
+      ],
+      "justification": "Ports de plaisance : sites portuaires."
+    },
+    {
+      "fiche": "osm-mar-musees",
+      "sous_familles": [
+        "E04.08"
+      ],
+      "justification": "Titre : musées (équipements culturels)."
+    },
+    {
+      "fiche": "osm-mar-pepinieres",
+      "sous_familles": [
+        "B04.04"
+      ],
+      "justification": "Objets « landuse=plant_nursery » : emprises d'usage agricole."
+    },
+    {
+      "fiche": "osm-mar-plages",
+      "sous_familles": [
+        "B04.05"
+      ],
+      "justification": "Objets « natural=beach » : espaces ouverts et récréatifs."
+    },
+    {
+      "fiche": "osm-mar-ports",
+      "sous_familles": [
+        "G01.05"
+      ],
+      "justification": "Titre : ports."
+    },
+    {
+      "fiche": "osm-mar-postes-electriques",
+      "sous_familles": [
+        "G04.01"
+      ],
+      "justification": "Titre : postes électriques (la sous-famille « Réseau électrique » cite les postes)."
+    },
+    {
+      "fiche": "osm-mar-puits",
+      "sous_familles": [
+        "C04.06"
+      ],
+      "justification": "Titre : puits d'eau (la sous-famille « Points d'eau » cite les puits)."
+    },
+    {
+      "fiche": "osm-mar-reservoirs-eau",
+      "sous_familles": [
+        "G03.01"
+      ],
+      "justification": "Objets « man_made=water_tower ou reservoir_covered » : châteaux d'eau et réservoirs couverts du réseau d'eau."
+    },
+    {
+      "fiche": "osm-mar-serres-horticoles",
+      "sous_familles": [
+        "F04.06"
+      ],
+      "justification": "Titre : serres horticoles (la sous-famille « Équipements agricoles » cite les serres)."
+    },
+    {
+      "fiche": "osm-mar-silos-agricoles",
+      "sous_familles": [
+        "F04.06"
+      ],
+      "justification": "Titre : silos agricoles (la sous-famille « Équipements agricoles » cite les silos)."
+    },
+    {
+      "fiche": "osm-mar-sites-patrimoniaux",
+      "sous_familles": [
+        "E05.01"
+      ],
+      "justification": "Titre : sites patrimoniaux et historiques."
+    },
+    {
+      "fiche": "osm-mar-stations-pompage",
+      "sous_familles": [
+        "F04.06"
+      ],
+      "justification": "Objets « man_made=pumping_station », thème agriculture de la fiche ; la sous-famille « Équipements agricoles » cite le pompage."
+    },
+    {
+      "fiche": "osm-mar-vignobles",
+      "sous_familles": [
+        "F04.02"
+      ],
+      "justification": "Titre : vignobles (cultures)."
+    },
+    {
+      "fiche": "ourairports-mar-aerodromes",
+      "sous_familles": [
+        "G01.06"
+      ],
+      "justification": "Titre : aéroports, aérodromes et héliports."
+    },
+    {
+      "fiche": "services-publics-beni-mellal-khenifra",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-casablanca-settat-autres-provinces",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-casablanca-settat-casablanca",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-dakhla-oued-ed-dahab",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-draa-tafilalet",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-fes-meknes",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-guelmim-oued-noun",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-laayoune-sakia-el-hamra",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-marrakech-safi",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-oriental",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-rabat-sale-kenitra",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-souss-massa",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "services-publics-tanger-tetouan-al-hoceima",
+      "sous_familles": [
+        "E04.03"
+      ],
+      "justification": "Administrations et services publics recensés sur maps.service-public.ma (MTNRA 2022), complétés par OpenStreetMap : équipements d'administration."
+    },
+    {
+      "fiche": "soilgrids-mar-bdod",
+      "sous_familles": [
+        "C03.03"
+      ],
+      "justification": "Variable SoilGrids : densité apparente."
+    },
+    {
+      "fiche": "soilgrids-mar-cec",
+      "sous_familles": [
+        "C03.04"
+      ],
+      "justification": "Variable SoilGrids : capacité d'échange cationique."
+    },
+    {
+      "fiche": "soilgrids-mar-cfvo",
+      "sous_familles": [
+        "C03.03"
+      ],
+      "justification": "Variable SoilGrids : fragments grossiers (éléments grossiers)."
+    },
+    {
+      "fiche": "soilgrids-mar-clay",
+      "sous_familles": [
+        "C03.02"
+      ],
+      "justification": "Variable SoilGrids : argile (texture)."
+    },
+    {
+      "fiche": "soilgrids-mar-nitrogen",
+      "sous_familles": [
+        "C03.04"
+      ],
+      "justification": "Variable SoilGrids : azote total."
+    },
+    {
+      "fiche": "soilgrids-mar-ocd",
+      "sous_familles": [
+        "C03.04"
+      ],
+      "justification": "Variable SoilGrids : densité de carbone organique."
+    },
+    {
+      "fiche": "soilgrids-mar-phh2o",
+      "sous_familles": [
+        "C03.04"
+      ],
+      "justification": "Variable SoilGrids : pH dans l'eau."
+    },
+    {
+      "fiche": "soilgrids-mar-sand",
+      "sous_familles": [
+        "C03.02"
+      ],
+      "justification": "Variable SoilGrids : sable (texture)."
+    },
+    {
+      "fiche": "soilgrids-mar-silt",
+      "sous_familles": [
+        "C03.02"
+      ],
+      "justification": "Variable SoilGrids : limon (texture)."
+    },
+    {
+      "fiche": "soilgrids-mar-soc",
+      "sous_familles": [
+        "C03.04"
+      ],
+      "justification": "Variable SoilGrids : carbone organique."
+    },
+    {
+      "fiche": "usgs-mar-sites-mineraux",
+      "sous_familles": [
+        "F05.01"
+      ],
+      "justification": "Titre : sites minéraux (USGS MRDS : gisements et indices)."
+    },
+    {
+      "fiche": "worldpop-mar-population-2020",
+      "sous_familles": [
+        "E01.02"
+      ],
+      "justification": "Population estimée sur une grille de 1 km : répartition spatiale (grille, méthode de désagrégation)."
+    }
+  ],
+  "comptages": {
+    "fiches": 63,
+    "liens": 141,
+    "territoires_declares": 21
+  }
+}

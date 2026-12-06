@@ -146,6 +146,12 @@ export interface MoteurCarte {
   afficherSitePrive(site: { contour: unknown; perimetres: readonly { echelle: string; anneau: readonly (readonly [number, number])[] }[] } | null): void;
   /** Contour de l'unité choisie dans la barre territoriale (lot H), en GeoJSON WGS 84 ; null : retiré. */
   afficherTerritoire(contour: unknown | null): void;
+  /**
+   * Emprises des versions publiées concernées par la sous-famille ouverte dans la matrice de disponibilité (SU-4), en
+   * GeoJSON WGS 84 ; calque hors composition (jamais enregistré), masqué à l'export comme le contour territorial ; null ou
+   * liste vide : retirées.
+   */
+  afficherEmprises(emprises: readonly unknown[] | null): void;
   /** Entité sélectionnée par clic sans couche chargée (D-GD-34) : contour et mise en évidence, ou rien. */
   afficherEntite(contour: unknown | null): void;
   /** Terrain haute résolution (TER-05) ; null : tout retiré. */
