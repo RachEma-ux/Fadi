@@ -39,7 +39,7 @@ export function enregistrerScript(scripts: readonly ScriptPersonnel[], s: Script
   if (!existant && scripts.length >= MAX_SCRIPTS) return { refus: "nombre" };
   if (code.length > MAX_CODE_SCRIPT) return { refus: "long" };
   const id = existant?.id ?? idScript(nom, scripts.map((x) => x.id));
-  const suite = existant ? scripts.map((x) => (x === existant ? { id, nom, code } : x)) : [...scripts, { id, nom, code }];
+  const suite = existant ? scripts.map((x) => (x === existant ? { ...existant, id, nom, code } : x)) : [...scripts, { id, nom, code }];
   if (suite.reduce((n, x) => n + x.code.length, 0) > MAX_CODE_TOTAL) return { refus: "total" };
   const v = validerScripts(suite);
   return v.ok ? { scripts: v.scripts, id } : { refus: "forme" };

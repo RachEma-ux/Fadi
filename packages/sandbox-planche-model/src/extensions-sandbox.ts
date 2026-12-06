@@ -15,6 +15,7 @@
  *
  * Pur : ni React, ni DOM, ni base.
  */
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { REGISTRE_SANDBOX, entreeSandbox, type EntreeSandbox, type NatureEntree } from "./registre-sandbox.js";
 
 export interface ExtensionSandbox {
@@ -107,7 +108,7 @@ export const EXTENSIONS_SANDBOX: readonly ExtensionSandbox[] = Object.freeze([
     description: "Vos propres scripts JavaScript : ils dessinent sur une copie isolée, sans accès au réseau, et s'annulent en une fois.",
     pictogramme: "commande:scripts",
     activeParDefaut: false,
-    entrees: ["commande:scripts", "commande:executer-script", "panneau:scripts"],
+    entrees: ["commande:scripts", "commande:executer-script", ...NUMEROS_MACRO.map(n=>`commande:macro-${n}` as const), "panneau:scripts"],
   },
   {
     // Famille F22 (29 novembre 2026, point 29) : mise à plat et export pour la découpe ; dépliage et impression 3D ensuite.

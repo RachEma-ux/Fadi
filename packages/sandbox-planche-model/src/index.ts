@@ -195,3 +195,7 @@ export * from "./locaux-detection.js";
 export { lireGesteScript, MOTIFS_GESTE_SCRIPT } from "./rejouer-geste-script.js";
 
 export * from "./boucle-faces.js";
+
+export * from "./jeu-voisins.js";
+
+export * from "./numeros-macro.js";

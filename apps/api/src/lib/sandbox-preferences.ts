@@ -14,7 +14,7 @@ export interface LignePreferencesSandbox {
   favorites: string[];
   groups: { id: string; nom: string; entrees: string[] }[];
   extensions: Record<string, boolean>;
-  scripts: { id: string; nom: string; code: string }[];
+  scripts: { id: string; nom: string; code: string; macros?: number[] }[];
   /** Récentes (F20, lot 0) ; une ligne d'avant la colonne vaut « aucune ». */
   recent?: string[];
   updatedAt: Date;
@@ -55,5 +55,5 @@ export function lireCorpsPreferencesSandbox(corps: unknown): CorpsLu {
   const r = validerPreferencesSandbox(corps);
   if (!r.ok) return { ok: false, body: { error: r.erreur === "entree_inconnue" ? "unknown_entry" : r.erreur === "extension_inconnue" ? "unknown_extension" : "invalid_input", detail: r.detail, ...(r.inconnues ? { inconnues: r.inconnues } : {}) } };
   const p = r.preferences;
-  return { ok: true, valeurs: { profile: p.profil, leftBar: [...p.barrePersonnelle], favorites: [...p.favoris], groups: p.regroupements.map((g) => ({ id: g.id, nom: g.nom, entrees: [...g.entrees] })), extensions: { ...p.extensions }, scripts: p.scripts.map((x) => ({ id: x.id, nom: x.nom, code: x.code })), recent: [...p.recentes] }, scriptsFournis: (corps as Record<string, unknown>)["scripts"] !== undefined, recentesFournies: (corps as Record<string, unknown>)["recentes"] !== undefined };
+  return { ok: true, valeurs: { profile: p.profil, leftBar: [...p.barrePersonnelle], favorites: [...p.favoris], groups: p.regroupements.map((g) => ({ id: g.id, nom: g.nom, entrees: [...g.entrees] })), extensions: { ...p.extensions }, scripts: p.scripts.map((x) => ({ id: x.id, nom: x.nom, code: x.code, ...(x.macros?.length ? { macros: [...x.macros] } : {}) })), recent: [...p.recentes] }, scriptsFournis: (corps as Record<string, unknown>)["scripts"] !== undefined, recentesFournies: (corps as Record<string, unknown>)["recentes"] !== undefined };
 }

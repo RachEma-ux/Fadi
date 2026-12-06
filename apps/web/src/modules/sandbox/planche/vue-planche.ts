@@ -1,3 +1,4 @@
+import type { JeuxVoisinsAffiches } from "./jeux-voisins-vue";
 import { appliquerEtatScene } from "@parcours/sandbox-planche-model";
 import { cleFaceMetre, cleOccurrenceMetre } from "@parcours/sandbox-planche-model";
 import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
@@ -391,6 +392,8 @@ export class VuePlanche {
   private readonly groupeConge = new THREE.Group();
   private readonly groupePiecesDetectees = new THREE.Group();
   private readonly groupeBoucleFaces = new THREE.Group();
+  private readonly groupeJeuxVoisins = new THREE.Group();
+  private jeuxVoisins: JeuxVoisinsAffiches | null = null;
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
   /** (F12, lot 5b) Poignées et cadre du motif de « Caler la texture ». */
@@ -552,7 +555,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupePiecesDetectees, this.groupeBoucleFaces, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeMetreClasse, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupePiecesDetectees, this.groupeBoucleFaces, this.groupeJeuxVoisins, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeMetreClasse, this.groupeNomenclature, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -759,6 +762,53 @@ export class VuePlanche {
       contours(d.baies, "#e8590c", true, "baies");
     }
     this.rendre();
+  }
+
+  /** F11.7 : projections et volume déplacé temporaires ; l’overlay n’entre pas dans le picking. */
+  poserJeuxVoisins(affiche: JeuxVoisinsAffiches | null): void {
+    this.jeuxVoisins = affiche;
+    vider(this.groupeJeuxVoisins);
+    if (affiche) {
+      const dessiner = (segs: readonly {a: Vec3;b: Vec3}[], futur:boolean) => {
+        if(!segs.length)return;
+        const pts = segs.flatMap(({a,b})=>[new THREE.Vector3(a.x,a.y,a.z),new THREE.Vector3(b.x,b.y,b.z)]);
+        const g = new THREE.BufferGeometry().setFromPoints(pts);
+        const m = futur ? new THREE.LineDashedMaterial({color:COULEUR_DIFF_AJOUTE,depthTest:false,dashSize:.12,gapSize:.08})
+          : new THREE.LineBasicMaterial({color:COULEUR_DIFF_MODIFIE,depthTest:false});
+        const l = new THREE.LineSegments(g,m);
+        if(futur)l.computeLineDistances();
+        l.renderOrder=6;
+        this.groupeJeuxVoisins.add(l);
+      };
+      dessiner(affiche.mesures,false);
+      dessiner(affiche.cadre,true);
+    }
+    this.rendre();
+  }
+
+  private placerJeuxVoisins():void {
+    const j = this.jeuxVoisins;
+    if(!j)return;
+    const labelPositions: {x:number;y:number}[] = [];
+    for (const m of j.mesures) {
+      const el = j.racine.querySelector<HTMLElement>(`[data-planche-jeu-direction="${m.direction}"]`);
+      if(!el)continue;
+      const p=this.versEcran(m.a);
+      const q=this.versEcran(m.b)??p;
+      if(!p||!q){el.style.visibility="hidden";continue;}
+      const d=this.versEcran({x:m.a.x+m.sens.x,y:m.a.y+m.sens.y,z:m.a.z+m.sens.z});
+      const dx=d?d.x-p.x:0, dy=d?d.y-p.y:0, L=Math.hypot(dx,dy);
+      const s=m.direction[1]==="+"?1:-1;
+      const extra=Math.max(25,Math.min(56,56-Math.hypot(q.x-p.x,q.y-p.y)/2));
+      let x=(p.x+q.x)/2+extra*(L>1?dx/L:m.direction[0]==="x"?s:0);
+      let y=(p.y+q.y)/2+extra*(L>1?dy/L:m.direction[0]==="x"?0:-s);
+      const borneX=(v:number)=>Math.max(57,Math.min(this.largeur-57,v));
+      const borneY=(v:number)=>Math.max(18,Math.min(this.hauteur-18,v));
+      x=borneX(x);y=borneY(y);
+      for(let k=1;k<=6&&labelPositions.some(a=>Math.abs(a.x-x)<106&&Math.abs(a.y-y)<25);k++) y=borneY(y+(y>this.hauteur/2?-1:1)*28);
+      labelPositions.push({x,y});
+      Object.assign(el.style,{left:`${x}px`,top:`${y}px`,visibility:"visible"});
+    }
   }
 
   /** F05.6 : contour projeté sans modifier la sélection ni l'historique. */
@@ -1016,6 +1066,8 @@ export class VuePlanche {
     cancelAnimationFrame(this.demande);
     vider(this.groupeModele);
     vider(this.groupeSelection);
+    this.jeuxVoisins = null;
+    vider(this.groupeJeuxVoisins);
     vider(this.groupeBoucleFaces);
     vider(this.groupePiecesDetectees);
     vider(this.groupeMetreClasse);
@@ -2774,6 +2826,7 @@ export class VuePlanche {
       this.dessinerLoupe();
       this.placerMarqueur();
       this.placerEtiquettes();
+      this.placerJeuxVoisins();
       this.majTriade();
       this.recalerCotes();
       this.placerEchelle();

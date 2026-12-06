@@ -830,6 +830,10 @@ import { decoderTir, type LectureTrame, type ProfilTelemetre } from "@parcours/s
 import { typesDeLaSelection } from "@parcours/sandbox-planche-model";
 import { DialogueFiltre } from "./dialogue-filtre";
 import { DialogueBoucleFaces } from "./dialogue-boucle-faces";
+import { JeuxVoisinsVue, type JeuxVoisinsAffiches } from "./jeux-voisins-vue";
+import { COMMANDES_MACROS, disponibiliteMacro } from "./commandes-objets";
+import { affecterMacro, scriptDeMacro, type NumeroMacro } from "@parcours/sandbox-planche-model";
+import { lireJeuxVoisins, poserJeuVoisin, type MesureJeu, type PositionJeu } from "@parcours/sandbox-planche-model";
 import { creerDossierScenes, decalerDansListe, deplacerDansListe, dupliquerScene, feuillesCitantScene, nomCopieScene, nomNouveauDossier, renommerDossierScenes, renommerScene, supprimerDossierScenes, type CibleListe } from "@parcours/sandbox-planche-model";
 import { DialogueSupprimerScene, type ActionsListeScenes, type EditionListe } from "./liste-scenes";
 import { decalageLegal, fuseauxDuNavigateur } from "./fuseaux";
@@ -1466,6 +1470,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   // F05, lot 1 (point 37) : encadré « Filtrer la sélection ».
   const [filtreOuvert, setFiltreOuvert] = useState(false);
   const [demandeBoucle, setDemandeBoucle] = useState<{ readonly face: string; readonly arete?: string; readonly modele: Modele; readonly chemin: readonly string[] } | null>(null);
+  const [demandeJeu, setDemandeJeu] = useState<{ id:string; modele:Modele; chemin:readonly string[]; contexte:ContexteTravail;
+    isolement: typeof isolement; etage:string|null; mesures:readonly MesureJeu[] } | null>(null);
+  const ecrireVueJeux = useCallback((d:JeuxVoisinsAffiches|null)=>vueRef.current?.poserJeuxVoisins(d),[]);
   const apercuBoucleFaces = useCallback((contours: readonly (readonly Vec3[])[]) => vueRef.current?.poserApercuBoucle(contours), []);
   const filtreOuvertRef = useRef(filtreOuvert);
   filtreOuvertRef.current = filtreOuvert;
@@ -9154,13 +9161,26 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const disponibiliteCommandeScripts = (id: IdCommandeScripts) =>
     id === "executer-script" && priseGestesRef.current ? { disponible: false as const, motif: "planche.scripts.prise.executer-refus" as const } :
       disponibiliteScripts(id, { vide: scriptEdite.code.trim().length === 0, enCours: scriptEnCours });
-  const executerScripts = (id: IdCommandeScripts) => {
-    if (!disponibiliteCommandeScripts(id).disponible) return;
-    setPanneau("scripts");
-    if (id === "scripts") return;
+  const scriptsCourantsRef = useRef(prefsSandbox.preferences.scripts);
+  scriptsCourantsRef.current = prefsSandbox.preferences.scripts;
+  const editionsScriptsActives = extensionActive("scripts", extensionsEffectives);
+  const scriptsActifsRef = useRef(editionsScriptsActives);
+  scriptsActifsRef.current = editionsScriptsActives;
+  const disponibiliteMacroLocale = (n:NumeroMacro) => disponibiliteMacro(scriptDeMacro(scriptsCourantsRef.current,n),
+    {lecture:readOnlyRef.current,prise:priseGestesRef.current!==null,enCours:executionScript.current!==null});
+  const changerMacro = (n:NumeroMacro,id:string|null) => {
+    const r=affecterMacro(scriptsCourantsRef.current,n,id);
+    if(!r.ok){setMessage(t("planche.macro.motif.non-affectee"));return;}
+    prefsSandbox.modifier({...prefsSandbox.preferences,scripts:r.scripts});
+  };
+  const executerCodePersonnel = (code:string, macro?: { numero:NumeroMacro; id:string; nom:string }) => {
+    if(executionScript.current || priseGestesRef.current)return;
     const depart = histRef.current.present.modele;
     const dansDepart = dansRef.current;
-    const x = lancerScript({ code: scriptEdite.code, modele: depart, selection: [...selectionRef.current], ...(dansDepart !== undefined ? { dans: dansDepart } : {}) });
+    const cheminDepart = [...cheminRef.current];
+    const selDepart = [...selectionRef.current];
+    const plancheDepart = indexRef.current.courante;
+    const x = lancerScript({ code, modele: depart, selection: selDepart, ...(dansDepart !== undefined ? { dans: dansDepart } : {}), ...(macro ? {macro:true} : {}) });
     executionScript.current = x;
     setScriptEnCours(true);
     setIssueScript({ etat: "encours", journal: [], erreur: null });
@@ -9172,12 +9192,37 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       const fin = (etat: IssueAffichee["etat"]) => setIssueScript({ etat, journal: i.journal, erreur: i.erreur });
       if (i.erreur) return fin("erreur");
       if (!i.modele) return fin("inchange");
-      if (readOnly) return fin("lecture");
+      if (readOnlyRef.current) return fin("lecture");
       if (histRef.current.present.modele !== depart || dansRef.current !== dansDepart) return fin("perime");
+      if(macro){
+        const maintenant=scriptDeMacro(scriptsCourantsRef.current,macro.numero);
+        if(!scriptsActifsRef.current || maintenant?.id!==macro.id || maintenant?.code!==code || indexRef.current.courante!==plancheDepart ||
+          JSON.stringify(cheminRef.current)!==JSON.stringify(cheminDepart) || JSON.stringify(selectionRef.current)!==JSON.stringify(selDepart)) return fin("perime");
+      }
       const modele = i.modele;
-      operer(t("planche.scripts.executer"), () => ({ modele, selection: i.crees, message: t("planche.scripts.issue.modifie") }));
+      const titre=macro?t("planche.macro.nom-commande",{numero:String(macro.numero),nom:macro.nom}):t("planche.scripts.executer");
+      const c = contexteDe(modele,dansDepart);
+      const selection = !macro || i.crees.length ? i.crees : selDepart.filter(id=>!!(c.occurrences[id]||c.faces[id]||c.aretes[id]));
+      operer(titre, () => ({ modele, selection, message: t("planche.scripts.issue.modifie") }));
       fin("modifie");
     });
+  };
+  const executerScripts = (id: IdCommandeScripts) => {
+    if (!disponibiliteCommandeScripts(id).disponible) return;
+    setPanneau("scripts");
+    if (id === "executer-script") executerCodePersonnel(scriptEdite.code);
+  };
+  const lancerMacro = (numero:NumeroMacro) => {
+    if(!scriptsActifsRef.current)return;
+    const d=disponibiliteMacroLocale(numero);
+    const s=scriptDeMacro(scriptsCourantsRef.current,numero);
+    if(!d.disponible || !s){
+      setMessage(t(d.motif??"planche.macro.motif.non-affectee"));
+      return;
+    }
+    setPanneau("scripts");
+    noterRecenteRef.current(`commande:macro-${numero}`);
+    executerCodePersonnel(s.code,{numero,id:s.id,nom:s.nom});
   };
 
   // ——— Numérotation en série (cas 2 du catalogue, lot 1) : familles de la sélection, aperçu, une seule opération.
@@ -11333,6 +11378,34 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (demandeBoucle && (demandeBoucle.modele !== hist.present.modele || JSON.stringify(demandeBoucle.chemin) !== JSON.stringify(chemin))) setDemandeBoucle(null);
   }, [demandeBoucle, hist.present.modele, chemin]);
 
+  const jeuCourant = demandeJeu && demandeJeu.modele === hist.present.modele && demandeJeu.contexte === histContexte.courant &&
+    demandeJeu.isolement===isolement && demandeJeu.etage===etageChoisi &&
+    JSON.stringify(demandeJeu.chemin)===JSON.stringify(chemin) &&
+    selectionRef.current.length===1&&selectionRef.current[0]===demandeJeu.id ? demandeJeu : null;
+  useEffect(() => {
+    if(demandeJeu && !jeuCourant)setDemandeJeu(null);
+  },[demandeJeu,jeuCourant]);
+  const prevoirJeuVoisin = (mesure:MesureJeu,valeur:number):PositionJeu => {
+    const q=jeuCourant;
+    if(!q || q.modele!==histRef.current.present.modele || q.contexte!==histContexteRef.current.courant ||
+        q.isolement!==isolementRef.current || q.etage!==etageRef.current ||
+        selectionRef.current.length!==1||selectionRef.current[0]!==q.id ||
+        JSON.stringify(q.chemin)!==JSON.stringify(cheminRef.current))return {ok:false,motif:"perime"};
+    const visibles=vueRef.current?.lireInventaireVisible().occurrences;
+    return poserJeuVoisin(q.modele,q.id,{chemin:q.chemin,repere:repereDuContexte(q.contexte),...(visibles?{visibles}:{})},mesure,valeur);
+  };
+  const confirmerJeuVoisin = (mesure:MesureJeu,valeur:number):boolean => {
+    if(readOnly)return false;
+    const r=prevoirJeuVoisin(mesure,valeur);
+    if(!r.ok)return false;
+    const q=jeuCourant;
+    if(!q)return false;
+    const message=t("planche.jeux-voisins.fait");
+    operer(t("planche.jeux-voisins.titre"),()=>({modele:r.modele,selection:[q.id],message}));
+    setDemandeJeu(null);
+    return true;
+  };
+
   /** Objets O-2 : une surface liée à ses arêtes sources est sélectionnée (à la racine, seul endroit des liens). */
   const lienSelectionne = () => !readOnly && dans === undefined && liensDesFaces(hist.present.modele, selectionRef.current).length > 0;
   /** Objets O-1 (D-203) : état de la sélection pour la disponibilité commune au menu, à la barre et au clavier. */
@@ -11368,6 +11441,18 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if(!r.ok){setMessage(t(`planche.f05.4.motif.${r.motif}`));return null;}
         return {modele:r.modele,message:t(`planche.menu.${id}`)};
       });
+      return;
+    }
+    if (id === "jeu-voisins") {
+      if (selectionRef.current.length !== 1) return;
+      const id = selectionRef.current[0];
+      if(!id)return;
+      const modele=histRef.current.present.modele, chemin=cheminRef.current, contexte=histContexteRef.current.courant;
+      const visibles=vueRef.current?.lireInventaireVisible().occurrences;
+      const r=lireJeuxVoisins(modele,id,{chemin,repere:repereDuContexte(contexte),...(visibles?{visibles}:{})});
+      if(!r.ok){setMessage(t(`planche.jeux-voisins.motif.${r.motif}`));return;}
+      setDemandeJeu({id,modele,chemin,contexte,isolement:isolementRef.current,etage:etageRef.current,mesures:r.mesures});
+      noterRecenteRef.current("commande:jeu-voisins");
       return;
     }
     if (id === "boucle-faces") {
@@ -15331,6 +15416,11 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
           const d = disponibiliteCommandeScripts(c.id);
           return { id: c.id, picto: c.picto, nom: t(c.libelle), raccourci: c.raccourci, motif: d.disponible ? null : t(d.motif ?? "planche.scripts.motif.vide"), executer: () => executerScripts(c.id) };
         }),
+        ...COMMANDES_MACROS.map(c=>{
+          const s=scriptDeMacro(prefsSandbox.preferences.scripts,c.numero),d=disponibiliteMacroLocale(c.numero),numero=String(c.numero);
+          return {id:c.id,picto:c.picto,raccourci:c.raccourci,nom:s?t("planche.macro.nom-commande",{numero,nom:s.nom}):t("planche.macro.numero",{numero}),
+            motif:d.disponible?null:t(d.motif??"planche.macro.motif.non-affectee"),executer:()=>lancerMacro(c.numero)};
+        }),
         // Cas 2, lot 1 : numérotation en série, mêmes disponibilités et exécution que la barre de son panneau.
         ...COMMANDES_NUMEROTATION.map((c) => {
           const d = disponibiliteCommandeNumerotation(c.id);
@@ -15522,7 +15612,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
         if (c.motif) return;
         c.executer();
         // Les commandes d'objet notent leur résultat réel dans le chemin partagé avec les actions contextuelles.
-        if (c.id !== "repeter-commande" && !COMMANDES_OBJETS.some(({ id }) => id === c.id)) {
+        if (c.id !== "repeter-commande" && !c.id.startsWith("macro-") && !COMMANDES_OBJETS.some(({ id }) => id === c.id)) {
           noterRecenteRef.current(`commande:${c.id}`);
         }
       };
@@ -16028,6 +16118,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
             </div>
           )}
         </div>
+        {jeuCourant && <JeuxVoisinsVue key={jeuCourant.id} modele={jeuCourant.modele} mesures={jeuCourant.mesures}
+          lecture={readOnly} unite={uniteProjet} separateur={SEPARATEUR_DECIMAL} ecrireVue={ecrireVueJeux}
+          prevoir={prevoirJeuVoisin} confirmer={confirmerJeuVoisin} fermer={()=>setDemandeJeu(null)} />}
         <AvisExtensions avis={avisExtensions} onFermer={(cle) => setAvisExtensions((liste) => liste.filter((a) => a.cle !== cle))} />
         {/* Cas 2, lot 5 (n° 18 et 110) : altitude du point visé ; course solaire depuis le point cliqué. */}
         {vue.inference && <EtiquetteVise z={vue.inference.point.z} reference={referenceNiveaux} />}
@@ -17946,6 +18039,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 disponibilite={disponibiliteCommandeScripts}
                 onArreter={() => executionScript.current?.arreter()}
                 prise={{ active: priseGestes !== null, disponible: !readOnly && !scriptEnCours, note: notePrise, basculer: basculerPrise }}
+                macros={{ choisir: changerMacro, lancer: lancerMacro, disponible: disponibiliteMacroLocale }}
               />
             )}
             {panneau === "dynamique" && (

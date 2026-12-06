@@ -16,6 +16,7 @@
  * recopie rien et ne leur ajoute que ce que le relevé n'a pas — pictogramme et raccourci de la couche Fadi.
  */
 import { OUTILS, type EmplacementOutil, type FamilleOutil } from "./catalogue-outils.js";
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 
 export type NatureEntree = "outil" | "commande" | "panneau";
 /** Familles des commandes (« Outils ▾ », groupe « Objets ») et des panneaux. */
@@ -344,6 +345,7 @@ const commandes: EntreeSandbox[] = [
   // dans la barre d'actions seulement quand la sélection mêle au moins deux types.
   c("filtrer-selection", "objet", "filter", "Ctrl+Maj+Espace, Maj+Q, N", "actions", true),
   c("boucle-faces", "objet", "circle-dashed", "Ctrl+Maj+Espace, Maj+Q, O", "actions", true),
+  c("jeu-voisins", "objet", "arrow-narrow-right", "Ctrl+Maj+Espace, Maj+Q, Z", "actions", true),
   c("reinitialiser-echelle", "objet", "square", "Ctrl+Maj+Espace, Maj+Q, G", "actions", true),
   c("reinitialiser-inclinaison", "objet", "skew-x", "Ctrl+Maj+Espace, Maj+Q, H", "actions", true),
   // Contexte d'édition (O-2) : fil d'Ariane.
@@ -719,6 +721,7 @@ const commandes: EntreeSandbox[] = [
   // Famille F20 Interface et productivité, lot 0 (point 38 de Roch, 29 novembre 2026), famille Collaboration (Maj+L,
   // règle des portes 21a) : relance la dernière commande des récentes, ou reprend le dernier outil. R comme « répéter ».
   c("repeter-commande", "productivite", "repeat", "Ctrl+Maj+Espace, Maj+L, R", "outils", true),
+  ...NUMEROS_MACRO.map(n=>c(`macro-${n}`, "productivite", `square-number-${n}`, `Ctrl+Maj+Espace, Maj+L, ${n}`, "panneau-scripts", true)),
   // Cas 2 du catalogue, lot 2 (27 novembre 2026) : accrochage et saisie, hors des 86 entrées. Panneaux contextuels
   // (« Accrochage », « Mètre · Mesure ») ouverts par leur commande : la colonne garde ses dix-sept panneaux. Alt + 1 à 6
   // forcent un seul genre d'accrochage pour le prochain point (n° 111) ; Alt + F8 à F12 étaient libres.

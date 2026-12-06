@@ -18,6 +18,7 @@ export interface DemandeScript {
   readonly modele: Modele;
   readonly selection: readonly string[];
   readonly dans?: string;
+  readonly macro?: boolean;
 }
 /** Réponse : le modèle n'est renvoyé que s'il a changé. */
 export type ReponseScript = Omit<ResultatScript, "modele"> & { readonly modele: Modele | null };
@@ -27,9 +28,9 @@ const repondre = porte.postMessage.bind(self);
 
 porte.onmessage = (e) => {
   porte.onmessage = null;
-  const { code, modele, selection, dans } = e.data;
+  const { code, modele, selection, dans, macro } = e.data;
   for (const nom of RETIRES) retirer(nom);
   // Les éditions personnelles restent dans cette copie ; elles ne sont pas exposées au SDK.
-  const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), avantExecution: fermerLecteurs });
+  const r = executerScript(code, modele, { selection, ...(dans !== undefined ? { dans } : {}), ...(macro === true ? { macro: true } : {}), avantExecution: fermerLecteurs });
   repondre({ journal: r.journal, crees: r.crees, erreur: r.erreur, modele: r.modele === modele ? null : r.modele });
 };

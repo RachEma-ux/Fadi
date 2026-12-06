@@ -8,6 +8,7 @@
  * Un identifiant d'entrée s'écrit `<nature>:<id>` (« outil:ligne », « commande:groupe ») : il est vérifié contre le
  * registre, jamais filtré en silence. Rien ici ne touche au dessin : seule la visibilité des outils dans les barres.
  */
+import { NUMEROS_MACRO } from "./numeros-macro.js";
 import { clesMasquees, validerChoixExtensions, type ChoixExtensions } from "./extensions-sandbox.js";
 import { BARRE_GAUCHE_SANDBOX, REGISTRE_SANDBOX, entreeSandbox, type NatureEntree } from "./registre-sandbox.js";
 import { validerScripts, type ScriptPersonnel } from "./scripts.js";
@@ -119,7 +120,10 @@ export function entreeDeCle(cle: string): ReturnType<typeof entreeSandbox> {
 }
 
 /** Clés de toutes les entrées qui peuvent être favorites ou regroupées : outils et commandes du registre. */
-export const CLES_PERSONNALISABLES: readonly string[] = Object.freeze(REGISTRE_SANDBOX.filter((e) => e.nature !== "panneau" && !e.horsCatalogue).map((e) => `${e.nature}:${e.id}`));
+const COMMANDES_MACRO_PERSONNALISABLES: ReadonlySet<string> = new Set(NUMEROS_MACRO.map(n=>`macro-${n}`));
+export const CLES_PERSONNALISABLES: readonly string[] = Object.freeze(REGISTRE_SANDBOX
+  .filter(e => e.nature !== "panneau" && (!e.horsCatalogue || (e.nature === "commande" && COMMANDES_MACRO_PERSONNALISABLES.has(e.id))))
+  .map(e => `${e.nature}:${e.id}`));
 const PERSONNALISABLES: ReadonlySet<string> = new Set(CLES_PERSONNALISABLES);
 const OUTILS: ReadonlySet<string> = new Set(REGISTRE_SANDBOX.filter((e) => e.nature === "outil").map((e) => e.id));
 /** Entrées qui peuvent figurer dans les récentes : tout outil et toute commande du registre (catalogue ou non). */

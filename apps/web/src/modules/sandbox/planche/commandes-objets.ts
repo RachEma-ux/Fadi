@@ -1,3 +1,4 @@
+import { NUMEROS_MACRO, type NumeroMacro, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { analyserRangement, verifierSourceRangement, type DemandeRangement, type ApercuRangement } from "@parcours/sandbox-planche-model";
 /**
  * Commandes d'objet de la Planche (lot Objets O-1, D-202, D-203) : Grouper, Créer un composant, Éclater. Chacune a sa
@@ -21,7 +22,7 @@ export function occurrenceSeuleSelectionnee(m: Modele, selection: readonly strin
   return contexte(m, dans).occurrences[id] ? id : null;
 }
 
-export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection" | "boucle-faces" | "reinitialiser-echelle" | "reinitialiser-inclinaison";
+export type IdCommandeObjet = "groupe" | "composant" | "eclater" | "rendre-unique" | "diviser-courbe" | "filtrer-selection" | "boucle-faces" | "jeu-voisins" | "reinitialiser-echelle" | "reinitialiser-inclinaison";
 
 export interface CommandeObjet {
   readonly id: IdCommandeObjet;
@@ -50,6 +51,7 @@ export const COMMANDES_OBJETS: readonly CommandeObjet[] = [
   // F05, lot 1 (point 37) : Filtrer la sélection, dans la barre seulement quand la sélection mêle au moins deux types.
   { id: "filtrer-selection", ...depuisRegistre("filtrer-selection"), libelle: "planche.menu.filtrer-selection", court: "planche.objets.court.filtrer-selection", contextuelle: true },
   { id: "boucle-faces", ...depuisRegistre("boucle-faces"), libelle: "planche.boucle-faces.titre", court: "planche.boucle-faces.court", contextuelle: true },
+  { id: "jeu-voisins", ...depuisRegistre("jeu-voisins"), libelle: "planche.jeux-voisins.titre", court: "planche.jeux-voisins.court", contextuelle: true },
   { id: "reinitialiser-echelle", ...depuisRegistre("reinitialiser-echelle"), libelle: "planche.menu.reinitialiser-echelle", court: "planche.f05.4.echelle", contextuelle: true },
   { id: "reinitialiser-inclinaison", ...depuisRegistre("reinitialiser-inclinaison"), libelle: "planche.menu.reinitialiser-inclinaison", court: "planche.f05.4.inclinaison", contextuelle: true },
 ];
@@ -87,6 +89,8 @@ export interface Disponibilite {
 export function disponibiliteObjet(id: IdCommandeObjet, s: EtatSelectionObjets): Disponibilite {
   // Filtrer ne modifie pas le dessin : offert aussi en lecture seule, dès que la sélection mêle deux types.
   if (id === "filtrer-selection") return (s.types ?? 0) >= 2 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.objets.motif.filtrer" };
+  if (id === "jeu-voisins") return s.objets === 1 && s.entites === 1
+    ? { disponible: true, motif: null } : { disponible: false, motif: "planche.jeux-voisins.motif.absent" };
   if (id === "boucle-faces") return s.faces === 1 && (s.aretes ?? 0) <= 1 && s.entites === 1 + (s.aretes ?? 0)
     ? { disponible: true, motif: null } : { disponible: false, motif: "planche.boucle-faces.motif.depart" };
   if (s.lecture) return { disponible: false, motif: "planche.objets.motif.lecture" };
@@ -456,6 +460,21 @@ export function disponibiliteScripts(id: IdCommandeScripts, s: { readonly vide: 
   if (s.enCours) return { disponible: false, motif: "planche.scripts.motif.encours" };
   return s.vide ? { disponible: false, motif: "planche.scripts.motif.vide" } : { disponible: true, motif: null };
 }
+
+export const COMMANDES_MACROS = NUMEROS_MACRO.map(numero=>{
+  const id=`macro-${numero}` as const;
+  // Libellé de registre propre à chaque numéro (« Macro 3 »), pour la grille, le menu par familles et la recherche.
+  return { id,numero,...depuisRegistre(id),libelle:`planche.macro.commande.${numero}` as CleMessage };
+});
+export function disponibiliteMacro(script:ScriptPersonnel|null,s:{readonly lecture:boolean;readonly prise:boolean;readonly enCours:boolean}):Disponibilite {
+  if(!script)return {disponible:false,motif:"planche.macro.motif.non-affectee"};
+  if(!script.code.trim())return {disponible:false,motif:"planche.macro.motif.script-vide"};
+  if(s.lecture)return {disponible:false,motif:"planche.debit.motif.lecture"};
+  if(s.prise)return {disponible:false,motif:"planche.scripts.prise.executer-refus"};
+  if(s.enCours)return {disponible:false,motif:"planche.scripts.motif.encours"};
+  return {disponible:true,motif:null};
+}
+export type IdCommandeMacro=`macro-${NumeroMacro}`;
 
 /**
  * Niveaux d'étage (cas 4 du catalogue, étape 1) : ouvrir le panneau, ajouter un niveau, travailler sur le niveau

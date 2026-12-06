@@ -78,3 +78,26 @@ describe("préférences d'outils du Sandbox — serveur", () => {
     expect(r.catalogue.find((f) => f.id === "bois")).toMatchObject({ etat: "disponible", activeParDefaut: true });
   });
 });
+
+describe("F20.4, persistance des macros",()=>{
+  const prefs={profil:"standard",barrePersonnelle:[],favoris:["commande:macro-1"],
+    regroupements:[{id:"macros",nom:"Mes macros",entrees:["commande:macro-1"]}],extensions:{scripts:true},recentes:["commande:macro-1"]};
+  const scripts=[{id:"mouvement",nom:"Mouvement",code:"planche.deplacer(planche.selection(), [1,0,0]);",macros:[1,9]}];
+  it("préserve les numéros et leurs accès de la validation HTTP à la relecture du JSON",()=>{
+    const r=lireCorpsPreferencesSandbox({...prefs,scripts});
+    expect(r.ok).toBe(true);
+    if(!r.ok)return;
+    expect(r.valeurs.scripts).toEqual(scripts);
+    const lu=reponsePreferences("compte-recette",{...r.valeurs,updatedAt:new Date("2026-01-01T00:00:00Z")});
+    expect(lu.scripts).toEqual(scripts);
+    expect(lu.favoris).toEqual(prefs.favoris);
+    expect(lu.regroupements).toEqual(prefs.regroupements);
+    expect(lu.recentes).toEqual(prefs.recentes);
+  });
+  it("ancien PUT sans scripts signalé ; double affectation rejetée sans réécrire",()=>{
+    const ancien=lireCorpsPreferencesSandbox(prefs);
+    expect(ancien.ok&&ancien.scriptsFournis).toBe(false);
+    const doublon=lireCorpsPreferencesSandbox({...prefs,scripts:[...scripts,{id:"copie",nom:"Copie",code:"//",macros:[9]}]});
+    expect(doublon).toMatchObject({ok:false,body:{error:"invalid_input"}});
+  });
+});

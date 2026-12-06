@@ -4,11 +4,11 @@
  * (préférences du compte). Le script s'exécute dans un Web Worker isolé (`scripts-execution.ts`) sur une copie du
  * dessin ; ce panneau n'exécute rien lui-même.
  */
-import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
+import { EXEMPLES_SCRIPTS, MAX_CODE_SCRIPT, MAX_CODE_TOTAL, MAX_NOM_SCRIPT, MAX_SCRIPTS, MOTIFS_GESTE_SCRIPT, scriptDeMacro, type NumeroMacro, type FonctionScript, type ScriptPersonnel } from "@parcours/sandbox-planche-model";
 import { useState } from "react";
 import { t, type CleMessage } from "../messages";
 import { Pictogramme } from "../pictogrammes/Pictogramme";
-import { COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
+import { COMMANDES_MACROS, COMMANDES_SCRIPTS, type Disponibilite, type IdCommandeScripts } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 import { DELAI_SCRIPT_MS } from "./scripts-execution";
 import { SCRIPT_NOUVEAU, scriptExemple, enregistrerScript, type RefusEnregistrement, type IssueAffichee, type ScriptEdite } from "./scripts-edites";
@@ -65,6 +65,7 @@ export function PanneauScripts({
   disponibilite,
   onArreter,
   prise,
+  macros,
 }: {
   scripts: readonly ScriptPersonnel[];
   edite: ScriptEdite;
@@ -79,6 +80,8 @@ export function PanneauScripts({
   disponibilite: (id: IdCommandeScripts) => Disponibilite;
   onArreter: () => void;
   prise?: { readonly active: boolean; readonly disponible: boolean; readonly note: string | null; readonly basculer: () => void };
+  macros?: { readonly choisir: (n:NumeroMacro,id:string|null)=>void;
+    readonly lancer: (n:NumeroMacro)=>void; readonly disponible: (n:NumeroMacro)=>Disponibilite };
 }) {
   const [refus, setRefus] = useState<RefusEnregistrement | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -128,7 +131,9 @@ export function PanneauScripts({
   };
   const e = issue?.erreur ?? null;
   const erreurPrise = e?.cle === "execution" && e.args.prise && Object.hasOwn(MOTIFS_GESTE_SCRIPT, e.args.prise) ? e.args.prise as keyof typeof MOTIFS_GESTE_SCRIPT : null;
-  const texteErreur = erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`) : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
+  const erreurMacro = e?.cle === "execution" && (e.args.macro === "contexte" || e.args.macro === "sans-effet") ? e.args.macro : null;
+  const texteErreur = erreurMacro ? t(`planche.macro.erreur.${erreurMacro}`) : erreurPrise ? t(`planche.scripts.erreur.${erreurPrise}`)
+    : e ? t(`planche.scripts.erreur.${e.cle}` as CleMessage, e.args) : null;
   return (
     <div className="planche-controle planche-scripts" data-planche-scripts={enCours ? "encours" : "pret"}>
       <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scripts.barre")}>
@@ -149,6 +154,30 @@ export function PanneauScripts({
           {issue.journal.length > 0 && <pre className="planche-scripts-journal" aria-label={t("planche.scripts.journal")} data-planche-scripts-journal>{issue.journal.join("\n")}</pre>}
         </div>
       )}
+      {macros && <details data-planche-macros>
+        <summary>{t("planche.macro.titre")}</summary>
+        <div className="planche-debit-reglages">
+          {COMMANDES_MACROS.map(c=>{
+            const script=scriptDeMacro(scripts,c.numero), disponible=macros.disponible(c.numero);
+            const numero=String(c.numero), nom=t("planche.macro.numero",{numero});
+            return <div className="planche-debit-champ" data-planche-macro={c.numero} key={c.id}>
+              <label className="planche-debit-champ">
+                <span>{nom}</span>
+                <select value={script?.id??""} disabled={enCours} onKeyDown={arreterTouche} data-planche-macro-script={c.numero}
+                  onChange={e=>macros.choisir(c.numero,e.target.value||null)}>
+                  <option value="">{t("planche.macro.libre")}</option>
+                  {scripts.map(s=><option value={s.id} key={s.id}>{s.nom}</option>)}
+                </select>
+              </label>
+              <button type="button" aria-label={t("planche.macro.lancer",{numero})} disabled={!disponible.disponible}
+                data-planche-macro-lancer={c.numero} onClick={()=>macros.lancer(c.numero)}>
+                <Pictogramme picto={c.picto}/> {t("planche.macro.lancer",{numero})}
+              </button>
+              <small data-planche-macro-etat={c.numero}>{disponible.motif?t(disponible.motif):t("planche.macro.prete",{nom:script?.nom??""})}</small>
+            </div>;
+          })}
+        </div>
+      </details>}
       <p className="inspecteur-aide">{t("planche.scripts.aide")}</p>
       <div className="planche-debit-reglages">
         <label className="planche-debit-champ">
