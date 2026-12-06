@@ -1,6 +1,6 @@
 # CG-E — rendu du style Colorgram appliqué : mission
 
-Mandat #692, lot CG-E (Claude). Branche `claude/colorgram-cg-e`, partie de `claude/colorgram-cg-c` (#720).
+Mandat #692, lot CG-E (Claude). Branche `claude/colorgram-cg-e`, partie de `main` après la fusion de CG-C (#720).
 
 1. **CG-E1 — carte 2D GeoData** : le style appliqué peint les calques natifs de la carte (sol = fond neutre, contour,
    surface et points des zones d'étude) ; un rôle sans affectation garde l'apparence native ; la palette d'origine ne
