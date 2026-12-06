@@ -388,3 +388,27 @@ export function aireMetree(m: Modele, quoi: QuoiAire, selection: readonly Id[], 
   }, 0);
   return { aire, nombre };
 }
+
+/** C2 D7 : mêmes mètres du monde que le menu Aire, regroupés en un seul parcours par balise effectivement demandée. */
+export function surfacesMetreesParBalise(m: Modele, balises: ReadonlySet<Id>): ReadonlyMap<Id, number> | null {
+  if (balises.size > 48) return null;
+  const resultat = new Map<Id, number>();
+  let visites = 0;
+  function lire(cx: Contexte, W: Matrice4, heritage: Id | undefined, profondeur: number): boolean {
+    if (profondeur > PROFONDEUR_MAX || ++visites > 100_000) return false;
+    for (const f of Object.values(cx.faces)) {
+      if (++visites > 100_000) return false;
+      const b = f.balise ?? heritage;
+      if (!b || !balises.has(b)) continue;
+      const a = aireFaceMonde(cx, f, W);
+      if (!Number.isFinite(a) || a <= 0) continue;
+      resultat.set(b, (resultat.get(b) ?? 0) + a);
+    }
+    for (const o of Object.values(cx.occurrences)) {
+      const d = m.definitions[o.definition];
+      if (d && !lire(d.contenu, composer(W, o.transformation), o.balise ?? heritage, profondeur + 1)) return false;
+    }
+    return true;
+  }
+  return lire(m.racine, IDENTITE, undefined, 0) ? resultat : null;
+}

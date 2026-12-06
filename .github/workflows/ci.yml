@@ -1141,6 +1141,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-locaux node apps/web/e2e/planche-locaux.mjs 2>&1 | tee -a e2e.log
+      - name: Recette des zones thermiques (famille F17, lot 7) — Maj+B Maj+Z, zone de deux locaux en un pas, refus motivé, parois proposées puis confirmées dans la vue et au tableau, export Maj+I E refusé avec ses motifs puis gbXML téléchargé et relu (apps/web/e2e/planche-zones-thermiques.mjs)
+        if: ${{ matrix.shard == 'planche' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-zones-thermiques node apps/web/e2e/planche-zones-thermiques.mjs 2>&1 | tee -a e2e.log
       - name: Recette des murs (cas 4, étape 4) — outil Mur, barre d'options, jonction en L, murs depuis les arêtes (apps/web/e2e/planche-murs.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
@@ -1766,6 +1771,26 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-caler-texture node apps/web/e2e/planche-caler-texture.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 5c, textures servies par le serveur — original rangé par empreinte avec ses tâches de dérivés (vignette, 1K, 2K, 4K ; WebP et KTX2), WebP produits par le navigateur de l'administrateur et contrôlés, file du Compute Engine, refus (type, format), matière ajoutée sans copie de l'image, face texturée depuis un dérivé servi (apps/web/e2e/planche-textures-servies.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-textures-servies node apps/web/e2e/planche-textures-servies.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 6, poids des textures et textures manquantes — section Textures d'Info modèle (copie entière, servie par le serveur, manquante), poids et jauge du budget, Réduire aux niveaux des dérivés en un pas, Annuler, Revenir à l'original relu sur le serveur, Sélectionner ses faces, avis avant le lien de consultation et avant l'export .planche, téléphone (apps/web/e2e/planche-poids-textures.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-poids-textures node apps/web/e2e/planche-poids-textures.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 7a, matières paramétriques et hachure — onglet Paramétrique (Maj+M, B), champs vides sans proposition, brique / carrelage / parquet / pierre, aperçu dans la vue, Appliquer à la sélection en un pas, Annuler, hachure « paramétrique » au pas papier saisi, Modifier les paramètres, palette exportée puis importée avec sa texture refaite, relecture par le serveur, téléphone (apps/web/e2e/planche-matieres-parametriques.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-matieres-parametriques node apps/web/e2e/planche-matieres-parametriques.mjs 2>&1 | tee -a e2e.log
+      - name: Recette F12 lot 7b, coloris — « Décliner un coloris » offert aux seules matières texturées, neutre sans proposition, réglages par champ et curseur, aperçu dans la vue et vignette filtrée, Appliquer à la sélection en un pas (même empreinte, aucune image en plus), Annuler, coloris d'un coloris, relecture par le serveur, téléphone (apps/web/e2e/planche-coloris.mjs)
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-coloris node apps/web/e2e/planche-coloris.mjs 2>&1 | tee -a e2e.log
       - name: Recette des Planches enregistrées sur le serveur (lot 7, écart 7 de l'audit des extensions) — version et date dans Informations, envoi en attente hors ligne puis repris, dialogue de conflit « Garder les deux », bandeau de refus d'une opération d'extension avec « Détails » (apps/web/e2e/planche-serveur.mjs)
         if: ${{ matrix.shard == 'planche-suite' }}
         run: |
@@ -1801,6 +1826,14 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/sandbox-reperes-lies node apps/web/e2e/sandbox-reperes-lies.mjs 2>&1 | tee -a e2e.log
+      - name: Recettes C2 D7 et F10 — gabarits, faces liées et façades communes
+        if: ${{ matrix.shard == 'planche-suite' }}
+        run: |
+          set -o pipefail
+          # Une ligne par recette : E2E_DEFAUT (préproduction) relit les appels « node apps/web/e2e/<recette>.mjs » de ce fichier.
+          OUT=atelier-captures/planche-gabarits-documentaires node apps/web/e2e/planche-gabarits-documentaires.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-faces-coupe node apps/web/e2e/planche-faces-coupe.mjs 2>&1 | tee -a e2e.log
+          OUT=atelier-captures/planche-facades-communes node apps/web/e2e/planche-facades-communes.mjs 2>&1 | tee -a e2e.log
       - name: Recette du socle Temps réel — montée de protocole refusée, session idempotente, présence, vue et sélection projetées, révision annoncée, hôte sans droit, révocations immédiates, clôture et journal (apps/web/e2e/temps-reel-sessions.mjs)
         if: ${{ matrix.shard == 'p2' }}
         run: |

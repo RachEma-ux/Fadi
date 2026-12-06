@@ -482,11 +482,16 @@ const commandes: EntreeSandbox[] = [
   c("locaux", "local", "layout-board-split", "Ctrl+Maj+U", "panneau-locaux", true),
   c("creer-local", "local", "square-plus", "Ctrl+Maj+D", "panneau-locaux", true),
   c("supprimer-local", "local", "square-minus", "Ctrl+F3", "panneau-locaux", true),
+  // Famille F17, lot 7 (validation 107, maquettes f17-lot7) : zones thermiques dans le panneau Locaux, porte Bâtiment
+  // (Maj+B, Maj+Z ; Z va aux Métrés de F11) ; export vers la simulation énergétique (gbXML), porte Échanges (Maj+I, E).
+  c("zones-thermiques", "local", "layout-grid-add", "Ctrl+Maj+Espace, Maj+B, Maj+Z", "panneau-locaux", true),
+  c("exporter-energie", "local", "file-code", "Ctrl+Maj+Espace, Maj+I, E", "panneau-locaux", true),
   // Murs à épaisseur (cas 4, étape 4) : depuis la barre d'options de l'outil Mur.
   c("murs-depuis-aretes", "mur", "border-outer", "Ctrl+Maj+H", "barre-mur", true),
   // Plan vectoriel (cas 4, étape 5) : projection 2D, export SVG, motifs de hachure ; fonction du noyau.
   c("plan-vectoriel", "plan", "background", "Ctrl+F7", "panneau-plan-vectoriel", true),
   c("exporter-plan-svg", "plan", "file-vector", "Ctrl+F8", "panneau-plan-vectoriel", true),
+  c("exporter-facades-communes", "plan", "panorama-horizontal", "Ctrl+Maj+Espace, Maj+S, F", "panneau-plan-vectoriel", true),
   c("rafraichir-plan", "plan", "reload", "Ctrl+F1", "panneau-plan-vectoriel", true),
   c("motifs-hachure", "plan", "texture", "Ctrl+F9", "panneau-plan-vectoriel", true),
   c("nouveau-motif", "plan", "row-insert-bottom", "Ctrl+F10", "panneau-plan-vectoriel", true),
@@ -519,6 +524,9 @@ const commandes: EntreeSandbox[] = [
   c("noter-objet", "feuille", "note", "Ctrl+Maj+Espace, Maj+M, Z", "panneau-feuilles", true),
   c("surface-hachuree", "feuille", "hexagons", "Ctrl+Maj+Espace, Maj+M, Maj+H", "panneau-feuilles", true),
   c("poser-symbole", "feuille", "trees", "Ctrl+Maj+Espace, Maj+M, Maj+S", "panneau-feuilles", true),
+  // Présentation (C2, volet D, D5) : trio axonométrie, dessus et coupe sur la feuille vide ; jeu de trois feuilles coché.
+  c("installer-trio", "feuille", "layout-cards", "Ctrl+Maj+Espace, Maj+M, I", "panneau-feuilles", true),
+  c("preparer-jeu-trio", "feuille", "stack-forward", "Ctrl+Maj+Espace, Maj+M, P", "panneau-feuilles", true),
   // Réserves de chantier (cas 4, étape 7b) : panneau hors colonne (Outils ▾ et raccourci), outil Réserve (Ctrl+Maj+V).
   c("reserves", "reserve", "clipboard-list", "Ctrl+Alt+Maj+8", "outils", true),
   c("lever-reserve", "reserve", "circle-check", "Ctrl+Alt+1", "panneau-reserves", true),
@@ -653,6 +661,11 @@ const commandes: EntreeSandbox[] = [
   c("calepiner", "matiere", "grid-pattern", "Ctrl+Maj+Espace, Maj+M, Maj+R", "outils", true),
   // F12, lot 5b (validation 111) : Caler la texture d'une face (barre, poignées, Fil du bois, Pipette, projections).
   c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
+  // F12, lot 7a (maquette validée le 6.12.2026) : matière paramétrique (brique, carrelage, parquet, pierre), onglet
+  // « Paramétrique » du panneau Matériaux. Maj+W comme « wallpaper » (B reste à C2, Maj+P est Exporter la palette).
+  c("matiere-parametrique", "matiere", "wallpaper", "Ctrl+Maj+Espace, Maj+M, Maj+W", "outils", true),
+  // F12, lot 7b : décliner un coloris de la matière choisie pour la Peinture (une matière texturée). Maj+O comme « cOloris ».
+  c("decliner-coloris", "matiere", "contrast-2", "Ctrl+Maj+Espace, Maj+M, Maj+O", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),
@@ -737,6 +750,9 @@ const commandes: EntreeSandbox[] = [
   c("avancer-coupe", "scene", "chevrons-up", "Ctrl+Maj+6", "panneau-info-entite", true),
   c("reculer-coupe", "scene", "chevrons-down", "Ctrl+Maj+7", "panneau-info-entite", true),
   c("scene-face-coupe", "scene", "camera-plus", "Ctrl+Maj+8", "panneau-info-entite", true),
+  c("creer-faces-coupe", "scene", "layers-intersect-2", "Ctrl+Maj+Espace, Maj+S, C", "panneau-info-entite", true),
+  c("actualiser-faces-coupe", "scene", "rotate-rectangle", "Ctrl+Maj+Espace, Maj+S, A", "panneau-info-entite", true),
+  c("grille-niveaux-faces-coupe", "scene", "grid-4x4", "Ctrl+Maj+Espace, Maj+S, N", "panneau-info-entite", true),
   // Famille F14, lots 0 et 1 (29 novembre 2026, point 36) : liste « Mes scènes » organisée, porte Maj+M « Matières et rendu »
   // partagée avec F12 (règle 21a), rubrique « Scènes ».
   c("renommer-scene", "scene", "forms", "Ctrl+Maj+Espace, Maj+M, R", "panneau-scenes", true),

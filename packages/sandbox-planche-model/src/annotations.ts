@@ -22,6 +22,8 @@ import type { Variante } from "./variantes.js";
 import type { TypeMur } from "./types-murs.js";
 import type { Fond } from "./fonds.js";
 import type { ImageTexture, TextureMatiere } from "./textures.js";
+import type { ParametresMatiere } from "./matieres-parametriques.js";
+import type { Coloris } from "./coloris.js";
 import type { Reference } from "./references.js";
 import type { ReglagesEnveloppe } from "./enveloppe.js";
 import type { PlanDeVol } from "./plan-de-vol.js";
@@ -192,6 +194,10 @@ export interface Materiau {
   readonly nuancier?: ReferenceNuancier;
   /** (F12, lot 5a) Texture : image (gardée sous son empreinte dans `annotations.textures`) et taille réelle du motif. */
   readonly texture?: TextureMatiere;
+  /** (F12, lot 7a) Matière paramétrique : paramètres saisis dont sont tirées sa texture et sa hachure ; absents = aucune. */
+  readonly parametrique?: ParametresMatiere;
+  /** (F12, lot 7b) Coloris : réglages appliqués au rendu de la texture partagée avec la matière d'origine ; absent = aucun. */
+  readonly coloris?: Coloris;
 }
 
 /** (F12, lot 3) Référence d'une teinte de nuancier : la note, pas la couleur (la couleur reste celle de la matière). */
@@ -638,6 +644,9 @@ export interface Feuille {
   readonly sens: "paysage" | "portrait";
   readonly cartouche: { readonly projet: string; readonly phase: string; readonly date: string };
   readonly fenetres: readonly FenetreVue[];
+  /** (C2 D7) Rôles documentaires, liés aux fenêtres natives locales à cette feuille. */
+  readonly chantier?: import("./chantier-feuille.js").ChantierFeuille;
+  readonly gabaritDocumentaire?: import("./gabarits-documentaires.js").GabaritDocumentaire;
   /** (C2, D1a) Hauteurs des textes (mm papier, série ISO 3098) ; absent = 3,5 mm (titres) et 2,5 mm (cotes). */
   readonly textes?: { readonly titres: number; readonly cotes: number };
   /** (C2, D1b) Mire de 100 mm au-dessus du cartouche ; absent = posée, `false` = retirée. */
@@ -668,7 +677,7 @@ export interface MotifHachure {
   readonly nom: string;
   readonly familles: readonly FamilleHachure[];
   /** Origine : saisi dans le panneau, ou importé d'un fichier .pat (nom du fichier). */
-  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string };
+  readonly source: { readonly genre: "saisie" } | { readonly genre: "pat"; readonly fichier: string } | { readonly genre: "parametrique" };
 }
 
 export interface Annotations {
@@ -744,6 +753,8 @@ export interface Annotations {
   readonly presentation?: ReglagesPresentation;
   /** (F16, lot 5) Ensemble d'exigences BIM choisi, copié de la base ; absent = aucun. */
   readonly exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
+  /** (F17, lot 7) Zones thermiques, confirmations des parois et conductivités saisies ; absent = aucune zone. */
+  readonly zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
 }
 
 export const ANNOTATIONS_VIDES: Annotations = Object.freeze({
@@ -797,6 +808,7 @@ export interface AnnotationsMutables {
   planDeVol?: PlanDeVol;
   presentation?: ReglagesPresentation;
   exigencesBim?: import("./exigences-bim.js").EnsembleExigences;
+  zonesThermiques?: import("./zones-thermiques.js").DonneesZonesThermiques;
 }
 
 export const annotationsDe = (a: Annotations | undefined): Annotations => a ?? ANNOTATIONS_VIDES;

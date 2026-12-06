@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, Ref } from 'react';
+import { ErreurColorgram } from './colorgram-hote';
 
 export type Hex = `#${string}`;
 export type Role = 'ground' | 'vegetation' | 'roads' | 'buildings' | 'studyBoundary';
@@ -69,6 +70,18 @@ export type ColorgramProps<Mood extends string> = {
   onFavorite: (id: string, favorite: boolean) => void | Promise<void>;
   onClose: () => void;
   translate?: Translate;
+  /** Avis de l’hôte (persistance, conflit, réseau, carte non enregistrée), affiché au pied du panneau. */
+  notice?: { texte: string; erreur: boolean } | null;
+  /** États du catalogue lu en base (CG-C) : « vide » est un état normal, dit comme tel, jamais remplacé. */
+  catalogState?: { ambiances: CatalogState; palettes: CatalogState };
+  /** Style enregistré avec la carte (carte enregistrée seulement) : action distincte d’« Appliquer ». */
+  mapStyle?: { saved: boolean; onSave: Operation; onReset: Operation };
+};
+type CatalogState = 'chargement' | 'chargees' | 'vide' | 'erreur';
+const catalogMessages: Record<Exclude<CatalogState, 'chargees'>, string> = {
+  chargement: 'Chargement du catalogue…',
+  vide: 'Aucune palette de démonstration en base.',
+  erreur: 'Catalogue indisponible.',
 };
 
 const roles: Record<Role, string> = {
@@ -241,8 +254,8 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
       await operation();
       if (success) setMessage(t(success));
       return true;
-    } catch {
-      setMessage(t(failure));
+    } catch (error) {
+      setMessage(error instanceof ErreurColorgram ? t(error.message) : t(failure));
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -373,7 +386,9 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
               onClick={() => parameters && void edit({ type: 'generer', parameters, random: props.random }, 'Générer')}>{t('Générer')}</button>
             {undoRedo}
           </div>
-          {!parameters && <p>{t('Paramètres d’ambiance indisponibles.')}</p>}
+          {!parameters && <p>{t(props.catalogState?.ambiances === 'vide'
+            ? 'Aucune ambiance en base : génération indisponible.'
+            : props.catalogState?.ambiances === 'chargement' ? 'Chargement du catalogue…' : 'Paramètres d’ambiance indisponibles.')}</p>}
           <div className="gd-colorgram-row gd-colorgram-header">
             <h3>{t('Couleurs')} · {draft.colors.length}/10</h3>
             <button type="button" disabled={busy || !parameters || draft.colors.length >= 10}
@@ -428,7 +443,9 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
               <option value="reverse">{t('Ordre inverse')}</option>
             </select>
           </div>
-          {cards(catalogView, false)}
+          {props.catalogState && props.catalogState.palettes !== 'chargees'
+            ? <p>{t(catalogMessages[props.catalogState.palettes])}</p>
+            : cards(catalogView, false)}
         </>}
         {index === 2 && <>
           <form className="gd-colorgram-row" onSubmit={(event) => {
@@ -463,6 +480,14 @@ export function ColorgramPanel<Mood extends string>({ id, ...props }: ColorgramP
       <p role="status">{message || t(dirty ? 'Brouillon modifié' : 'Palette appliquée')}</p>
       <button type="button" className="gd-colorgram-primary" disabled={busy || !dirty}
         onClick={() => void run(props.onApply, 'Palette appliquée')}>{t('Appliquer')}</button>
+      {props.mapStyle && <div className="gd-colorgram-row gd-colorgram-map-style">
+        <button type="button" disabled={busy}
+          onClick={() => void run(props.mapStyle!.onSave, 'Style enregistré avec la carte.')}>{t('Enregistrer le style avec la carte')}</button>
+        <button type="button" disabled={busy || !props.mapStyle.saved}
+          onClick={() => void run(props.mapStyle!.onReset, 'La carte reprend les couleurs natives.')}>{t('Couleurs natives pour la carte')}</button>
+      </div>}
+      {props.notice && <p className={props.notice.erreur ? 'gd-colorgram-notice gd-colorgram-contrast' : 'gd-colorgram-notice'}
+        role={props.notice.erreur ? 'alert' : 'note'}>{t(props.notice.texte)}</p>}
     </footer>
   </section>;
 }

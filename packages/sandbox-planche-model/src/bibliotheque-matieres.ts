@@ -17,7 +17,8 @@
  *
  * Palette (`.palette.json`) : exporte les matières d'une Planche pour les réimporter dans une autre.
  * - Elle transporte : nom, couleur, opacité, épaisseur, source, provenance de bibliothèque (identifiant, version) et
- *   référence de nuancier (nuancier, code, nom, source ; F12, lot 3).
+ *   référence de nuancier (nuancier, code, nom, source ; F12, lot 3), paramètres d'une matière paramétrique (F12, lot 7a :
+ *   l'interface refait sa texture et sa hachure à l'import).
  * - Elle omet : la hachure de coupe (motif propre à chaque Planche) et l'emploi sur les faces et les objets.
  * À l'import : même nom (ou « Nom (k) » d'un import précédent) et même couleur = déjà présente (rien n'est ajouté) ; même nom et autre couleur = ajoutée sous
  * « Nom (2) » ; aucune matière existante n'est modifiée ; tout se fait en un pas.
@@ -27,7 +28,8 @@ import { decouperLigneCsv, nombreCsv, normaliserEnteteCsv } from "./bibliotheque
 import { modifierAnnotations, type Modele } from "./geometrie-libre.js";
 import { NOM_MATIERE_MAX, OPACITE_MATIERE_MIN } from "./matieres.js";
 import { lireReferenceNuancier } from "./nuanciers.js";
-import { cleImageTexture, COTE_TEXTURE_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_TEXTURE_MAX, TEXTE_TEXTURE_MAX, type TextureMatiere } from "./textures.js";
+import { cleImageTexture, COTE_ORIGINAL_MAX_PX, dimensionsImage, estImageTexture, estTextureMatiere, imageTextureTient, OCTETS_ORIGINAL_MAX, TEXTE_TEXTURE_MAX, textureEmbarquable, type TextureMatiere } from "./textures.js";
+import { lireParametres, type ParametresMatiere } from "./matieres-parametriques.js";
 
 /** Bornes de forme (choix Fadi, pas des valeurs de matière) : taille du fichier et des textes. */
 export const BORNES_MATIERES = { lignes: 2000, identifiant: 64, nom: NOM_MATIERE_MAX, categorie: 40, source: 500, version: 1_000_000, palette: 2000 } as const;
@@ -216,7 +218,7 @@ export interface ImageRecue {
 
 /**
  * (F12, lot 5a) Joint les images reçues aux textures demandées : une ligne dont l'image manque, n'est ni PNG ni JPEG, ou
- * dépasse les bornes (4 096 px de côté, 4 Mo) est refusée avec son motif (la matière n'est pas rangée). Les autres
+ * dépasse les bornes d'un original (8 192 px de côté, 32 Mo ; lot 5c) est refusée avec son motif (la matière n'est pas rangée). Les autres
  * matières reçoivent leur texture. Les noms d'image se comparent sans casse.
  */
 export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>, images: readonly ImageRecue[]): { readonly matieres: readonly MatiereBibliotheque[]; readonly refus: readonly RefusLigneMatiere[]; readonly images: readonly ImageRecue[] } {
@@ -229,10 +231,10 @@ export function associerImages(lu: Extract<LectureFichierMatieres, { ok: true }>
     const img = parNom.get(d.image.trim().toLowerCase());
     const motif = ((): MotifRefusMatiere | null => {
       if (!img) return "image";
-      if (img.octets.length > OCTETS_TEXTURE_MAX) return "image-bornes";
+      if (img.octets.length > OCTETS_ORIGINAL_MAX) return "image-bornes";
       const dim = dimensionsImage(img.octets);
       if (!dim) return "image-format";
-      if (dim.largeurPx > COTE_TEXTURE_MAX_PX || dim.hauteurPx > COTE_TEXTURE_MAX_PX) return "image-bornes";
+      if (dim.largeurPx > COTE_ORIGINAL_MAX_PX || dim.hauteurPx > COTE_ORIGINAL_MAX_PX) return "image-bornes";
       textures.set(d.cle, { empreinte: img.empreinte, largeur: d.largeur, hauteur: d.hauteur, licence: d.licence, ...(d.auteur ? { auteur: d.auteur } : {}), ...dim });
       employees.set(img.empreinte, img);
       return null;
@@ -318,14 +320,16 @@ export function ajouterDepuisBibliotheque(m: Modele, x: MatiereBibliotheque, ima
   const existante = matiereIssueDe(m, x.id);
   if (existante) return { deja: true, id: existante.id };
   const pris = Object.values(m.annotations?.materiaux ?? {}).map((y) => y.nom);
-  // (F12, lot 5a) Sans son image (data URI, gardée une fois par empreinte), la matière entre sans texture.
+  // (F12, lot 5c) La matière entre toujours avec sa texture : l'image est servie par le serveur (dérivés choisis par le
+  // moteur 3D). Une copie (data URI, gardée une fois par empreinte) voyage en plus dans la Planche quand elle tient dans
+  // ses bornes : elle sert hors ligne et dans le fichier natif.
   const cleImage = x.texture ? cleImageTexture(x.texture.empreinte) : null;
-  const avecTexture = !!x.texture && (!!m.annotations?.textures?.[cleImage!] || (image !== undefined && estImageTexture(cleImage!, { id: cleImage, empreinte: x.texture.empreinte, image }) && imageTextureTient(m, x.texture.empreinte, image)));
+  const embarquee = !!x.texture && !m.annotations?.textures?.[cleImage!] && image !== undefined && textureEmbarquable(x.texture) && estImageTexture(cleImage!, { id: cleImage, empreinte: x.texture.empreinte, image }) && imageTextureTient(m, x.texture.empreinte, image);
   const r = modifierAnnotations(m, (a, id) => {
     const k = id("m");
     const { texture: _, ...sans } = versMateriau(k, x, nomLibre(pris, x.nom));
-    a.materiaux[k] = avecTexture ? { ...sans, texture: x.texture! } : sans;
-    if (avecTexture && !a.textures[cleImage!]) a.textures[cleImage!] = { id: cleImage!, empreinte: x.texture!.empreinte, image: image! };
+    a.materiaux[k] = x.texture ? { ...sans, texture: x.texture } : sans;
+    if (embarquee) a.textures[cleImage!] = { id: cleImage!, empreinte: x.texture!.empreinte, image: image! };
     return k;
   });
   return { deja: false, id: r.extra, modele: r.modele };
@@ -346,6 +350,8 @@ export interface MatierePalette {
   readonly bibliotheque?: { readonly id: string; readonly version: number };
   /** (F12, lot 3) Référence de nuancier de la matière. */
   readonly nuancier?: ReferenceNuancier;
+  /** (F12, lot 7a) Paramètres d'une matière paramétrique : sa texture et sa hachure sont refaites à l'import. */
+  readonly parametrique?: ParametresMatiere;
 }
 export interface Palette {
   readonly format: typeof FORMAT_PALETTE;
@@ -367,6 +373,7 @@ export function exporterPalette(m: Modele): Palette {
         ...(x.source !== undefined ? { source: x.source } : {}),
         ...(x.bibliotheque ? { bibliotheque: { id: x.bibliotheque.id, version: x.bibliotheque.version } } : {}),
         ...(x.nuancier ? { nuancier: { ...x.nuancier } } : {}),
+        ...(x.parametrique ? { parametrique: x.parametrique } : {}),
       }),
     );
   return { format: FORMAT_PALETTE, version: VERSION_PALETTE, matieres };
@@ -404,8 +411,10 @@ export function lirePalette(texte: string): LecturePalette {
 function lireMatierePalette(v: unknown): MatierePalette | null {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  if (Object.keys(o).some((k) => !["nom", "couleur", "opacite", "epaisseur", "source", "bibliotheque", "nuancier"].includes(k))) return null;
-  const { nom, couleur, opacite, epaisseur, source, bibliotheque, nuancier } = o;
+  if (Object.keys(o).some((k) => !["nom", "couleur", "opacite", "epaisseur", "source", "bibliotheque", "nuancier", "parametrique"].includes(k))) return null;
+  const { nom, couleur, opacite, epaisseur, source, bibliotheque, nuancier, parametrique } = o;
+  const param = parametrique === undefined ? undefined : lireParametres(parametrique);
+  if (param === null) return null;
   if (!estTexte(nom, BORNES_MATIERES.nom) || typeof couleur !== "string" || !RE_COULEUR.test(couleur)) return null;
   if (opacite !== undefined && !(estOpacite(opacite) && opacite < 1)) return null;
   if (epaisseur !== undefined && !estEpaisseur(epaisseur)) return null;
@@ -431,6 +440,7 @@ function lireMatierePalette(v: unknown): MatierePalette | null {
     ...(source !== undefined ? { source: source.trim() } : {}),
     ...(b ? { bibliotheque: b } : {}),
     ...(ref ? { nuancier: ref } : {}),
+    ...(param ? { parametrique: param } : {}),
   };
 }
 
@@ -484,6 +494,7 @@ export function importerPalette(m: Modele, p: Palette): { readonly modele: Model
         ...(x.source !== undefined ? { source: x.source } : {}),
         ...(x.bibliotheque ? { bibliotheque: x.bibliotheque } : {}),
         ...(x.nuancier ? { nuancier: x.nuancier } : {}),
+        ...(x.parametrique ? { parametrique: x.parametrique } : {}),
       };
     }
   });

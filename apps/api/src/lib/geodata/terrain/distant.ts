@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { BaseClient, BaseResponse } from "geotiff";
 import { sortieRefusee } from "../confidentialite.js";
 import {
-  adresseAutorisee, adresseDistante, blocsDePlage, CompteurBudget, lireContentRange, lirePlage, memeSource, planEviction, redirectionRefusee, suitesContigues,
+  adresseAutorisee, adresseDistante, blocsDePlage, CompteurBudget, expiree, lireContentRange, lirePlage, memeSource, planEvictionHybride, redirectionRefusee, suitesContigues,
   DALLE, type AcquisitionDistante, type BudgetDistant, type DeclarationTerrain, type EpinglageDistant,
 } from "@parcours/geodata-model";
 
@@ -129,6 +129,11 @@ export interface OptionsService {
   readonly maintenant?: (() => number) | undefined;
   /** Utilisation du volume hors cache (octets), mesurée par l'appelant (originaux, dérivés, exports). */
   readonly horsCache?: () => Promise<number>;
+  /**
+   * Durée de vie d'un bloc du cache (ms) depuis son écriture (stockage hybride, SU-5) ; null ou absente : aucune. Un bloc
+   * expiré n'est plus servi (relu à l'origine, épinglage revérifié) et il est évincé en premier.
+   */
+  readonly ttlMs?: number | null;
 }
 
 const hacher = (t: string) => createHash("sha256").update(t).digest("hex");
@@ -136,7 +141,7 @@ const hacher = (t: string) => createHash("sha256").update(t).digest("hex");
 export class ServiceDistant {
   readonly dossier: string;
   readonly budget: CompteurBudget;
-  private readonly index = new Map<string, { taille: number; utiliseLe: number }>();
+  private readonly index = new Map<string, { taille: number; utiliseLe: number; ecritLe: number }>();
   private total = 0;
   private readonly enVol = new Map<string, Promise<void>>();
   private readonly metas = new Map<string, MetaSource>();
@@ -165,7 +170,9 @@ export class ServiceDistant {
           if (f.endsWith(".part")) { await rm(p, { force: true }); continue; }
           if (!/^b\d+$/.test(f)) continue;
           const s = await stat(p);
-          this.index.set(p, { taille: s.size, utiliseLe: s.mtimeMs });
+          // Date d'écriture : celle de création du fichier ; inconnue (0), le bloc est tenu pour expiré si une durée de vie
+          // est fixée (jamais servi au-delà de sa durée de vie faute de preuve de son âge).
+          this.index.set(p, { taille: s.size, utiliseLe: s.mtimeMs, ecritLe: s.birthtimeMs > 0 ? s.birthtimeMs : 0 });
           this.total += s.size;
         }
       }
@@ -227,7 +234,7 @@ export class ServiceDistant {
       await rename(part, p);
       const ancien = this.index.get(p);
       if (ancien) this.total -= ancien.taille;
-      this.index.set(p, { taille: morceau.length, utiliseLe: this.maintenant() });
+      this.index.set(p, { taille: morceau.length, utiliseLe: this.maintenant(), ecritLe: this.maintenant() });
       this.total += morceau.length;
     }
   }
@@ -250,7 +257,8 @@ export class ServiceDistant {
     const d = this.repertoire(cle, url);
     let meta = await this.meta(cle, url);
     const voulus = blocsDePlage(debut, fin, TAILLE_BLOC, meta?.taille ?? null);
-    const manquants = voulus.filter((b) => !this.index.has(join(d, `b${b}`)));
+    const ttl = this.o.ttlMs ?? null;
+    const manquants = voulus.filter((b) => { const e = this.index.get(join(d, `b${b}`)); return !e || expiree(e, ttl, this.maintenant()); });
     for (const b of voulus) this.protegees.add(join(d, `b${b}`));
     try {
       if (manquants.length) {
@@ -294,12 +302,13 @@ export class ServiceDistant {
     }
   }
 
-  /** Éviction LRU : le cache sous son quota (90 % visé) et le volume entier sous le sien. */
+  /** Éviction : blocs expirés d'abord (durée de vie), puis LRU ; le cache sous son quota (90 % visé) et le volume sous le sien. */
   evincer(): Promise<void> {
     if (this.evictionEnCours) return this.evictionEnCours;
     this.evictionEnCours = (async () => {
       const quota = Math.min(this.o.quotaCache, Math.max(0, this.o.quotaVolume - this.horsCacheOctets));
-      const plan = planEviction([...this.index].map(([cle, v]) => ({ cle, taille: v.taille, utiliseLe: v.utiliseLe })), quota, Math.floor(quota * 0.9), this.protegees);
+      const plan = planEvictionHybride([...this.index].map(([cle, v]) => ({ cle, taille: v.taille, utiliseLe: v.utiliseLe, ecritLe: v.ecritLe })),
+        { quota, cible: Math.floor(quota * 0.9), ttlMs: this.o.ttlMs ?? null, maintenant: this.maintenant(), protegees: this.protegees });
       for (const p of plan) {
         const e = this.index.get(p);
         await rm(p, { force: true });

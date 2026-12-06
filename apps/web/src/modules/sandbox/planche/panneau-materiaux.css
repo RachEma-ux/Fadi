@@ -241,6 +241,8 @@
 /* F12, lot 2 (maquettes f12-lot2a à 2d) : onglets, bibliothèque en vignettes, puces de catégorie. */
 .sandbox-planche .planche-matieres-onglets {
   display: flex;
+  /* F12, lot 7a : quatre onglets (Paramétrique) ; ils passent à la ligne plutôt que de sortir du panneau. */
+  flex-wrap: wrap;
   gap: 2px;
   margin: 0 0 0.5rem;
   border-bottom: 1px solid var(--line);
@@ -255,6 +257,7 @@
   border-radius: 6px 6px 0 0;
   font: inherit;
   color: var(--muted);
+  white-space: nowrap;
   cursor: pointer;
 }
 .sandbox-planche .planche-matieres-onglets button[aria-selected="true"] {
@@ -464,4 +467,295 @@
 }
 .sandbox-planche .planche-textures-fiche small {
   color: var(--muted);
+}
+
+/* F12, lot 6 : section Textures d'Info modèle, réduction, relevé avant partage et export. Variables seulement. */
+.sandbox-planche .planche-textures-jauge {
+  display: block;
+  height: 0.55rem;
+  margin: 0.2rem 0 0.4rem;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sandbox-planche .planche-textures-jauge i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.sandbox-planche .planche-textures-modele {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+.sandbox-planche .planche-textures-modele th,
+.sandbox-planche .planche-textures-modele td {
+  padding: 0.25rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.sandbox-planche .planche-textures-modele th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sandbox-planche .planche-textures-vignette-ligne {
+  width: 3.2rem;
+  height: 1.5rem;
+  background-size: cover;
+  background-position: center;
+}
+.sandbox-planche .planche-textures-vignette-manquante {
+  border: 1px dashed currentColor;
+  background: linear-gradient(to top right, transparent 48%, currentColor 49% 51%, transparent 52%);
+}
+.sandbox-planche .planche-textures-modele-detail {
+  display: block;
+  color: var(--muted);
+}
+.sandbox-planche .planche-textures-etat-ok {
+  color: var(--done);
+  font-weight: 600;
+}
+.sandbox-planche .planche-textures-etat-reduite {
+  color: var(--gold);
+  font-weight: 600;
+}
+.sandbox-planche .planche-textures-reduire,
+.sandbox-planche .planche-textures-avis {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-textures-reduire button[aria-checked="true"] {
+  font-weight: 700;
+  outline: 2px solid var(--gold);
+}
+/* Textures du modèle (maquette f12-lot6a) : six colonnes, panneau Info modèle plus large sur grand écran. */
+@media (min-width: 64rem) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="info-modele"]:has([data-planche-info-textures]) {
+    width: min(34rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
+.sandbox-planche .planche-textures-modele td:last-child button {
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  /* Téléphone (maquette 6d) : sans vignette ni colonne Faces ; le panneau étant plus étroit que l'écran, chaque
+     ligne garde matière, copie et état côte à côte et passe son bouton dessous. */
+  .sandbox-planche .planche-textures-modele th:nth-child(1),
+  .sandbox-planche .planche-textures-modele td:nth-child(1),
+  .sandbox-planche .planche-textures-modele th:nth-child(4),
+  .sandbox-planche .planche-textures-modele td:nth-child(4),
+  .sandbox-planche .planche-textures-modele th:nth-child(6) {
+    display: none;
+  }
+  .sandbox-planche .planche-textures-modele tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+    border-bottom: 1px solid var(--line);
+  }
+  .sandbox-planche .planche-textures-modele th,
+  .sandbox-planche .planche-textures-modele td {
+    border-bottom: 0;
+    overflow-wrap: break-word;
+  }
+  .sandbox-planche .planche-textures-modele td:nth-child(6) {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .sandbox-planche .planche-textures-modele td:nth-child(6):empty {
+    display: none;
+  }
+}
+/* F12, lot 7a (maquettes f12-lot7a à 7e) : onglet Paramétrique. */
+@media (min-width: 64rem) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="materiaux"]:has(.planche-parametrique),
+  .sandbox-planche .planche-panneau[data-planche-panneau="materiaux"]:has(.planche-coloris) {
+    width: min(34rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
+.sandbox-planche .planche-parametrique h4 {
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-parametrique-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin: 0.3rem 0;
+}
+.sandbox-planche .planche-parametrique-ligne button[aria-checked="true"] {
+  font-weight: 700;
+  outline: 2px solid var(--gold);
+}
+.sandbox-planche .planche-parametrique-champ {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.25rem;
+}
+.sandbox-planche .planche-parametrique-champ input {
+  width: 4.5rem;
+}
+.sandbox-planche .planche-parametrique-champ input.large,
+.sandbox-planche .planche-parametrique-champ input.nom {
+  width: 11rem;
+}
+.sandbox-planche .planche-parametrique-champ input[aria-invalid="true"] {
+  border-color: var(--danger, var(--gold));
+}
+.sandbox-planche .planche-parametrique-couleur,
+.sandbox-planche .planche-parametrique-couleur-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+.sandbox-planche .planche-parametrique-couleur input[type="color"] {
+  width: 1.6rem;
+  height: 1.4rem;
+  padding: 0;
+  border: 1px solid var(--line);
+}
+.sandbox-planche .planche-parametrique-couleur input.code {
+  width: 5rem;
+  font-family: monospace;
+}
+.sandbox-planche .planche-parametrique-couleur-item button.moins {
+  padding: 0 0.15rem;
+  line-height: 1;
+}
+.sandbox-planche .planche-parametrique-apercu {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-parametrique-vignette {
+  flex: none;
+  width: 9rem;
+  height: 4.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background-size: 4.5rem auto;
+  background-repeat: repeat;
+}
+.sandbox-planche .planche-parametrique-vignette.vide {
+  background: none;
+}
+.sandbox-planche .planche-parametrique-case {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-parametrique-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-parametrique-erreur {
+  color: var(--danger, var(--gold));
+}
+.sandbox-planche .planche-parametrique-section {
+  margin: 0.4rem 0;
+}
+.sandbox-planche .planche-parametrique-section h5 {
+  margin: 0 0 0.2rem;
+}
+@media (max-width: 600px) {
+  /* Téléphone (maquette 7e) : vignette au-dessus, sur toute la largeur. */
+  .sandbox-planche .planche-parametrique-apercu {
+    flex-direction: column;
+  }
+  .sandbox-planche .planche-parametrique-vignette {
+    width: 100%;
+  }
+}
+
+/* F12, lot 7b (maquette f12-lot7d) : « Décliner un coloris », vignettes avant / après, curseurs et champs. */
+.sandbox-planche .planche-coloris {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin: 0 0 0.6rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--flottant-fond);
+}
+.sandbox-planche .planche-coloris h5 {
+  margin: 0;
+}
+.sandbox-planche .planche-coloris-vignettes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+.sandbox-planche .planche-coloris-vignette {
+  flex: none;
+  width: 6rem;
+  height: 3.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.sandbox-planche .planche-coloris-vignettes small {
+  flex: 1 1 8rem;
+  min-width: 0;
+  color: var(--muted);
+}
+.sandbox-planche .planche-coloris-reglage {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+}
+.sandbox-planche .planche-coloris-reglage input[type="range"] {
+  width: 100%;
+  min-width: 0;
+}
+.sandbox-planche .planche-coloris label.planche-coloris-valeur {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.2rem;
+  margin: 0;
+}
+.sandbox-planche .planche-coloris-valeur input {
+  width: 3.6rem;
+}
+.sandbox-planche .planche-coloris label.planche-coloris-nom {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+  text-align: left;
+}
+.sandbox-planche .planche-coloris-nom input {
+  flex: 1;
+  min-width: 0;
+}
+.sandbox-planche .planche-coloris-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.sandbox-planche .planche-coloris-note {
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+@media (max-width: 600px) {
+  .sandbox-planche .planche-coloris-reglage {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .sandbox-planche .planche-coloris-reglage > span {
+    grid-column: 1 / -1;
+  }
 }

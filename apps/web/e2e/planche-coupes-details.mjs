@@ -75,7 +75,7 @@ const fermer = (id) => page.locator(`[data-planche-panneau='${id}'] .canevas-fer
 const nbFaces = async () => Object.keys((await modele()).racine.faces).length;
 
 // --- Gabarit d'essai : balises « TN » et « TF » --------------------------------------------------------------------------
-const gabarit = { format: "fadi-gabarit/1", nom: "Agence · Coupes", source: "Gabarit d'essai de la recette (aucune donnée réelle)", unite: "m", pas: 0.001, balises: [{ nom: "TN", couleur: "#1d2a25" }, { nom: "TF", couleur: "#1d2a25" }] };
+const gabarit = { format: "fadi-gabarit/1", nom: "Agence · Coupes", source: "Gabarit d'essai de la recette (aucune donnée réelle)", unite: "m", pas: 0.001, balises: [{ nom: "TN", couleur: "#1d2a25" }, { nom: "TF", couleur: "#1d2a25" }], symboles: [{ nom: "Repère D5a", svg: '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/></svg>', taille: 4 }] };
 await vue.focus();
 await page.keyboard.press("Control+Shift+9");
 const pGabarit = racine.locator("[data-planche-panneau='gabarit']");
@@ -117,6 +117,11 @@ const pInfo = await ouvrirPanneau("info-entite");
 const poserPlan = async (y, n) => {
   // Plan posé sur une face latérale (y constant) : la face avant ou arrière, selon celle que la caméra montre.
   let p = null;
+  // (F10.3/F10.4) Info entité d'un plan de coupe est plus haut : fermé pendant la pose, il ne couvre pas la face visée.
+  if ((await racine.locator("[data-planche-panneau='info-entite']").count()) > 0) {
+    await racine.locator("[data-planche-panneau-icone='info-entite']").click();
+    await racine.locator("[data-planche-panneau='info-entite']").waitFor({ state: "detached" });
+  }
   for (const yFace of [yMin, yMax]) {
     await vue.focus();
     await page.keyboard.press("Shift+K");
@@ -131,6 +136,7 @@ const poserPlan = async (y, n) => {
     await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().annotations?.plansDeCoupe ?? {}).length === k, n - 1);
   }
   await page.evaluate((id) => window.fadiPlanche.choisir([id]), p.id);
+  await ouvrirPanneau("info-entite");
   await pInfo.locator("[data-planche-coupe-distance]").waitFor();
   const d = p.normale.x * centre.x + p.normale.y * y + p.normale.z * 1;
   await champ(pInfo.locator("[data-planche-coupe-distance]"), String(Math.round(d * 1000) / 1000).replace(".", ","));
@@ -310,15 +316,35 @@ check("titre « Détail 1, lié à la fenêtre 1 », repère tracé sur la sourc
 check("fenêtre Détail choisie : pastille seule, lien vers la source", (await panneau.locator("[data-planche-detail='1']").count()) === 1 && (await pastille("detail").isChecked()) && (await pastille("scene").count()) === 0);
 await panneau.locator("[data-planche-fenetre]").screenshot({ path: `${OUT}/3-detail-reglages.png` });
 await img.screenshot({ path: `${OUT}/4-detail-apercu.png` });
+// D5a : l'ancrage papier reste le défaut, le clic lié hors cadre n'écrit rien.
+await porte("poser-symbole", "Shift+S");
+const ancrage = panneau.locator("[data-planche-reperage-ancrage]");
+await ancrage.waitFor();
+check("D5a : ancrage papier par défaut", await ancrage.inputValue() === "papier");
+await img.click({ position: versImage(d.x + 15, d.y + 15) });
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].symboles?.length === 1);
+await ancrage.selectOption("detail");
+await img.click({ position: versImage(2, 2) });
+check("D5a : clic hors détail refusé avec explication", (await feuille()).symboles.length === 1 &&
+  (await panneau.locator("[data-planche-reperage] [role='status']").textContent()).includes("Aucun symbole placé"));
+await img.click({ position: versImage(d.x + 20, d.y + 10) });
+await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].symboles?.length === 2);
+const [papier, lie] = (await feuille()).symboles;
+check("D5a : seul le second symbole est ancré au détail", !papier.ancrageDetail && lie.ancrageDetail?.fenetre === d.id &&
+  Math.abs(lie.ancrageDetail.point.x - dc.min.x - 0.10) <= 0.01 &&
+  Math.abs(lie.ancrageDetail.point.y - dc.max.y + 0.05) <= 0.01);
+await panneau.locator("[data-planche-reperage-terminer]").click();
 // Supprimer la source supprime le détail.
 await panneau.locator("[data-planche-detail-source]").click();
 await page.waitForFunction((id) => document.querySelector("[data-planche-fenetre]")?.getAttribute("data-planche-fenetre") === id, w.id);
 await page.locator("[data-planche-panneau='feuilles'] [data-planche-commande='supprimer-fenetre']").click();
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 0);
 check("supprimer la source : le détail part avec elle, en un pas", true);
+check("D5a : suppression marque seulement le lien détail orphelin", (await feuille()).symboles[1]?.ancrageDetail?.orphelin === true);
 await page.keyboard.press("Control+z");
 await page.waitForFunction(() => Object.values(window.fadiPlanche.modele().annotations.feuilles)[0].fenetres.length === 2);
 check("Annuler : source et détail reviennent", (await fenetre(1)).detail?.source === w.id);
+check("D5a : Annuler restaure le lien d'origine", JSON.stringify((await feuille()).symboles[1]?.ancrageDetail) === JSON.stringify(lie.ancrageDetail));
 check("le modèle 3D n'a pas changé (8 faces)", (await nbFaces()) === 8);
 
 check("aucune erreur JavaScript", erreurs.length === 0, erreurs.join(" | "));

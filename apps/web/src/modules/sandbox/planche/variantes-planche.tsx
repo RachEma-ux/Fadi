@@ -4,6 +4,7 @@
  * (Ctrl+Maj+Espace, Maj+B, Maj+V) et comparatif base / variantes. Composants purs : la Planche applique les opérations,
  * un pas d'annulation chacune.
  */
+import type { ReactNode } from "react";
 import { type ColonneComparatif, type Id, type Pictogramme as PictogrammeSandbox, type Variante } from "@parcours/sandbox-planche-model";
 import { type KeyboardEvent, useState } from "react";
 import { LANGUE_INTERFACE, t } from "../messages";
@@ -177,7 +178,7 @@ export function csvComparatif(colonnes: readonly ColonneComparatif[]): string {
 }
 
 /** Comparatif base / variantes (maquette c1-etape-5b) : écart avec la base en couleur, aucun classement. */
-export function ComparerVariantes({ colonnes, picto, onExporter, onFermer }: { colonnes: readonly ColonneComparatif[]; picto: PictogrammeSandbox; onExporter: () => void; onFermer: () => void }) {
+export function ComparerVariantes({ colonnes, picto, onExporter, onFermer, visuel }: { colonnes: readonly ColonneComparatif[]; picto: PictogrammeSandbox; onExporter: () => void; onFermer: () => void; visuel?: ReactNode }) {
   const base = colonnes[0];
   return (
     <section className="planche-variantes-comparer" role="dialog" aria-label={t("planche.variantes.comparer.titre")} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => { arreter(e); if (e.key === "Escape") onFermer(); }} data-planche-variantes-comparatif={colonnes.length}>
@@ -188,6 +189,7 @@ export function ComparerVariantes({ colonnes, picto, onExporter, onFermer }: { c
         </h3>
         <button type="button" className="canevas-fermer" onClick={onFermer} aria-label={t("panneau.fermer", { titre: t("planche.variantes.comparer.titre") })}><IconeSandbox nom="fermer" /></button>
       </header>
+      {visuel}
       <table className="planche-debit-table">
         <thead>
           <tr>
