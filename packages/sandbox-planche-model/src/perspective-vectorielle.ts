@@ -17,7 +17,7 @@ export function exporterPerspectiveVectorielle(m: Modele, camera: CameraPerspect
   if (camera.projection !== "perspective" || ![camera.position, camera.cible].every(p => [p.x,p.y,p.z].every(Number.isFinite)) ||
     !Number.isFinite(camera.champDeVision) || len(sub(camera.position,camera.cible)) < 1e-6) return null;
   const aspect = o.aspect !== undefined && Number.isFinite(o.aspect) && o.aspect > 0 ? o.aspect : ASPECT_PERSPECTIVE;
-  const plan = projeterPlan(m, VUE_TRANSFORMEE, { plan:null, transformation:transformationPerspective(camera,aspect,camera.proche), terrains: [] });
+  const plan = projeterPlan(m, VUE_TRANSFORMEE, { plan:null, transformation:transformationPerspective(camera,aspect,{ ...(camera.proche !== undefined ? { proche:camera.proche } : {}),champExact:true }), terrains: [] });
   if (!plan.cadre || !plan.traits.length) return null;
   // Ce nombre ne représente PAS une échelle. Il ajuste la plus grande dimension de l'image au cadre graphique de 190 mm.
   const v = plan.cadre;

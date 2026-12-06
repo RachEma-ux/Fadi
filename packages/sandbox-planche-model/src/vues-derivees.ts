@@ -618,10 +618,13 @@ export const ASPECT_PERSPECTIVE = 1.5;
  * la cible garde sa vraie grandeur. Gardés : devant l'œil (Z ≥ 5 % de f) et dans le champ.
  */
 /**
- * `proche` : distance du plan de découpe avant (mètres). Absente, une vue dérivée coupe à 5 % de la distance œil-cible ;
- * l'export de la caméra courante passe celle de la vue (constat Codex #749), pour garder ce que la vue montre.
+ * Vue de la caméra courante (constats Codex #749) : `proche` est la distance du plan de découpe avant de la vue (mètres),
+ * `champExact` garde son champ de vision tel quel (la vue admet 1° à 120°). Sans elles, une vue dérivée coupe à 5 % de
+ * la distance œil-cible et borne le champ à 5°-170°.
  */
-export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE, proche?: number): Transformation {
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE,
+  vue: { readonly proche?: number; readonly champExact?: boolean } = {}): Transformation {
+  const proche = vue.proche;
   const E = sc.position;
   const avant = sub(sc.cible, E);
   const f = len(avant);
@@ -629,7 +632,8 @@ export function transformationPerspective(sc: { readonly position: Vec3; readonl
   const r0 = cross(w, { x: 0, y: 0, z: 1 });
   const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
   const u = cross(r, w);
-  const tv = Math.tan(rad(Math.min(Math.max(sc.champDeVision, 5), 170) / 2));
+  const champ = vue.champExact && sc.champDeVision > 0 && sc.champDeVision < 180 ? sc.champDeVision : Math.min(Math.max(sc.champDeVision, 5), 170);
+  const tv = Math.tan(rad(champ / 2));
   const th = tv * aspect;
   const cam = (p: Vec3) => {
     const d = sub(p, E);

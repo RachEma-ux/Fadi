@@ -94,6 +94,14 @@ describe("F10.C2.3 — perspective vectorielle, occultation hors du champ (const
     expect(exporterPerspectiveVectorielle(face,{...camera,proche:.02},o)?.svg).toContain("<line ");
     expect(exporterPerspectiveVectorielle(face,{...camera,cible:v3(0,1,0)},o)?.svg).toContain("<line ");
   });
+  it("un champ de 1° reste de 1° : une face hors du cadre de la vue n'est pas exportée (constat Codex #749)",()=>{
+    const camera={ position:v3(0,0,0),cible:v3(0,10,0),champDeVision:1,projection:"perspective" as const };
+    const o={traits:{coupe:.5,vu:.18,cache:.13},cachees:"masquees" as const,label:"Sans échelle",aspect:1.5};
+    const hors=ajouterRectangle(modeleVide(),v3(.2,10,-.05),v3(.1,0,0),v3(0,0,.1)).modele;
+    const dedans=ajouterRectangle(modeleVide(),v3(-.05,10,-.05),v3(.1,0,0),v3(0,0,.1)).modele;
+    expect(exporterPerspectiveVectorielle(hors,camera,o)).toBeNull();
+    expect(exporterPerspectiveVectorielle(dedans,camera,o)?.svg).toContain("<line ");
+  });
 });
 describe("F10.C2.3 — blocs DXF réversibles",()=>{
   it("deux occurrences compatibles donnent un bloc et deux insertions ; coupe et unités papier conservées",()=>{

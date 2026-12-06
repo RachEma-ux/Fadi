@@ -13,7 +13,7 @@
  * reprennent la convention SIA 400 de mémoire, non vérifiée dans la norme.
  */
 import type { FamilleHachure, Feuille, MotifHachure } from "./annotations.js";
-import { type CompositionFeuille, EPAISSEURS_TRAITS, type PrimitiveFeuille, projectionFenetre } from "./feuilles.js";
+import { CALQUE_HABILLAGE, type CompositionFeuille, EPAISSEURS_TRAITS, type PrimitiveFeuille, projectionFenetre } from "./feuilles.js";
 import type { Modele, StatutTravaux } from "./geometrie-libre.js";
 import type { P2 } from "./plan-vectoriel.js";
 import { regrouperLignesDxf, type BlocDxf, type LigneCandidateDxf, type RapportBlocsDxf } from "./blocs-dxf.js";
@@ -215,6 +215,14 @@ function familleDxf(f: FamilleHachure, k: number): string[] {
   return ["53", n(f.angle), "43", n(f.x0 * k), "44", n(-f.y0 * k), "45", n(dx * u.x - dy * nrm.x), "46", n(dx * u.y - dy * nrm.y), "79", String(tirets.length), ...tirets.flatMap((t) => ["49", n(t)])];
 }
 
+/** Épaisseurs de ligne admises par le DXF (groupe 370, 1/100 mm). */
+const EPAISSEURS_DXF = [0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211] as const;
+/** Épaisseur DXF la plus proche d'une plume en millimètres papier. */
+export function epaisseurDxf(mm: number): number {
+  const c = mm * 100;
+  return EPAISSEURS_DXF.reduce((m, e) => (Math.abs(e - c) < Math.abs(m - c) ? e : m), EPAISSEURS_DXF[0] as number);
+}
+
 function calqueTrait(p: Extract<PrimitiveFeuille, { genre: "trait" }>): CalqueDxf {
   return p.classe === "coupe" ? "FADI_COUPE" : p.classe === "vu" ? "FADI_VU" : p.classe === "cache" ? "FADI_CACHE" : p.classe === "cote" ? "FADI_COTES" : "FADI_CADRE";
 }
@@ -267,7 +275,8 @@ export function dxfFeuille(c: CompositionFeuille, o: OptionsBlocsDxf = {}): stri
       q.forEach((a, i) => d.ligne(k, a, q[(i + 1) % 4]!));
     } else if (p.genre === "trait") {
       const base = calqueTrait(p);
-      d.ligne(d.calque(nomCalque(base, p.statut), base, p.statut), Y(p.a), Y(p.b));
+      // Habillage de la feuille (segments et polylignes papier) : la plume choisie est portée par l'entité (constat Codex #749).
+      d.ligne(d.calque(nomCalque(base, p.statut), base, p.statut), Y(p.a), Y(p.b), undefined, p.calque === CALQUE_HABILLAGE ? ["370", String(epaisseurDxf(p.epaisseur))] : []);
     } else if (p.genre === "texte") {
       const base: CalqueDxf = p.cote ? "FADI_COTES" : "FADI_TEXTES";
       d.texte(d.calque(base, base), Y({ x: p.x, y: p.y }), p.taille * 0.72, p.texte, p.ancre ?? "debut", p.gris ? 8 : undefined);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { creerFeuille, composerFeuille, estFeuille, modifierFeuille, pdfFeuilles, svgFeuille, type LibellesFeuille } from "./feuilles.js";
 import { poserHabillageFeuille, retirerHabillageFeuille } from "./edition-habillage-feuille.js";
 import { estListeHabillagesFeuille } from "./habillage-feuille.js";
+import { dxfFeuille, epaisseurDxf } from "./dxf-feuilles.js";
 import { modeleVide } from "./geometrie-libre.js";
 
 const l: LibellesFeuille = { projet:"Projet",phase:"Phase",titre:"Titre",date:"Date",numero:"Numéro",indice:"Indice",echelles:"Échelles",vueDessus:"Dessus" };
@@ -10,6 +11,16 @@ const feuille = () => {
   if(!f.ok) throw Error(f.erreur);
   return f;
 };
+describe("F10.C2.2 — plume de l'habillage dans le DXF (constat Codex #749)",()=>{
+  it("un segment papier à 0,70 mm sort en LINE avec l'épaisseur 70 portée par l'entité",()=>{
+    const f=feuille(), a=poserHabillageFeuille(f.modele,f.id,{genre:"ligne",points:[{x:40,y:40},{x:90,y:40}],plume:.7});
+    if(!a.ok) throw Error(a.erreur);
+    const dxf=dxfFeuille(composerFeuille(a.modele,a.modele.annotations!.feuilles![f.id]!,l));
+    const lignes=dxf.split("\n0\nLINE\n").slice(1).map(e=>e.split("\n0\n")[0]!);
+    expect(lignes.some(e=>/\n370\n70\n/.test(`\n${e}\n`)&&/\n10\n40\n/.test(`\n${e}\n`))).toBe(true);
+    expect([epaisseurDxf(.7),epaisseurDxf(.25),epaisseurDxf(.05),epaisseurDxf(2)]).toEqual([70,25,5,200]);
+  });
+});
 describe("F10.C2.2 — habillage en mm papier",()=>{
   it("produit texte ISO et polyline dans le calque d’habillage, même sans fenêtre",()=>{
     const f=feuille(), t=poserHabillageFeuille(f.modele,f.id,{genre:"texte",point:{x:60,y:120},texte:"Note papier",hauteur:3.5});
