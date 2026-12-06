@@ -15,6 +15,12 @@ Mis à jour : 2026-12-06 (UTC).
 - Dernière preuve : `check-continuity --changed-base origin/main` vert ; graphe B0b rejoué par `b0b-graphe.py` à `main@743dbb78`.
 - Prochaine action : CI verte et relecture Codex, fusion par la veille ; puis B0e (rapport local, non qualifiant) et B1 (ADR du contrat Compute et règle `frontieres.json`) en une PR. Porte B0 → B1 : fiche de décision, option A.
 
+## Checkpoint voie A, lot A1 (6.12.2026)
+
+- Matrice de convergence versée dans `STATUS.md` (pièces du noyau par étape, consommateurs, besoins hors noyau).
+- Règle : la mettre à jour dans chaque PR de la voie A (ligne « État » de l'étape, pièces utilisées par consommateur).
+- Prochaine action : lot A4 (initialisation WebGL2 / WebGPU commune : Atelier `initialiser`, Studio `moteur-3d.ts`).
+
 ## Checkpoint voie A, lot A0 (6.12.2026)
 
 - Fil Claude « Reprendre la voie A du moteur 3D », branche `claude/project-thread-506oj1` (A0 et A1 dans une PR, commits séparés).
