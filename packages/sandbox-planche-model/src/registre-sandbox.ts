@@ -403,6 +403,7 @@ const commandes: EntreeSandbox[] = [
   // F06 Réparation et nettoyage, lot 1 : désigner un point pour la cote d'aplatissement du fond DAO (famille Échanges, Maj+I).
   c("designer-cote-fond-dao", "controle", "focus-centered", "Ctrl+Maj+Espace, Maj+I, H", "panneau-controle", true),
   // F06, lot 3 (point 67) : réparer un solide ouvert, diagnostic par motif et réparation en un pas.
+  c("controle-impression-3d", "controle", "hexagon-3d", "Ctrl+Maj+Espace, Maj+I, Maj+D", "panneau-controle", true),
   c("reparer-solide", "controle", "bandage", "Ctrl+Maj+Espace, Maj+I, O", "panneau-controle", true),
   // F06, lot 4 (point 68) : objets les plus lourds, classés par faces sans seuil.
   c("objets-lourds", "controle", "weight", "Ctrl+Maj+Espace, Maj+I, W", "panneau-controle", true),
@@ -676,8 +677,7 @@ const commandes: EntreeSandbox[] = [
   // Famille F21, lot 1 (maquette f21-lot1b) : trame de luminaires dans un local (porte Bâtiment, Maj+G).
   c("trame-luminaires", "reseau", "bulb", "Ctrl+Maj+Espace, Maj+B, Maj+G", "outils", true),
   // Extension « Fabrication » (famille F22, lots 0 et 1, point 29 validé le 29.11.2026), famille Échanges (Maj+I), sans
-  // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D et Maj+D réservées
-  // au dépliage et au contrôle d'impression 3D (lots 2 et 3).
+  // nouvelle porte : G mettre à plat (gabarit de découpe), Maj+G exporter le gabarit (SVG, DXF). D reste réservée au dépliage ; Maj+D ouvre le contrôle d'impression 3D.
   c("mettre-a-plat", "fabrication", "box-align-bottom", "Ctrl+Maj+Espace, Maj+I, G", "outils", true),
   c("exporter-gabarit", "fabrication", "file-scissors", "Ctrl+Maj+Espace, Maj+I, Maj+G", "outils", true),
   // Dessiner à plusieurs (cas 4, lot C1, étape 6 : D1-F19-034, option 11a), famille Bâtiment (Maj+B) : session de dessin

@@ -868,6 +868,8 @@ import { REGLAGES_DEBIT_DEFAUT, type ReglagesDebit } from "./reglages-debit";
 import type { PanneauDebit as TypePanneauDebit } from "./panneau-debit";
 import type { PanneauPlanDecoupe as TypePanneauPlanDecoupe, PlanDecoupeVue as TypePlanDecoupeVue } from "./panneau-plan-decoupe";
 import { REGLAGES_DECOUPE_DEFAUT, type ReglagesDecoupe, cleMatiere, matiereAffichee, texteSuiteCoupes } from "./panneau-plan-decoupe-etat";
+import type { PropsImpression } from "./vue-impression-3d";
+import type { CibleImpression, MaillageImpression } from "@parcours/sandbox-planche-model";
 import type { PanneauControle as TypePanneauControle, VueControle } from "./panneau-controle";
 import { motifResteSolide } from "./motif-solide";
 import type { PanneauDynamique as TypePanneauDynamique } from "./panneau-dynamique";
@@ -1574,6 +1576,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [noteControle, setNoteControle] = useState<string | null>(null);
   // Cas 2, lot 3 : vue du panneau Contrôle, défaut courant, options du fond DAO.
   const [vueControle, setVueControle] = useState<VueControle>("releve");
+  const [contoursImpression, setContoursImpression] = useState<Parameters<PropsImpression["surligner"]>[0]>([]);
   // F06, lot 3 : réparations cochées (toutes par défaut) et surlignage du diagnostic (« Aperçu »).
   const [motifsSolide, setMotifsSolide] = useState<ReadonlySet<MotifReparation>>(() => new Set(MOTIFS_REPARATION));
   const [surlignerSolide, setSurlignerSolide] = useState(true);
@@ -5171,6 +5174,25 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   useEffect(() => {
     const v = vueRef.current;
     if (!v) return;
+    if (panneau === "controle" && vueControle === "impression") {
+      const m = hist.present.modele;
+      const segments: [Vec3, Vec3][] = [];
+      for (const { mesh, ids } of contoursImpression) {
+        const M = matriceChemin(m, mesh.chemin);
+        if (!M) continue;
+        const contenu = contexteDe(m, mesh.chemin.at(-1));
+        for (const id of ids) {
+          const face = contenu.faces[id];
+          if (!face) continue;
+          const a = positionsFace(contenu, face);
+          for (const boucle of [a.exterieur, ...a.trous]) {
+            for (let i = 0; i < boucle.length; i++) segments.push([appliquerMatrice(M, boucle[i]!), appliquerMatrice(M, boucle[(i + 1) % boucle.length]!)]);
+          }
+        }
+      }
+      v.poserDefautsSolide(segments.length ? { bords: segments, proches: [], multiples: [], isolees: [], retournees: [] } : null);
+      return;
+    }
     if (!vueSolide || !surlignerSolide || cibleSolide === undefined || !diagnosticSolide) {
       v.poserDefautsSolide(null);
       return;
@@ -5179,7 +5201,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const M = matriceMonde(hist.present.modele, cibleSolide);
     const monde = (l: [Vec3, Vec3][]) => (M ? l.map(([a, b]) => [appliquerMatrice(M, a), appliquerMatrice(M, b)] as [Vec3, Vec3]) : l);
     v.poserDefautsSolide({ bords: monde(segs.bords), proches: monde(segs.proches), multiples: monde(segs.multiples), isolees: monde(segs.isolees), retournees: monde(segs.retournees) });
-  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele]);
+  }, [vueSolide, surlignerSolide, cibleSolide, diagnosticSolide, hist.present.modele, panneau, vueControle, contoursImpression]);
   // (F16, lot 5, point 87) Exigences BIM : la liste des ensembles est relue à chaque ouverture du Contrôle ; la
   // vérification lit l'ensemble copié dans la Planche, jamais le serveur.
   const controleOuvert = panneau === "controle";
@@ -5297,8 +5319,36 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     rafraichir();
   };
   const changerSeuilsControle = (r: Partial<ReglagesControle>) => operer(t("planche.controle.seuils"), (m) => ({ modele: changerReglagesControle(m, r).modele }));
+  const ciblesImpression = (): CibleImpression[] => {
+    const c = contexteDe(hist.present.modele, dans);
+    return selectionRef.current.flatMap((id): CibleImpression[] => c.occurrences[id] ? [{ genre: "objet", chemin: [...chemin, id] }] : c.faces[id] ? [{ genre: "face", chemin, id }] : []);
+  };
+  const montrerImpression = (mesh: MaillageImpression) => {
+    const m = histRef.current.present.modele;
+    const id = mesh.chemin.at(-1);
+    const c = mesh.chemin.slice(0, -1);
+    // Les volumes composés ne doivent jamais être recalculés via ce diagnostic.
+    if (![...cheminRef.current, ...c].some((x) => volumeDe(m, x) !== null)) {
+      poserDans(c.at(-1), c);
+      setSelection(id ? [id] : [...new Set(mesh.facesParTriangle)]);
+    }
+    const min = { x: Infinity, y: Infinity, z: Infinity }, max = { x: -Infinity, y: -Infinity, z: -Infinity };
+    for (const i of mesh.triangles) {
+      const [x, y, z] = [mesh.positions[i * 3]!, mesh.positions[i * 3 + 1]!, mesh.positions[i * 3 + 2]!];
+      min.x = Math.min(min.x, x); min.y = Math.min(min.y, y); min.z = Math.min(min.z, z);
+      max.x = Math.max(max.x, x); max.y = Math.max(max.y, y); max.z = Math.max(max.z, z);
+    }
+    if (Number.isFinite(min.x)) vueRef.current?.cadrer({ min, max }, margesVue(racineRef.current));
+    rafraichir();
+  };
   const executerControle = (id: IdCommandeControle) => {
     if (!disponibiliteCommandeControle(id).disponible) return;
+    if (id === "controle-impression-3d") {
+      setNoteControle(null);
+      setVueControle("impression");
+      setPanneau("controle");
+      return;
+    }
     if (id === "controler") {
       setNoteControle(null);
       setVueControle("releve");
@@ -18097,6 +18147,14 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 lecture={readOnly}
                 note={noteControle}
                 vue={vueControle}
+                impression={vueControle === "impression" ? {
+                  modele: hist.present.modele,
+                  selection: ciblesImpression(),
+                  compte: prefsSandbox.compteVerifie,
+                  montrer: montrerImpression,
+                  surligner: setContoursImpression,
+                  exporter: (texte) => telechargerFichier(new Blob([texte], { type: "model/stl" }), `${nomFichierPlanche()}-mm.stl`),
+                } : null}
                 separateur={SEPARATEUR_DECIMAL}
                 defauts={defautsControle}
                 compte={compteControle}

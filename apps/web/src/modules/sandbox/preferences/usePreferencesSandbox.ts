@@ -76,6 +76,8 @@ export function reporterExtensionDansCopie(compte: string, id: string, installee
 
 export interface PreferencesSandboxEtat {
   readonly preferences: PreferencesSandbox;
+  /** Compte confirmé pour cette séance, jamais tiré d'une copie appartenant à une séance antérieure. */
+  readonly compteVerifie: string | null;
   /**
    * Catalogue des extensions réglé par la plateforme : dernier reçu, sinon celui de la copie locale, sinon le catalogue
    * livré. Ce qui est actif pour le compte se déduit des deux (`choixEffectif(preferences.extensions, catalogue)`).
@@ -96,6 +98,7 @@ export interface PreferencesSandboxEtat {
 export function usePreferencesSandbox(): PreferencesSandboxEtat {
   const depart = useRef(lireCopie());
   const [preferences, setPreferences] = useState<PreferencesSandbox>(depart.current?.preferences ?? PREFERENCES_SANDBOX_DEFAUT);
+  const [compteVerifie, setCompteVerifie] = useState<string | null>(null);
   const [etat, setEtat] = useState<EtatPreferences>("chargement");
   const [catalogue, setCatalogue] = useState<readonly FicheCatalogue[]>(depart.current?.catalogue ?? CATALOGUE_LIVRE);
   const catalogueRef = useRef(catalogue);
@@ -157,6 +160,7 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
       const r = await lirePreferencesServeur();
       if (!vivant()) return;
       compteConfirme.current = true;
+      setCompteVerifie(r.compte);
       recevoirCatalogue(r.catalogue);
       if (enAttente.current && (modifieIci.current || compte.current === r.compte)) {
         compte.current = r.compte;
@@ -212,5 +216,5 @@ export function usePreferencesSandbox(): PreferencesSandboxEtat {
     const recentes = ajouterRecente(p.recentes, cle);
     if (recentes !== p.recentes) modifier({ ...p, recentes });
   }, [modifier]);
-  return { preferences, catalogue, etat, modifier, reinitialiser, noterRecente };
+  return { preferences, compteVerifie, catalogue, etat, modifier, reinitialiser, noterRecente };
 }

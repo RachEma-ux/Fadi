@@ -22,13 +22,13 @@ export interface MaillagePlanche {
   readonly triangles: readonly number[];
 }
 
-function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, positions: number[], triangles: number[], profondeur = 0): void {
+function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, positions: number[], triangles: number[], profondeur = 0, facesParTriangle?: Id[]): void {
   if (profondeur > 32) return;
   // Occurrences imbriquées (un groupe qui contient un composant…) : descendues avec leur transformation composée.
   for (const o of Object.values(c.occurrences)) {
     if (o.masquee) continue;
     const d = m.definitions[o.definition];
-    if (d) triangulerContexte(m, d.contenu, M ? composer(M, o.transformation) : o.transformation, positions, triangles, profondeur + 1);
+    if (d) triangulerContexte(m, d.contenu, M ? composer(M, o.transformation) : o.transformation, positions, triangles, profondeur + 1, facesParTriangle);
   }
   for (const f of Object.values(c.faces)) {
     if (f.masquee) continue;
@@ -41,7 +41,10 @@ function triangulerContexte(m: Modele, c: Contexte, M: Matrice4 | null, position
     const base = positions.length / 3;
     for (const q of tous) positions.push(q.x, q.y, q.z);
     const tri = triangulerFace(exterieur, trous, n);
-    for (let i = 0; i < tri.length; i += 3) triangles.push(base + (tri[i] as number), base + (tri[i + 1] as number), base + (tri[i + 2] as number));
+    for (let i = 0; i < tri.length; i += 3) {
+      triangles.push(base + (tri[i] as number), base + (tri[i + 1] as number), base + (tri[i + 2] as number));
+      facesParTriangle?.push(f.id);
+    }
   }
 }
 
@@ -74,4 +77,69 @@ export function maillagesPlanche(m: Modele): MaillagePlanche[] {
   }
   if (triangles.length) sortie.push({ id: "racine", nom: "Géométrie libre", genre: "racine", solide: false, volume: null, positions, triangles });
   return sortie;
+}
+
+export type CibleImpression =
+  | { readonly genre: "objet"; readonly chemin: readonly Id[] }
+  | { readonly genre: "face"; readonly chemin: readonly Id[]; readonly id: Id };
+
+export interface MaillageImpression extends MaillagePlanche {
+  /** Chemin physique, distingue deux instances d'une même définition. Vide à la racine. */
+  readonly chemin: readonly Id[];
+  readonly facesParTriangle: readonly Id[];
+}
+
+const cleChemin = (chemin: readonly Id[]): string => JSON.stringify(chemin);
+const ordreId = (a: { id: Id }, b: { id: Id }): number => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+/** Un seul maillage par chemin visible et physique. Une sélection vide n'exporte rien. */
+export function maillagesPourImpression(m: Modele, cibles: "tout" | readonly CibleImpression[]): MaillageImpression[] {
+  const branches = new Set<string>();
+  const objets = new Set<string>();
+  const faces = new Map<string, Set<Id>>();
+  if (cibles !== "tout") for (const c of cibles) {
+    for (let i = 1; i <= c.chemin.length; i++) branches.add(cleChemin(c.chemin.slice(0, i)));
+    const cle = cleChemin(c.chemin);
+    if (c.genre === "objet") {
+      if (c.chemin.length) objets.add(cle);
+    } else {
+      const ids = faces.get(cle) ?? new Set<Id>();
+      ids.add(c.id);
+      faces.set(cle, ids);
+    }
+  }
+  const resultat: MaillageImpression[] = [];
+  function lire(c: Contexte, chemin: Id[], M: Matrice4 | null, genre: MaillagePlanche["genre"], nom: string, branche: boolean): void {
+    if (chemin.length > 32) return;
+    const cle = cleChemin(chemin);
+    const tout = branche || objets.has(cle);
+    const explicites = faces.get(cle);
+    if (tout || explicites?.size) {
+      const id = chemin.at(-1) ?? "racine";
+      const retenues = Object.values(c.faces).filter((f) => !f.masquee && (tout || explicites?.has(f.id)));
+      if (retenues.length) {
+        const solide = chemin.length > 0 && retenues.length === Object.keys(c.faces).length && !motifNonSolide(m, id) && estSolide(m, id);
+        if (solide) {
+          const mesh = maillageDuSolide(m, id, M);
+          // maillageDuSolide numérote selon Object.values(c.faces), pas selon les IDs ni leur tri.
+          const nomsFaces = Object.values(c.faces).map((f) => f.id);
+          const facesParTriangle = (mesh.facesParTriangle ?? []).map((index) => nomsFaces[index]!);
+          resultat.push({ id, chemin, nom, genre, solide, volume: volumeDuMaillage(mesh), positions: mesh.positions, triangles: mesh.triangles, facesParTriangle });
+        } else {
+          const positions: number[] = [], triangles: number[] = [], facesParTriangle: Id[] = [];
+          triangulerContexte(m, { ...c, occurrences: {}, faces: Object.fromEntries(retenues.map((f) => [f.id, f])) }, M, positions, triangles, 0, facesParTriangle);
+          if (triangles.length) resultat.push({ id, chemin, nom, genre, solide, volume: null, positions, triangles, facesParTriangle });
+        }
+      }
+    }
+    for (const o of Object.values(c.occurrences).sort(ordreId)) {
+      if (o.masquee) continue;
+      const p = [...chemin, o.id];
+      if (!tout && cibles !== "tout" && !branches.has(cleChemin(p))) continue;
+      const d = m.definitions[o.definition];
+      if (d) lire(d.contenu, p, M ? composer(M, o.transformation) : o.transformation, d.genre, o.nom ?? d.nom, tout);
+    }
+  }
+  lire(m.racine, [], null, "racine", "Géométrie libre", cibles === "tout");
+  return resultat;
 }

@@ -5,7 +5,7 @@
  * triangles. Les entités hors géométrie (cotes, textes, guides) ne sont pas exportées.
  */
 import type { Contexte, Id, Modele } from "./geometrie-libre.js";
-import { maillagesPlanche, type MaillagePlanche } from "./representation.js";
+import { maillagesPlanche, type MaillageImpression, type MaillagePlanche } from "./representation.js";
 
 /** Ce que l'export de maillage laisse de côté : arêtes libres (sans face) à tous les niveaux, annotations. */
 export interface OmisExport {
@@ -118,7 +118,10 @@ function normaleTriangle(p: readonly number[], a: number, b: number, c: number):
 
 /** STL ASCII : un `solid` par Planche, chaque triangle avec sa normale (orientation des faces du maillage). */
 export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
-  const maillages = maillagesPlanche(m);
+  return stlDesMaillages(m, nom, maillagesPlanche(m), 1);
+}
+
+function stlDesMaillages(m: Modele, nom: string, maillages: readonly MaillagePlanche[], facteur: number): ExportMaillage {
   const lignes: string[] = [`solid ${nomObj(nom)}`];
   let triangles = 0;
   const ecrire = (mesh: MaillagePlanche) => {
@@ -126,7 +129,7 @@ export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
       const [a, b, c] = [mesh.triangles[k]!, mesh.triangles[k + 1]!, mesh.triangles[k + 2]!];
       const n = normaleTriangle(mesh.positions, a, b, c);
       lignes.push(`  facet normal ${reel(n[0])} ${reel(n[1])} ${reel(n[2])}`, "    outer loop");
-      for (const i of [a, b, c]) lignes.push(`      vertex ${reel(mesh.positions[i * 3]!)} ${reel(mesh.positions[i * 3 + 1]!)} ${reel(mesh.positions[i * 3 + 2]!)}`);
+      for (const i of [a, b, c]) lignes.push(`      vertex ${reel(mesh.positions[i * 3]! * facteur)} ${reel(mesh.positions[i * 3 + 1]! * facteur)} ${reel(mesh.positions[i * 3 + 2]! * facteur)}`);
       lignes.push("    endloop", "  endfacet");
       triangles++;
     }
@@ -134,4 +137,18 @@ export function exporterStl(m: Modele, nom = "Planche"): ExportMaillage {
   for (const mesh of maillages) ecrire(mesh);
   lignes.push(`endsolid ${nomObj(nom)}`);
   return { contenu: lignes.join("\n") + "\n", objets: maillages.length, triangles, omis: omisExport(m), nonEtanches: nonEtanchesDe(maillages) };
+}
+
+/** STL ne porte pas d'unité normalisée ; le suffixe mm rappelle la convention des coordonnées. */
+export function exporterStlImpression(m: Modele, maillages: readonly MaillageImpression[], echelle: number, forcer = false):
+  | { readonly ok: true; readonly export: ExportMaillage }
+  | { readonly ok: false; readonly raison: "echelle" | "vide" | "ouvert" | "coordonnees"; readonly objets?: readonly MaillageImpression[] } {
+  const facteur = 1000 / echelle;
+  if (!(facteur > 0) || !Number.isFinite(facteur)) return { ok: false, raison: "echelle" };
+  const retenus = maillages.filter((x) => x.triangles.length);
+  if (!retenus.length) return { ok: false, raison: "vide" };
+  if (retenus.some((x) => x.positions.some((p) => !Number.isFinite(p * facteur) || Math.abs(p * facteur) >= 1e21))) return { ok: false, raison: "coordonnees" };
+  const ouverts = retenus.filter((x) => !x.solide && !maillageFerme(x.positions, x.triangles));
+  if (ouverts.length && !forcer) return { ok: false, raison: "ouvert", objets: ouverts };
+  return { ok: true, export: stlDesMaillages(m, "Planche_mm", retenus, facteur) };
 }

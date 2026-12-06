@@ -28,7 +28,7 @@ describe("registre du Sandbox — contenu", () => {
     // Famille F05, lot 1 (point 37) : Filtrer la sélection, hors des 86 entrées, porte « Modification » (Maj+Q), touche N.
     expect(REGISTRE_SANDBOX.filter((e) => e.id === "filtrer-selection").map((e) => [e.famille, e.horsCatalogue, e.emplacement, e.raccourci])).toEqual([["objet", true, "actions", "Ctrl+Maj+Espace, Maj+Q, N"]]);
     // Extension « Contrôle et nettoyage » : ses entrées sont hors catalogue, dans la barre de son panneau.
-    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "controle").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual(["controler", "nettoyer", "defaut-precedent", "defaut-suivant", "corriger-defaut", "preparer-fond-dao", "designer-cote-fond-dao", "reparer-solide", "objets-lourds", "verifier-exigences-bim", "fusionner-volumes", "pieces-permis"].map((id) => [id, true, "panneau-controle"]));
+    expect(REGISTRE_SANDBOX.filter((e) => e.famille === "controle").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual(["controler", "nettoyer", "defaut-precedent", "defaut-suivant", "corriger-defaut", "preparer-fond-dao", "designer-cote-fond-dao", "controle-impression-3d", "reparer-solide", "objets-lourds", "verifier-exigences-bim", "fusionner-volumes", "pieces-permis"].map((id) => [id, true, "panneau-controle"]));
     expect(entreePanneau("controle").horsCatalogue).toBe(true);
     expect(REGISTRE_SANDBOX.filter((e) => e.famille === "dynamique").map((e) => [e.id, e.horsCatalogue, e.emplacement])).toEqual([["composant-dynamique", true, "panneau-dynamique"], ["redessiner-composant", true, "panneau-dynamique"]]);
     expect(entreePanneau("dynamique").horsCatalogue).toBe(true);

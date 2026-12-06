@@ -79,6 +79,7 @@ export * from "./outils/index.js";
 export * from "./delta.js";
 export * from "./diagnostics.js";
 export * from "./representation.js";
+export * from "./impression-3d.js";
 export * from "./echanges.js";
 export * from "./echanges-gltf.js";
 export * from "./echanges-ifc.js";
