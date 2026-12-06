@@ -38,3 +38,22 @@
   citées est revérifiée à chaque lecture (une version retirée coupe aussitôt la couche, anciennes révisions comprises :
   409 `champ_non_qualifie` ; un récit la dit inconnue) ; le chargement des champs a lieu après la publication des fiches
   et l'application des retraits déclarés.
+
+## SU-6c — client web (6 décembre 2026)
+
+- SU-6b fusionnée (#732, main `1a5725ca`) après correction de la suite DB-3 : la remise à zéro (`TRUNCATE users …
+  CASCADE`) emportait les versions d'essai créées une seule fois ; elles sont recréées avant chaque essai.
+- Volet « Champs et récits » (`panneaux/Champs.tsx`), bouton en bas de la mini-barre, raccourci **Alt+F** (lettre libre ;
+  règle d'or : icône propre, barre, raccourci, contrôlés par test). Client `apiChamps` dans `client.ts` (seul appelant).
+- Décisions (mode Auto) :
+  - la carte ne reçoit une grille que si son repère est `EPSG:4326` / `OGC:CRS84` ; un repère projeté n'est **pas**
+    converti (repères tagués, aucune conversion implicite) : le volet le dit et la lecture au point se fait dans le
+    repère de la couche ;
+  - E0 : emprise seule (tiretée), aucune image, aucune légende chiffrée ; E1 : image et légende ; E2 / E3 : animation
+    (un pas par seconde) en plus ; la lacune est transparente, jamais colorée comme un zéro ; légende commune à tous les
+    pas ; emprise = nœuds de la grille, sans débord ;
+  - calque hors composition (jamais enregistré), masqué à l'export comme les autres calques de lecture ;
+  - lecteur de récit : niveau du récit et de chaque étape, motifs lisibles, références citées ; « Montrer sur la
+    carte » applique la vue de présentation (temporaire) et ouvre la couche citée à l'instant de l'étape.
+- Contrôles : `champs-ops.test.ts` (9), raccourcis (Alt+F, 22 lettres), règle d'or du bouton ; recette `geodata.mjs`
+  (Alt+F, état vide dit, fermeture sans couche, interface anglaise relevée).
