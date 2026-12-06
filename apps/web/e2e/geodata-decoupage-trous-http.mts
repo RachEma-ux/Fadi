@@ -1,0 +1,50 @@
+/** T02, zone trouée/multipolygone et intersection PostGIS sur API de test loopback et base jetable. */
+import assert from "node:assert/strict";
+import { request, type APIResponse } from "playwright";
+import { cadreDiagramme, diagrammeZone } from "@parcours/geodata-model";
+import { inscrireAvecContexte } from "./lib-inscription.mjs";
+const base=new URL(process.env.BASE_URL??"");
+assert.ok(base.protocol==="http:"&&base.hostname==="127.0.0.1"&&base.port,"recette locale et base jetable requises");
+const api=base.origin+"/geodata/api",headers={origin:base.origin},r=await request.newContext();
+const lire=async(res:APIResponse,status:number)=>{assert.equal(res.status(),status,(await res.text()).slice(0,400));return res.json()};
+type Anneau=number[][];
+const rect=(x:number,y:number,l:number):Anneau=>[[x,y],[x+l,y],[x+l,y+l],[x,y+l],[x,y]];
+const polygone=(...coordinates:Anneau[])=>({type:"Polygon",coordinates});
+const ts=Date.now();
+try {
+  assert.equal((await inscrireAvecContexte(r,base.origin,{email:`gde-t02-${ts}@example.com`,password:"gde-t02-banc-local-123"})).status,201);
+  const exterieur=rect(-7.52,32,.04),trou=rect(-7.508,32.012,.01).reverse(),ile=rect(-7.45,32.01,.01);
+  const geo={type:"MultiPolygon",coordinates:[[exterieur,trou],[ile]]};
+  const z=await lire(await r.post(api+"/zones",{headers,data:{nom:"T02 multisite",nature:"zone",provenance:"coordonnees",geometrie:geo}}),201);
+  assert.equal(z.geometrieReparee,false);
+  assert.equal(z.geometrie.type,"MultiPolygon");
+  assert.equal(z.geometrie.coordinates[0].length,2);
+  assert.equal(z.geometrie.coordinates.length,2);
+  const analyse=async(nom:string,geometrie:unknown)=>{
+    const contenu=JSON.stringify({type:"FeatureCollection",features:[{type:"Feature",properties:{nom},geometry:geometrie}]});
+    const imp=await lire(await r.post(api+"/imports",{headers,data:{requestId:`t02-${ts}-${nom}`,nomFichier:`${nom}.geojson`,contenu}}),201);
+    assert.equal(imp.etat,"valide");
+    const c=await lire(await r.post(api+"/imports/"+imp.id+"/confirmer",{headers,data:{titre:nom}}),201);
+    return lire(await r.post(api+"/analyses",{headers,data:{zoneId:z.id,coucheId:c.coucheId}}),201);
+  };
+  const interieur=await analyse("quadrilatere-dans-le-trou",polygone(rect(-7.506,32.014,.005)));
+  assert.equal(interieur.resultat.unitesIntersectees,0);
+  assert.equal(interieur.resultat.aireHorsCouvertureM2,interieur.resultat.aireZoneM2);
+  const ensemble=await analyse("source-de-deux-ilots",{type:"MultiPolygon",coordinates:[[exterieur],[ile]]});
+  assert.equal(ensemble.versionMethode,"2");
+  assert.equal(ensemble.zoneRevision,z.revision);
+  assert.ok(ensemble.resultat.aireHorsCouvertureM2<1);
+  assert.ok(ensemble.resultat.version.attribution&&ensemble.resultat.version.licence);
+  const plan=diagrammeZone(z);
+  assert.ok(plan);
+  assert.equal(plan.chemins.length,2);
+  assert.equal(plan.chemins[0].split("M").length-1,2);
+  assert.equal(cadreDiagramme("cercle").type,"cercle");
+  const relue=(await lire(await r.get(api+"/zones"),200)).zones.find((a:{id:string})=>a.id===z.id);
+  assert.deepEqual(relue.geometrie,z.geometrie);
+  assert.equal(relue.revision,z.revision);
+  const invalide={type:"Polygon",coordinates:[[[1,1],[2,2]]]};
+  const refus=await lire(await r.post(api+"/zones",{headers,data:{nom:"Invalide",nature:"zone",geometrie:invalide}}),400);
+  assert.equal(refus.error,"geometrie_invalide");
+  console.log("T02 : PostGIS sur zone multi-polygone avec trou ; le trou seul ne couvre rien, les deux îlots couvrent exactement la zone ; masque visuel inchangé, polygone invalide refusé.");
+} finally {await r.dispose();}
