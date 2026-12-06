@@ -374,6 +374,18 @@ Recette sur appareils physiques et validation d'usage ; Release de production ; 
 
 Release de production et recette d'usage par le maître d'ouvrage.
 
+## SU-2 — Qualification documentaire des sources candidates (5 décembre 2026)
+
+Branche `claude/geodata-su2-qualification` (programme Source universelle, `source-universelle/PROGRAMME.md`). Registre
+`docs/geodata/sources/registre/registre-universel-v2.json` (révision parente `01ff54f1…6a624`, repris de #688) :
+35 candidats revus sur pages officielles, **22 passent de C à D** (12 mondiaux, 10 marocains sur des jeux ODbL de
+data.gov.ma), **13 restent C** avec les manques dans `limites` ; 34 fiches D ont leur page de licence lue. Niveaux :
+D 64 → 86, C 35 → 13 (R 6, V 3, X 1 inchangés ; 109 entrées, 737 liens). Droits par usage : 0 → 42 entrées avec au moins
+un usage autorisé (33 avec les huit), 5 avec au moins un refus explicite (GEM, EM-DAT, WDPA, Global Fishing Watch,
+Mubawab) ; `autorisation_exploitation` reste `false`, connecteurs non testés, couverture effective inconnue. Contrôle :
+`node scripts/geodata/verifier-registre.mjs` conforme, `node --test scripts/geodata/verifier-registre.test.mjs` 7/7.
+Détail : `source-universelle/SU-2/QUALIFICATION.md`.
+
 ## Colorgram natif — CG-A, CG-B, CG-D (5 décembre 2026)
 
 - Issue #692 ; PR #704 (branche `claude/project-thread-lhoeos`, base `main@b446dbe8`), non fusionnée, non déployée.
@@ -418,3 +430,14 @@ Registre `fadi-geodata/source-registry-seed/2` validé dans `geodata-model` (`sr
 idempotent par empreinte ; `GET /registre-sources` (filtres serveur) et `/registre-sources/:id/diagnostic` (aucune
 exécution) ; onglet Source lu en base. Aucune source activée (CHECK en base). Recette `geodata.mjs` étendue : à faire
 tourner en CI (PostGIS absent du poste de l'agent).
+
+## SU-4 — Matrice de disponibilité (programme « Source universelle », #687)
+
+État : **Implémenté** sur `claude/geodata-su4-disponibilite` (partie de SU-1, PR #706 non fusionnée) ; non fusionné, non
+accepté. Preuves : `source-universelle/SU-4/HISTORIQUE.md`. Matrice pure dans `geodata-model`
+(`src/registre/matrice-disponibilite.ts` : publié > couverture vérifiée > déclaré non vérifié > candidat > inconnu,
+comptes par famille et domaine, aucune déduction de couverture depuis le territoire déclaré, licence non commerciale =
+non exploitable commercialement) ; rattachements fiche → sous-famille et lecture des territoires déclarés en données
+(`registre/disponibilite-correspondances.json`, tables `geodata_disponibilite_*`, migration 0026) ;
+`GET /disponibilite?pays=…&code=…` ; vue « Disponibilité » de l'onglet Source avec emprises sur la carte. Recette
+`geodata.mjs` et requête PostGIS réelle : à constater en CI.

@@ -16,14 +16,16 @@
     "Aucune autorisation opérationnelle ni couverture locale n’est déduite de la documentation.",
     "Les droits sont volontairement inconnus tant que chaque usage n’a pas été formellement qualifié.",
     "P1 : les 66 fiches initialement C ont été revues; une preuve documentaire complémentaire ne vaut ni test du connecteur, ni qualification juridique exhaustive, ni couverture effective.",
-    "P2 : 13 associations documentaires France/Suisse ajoutées aux quatre références sans rattachement; aucune autorisation implicite."
+    "P2 : 13 associations documentaires France/Suisse ajoutées aux quatre références sans rattachement; aucune autorisation implicite.",
+    "SU-2 (P1, 2026-12-05) : les 35 candidats C ont été revus sur pages officielles ; 22 passent en D (documentee_a_qualifier) avec jeu précis, accès, formats et page de licence ; 13 restent C, ce qui manque est écrit dans limites. 34 fiches D déjà documentées ont leur page de licence lue (preuve_licence_url ajoutée, ou confirmée quand elle existait) et leurs droits qualifiés. Détail par entrée : revue_su2.",
+    "SU-2 droits par usage : « autorise » seulement si la licence publiée l'autorise explicitement, « refuse » si elle l'interdit explicitement, sinon « inconnu ». 33 entrées ont les huit usages autorisés, 42 au moins un usage autorisé, 5 au moins un refus. Ce sont des droits documentaires : autorisation_exploitation reste false, verification_connecteur et couverture_effective sont inchangés."
   ],
   "comptages": {
     "entrees": 109,
     "niveaux_preuve": {
-      "D": 64,
+      "D": 86,
       "R": 6,
-      "C": 35,
+      "C": 13,
       "V": 3,
       "X": 1
     },
@@ -55,14 +57,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -96,7 +98,19 @@
         "F03.09",
         "G02.03"
       ],
-      "preuve_licence_url": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html"
+      "preuve_licence_url": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CGU du HCP v1.0 § 3 : indicateurs de hcp.ma et bds.hcp.ma téléchargeables et réutilisables sous CC BY 4.0, y compris à des fins commerciales, sauf spécification contraire.",
+        "manques": "Spécifications contraires éventuelles par fichier.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "MA-HCP-CEE",
@@ -159,14 +173,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -209,7 +223,19 @@
         "G02.03",
         "G04.07"
       ],
-      "preuve_licence_url": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html"
+      "preuve_licence_url": "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.hcp.ma/Conditions-generales-d-utilisation-Version-1-0_a2194.html"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CGU du HCP § 3 : indicateurs de bds.hcp.ma sous CC BY 4.0, usage commercial compris, sauf spécification contraire.",
+        "manques": "Spécifications contraires éventuelles par série.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "MA-HCP-PROJ",
@@ -291,7 +317,20 @@
       "attributs_confirmes": [],
       "taxonomie": [
         "A02.01"
-      ]
+      ],
+      "preuve_licence_url": "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Le portail a retenu l'ODbL et exige une licence ouverte par jeu ; la fiche couvre tout le catalogue : droits à qualifier jeu par jeu.",
+        "manques": "Licence de chaque jeu retenu.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "MA-SERVICES",
@@ -489,7 +528,7 @@
         "Privé",
         "Permanent"
       ],
-      "limites": "Pas de flux ouvert présumé ; confidentialité des dossiers",
+      "limites": "Pas de flux ouvert présumé ; confidentialité des dossiers ; SU-2 : aucun jeu d'autorisations de construire trouvé sur data.gov.ma (MATNUHPV publie des unités mises en chantier et achevées, qui ne sont pas des permis)",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -519,6 +558,17 @@
         "constat": "Fiche candidate V1 examinée; preuve de distribution, licence ou accès non suffisante dans cette session.",
         "format_ou_acces_documente": "Non confirmé",
         "prochaine_action": "Obtenir de Rokhas/collectivités un export agrégé autorisé par commune et période; ne pas collecter dossiers individuels.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/matnuhpv"
+        ],
+        "constat": "Portail national parcouru : séries MATNUHPV d'unités mises en chantier/achevées (ODbL), pas de jeu de permis.",
+        "manques": "Export agrégé Rokhas par commune et période ; licence.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
       }
@@ -589,7 +639,7 @@
       "politique_candidate": [
         "Privé"
       ],
-      "limites": "Pas de carte exhaustive publique identifiée",
+      "limites": "Pas de carte exhaustive publique identifiée ; SU-2 : aucun jeu de la Direction des domaines trouvé sur data.gov.ma (liste des organisations parcourue)",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -617,6 +667,17 @@
         "constat": "Fiche candidate V1 examinée; preuve de distribution, licence ou accès non suffisante dans cette session.",
         "format_ou_acces_documente": "Non confirmé",
         "prochaine_action": "Demander inventaire des disponibilités foncières à la DDE; distinguer propriété, affectation et commercialisation.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/"
+        ],
+        "constat": "Liste des 51 organisations de data.gov.ma parcourue : pas de Direction des domaines de l'État.",
+        "manques": "Produit, accès et licence.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
       }
@@ -939,33 +1000,33 @@
     },
     {
       "id": "MA-WATER",
-      "producteur": "Ministère de l'équipement et de l'eau / agences de bassins hydrauliques",
-      "jeu_ou_service": "Bassins, stations, nappes, débits et cartes de risques",
+      "producteur": "Agence du bassin hydraulique de Souss-Massa (autres ABH non couvertes)",
+      "jeu_ou_service": "Bassins, stations, nappes, débits et cartes de risques — 7 jeux de l'ABH Souss-Massa sur data.gov.ma (pluies et débits journaliers de stations, barrages)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.equipement.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Publications, demandes aux ABH territorialement compétentes",
-      "formats": "SIG/tableaux/rapports à confirmer",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/liste-des-barrages-dans-le-bassin-hydraulique-de-souss-massa",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLSX ; shapefile (barrages)",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Hybride",
         "Privé"
       ],
-      "limites": "Les cartes d'aléa opposables et données de réseaux nécessitent validation locale",
-      "statut": "candidate",
+      "limites": "Un seul bassin (Souss-Massa) ; séries de 4 stations et 2 débits jusqu'en 2024 ; cartes d'aléa opposables et données de réseaux non couvertes ; ABH Tensift : 1 jeu non lu",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -992,6 +1053,22 @@
         "prochaine_action": "Demander à chaque ABH séries de stations, cartes d’aléa et bassins; préciser droits, pas de carte de risque officielle déduite.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/liste-des-barrages-dans-le-bassin-hydraulique-de-souss-massa",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.equipement.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/agence-du-bassin-hydraulique-de-souss-massa",
+          "https://data.gov.ma/data/dataset/liste-des-barrages-dans-le-bassin-hydraulique-de-souss-massa",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation ABH Souss-Massa : 7 jeux ODbL ; fiche des barrages lue (ODbL, XLSX et shapefile, juin 2023).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Autres ABH ; cartes d'aléa ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1009,7 +1086,7 @@
         "Permanent",
         "Privé"
       ],
-      "limites": "Produit exact et droits non établis ; aucun paramètre géotechnique de parcelle inféré",
+      "limites": "Produit exact et droits non établis ; aucun paramètre géotechnique de parcelle inféré ; SU-2 : pas de page de catalogue ministérielle trouvée ; feuilles de la Carte géologique du Maroc référencées seulement dans des catalogues tiers (bibliothèques)",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1049,6 +1126,17 @@
         "prochaine_action": "Identifier feuilles cartographiques et échelle du service géologique; demander droit SIG et métadonnées.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://geocatalogue.africamuseum.be/geonetwork/srv/api/records/BE-RMCA-EARTHS-013586"
+        ],
+        "constat": "Recherche web : feuilles « Notes et Mémoires » au catalogue de tiers ; pas de diffusion numérique officielle documentée.",
+        "manques": "Diffusion numérique officielle, échelle, licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
@@ -1065,7 +1153,7 @@
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Normes parasismiques distinctes du catalogue d'événements",
+      "limites": "Normes parasismiques distinctes du catalogue d'événements ; SU-2 : réseau sismique marocain enregistré à la FDSN (code MO, Institut national de géophysique, CNRST) sans disponibilité des données ni licence indiquée",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1094,6 +1182,17 @@
         "prochaine_action": "Identifier bulletin de l’ING, réseau et précision hypocentrale; demander flux ou archives autorisés.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://www.fdsn.org/networks/institution/522/"
+        ],
+        "constat": "Fiche FDSN de l'institution lue : réseau MO, opérateur ING ; aucune information d'accès.",
+        "manques": "Catalogue d'événements publié, accès, licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
@@ -1111,7 +1210,7 @@
         "Hybride",
         "Permanent"
       ],
-      "limites": "Cartographie réglementaire à valider ; positions sensibles d'espèces",
+      "limites": "Cartographie réglementaire à valider ; positions sensibles d'espèces ; SU-2 : aucune diffusion de données ANEF trouvée sur data.gov.ma ni de géoportail documenté",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1152,6 +1251,17 @@
         "constat": "Fiche candidate V1 examinée; preuve de distribution, licence ou accès non suffisante dans cette session.",
         "format_ou_acces_documente": "Non confirmé",
         "prochaine_action": "Identifier inventaire forestier, limites officielles d’aires protégées et produits incendies; obtenir licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/"
+        ],
+        "constat": "Organisations data.gov.ma parcourues : pas d'ANEF ; recherche web sans géoportail officiel.",
+        "manques": "Produit, accès, licence ; WDPA (GL-WDPA) reste la voie documentée pour les aires protégées.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
       }
@@ -1216,32 +1326,32 @@
     },
     {
       "id": "MA-AGRI",
-      "producteur": "Ministère de l'agriculture / ORMVA / ONCA",
-      "jeu_ou_service": "Exploitations, cultures, irrigation et filières",
+      "producteur": "Département de l'agriculture",
+      "jeu_ou_service": "Exploitations, cultures, irrigation et filières — « Production végétale 2010-2022 » et « Cheptel 2010-2021 » sur data.gov.ma",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.agriculture.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Statistiques officielles et demande régionale",
-      "formats": "Tableaux/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/production-vegetale-2010-2022",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLSX / XLS",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Parcelles et données individuelles non présumées ouvertes",
-      "statut": "candidate",
+      "limites": "Production et superficie par produit agricole ; niveau de désagrégation non renseigné (national présumé, non confirmé) ; parcelles, ORMVA et périmètres d'irrigation non couverts",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1266,6 +1376,22 @@
         "prochaine_action": "Identifier recensement agricole, données ORMVA et périmètres d’irrigation; distinguer agrégats et parcelles.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/production-vegetale-2010-2022",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.agriculture.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/departement-de-l-agriculture",
+          "https://data.gov.ma/data/dataset/production-vegetale-2010-2022",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation Département de l'agriculture : 2 jeux, facette ODbL ; fiche production végétale lue (ODbL, mise à jour juillet 2023).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Granularité territoriale ; recensement agricole ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1283,7 +1409,7 @@
         "Permanent",
         "Privé"
       ],
-      "limites": "Une carte pédologique ne remplace pas un essai de fondation",
+      "limites": "Une carte pédologique ne remplace pas un essai de fondation ; SU-2 : pas de diffusion numérique INRA trouvée ; cartes anciennes référencées par l'IRD (DataSuds) à examiner",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1318,37 +1444,48 @@
         "prochaine_action": "Identifier cartes pédologiques INRA par feuille et échelle; prévoir analyses privées des sols pour le site.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://datasuds-geo.ird.fr/geonetwork/srv/api/records/000c3a9f-6afe-45d8-a3c4-b4ce68678d03"
+        ],
+        "constat": "Recherche web : notices de cartes pédologiques au catalogue IRD, non ouvertes en détail ; rien sur le site INRA.",
+        "manques": "Produit, échelle, licence ; SoilGrids (GL-SOIL) reste la voie documentée.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
       "id": "MA-FISH",
-      "producteur": "Département de la pêche maritime / INRH",
-      "jeu_ou_service": "Pêche, aquaculture, ressources marines",
+      "producteur": "Département de la pêche maritime (INRH non couvert)",
+      "jeu_ou_service": "Pêche, aquaculture, ressources marines — « Mer en chiffres 2022 » du Département de la pêche maritime sur data.gov.ma (9 jeux)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.inrh.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Publications et demande scientifique",
-      "formats": "Tableaux/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/mer-en-chiffre-2020-production-halieutique",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLSX / DOCX",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent",
         "Hybride"
       ],
-      "limites": "Zones réglementées et données fines à confirmer",
-      "statut": "candidate",
+      "limites": "Agrégats nationaux (production halieutique 2015-2022, flotte, industries, exportations) ; aucune zone réglementée ni donnée fine ; séries INRH non couvertes",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1367,6 +1504,22 @@
         "prochaine_action": "Identifier séries INRH et DPM de captures et zones; contrôler accès, agrégation, confidentialité.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/mer-en-chiffre-2020-production-halieutique",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.inrh.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/departement-de-la-peche-maritime",
+          "https://data.gov.ma/data/dataset/mer-en-chiffre-2020-production-halieutique",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation DPM : 9 jeux, facette ODbL ; fiche production halieutique lue (ODbL, mise à jour 2023).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Granularité par port ou région ; INRH ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1407,32 +1560,32 @@
     },
     {
       "id": "MA-EDU",
-      "producteur": "Ministère de l'éducation nationale / AREF",
-      "jeu_ou_service": "Établissements et statistiques scolaires",
+      "producteur": "Ministère de l'éducation nationale (MENPS) ; AREF hors de ces jeux",
+      "jeu_ou_service": "Établissements et statistiques scolaires — listes d'établissements publiées par le MENPS sur data.gov.ma (12 jeux)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.men.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Open Data / annuaires / demande AREF",
-      "formats": "Tableaux/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/liste-des-etablissements-scolaires-publics",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma (fiche CKAN)",
+      "formats": "XLS / XLSX / CSV",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Pas de données d'élèves nominatives",
-      "statut": "candidate",
+      "limites": "Liste des établissements publics : ressource d'avril 2011 (nom, adresse, téléphone, courriel ; pas de coordonnées ni de codes déclarés) ; listes 2013-2014 et privés 2023 distinctes ; pas de données d'élèves nominatives ; statistiques AREF non couvertes",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1449,6 +1602,22 @@
         "prochaine_action": "Identifier liste d’établissements scolaires avec codes et géométrie; demander aux AREF export autorisé.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/liste-des-etablissements-scolaires-publics",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.men.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/ministere-de-l-education-nationale-et-de-la-formation-professionnelle",
+          "https://data.gov.ma/data/dataset/liste-des-etablissements-scolaires-publics",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MENPS sur data.gov.ma : 12 jeux de listes d'établissements, facette de licence ODbL pour les 12 ; fiche du jeu principal lue (ODbL, créé 2013, mis à jour 2021).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Millésime récent géolocalisé ; codes d'établissement ; licence de chaque autre jeu lue seulement par la facette ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1466,7 +1635,7 @@
         "Privé",
         "Permanent"
       ],
-      "limites": "Données sensibles de sécurité non à publier ; codes statistiques distincts des limites légales",
+      "limites": "Données sensibles de sécurité non à publier ; codes statistiques distincts des limites légales ; SU-2 : jeux des collectivités territoriales sur data.gov.ma limités aux démarches (Watiqa, Chikaya) et aux textes, sans découpage ni équipements",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1516,36 +1685,47 @@
         "prochaine_action": "Obtenir texte et référentiel des subdivisions, inventaires secours et restrictions de diffusion.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/les-collectivites-territoriales"
+        ],
+        "constat": "Organisation « Les collectivités territoriales » : 4 jeux ODbL hors périmètre de la fiche.",
+        "manques": "Référentiel des subdivisions, inventaires secours, restrictions.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
       "id": "MA-CULT",
-      "producteur": "Ministère de la culture / autorités patrimoniales",
-      "jeu_ou_service": "Inventaires, classement, activités culturelles",
+      "producteur": "Ministère de la jeunesse, de la culture et de la communication (MJCC)",
+      "jeu_ou_service": "Inventaires, classement, activités culturelles — listes régionales des sites archéologiques et bâtiments historiques (fin décembre 2021) du MJCC sur data.gov.ma",
       "territoire_declare": "MA",
-      "url_documentaire": "https://mjcc.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Liste et arrêtés publics, demande SIG",
-      "formats": "Tableaux/documents",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/sites-archeologiques-et-batiments-historiques-de-la-region-casablanca-settat-decembre-2021",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma (une fiche par région)",
+      "formats": "DOC",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "L'inventaire UNESCO n'est pas l'ensemble des protections nationales",
-      "statut": "candidate",
+      "limites": "Listes en document texte (arabe), sans géométrie ni périmètre légal ; situation fin 2021 ; l'inventaire UNESCO n'est pas l'ensemble des protections nationales",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1565,36 +1745,53 @@
         "prochaine_action": "Identifier inventaire des monuments et arrêtés de classement; distinguer points et périmètres légaux.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/sites-archeologiques-et-batiments-historiques-de-la-region-casablanca-settat-decembre-2021",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://mjcc.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/dataset/sites-archeologiques-et-batiments-historiques-de-la-region-casablanca-settat-decembre-2021",
+          "https://data.gov.ma/data/organization/mjcc",
+          "https://data.gov.ma/data/organization/mjcc?tags=patrimoine",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MJCC : 41 jeux (facette ODbL) dont 9 listes régionales de sites et bâtiments historiques ; fiche Casablanca-Settat lue (ODbL, créée mars 2022).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Arrêtés de classement et périmètres ; structuration des listes DOC ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "MA-TOUR",
-      "producteur": "Ministère du tourisme / Observatoire du tourisme",
-      "jeu_ou_service": "Hébergements, fréquentation, offre et recettes",
+      "producteur": "Ministère du tourisme (MTAESS)",
+      "jeu_ou_service": "Hébergements, fréquentation, offre et recettes — 11 jeux MTAESS sur data.gov.ma (liste des établissements d'hébergement 2010, nuitées et capacité par destination 2012-2020, arrivées, recettes)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.observatoiredutourisme.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Publications et statistiques / accord",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/liste-des-etablissements-d-hebergement-touristique",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLS / XLSX / CSV",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Granularité par destination ; établissements individuels à confirmer",
-      "statut": "candidate",
+      "limites": "Liste des hébergements : ressource 2010 ; séries par destination 2012-2020 ; établissements individuels sans coordonnées déclarées ; données récentes de l'Observatoire non publiées sur le portail",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1614,36 +1811,52 @@
         "prochaine_action": "Identifier séries hôtellerie, arrivées/nuitées par destination et millésime; droit de réutilisation.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/liste-des-etablissements-d-hebergement-touristique",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.observatoiredutourisme.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/ministere-du-tourisme",
+          "https://data.gov.ma/data/dataset/liste-des-etablissements-d-hebergement-touristique",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MTAESS : 11 jeux, facette ODbL pour les 11 ; fiche de la liste des hébergements lue (ODbL).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Séries postérieures à 2020 ; géolocalisation ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "MA-SOC",
-      "producteur": "Ministère de la solidarité / Entraide nationale / collectivités",
-      "jeu_ou_service": "Services sociaux et équipements de proximité",
+      "producteur": "Ministère de la solidarité, de l'insertion sociale et de la famille (MSISF)",
+      "jeu_ou_service": "Services sociaux et équipements de proximité — 4 listes d'établissements du MSISF par région et province sur data.gov.ma",
       "territoire_declare": "MA",
-      "url_documentaire": "https://social.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Inventaires publics ou demande",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/liste-des-centres-d-orientation-et-d-assistance-des-personnes-en-situation-de-handicap-coaph",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLSX",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Données sociales agrégées exclusivement",
-      "statut": "candidate",
+      "limites": "Listes d'établissements par région et province (COAPH, protection de l'enfance, établissements multifonctionnels des femmes) ; données de bénéficiaires exclues ; Entraide nationale non couverte",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1660,6 +1873,22 @@
         "prochaine_action": "Demander liste de centres sociaux, codes, capacité et couverture; exclure dossiers bénéficiaires.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/liste-des-centres-d-orientation-et-d-assistance-des-personnes-en-situation-de-handicap-coaph",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://social.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/ministere-de-la-solidarite-de-l-insertion-sociale-et-de-la-famille-msisf",
+          "https://data.gov.ma/data/dataset/liste-des-centres-d-orientation-et-d-assistance-des-personnes-en-situation-de-handicap-coaph",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MSISF : 4 jeux, facette ODbL ; fiche COAPH lue (ODbL, août 2024).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Capacités et géolocalisation ; Entraide nationale ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1677,7 +1906,7 @@
         "Permanent",
         "Hybride"
       ],
-      "limites": "Le trafic et les emprises ne découlent pas de l'axe OSM",
+      "limites": "Le trafic et les emprises ne découlent pas de l'axe OSM ; SU-2 : aucun jeu de comptages routiers ni de réseau classé trouvé sur data.gov.ma",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1715,6 +1944,17 @@
         "prochaine_action": "Identifier réseau classé, sections et comptages routiers datés; demander fichier SIG et méthode.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/ministere-de-l-equipement-et-de-l-eau"
+        ],
+        "constat": "Organisation MEE sur data.gov.ma : 2 jeux (ports, phares) seulement.",
+        "manques": "Réseau classé, comptages, licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
@@ -1732,7 +1972,7 @@
         "Distant",
         "Hybride"
       ],
-      "limites": "Pas d'API temps réel confirmée",
+      "limites": "Pas d'API temps réel confirmée ; SU-2 : seuls des flux GTFS communautaires non officiels sont recensés (Mobility Database mdb-3049, ODbL, remplacé par mdb-3715 sans licence indiquée) ; producteur réel ≠ ONCF",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1764,36 +2004,48 @@
         "prochaine_action": "Identifier référentiel gares/voies et horaires; demander flux GTFS ou accord opérateur.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://mobilitydatabase.org/feeds/gtfs/mdb-3049",
+          "https://mobilitydatabase.org/feeds/gtfs/mdb-3715"
+        ],
+        "constat": "Fiches Mobility Database lues : flux « Community Feed » hébergés sur GitHub par des tiers.",
+        "manques": "Flux officiel ONCF ou accord ; licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
       "id": "MA-PORT",
-      "producteur": "ANP et autorités portuaires",
-      "jeu_ou_service": "Ports, infrastructures et trafic",
+      "producteur": "Ministère de l'équipement et de l'eau (trafic ANP non couvert)",
+      "jeu_ou_service": "Ports, infrastructures et trafic — « Liste des ports au Royaume du Maroc » et « Liste des phares » (MEE, data.gov.ma)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.anp.org.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Statistiques et inventaires autorisés",
-      "formats": "Tableaux/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/liste-des-ports-du-royaume-du-maroc",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma",
+      "formats": "XLSX",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Périmètres de sécurité et usages restreints",
-      "statut": "candidate",
+      "limites": "Liste des ports (avril 2022), colonnes non décrites (coordonnées non confirmées) ; trafic portuaire ANP, polygones et périmètres de sécurité non couverts",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1811,6 +2063,22 @@
         "prochaine_action": "Portail ANP sans contenu exploitable lors de la lecture. Rechercher rapports trafic, polygones portuaires et licence.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/liste-des-ports-du-royaume-du-maroc",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.anp.org.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/ministere-de-l-equipement-et-de-l-eau",
+          "https://data.gov.ma/data/dataset/liste-des-ports-du-royaume-du-maroc",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MEE : 2 jeux ODbL ; fiche de la liste des ports lue (ODbL, avril 2022).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Trafic ANP ; géométries ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1874,7 +2142,7 @@
         "Hybride",
         "Distant"
       ],
-      "limites": "Flux temps réel et licence non confirmés ; ne pas scraper les API privées",
+      "limites": "Flux temps réel et licence non confirmés ; ne pas scraper les API privées ; SU-2 : flux GTFS communautaire du tramway de Casablanca (Mobility Database mdb-3462, hébergé par un tiers, sans licence)",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -1908,36 +2176,47 @@
         "prochaine_action": "Identifier flux par réseau, exploitant et période; solliciter GTFS autorisé, ne pas aspirer horaires.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://mobilitydatabase.org/feeds/gtfs/mdb-3462"
+        ],
+        "constat": "Fiche Mobility Database lue : « Community feed », licence non indiquée.",
+        "manques": "Flux officiel par exploitant et licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
       "id": "MA-NARSA",
       "producteur": "NARSA",
-      "jeu_ou_service": "Statistiques d'accidents et sécurité routière",
+      "jeu_ou_service": "Statistiques d'accidents et sécurité routière — « Statistiques des accidents de la circulation routière » 2021 à 2024 (NARSA, data.gov.ma)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.narsa.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Publications / demande d'agrégats",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/statistiques-des-accidents-de-la-circulation-routiere-2024",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma (une fiche par année)",
+      "formats": "XLSX",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Localisation fine et données personnelles protégées",
-      "statut": "candidate",
+      "limites": "Statistiques définitives annuelles ; granularité géographique non renseignée sur la fiche ; aucune localisation fine ni donnée personnelle",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -1954,6 +2233,23 @@
         "prochaine_action": "Portail non restitué. Demander séries agrégées accidents et localisation anonymisée autorisée.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/statistiques-des-accidents-de-la-circulation-routiere-2024",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.narsa.ma/",
+        "urls": [
+          "https://data.gov.ma/data/dataset/statistiques-des-accidents-de-la-circulation-routiere-2024",
+          "https://data.gov.ma/data/organization/narsa",
+          "https://data.gov.ma/data/dataset/statistiques-des-accidents-de-la-circulation-routiere-2024/resource/ea1bdf00-5aca-4b34-80ae-c418b84c8cc2",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation NARSA : 7 jeux XLSX ODbL ; ressource 2024 lue (ODbL, publiée le 26 septembre 2025).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Structure et granularité des tableaux ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -1971,7 +2267,7 @@
         "Privé",
         "Permanent"
       ],
-      "limites": "Aucune géométrie de réseau sensible rendue publique par défaut",
+      "limites": "Aucune géométrie de réseau sensible rendue publique par défaut ; SU-2 : ONEE absent des organisations de data.gov.ma",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -2005,6 +2301,17 @@
         "constat": "Fiche candidate V1 examinée; preuve de distribution, licence ou accès non suffisante dans cette session.",
         "format_ou_acces_documente": "Non confirmé",
         "prochaine_action": "Obtenir plans de desserte et capacités par opérateur territorial; traiter réseaux sensibles sous autorisation.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/"
+        ],
+        "constat": "Organisations data.gov.ma parcourues : pas d'ONEE.",
+        "manques": "Produit, accès, licence.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
       }
@@ -2059,7 +2366,7 @@
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Réseaux sensibles ; disponibilité et tarifs à valider localement",
+      "limites": "Réseaux sensibles ; disponibilité et tarifs à valider localement ; SU-2 : ministère de la transition énergétique, ANRE et MASEN absents des organisations de data.gov.ma ; seuls des rapports annuels cités par la presse",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -2098,37 +2405,48 @@
         "prochaine_action": "Identifier bilan énergétique et inventaires installations par producteur; séparer autorisation et production.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://data.gov.ma/data/organization/"
+        ],
+        "constat": "Organisations data.gov.ma parcourues : aucune du secteur de l'énergie.",
+        "manques": "Jeu précis, format, licence.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
       "id": "MA-COST",
-      "producteur": "HCP / maîtres d'ouvrage / entreprises et marchés publics",
-      "jeu_ou_service": "Indices BTP, prix et coûts de construction",
+      "producteur": "Ministère de l'aménagement du territoire national, de l'urbanisme, de l'habitat et de la politique de la ville (MATNUHPV)",
+      "jeu_ou_service": "Indices BTP, prix et coûts de construction — « Indice du coût de construction des agglomérations » par région (MATNUHPV, data.gov.ma)",
       "territoire_declare": "MA",
-      "url_documentaire": "https://www.marchespublics.gov.ma/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Indices publiés, bordereaux autorisés et devis",
-      "formats": "Tableaux/documents",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://data.gov.ma/data/dataset/indice-du-cout-de-construction-des-agglomerations-de-la-region-casablanca-settat",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement data.gov.ma (une fiche par région ; schéma Table Schema)",
+      "formats": "CSV",
+      "licence_indicative": "Open Data Commons Open Database License (ODbL) indiquée sur la fiche data.gov.ma",
       "politique_candidate": [
         "Permanent",
         "Privé"
       ],
-      "limites": "Prix de marché public non automatiquement transférable à un projet privé",
-      "statut": "candidate",
+      "limites": "Indice base 100 = 2017, annuel 2017-2023, par type de bâtiment, standing et corps de métier ; valeurs « Non disponible » possibles ; collecte quinquennale ; ce n'est ni un prix unitaire ni un devis ; prix de marchés publics non couverts",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2150,6 +2468,22 @@
         "prochaine_action": "Identifier séries HCP/BTP et bordereaux de prix autorisés; distinguer indices, prix unitaires et devis.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://data.gov.ma/data/dataset/indice-du-cout-de-construction-des-agglomerations-de-la-region-casablanca-settat",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.marchespublics.gov.ma/",
+        "urls": [
+          "https://data.gov.ma/data/organization/matnuhpv",
+          "https://data.gov.ma/data/dataset/indice-du-cout-de-construction-des-agglomerations-de-la-region-casablanca-settat",
+          "https://www.data.gov.ma/sites/default/files/2025-01/Manuel_Standards_Données_Open_Data_1.1.pdf"
+        ],
+        "constat": "Organisation MATNUHPV : 107 jeux, facette ODbL ; fiche de l'indice Casablanca-Settat lue (ODbL, publiée le 1er décembre 2026).",
+        "droits_motif": "Licence ODbL affichée sur la fiche du jeu (licence du portail national, manuel des standards Open Data 1.1) : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées ; portée limitée au(x) jeu(x) cité(s).",
+        "manques": "Couverture des autres régions à vérifier fiche par fiche ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -2210,13 +2544,13 @@
       "stockage_effectif": "inconnu",
       "droits": {
         "consultation": "inconnu",
-        "stockage": "inconnu",
+        "stockage": "refuse",
         "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "tuiles": "refuse",
+        "commercial": "refuse",
+        "partage": "refuse",
+        "telechargement": "refuse",
+        "export": "refuse"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2236,6 +2570,19 @@
         "prochaine_action": "Obtenir accord et flux autorisé; pas de scraping.",
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
+      },
+      "preuve_licence_url": "https://www.mubawab.ma/fr/privacy",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.mubawab.ma/fr/privacy"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Conditions Mubawab : reproduction et exploitation interdites sans autorisation, extraction de la base et réutilisation publique interdites, aspiration interdite, usage privé et personnel seulement.",
+        "manques": "Accord écrit éventuel ; baromètres publiés à examiner séparément.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -2253,7 +2600,7 @@
         "Hybride",
         "Permanent"
       ],
-      "limites": "Pas d'API publique présumée",
+      "limites": "Pas d'API publique présumée ; SU-2 : conditions d'utilisation d'Avito non trouvées par la recherche ; aucun accord ni agrégat publié identifié",
       "statut": "candidate",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
@@ -2283,6 +2630,17 @@
         "prochaine_action": "Portail non exploitable dans la lecture. Obtenir accord écrit ou agrégats publiés; aucun scraping.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "candidat_revu_non_confirme",
+        "urls": [
+          "https://www.avito.ma/"
+        ],
+        "constat": "Aucune page de conditions ou de données ouverte n'a pu être lue.",
+        "manques": "Conditions d'utilisation, accord écrit.",
+        "test_connecteur": "non_execute",
+        "decision": "maintenir_candidat"
       }
     },
     {
@@ -2306,14 +2664,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2375,7 +2733,20 @@
         "G04.02",
         "G04.03"
       ],
-      "preuve_acces_url": "https://download.geofabrik.de/africa/morocco/index.html"
+      "preuve_acces_url": "https://download.geofabrik.de/africa/morocco/index.html",
+      "preuve_licence_url": "https://www.openstreetmap.org/copyright",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.openstreetmap.org/copyright"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "ODbL 1.0 : copier, diffuser, transmettre et adapter avec attribution ; bases dérivées sous la même licence.",
+        "manques": "Politiques des services (tuiles, API) distinctes de la licence des données.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-OVERTURE",
@@ -2397,14 +2768,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2428,7 +2799,19 @@
         "G01.04",
         "G01.08"
       ],
-      "preuve_licence_url": "https://registry.opendata.aws/overture/"
+      "preuve_licence_url": "https://registry.opendata.aws/overture/",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://registry.opendata.aws/overture/"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CDLA-Permissive 2.0, et ODbL 1.0 pour les données dérivées d'OSM : licences permissives explicites.",
+        "manques": "Licence exacte par thème et par version à relever à l'acquisition.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GEOB",
@@ -2482,28 +2865,28 @@
       "jeu_ou_service": "EPSG Dataset",
       "territoire_declare": "Monde",
       "url_documentaire": "https://epsg.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Registre et export selon termes",
-      "formats": "SQL/JSON à confirmer",
-      "licence_indicative": "Conditions EPSG à vérifier",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Registre EPSG en ligne ; téléchargement après acceptation des conditions (base MS-Access, scripts SQL Oracle/MySQL/PostgreSQL)",
+      "formats": "MS-Access, scripts SQL",
+      "licence_indicative": "Conditions d'utilisation EPSG (IOGP) : gratuit ; usage, copie et diffusion permis sous conditions ; diffusion à but lucratif interdite ; propriété IOGP à mentionner",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "CRS et transformations : domaine de validité obligatoire",
-      "statut": "candidate",
+      "limites": "CRS et transformations : domaine de validité obligatoire ; sous-ensembles incomplets sans les éléments de la note IOGP 7-1 annexe A ; aucune modification de paramètre attribuable à EPSG ; édition (version du jeu) à fixer à l'acquisition",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
         "tuiles": "inconnu",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2521,6 +2904,20 @@
         "prochaine_action": "Portail non restitué. Identifier édition EPSG Dataset, API/export officiel et conditions IOGP.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://epsg.org/terms-of-use.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://epsg.org/",
+        "urls": [
+          "https://epsg.org/terms-of-use.html"
+        ],
+        "constat": "Conditions d'utilisation EPSG lues : propriété IOGP, gratuité, formats MS-Access et SQL, acceptation à l'enregistrement.",
+        "droits_motif": "Les conditions IOGP permettent explicitement usage, copie et diffusion (mention de la propriété IOGP, information des destinataires, modifications limitées au tableau 1) ; la diffusion à but lucratif est interdite et l'usage dans un produit commercial n'est admis que si la valeur vient de l'apport du fournisseur : commercial laissé inconnu ; tuiles sans objet, inconnu.",
+        "manques": "Numéro d'édition du jeu ; API éventuelle non documentée sur la page lue ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -2638,14 +3035,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2663,7 +3060,19 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "preuve_licence_url": "https://www.naturalearthdata.com/about/terms-of-use/"
+      "preuve_licence_url": "https://www.naturalearthdata.com/about/terms-of-use/",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.naturalearthdata.com/about/terms-of-use/"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Domaine public déclaré pour toutes les données Natural Earth, usage commercial compris.",
+        "manques": "Exceptions de tiers signalées (données Washington Post et JRC limitées à la création d'un fond de carte) : couches concernées à exclure.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-NOM",
@@ -2731,7 +3140,7 @@
       "preuve": "Documentation de produit ou service consultée",
       "acces": "STAC collection sentinel-2-l2a ; accès OData/S3 selon auth",
       "formats": "JP2, COG dérivés",
-      "licence_indicative": "Conditions Copernicus du produit à valider",
+      "licence_indicative": "Copernicus Sentinel data licence (rev. 1)",
       "politique_candidate": [
         "Hybride"
       ],
@@ -2741,14 +3150,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2781,7 +3190,20 @@
         "licence_STAC": "other",
         "preuve": "JSON de collection restitué par consultation web ; aucune scène téléchargée"
       },
-      "note_evolution": "Nouveau STAC annoncé https://stac.opensearch.dataspace.copernicus.eu/v1 ; ancien prévu remplacé le 12 janvier 2027. Nouveau endpoint non restitué par web. Cf. https://dataspace.copernicus.eu/news/2026-10-16-new-sfeos-stac-catalogue-endpoint."
+      "note_evolution": "Nouveau STAC annoncé https://stac.opensearch.dataspace.copernicus.eu/v1 ; ancien prévu remplacé le 12 janvier 2027. Nouveau endpoint non restitué par web. Cf. https://dataspace.copernicus.eu/news/2026-10-16-new-sfeos-stac-catalogue-endpoint.",
+      "preuve_licence_url": "https://ewds.climate.copernicus.eu/licences/ec-sentinel",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://ewds.climate.copernicus.eu/licences/ec-sentinel"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Reproduction, diffusion, communication au public, adaptation et combinaison explicitement permises (mention « Copernicus Sentinel data [année] ») ; l'usage commercial n'est pas nommé : inconnu.",
+        "manques": "Conditions du Copernicus Data Space Ecosystem (service d'accès) non lues.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-S1",
@@ -2793,7 +3215,7 @@
       "preuve": "Documentation de produit ou service consultée",
       "acces": "STAC collection sentinel-1-grd ; OData/S3",
       "formats": "SAFE/GeoTIFF selon produit",
-      "licence_indicative": "Conditions Copernicus à valider",
+      "licence_indicative": "Copernicus Sentinel data licence (rev. 1)",
       "politique_candidate": [
         "Hybride"
       ],
@@ -2803,14 +3225,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2819,7 +3241,20 @@
         "C01.08",
         "D05.04"
       ],
-      "note_evolution": "Nouveau STAC annoncé https://stac.opensearch.dataspace.copernicus.eu/v1 ; ancien prévu remplacé le 12 janvier 2027. Nouveau endpoint non restitué par web. Cf. https://dataspace.copernicus.eu/news/2026-10-16-new-sfeos-stac-catalogue-endpoint."
+      "note_evolution": "Nouveau STAC annoncé https://stac.opensearch.dataspace.copernicus.eu/v1 ; ancien prévu remplacé le 12 janvier 2027. Nouveau endpoint non restitué par web. Cf. https://dataspace.copernicus.eu/news/2026-10-16-new-sfeos-stac-catalogue-endpoint.",
+      "preuve_licence_url": "https://ewds.climate.copernicus.eu/licences/ec-sentinel",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://ewds.climate.copernicus.eu/licences/ec-sentinel"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Même licence Sentinel : usages permis sauf commercial non nommé.",
+        "manques": "Conditions du service d'accès non lues.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-LANDSAT",
@@ -2841,14 +3276,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2861,7 +3296,20 @@
         "C05.06",
         "D02.07",
         "D04.05"
-      ]
+      ],
+      "preuve_licence_url": "https://www.usgs.gov/faqs/are-there-any-restrictions-use-or-redistribution-landsat-data",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.usgs.gov/faqs/are-there-any-restrictions-use-or-redistribution-landsat-data"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "USGS : « There are no restrictions on Landsat data downloaded from the USGS ; it can be used or redistributed as desired ».",
+        "manques": "Crédits de tiers des distributeurs autres que l'USGS.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GEDTM",
@@ -2873,7 +3321,7 @@
       "preuve": "Documentation de produit ou service consultée",
       "acces": "Catalogue du projet ; lecture distante déjà étudiée dans Fadi",
       "formats": "GeoTIFF/COG selon édition",
-      "licence_indicative": "À vérifier sur actif et release",
+      "licence_indicative": "CC BY 4.0 (Zenodo, GEDTM30 v1.2.0)",
       "politique_candidate": [
         "Hybride"
       ],
@@ -2883,14 +3331,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2901,7 +3349,20 @@
         "C01.06",
         "C01.07",
         "C04.09"
-      ]
+      ],
+      "preuve_licence_url": "https://zenodo.org/records/18887460",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://zenodo.org/records/18887460"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Dépôt Zenodo de la v1.2.0 sous CC BY 4.0.",
+        "manques": "Les fichiers 30 m sont sur un stockage S3 externe : licence identique présumée, à confirmer.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-COPDEM",
@@ -2923,50 +3384,63 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
       "taxonomie": [
         "B03.08",
         "C01.02"
-      ]
+      ],
+      "preuve_licence_url": "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Licence Copernicus WorldDEM-30 : reproduction, diffusion, communication au public, adaptation, gratuites ; l'usage commercial n'est pas nommé : inconnu.",
+        "manques": "Licence GLO-90 distincte non relue ici ; WorldDEM-10 exclu.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-SRTM",
       "producteur": "NASA / USGS",
-      "jeu_ou_service": "SRTM/NASADEM",
+      "jeu_ou_service": "NASADEM Merged DEM Global 1 arc second V001 (NASADEM_HGT.001, DOI 10.5067/MEASURES/NASADEM/NASADEM_HGT.001)",
       "territoire_declare": "Quasi mondial",
-      "url_documentaire": "https://www.earthdata.nasa.gov/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Earthdata catalogue et auth à préciser",
-      "formats": "Raster",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Catalogue Earthdata / LP DAAC (collection en nuage LPCLOUD, CMR C2763264762-LPCLOUD) ; modalités d'authentification non lues sur la page",
+      "formats": "HGT en dalles de 1° × 1° (variante NetCDF4 : collection NASADEM_NC distincte)",
+      "licence_indicative": "Données NASA « openly shared, without restriction » (EOSDIS Data Use and Citation Guidance) ; politique Earthdata : données de missions NASA sous CC0 sauf mention contraire",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Couverture latitude et datum selon produit",
-      "statut": "candidate",
+      "limites": "Couverture terres 60° N – 56° S ; acquisition février 2000 ; altitudes rapportées à un géoïde non nommé sur la page lue ; résolution 1″ (≈ 30 m)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -2982,6 +3456,21 @@
         "prochaine_action": "Identifier NASADEM_HGT version et catalogue Earthdata; vérifier datum EGM96, format et accès.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.earthdata.nasa.gov/",
+        "urls": [
+          "https://www.earthdata.nasa.gov/data/catalog/lpcloud-nasadem-hgt-001",
+          "https://www.earthdata.nasa.gov/learn/use-data/data-use-policy"
+        ],
+        "constat": "Produit précis identifié (NASADEM_HGT v001), DOI, couverture, format et politique d'usage lus.",
+        "droits_motif": "La fiche de catalogue déclare un partage sans restriction et la politique Earthdata place les données de missions conduites par la NASA sous CC0 : tous les usages autorisés (ne pas suggérer d'approbation de la NASA).",
+        "manques": "Géoïde de référence et procédure d'accès (Earthdata Login) à confirmer ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -3005,14 +3494,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3022,7 +3511,20 @@
         "C03.03",
         "C03.04",
         "C03.05"
-      ]
+      ],
+      "preuve_licence_url": "https://isric.org/explore/soilgrids",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://isric.org/explore/soilgrids"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "« The SoilGrids maps are publicly available … under the CC-BY 4.0 License ».",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-HYDRO",
@@ -3063,7 +3565,20 @@
         "C04.04",
         "C04.09",
         "D03.06"
-      ]
+      ],
+      "preuve_licence_url": "https://hydrosheds.org/terms-of-use",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://hydrosheds.org/terms-of-use"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Les conditions renvoient à la licence de chaque produit (pages produits) : rien n'est qualifiable globalement.",
+        "manques": "Licence de chaque produit (HydroBASINS, HydroRIVERS, HydroLAKES, HydroATLAS).",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GEBCO",
@@ -3085,21 +3600,34 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
       "taxonomie": [
         "C05.02",
         "D05.02"
-      ]
+      ],
+      "preuve_licence_url": "https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.gebco.net/data-products/gridded-bathymetry/terms-of-use"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Domaine public avec permissions explicites : copier, publier, diffuser, adapter, exploiter commercialement ; attribution ; jamais pour la navigation.",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-MARINE",
@@ -3111,7 +3639,7 @@
       "preuve": "Documentation complémentaire consultée (P1)",
       "acces": "Catalogue et toolbox à qualifier",
       "formats": "NetCDF/Zarr",
-      "licence_indicative": "À qualifier par produit",
+      "licence_indicative": "Licence d'utilisation des produits Copernicus Marine (gratuite, mondiale, perpétuelle)",
       "politique_candidate": [
         "Hybride"
       ],
@@ -3121,14 +3649,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3148,6 +3676,19 @@
         "prochaine_action": "Fixer dataset, variable, profondeur, échéance; vérifier licence et compte.",
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
+      },
+      "preuve_licence_url": "https://marine.copernicus.eu/user-corner/service-commitments-and-licence",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://marine.copernicus.eu/user-corner/service-commitments-and-licence"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "La licence permet de rediffuser les produits et de créer et diffuser des produits dérivés « for any purpose » ; le mot « commercial » n'y figure pas : commercial laissé inconnu.",
+        "manques": "Obligation de tenue de registre (§2.6) et clause d'indemnisation à examiner.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -3171,14 +3712,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3194,7 +3735,21 @@
         "D05.06",
         "G04.04",
         "G04.05"
-      ]
+      ],
+      "preuve_licence_url": "https://forum.ecmwf.int/t/cc-by-licence-to-replace-licence-to-use-copernicus-products-on-02-july-2025/13464",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels?tab=overview",
+          "https://forum.ecmwf.int/t/cc-by-licence-to-replace-licence-to-use-copernicus-products-on-02-july-2025/13464"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Fiche CDS : « CC-BY licence » ; ECMWF : CC BY 4.0 en vigueur sur le CDS depuis le 2 juillet 2025.",
+        "manques": "Métadonnées STAC anciennes possibles (signalé par ECMWF).",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-ERA5L",
@@ -3217,14 +3772,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3244,7 +3799,20 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "preuve_licence_url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land"
+      "preuve_licence_url": "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://cds.climate.copernicus.eu/datasets/reanalysis-era5-land",
+          "https://forum.ecmwf.int/t/cc-by-licence-to-replace-licence-to-use-copernicus-products-on-02-july-2025/13464"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Fiche CDS : « CC-BY licence » ; CC BY 4.0 sur le CDS depuis le 2 juillet 2025.",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-ECMWF",
@@ -3267,14 +3835,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
         "telechargement": "inconnu",
-        "export": "inconnu"
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3283,7 +3851,20 @@
         "D01.03",
         "D01.04",
         "D01.09"
-      ]
+      ],
+      "preuve_licence_url": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.ecmwf.int/en/forecasts/datasets/open-data"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CC BY 4.0 et conditions ECMWF (rediffusion et usage commercial permis avec attribution) ; l'accès peut être soumis à des frais et à un accord de service, archive glissante de 12 cycles : téléchargement laissé inconnu.",
+        "manques": "Accord de service pour l'historique ; limites de connexions.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GFS",
@@ -3401,14 +3982,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3426,6 +4007,19 @@
         "prochaine_action": "Identifier produit global, période, variable et licence.",
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
+      },
+      "preuve_licence_url": "https://forum.ecmwf.int/t/cc-by-licence-to-replace-licence-to-use-copernicus-products-on-02-july-2025/13464",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://forum.ecmwf.int/t/cc-by-licence-to-replace-licence-to-use-copernicus-products-on-02-july-2025/13464"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CC BY 4.0 sur l'Atmosphere Data Store (ADS) depuis le 2 juillet 2025.",
+        "manques": "Produits CAMS hors ADS (flux ECMWF) à vérifier séparément.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -3465,7 +4059,20 @@
         "D01.02",
         "D01.07"
       ],
-      "preuve_acces_url": "https://data.chc.ucsb.edu/"
+      "preuve_acces_url": "https://data.chc.ucsb.edu/",
+      "preuve_licence_url": "https://chc.ucsb.edu/data/chirps",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://chc.ucsb.edu/data/chirps"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CHIRPS v2 dans le domaine public (renonciation CC) ; aucune licence lue pour v3 : la fiche couvre v2 et v3, droits laissés inconnus.",
+        "manques": "Licence de CHIRPS v3.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-CMIP",
@@ -3473,29 +4080,29 @@
       "jeu_ou_service": "CMIP6 projections climatiques",
       "territoire_declare": "Monde selon modèle",
       "url_documentaire": "https://esgf-node.llnl.gov/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "ESGF / CDS, sous-ensembles",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "ESGF / CDS, sous-ensembles (nœud d'accès à confirmer)",
       "formats": "NetCDF",
-      "licence_indicative": "Licence selon modèle",
+      "licence_indicative": "CC BY 4.0 pour toutes les données CMIP6 depuis octobre 2022 (conditions d'utilisation CMIP6 v6.2 du 12 octobre 2022)",
       "politique_candidate": [
         "Hybride",
         "Permanent"
       ],
-      "limites": "Scénarios SSP, ensemble, horizon ; pas prévisions certaines",
-      "statut": "candidate",
+      "limites": "Scénarios SSP, ensemble, horizon ; pas des prévisions certaines ; l'attribut « license » des fichiers anciens peut être obsolète (la page de licence CMIP6 prévaut)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3512,6 +4119,20 @@
         "prochaine_action": "Identifier expérience, scénario SSP, modèle et ensemble CMIP6 via ESGF; droits par modèle.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-2.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://esgf-node.llnl.gov/",
+        "urls": [
+          "https://pcmdi.llnl.gov/CMIP6/TermsOfUse/TermsOfUse6-2.html"
+        ],
+        "constat": "Conditions d'utilisation CMIP6 lues : CC BY 4.0, obligations de citation et de remerciement.",
+        "droits_motif": "Les conditions CMIP6 v6.2 placent les données sous CC BY 4.0 (tous les groupes ont levé NC/SA en octobre 2022) : tous les usages autorisés avec citation, remerciements WCRP/ESGF et table des modèles.",
+        "manques": "Choix expérience / modèle / membre ; nœud ESGF actif non vérifié ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -3524,7 +4145,7 @@
       "preuve": "Documentation de produit ou service consultée",
       "acces": "COG tuilés et Terrascope/AWS",
       "formats": "COG",
-      "licence_indicative": "Vérifier licence de l'édition (CC BY annoncée dans audit)",
+      "licence_indicative": "CC BY 4.0 (« free of charge, without restriction of use »)",
       "politique_candidate": [
         "Hybride",
         "Permanent"
@@ -3535,14 +4156,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3552,7 +4173,20 @@
         "B04.04",
         "D03.01",
         "D04.03"
-      ]
+      ],
+      "preuve_licence_url": "https://esa-worldcover.org/en/data-access",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://esa-worldcover.org/en/data-access"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CC BY 4.0 explicite pour WorldCover 2020 et 2021.",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GHSL",
@@ -3575,14 +4209,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3600,7 +4234,19 @@
         "E01.07",
         "E01.08"
       ],
-      "preuve_licence_url": "https://human-settlement.emergency.copernicus.eu/faq.php"
+      "preuve_licence_url": "https://human-settlement.emergency.copernicus.eu/faq.php",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://human-settlement.emergency.copernicus.eu/faq.php"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CC BY 4.0 explicite, usage commercial compris ; citer la publication de référence du produit.",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-WPOP",
@@ -3623,14 +4269,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3643,6 +4289,19 @@
       "observations": {
         "endpoint": "https://api.worldpop.org/v3/catalog",
         "preuve": "documenté, endpoint direct non restitué par web ; à tester"
+      },
+      "preuve_licence_url": "https://hub.worldpop.org/geodata/summary?id=80031",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://hub.worldpop.org/geodata/summary?id=80031"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "« WorldPop datasets are available under the CC BY 4.0 » sur la fiche R2025A.",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -3702,14 +4361,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3732,6 +4391,19 @@
       "observations": {
         "endpoint": "https://api.worldbank.org/v2/country/MAR/indicator/SP.POP.TOTL?format=json",
         "preuve": "réponse indexée JSON, contenu détaillé non vérifié ; aucune mesure de service"
+      },
+      "preuve_licence_url": "https://datacatalog.worldbank.org/search/dataset/0037712/world-development-indicators",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://datacatalog.worldbank.org/search/dataset/0037712/world-development-indicators"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Fiche WDI : Creative Commons Attribution 4.0, sans exception listée.",
+        "manques": "Séries de tiers éventuelles à contrôler indicateur par indicateur.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -3780,6 +4452,19 @@
         "prochaine_action": "Fixer indicateur, définition, période, licence et niveau géographique.",
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
+      },
+      "preuve_licence_url": "https://www.ilo.org/node/9321",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.ilo.org/node/9321"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "CC BY 4.0 seulement pour les données publiées depuis le 3 mai 2023 ; antérieures sans licence CC ; microdonnées exclues : droits inconnus à l'échelle de la fiche.",
+        "manques": "Date de publication de chaque série.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -3802,14 +4487,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3820,36 +4505,49 @@
         "F04.04",
         "F04.05",
         "F04.07"
-      ]
+      ],
+      "preuve_licence_url": "https://www.fao.org/contact-us/terms/db-terms-of-use",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.fao.org/contact-us/terms/db-terms-of-use"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Bases statistiques FAO sous CC BY 4.0 sauf mention contraire ; pas d'usage promotionnel commercial : commercial inconnu.",
+        "manques": "Mentions contraires éventuelles par série.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-AQUA",
       "producteur": "FAO",
       "jeu_ou_service": "AQUASTAT",
       "territoire_declare": "Pays",
-      "url_documentaire": "https://www.fao.org/aquastat/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Base et fichiers à qualifier",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://www.fao.org/aquastat/en/databases/index.html",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Système de diffusion AQUASTAT (tableau de bord FAO, téléchargement jusqu'à 100 000 points)",
+      "formats": "Tableaux (format de fichier non précisé sur les pages lues)",
+      "licence_indicative": "Conditions des bases statistiques FAO : CC BY 4.0 sauf mention contraire dans les métadonnées, complétée de conditions FAO (pas d'usage promotionnel commercial ; données de tiers possibles)",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Échelles et périodes des ressources en eau",
-      "statut": "candidate",
+      "limites": "Granularité nationale ; plus de 180 variables par pays et par an depuis 1960 ; données de tiers éventuellement soumises au consentement du fournisseur (métadonnées de chaque variable à lire)",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
         "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -3866,6 +4564,22 @@
         "prochaine_action": "Redirection FAO seulement. Identifier série AQUASTAT et téléchargement/API officiel; granularité nationale.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.fao.org/contact-us/terms/db-terms-of-use",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.fao.org/aquastat/",
+        "urls": [
+          "https://www.fao.org/aquastat/en/databases/index.html",
+          "https://www.fao.org/platforms/water-scarcity/news/detail/yearly-data-released-in-the-new-dissemination-system-of-aquastat/en",
+          "https://www.fao.org/contact-us/terms/db-terms-of-use"
+        ],
+        "constat": "Bases AQUASTAT listées (base principale pays, calendriers culturaux, irrigation infranationale, barrages, institutions) ; nouveau système de diffusion annuel ; conditions FAO lues.",
+        "droits_motif": "La FAO publie ses bases statistiques sous CC BY 4.0 (copie, adaptation, rediffusion) ; les conditions additionnelles interdisent l'usage en lien avec la promotion d'une entreprise commerciale : commercial laissé inconnu.",
+        "manques": "Format de téléchargement et métadonnées de licence par variable non lus ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -3982,10 +4696,10 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
+        "commercial": "refuse",
+        "partage": "refuse",
         "telechargement": "inconnu",
-        "export": "inconnu"
+        "export": "refuse"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4011,24 +4725,37 @@
           "decision": "refuse",
           "preuve": "https://api.protectedplanet.net/"
         }
-      ]
+      ],
+      "preuve_licence_url": "https://www.protectedplanet.net/en/legal",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.protectedplanet.net/en/legal"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Conditions UNEP-WCMC : usage commercial sans permission écrite interdit ; rediffusion de tout ou partie interdite, y compris par une application qui la rend téléchargeable.",
+        "manques": "Licence commerciale (IBAT) ; affichage non téléchargeable à qualifier.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-RAMSAR",
       "producteur": "Convention sur les zones humides",
       "jeu_ou_service": "Ramsar Sites Information Service",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://rsis.ramsar.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Fiches et géométries à qualifier",
-      "formats": "SIG/HTML",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://rsis.ramsar.org/about",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Base consultable RSIS ; fiches RIS téléchargeables ; jeux de données exportables ; limites SIG « where available »",
+      "formats": "RIS (documents), exports de données, limites SIG (format non précisé)",
+      "licence_indicative": "Aucune licence publiée sur la page lue ; « open access to the RSIS and its data » déclaré par le Secrétariat",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Couverture limitée aux sites recensés",
-      "statut": "candidate",
+      "limites": "Couverture limitée aux sites inscrits ; exactitude sous la responsabilité de l'autorité administrative de chaque Partie ; limites SIG pas toujours disponibles",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4056,36 +4783,50 @@
         "prochaine_action": "Portail non restitué. Identifier export RSIS et restrictions de réutilisation des limites.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://rsis.ramsar.org/about",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://rsis.ramsar.org/",
+        "urls": [
+          "https://rsis.ramsar.org/about"
+        ],
+        "constat": "Page « about » du RSIS lue : contenu, exports, limites SIG, accès ouvert sans licence.",
+        "droits_motif": "Accès ouvert déclaré sans licence de réutilisation : aucun usage ne peut être dit autorisé ni refusé.",
+        "manques": "Licence de réutilisation à demander au Secrétariat (ramsar@ramsar.org) ; format des exports ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-GFW",
-      "producteur": "Université du Maryland / producteurs Global Forest Watch",
-      "jeu_ou_service": "Hansen Global Forest Change",
+      "producteur": "Université du Maryland (Hansen/UMD/Google/USGS/NASA) ; Global Forest Watch = plateforme de diffusion",
+      "jeu_ou_service": "Hansen Global Forest Change v1.12 (2000–2024)",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://www.globalforestwatch.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Téléchargement de l'édition originale à qualifier",
-      "formats": "GeoTIFF",
-      "licence_indicative": "À vérifier sur jeu et release",
+      "url_documentaire": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement direct de granules 10° × 10° (listes d'URL par couche) ; aussi Google Earth Engine UMD/hansen/global_forest_change_2024_v1_12",
+      "formats": "GeoTIFF 8 bits, ≈ 1″ (≈ 30 m)",
+      "licence_indicative": "Creative Commons Attribution 4.0 International (crédit « Source: Hansen/UMD/Google/USGS/NASA »)",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Perte de couvert arboré ≠ déforestation permanente ; GFW distributeur/plateforme",
-      "statut": "candidate",
+      "limites": "Perte de couvert arboré ≠ déforestation permanente ; gain seulement 2000–2012 ; couverture 80° N – 60° S ; une v1.13 (2025) est signalée par le catalogue Earth Engine",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4104,6 +4845,21 @@
         "prochaine_action": "Identifier Hansen Global Forest Change version, licence et méthode; perte de couvert ≠ déforestation.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.globalforestwatch.org/",
+        "urls": [
+          "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html",
+          "https://developers.google.com/earth-engine/datasets/catalog/UMD_hansen_global_forest_change_2024_v1_12"
+        ],
+        "constat": "Édition v1.12 identifiée sur la page du producteur : couches, format, dalles, licence.",
+        "droits_motif": "Page de l'édition originale : CC BY 4.0 explicite : tous les usages autorisés avec attribution.",
+        "manques": "Choix v1.12 / v1.13 à fixer ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4126,14 +4882,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4151,7 +4907,19 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "preuve_licence_url": "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+      "preuve_licence_url": "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Licence CC BY 4.0 indiquée par le registre ; attribution « Source imagery for CHM © 2016 Vantor ».",
+        "manques": "Aucun pour la licence.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-GEDI",
@@ -4251,31 +5019,31 @@
     {
       "id": "GL-FLOOD",
       "producteur": "Commission européenne JRC / CEMS",
-      "jeu_ou_service": "Global river flood hazard maps / GloFAS",
+      "jeu_ou_service": "Global river flood hazard maps (CEMS), version 2.1.2 ; GloFAS (prévisions) hors de cette fiche",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://global-flood.emergency.copernicus.eu/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Catalogue et données de scénarios à qualifier",
-      "formats": "GeoTIFF/NetCDF",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement sur le dépôt ouvert du JRC (dossiers par période de retour RP<XXX>)",
+      "formats": "GeoTIFF, grille 3″ (≈ 90 m)",
+      "licence_indicative": "Open Data Commons Open Database License v1.0 (README du JRC)",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Aléa modélisé ; pas carte réglementaire locale",
-      "statut": "candidate",
+      "limites": "Aléa modélisé pour sept périodes de retour ; terres seulement, plans d'eau exclus ; pas une carte réglementaire locale ; prévisions GloFAS non couvertes",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4292,6 +5060,20 @@
         "prochaine_action": "Portail CEMS sans contenu lisible. Identifier collection exacte JRC hazard et GloFAS séparément.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://global-flood.emergency.copernicus.eu/",
+        "urls": [
+          "https://jeodpp.jrc.ec.europa.eu/ftp/jrc-opendata/CEMS-GLOFAS/flood_hazard/README.txt"
+        ],
+        "constat": "README du jeu lu : produit, version, résolution, format, couverture, licence, citation (Baugh et al., 2024).",
+        "droits_motif": "ODbL 1.0 déclarée par le producteur : tous les usages autorisés avec attribution et partage à l'identique des bases dérivées.",
+        "manques": "Liste exacte des périodes de retour ; GloFAS à scinder en fiche distincte si requis ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4344,19 +5126,19 @@
     {
       "id": "GL-GEM",
       "producteur": "Global Earthquake Model Foundation",
-      "jeu_ou_service": "Global seismic hazard / exposure",
+      "jeu_ou_service": "Global Seismic Hazard Map v2023.1.0 (PGA, 10 % en 50 ans, rocher Vs30 760–800 m/s)",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://www.globalquakemodel.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Produits et licence à qualifier",
-      "formats": "Raster/SIG",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://zenodo.org/records/8409647",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement Zenodo (archive ZIP, DOI 10.5281/zenodo.8409647) ; modèle d'exposition ouvert (niveau admin 1) sur GitHub ; versions détaillées sur demande de licence",
+      "formats": "ZIP (carte PGA 475 ans) ; modèles OpenQuake NRML",
+      "licence_indicative": "Creative Commons BY-NC-SA 4.0",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Ne remplace pas le règlement parasismique local",
-      "statut": "candidate",
+      "limites": "Ne remplace pas le règlement parasismique local ; valeurs interpolées sur points ≈ 6 km ; moins fiables là où l'aléa varie vite ; une version plus récente que v2023.1.0 est signalée",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4365,7 +5147,7 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
+        "commercial": "refuse",
         "partage": "inconnu",
         "telechargement": "inconnu",
         "export": "inconnu"
@@ -4384,6 +5166,21 @@
         "prochaine_action": "Identifier modèle d’aléa/risque, version, licence commerciale et période de retour.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://zenodo.org/records/8409647",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.globalquakemodel.org/",
+        "urls": [
+          "https://zenodo.org/records/8409647",
+          "https://www.globalquakemodel.org/product/global-exposure-model"
+        ],
+        "constat": "Dépôt Zenodo de la carte d'aléa et page du modèle d'exposition lus : version, contenu, licence CC BY-NC-SA 4.0, licence commerciale sur demande.",
+        "droits_motif": "CC BY-NC-SA 4.0 : usage commercial explicitement exclu (refusé) ; les autres usages ne sont permis qu'à des fins non commerciales, ce qui dépend de la nature de l'exploitation Fadi (non qualifiée) : inconnus.",
+        "manques": "Licence commerciale GEM à demander ; version la plus récente ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4391,17 +5188,17 @@
       "producteur": "CRED / UCLouvain",
       "jeu_ou_service": "EM-DAT catastrophes et dommages",
       "territoire_declare": "Pays/événements",
-      "url_documentaire": "https://www.emdat.be/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Accès selon compte et licence",
-      "formats": "Tableaux",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://doc.emdat.be/docs/legal/terms-of-use/",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Compte après acceptation des conditions ; accès gratuit réservé aux organismes académiques, à but non lucratif, publics internationaux et médias ; licence annuelle payante pour tout autre usager",
+      "formats": "Tableaux (export du portail)",
+      "licence_indicative": "Conditions d'utilisation EM-DAT (CRED / UCLouvain) ; licence commerciale distincte",
       "politique_candidate": [
         "Permanent"
       ],
-      "limites": "Biais déclaratifs et granularité pays ; droits commerciaux à vérifier",
-      "statut": "candidate",
+      "limites": "Biais déclaratifs et granularité pays/événement ; usage commercial seulement sous licence annuelle écrite",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4410,10 +5207,10 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
+        "commercial": "refuse",
+        "partage": "refuse",
         "telechargement": "inconnu",
-        "export": "inconnu"
+        "export": "refuse"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4429,25 +5226,39 @@
         "prochaine_action": "Portail non restitué. Examiner conditions d’accès EM-DAT et droit commercial; événements agrégés.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://doc.emdat.be/docs/legal/terms-of-use/",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.emdat.be/",
+        "urls": [
+          "https://doc.emdat.be/docs/legal/terms-of-use/"
+        ],
+        "constat": "Conditions d'utilisation EM-DAT lues : public admis, interdictions, citation obligatoire.",
+        "droits_motif": "Les conditions interdisent toute rediffusion de la base ou d'une partie substantielle, les bases dérivées et l'usage commercial sans licence : partage, export et commercial refusés ; les autres usages dépendent du statut de l'usager (non qualifié) : inconnus.",
+        "manques": "Statut de Fadi au regard des conditions ; licence commerciale ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-CLIMATECENTRAL",
       "producteur": "Climate Central",
-      "jeu_ou_service": "Coastal Risk Screening / CoastalDEM",
+      "jeu_ou_service": "CoastalDEM v3.0 (MNT côtier mondial 30 m)",
       "territoire_declare": "Monde selon produit",
-      "url_documentaire": "https://www.climatecentral.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Consultation et accès sous licence selon produit",
-      "formats": "Cartes/raster si accord",
-      "licence_indicative": "Commerciale à qualifier",
+      "url_documentaire": "https://www.climatecentral.org/climate-services/coastaldem",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Licence annuelle payante via l'équipe commerciale ; échantillon téléchargeable ; licences par pays possibles",
+      "formats": "Raster livré par téléchargement (format non précisé sur la page lue)",
+      "licence_indicative": "Produit commercial sous accord de licence annuel ; « AS IS » ; conditions d'utilisation Climate Central",
       "politique_candidate": [
         "Distant",
         "Hybride"
       ],
-      "limites": "Présélection, pas dimensionnement hydraulique",
-      "statut": "candidate",
+      "limites": "Présélection, pas dimensionnement hydraulique ; produit modélisé ; jusqu'à 120 m au-dessus de la marée haute ; l'outil gratuit Coastal Risk Finder n'est pas un accès au jeu",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4475,24 +5286,38 @@
         "prochaine_action": "Identifier CoastalDEM et scénarios; demander licence commerciale, ne pas déduire risque réglementaire.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://www.climatecentral.org/climate-services/coastaldem",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://www.climatecentral.org/",
+        "urls": [
+          "https://www.climatecentral.org/climate-services/coastaldem"
+        ],
+        "constat": "Page produit CoastalDEM lue : version 3.0, résolution, couverture, mode de licence commerciale.",
+        "droits_motif": "Droits fixés par un contrat non publié : aucun usage qualifiable sans l'accord.",
+        "manques": "Contrat de licence et prix ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
       "id": "GL-VIIRS",
       "producteur": "Earth Observation Group / NOAA VIIRS",
-      "jeu_ou_service": "Nighttime lights composites",
+      "jeu_ou_service": "VIIRS Nighttime Lights annuels (VNL V2.1 / V2.2) de l'Earth Observation Group",
       "territoire_declare": "Monde",
-      "url_documentaire": "https://eogdata.mines.edu/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "Fichiers et conditions d'accès à qualifier",
-      "formats": "GeoTIFF",
-      "licence_indicative": "À qualifier",
+      "url_documentaire": "https://eogdata.mines.edu/products/vnl",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Téléchargement de fichiers sur eogdata.mines.edu (compte EOG signalé sur le site ; obligation non précisée pour VNL)",
+      "formats": "GeoTIFF compressé (gz) EPSG:4326",
+      "licence_indicative": "« Many of the VIIRS Nighttime Lights data are available under CC BY 4.0 » ; document de licence distinct non lu",
       "politique_candidate": [
         "Hybride"
       ],
-      "limites": "Radiance nocturne, pas pollution lumineuse au niveau du sol",
-      "statut": "candidate",
+      "limites": "Radiance nocturne, pas pollution lumineuse au niveau du sol ; composites V2 2012–2020, V2.1/V2.2 plus récents",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4520,6 +5345,20 @@
         "prochaine_action": "Identifier composite annuel EOG, version, masques et licence du produit choisi.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://eogdata.mines.edu/products/vnl",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://eogdata.mines.edu/",
+        "urls": [
+          "https://eogdata.mines.edu/products/vnl"
+        ],
+        "constat": "Page VNL lue : produits, versions, formats, mention de licence partielle.",
+        "droits_motif": "La page ne rattache pas CC BY 4.0 à un produit précis (« many ») : droits inconnus tant que le document de licence du produit retenu n'est pas lu.",
+        "manques": "Document de licence par produit ; modalités de compte ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4671,18 +5510,18 @@
       "producteur": "OneGeology / services géologiques nationaux",
       "jeu_ou_service": "Catalogue géologique",
       "territoire_declare": "Monde selon services",
-      "url_documentaire": "https://onegeology.org/",
-      "niveau_preuve": "C",
-      "preuve": "Candidat à investiguer : produit, accès ou couverture à confirmer",
-      "acces": "WMS/WFS selon fournisseur",
-      "formats": "SIG",
-      "licence_indicative": "Licence par service",
+      "url_documentaire": "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf",
+      "niveau_preuve": "D",
+      "preuve": "Documentation de produit ou service consultée (SU-2)",
+      "acces": "Portail OneGeology agrégeant des services OGC (WMS/WFS) des services géologiques ; conditions de chaque fournisseur dans le GetCapabilities ou la page de téléchargement",
+      "formats": "Services OGC WMS/WFS",
+      "licence_indicative": "Politique de propriété intellectuelle OneGeology (août 2015) : droits conservés par chaque fournisseur ; licence par service",
       "politique_candidate": [
         "Distant",
         "Hybride"
       ],
-      "limites": "Échelle et couverture variables ; pas sondages géotechniques",
-      "statut": "candidate",
+      "limites": "Échelle et couverture variables ; pas sondages géotechniques ; présence d'un service marocain non vérifiée",
+      "statut": "documentee_a_qualifier",
       "verification_connecteur": "non_testee",
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
@@ -4711,6 +5550,20 @@
         "prochaine_action": "Identifier service national OneGeology, WMS/WFS, échelle et licence du fournisseur.",
         "test_connecteur": "non_execute",
         "decision": "maintenir_candidat"
+      },
+      "preuve_licence_url": "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "documentation_consultee",
+        "url_precedente": "https://onegeology.org/",
+        "urls": [
+          "https://onegeology.org/docs/OneGeologyIntellectualPropertyRights200815-English.pdf"
+        ],
+        "constat": "Politique IPR OneGeology lue : rôle de catalogue, droits par fournisseur, gratuité générale, services payants possibles.",
+        "droits_motif": "La politique renvoie aux conditions de chaque fournisseur (« generally yes » pour le commercial, sous réserve de droits de tiers) : aucun usage qualifiable sans le service précis.",
+        "manques": "Service national pertinent (Maroc) et ses conditions ; connecteur non testé.",
+        "test_connecteur": "non_execute",
+        "decision": "promu_D_a_qualifier_avant_exploitation"
       }
     },
     {
@@ -4737,7 +5590,7 @@
         "stockage": "inconnu",
         "calcul": "inconnu",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
+        "commercial": "refuse",
         "partage": "inconnu",
         "telechargement": "inconnu",
         "export": "inconnu"
@@ -4757,6 +5610,19 @@
         "prochaine_action": "Identifier produit activité et licence, pas de présomption de pêche réelle.",
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
+      },
+      "preuve_licence_url": "https://globalfishingwatch.org/our-apis/documentation/docs/license-rate-limits",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://globalfishingwatch.org/our-apis/documentation/docs/license-rate-limits"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Services GFW sous CC BY-NC 4.0, usage non commercial seulement ; licence propre à chaque jeu.",
+        "manques": "Licence du jeu précis ; nature non commerciale de Fadi.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
       }
     },
     {
@@ -4827,14 +5693,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4854,7 +5720,20 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite."
+      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite.",
+      "preuve_licence_url": "https://www.data.gouv.fr/datasets/referentiel-a-grande-echelle-rge/informations",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.data.gouv.fr/datasets/referentiel-a-grande-echelle-rge/informations"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Référentiel à grande échelle (dont BD TOPO et RGE ALTI) sous Licence Ouverte / Open Licence 2.0 (Etalab), usage commercial compris.",
+        "manques": "Autres « référentiels » de la fiche à vérifier produit par produit.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-FR-DVF",
@@ -4876,13 +5755,13 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
         "tuiles": "inconnu",
-        "commercial": "inconnu",
+        "commercial": "autorise",
         "partage": "inconnu",
-        "telechargement": "inconnu",
+        "telechargement": "autorise",
         "export": "inconnu"
       },
       "autorisation_exploitation": false,
@@ -4903,7 +5782,19 @@
         "decision": "a_qualifier_avant_exploitation"
       },
       "preuve_licence_url": "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres",
-      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite."
+      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite.",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.data.gouv.fr/datasets/demandes-de-valeurs-foncieres"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Licence Ouverte 2.0, mais conditions légales spécifiques (art. R112 A-3 LPF, décret 2018-1350) : pas de réidentification, pas d'indexation par les moteurs de recherche ; la diffusion (tuiles, partage, export) doit les respecter : inconnue.",
+        "manques": "Lecture des conditions générales d'utilisation DVF jointes aux fichiers.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-CH-SWISSTOPO",
@@ -4925,14 +5816,14 @@
       "couverture_effective": "inconnue",
       "stockage_effectif": "inconnu",
       "droits": {
-        "consultation": "inconnu",
-        "stockage": "inconnu",
-        "calcul": "inconnu",
-        "tuiles": "inconnu",
-        "commercial": "inconnu",
-        "partage": "inconnu",
-        "telechargement": "inconnu",
-        "export": "inconnu"
+        "consultation": "autorise",
+        "stockage": "autorise",
+        "calcul": "autorise",
+        "tuiles": "autorise",
+        "commercial": "autorise",
+        "partage": "autorise",
+        "telechargement": "autorise",
+        "export": "autorise"
       },
       "autorisation_exploitation": false,
       "attributs_confirmes": [],
@@ -4952,7 +5843,20 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite."
+      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite.",
+      "preuve_licence_url": "https://www.swisstopo.admin.ch/ogd-conditions",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.swisstopo.admin.ch/ogd-conditions"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Conditions OGD swisstopo : utiliser, diffuser, rendre accessible et utiliser commercialement, source obligatoire.",
+        "manques": "La page ne liste pas les produits ; appartenance de swissBUILDINGS3D, swissALTI3D, swissTLM3D aux géodonnées gratuites à confirmer sur la fiche produit.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "GL-CH-OFS",
@@ -5003,7 +5907,20 @@
         "test_connecteur": "non_execute",
         "decision": "a_qualifier_avant_exploitation"
       },
-      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite."
+      "rattachement_taxonomique": "Pistes documentaires à vérifier pour les produits et territoires France/Suisse uniquement; aucune couverture ni autorisation déduite.",
+      "preuve_licence_url": "https://www.bfs.admin.ch/bfs/en/home/bfs/bundesamt-statistik/nutzungsbedingungen.html",
+      "revue_su2": {
+        "date": "2026-12-05",
+        "niveau": "licence_consultee",
+        "urls": [
+          "https://www.bfs.admin.ch/bfs/en/home/bfs/bundesamt-statistik/nutzungsbedingungen.html"
+        ],
+        "constat": "Page de licence lue.",
+        "droits_motif": "Conditions OFS par étiquette (OPEN, OPEN BY, OPEN ASK, OPEN BY ASK) : à lire jeu par jeu.",
+        "manques": "Étiquette de RegBL et des statistiques retenues.",
+        "test_connecteur": "non_execute",
+        "decision": "droits_qualifies_selon_licence"
+      }
     },
     {
       "id": "PRIVATE-SURVEY",
@@ -9270,5 +10187,5 @@
       }
     ]
   },
-  "revision_parent_sha256": "6e779a482ea0a2622b3409bda16e6e7d665468047925dcc7eca42bc898e6bb55"
+  "revision_parent_sha256": "01ff54f1c4a958377ec9ce9959a1b0c4d7d9d44035f0248d3d4f36e96e46a624"
 }

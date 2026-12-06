@@ -37,6 +37,9 @@ export const TABLES_FICHIERS: Readonly<Record<EspaceFichiers, DescriptionTable>>
   drawing_exports: { mime: "mime", empreinte: "empreinte", ecrireEmpreinte: true },
   volumes: { mime: "mime", empreinte: "id", ecrireEmpreinte: false },
   com_pieces: { mime: "mime", empreinte: "empreinte", ecrireEmpreinte: false },
+  // F12, lot 5c : l'identifiant d'un original est son empreinte ; un dérivé garde la sienne dans `empreinte`.
+  sandbox_textures: { mime: "mime", empreinte: "id", ecrireEmpreinte: false },
+  sandbox_textures_derives: { mime: "mime", empreinte: "empreinte", ecrireEmpreinte: true },
 });
 
 export interface BilanTable {

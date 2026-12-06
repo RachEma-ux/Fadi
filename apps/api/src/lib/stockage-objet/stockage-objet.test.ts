@@ -225,10 +225,10 @@ describe("BD-9.1 — envoi en flux", () => {
   });
 });
 
-/** Base simulée : quatre tables, lignes en mémoire ; seules les requêtes de la reprise sont reconnues. */
+/** Base simulée : six tables, lignes en mémoire ; seules les requêtes de la reprise sont reconnues. */
 class BaseSimulee implements Requeteur {
   tables: Record<string, Map<string, { content: Buffer | null; objet_cle: string | null; size: number; mime: string; empreinte: string | null }>> = {
-    step_files: new Map(), drawing_exports: new Map(), volumes: new Map(), com_pieces: new Map(),
+    step_files: new Map(), drawing_exports: new Map(), volumes: new Map(), com_pieces: new Map(), sandbox_textures: new Map(), sandbox_textures_derives: new Map(),
   };
   /** Simule une écriture concurrente juste avant l'UPDATE. */
   avantMaj: (() => void) | null = null;

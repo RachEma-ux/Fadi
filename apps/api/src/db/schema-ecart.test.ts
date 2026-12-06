@@ -54,6 +54,9 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_exigences_ensembles",
   // F12, lot 3 (migration 0022) : nuanciers importés par l'administrateur.
   "public.sandbox_nuanciers_teintes",
+  // F12, lot 5c (migration 0031) : originaux des textures et leurs dérivés (base ou stockage objet).
+  "public.sandbox_textures",
+  "public.sandbox_textures_derives",
   "public.sandbox_consultations",
   "public.sandbox_fichiers_extensions",
   "public.sandbox_fonds_originaux",
@@ -78,6 +81,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.geodata_registre_chargements", "public.geodata_registre_domaines", "public.geodata_registre_familles",
   "public.geodata_registre_liens", "public.geodata_registre_niveaux_preuve", "public.geodata_registre_sources",
   "public.geodata_registre_sous_familles",
+  // GeoData « Source universelle », SU-4 (migration 0026) : correspondances de la matrice de disponibilité.
+  "public.geodata_disponibilite_chargements", "public.geodata_disponibilite_fiches", "public.geodata_disponibilite_territoires",
   // GeoData terrain (TER-02, #383).
   "public.geodata_terrain_evenements", "public.geodata_terrain_fichiers", "public.geodata_terrain_traitements", "public.geodata_terrain_versions",
 ];
