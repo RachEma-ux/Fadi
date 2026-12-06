@@ -21,6 +21,10 @@
 import { contexte, type Contexte, type Id, type Modele } from "./geometrie-libre.js";
 import { creerFonctionsPlanche, ErreurScript, MAX_COPIES_SCRIPT, type CleErreurScript, type FonctionScript } from "./scripts.js";
 
+import { effetsNatifs, estActionNative, executerActionNative, type IdActionNative } from "./agents-actions-natives.js";
+type ActionScriptAgent = Extract<FonctionScript, "ligne"|"rectangle"|"boite"|"pousser"|"deplacer"|"copier"|"tourner"|"grouper"|"composant"|"effacer">;
+export type IdActionAgent = ActionScriptAgent | IdActionNative;
+
 export const CONTRAT_ACTIONS_AGENT = "planche-actions/1";
 
 /** Bornes d'une proposition. */
@@ -33,7 +37,7 @@ export const MAX_PORTEE = 10_000;
 // ————————————————————————————————————————————————————————————— Catalogue
 
 /** Genre d'un paramètre : longueurs et points en mètres, angles en degrés. */
-export type GenreParametre = "point" | "vecteur" | "nombre" | "positif" | "entier" | "id" | "ids" | "texte";
+export type GenreParametre = "point" | "vecteur" | "nombre" | "positif" | "entier" | "id" | "ids" | "texte" | "reference-metier";
 
 export interface ParametreAction {
   readonly nom: string;
@@ -46,7 +50,7 @@ export interface ParametreAction {
 
 export interface ActionAgent {
   /** Identifiant stable de l'action (celui de la fonction de dessin des scripts). */
-  readonly id: FonctionScript;
+  readonly id: IdActionAgent;
   readonly titre: string;
   readonly description: string;
   readonly parametres: readonly ParametreAction[];
@@ -73,6 +77,12 @@ export const CATALOGUE_AGENT: readonly ActionAgent[] = Object.freeze([
   { id: "grouper", titre: "Créer un groupe", rend: "id", description: "Groupe des éléments en un objet ; rend l'objet.", parametres: [ELEMENTS, p("nom", "texte", "Nom de l'objet.", false)] },
   { id: "composant", titre: "Créer un composant", rend: "id", description: "Fait des éléments un composant ; rend l'objet.", parametres: [ELEMENTS, p("nom", "texte", "Nom du composant.", false)] },
   { id: "effacer", titre: "Effacer", rend: "rien", description: "Efface des éléments.", parametres: [ELEMENTS] },
+  {id:"declarerlocal",titre:"Déclarer un local",rend:"rien",description:"Associe un local à une face horizontale de la portée.",parametres:[p("face","id","Face horizontale racine."),p("numero","texte","Numéro explicite."),p("nom","texte","Nom du local."),p("usage","texte","Usage déclaré.",false)]},
+  {id:"rattacherniveau",titre:"Rattacher au niveau",rend:"rien",description:"Rattache l’objet de la portée à un niveau existant, sans déplacer sa géométrie.",parametres:[p("objet","id","Occurrence racine."),p("niveau","reference-metier","Identifiant exact d’un niveau existant, lu seulement.")]},
+  {id:"dimensionnerbaie",titre:"Redimensionner une baie",rend:"rien",description:"Régénère le mur natif sélectionné ; les baies et refus de percement restent contrôlés.",parametres:[p("mur","id","Occurrence du mur racine."),p("baie","reference-metier","Identifiant de la baie de ce mur."),p("largeur","positif","Largeur souhaitée.",true,"m"),p("hauteur","positif","Hauteur souhaitée.",true,"m")]},
+  {id:"epaissirdalle",titre:"Modifier l’épaisseur d’une dalle",rend:"rien",description:"Régénère la dalle native sélectionnée en conservant ses trémies et son niveau.",parametres:[p("dalle","id","Occurrence de la dalle."),p("epaisseur","positif","Épaisseur souhaitée.",true,"m")]},
+  {id:"epaissirtoiture",titre:"Modifier l’épaisseur d’une toiture",rend:"rien",description:"Régénère la toiture native sans changer sa pente ni sa forme.",parametres:[p("toiture","id","Occurrence de la toiture."),p("epaisseur","positif","Épaisseur souhaitée.",true,"m")]},
+  {id:"elargirescalier",titre:"Modifier la largeur d’un escalier",rend:"rien",description:"Régénère une volée droite native intacte, en conservant le niveau, la position et l’identité.",parametres:[p("escalier","id","Occurrence de la volée droite native."),p("largeur","positif","Largeur souhaitée.",true,"m")]},
 ].map((a) => Object.freeze({ ...a, parametres: Object.freeze(a.parametres) })) as ActionAgent[]);
 
 const PAR_ID: ReadonlyMap<string, ActionAgent> = new Map(CATALOGUE_AGENT.map((a) => [a.id, a]));
@@ -90,6 +100,7 @@ function schemaParametre(q: ParametreAction): Record<string, unknown> {
     case "positif": return { type: "number", exclusiveMinimum: 0, ...d };
     case "entier": return { type: "integer", minimum: 1, maximum: MAX_COPIES_SCRIPT, ...d };
     case "id": return { ...SCHEMA_REF, ...d };
+    case "reference-metier": return {...SCHEMA_REF,pattern:"^[a-zA-Z][a-zA-Z0-9-]{0,79}$",...d};
     case "ids": return { anyOf: [SCHEMA_REF, { type: "array", items: SCHEMA_REF, minItems: 1 }], ...d };
     case "texte": return { type: "string", maxLength: MAX_NOM_PROPOSITION, ...d };
   }
@@ -108,7 +119,7 @@ export function schemaAction(a: ActionAgent): Record<string, unknown> {
 // ————————————————————————————————————————————————————————————— Proposition
 
 export interface ActionProposee {
-  readonly action: FonctionScript;
+  readonly action: IdActionAgent;
   readonly params: Readonly<Record<string, unknown>>;
 }
 
@@ -146,6 +157,7 @@ function genreValide(g: GenreParametre, v: unknown): boolean {
     case "positif": return typeof v === "number" && Number.isFinite(v) && v > 0;
     case "entier": return typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_COPIES_SCRIPT;
     case "id": return estRef(v);
+    case "reference-metier": return typeof v==="string" && /^[a-zA-Z][a-zA-Z0-9-]{0,79}$/.test(v);
     case "ids": return estRef(v) || (Array.isArray(v) && v.length > 0 && v.every(estRef));
     case "texte": return typeof v === "string" && v.length <= MAX_NOM_PROPOSITION;
   }
@@ -221,7 +233,7 @@ export interface OptionsAblanc {
 }
 
 export type RefusAblanc =
-  | { readonly genre: "action"; readonly action: number; readonly cle: CleErreurScript | "reference"; readonly message: string }
+  | { readonly genre: "action"; readonly action: number; readonly cle: CleErreurScript | "reference" | "natif"; readonly message: string }
   | { readonly genre: "hors_portee"; readonly elements: readonly Id[]; readonly message: string }
   | { readonly genre: "portee_invalide"; readonly message: string };
 
@@ -258,7 +270,9 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
   const refuser = (refus: RefusAblanc): ResultatAblanc => ({ ok: false, modele, refus });
   if (options.portee && options.portee.length > MAX_PORTEE) return refuser({ genre: "portee_invalide", message: `Portée : au plus ${MAX_PORTEE} éléments.` });
   const avant = contexte(modele, dans);
-  const f = creerFonctionsPlanche(modele, { ...(dans !== undefined ? { dans } : {}), ...(options.selection ? { selection: options.selection } : {}) });
+  const opts={ ...(dans !== undefined ? { dans } : {}), ...(options.selection ? { selection: options.selection } : {}) };
+  let f=creerFonctionsPlanche(modele,opts);
+  const effetsMetier=new Set<Id>();
   const resultats: (Id | readonly Id[] | null)[] = [];
   const admis=options.controlerChaqueEtape&&options.portee?new Set(options.portee):null;
   const refusPortee=(elements:readonly Id[])=>refuser({genre:"hors_portee",elements:[...new Set(elements)].sort(),
@@ -293,11 +307,24 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
       });
       // Paramètre facultatif absent en dernière position : la fonction garde sa valeur par défaut.
       while (args.length > 0 && args[args.length - 1] === undefined) args.pop();
-      const r = f.api[def.id](...args);
+      let r: unknown;
+      let supplement:readonly Id[]=[];
+      const id=def.id;
+      if(estActionNative(id)){
+        if(dans!==undefined)return refuser({genre:"action",action:i,cle:"natif",message:`${id} : contexte racine requis.`});
+        const avantNatif=f.modele();
+        const x=executerActionNative(id,avantNatif,args);
+        if(!x.ok)return refuser({genre:"action",action:i,cle:"natif",message:`${id} : ${x.erreur}.`});
+        supplement=effetsNatifs(avantNatif,x.modele);
+        for(const k of supplement)effetsMetier.add(k);
+        f=creerFonctionsPlanche(x.modele,opts);
+        r=null;
+      }else r=f.api[id](...args);
       if(admis){
         const apres=contexte(f.modele(),dans);
         const b=bilanEntre(avantEtape,apres);
-        const hors=[...b.modifies,...b.effaces].filter(id=>!admis.has(id));
+        const nouveaux=new Set(b.crees);
+        const hors=[...b.modifies,...b.effaces,...supplement].filter(id=>!admis.has(id)&&!nouveaux.has(id));
         if(hors.length)return refusPortee(hors);
         for(const id of b.crees)admis.add(id);
         avantEtape=apres;
@@ -311,7 +338,13 @@ export function executerAblanc(proposition: PropositionAgent, modele: Modele, op
     }
   }
   const obtenu = f.modele();
-  const bilan = bilanEntre(avant, contexte(obtenu, dans));
+  const ecart=bilanEntre(avant,contexte(obtenu,dans));
+  const creesEffaces=new Set([...ecart.crees,...ecart.effaces]);
+  const encore=contexte(obtenu,dans);
+  const nouveaux=effetsMetier.size?effetsNatifs(modele,obtenu):[];
+  const modifies=[...new Set([...ecart.modifies,...nouveaux.filter(k=>effetsMetier.has(k)&&!creesEffaces.has(k)&&
+    (Object.hasOwn(encore.occurrences,k)||Object.hasOwn(encore.faces,k)))])].sort();
+  const bilan={...ecart,modifies};
   if (options.portee) {
     const admis = new Set<Id>([...options.portee, ...bilan.crees]);
     const hors = [...bilan.modifies, ...bilan.effaces].filter((id) => !admis.has(id)).sort();

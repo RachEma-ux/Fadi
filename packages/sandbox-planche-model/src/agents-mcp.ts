@@ -16,6 +16,7 @@
  * Pur : ni réseau, ni base, ni horloge.
  */
 import { CATALOGUE_AGENT,schemaAction } from "./agents-planche.js";
+import { estActionNative,GROUPES_ACTIONS_NATIVES } from "./agents-actions-natives.js";
 import { lireDemandeProposition,lireDemandeScriptAgent } from "./agents-propositions.js";
 import { IDENTIFIANT_PLANCHE } from "./enregistrement-serveur.js";
 
@@ -130,7 +131,7 @@ export function argumentsMcpPlancheInvalides(outil: OutilMcpPlanche, args: unkno
   return outil.name==="planche_proposer_script"&&!lireDemandeScriptAgent(a["lot"])?"lot : script proposé invalide":null;
 }
 
-export const catalogueMcpProposition=()=>CATALOGUE_AGENT.map(a=>({action:a.id,titre:a.titre,description:a.description,params:schemaAction(a),rend:a.rend}));
+export const catalogueMcpProposition=()=>CATALOGUE_AGENT.map(a=>({action:a.id,titre:a.titre,description:a.description,params:schemaAction(a),rend:a.rend, groupe:estActionNative(a.id)?GROUPES_ACTIONS_NATIVES[a.id]:"dessin", approbationRequise:true}));
 
 /** Portée d'un jeton : une Planche (son identifiant) ou toutes les Planches du compte (`null`). */
 export type PorteeJetonAgent = string | null;

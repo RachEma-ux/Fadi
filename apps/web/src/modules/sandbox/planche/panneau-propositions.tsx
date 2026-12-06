@@ -25,8 +25,8 @@ const EXECUTION = {
   syntaxe: "refusee", execution: "refusee", import: "refusee", base: "base",
   point: "parametreInvalide", nombre: "parametreInvalide", positif: "parametreInvalide", entier: "parametreInvalide",
   identifiants: "reference", vide: "sansElements", introuvable: "introuvable", parametre: "parametreProjet",
-  face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference",
-} as const satisfies Record<CleErreurScript | "reference", string>;
+  face: "face", arete: "arete", limite: "limiteExecution", texte: "limiteExecution", reference: "reference", natif: "natif",
+} as const satisfies Record<CleErreurScript | "reference" | "natif", string>;
 
 function messageErreur(retour: EchecPropositionLocale): string {
   const titre = t(LIBELLE_ERREUR[retour.raison]);

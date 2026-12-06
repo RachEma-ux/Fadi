@@ -8,6 +8,7 @@
  * montre ce que l'agent a lu. Rien n'est écrit dans la Planche par l'agent.
  */
 import { PanneauPropositionsAgents,type PropsPropositionsAgents } from "./panneau-propositions-agents";
+import { CatalogueAgents } from "./catalogue-agents";
 import { useCallback, useEffect, useState } from "react";
 import { JOURS_JETON_AGENT, MAX_NOM_JETON_AGENT, type Pictogramme as PictogrammeRegistre } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
@@ -181,6 +182,7 @@ export function PanneauAgents({ plancheId, nomPlanche, picto, origine, onFermer,
       <div className="canevas-panneau-corps planche-agents-corps">
         <p className="planche-agents-note">{t("planche.agents.note")}</p>
         {propositions&&<PanneauPropositionsAgents key={plancheId} planche={plancheId} {...propositions}/>}
+        <CatalogueAgents />
       {demandes.length>0&&<section aria-label={t("planche.agents.vue.titre")} data-planche-agents-vue>
           <h4>{t("planche.agents.vue.titre")}</h4>
           {demandes.map(d=><div key={d.id} data-planche-agents-demande={d.id}>

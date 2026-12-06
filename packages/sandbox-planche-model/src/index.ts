@@ -199,3 +199,4 @@ export * from "./chantier-feuille-rendu.js";
 export * from "./comparaison-documentaire.js";
 
 export * from "./agents-script-propose.js";
+export * from "./agents-actions-natives.js";

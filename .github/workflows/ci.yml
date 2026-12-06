@@ -1381,6 +1381,11 @@ jobs:
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-blender node apps/web/e2e/planche-blender.mjs 2>&1 | tee -a e2e.log
+      - name: Recette « Agents » catalogue métier (F23, lot 5) — catalogue filtrable sans exécution, opérations exposées et non exposées avec motif, refus hors portée, opération native appliquée seulement après le clic, en une étape (apps/web/e2e/planche-agents-catalogue.mjs)
+        if: ${{ matrix.shard == 'atelier' }}
+        run: |
+          set -o pipefail
+          OUT=atelier-captures/planche-agents-catalogue node apps/web/e2e/planche-agents-catalogue.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Historique d'un objet » de la Planche (F19, lot 2) — Maj+L, H et clic droit ; section d'Info entité (séance, jalons, « non disponible » au-delà) ; rétablir cet objet seul en une opération, Annuler la défait (apps/web/e2e/planche-historique-objet.mjs)
         if: ${{ matrix.shard == 'planche' }}
         run: |
