@@ -57,6 +57,8 @@ export function fenetrePourRole(role: RoleDocumentaire, w: FenetreVue): boolean 
   if (role === "coupe") return w.nature === "coupe" || (w.nature === undefined && w.coupe !== null && w.coupe !== "aucune");
   if (/^facade-[1-4]$/.test(role)) return !w.elevation && w.nature === undefined && w.scene !== null && w.coupe === "aucune";
   if (role === "comparatif") return w.nature !== "perspective";
+  // (Codex #731) Le plan d'implantation PC2 est la vue de dessus native : une scène (façade, oblique) n'en est pas un.
+  if (role === "implantation") return !w.elevation && w.nature === undefined && w.scene === null && w.coupe === "aucune";
   return !w.elevation && (w.nature === undefined || w.nature === "plan-etage") &&
     (w.coupe === "aucune" || w.nature === "plan-etage");
 }

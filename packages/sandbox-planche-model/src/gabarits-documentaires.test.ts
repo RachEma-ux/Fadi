@@ -38,6 +38,15 @@ describe("C2 D7 · gabarits de feuilles natifs", () => {
     expect(etatsGabaritDocumentaire(f, page.fenetres)).toEqual([{role: "implantation", etat: "prete", fenetre: c.id}]);
     expect(etatsGabaritDocumentaire(f, [{id: c.id, depasse: true}])[0]?.etat).toBe("perimee");
   });
+  it("refuse une scène (façade ou oblique) comme plan d'implantation PC2 (Codex #731)", () => {
+    const avecScene = modifierAnnotations(sol, (x) => { x.scenes["s1"] = {id: "s1", nom: "Façade", position: {x: 0, y: -10, z: 0}, cible: {x: 0, y: 0, z: 0}, projection: "parallele", champDeVision: 40}; }).modele;
+    const a = ok(creerFeuilleDepuisGabarit(avecScene, "pc2", "Plan d’implantation", 100));
+    const b = ok(ajouterFenetre(a.modele, a.id, {...w, scene: "s1"}));
+    expect(lierRoleDocumentaire(b.modele, a.id, "implantation", b.id)).toEqual({ok: false, erreur: "nature"});
+    const f0 = b.modele.annotations!.feuilles![a.id]!;
+    const f = {...f0, gabaritDocumentaire: {...f0.gabaritDocumentaire!, liens: {implantation: b.id}}};
+    expect(etatsGabaritDocumentaire(f, [{id: b.id}])[0]?.etat).toBe("perimee");
+  });
   it("ne réutilise pas l'identifiant d’une source disparue ; le brouillon n'est pas émis", () => {
     const a = ok(creerFeuilleDepuisGabarit(sol, "pc2", "Plan d’implantation", 100));
     const b = ok(ajouterFenetre(a.modele, a.id, w));
