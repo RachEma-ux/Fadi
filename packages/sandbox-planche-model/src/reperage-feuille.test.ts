@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { REGLAGES_DEFAUT } from "./annotations.js";
-import { lireGabarit } from "./balises-l4.js";
+import { gabaritDeLaPlanche, lireGabarit, symbolesGabarit } from "./balises-l4.js";
 import { lireModelePlanche } from "./delta.js";
 import { ajouterFenetre, ajouterFleche, ajouterSurface, composerFeuille, creerFeuille, definirNote, modifierFenetre, modifierSurface, modifierSymbole, poserNote, poserPointCoordonne, poserSymbole, poserTableauPoints, retirerNote, retirerPointCoordonne, svgFeuille } from "./feuilles.js";
 import { type Id, type Modele, ajouterRectangle, creerGroupeDepuisFaces, modeleVide, modifierAnnotations } from "./geometrie-libre.js";
@@ -30,6 +30,23 @@ const feuille = (m: Modele, f: Id) => m.annotations!.feuilles![f]!;
 const svg = (m: Modele, f: Id) => svgFeuille(composerFeuille(m, feuille(m, f), L));
 
 describe("points coordonnés (212)", () => {
+  it("D5 : le tableau lié suit un sommet déplacé, conserve les points fixes et signale une référence disparue", () => {
+    const { m, f, w } = base();
+    const sommet = Object.keys(m.racine.sommets)[0]!;
+    const original = m.racine.sommets[sommet]!;
+    const a = ok(poserPointCoordonne(m, f, w, original.position, sommet));
+    const b = ok(poserPointCoordonne(a.modele, f, w, v3(20, 10, 0)));
+    const t = ok(poserTableauPoints(b.modele, f, { x: 300, y: 40, systeme: "local" }));
+    const mod = { ...t.modele, racine: { ...t.modele.racine, sommets: { ...t.modele.racine.sommets, [sommet]: { ...original, position: v3(3, 4, 0) } } } };
+    expect(lignesPoints(mod, feuille(mod, f), "local", ",")?.lignes).toEqual([["P1", "3,000", "4,000", "0,000"], ["P2", "20,000", "10,000", "0,000"]]);
+    expect(csvPoints(mod, feuille(mod, f), "local", ",")).toContain("P1;3,000;4,000;0,000");
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(t.modele)))?.annotations?.feuilles?.[f]?.fenetres[0]?.pointsCoordonnes?.[0]?.sommet).toBe(sommet);
+    const { [sommet]: _absent, ...sommets } = t.modele.racine.sommets;
+    const sans = { ...t.modele, racine: { ...t.modele.racine, sommets } };
+    expect(csvPoints(sans, feuille(sans, f), "local", ",")).toContain("P1;non évaluée;non évaluée;non évaluée");
+    expect(poserPointCoordonne(sans, f, w, original.position, sommet)).toEqual({ ok: false, erreur: "points" });
+  });
+
   it("P1, P2 numérotés sur la feuille ; tableau local, projeté refusé sans point de base", () => {
     const { m, f, w } = base();
     const a = ok(poserPointCoordonne(m, f, w, v3(0, 0, 0)));
@@ -120,6 +137,25 @@ describe("symboles 2D et flèches (159)", () => {
   const svgArbre = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/><line x1="0" y1="5" x2="10" y2="5"/><path d="M5 0 L5 10 C 1 1 2 2 3 3"/></svg>';
   const svgArbreSimple = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="5"/><line x1="0" y1="5" x2="10" y2="5"/></svg>';
   const gabarit = JSON.stringify({ format: "fadi-gabarit/1", nom: "Agence", source: "Essai", balises: [{ nom: "A", couleur: "#000000" }], symboles: [{ nom: "Arbre", svg: svgArbre, taille: 6, reel: true }, { nom: "Arbre simple", svg: svgArbreSimple, taille: 6, reel: true }] });
+
+  it("D5 : le détail type d’agence est conservé à l’import, à la réouverture et au réexport du gabarit", () => {
+    const { m, f, w } = base();
+    const donnees = JSON.parse(gabarit);
+    donnees.symboles[1].categorie = "detail-type";
+    const texte = JSON.stringify(donnees);
+    const g = modifierAnnotations(m, (a) => {
+      a.balises["b1"] = { id: "b1", nom: "A", couleur: "#000000", visible: true };
+      a.reglages = { ...(a.reglages ?? REGLAGES_DEFAUT), gabarit: { nom: "Agence", source: "Essai", nomFichier: "agence.json", texte, scenesTypes: [] } };
+    }).modele;
+    const rouvert = lireModelePlanche(JSON.parse(JSON.stringify(g)))!;
+    expect(symbolesGabarit(rouvert).map((x) => x.categorie ?? null)).toEqual([null, "detail-type"]);
+    const exporte = ok(lireGabarit(JSON.stringify(gabaritDeLaPlanche(rouvert, "Agence", "Essai"))));
+    expect(exporte.gabarit.symboles).toEqual(symbolesGabarit(rouvert));
+    const pose = ok(poserSymbole(rouvert, f, { nom: "Arbre simple", x: 100, y: 100, rotation: 0, taille: 6, fenetre: w }));
+    expect(feuille(pose.modele, f).symboles?.[0]?.nom).toBe("Arbre simple");
+    donnees.symboles[1].categorie = "inconnue";
+    expect(lireGabarit(JSON.stringify(donnees)).ok).toBe(false);
+  });
 
   it("SVG lu en traits (cercle, ligne, chemin) ; une courbe est signalée ignorée", () => {
     const t = traitsSymbole(svgArbre);
