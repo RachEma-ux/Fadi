@@ -11,9 +11,7 @@ import { createApp } from "../app.js";
 import { pool } from "../db/client.js";
 import { resetTestDatabase } from "../testing/guarded-test-pool.js";
 import { inscrire } from "../test-helpers/inscription.js";
-import { CHEMIN_REGISTRE_SOURCES, chargerRegistreDans, chargerRegistreSources } from "../lib/geodata/registre-sources.js";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { chargerRegistreSources } from "../lib/geodata/registre-sources.js";
 import { resoudreFiche } from "../lib/geodata/acquisitions/fiches.js";
 import { traiterUneExecution, type Adaptateur } from "../lib/geodata/acquisitions/execution.js";
 
@@ -22,18 +20,8 @@ const API = "/geodata/api";
 const FICHE = { type: "terrain", fiche: "lucerne-dtm2024-mnt-1150337" } as const;
 let source: string;
 
-const DOSSIER_SOURCES = fileURLToPath(new URL("../../../../docs/geodata/sources/", import.meta.url));
 beforeAll(async () => {
-  try { await chargerRegistreSources(pool, DOSSIER_SOURCES); }
-  catch (e) {
-    // Diagnostic : la garde DB-3 masque l'erreur PostgreSQL ; on rejoue chaque écriture hors transaction pour nommer l'étape.
-    const ex = { query: async (sql: string, valeurs?: unknown[]) => {
-      try { return await pool.query(sql, valeurs); }
-      catch (err) { console.error(`[diagnostic SU-5] étape refusée : ${sql.replace(/\s+/g, " ").slice(0, 120)}`); throw err; }
-    } };
-    await chargerRegistreDans(ex as never, readFileSync(join(DOSSIER_SOURCES, CHEMIN_REGISTRE_SOURCES))).catch(() => undefined);
-    throw e;
-  }
+  await chargerRegistreSources(pool, fileURLToPath(new URL("../../../../docs/geodata/sources/", import.meta.url)));
   source = (await pool.query<{ id: string }>("SELECT id FROM geodata_registre_sources WHERE retire_le IS NULL ORDER BY ordre LIMIT 1")).rows[0]!.id;
 });
 // `users` en CASCADE vide aussi activations, plans, exécutions et provenance (clés vers `users`).
