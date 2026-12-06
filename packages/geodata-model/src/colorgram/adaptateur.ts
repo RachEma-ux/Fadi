@@ -121,7 +121,8 @@ export interface CarteEnregistreeColorgram {
 
 export function presentationStudio(carte: CarteEnregistreeColorgram): PresentationGeoStudioV1 {
   const lue = carte.colorgram ? validatePalette(carte.colorgram.palette) : null;
-  const palette = lue && lue.ok ? lue.value : null;
+  // Les verrous sont propres à l'édition : Studio ne les reçoit pas.
+  const palette = lue && lue.ok ? { ...lue.value, colors: lue.value.colors.map((c) => ({ ...c, locked: false })) } : null;
   return {
     schemaVersion: 1, sourceMapId: carte.id, sourceMapRevision: String(carte.revision),
     palette, style: resolvePalette(palette ?? originalColorgramPalette(), COLORGRAM_DEFAULT_PROFILE),
@@ -137,7 +138,9 @@ export function actualiserPresentation(figee: PresentationGeoStudioV1, carte: Ca
   { readonly ok: true; readonly presentation: PresentationGeoStudioV1; readonly change: boolean } | { readonly ok: false; readonly motif: "autre-carte" } {
   if (carte.id !== figee.sourceMapId) return { ok: false, motif: "autre-carte" };
   const nouvelle = presentationStudio(carte);
-  const change = nouvelle.style.styleRevision !== figee.style.styleRevision;
+  // Comparaison de l'état de rendu effectif (rôles affectés ou libres, couleurs, couleurs natives), pas des seuls HEX
+  // résolus : un rôle désaffecté dont la couleur égale le défaut natif garde la même révision de style.
+  const change = etatRendu(nouvelle.palette) !== etatRendu(figee.palette);
   return { ok: true, presentation: change ? nouvelle : figee, change };
 }
 
@@ -150,4 +153,11 @@ export function lirePresentationStudio(x: unknown): PresentationGeoStudioV1 | nu
   const p = presentationStudio({ id: v["sourceMapId"], revision: v["sourceMapRevision"], colorgram: v["palette"] === null ? null : { palette: v["palette"] } });
   const style = v["style"] as Record<string, unknown> | undefined;
   return style && style["styleRevision"] === p.style.styleRevision ? p : null;
+}
+
+/** Clé canonique de ce qu'un adaptateur rend : « natif » pour une palette absente ou d'origine. */
+function etatRendu(p: PaletteV1 | null): string {
+  if (!p || estPaletteOrigine(p)) return "natif";
+  const hex = new Map(p.colors.map((c) => [c.id, c.hex.toUpperCase()]));
+  return JSON.stringify(COLORGRAM_ROLES.map((r) => { const id = p.bindings[r]; return id === null ? null : hex.get(id) ?? null; }));
 }

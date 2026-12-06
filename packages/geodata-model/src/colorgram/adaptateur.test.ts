@@ -65,7 +65,7 @@ describe("Colorgram CG-E2 — présentation Studio", () => {
 
   it("instantané de la carte enregistrée ; ancienne carte ou style illisible → couleurs natives", () => {
     const p = presentationStudio(carte(tout));
-    expect(p).toMatchObject({ schemaVersion: 1, sourceMapId: "carte-1", sourceMapRevision: "3", palette: tout });
+    expect(p).toMatchObject({ schemaVersion: 1, sourceMapId: "carte-1", sourceMapRevision: "3", palette: { ...tout, colors: tout.colors.map((c) => ({ ...c, locked: false })) } });
     expect(p.style).toEqual(resolvePalette(tout));
     for (const natif of [presentationStudio(carte(null)), presentationStudio(carte({ bidon: true }))]) {
       expect(natif.palette).toBeNull();
@@ -83,6 +83,21 @@ describe("Colorgram CG-E2 — présentation Studio", () => {
     const r = actualiserPresentation(figee, carte(autre, 5));
     expect(r.ok && r.change && r.presentation.sourceMapRevision).toBe("5");
     expect(actualiserPresentation(figee, { ...carte(tout), id: "autre" })).toEqual({ ok: false, motif: "autre-carte" });
+    // Désaffecter un rôle dont la couleur égale le défaut natif : même révision de style, mais rendu différent.
+    const style = resolvePalette(origine);
+    const defautBatiments = { ...origine, colors: origine.colors.map((c, i) => (i === 0 ? { ...c, hex: "#123456" as const } : i === 3 ? { ...c, hex: style.roles.buildings } : c)) };
+    const avant = { ...defautBatiments, bindings: { ...defautBatiments.bindings, ground: id(0), buildings: id(3) } };
+    const apres = { ...avant, bindings: { ...avant.bindings, buildings: null } };
+    expect(resolvePalette(avant).styleRevision).toBe(resolvePalette(apres).styleRevision);
+    const r2 = actualiserPresentation(presentationStudio(carte(avant)), carte(apres, 6));
+    expect(r2.ok && r2.change).toBe(true);
+    expect(r2.ok && renduColorgram3D(r2.presentation.palette!, { groupes: { buildings: ["v"] } }).materiaux).toEqual([]);
+    // Retour aux couleurs natives : changement, palette nulle.
+    const r3 = actualiserPresentation(figee, carte(null, 7));
+    expect(r3.ok && r3.change && r3.presentation.palette).toBeNull();
+    // Les verrous ne passent pas à Studio.
+    const verrouillee = { ...tout, colors: tout.colors.map((c) => ({ ...c, locked: true })) };
+    expect(presentationStudio(carte(verrouillee)).palette!.colors.every((c) => !c.locked)).toBe(true);
   });
 
   it("relecture d'une présentation rangée : reconstruite, un style modifié à la main est refusé", () => {
