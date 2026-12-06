@@ -16019,5 +16019,9 @@
 "Le calepinage s'affiche en aperçu bleu, les panneaux retirés par un obstacle en pointillé ; « Poser » (ou Entrée) pose tous les panneaux en un pas, composants balisés « Solaire » ; l'outil reste actif.": "The layout shows as a blue preview, panels removed by an obstacle dashed; “Place” (or Enter) places all panels in one step, components tagged “Solaire”; the tool stays active.",
 "Cadre d’affichage": "Display frame",
 "Masque visuel : la zone et ses mesures ne changent pas.": "Display mask: zone geometry and measurements are unchanged.",
-"Polygonal (hexagone)": "Polygonal (hexagon)"
+"Polygonal (hexagone)": "Polygonal (hexagon)",
+"Zone, révision, cadre, couche et objet sont nécessaires au SVG.": "Zone, revision, frame, layer and object are required for the SVG.",
+"Le SVG du contour ne contient pas d’analyse jointe.": "The outline SVG does not include attached analyses.",
+"Le plan SVG nécessite le fond neutre et un seul calque de contour, simple, sans filtre, étiquette ni transparence.": "The SVG plan requires the neutral basemap and a single simple outline layer, without filter, labels or transparency.",
+"Le contour source ou la révision demandée ne sont plus disponibles pour cet export.": "The source outline or the requested revision is no longer available for this export."
 }

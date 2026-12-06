@@ -6,7 +6,7 @@
  * contrôlé) et liste des attributions à porter sur l'image PNG composée par le navigateur.
  */
 import { Router, type Request } from "express";
-import { LIBELLES_USAGES, lireDroits, PREFIXE_FOND_NAVIGATEUR, verifierUsage, type Composition } from "@parcours/geodata-model";
+import { LIBELLES_USAGES, lireDroits, PREFIXE_FOND_NAVIGATEUR, verifierUsage, svgPlanZone, lireModeCadreDiagramme, type Composition } from "@parcours/geodata-model";
 import { erreur, espacePersonnel, fondsConfigures, introuvable, journal, requete, rolesDe, VERSION_CONSULTABLE } from "../../lib/geodata/acces.js";
 import { capacitesPrixDe } from "../../lib/geodata/prix/droits.js";
 import { newId } from "../../lib/ids.js";
@@ -51,11 +51,26 @@ ${ana}
 </body></html>`;
 }
 
+function lireDemandePlanSvg(v: unknown) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const { zoneId, revision, cadre, coucheId, objetCode } = v as Record<string, unknown>;
+  const mode = lireModeCadreDiagramme(cadre);
+  if (typeof zoneId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(zoneId) ||
+      typeof coucheId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(coucheId) ||
+      typeof objetCode !== "string" || !objetCode.trim() || objetCode.length > 128 ||
+      typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1 || !mode) return null;
+  return { zoneId, revision, cadre: mode, coucheId, objetCode };
+}
+
 exportsRouter.post("/exports", async (req, res) => {
   const espaceId = await espaceDe(req);
-  const { carteId, analyseIds, revisionAttendue } = (req.body ?? {}) as Record<string, unknown>;
+  const { carteId, analyseIds, revisionAttendue, planSvg } = (req.body ?? {}) as Record<string, unknown>;
   if (typeof carteId !== "string") return erreur(res, 400, "invalid_input", "Carte obligatoire.", { champs: ["carteId"] });
   if (!Number.isInteger(revisionAttendue)) return erreur(res, 400, "invalid_input", "Révision attendue obligatoire.", { champs: ["revisionAttendue"] });
+  const plan = planSvg === undefined ? null : lireDemandePlanSvg(planSvg);
+  if (planSvg !== undefined && !plan) return erreur(res, 400, "plan_svg_invalide", "Zone, révision, cadre, couche et objet sont nécessaires au SVG.", { champs: ["planSvg"] });
+  if (plan && analyseIds !== undefined && (!Array.isArray(analyseIds) || analyseIds.length !== 0))
+    return erreur(res, 400, "plan_svg_analyses", "Le SVG du contour ne contient pas d’analyse jointe.");
   const [carte] = await requete(`SELECT id, nom, revision, composition FROM geodata_cartes WHERE id = $1 AND espace_id = $2 AND etat = 'active'`, [carteId, espaceId]);
   if (!carte) return introuvable(res);
   // L'export porte sur la révision affichée par le demandeur : une révision plus récente enregistrée ailleurs est refusée
@@ -72,9 +87,19 @@ exportsRouter.post("/exports", async (req, res) => {
   const lignes = visibles.length ? await requete(
     `SELECT c.id AS couche_id, c.titre AS couche_titre, c.version_id, ${COLONNES_VERSION},
             ${VERSION_CONSULTABLE("v", "$1")} AS consultable,
-            EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix
+            EXISTS (SELECT 1 FROM geodata_prix_sources ps WHERE ps.fiche_geodata = s.cle AND s.espace_id IS NULL) AS source_prix,
+            contour.geometrie AS plan_geometrie, contour.nom AS plan_nom
        FROM geodata_couches c JOIN geodata_versions v ON v.id = c.version_id JOIN geodata_sources s ON s.id = v.source_id
-      WHERE c.id = ANY($2)`, [espaceId, visibles.map((c) => c.coucheId)]) : [];
+      LEFT JOIN LATERAL (
+        SELECT z.nom, ST_AsGeoJSON(z.geom, 7) AS geometrie
+          FROM geodata_zones z
+          JOIN geodata_objets o ON o.couche_id = c.id AND o.code = $6
+          JOIN geodata_cartes ca ON ca.id = $7 AND ca.espace_id = $1
+         WHERE c.id = $3 AND z.id = $4 AND z.revision = $5 AND z.espace_id = $1 AND z.etat = 'active' AND z.nature = 'zone'
+           AND ca.revision = $8 AND ca.etat = 'active' AND ST_Equals(z.geom, o.geom)
+      ) contour ON true
+      WHERE c.id = ANY($2)`, [espaceId, visibles.map((c) => c.coucheId), plan?.coucheId ?? null, plan?.zoneId ?? null,
+      plan?.revision ?? null, plan?.objetCode ?? null, carteId, revisionAttendue]) : [];
   const sources: LigneSource[] = [];
   // Couche d'une source de prix (fiche du registre des prix, ex. baromètre FeenWay) : même droit que l'export des prix
   // (`prix-exporter`, rôle GeoData) en plus du droit « export » de sa version — l'export de la carte et `/prix/export`
@@ -90,15 +115,36 @@ exportsRouter.post("/exports", async (req, res) => {
   }
   const ids = Array.isArray(analyseIds) ? analyseIds.filter((x): x is string => typeof x === "string").slice(0, 20) : [];
   const analyses = ids.length ? await requete(`SELECT id, methode, version_methode, zone_revision, resultat, cree_le FROM geodata_analyses WHERE espace_id = $1 AND id = ANY($2)`, [espaceId, ids]) : [];
+  const id = newId("gdexp");
+  let svg: string | null = null;
+  if (plan && refus.length === 0) {
+    // Aucun calque ni filtre ne peut être omis en silence. Le SVG pilote est un plan de contour, non une capture stylée.
+    const couche = visibles[0];
+    const source = sources[0];
+    if (composition.fond !== "neutre" || visibles.length !== 1 || !couche || couche.coucheId !== plan.coucheId || !source || couche.filtre !== null || couche.opacite !== 1 || couche.style.mode !== "simple" || couche.etiquettes || couche.regrouper) {
+      refus.push({ coucheId: plan.coucheId, titre: "Plan SVG", motif: "Le plan SVG nécessite le fond neutre et un seul calque de contour, simple, sans filtre, étiquette ni transparence." });
+    } else {
+      const l = lignes.find((x) => x["couche_id"] === couche.coucheId && x["version_id"] === couche.versionId);
+      if (typeof l?.["plan_geometrie"] === "string" && typeof l?.["plan_nom"] === "string") {
+        svg = svgPlanZone({ id: plan.zoneId, revision: plan.revision, geometrie: JSON.parse(l["plan_geometrie"]) }, l["plan_nom"], plan.cadre, {
+          zoneId: plan.zoneId, revision: plan.revision, coucheId: couche.coucheId, versionId: couche.versionId,
+          attribution: String(source.version.attribution ?? ""), licence: String(source.version.licence ?? ""),
+          exportAutorise: true, decisionExportId: id,
+        });
+      }
+      if (!svg) refus.push({ coucheId: plan.coucheId, titre: "Plan SVG", motif: "Le contour source ou la révision demandée ne sont plus disponibles pour cet export." });
+    }
+  }
   const maintenant = new Date();
   const attributions = [...new Set([...(fond?.attribution ? [fond.attribution] : []), ...sources.map((s) => s.version.attribution as string)])];
   const etat = refus.length ? "refuse" : "autorise";
-  const id = newId("gdexp");
   const fiche = etat === "autorise" ? ficheHtml({ nom: carte["nom"] as string, revision: carte["revision"] as number }, sources, fond!, analyses, maintenant) : null;
   await requete(`INSERT INTO geodata_exports (id, espace_id, demandeur_id, carte_id, carte_revision, composition, etat, refus, attributions, fiche_html, expire_le) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
     [id, espaceId, req.user!.id, carteId, carte["revision"], JSON.stringify(composition), etat, JSON.stringify(refus), JSON.stringify(attributions), fiche, new Date(maintenant.getTime() + DUREE_EXPORT_MS)]);
   await journal(req.user!.id, etat === "autorise" ? "export.autorise" : "export.refuse", id, etat === "autorise" ? "succes" : "refus", { couches: visibles.length, refus: refus.length });
+  if (plan) res.setHeader("Cache-Control", "private, no-store");
   res.status(201).json({
+    ...(plan ? { planSvg: etat === "autorise" && svg ? { contenu: svg, nomFichier: `plan-contour-${id}.svg`, mediaType: "image/svg+xml" } : null } : {}),
     id, etat, carteId, carteRevision: carte["revision"], refus, attributions,
     sources: sources.map((s) => ({ titre: s.titre, version: s.version.libelle, licence: s.version.licence, attribution: s.version.attribution, periode: s.version.periode })),
     fiche: etat === "autorise" ? `/geodata/api/exports/${id}/fiche` : null, expireLe: new Date(maintenant.getTime() + DUREE_EXPORT_MS),

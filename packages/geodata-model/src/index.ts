@@ -1,5 +1,6 @@
 export * from "./coordonnees.js";
 export * from "./mesures.js";
+export * from "./export-zone-svg.js";
 export * from "./valeurs.js";
 export * from "./classification.js";
 export * from "./legende-lue.js";
