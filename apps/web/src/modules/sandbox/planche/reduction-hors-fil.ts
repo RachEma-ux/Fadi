@@ -2,9 +2,15 @@
  * Réduire le maillage hors du fil principal (cas 4, lot C1, suite point 4 : D3-F15b-001) : client du travailleur
  * `reduction-maillage.worker.ts`. Un calcul à la fois (le précédent est arrêté) ; au-delà de `DELAI_REDUCTION_MS` le
  * travailleur est arrêté et le calcul rendu « trop long » : la Planche ne reste jamais figée.
+ *
+ * Pilote du Compute Engine (ADR-COMPUTE-01, lot B3) : le cycle du travailleur (création, délai, annulation, erreur,
+ * exécution directe sans Worker) est celui de l'hôte commun `lib/calcul/hote-worker.ts`. Un hôte par calcul, arrêté à
+ * l'issue : comme avant, chaque calcul a son propre travailleur, rendu à la fin. Contrat inchangé pour la Planche.
  */
-import { apercuReductionContenu, type Contexte, type OptionsReduction, type ResultatApercuReduction } from "@parcours/sandbox-planche-model";
-import type { DemandeReduction, ReponseReduction } from "./reduction-maillage.worker";
+import type { Contexte, OptionsReduction, ResultatApercuReduction } from "@parcours/sandbox-planche-model";
+import { ErreurHote, HoteWorker } from "../../../lib/calcul/hote-worker";
+import { executerDirectement } from "../../../lib/calcul/protocole-worker";
+import { NATURE_REDUCTION, TRAITEMENTS_REDUCTION, type DemandeReduction, type ReponseReduction } from "./reduction-traitements";
 
 /** Durée de calcul au plus (maquette : « au plus 5 s »). */
 export const DELAI_REDUCTION_MS = 5000;
@@ -17,29 +23,26 @@ export interface CalculReduction {
   annuler(): void;
 }
 
+/** Issue d'un calcul à partir de l'erreur de l'hôte : annulé → `null`, délai → « trop long », sinon erreur. */
+export function issueDepuisErreur(e: unknown): IssueReduction | null {
+  if (e instanceof ErreurHote && (e.code === "annulee" || e.code === "remplacee")) return null;
+  if (e instanceof ErreurHote && e.code === "delai") return { genre: "trop-long" };
+  return { genre: "erreur", message: e instanceof Error ? e.message : String(e) };
+}
+
 export function calculerReduction(contenu: Contexte, nom: string, options: OptionsReduction, occurrences: number, echelle = 1): CalculReduction {
-  if (typeof Worker === "undefined") {
-    // Environnement sans travailleur (tests) : calcul direct.
-    const t0 = performance.now();
-    const resultat = apercuReductionContenu(contenu, nom, options, occurrences, echelle);
-    return { issue: Promise.resolve({ genre: "fini", resultat, ms: Math.round(performance.now() - t0) }), annuler: () => {} };
-  }
-  const w = new Worker(new URL("./reduction-maillage.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-reduction" });
-  let finir: (x: IssueReduction | null) => void = () => {};
-  const issue = new Promise<IssueReduction | null>((r) => (finir = r));
-  let fini = false;
-  const clore = (x: IssueReduction | null) => {
-    if (fini) return;
-    fini = true;
-    clearTimeout(minuterie);
-    w.terminate();
-    finir(x);
-  };
-  const minuterie = setTimeout(() => clore({ genre: "trop-long" }), DELAI_REDUCTION_MS);
-  w.onmessage = (e: MessageEvent<ReponseReduction>) => clore({ genre: "fini", resultat: e.data.resultat, ms: e.data.ms });
-  w.onerror = (e) => clore({ genre: "erreur", message: e instanceof ErrorEvent ? e.message : String(e) });
-  w.postMessage({ contenu, nom, options, occurrences, echelle } satisfies DemandeReduction);
-  return { issue, annuler: () => clore(null) };
+  const hote = new HoteWorker({
+    creer: () => new Worker(new URL("./reduction-maillage.worker.ts", import.meta.url), { type: "module", name: "fadi-planche-reduction" }),
+    delaiMs: DELAI_REDUCTION_MS,
+    // Environnement sans travailleur (tests) : calcul direct, même traitement.
+    direct: executerDirectement(TRAITEMENTS_REDUCTION),
+  });
+  const arret = new AbortController();
+  const demande: DemandeReduction = { contenu, nom, options, occurrences, echelle };
+  const issue = hote.demander<ReponseReduction>(NATURE_REDUCTION, demande, { signal: arret.signal })
+    .then((r): IssueReduction => ({ genre: "fini", resultat: r.resultat, ms: r.ms }), issueDepuisErreur)
+    .finally(() => hote.arreter());
+  return { issue, annuler: () => arret.abort() };
 }
 
 /** Révision d'un contenu par son identité (le modèle est immuable) : un numéro par objet contenu rencontré. */
