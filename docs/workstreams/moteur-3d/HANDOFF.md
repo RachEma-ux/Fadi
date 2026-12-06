@@ -1,6 +1,6 @@
 # Noyau 3D partagé (moteur-3d) — Reprise de session
 
-Mis à jour : 2026-12-04 (UTC).
+Mis à jour : 2026-12-06 (UTC).
 
 ## Point de reprise
 
@@ -58,3 +58,9 @@ Preuves locales : typecheck, build, quatre tests de géométrie/contrat et recet
 La proposition CE-01 se trouve dans le complément des deux moteurs. La réouverture d’une composition historique nécessite un arbitrage sur les révisions de zone disponibles ; le démonstrateur utilise la révision active. Le test P.118 peut produire une capture de la figure par la variable OUT.
 
 Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui y est indiqué. Revérifier #683, #686, #688 et #558, puis poursuivre les sous-lots indépendants autorisés.
+
+## Checkpoint Mission Dot 09 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-m09` : qualification du réemploi solaire F17 (documentaire, script de recette synthétique).
+- Dernière preuve : recette 5/5 sous TZ=UTC et sous TZ=Africa/Casablanca, branche reportée sur main.
+- Prochaine action : PR ouverte après la fusion de m07 (#744), CI verte et relecture Codex, fusion par la veille ; lots suivants 11, 12-13, 14, 17 un à un.
