@@ -368,13 +368,20 @@ export function poserMatiereParametrique(m: Modele, nom: string, p: ParametresMa
     const { motif: ancienMotif, ...reste } = base;
     let motif: Id | undefined;
     const ancien = ancienMotif ? a.motifs[ancienMotif] : undefined;
+    const partage = ancien !== undefined && (
+      Object.values(a.materiaux).some((x) => x.id !== nouvel && x.motif === ancien.id) ||
+      Object.values(a.feuilles).some((f) => f.fenetres.some((w) => w.surfaces?.some((x) => x.motif === ancien.id)))
+    );
     if (familles) {
-      // La hachure paramétrique de la matière est refaite en place ; un motif saisi ou importé n'est jamais écrasé.
-      motif = ancien && ancien.source.genre === "parametrique" ? ancien.id : gen("h");
-      // Le nom de la hachure suit la borne des motifs (relue par `estMotif`), plus courte que celle des matières.
-      a.motifs[motif] = { id: motif, nom: `${n} · hachure`.slice(0, NOM_MOTIF_MAX), familles, source: { genre: "parametrique" } };
+      const nomMotif = `${n} · hachure`.slice(0, NOM_MOTIF_MAX);
+      // Les motifs sont réutilisables via Plan vectoriel et dans les fenêtres de feuille.
+      // Quand un autre objet emploie ce motif, toute modification crée un motif propre à cette matière.
+      const inchange = ancien?.source.genre === "parametrique" && ancien.nom === nomMotif &&
+        JSON.stringify(ancien.familles) === JSON.stringify(familles);
+      motif = ancien?.source.genre === "parametrique" && (!partage || inchange) ? ancien.id : gen("h");
+      if (!inchange) a.motifs[motif] = { id: motif, nom: nomMotif, familles, source: { genre: "parametrique" } };
     } else if (ancien && ancien.source.genre !== "parametrique") motif = ancien.id;
-    if (ancien && ancien.source.genre === "parametrique" && motif !== ancien.id && !Object.values(a.materiaux).some((x) => x.id !== nouvel && x.motif === ancien.id)) delete a.motifs[ancien.id];
+    if (ancien?.source.genre === "parametrique" && motif !== ancien.id && !partage) delete a.motifs[ancien.id];
     a.materiaux[nouvel] = { ...reste, nom: n, couleur: p.couleurs[0]!, texture: t, parametrique: p, ...(motif ? { motif } : {}) };
     if (!a.textures[cle]) a.textures[cle] = { id: cle, empreinte: t.empreinte, image: img.image };
     purgerImages(a);
