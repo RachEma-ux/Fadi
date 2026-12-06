@@ -140,7 +140,9 @@ async function textureDuLien(jeton: string, empreinte: string): Promise<boolean>
   if (!/^[A-Za-z0-9_-]{32}$/.test(jeton) || !EMPREINTE_TEXTURE.test(empreinte)) return false;
   const r = await pool.query(
     `SELECT 1 FROM sandbox_consultations
-      WHERE jeton = $1 AND ${ACTIF}
+      WHERE jeton = $1
+        AND revoque_le IS NULL AND (echeance IS NULL OR echeance >= (now() AT TIME ZONE 'Europe/Zurich')::date)
+        -- même condition que ACTIF, écrite en clair (garde BD-2.5 : aucune nouvelle interpolation SQL)
         AND jsonb_typeof(modele->'annotations'->'materiaux') = 'object'
         AND EXISTS (SELECT 1 FROM jsonb_each(modele->'annotations'->'materiaux') m WHERE m.value->'texture'->>'empreinte' = $2)`,
     [jeton, empreinte],
