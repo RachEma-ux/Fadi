@@ -9,6 +9,12 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint contrats K2 à K5 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-studio-k` : contrats K2+K4 puis K3+K5 (patchs de Dot, #692), une seule PR.
+- K2 déplacé dans `lib/contrats-projet/` pour respecter la frontière Studio / Sandbox.
+- Prochaine action : PR au signal de la veille, CI verte, fusion par la file.
+
 ## Checkpoint Mission Dot 07 (6.12.2026)
 
 - Branche `claude/project-thread-38ykf3-m07`, [PR #744](https://github.com/RachEma-ux/Fadi/pull/744) : garde analytique GeoData et inventaire des 36 gabarits.

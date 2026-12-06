@@ -6,6 +6,11 @@ Mis à jour : 2026-12-06 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## Contrats K2 à K5 (Dot, #692, 6.12.2026)
+
+- K2 (Atelier/Planche → Studio, métré F11), K3 (Studio → Atelier/Planche), K4 (livrables de modèle vers Parcours) et K5 (études Studio vers Parcours) : contrats en lecture seule, sans route, sans publication ni accès. Notes `CONTRATS-K2-K4.md`, `CONTRATS-K3-K5.md`.
+- K2 rangé sous `apps/web/src/lib/contrats-projet/` (et non `modules/studio/`) : frontière AX18/AX19 respectée (`sandbox/independance.test.ts` vert). Tests des quatre contrats verts, branche `claude/project-thread-38ykf3-studio-k` sur `main@50a866b`.
+
 ## Mission Dot, lot 07 (PR #744, 6.12.2026)
 
 - `verifierPreuveAnalytique` (geodata-model) refuse sans exception une entrée non typée, incomplète, de nature inconnue ou à preuve mal formée ; zéro reste distinct de l'absence. Tests geodata-model 438 verts sur la branche reportée sur `main@a13d87b`.

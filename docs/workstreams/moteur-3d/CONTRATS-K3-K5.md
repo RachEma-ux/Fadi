@@ -1,0 +1,12 @@
+# K3 et K5 — Contrats d'échange depuis Studio
+
+Base `50a866bd5d9bec647ae74df72fd66ea045f20acf`. Dépendance de code : helpers de validation de `reference-modele.ts` livrés avec K2/K4 (#7464778691) ; dépendances fonctionnelles : S01 et S02 pour spécifier les limites de la source Studio. Les interfaces S01/S02, et en particulier le scénario économique local, ne fabriquent aucune décision validée.
+
+- **K3 `studio-vers-atelier-planche/1`** : échange en lecture seule, d'une étude et variante Studio à révision figée vers le modèle Atelier ou Planche visé, à révision exacte. Programme, contraintes et recommandations restent trois listes distinctes. Tout élément doit correspondre au texte, à la catégorie et à l'identifiant approuvés. La recommandation n'est jamais exécutée comme commande et aucune donnée G25 ne peut être inventée.
+- **K5 `studio-vers-parcours/1`** : échange en lecture seule pour le projet Studio et le dossier Parcours attendus. Chaque conclusion se rattache à une étude et variante exactes dans la liste approuvée ; les références, révisions, textes et empreintes sont conservés. Aucune conclusion non validée ou hypothèse locale n'est ajoutée ; l'absence de conclusion n'est ni un succès implicite ni un zéro. Le consommateur voit un manifeste, pas une commande de diffusion.
+
+Le consommateur fournit toujours **séparément** la portée et une décision actuelle relue auprès de son autorité. Les lecteurs ne vérifient pas à eux seuls la provenance des décisions : une enveloppe ne peut pas s'autoriser. Ils vérifient l'égalité du contenu contre la décision, sans prendre pour preuve une empreinte annoncée par l'émetteur. Une autre version, décision introuvable ou périmée, portée divergente, doublon ou élément modifié donne un refus motivé. Aucun accès aux octets, lecture réseau, nouveau stockage, modification de modèle, route, registre, étape ou publication. Le raccord réel côté autorité/serveur relève d'un autre lot ; pas de promesse de sécurité opérationnelle de bout en bout ici.
+
+## English summary
+
+K3 exchanges an approved architectural programme, constraints and recommendations as three distinct lists, bound to the exact Studio revision and target model. K5 exchanges approved study and conclusion references into the expected Parcours dossier. Both readers require a current, independently obtained approval with the same exact content. Neither grants access, performs an edit, publishes artifacts, or changes any of the 21 workflow steps.
