@@ -1168,6 +1168,25 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     const resultat = premiere.locator("[data-gd-source-diagnostic-resultat]");
     await resultat.waitFor({ timeout: 15_000 }).catch(() => undefined);
     check("Source : diagnostic sur les conditions réelles en base — source non activée, droits non qualifiés, aucune exécution", ((await resultat.textContent()) ?? "").includes("Source non activée pour l'exploitation") && ((await resultat.textContent()) ?? "").includes("Droit non autorisé") && ((await resultat.textContent()) ?? "").includes("aucune exécution"));
+    // Matrice de disponibilité (SU-4) : calculée par le serveur pour le territoire courant ; correspondances chargées avec le
+    // registre (`--registre-sources`) ; cinq états, comptes de sous-familles (jamais un pourcentage), « inconnu » ≠ absent.
+    check("chaîne administrative : correspondances de disponibilité chargées en base, ou inchangées", /Correspondances de disponibilité : (chargées|inchangées)/.test(sortieSources), sortieSources.split("\n").filter((l) => /Correspondances/.test(l)).join(" | "));
+    await page.locator("[data-gd-source-mode='disponibilite']").click();
+    await page.waitForFunction(() => !!document.querySelector("[data-gd-dispo], [data-gd-dispo-sans-territoire], [data-gd-dispo-vide]"), null, { timeout: 20_000 }).catch(() => undefined);
+    if ((await page.locator("[data-gd-dispo]").count()) === 1) {
+      const totaux = await page.locator("[data-gd-dispo-total]").evaluateAll((els) => els.map((e) => [e.getAttribute("data-gd-dispo-total"), Number(e.textContent)]));
+      const somme = totaux.reduce((a, [, n]) => a + n, 0);
+      const cellules = await page.locator("[data-gd-dispo-sous-famille]").count();
+      check("Disponibilité : légende des cinq états, comptes de sous-familles égaux au nombre de sous-familles, aucun pourcentage",
+        totaux.map(([e]) => e).join(",") === "publie,verifie,declare,candidat,aucun" && somme === cellules && cellules > 0 && !((await page.locator("[data-gd-dispo]").textContent()) ?? "").includes("%"), JSON.stringify({ totaux, cellules }));
+      const inconnue = page.locator("[data-gd-dispo-sous-famille][data-etat='aucun']").first();
+      if (await inconnue.count()) {
+        await inconnue.locator("xpath=ancestor::details[1]/ancestor::details[1]/summary").click().catch(() => undefined);
+        await inconnue.locator("xpath=ancestor::details[1]/summary").click().catch(() => undefined);
+        await inconnue.click();
+        check("Disponibilité : fiche d'une sous-famille sans source — disponibilité « inconnue, pas absente »", ((await page.locator("[data-gd-dispo-fiche]").textContent()) ?? "").includes("inconnue, pas absente"));
+      }
+    } else check("Disponibilité : sans territoire ou sans registre, état explicite (aucune donnée de repli)", (await page.locator("[data-gd-dispo-sans-territoire], [data-gd-dispo-vide]").count()) === 1);
     const taille = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(300);

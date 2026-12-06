@@ -242,3 +242,13 @@ recette CG-D (`apps/web/e2e/colorgram/`, commandes dans `colorgram/CG-D/matrice.
   `verification_connecteur` / `couverture_effective` = `verifiee` seulement avec preuve ; `autorisation_exploitation`
   reste `false` (refus du modèle et CHECK en base). Pour SU-4 / SU-5 : lire les modalités et la porte dans
   `geodata-model` (`src/registre/`), ne pas les redéfinir.
+
+## SU-4 — Matrice de disponibilité (5 décembre 2026)
+
+- Branche `claude/geodata-su4-disponibilite` (mission, plan, historique : `source-universelle/SU-4/`), partie de SU-1 :
+  rebaser sur `main` après la fusion de #706. Migration 0026 (renuméroter si un autre lot la prend avant).
+- Prochaine action : PR par le superviseur, CI verte (dont `geodata.mjs`, `migration-montee-version`), fusion.
+- Ajouter une fiche livrée : la rattacher (ou la motiver dans `fiches_non_rattachees`) dans
+  `registre/disponibilite-correspondances.json` et tenir `comptages` à jour (test du fichier livré). SU-2 : toute
+  nouvelle valeur de `territoire_declare` reste « indéterminée » (candidat) tant qu'elle n'est pas lue dans ce fichier ;
+  `couverture_effective = "verifiee"` fait passer une source nationale à « couverture vérifiée ».
