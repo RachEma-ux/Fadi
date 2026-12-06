@@ -124,7 +124,7 @@ function decaler(c: Contexte, d: readonly [number, number, number]): Contexte {
 }
 
 /** Écrit la Planche en glTF binaire. `nom` = nom de la scène et du nœud racine. */
-export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
+export function exporterGltf(m: Modele, nom = "Planche", calquesPresentation?: ReadonlyMap<Id,string>): ExportGltf {
   const morceaux: Uint8Array[] = [];
   let longueur = 0;
   const vues: Json[] = [];
@@ -241,12 +241,13 @@ export function exporterGltf(m: Modele, nom = "Planche"): ExportGltf {
         noeuds.push({ name: d.nom, mesh: mi, translation: [dx, dy, dz] });
         sous.unshift(noeuds.length - 1);
       }
+      const calque = profondeur === 0 ? calquesPresentation?.get(o.id) : undefined;
       noeuds.push({
         name: o.nom ?? d.nom,
         ...(estIdentite(o.transformation) ? {} : { matrix: colonnes(o.transformation) }),
         ...(mi !== null && !decale ? { mesh: mi } : {}),
         ...(sous.length ? { children: sous } : {}),
-        extras: { genre: d.genre },
+        extras: { genre: d.genre, ...(calque ? { fadi: { calquePresentation: calque } } : {}) },
       });
       enfants.push(noeuds.length - 1);
     }

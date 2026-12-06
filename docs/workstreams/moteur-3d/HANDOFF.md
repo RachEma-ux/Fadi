@@ -9,6 +9,12 @@ Mis à jour : 2026-12-20 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint Mission Dot 11, calques animés du lecteur C2 (20.12.2026)
+
+- Report du stock `38ykf3-m11` sur main `465f026c`. Conflits dans `lecteur-presentation.tsx` (main a recomposé le lecteur sur `LecteurScene3D` et ajouté A6b) et dans les imports de `lecteur-presentation.test.ts`.
+- Résolution : le mouvement réduit d'A6b est conservé (`mediaMouvement`, `cameraLecteurSansTransition`). Les calques du lot 11 y sont ajoutés : `brancherCalquesLecteur`, la pose à chaque image et le décalage des étiquettes.
+- À décider à l'intégration : garder ou retirer `progressionAfficheeLecteur`, qui fait doublon avec A6b. Recette visuelle du mouvement réduit et des calques à jouer.
+
 ## Checkpoint G17, diagramme multicouche des Études (20.12.2026)
 
 - Branche `claude/project-thread-jhk8tw-g17` sur `main@4b1a53b2` : reprise du stock 682 sans réécriture (cadres `f70fb720f`, SVG monocouche `3c2b8eef4`, pilote `0b75015e4`, `fa31f9e75`), puis diagramme multicouche G17 (Codex G2, remise #825 7887423083, arbre `a7b51a68` vérifié).

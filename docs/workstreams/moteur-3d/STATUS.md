@@ -6,6 +6,11 @@ Mis à jour : 2026-12-20 (UTC).
 
 **Accepté** pour la décision d’architecture le 3 décembre 2026. L’étape 1 est fusionnée (PR #559) ; aucun code 3D déplacé par cette étape.
 
+## Mission Dot 11, calques animés du lecteur C2 (20.12.2026)
+
+- **Reporté sur main `465f026c`, non fusionné.** Stock `38ykf3-m11` (`d803d49d`, 6.12). Calques et éclairages locaux animés dans le lecteur partagé : `presentation-calques.ts`, `lecteur-calques.ts`, fiches `LOT11-RACCORDEMENT-C2-CALQUES.md` et `RECETTE-11-C2-CALQUES.md`.
+- Mouvement réduit : main porte déjà A6b (Dot, item 104, `c5d229a2`). Le lecteur garde ce branchement ; `progressionAfficheeLecteur` du lot 11 reste exportée et testée, sans être branchée. Preuves : tests ciblés modèle et web, typecheck modèle et web ; aucune recette visuelle.
+
 ## G17, diagramme multicouche des Études (20.12.2026)
 
 - **Intégré, non fusionné** : stock 682 repris (cadres 8.3, SVG monocouche, pilote CE-04) et diagramme multicouche GeoData. Documentation sous `GEOSPATIAL-DIAGRAM-ENGINE.md`, `LOT15-RACCORDEMENT-SVG.md`, `RECETTE-15-SVG-DIAGRAMME.md` et `RECETTE-8-3-CADRES.md`. Preuves de l'auteur : typecheck, build, tests web, Chromium FR/EN 1 280 et 390 px ; recette serveur sur base attestée non jouée.
