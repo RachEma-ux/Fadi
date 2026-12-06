@@ -661,8 +661,10 @@ const commandes: EntreeSandbox[] = [
   // F12, lot 5b (validation 111) : Caler la texture d'une face (barre, poignées, Fil du bois, Pipette, projections).
   c("caler-texture", "matiere", "transform", "Ctrl+Maj+Espace, Maj+M, L", "outils", true),
   // F12, lot 7a (maquette validée le 6.12.2026) : matière paramétrique (brique, carrelage, parquet, pierre), onglet
-  // « Paramétrique » du panneau Matériaux. B comme « brique » (P est pris par C2 D5).
+  // « Paramétrique » du panneau Matériaux. Maj+W comme « wallpaper » (B reste à C2, Maj+P est Exporter la palette).
   c("matiere-parametrique", "matiere", "wallpaper", "Ctrl+Maj+Espace, Maj+M, Maj+W", "outils", true),
+  // F12, lot 7b : décliner un coloris de la matière choisie pour la Peinture (une matière texturée). Maj+O comme « cOloris ».
+  c("decliner-coloris", "matiere", "contrast-2", "Ctrl+Maj+Espace, Maj+M, Maj+O", "outils", true),
   // Types de murs en couches (cas 4, lot C1, suite point 2 : D4-F5-004, D4-F5-123), famille Bâtiment (Maj+B) : types de
   // la Planche, une couche changée pour tous les murs du type, remplacement dans Info entité. Y comme « tYpe ».
   c("types-murs", "type-mur", "columns-3", "Ctrl+Maj+Espace, Maj+B, Y", "outils", true),

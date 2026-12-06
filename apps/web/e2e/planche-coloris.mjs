@@ -6,6 +6,7 @@
  * - « Appliquer à la sélection » : nouvelle matière, même empreinte, aucune image en plus, face peinte, un pas ; Annuler ;
  * - vue : le lot de faces est dessiné avec le coloris (nuanceur) ; vignette de la liste filtrée ;
  * - coloris d'un coloris : les réglages repartent de la matière choisie ; « Créer le coloris » sans peindre ;
+ * - commande Maj+M puis Maj+O sur la matière choisie (sans texture : le panneau le dit) ; l'aperçu suit la sélection ;
  * - relecture par le serveur, téléphone, aucune erreur JavaScript.
  *
  * Lancement : API servant le web construit, puis
@@ -159,6 +160,26 @@ try {
   check("coloris d'un coloris : les réglages repartent de la matière choisie", (await sec2.locator("[data-planche-coloris-champ='teinte']").inputValue()) === "40" && (await sec2.locator("[data-planche-coloris-creer]").isDisabled()));
   await pan.screenshot({ path: `${OUT}/f12-7d-panneau.png` });
   await sec2.locator("[data-planche-coloris-fermer]").click();
+
+  // --- 4 bis. Commande « Décliner un coloris » (Maj+M puis Maj+O, revue Codex #736) et aperçu qui suit la sélection ----
+  await pan.locator(`[data-planche-materiau='${enduit.id}']`).click();
+  await porte("Shift+O");
+  check("commande sur une matière sans texture : le panneau le dit", (await pan.isVisible()) && (await pan.locator(`[data-planche-coloris]`).count()) === 0 && /pas de texture/.test((await page.locator("body").textContent()) ?? ""));
+  await pan.locator(`[data-planche-materiau='${ocre.id}']`).click();
+  await porte("Shift+O");
+  await sec2.waitFor({ timeout: 5000 }).then(() => check("Maj+M puis Maj+O : « Décliner un coloris » de la matière choisie", true), () => check("Maj+M puis Maj+O : « Décliner un coloris » de la matière choisie", false));
+  await sec2.locator("[data-planche-coloris-champ='teinte']").fill("60");
+  await sec2.locator("[data-planche-coloris-nom]").fill("Brique jaune");
+  const coloreeAffichee = (f) => page.waitForFunction((x) => { const a = window.fadiPlanche.modeleAffiche(); const id = a?.racine.faces[x]?.materiauRecto; return !!id && a.annotations.materiaux[id]?.coloris?.teinte === 60; }, f, { timeout: 10000 }).then(() => true, () => false);
+  await choisir([faces[0]]);
+  const surA = await coloreeAffichee(faces[0]);
+  await choisir([faces[1]]);
+  const surB = await coloreeAffichee(faces[1]);
+  const aRendue = await P((x) => { const a = window.fadiPlanche.modeleAffiche(); return a.racine.faces[x]?.materiauRecto; }, faces[0]);
+  check("aperçu : il suit la sélection (face A, puis face B seule)", surA && surB && aRendue === brique.id, `${surA} ${surB} ${aRendue}`);
+  check("aperçu : rien n'est écrit", !Object.values((await modele()).annotations.materiaux).some((x) => x.nom === "Brique jaune"));
+  await sec2.locator("[data-planche-coloris-fermer]").click();
+  await choisir([]);
 
   // Le serveur relit le dessin (coloris) et l'accepte.
   await page.waitForTimeout(2500);
