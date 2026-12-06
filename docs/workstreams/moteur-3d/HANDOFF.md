@@ -9,6 +9,11 @@ Mis à jour : 2026-12-06 (UTC).
 - PR #559 (étape 1) fusionnée ; issue #558 ouverte. Nouvelle issue #682 pour Geospatial Diagram Engine ; vérifier la PR documentaire et les autres branches en cours.
 - Dernier commit vérifié : à relever en début de session ; ne pas réutiliser un SHA périmé.
 
+## Checkpoint relevés B0f et F17.0 (6.12.2026)
+
+- Branche `claude/project-thread-38ykf3-docs` : B0f (couverture C01-C48), F17.0 (audit du socle solaire, livré par #680), relevés Planche C2.D8 et F08/F09 (`docs/planche/analyses/`). Documentation seule.
+- Prochaine action : PR au signal de la veille ; aucune suite de code engagée par ces relevés.
+
 ## Checkpoint CE-00, Voie B (6.12.2026)
 
 - Branche `claude/project-thread-ri1z3y`, [PR #748](https://github.com/RachEma-ux/Fadi/pull/748) : lots B0a (inventaire C01 à C48), B0b (graphe des dépendances) et B0c (algorithmes) dans `ce-00/`. Le correctif de robustesse issu des essais B0e (API et travailleur terrain face à une coupure de PostgreSQL) a sa propre PR (branche `claude/project-thread-ri1z3y-pg-robustesse`).
