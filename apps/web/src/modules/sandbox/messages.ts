@@ -3547,7 +3547,7 @@ const FR = {
   "planche.parametrique.appareil.decale": "Décalé",
   "planche.parametrique.appareil.hexagone": "Hexagone",
   "planche.parametrique.appareil.anglaise": "À l'anglaise",
-  "planche.parametrique.appareil.baton-rompu": "Bâton rompu",
+  "planche.parametrique.appareil.baton-rompu": "Bâton rompu (chevron)",
   "planche.parametrique.appareil.hongrie": "Point de Hongrie",
   "planche.parametrique.appareil.assises-reglees": "Assises réglées",
   "planche.parametrique.appareil.assises-irregulieres": "Assises irrégulières",
