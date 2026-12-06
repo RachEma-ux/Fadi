@@ -45,7 +45,7 @@ Reprise P0 : suivre le mandat Codex, vérifier `main` et la PR documentaire lié
 
 ### Étape 3 — Point de reprise
 
-Branche `feat/558-picking-gpu`, base `ca2b60fd` après #690. Vérifier les recettes Studio avant de préparer l’initialisation commune WebGL2/WebGPU de l’étape 4.
+Extraction de Studio dans #691, après #690. Candidat suivant : [adoption précise par hôte et recette](RECETTE-03-ADOPTION-PICKING-GPU.md) sur `185fcbd8`. Vérifier les témoins des deux hôtes et le retour de ressources avant de préparer l’initialisation commune de l’étape 4.
 
 ## Incrément 2D des zones GeoData
 

@@ -15,6 +15,7 @@ import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquee
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
 import { borneSensibilite, facteurPan, interpreterMolette } from "../../../lib/moteur-3d/navigation";
+import { ProprietairesGpu, viderGroupePossede } from "../../../lib/moteur-3d/ressources-gpu";
 import { COULEUR_RECTO, COULEUR_TRAME_SELECTION, SHADER_TRAME_FRAGMENT, SHADER_TRAME_VERTEX, TRAME_SELECTION, intensiteLumiere } from "./apparence-faces";
 import type { OutilCamera } from "./outils-planche";
 import { echellePoche, materiauFamillePoche, motifPoche } from "./poche-coupe";
@@ -381,6 +382,7 @@ export class VuePlanche {
   private readonly groupeDifferences = new THREE.Group();
   /** (Cas 4, suite C1, point 5b) Propositions de murs relevées sur un plan scanné. */
   private readonly groupePropositions = new THREE.Group();
+  private readonly ressourcesTraces = new ProprietairesGpu();
   private readonly groupeConge = new THREE.Group();
   /** (F12, lot 4) Aperçu du calepinage : contours des éléments, départ et axe du motif. */
   private readonly groupeCalepinage = new THREE.Group();
@@ -684,7 +686,7 @@ export class VuePlanche {
    * de l'état affiché, arêtes des objets supprimés (rouge, pointillé) de l'état de départ. `null` efface le surlignage.
    */
   poserDifferences(d: { readonly ajoutes: readonly (readonly [Vec3, Vec3])[]; readonly modifies: readonly (readonly [Vec3, Vec3])[]; readonly supprimes: readonly (readonly [Vec3, Vec3])[] } | null): void {
-    vider(this.groupeDifferences);
+    viderGroupePossede(this.groupeDifferences, this.ressourcesTraces);
     if (d) {
       const lignes = (segs: readonly (readonly [Vec3, Vec3])[], couleur: string, pointille: boolean) => {
         if (!segs.length) return;
@@ -693,6 +695,7 @@ export class VuePlanche {
         if (pointille) l.computeLineDistances();
         l.renderOrder = 4;
         l.name = couleur;
+        this.ressourcesTraces.declarer(l, [geo, l.material]);
         this.groupeDifferences.add(l);
       };
       lignes(d.ajoutes, COULEUR_DIFF_AJOUTE, false);
@@ -707,7 +710,7 @@ export class VuePlanche {
    * contour sur le fond : acceptées (vert), en cours (orange, baies en pointillé), à venir (gris pointillé). `null` efface.
    */
   poserPropositionsMurs(d: { readonly acceptees: readonly (readonly Vec3[])[]; readonly courante: readonly (readonly Vec3[])[]; readonly baies: readonly (readonly Vec3[])[]; readonly aVenir: readonly (readonly Vec3[])[] } | null): void {
-    vider(this.groupePropositions);
+    viderGroupePossede(this.groupePropositions, this.ressourcesTraces);
     if (d) {
       const contours = (liste: readonly (readonly Vec3[])[], couleur: string, pointille: boolean, nom: string) => {
         if (!liste.length) return;
@@ -720,6 +723,7 @@ export class VuePlanche {
         if (pointille) l.computeLineDistances();
         l.renderOrder = 4;
         l.name = nom;
+        this.ressourcesTraces.declarer(l, [geo, l.material]);
         this.groupePropositions.add(l);
       };
       contours(d.aVenir, "#8a8a8a", true, "a-venir");
@@ -946,6 +950,8 @@ export class VuePlanche {
     vider(this.groupeApercuEscalier);
     this.facesApercuEscalier = null;
     this.viderPoche();
+    viderGroupePossede(this.groupeDifferences, this.ressourcesTraces);
+    viderGroupePossede(this.groupePropositions, this.ressourcesTraces);
     this.moteur.dispose();
     this.canvas.remove();
     this.surcouche.remove();

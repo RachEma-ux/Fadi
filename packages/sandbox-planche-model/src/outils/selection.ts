@@ -266,6 +266,7 @@ export function viser(
   filtreArete: (a: Extract<ElementScene, { genre: "arete" }>) => boolean = (a) => !a.masquee && !a.adoucie,
   etat?: "existant" | "projete",
   etage?: Id,
+  distanceDevance: NonNullable<ContexteOutil["distanceDevance"]> = (distance, meilleure, marge = 0) => distance < meilleure - marge,
 ): ElementScene | null {
   let arete: { el: ElementScene; d: number; t: number } | null = null;
   let face: { el: ElementScene; t: number } | null = null;
@@ -274,10 +275,10 @@ export function viser(
     if (el.genre === "arete") {
       if (!filtreArete(el)) continue;
       const x = ecartRayonSegment(r, el.a, el.b);
-      if (x.d <= tolerance && (!arete || x.d < arete.d - 1e-12)) arete = { el, d: x.d, t: x.t };
+      if (x.d <= tolerance && (!arete || distanceDevance(x.d, arete.d, 1e-12))) arete = { el, d: x.d, t: x.t };
     } else {
       const t = rayonFace(r, el);
-      if (t !== null && (!face || t < face.t)) face = { el, t };
+      if (t !== null && (!face || distanceDevance(t, face.t))) face = { el, t };
     }
   }
   if (arete && (!face || face.t >= arete.t - tolerance)) return arete.el;
@@ -530,7 +531,7 @@ function sortieContexte(ctx: ContexteOutil): { dans: Id | null; chemin?: Id[] } 
 /** Clic de sélection (partagé avec le Lasso) : transition de sélection / contexte. */
 export function clicSelection<E>(etat: E, ev: Extract<EvenementOutil, { genre: "clic" }>, ctx: ContexteOutil, mod: Modificateurs): Transition<E> {
   const nombre: 1 | 2 | 3 = ev.triple ? 3 : ev.double ? 2 : 1;
-  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage);
+  const el = viser(ctx.modele, ev.rayon, ev.tolerance, undefined, ctx.etatTravaux, ctx.etage, ctx.distanceDevance);
   const c = el ? cibleDans(el, ctx.dans, ctx.chemin) : null;
   if (!c) {
     // Annotation (plan de coupe, cote, texte, guide) : sélectionnée comme une entité (Suppr l'efface).

@@ -11,7 +11,7 @@
 - [ ] GDE-8.0 — Cadrage et audit, Issue #682 ; documentation proposée, audit de code complet et tests à réaliser.
 
 
-- [ ] MOTEUR_3D-03 — Extraction picking/GPU sur `feat/558-picking-gpu`. Preuves navigateur et intégration à relever.
+- [ ] MOTEUR_3D-03 — Primitives extraites pour Studio (#691) ; candidat de raccordement Atelier/Planche sur `185fcbd8`. Recette navigateur et intégration du candidat à relever.
 
 ## Terminé
 

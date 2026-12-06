@@ -40,8 +40,9 @@ describe("Sandbox — Planche indépendante de l'étape 10", () => {
         // Hors du dossier, seules les bibliothèques générales de l'application sont admises.
         const c = cible(f, i);
         // Menu « Sites » (27 novembre 2026) : le module partagé des sites de projet, seul autre client admis (`/sites/api`).
-        // ADR-MOTEUR3D-01, étape 2 : seule la navigation pure du noyau est utilisée ici.
-        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/navigation|sites\/menu-sites)|components\/ChoixLangue)$/);
+        // ADR-MOTEUR3D-01, étape 2 : seule la navigation pure du noyau est utilisée ici ; Mission #682 lot 03 : le
+        // picking pur et le registre des ressources GPU du noyau (sans module, route ni client d'API) s'y ajoutent.
+        if (c !== null && !dansSandbox(f, i)) expect(c, `${f} → ${i}`).toMatch(/^(lib\/(i18n|local-store|moteur-3d\/(navigation|picking|ressources-gpu)|sites\/menu-sites)|components\/ChoixLangue)$/);
       }
     }
   });

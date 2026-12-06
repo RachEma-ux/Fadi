@@ -47,7 +47,7 @@ Baseline de préparation : `main@a3504a08`. Issue #682 créée ; spécification,
 
 ### Étape 3 — Désignation et ressources GPU
 
-La navigation de l’étape 2 est intégrée dans main par #690 (ca2b60fd). L’étape 3 déplace la table triangle–objet et les fonctions GPU avec leurs tests dans `lib/moteur-3d`. Studio garde sa scène incrémentale et appelle les mêmes fonctions. La matrice EX-101 suit les deux primitives à leur nouvel emplacement. Le suivi de la CI et la recette navigateur restent associés à la PR de l’étape 3.
+La navigation de l’étape 2 est intégrée par #690 (ca2b60fd) et l’extraction Studio par #691 (976682d). Le [candidat de raccordement Atelier/Planche](RECETTE-03-ADOPTION-PICKING-GPU.md) est distinct et part de `185fcbd8`. Il ne remplace ni le picking métier de Planche ni les ressources partagées de Studio. Pas de CI, de fusion, de recette Chromium ou de préproduction attestées pour ce candidat.
 
 ## Incrément 2D des zones GeoData
 

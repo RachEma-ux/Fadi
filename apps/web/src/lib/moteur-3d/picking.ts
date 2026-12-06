@@ -82,3 +82,13 @@ export function designer(impacts: readonly Impact[], designable: (id: string) =>
   }
   return null;
 }
+
+/** Contrat de distance neutre pour un appelant qui conserve son ordre et ses niveaux de priorité. */
+export function distanceDevance(distance: number, meilleure: number, marge = 0): boolean {
+  return distance < meilleure - marge;
+}
+
+/** Référence utilisable par les hôtes dont plusieurs occurrences ont le même identifiant interne. */
+export function cleImpactPhysique(chemin: readonly string[], id: string): string {
+  return JSON.stringify([chemin, id]);
+}

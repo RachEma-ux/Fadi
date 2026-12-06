@@ -7,6 +7,7 @@
  * `vue()`. Brouillon LOCAL (C6) : aucun envoi au serveur, aucune commande ; annuler / rétablir local.
  */
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { distanceDevance } from "../../../lib/moteur-3d/picking";
 import { createPortal } from "react-dom";
 import {
   EXTRUSION_TEXTE_3D,
@@ -1857,6 +1858,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
       ...(etageRef.current ? { etage: etageRef.current } : {}),
       selection: selectionRef.current,
       separateurDecimal: SEPARATEUR_DECIMAL,
+      distanceDevance,
       entitesDansCadre: (de, a, genre) => vueRef.current?.entitesDansCadre(de, a, genre) ?? [],
       // (F02, lot 2) Étirer par fenêtre : un sommet est pris si sa projection tombe dans la fenêtre tracée.
       projeterEcran: (p) => vueRef.current?.versEcran(p) ?? null,
