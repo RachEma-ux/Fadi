@@ -104,6 +104,7 @@ function FicheSousFamille({ cellule, matrice, onFermer }: { cellule: CelluleDisp
     <h3><span translate="no">{cellule.code} — {cellule.nom}</span></h3>
     <p><Pastille etat={cellule.etat} /> <strong>{LIBELLES_ETATS_DISPONIBILITE[cellule.etat]}</strong></p>
     {!cellule.entrees.length && <p>Aucune source n’est répertoriée pour cette sous-famille : sa disponibilité est inconnue, pas absente.</p>}
+    {cellule.etat === "aucun" && cellule.entrees.length > 0 && <p>Aucune source répertoriée ne couvre ce territoire : la disponibilité y est inconnue, pas absente.</p>}
     {cellule.entrees.some((e) => e.type === "publication" && e.etat !== "hors-territoire") && <p>Emprises des données publiées affichées sur la carte.</p>}
     <ol className="gd-dispo-sources">
       {cellule.entrees.map((e) => {
