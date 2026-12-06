@@ -193,3 +193,7 @@ export * from "./edition-gabarits-documentaires.js";
 
 export * from "./agents-propositions.js";
 export * from "./agents-propositions-pont.js";
+export * from "./chantier-feuille.js";
+export * from "./edition-chantier-feuille.js";
+export * from "./chantier-feuille-rendu.js";
+export * from "./comparaison-documentaire.js";
