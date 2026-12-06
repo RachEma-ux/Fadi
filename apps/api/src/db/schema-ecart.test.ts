@@ -45,6 +45,8 @@ const TABLES_SQL_SEULEMENT = [
   "public.sandbox_agents_journal",
   "public.sandbox_bibliotheque_elements",
   "public.sandbox_bibliotheque_fichiers",
+  "public.sandbox_catalogue_bois",
+  "public.sandbox_variantes_bois",
   // F12, lot 2 (migration 0019) : bibliothèque de matières importée par l'administrateur.
   "public.sandbox_bibliotheque_matieres",
   // F12, lot 5a (migration 0029) : textures des matières (images archivées dans sandbox_bibliotheque_fichiers).

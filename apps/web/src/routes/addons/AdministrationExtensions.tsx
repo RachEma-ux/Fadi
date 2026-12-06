@@ -17,6 +17,7 @@ import { LANGUE_INTERFACE, t } from "../../modules/sandbox/messages";
 import { texteFiche } from "../../modules/sandbox/planche/extensions-installees";
 import { EditeurExtension } from "./EditeurExtension";
 import { AdministrationBibliotheque } from "./AdministrationBibliotheque";
+import { AdministrationCatalogueBois } from "./AdministrationCatalogueBois";
 import { AdministrationBibliothequeMatieres } from "./AdministrationBibliothequeMatieres";
 import { AdministrationNuanciers } from "./AdministrationNuanciers";
 import { AdministrationClassifications } from "./AdministrationClassifications";
@@ -198,6 +199,7 @@ export function AdministrationExtensions({ onglets }: { onglets: ReactNode }) {
         </div>
       )}
       <AdministrationBibliotheque online={online} />
+      <AdministrationCatalogueBois online={online} />
       <AdministrationBibliothequeMatieres online={online} />
       <AdministrationNuanciers online={online} />
       <AdministrationClassifications online={online} />
