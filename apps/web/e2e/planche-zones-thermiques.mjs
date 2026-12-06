@@ -99,19 +99,22 @@ const ligne = (id) => panneau.locator(`[data-planche-local='${id}']`);
 for (const l of locaux) {
   await ligne(l.id).click();
   // Attendre l'état observable : la ligne choisie, puis le formulaire réaligné sur ce local (son effet de remise à jour
-  // efface une saisie faite avant lui). Filet journalisé : la saisie est rejouée si la hauteur n'est pas enregistrée.
+  // efface une saisie faite avant lui). Une seule saisie ; au premier délai dépassé, diagnostic et échec.
   await panneau.locator(`[data-planche-local='${l.id}'][aria-selected='true']`).waitFor();
-  await panneau.locator(`[data-planche-locaux-formulaire='${l.id}']`).waitFor();
-  const champ = panneau.locator("[data-planche-local-champ='hauteur']");
-  let enregistree = false;
-  for (let essai = 0; essai < 3 && !enregistree; essai++) {
-    if (essai) console.log(`(saisie rejouée pour le local ${l.numero}, essai ${essai + 1})`);
-    await champ.fill("2,50");
-    await champ.press("Enter");
-    enregistree = await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.locaux[id].hauteur === 2.5, l.id, { timeout: 5000 })
-      .then(() => true, () => false);
+  const formulaire = panneau.locator(`[data-planche-locaux-formulaire='${l.id}']`);
+  await formulaire.waitFor();
+  const champ = formulaire.locator("[data-planche-local-champ='hauteur']");
+  await champ.fill("2,50");
+  await champ.press("Enter");
+  try {
+    await page.waitForFunction((id) => window.fadiPlanche.modele().annotations.locaux[id].hauteur === 2.5, l.id, { timeout: 10000 });
+  } catch (e) {
+    const etat = await page.evaluate((id) => ({ hauteur: window.fadiPlanche.modele().annotations.locaux[id]?.hauteur ?? null,
+      formulaire: document.querySelector(".planche-locaux-formulaire")?.getAttribute("data-planche-locaux-formulaire") ?? null,
+      champ: document.querySelector("[data-planche-local-champ='hauteur']")?.value ?? null,
+      erreur: document.querySelector("[data-planche-locaux-erreur]")?.getAttribute("data-planche-locaux-erreur") ?? null }), l.id);
+    throw new Error(`hauteur 2,50 non enregistrée pour le local ${l.numero} : ${JSON.stringify(etat)} (${e.message.split("\n")[0]})`);
   }
-  if (!enregistree) throw new Error(`hauteur 2,50 non enregistrée pour le local ${l.numero}`);
 }
 check("hauteur 2,50 m déclarée pour les deux locaux", true);
 
