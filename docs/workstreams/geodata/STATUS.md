@@ -454,8 +454,7 @@ tourner en CI (PostGIS absent du poste de l'agent).
 
 ## SU-5 — Acquisition contrôlée et stockage sélectif (programme « Source universelle », #687)
 
-État : **Implémenté** sur `claude/geodata-su5-acquisition` (partie de la branche SU-1, PR #706) ; non fusionné, non
-accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
+État : **Fusionné** (#722, 6 décembre 2026, CI verte) ; non accepté. Preuves : `source-universelle/SU-5/HISTORIQUE.md` (tests et recette locale sur PostgreSQL 16 sans PostGIS).
 Modèle pur `geodata-model/src/registre/plan-acquisition.ts` (machine d'états, demande stricte sans adresse ni géométrie,
 porte de SU-1 avec usage commercial toujours exigé, adaptateurs, stockage sélectif, activation, éviction du cache hybride) ;
 migration 0027 (`geodata_acquisitions_activations`, `_plans`, `_executions`, `_provenance`) ; activation par le responsable
