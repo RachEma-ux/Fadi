@@ -41,12 +41,13 @@ describe("application DB seam, completely mocked driver", () => {
     vi.stubEnv("DATABASE_URL", connectionString);
     for (const k of ["DB_POOL_MAX", "DB_IDLE_TIMEOUT_MS", "DB_CONNECTION_TIMEOUT_MS", "DB_STATEMENT_TIMEOUT_MS", "DB_IDLE_IN_TRANSACTION_TIMEOUT_MS", "DB_APPLICATION_NAME"]) vi.stubEnv(k, "");
     const { pool, db } = await import("../db/client.js");
-    // BD-1 (chantier bases-de-donnees) : délais et taille du pool explicites, écouteur d'erreur des connexions inactives.
+    // BD-1 (chantier bases-de-donnees) : délais et taille du pool explicites. Écouteurs d'erreur (B0e, PR #751) : connexions
+    // inactives (« error » du pool) et connexions prises (« connect » pose un écouteur sur chaque nouvelle connexion).
     expect(driver.construct).toHaveBeenCalledExactlyOnceWith({
       connectionString, application_name: "fadi-api", max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 10_000,
       statement_timeout: 120_000, idle_in_transaction_session_timeout: 120_000,
     });
-    expect(driver.on).toHaveBeenCalledExactlyOnceWith("error", expect.any(Function));
+    expect(driver.on.mock.calls).toEqual([["error", expect.any(Function)], ["connect", expect.any(Function)]]);
     expect(pool).toBeDefined(); expect(db).toEqual({ simulated: true });
     expect(driver.connect).not.toHaveBeenCalled(); expect(driver.query).not.toHaveBeenCalled();
   });
