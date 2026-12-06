@@ -46,3 +46,4 @@ Le plan comprend une barre d’échelle indicative au centre de la projection.
 P.118 : vérification du contour S01 effectuée par la recette geodata-diagramme-p118.mjs. Les couches analytiques et le transfert vers Studio restent ouverts.
 
 - [ ] Mission Dot : compléter la caractérisation CE-00 et qualifier les contrats après l’audit initial du [volet de pilotage](MISSION-DOT-FADI.md).
+- [ ] Voie B, CE-00 (plan exhaustif §3) : B0a [inventaire C01–C48](ce-00/B0A-INVENTAIRE.md), B0b [graphe des dépendances](ce-00/B0B-GRAPHE-DEPENDANCES.md) et B0c [algorithmes par module](ce-00/B0C-ALGORITHMES.md) rédigés en lecture seule à `main@743dbb78`, à valider ; restent B0d (mesures, Q), B0e (serveur, accès préprod) et B0f (couverture de tests).
