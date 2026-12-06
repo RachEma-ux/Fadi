@@ -117,6 +117,11 @@ const pInfo = await ouvrirPanneau("info-entite");
 const poserPlan = async (y, n) => {
   // Plan posé sur une face latérale (y constant) : la face avant ou arrière, selon celle que la caméra montre.
   let p = null;
+  // (F10.3/F10.4) Info entité d'un plan de coupe est plus haut : fermé pendant la pose, il ne couvre pas la face visée.
+  if ((await racine.locator("[data-planche-panneau='info-entite']").count()) > 0) {
+    await racine.locator("[data-planche-panneau-icone='info-entite']").click();
+    await racine.locator("[data-planche-panneau='info-entite']").waitFor({ state: "detached" });
+  }
   for (const yFace of [yMin, yMax]) {
     await vue.focus();
     await page.keyboard.press("Shift+K");
@@ -131,6 +136,7 @@ const poserPlan = async (y, n) => {
     await page.waitForFunction((k) => Object.keys(window.fadiPlanche.modele().annotations?.plansDeCoupe ?? {}).length === k, n - 1);
   }
   await page.evaluate((id) => window.fadiPlanche.choisir([id]), p.id);
+  await ouvrirPanneau("info-entite");
   await pInfo.locator("[data-planche-coupe-distance]").waitFor();
   const d = p.normale.x * centre.x + p.normale.y * y + p.normale.z * 1;
   await champ(pInfo.locator("[data-planche-coupe-distance]"), String(Math.round(d * 1000) / 1000).replace(".", ","));

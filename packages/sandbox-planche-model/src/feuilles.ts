@@ -9,6 +9,13 @@
  * - Composition en primitives (mm, y vers le bas), rendue en SVG (aperçu) et en PDF vectoriel multipage à l'échelle
  *   exacte : 1 mm de la feuille = 1 mm du PDF ; relecture du fichier émis pour contrôler ses formats.
  */
+import { cadrerSerieFacades } from "./cadrage-facades.js";
+import { surfacesMetreesParBalise } from "./metres.js";
+import { versionsTerrainDocumentaire } from "./site-documentaire.js";
+import { soleilDocumentaire } from "./soleil-documentaire.js";
+import { revetementsDocumentaires } from "./revetements-documentaires.js";
+import { reservationsDocumentaires } from "./reservations-documentaires.js";
+import { estGabaritDocumentaire, type RoleDocumentaire } from "./gabarits-documentaires.js";
 import type { InstantaneRevision } from "./revision-feuille.js";
 import { sha256Hex } from "./empreinte.js";
 import { texteCanonique } from "./versions-l7.js";
@@ -254,6 +261,7 @@ export function estFeuille(id: Id, v: unknown): v is Feuille {
     (w["rouleau"] === undefined || (ROULEAUX.includes(w["rouleau"] as 420) && w["allonge"] === undefined)) &&
     (w["reperes"] === undefined || typeof w["reperes"] === "boolean") &&
     (w["controles"] === undefined || estControles(w["controles"])) &&
+    (w["gabaritDocumentaire"] === undefined || estGabaritDocumentaire(w["gabaritDocumentaire"])) &&
     reperageFeuilleValide(w)
   );
 }
@@ -302,6 +310,7 @@ export function numeroFeuilleSuivant(m: Modele): string {
 function verifierFeuille(f: Omit<Feuille, "id" | "fenetres">): ErreurFeuille | null {
   if (!texteBorne(f.numero, NUMERO_MAX, false)) return "numero";
   if (!texteBorne(f.nom, NOM_MAX)) return "nom";
+  if (f.gabaritDocumentaire !== undefined && !estGabaritDocumentaire(f.gabaritDocumentaire)) return "lien";
   if (!texteBorne(f.indice, INDICE_MAX)) return "indice";
   if (!FORMATS_A.includes(f.format) || (f.sens !== "paysage" && f.sens !== "portrait")) return "format";
   if (![f.cartouche.projet, f.cartouche.phase, f.cartouche.date].every((x) => texteBorne(x, CHAMP_MAX))) return "cartouche";
@@ -395,7 +404,8 @@ export function ajouterFenetre(m: Modele, feuille: Id, v: Omit<FenetreVue, "id">
   if ("lien" in v) return { ok: false, erreur: "lien" };
   const e = verifierFenetre(m, v);
   if (e) return { ok: false, erreur: e };
-  const n = Math.max(0, ...f.fenetres.map((x) => Number(x.id.slice(1)))) + 1;
+  const idsDeVues = [...f.fenetres.map(x => x.id), ...Object.values(f.gabaritDocumentaire?.liens ?? {})];
+  const n = Math.max(0, ...idsDeVues.map(x => Number(x.slice(1)))) + 1;
   const id = `v${n}`;
   const fenetres = [...f.fenetres, { ...v, id }];
   if (!detailsValides(fenetres)) return { ok: false, erreur: "detail-source" };
@@ -561,6 +571,9 @@ export interface FenetreComposee {
   readonly vide: boolean;
   readonly perimee?: true;
   /** Cadre géométrique mesurable (mm papier), à l’exclusion des titres et des vues sans échelle vraie. */
+  readonly roleDocumentaireVerifie?: RoleDocumentaire;
+  readonly axeFacade?: readonly [number, number];
+  readonly versionsSite?: readonly string[];
   readonly mesurePapier?: { readonly largeur: number; readonly hauteur: number };
   /**
    * (C2, D1a) Symboles demandés : nord vrai posé, absent (Emplacement non saisi : rien n'est posé, l'interface le dit)
@@ -608,6 +621,8 @@ const LIBELLES_CALQUES = { dessin: "Dessin sans balise", cotes: "Cotes", habilla
 /** Libellés du cartouche et titre de la vue de dessus : fournis par l'interface (bilingue). */
 export interface LibellesFeuille {
   readonly vuePerimee?: string;
+  readonly attestationsTerrain?: ReadonlyMap<string, string>;
+  readonly documentaire?: { readonly metreSource?: string; readonly sansSol?: string; readonly materiauNonRenseigne?: string; readonly soleilLegal?: string; readonly soleilSolaire?: string };
   readonly projet: string;
   readonly phase: string;
   readonly titre: string;
@@ -920,6 +935,18 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
   const sep = l.separateur ?? ",";
   const titreEchelle = (e: number) => (l.echelle ?? "{e}").replace("{e}", libelleEchelle(e));
   const perimees = new Set(f.fenetres.filter((w) => vuePerimee(m, w, f.fenetres)).map((w) => w.id));
+  const vuesFacade = new Map<Id, ReturnType<typeof projectionFenetre>>();
+  if (f.gabaritDocumentaire?.type === "pc5") {
+    const vues = Object.values(f.gabaritDocumentaire.liens).flatMap(id => {
+      const w = f.fenetres.find(v => v.id === id);
+      if (!w || perimees.has(w.id) || w.elevation || w.nature || w.coupe !== "aucune") return [];
+      const ligne = ligneDeLEchelle(m, w.echelle);
+      const p = projectionFenetre(m, w, { fenetres: f.fenetres, separateur: sep, ...(ligne ? {format: ligne.format, precision: ligne.precision} : {}) });
+      return p.plan.cadre ? [{id, p, cadre: p.plan.cadre}] : [];
+    });
+    const cadres = cadrerSerieFacades(vues.map(v => v.cadre));
+    if (cadres) for (const [i,v] of vues.entries()) vuesFacade.set(v.id, { ...v.p, plan: { ...v.p.plan, cadre: cadres[i]! } });
+  }
   f.fenetres.forEach((w, i) => {
     if (perimees.has(w.id)) {
       const titre = l.vuePerimee ?? "Vue périmée : source indisponible";
@@ -946,7 +973,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       clore();
       return;
     }
-    const brut = projectionFenetre(m, w, { fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
+    const brut = vuesFacade.get(w.id) ?? projectionFenetre(m, w, { fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
     const k = 1000 / w.echelle;
     // (C2, D3a, D7-F11-065) Selon l'échelle : balises cachées au-delà de leur échelle, détail omis sous le seuil papier.
     const cachee = (b: Id | undefined) => baliseCacheeALEchelle(m, b, w.echelle);
@@ -983,7 +1010,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       const garde = prims.splice(debut).filter((q) => !(q.balise && cachees.has(q.balise)) && !(q.genre === "poche" && rp.poche === "aucun"));
       for (const q of garde) prims.push(q.genre === "poche" && rp.poche === "gris" ? { ...q, motif: null } : q);
     }
-    const lw = (c.max.x - c.min.x) * k;
+    let lw = (c.max.x - c.min.x) * k;
     const hauteurDessin = (c.max.y - c.min.y) * k;
     let hw = hauteurDessin;
     // (C2, D3d) Habillage de la vue (repères, flèches, arêtes nommées, descentes) et tableau du profil sous le dessin.
@@ -1058,6 +1085,93 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       }
       for (const e of an.escaliers) escaliersComposes.push({ id: e.id, ...X(e.p), inverse: e.inverse });
     }
+    let roleDocumentaireVerifie: RoleDocumentaire | undefined;
+    if (f.gabaritDocumentaire?.liens.reservations === w.id && p.cadre) {
+      const reservations = reservationsDocumentaires(m, w, p.cadre);
+      // Pas de troncature silencieuse d’une série impraticable sur ce gabarit.
+      if (reservations.length > 0 && reservations.length <= 100) {
+        for (const r of reservations) {
+          for (let j = 0; j < r.contour.length; j++) prims.push({ genre: "trait", a: X(r.contour[j]!),
+            b: X(r.contour[(j + 1) % r.contour.length]!), epaisseur: 0.35, tirets: [2, 1] });
+          const pt = X(r.milieu);
+          const dim = r.dimensions ? ` · ${nombreTexte(r.dimensions.x, sep)} × ${nombreTexte(r.dimensions.y, sep)} m` : " · ?";
+          prims.push({ genre: "texte", x: pt.x, y: pt.y, taille: 2.5, ancre: "milieu", texte: r.repere + dim });
+        }
+        if (reservations.every(r => !!r.dimensions)) roleDocumentaireVerifie = "reservations";
+      }
+    }
+    if (f.gabaritDocumentaire?.liens.cloisonnement === w.id && p.cadre) {
+      const locaux = revetementsDocumentaires(m, w, p.cadre);
+      if (locaux.length > 0 && locaux.length <= 100) {
+        for (const r of locaux) {
+          const pt = X(r.point);
+          const inconnu = l.documentaire?.materiauNonRenseigne ?? "fini non renseigné";
+          const texte = r.sol.genre === "pose" ? `${r.sol.matiere?.nom || inconnu} · ${nombreTexte(r.sol.epaisseur * 1000, sep)} mm`
+            : r.sol.genre === "sans-sol" ? l.documentaire?.sansSol ?? "sans revêtement" : inconnu;
+          prims.push({ genre: "texte", x: pt.x, y: pt.y, taille: 2.5, ancre: "milieu", texte: `${r.repere} · ${texte}` });
+        }
+        roleDocumentaireVerifie = "cloisonnement";
+      }
+    }
+    let versionsSite: readonly string[] | undefined;
+    if (f.gabaritDocumentaire?.liens.site === w.id) {
+      const attendues = f.gabaritDocumentaire.versionsSite;
+      const presentes = versionsTerrainDocumentaire(m, w);
+      if (attendues && presentes && presentes.occurrence === f.gabaritDocumentaire.terrainOccurrence &&
+          presentes.versions.length === attendues.length && presentes.versions.every(x => attendues.includes(x))) {
+        versionsSite = presentes.versions;
+        // Le PDF émis emploie les libellés autorisés côté serveur, pas des attributions injectées dans le modèle.
+        if (versionsSite.every(id => l.attestationsTerrain?.has(id))) {
+          let ligne = 0;
+          for (const id of versionsSite) {
+            const attribution = l.attestationsTerrain!.get(id)!;
+            const lignes = [`GeoData · [${id}]`, ...((attribution.match(/.{1,60}(?:\s|$)|.{1,60}/gu) ?? []).map(x => x.trim()))];
+            for (const texte of lignes) {
+              prims.push({genre: "texte", x: w.x, y: w.y + hauteurDessin + 5 + ligne++ * 4, taille: 2.5, texte});
+              lw = Math.max(lw, texte.length * 1.5);
+            }
+          }
+          roleDocumentaireVerifie = "site";
+        }
+      }
+    }
+    if (f.gabaritDocumentaire?.liens.ensoleillement === w.id) {
+      const tags = new Set(prims.slice(debut).flatMap(t => t.genre === "trait" && t.balise ? [t.balise] : []));
+      const d = soleilDocumentaire(m, w, tags);
+      if (d) {
+        const n2 = (n: number) => String(n).padStart(2, "0");
+        const minutes = Math.round(d.heure * 60);
+        const hhmm = `${n2(Math.floor(minutes / 60))}:${n2(minutes % 60)}`;
+        const temps = d.decalageMinutes === null ? l.documentaire?.soleilSolaire ?? "heure solaire"
+          : `${l.documentaire?.soleilLegal ?? "heure légale"} UTC${d.decalageMinutes >= 0 ? "+" : "−"}${n2(Math.floor(Math.abs(d.decalageMinutes) / 60))}:${n2(Math.abs(d.decalageMinutes) % 60)}`;
+        const s = `F17 · ${d.annee}-${n2(d.mois)}-${n2(d.jour)} · ${hhmm} · ${temps} · N ${nombreTexte(d.nord, sep)}°`;
+        prims.push({genre: "texte", x: w.x, y: w.y + hauteurDessin + 5, taille: 2.5, texte: s});
+        lw = Math.max(lw, s.length * 1.5);
+        roleDocumentaireVerifie = "ensoleillement";
+      }
+    }
+    if (f.gabaritDocumentaire?.liens.metre === w.id) {
+      const dessins = prims.slice(debut).filter((t): t is Extract<PrimitiveFeuille, {genre: "trait"}> => t.genre === "trait" && t.classe !== "cote");
+      const ids = new Set(dessins.flatMap(t => t.balise && m.annotations?.balises[t.balise] ? [t.balise] : []));
+      const surfaces = surfacesMetreesParBalise(m, ids);
+      if (ids.size > 0 && surfaces) {
+        const etiquette = (t: string, i: number) => {
+          const y = w.y + hauteurDessin + 5 + i * 4;
+          prims.push({ genre: "texte", x: w.x + 8, y, taille: 2.5, texte: t });
+          lw = Math.max(lw, 8 + t.length * 1.5);
+          return y;
+        };
+        etiquette(l.documentaire?.metreSource ?? "Surfaces du modèle par balise (m²) · volume non évalué ici", 0);
+        for (const [i, id] of [...ids].sort().entries()) {
+          const b = m.annotations!.balises[id]!;
+          const a = surfaces.get(id);
+          const y = etiquette(`${b.nom} · ${a === undefined ? "—" : nombreTexte(a, sep) + " m²"}`, i + 1);
+          // La légende réemploie la même balise (couleur et traitement papier) que les traits de la vue.
+          prims.push({ genre: "trait", a: {x: w.x, y}, b: {x: w.x + 5, y}, epaisseur: 0.4, balise: id });
+        }
+        if (surfaces.size > 0) roleDocumentaireVerifie = "metre";
+      }
+    }
     const niveau = w.nature === "plan-etage" && w.etage ? m.annotations?.niveaux?.[w.etage.niveau] : undefined;
     const ld = { ...LIBELLES_D3B, ...(l.vues ?? {}) };
     const nomsPlans = w.coupeVue?.plans.map((id) => m.annotations?.plansDeCoupe[id]?.nom ?? "").filter(Boolean).join(" + ");
@@ -1122,7 +1236,13 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
     }
     const fin = poserTitre(prims, w, `${i + 1} — ${titre}`, hw, { textes, titreEchelle: titreEchelleW, sep }, nord?.etat === "pose" && !axo && !persp ? nord.direction : null);
     const depasse = w.x < cadre.x || w.y < cadre.y || Math.max(w.x + lw, fin.droite) > cadre.x + cadre.largeur || fin.bas > cadre.y + cadre.hauteur;
-    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...((vv || w.nature === "detail") && !axo && !persp && p.traits.length && lw > 0 && hauteurDessin > 0 ? { mesurePapier: { largeur: lw, hauteur: hauteurDessin } } : {}), ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
+    let axeFacade: FenetreComposee["axeFacade"];
+    if (f.gabaritDocumentaire?.type === "pc5" && scene?.projection === "parallele" && w.coupe === "aucune" && !w.nature) {
+      const x = scene.position.x - scene.cible.x, y = scene.position.y - scene.cible.y;
+      const h = Math.hypot(x, y);
+      if ((vuesFacade.size > 0 || Object.values(f.gabaritDocumentaire.liens).length < 4) && h > 1e-6 && Math.abs(scene.position.z - scene.cible.z) <= h * 1e-4) axeFacade = [x / h, y / h];
+    }
+    fenetres.push({ id: w.id, x: w.x, y: w.y, largeur: lw, hauteur: hw, echelle: w.echelle, titre, depasse, vide: p.traits.length === 0, ...(axeFacade ? { axeFacade } : {}), ...(versionsSite ? { versionsSite } : {}), ...(roleDocumentaireVerifie ? { roleDocumentaireVerifie } : {}), ...((vv || w.nature === "detail") && !axo && !persp && p.traits.length && lw > 0 && hauteurDessin > 0 ? { mesurePapier: { largeur: lw, hauteur: hauteurDessin } } : {}), ...(nord ? { nord: nord.etat } : {}), ...(niveau || w.nature === "coupe" || (!w.elevation && w.nature === undefined && !w.scene) ? { repere: { x0: c.min.x, y1: c.max.y, k } } : {}), ...cotesComposees, ...(escaliersComposes.length ? { escaliers: escaliersComposes } : {}) });
     clore();
   });
   // (C2, D2b) Couleurs, table de plumes, demi-teinte et croquis : seulement les traits du dessin, jamais l'habillage.

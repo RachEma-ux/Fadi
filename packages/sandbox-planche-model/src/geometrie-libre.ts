@@ -3985,9 +3985,23 @@ export function effacerAretes(m: Modele, aretes: readonly Id[], o: OptionsContex
  * Effacer (touche Suppr de la Sélection) : faces seules supprimées (leurs arêtes restent), arêtes effacées avec
  * leurs courbes et leurs faces dépendantes, occurrences retirées. Ids inconnus ignorés.
  */
+/** (F10.4) Clé des données d'occurrence où la grille de niveaux d'un groupe de faces de coupe range ses cotes. */
+export const CLE_GRILLE_NIVEAUX_FACES = "f10-grille-niveaux";
+
 export function effacerEntites(m: Modele, ids: readonly Id[], o: OptionsContexte = {}): Resultat {
   return operer(m, o.dans, (t, c) => {
     refuserVerrouilles(c, ids, t);
+    // (F10.4, Codex #731) Les cotes de niveau engendrées par la grille d'un groupe de faces de coupe partent avec lui.
+    const cotesEngendrees: Id[] = [];
+    if (o.dans === undefined) {
+      for (const id of ids) {
+        const g = c.occurrences.get(id)?.donnees?.[CLE_GRILLE_NIVEAUX_FACES] as { cotes?: unknown } | undefined;
+        if (!Array.isArray(g?.cotes)) continue;
+        for (const x of g.cotes as { cote?: unknown }[]) {
+          if (typeof x?.cote === "string" && t.annotations.cotes[x.cote]?.genre === "niveau") cotesEngendrees.push(x.cote);
+        }
+      }
+    }
     for (const id of ids) {
       c.faces.delete(id);
       c.occurrences.delete(id);
@@ -4000,7 +4014,7 @@ export function effacerEntites(m: Modele, ids: readonly Id[], o: OptionsContexte
         t.annotationsSales = true;
       }
     }
-    t.effacerAnnotations(ids);
+    t.effacerAnnotations([...ids, ...cotesEngendrees]);
   });
 }
 

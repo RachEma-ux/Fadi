@@ -10,7 +10,7 @@ import type { FacesApercuEscalier } from "./escaliers-droit-confirmation-hote";
  */
 import { TEINTE_APERCU_EXTENSION, type PlanDeCoupe, type StyleTexte, coinsFond, pointDuFond,  baliseMasquee, controlerCotes, dessinerCote, versPlan, directionNord, echelleGraphique, empriseNiveaux, niveauxTries, sectionsDeCoupe, positionSoleil, dateDuRang, tableauLocaux, texteAltitude, mursDuModele, traceBaie } from "@parcours/sandbox-planche-model";
 import * as THREE from "three";
-import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { besoinPixels, cleImageTexture, colorisNeutre, coordonneesCalees, filtreCssColoris, matricesColoris, pointLePlusProcheDesFaces, repereVue, type CadrageFacadeCommune, type Coloris, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { COULEURS, COULEUR_MATERIAU_DEFAUT, aretesDernierResultat, aretesMasquees, STATUTS_TRAVAUX, type StatutTravaux, baseDuPlan, boiteOccurrence, cheminOccurrence, contexte, geometrieVisible, newell, type EvenementOutil, type FaceVisible, type GeometrieVisible, type Inference, type Modele, type Presque, type Rayon, type Repere, type Scene, type Vec3, type VueOutil } from "@parcours/sandbox-planche-model";
 import type { ReglagesNavigation } from "../etat-ui";
 import { t } from "../messages";
@@ -663,6 +663,79 @@ export class VuePlanche {
   /** Taille de la vue à l'écran (pixels CSS) : image « à la taille de la vue » (F17, série d'images). */
   tailleVue(): { largeur: number; hauteur: number } {
     return { largeur: Math.round(this.largeur), hauteur: Math.round(this.hauteur) };
+  }
+
+  /** Capture orthographique dans le cadre papier F10.5, sans déplacer la caméra de l’éditeur.
+   * Les aides et annotations ne sont pas des façades. La scène native est rendue puis ses états sont restitués
+   * avant même d’encoder le PNG. Cette méthode ne choisit ni n'invente les passes métier.
+   */
+  async capturerFacadeOrthographique(axe: Vec3, cadre: CadrageFacadeCommune, boite: { min: Vec3; max: Vec3 }): Promise<Blob | null> {
+    if (![axe.x, axe.y, axe.z, cadre.largeur, cadre.hauteur, cadre.centreX, cadre.centreY,
+      boite.min.x, boite.min.y, boite.min.z, boite.max.x, boite.max.y, boite.max.z].every(Number.isFinite) ||
+      Math.hypot(axe.x, axe.y) < 1e-9 || Math.abs(axe.z) > 1e-9 || cadre.largeur <= 0 || cadre.hauteur <= 0) return null;
+    const max = Math.min(this.moteur.capabilities.maxTextureSize, 1600);
+    const pixelsParMetre = max / Math.max(cadre.largeur, cadre.hauteur);
+    const largeur = Math.max(1, Math.round(cadre.largeur * pixelsParMetre));
+    const hauteur = Math.max(1, Math.round(cadre.hauteur * pixelsParMetre));
+    const repere = repereVue({ direction: axe, haut: { x: 0, y: 0, z: 1 } });
+    const centre = v3(boite.min).add(v3(boite.max)).multiplyScalar(0.5);
+    const profondeur = v3(boite.max).sub(v3(boite.min)).length();
+    if (!Number.isFinite(profondeur)) return null;
+    const cible = v3(repere.x).multiplyScalar(cadre.centreX).addScaledVector(v3(repere.y), cadre.centreY)
+      .addScaledVector(v3(repere.z), centre.dot(v3(repere.z)));
+    const d = Math.max(1, profondeur * 2);
+    const camera = new THREE.OrthographicCamera(-cadre.largeur / 2, cadre.largeur / 2, cadre.hauteur / 2, -cadre.hauteur / 2, 0.01, 3 * d);
+    camera.up.set(0, 0, 1);
+    camera.position.copy(cible).addScaledVector(v3(repere.z), -d);
+    camera.lookAt(cible);
+    camera.updateMatrixWorld();
+    const cibleRendu = new THREE.WebGLRenderTarget(largeur, hauteur);
+    cibleRendu.texture.colorSpace = THREE.SRGBColorSpace;
+    const ancienneCible = this.moteur.getRenderTarget();
+    const rognages = this.moteur.clippingPlanes;
+    const fond = this.scene.background;
+    const couleur = this.moteur.getClearColor(new THREE.Color());
+    const alpha = this.moteur.getClearAlpha();
+    const lum = this.soleil.position.clone();
+    const cibleLum = this.soleil.target.position.clone();
+    const visibilite = this.scene.children.map((o) => [o, o.visible] as const);
+    const px = new Uint8Array(largeur * hauteur * 4);
+    try {
+      this.moteur.clippingPlanes = [];
+      this.scene.background = null;
+      for (const [o] of visibilite) if (!(o instanceof THREE.Light) && o !== this.groupeModele) o.visible = false;
+      if (!this.options.ombres) {
+        this.soleil.position.copy(camera.position);
+        this.soleil.target.position.copy(cible);
+        this.soleil.target.updateMatrixWorld();
+      }
+      this.moteur.setRenderTarget(cibleRendu);
+      this.moteur.setClearColor(0x000000, 0);
+      this.moteur.clear();
+      this.moteur.render(this.scene, camera);
+      this.moteur.readRenderTargetPixels(cibleRendu, 0, 0, largeur, hauteur, px);
+    } catch { return null; }
+    finally {
+      for (const [o, visible] of visibilite) o.visible = visible;
+      this.soleil.position.copy(lum);
+      this.soleil.target.position.copy(cibleLum);
+      this.soleil.target.updateMatrixWorld();
+      this.scene.background = fond;
+      this.moteur.clippingPlanes = rognages;
+      this.moteur.setRenderTarget(ancienneCible);
+      this.moteur.setClearColor(couleur, alpha);
+      cibleRendu.dispose();
+    }
+    const c = document.createElement("canvas");
+    c.width = largeur;
+    c.height = hauteur;
+    const g = c.getContext("2d");
+    if (!g) return null;
+    const image = g.createImageData(largeur, hauteur);
+    const ligne = largeur * 4;
+    for (let y = 0; y < hauteur; y++) image.data.set(px.subarray((hauteur - 1 - y) * ligne, (hauteur - y) * ligne), y * ligne);
+    g.putImageData(image, 0, 0);
+    return new Promise((resolve) => c.toBlob((b) => resolve(b), "image/png"));
   }
 
   async captureDefinition(largeur: number, hauteur: number, transparent: boolean): Promise<Blob | null> {

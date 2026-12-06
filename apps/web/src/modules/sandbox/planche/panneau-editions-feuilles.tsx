@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { sha256Hex, visibleRevisionTravaux, type ComparaisonRevision, type Modele, type NuageRevision, type CompositionFeuille, type FiltreRevisionTravaux } from "@parcours/sandbox-planche-model";
+import { etatsGabaritDocumentaire, sha256Hex, visibleRevisionTravaux, type ComparaisonRevision, type Modele, type NuageRevision, type CompositionFeuille, type FiltreRevisionTravaux } from "@parcours/sandbox-planche-model";
 import { t, type CleMessage } from "../messages";
 import { empreinteDessin } from "./empreinte-dessin";
 import { adresseCourante, adresseEdition, adresseOrganisationsEdition, baseEditions, lirePlancheServeur, requeteEdition, type EditionFeuilleServeur } from "./planches-client";
@@ -13,11 +13,17 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
   planche: string; feuille: string; indice: string; modele: Modele; lecture: boolean; composition: CompositionFeuille | null;
 }) {
   const base = baseEditions(planche, feuille);
+  const courant = modele.annotations?.feuilles?.[feuille];
   const [travaux, setTravaux] = useState<FiltreRevisionTravaux | "">("");
   const [ouvert, setOuvert] = useState(false);
   const [editions, setEditions] = useState<EditionFeuilleServeur[]>([]);
   const [organisations, setOrganisations] = useState<{ id: string; nom: string }[]>([]);
   const [organisation, setOrganisation] = useState("");
+  // Indication d’édition disponible ; seule la transaction serveur contrôle l’indice et la portée destinataire.
+  const baseModificativePossible = courant?.gabaritDocumentaire?.type === "modificatif" && editions.some(x => !x.revoqueLe && x.indice !== indice.trim());
+  const gabaritIncomplet = !!courant && etatsGabaritDocumentaire(courant, composition?.fenetres.map(w => courant.gabaritDocumentaire?.liens.site === w.id && w.versionsSite?.length
+      ? { ...w, roleDocumentaireVerifie: "site" as const } : w) ?? [],
+    baseModificativePossible ? new Set(["comparatif"]) : undefined).some(r => r.etat !== "prete");
   const [confirmer, setConfirmer] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [message, setMessage] = useState("");
@@ -41,7 +47,7 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
   }, [base, ouvert]);
 
   const emettre = async () => {
-    if (occupe || lecture || !confirmer) return;
+    if (occupe || lecture || !confirmer || gabaritIncomplet) return;
     setOccupe(true);
     setConfirmer(false);
     setMessage("");
@@ -62,6 +68,7 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
       const r = await requeteEdition(base + "/editions", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ indice: indiceEmis, version: s.version, tentative, organisation: organisation || null }) });
       if (!actif.current) return;
+      if (r.status === 422 && (await r.clone().json().catch(() => null))?.error === "gabarit_incomplet") { setMessage(t("planche.d7.incomplet")); return; }
       if (r.status === 409) { setMessage(msg("collision")); return; }
       if (!r.ok) throw new Error();
       const edition = await r.json() as EditionFeuilleServeur;
@@ -98,11 +105,12 @@ export function PanneauEditionsFeuilles({ planche, feuille, indice, modele, lect
     {ouvert && <>
       <p>{indice.trim() ? msg("brouillon-indice", { indice }) : msg("introduire-indice")}</p>
       {!lecture && <div>
+        {gabaritIncomplet && <p role="status">{t("planche.d7.incomplet")}</p>}
         <label>{msg("partage")} <select value={organisation} disabled={occupe} onChange={(e) => { setOrganisation(e.target.value); setConfirmer(false); }}>
           <option value="">{msg("moi")}</option>
           {organisations.map((o) => <option value={o.id} key={o.id}>{o.nom}</option>)}
         </select></label>
-        {!confirmer ? <button type="button" disabled={!indice.trim() || occupe} onClick={() => setConfirmer(true)}>{msg("emettre")}</button> :
+        {!confirmer ? <button type="button" disabled={!indice.trim() || occupe || gabaritIncomplet} onClick={() => setConfirmer(true)}>{msg("emettre")}</button> :
           <div role="group" aria-label={msg("confirmer")}>
             <p>{msg("avertissement")}</p>
             <button type="button" onClick={() => void emettre()}>{msg("confirmer")}</button>

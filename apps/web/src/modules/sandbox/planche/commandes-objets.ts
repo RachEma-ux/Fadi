@@ -569,7 +569,7 @@ export function disponibiliteMur(_id: IdCommandeMur, s: { readonly aretes: numbe
  * Plan vectoriel (cas 4 du catalogue, étape 5) : ouvrir le panneau, exporter le SVG, rafraîchir l'aperçu, aller aux
  * motifs de hachure, en créer, en importer d'un fichier .pat, en supprimer (règle d'or : icône, barre, raccourci).
  */
-export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
+export type IdCommandePlan = "plan-vectoriel" | "exporter-plan-svg" | "exporter-facades-communes" | "rafraichir-plan" | "motifs-hachure" | "nouveau-motif" | "importer-motif" | "supprimer-motif";
 export interface CommandePlan {
   readonly id: IdCommandePlan;
   readonly picto: Pictogramme;
@@ -577,12 +577,12 @@ export interface CommandePlan {
   readonly court: CleMessage;
   readonly raccourci: string;
 }
-export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
+export const COMMANDES_PLAN: readonly CommandePlan[] = (["plan-vectoriel", "exporter-plan-svg", "exporter-facades-communes", "rafraichir-plan", "motifs-hachure", "nouveau-motif", "importer-motif", "supprimer-motif"] as const).map((id) => ({ id, ...depuisRegistre(id), libelle: `planche.plan.${id}` as CleMessage, court: `planche.plan.court.${id}` as CleMessage }));
 
 /** Disponibilité : ouvrir, rafraîchir et aller aux motifs toujours ; exporter avec un dessin ; modifier les motifs hors lecture. */
 export function disponibilitePlan(id: IdCommandePlan, s: { readonly dessin: boolean; readonly motifChoisi: boolean; readonly lecture: boolean }): Disponibilite {
   if (id === "plan-vectoriel" || id === "rafraichir-plan" || id === "motifs-hachure") return { disponible: true, motif: null };
-  if (id === "exporter-plan-svg") return s.dessin ? { disponible: true, motif: null } : { disponible: false, motif: "planche.plan.motif.vide" };
+  if (id === "exporter-plan-svg" || id === "exporter-facades-communes") return s.dessin ? { disponible: true, motif: null } : { disponible: false, motif: "planche.plan.motif.vide" };
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "supprimer-motif" && !s.motifChoisi) return { disponible: false, motif: "planche.plan.motif.choisi" };
   return { disponible: true, motif: null };
@@ -924,7 +924,7 @@ export function disponibiliteAccrochage(id: IdCommandeAccrochage, s: { readonly 
  */
 export type IdCommandeBalise = "verrouiller-balise" | "balises-phase" | "classer-selection" | "vue-etat";
 /** F14, lot 1 : renommer et dupliquer la scène active, nouveau dossier de scènes (famille « Matières et rendu », Maj+M). */
-export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
+export type IdCommandeScene = "scenes-types" | "avancer-coupe" | "reculer-coupe" | "scene-face-coupe" | "creer-faces-coupe" | "actualiser-faces-coupe" | "grille-niveaux-faces-coupe" | "renommer-scene" | "dupliquer-scene" | "dossier-scenes";
 export type IdCommandeGabarit = "gabarit" | "importer-gabarit" | "enregistrer-gabarit" | "creer-planche-gabarit";
 export interface CommandeLot4<I extends string> {
   readonly id: I;
@@ -935,7 +935,7 @@ export interface CommandeLot4<I extends string> {
 }
 const lot4 = <I extends string>(famille: "balise" | "scene" | "gabarit" | "echange" | "version" | "modelisation") => (id: I): CommandeLot4<I> => ({ id, ...depuisRegistre(id), libelle: `planche.${famille}.${id}` as CleMessage, court: `planche.${famille}.court.${id}` as CleMessage });
 export const COMMANDES_BALISE: readonly CommandeLot4<IdCommandeBalise>[] = (["verrouiller-balise", "balises-phase", "classer-selection", "vue-etat"] as const).map(lot4<IdCommandeBalise>("balise"));
-export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
+export const COMMANDES_SCENE: readonly CommandeLot4<IdCommandeScene>[] = (["scenes-types", "avancer-coupe", "reculer-coupe", "scene-face-coupe", "creer-faces-coupe", "actualiser-faces-coupe", "grille-niveaux-faces-coupe", "renommer-scene", "dupliquer-scene", "dossier-scenes"] as const).map(lot4<IdCommandeScene>("scene"));
 export const COMMANDES_GABARIT: readonly CommandeLot4<IdCommandeGabarit>[] = (["gabarit", "importer-gabarit", "enregistrer-gabarit", "creer-planche-gabarit"] as const).map(lot4<IdCommandeGabarit>("gabarit"));
 /** Cas 2, lot 6 : panneau « Fichier natif et image » (Alt + F1). L'export avec rapport passe par Fichier > Exporter. */
 /** « importer-svg » : F15, lot 1, ouvrir un fichier SVG avec ses groupes (Ctrl+Maj+Espace, Maj+I, S). */
@@ -1028,11 +1028,18 @@ export function disponibiliteBalise(id: IdCommandeBalise, s: { readonly lecture:
 }
 
 /** Scènes : scènes types avec un gabarit qui en déclare ; décalage et scène face à la coupe avec un plan de coupe choisi. */
-export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean }): Disponibilite {
+export function disponibiliteScene(id: IdCommandeScene, s: { readonly lecture: boolean; readonly typesGabarit: number; readonly plan: boolean; readonly active?: boolean; readonly facesCoupe?: number; readonly dans?: boolean }): Disponibilite {
   if (s.lecture) return { disponible: false, motif: "planche.debit.motif.lecture" };
   if (id === "dossier-scenes") return { disponible: true, motif: null };
   if (id === "renommer-scene" || id === "dupliquer-scene") return s.active ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.active" };
   if (id === "scenes-types") return s.typesGabarit > 0 ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.gabarit" };
+  if (s.plan && (id === "creer-faces-coupe" || id === "actualiser-faces-coupe" || id === "grille-niveaux-faces-coupe")) {
+    if (s.dans) return { disponible: false, motif: "planche.scene.f10.racine" };
+    const n = s.facesCoupe ?? 0;
+    if (n > 1) return { disponible: false, motif: "planche.scene.f10.erreur.topologie" };
+    if (id === "creer-faces-coupe" && n > 0) return { disponible: false, motif: "planche.scene.f10.erreur.deja-cree" };
+    if ((id === "actualiser-faces-coupe" || id === "grille-niveaux-faces-coupe") && n === 0) return { disponible: false, motif: "planche.scene.f10.erreur.sans-groupe" };
+  }
   return s.plan ? { disponible: true, motif: null } : { disponible: false, motif: "planche.scene.motif.plan" };
 }
 

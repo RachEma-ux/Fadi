@@ -371,6 +371,9 @@ export function SectionPlanCoupe({
   separateur,
   pas,
   onPas,
+  pasGrille,
+  onPasGrille,
+  grillePosee,
   echelle,
   onEchelle,
   onPlacer,
@@ -385,6 +388,9 @@ export function SectionPlanCoupe({
   separateur: "." | ",";
   pas: number;
   onPas: (pas: number) => void;
+  pasGrille: number;
+  onPasGrille: (pas: number) => void;
+  grillePosee: number;
   echelle: number | null;
   onEchelle: (e: number | null) => void;
   onPlacer: (distance: number) => boolean;
@@ -436,6 +442,24 @@ export function SectionPlanCoupe({
         <ChampValide valeur={plan.profondeur !== undefined ? `${nb(plan.profondeur, separateur)} m` : ""} desactive={lecture} etiquette={t("planche.coupe.profondeur")} attribut="data-planche-coupe-profondeur" onValider={(x) => { if (!x.trim()) return onProfondeur(null); const v = lireNombre(x); return v !== null && v > 0 && onProfondeur(v); }} />
       </label>
       <p className="inspecteur-aide">{t("planche.coupe.profondeur.aide")}</p>
+      <h4>{t("planche.scene.f10.titre")}</h4>
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scene.f10.titre")}>
+        <BoutonCommande id="creer-faces-coupe" disponibilite={disponibilite} executer={executer} />
+        <BoutonCommande id="actualiser-faces-coupe" disponibilite={disponibilite} executer={executer} />
+      </div>
+      <p className="inspecteur-aide">{t("planche.scene.f10.aide")}</p>
+      <h4>{t("planche.scene.f104.titre")}</h4>
+      <label className="planche-accrochage-champ">
+        {t("planche.scene.f104.pas")}
+        <ChampValide valeur={`${nb(pasGrille, separateur)} m`} desactive={lecture} etiquette={t("planche.scene.f104.pas")}
+          attribut="data-planche-f10-grille-pas" onValider={(x) => { const v = lireNombre(x); if (v === null || v < 0.001) return false; onPasGrille(v); return true; }} />
+      </label>
+      <div className="planche-debit-barre" role="toolbar" aria-label={t("planche.scene.f104.titre")}>
+        <BoutonCommande id="grille-niveaux-faces-coupe" disponibilite={disponibilite} executer={executer} />
+      </div>
+      <p className="inspecteur-aide" data-planche-f10-grille-compte={grillePosee}>
+        {grillePosee ? t("planche.scene.f104.fait", { n: String(grillePosee) }) : t("planche.scene.f104.aide")}
+      </p>
       <h4>{t("planche.coupe.scene")}</h4>
       <label className="planche-accrochage-champ">
         {t("planche.scene.echelle")}
