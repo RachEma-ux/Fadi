@@ -6,7 +6,8 @@
 | Décision | Coordinateur, 6.12.2026 21 h 37 : B0e fait en local, **déclaré non qualifiant** ; porte B0 → B1 option A (B0e qualifié reste préalable de B3, B5, B6, B7) |
 | Révision | `main@743dbb78`, API construite par `npm run build -w apps/api` |
 | Environnement | Conteneur cloud, 4 processeurs, 16 Go ; PostgreSQL 16.15 local (la préprod tourne en PostgreSQL 17 avec PostGIS) ; Node 22.23.5 ; API et base sur la même machine, sans Docker ni limites de conteneur |
-| Essais rejouables | [`b0e-essais.sh`](b0e-essais.sh) (base locale exigée, lectures de `pg_stat_activity` seulement) ; sortie de trois passages : [`b0e-essais-sortie.txt`](b0e-essais-sortie.txt) |
+| Essais rejouables | [`b0e-essais.sh`](b0e-essais.sh) (base locale exigée, lectures de `pg_stat_activity` seulement ; API démarrée sans travaux de fond ni migration : `ACCOUNT_WORKERS=0`, `STUDIO_SURVEILLANCE=0`, `GEODATA_IMPORT_AUTO=non`, `EXTENSIONS_DEPOT_AUTO=non`) ; sortie de trois passages : [`b0e-essais-sortie.txt`](b0e-essais-sortie.txt) |
+| Limite des passages consignés | Les trois passages de la sortie ont été faits **avant** que le script ne coupe ces travaux (relecture Codex de la PR) : l'import automatique et le dépôt des extensions tournaient au démarrage et ont pu écrire dans la base locale jetable et peser sur E1 et E2. Les constats de comportement (§3) n'en dépendent pas ; les durées sont à rejouer avec le script actuel, puis sur la préprod |
 
 **Ce rapport ne vaut pas qualification.** Les durées dépendent de cette machine ; seules les conclusions de comportement (vivant ou arrêté, connexions rendues ou non) sont transposables, et encore à confirmer sur la préprod (Docker, limites du Compose, PostgreSQL 17).
 

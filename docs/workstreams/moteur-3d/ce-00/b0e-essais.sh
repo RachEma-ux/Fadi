@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # CE-00, lot B0e en local (non qualifiant) : essais de l'API sur une base PostgreSQL locale jetable.
 # Prérequis : base locale migrée, DATABASE_URL exporté, `npm run build -w apps/api` fait, port 3001 libre.
-# N'accepte qu'une base sur localhost ; n'écrit rien dans la base (lectures de pg_stat_activity seulement).
+# N'accepte qu'une base sur localhost. Les essais eux-mêmes ne font que lire (pg_stat_activity) ; l'API est démarrée
+# sans ses travaux de fond (courriels, surveillance, import GeoData automatique, dépôt des extensions) ni migration,
+# pour que la base ne soit pas modifiée et que ces travaux ne pèsent pas sur les connexions et les latences mesurées.
 set -u
 case "${DATABASE_URL:-}" in *@localhost*|*@127.0.0.1*) ;; *) echo "DATABASE_URL locale requise" >&2; exit 2;; esac
 PORT=3001; URL="http://localhost:$PORT/health"; LOG=${LOG:-/tmp/b0e-api.log}
 ms() { date +%s%3N; }
 cnx() { psql "$DATABASE_URL" -Atc "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'fadi-api'" 2>/dev/null || echo "?"; }
-demarrer() { (env -u DATABASE_MIGRATION_URL nohup node apps/api/dist/server.js >"$LOG" 2>&1 &); }
+demarrer() { (env -u DATABASE_MIGRATION_URL -u MIGRATE_ON_START -u MIGRATE_ONLY ACCOUNT_WORKERS=0 STUDIO_SURVEILLANCE=0 \
+  GEODATA_IMPORT_AUTO=non EXTENSIONS_DEPOT_AUTO=non nohup node apps/api/dist/server.js >"$LOG" 2>&1 &); }
 attendre() { local t0; t0=$(ms); for _ in $(seq 1 600); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL")" = "200" ] && { echo $(( $(ms) - t0 )); return; }; sleep 0.05; done; echo "jamais"; }
 pid() { pgrep -f "apps/api/dist/server.js" | head -1; }
 
