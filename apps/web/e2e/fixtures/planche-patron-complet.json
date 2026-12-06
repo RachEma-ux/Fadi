@@ -1,0 +1,167 @@
+{
+  "modele": {
+    "racine": {
+      "sommets": {},
+      "aretes": {},
+      "faces": {},
+      "courbes": {},
+      "occurrences": {
+        "o17": {
+          "id": "o17",
+          "definition": "d16",
+          "transformation": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "definitions": {
+      "d16": {
+        "id": "d16",
+        "nom": "Équerre de collage",
+        "genre": "groupe",
+        "contenu": {
+          "sommets": {
+            "s1": {
+              "id": "s1",
+              "position": {
+                "x": 0,
+                "y": 0,
+                "z": 0
+              }
+            },
+            "s2": {
+              "id": "s2",
+              "position": {
+                "x": 1,
+                "y": 0,
+                "z": 0
+              }
+            },
+            "s3": {
+              "id": "s3",
+              "position": {
+                "x": 1,
+                "y": 1,
+                "z": 0
+              }
+            },
+            "s4": {
+              "id": "s4",
+              "position": {
+                "x": 0,
+                "y": 1,
+                "z": 0
+              }
+            },
+            "s10": {
+              "id": "s10",
+              "position": {
+                "x": 1,
+                "y": 0,
+                "z": 1
+              }
+            },
+            "s11": {
+              "id": "s11",
+              "position": {
+                "x": 1,
+                "y": 1,
+                "z": 1
+              }
+            }
+          },
+          "aretes": {
+            "a5": {
+              "id": "a5",
+              "a": "s1",
+              "b": "s2"
+            },
+            "a6": {
+              "id": "a6",
+              "a": "s2",
+              "b": "s3"
+            },
+            "a7": {
+              "id": "a7",
+              "a": "s3",
+              "b": "s4"
+            },
+            "a8": {
+              "id": "a8",
+              "a": "s4",
+              "b": "s1"
+            },
+            "a12": {
+              "id": "a12",
+              "a": "s2",
+              "b": "s10"
+            },
+            "a13": {
+              "id": "a13",
+              "a": "s10",
+              "b": "s11"
+            },
+            "a14": {
+              "id": "a14",
+              "a": "s11",
+              "b": "s3"
+            }
+          },
+          "faces": {
+            "f9": {
+              "id": "f9",
+              "exterieur": [
+                "s1",
+                "s2",
+                "s3",
+                "s4"
+              ],
+              "trous": [],
+              "normale": {
+                "x": 0,
+                "y": 0,
+                "z": 1
+              }
+            },
+            "f15": {
+              "id": "f15",
+              "exterieur": [
+                "s2",
+                "s10",
+                "s11",
+                "s3"
+              ],
+              "trous": [],
+              "normale": {
+                "x": -1,
+                "y": 0,
+                "z": 0
+              }
+            }
+          },
+          "courbes": {},
+          "occurrences": {}
+        }
+      }
+    },
+    "prochainId": 18
+  },
+  "source": "o17",
+  "depart": "f9"
+}

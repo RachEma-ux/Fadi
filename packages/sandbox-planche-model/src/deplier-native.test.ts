@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { modeleVide, creerGroupeDepuisFaces } from "./geometrie-libre.js";
 import { dxfGabarit, svgGabarit, contoursEnMillimetres, estGabarit, plisGabarit } from "./fabrication.js";
-import { apercuDepliage, cibleDepliage, poserPatronDepliage } from "./deplier-native.js";
+import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, lireEtatPatronNatif, poserPatronDepliage, relireApercuPatron } from "./deplier-native.js";
 const p=(x:number,y:number,z=0)=>({x,y,z});
 
 it("pose un groupe indépendant, soude le pli et garde le bord de coupe à l’échelle",()=>{
@@ -51,4 +51,52 @@ it("pose le vrai témoin de recette à deux îlots et en exporte cinq plis",()=>
   expect(e.contours.filter(c=>c.classe==="exterieure")).toHaveLength(2);
   expect(e.plis).toHaveLength(5);
   expect(svgGabarit(g.modele,g.definition)).toContain("stroke-dasharray");
+});
+
+it("réédite le patron placé et rouvert, avec pli de languette et deux repères hors coupe",()=>{
+  const origine=creerGroupeDepuisFaces(modeleVide(),[
+    [[p(0,0),p(1,0),p(1,1),p(0,1)]],
+    [[p(1,0),p(1,0,1),p(1,1,1),p(1,1)]],
+  ],{nom:"Équerre"});
+  const c=cibleDepliage(origine.modele,[origine.occurrence]);
+  if(!c.ok)throw Error(c.raison);
+  const a=apercuDepliage(c.cible,c.cible.faces[0]!.id);
+  if(!a.ok)throw Error(a.raison);
+  const g=poserPatronDepliage(origine.modele,a.apercu,"Patron")!;
+  const source=JSON.stringify(origine.modele.definitions[origine.definition]);
+  const recharge=JSON.parse(JSON.stringify(g.modele)) as typeof g.modele;
+  const etat=lireEtatPatronNatif(recharge,g.definition);
+  expect(etat).toEqual(a.apercu.etat);
+  const cle=a.apercu.paires[0]!.cle;
+  const separe=appliquerActionPatronNatif(recharge,g.occurrence,{type:"separer",paire:cle});
+  if(!separe.ok)throw Error(separe.raison);
+  expect(relireApercuPatron(separe.modele,g.definition)?.ilots).toBe(2);
+  expect(contoursEnMillimetres(separe.modele,g.definition).reperes?.map(x=>x.numero)).toEqual([1,1]);
+  const r=appliquerActionPatronNatif(separe.modele,g.occurrence,{type:"languette",paire:cle,
+    reglage:{forme:"triangle",largeur:.01,face:a.apercu.paires[0]!.bords[0].face}});
+  if(!r.ok)throw Error(r.raison);
+  expect(JSON.stringify(r.modele.definitions[origine.definition])).toBe(source);
+  expect(r.modele.racine.occurrences[g.occurrence]?.definition).toBe(g.definition);
+  const x=contoursEnMillimetres(r.modele,g.definition);
+  expect(x.plis).toHaveLength(1);
+  expect(x.fentes).toEqual([]);
+  expect(x.contours).toHaveLength(2);
+  expect(x.reperes?.map(x=>x.numero)).toEqual([1,1]);
+  expect(svgGabarit(r.modele,g.definition).match(/<text[^>]+>1<\/text>/g)).toHaveLength(2);
+  const dxf = dxfGabarit(r.modele,g.definition).split("\n");
+  const paires = dxf.flatMap((v,i)=>i%2===0?[[v,dxf[i+1]]]:[]);
+  expect(paires.filter(([code,valeur])=>code==="8"&&valeur==="REPERE_COLLAGE")).toHaveLength(2);
+  const reuni=appliquerActionPatronNatif(r.modele,g.occurrence,{type:"reunir",paire:cle});
+  if(!reuni.ok)throw Error(reuni.raison);
+  expect(contoursEnMillimetres(reuni.modele,g.definition).reperes).toBeUndefined();
+  expect(relireApercuPatron(reuni.modele,g.definition)?.languettes).toEqual([]);
+  expect(lireEtatPatronNatif(r.modele,g.definition)?.languettes).toHaveLength(1);
+
+  const d=r.modele.definitions[g.definition]!;
+  const sommet=Object.values(d.contenu.sommets)[0]!;
+  const edite=JSON.parse(JSON.stringify(r.modele)) as typeof r.modele;
+  (edite.definitions[g.definition]!.contenu.sommets[sommet.id]!.position as {x:number}).x+=.005;
+  expect(appliquerActionPatronNatif(edite,g.occurrence,{type:"reunir",paire:cle})).toEqual({ok:false,raison:"patron-modifie"});
+  const deja=appliquerActionPatronNatif(separe.modele,g.occurrence,{type:"separer",paire:cle});
+  expect(deja.ok&&deja.modele).toBe(separe.modele);
 });

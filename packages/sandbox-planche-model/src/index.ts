@@ -185,3 +185,4 @@ export * from "./zones-thermiques.js";
 export * from "./edition-feuille.js";
 export * from "./revision-feuille.js";
 export * from "./deplier-native.js";
+export type { FormeLanguette, ReglageLanguette } from "./deplier-languettes.js";

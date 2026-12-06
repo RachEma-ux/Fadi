@@ -402,8 +402,39 @@ function verifierPlacementGabarit(m: Modele, definition: Id, chemin: readonly Id
   if (!M.every(Number.isFinite) || !(ecart <= 1e-8)) throw new ErreurFabrication("transformation");
 }
 
+export interface RepereCollage {
+  readonly numero: number;
+  readonly point: Vec3;
+  /** Hauteur de lecture, indépendante de la largeur de la languette. */
+  readonly hauteur: number;
+}
+
+/** Repères calculés sur les arêtes natives, non un second contour de découpe. */
+export function reperesCollage(m:Modele,definition:Id):readonly RepereCollage[] {
+  const c=m.definitions[definition]?.contenu, raw=donneesFab(m,definition)?.["reperes"];
+  if(!c||!Array.isArray(raw)||raw.length>12000)return [];
+  const sorties:RepereCollage[]=[];
+  for(const r of raw){
+    if(!r||typeof r!=="object"||typeof r.arete!=="string"||typeof r.debut!=="string"
+      ||!Number.isInteger(r.numero)||r.numero<1||r.numero>6000||(r.exterieur!==1&&r.exterieur!==-1))continue;
+    const e=c.aretes[r.arete];
+    if(!e||(r.debut!==e.a&&r.debut!==e.b))continue;
+    const a=c.sommets[r.debut]?.position,b=c.sommets[e.a===r.debut?e.b:e.a]?.position;
+    if(!a||!b)continue;
+    const dx=b.x-a.x,dy=b.y-a.y,largeur=Math.hypot(dx,dy);
+    if(largeur<1e-7)continue;
+    const hauteur=Math.min(.0025,largeur/10), retrait=1.5*hauteur*r.exterieur;
+    sorties.push({numero:r.numero,hauteur,point:v3(
+      (a.x+b.x)/2+dy/largeur*retrait,(a.y+b.y)/2-dx/largeur*retrait,(a.z+b.z)/2,
+    )});
+  }
+  const compte=new Map<number,number>();
+  for(const r of sorties)compte.set(r.numero,(compte.get(r.numero)??0)+1);
+  return sorties.filter(r=>compte.get(r.numero)===2);
+}
+
 /** Contours du gabarit en millimètres, à 1:1, dans son plan ; refus motivé s'il n'est plus à plat ou s'il est ouvert. */
-export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly contours: readonly Contour2D[]; readonly largeur: number; readonly hauteur: number; readonly plis?:readonly Segment2D[]; readonly fentes?:readonly Segment2D[] } {
+export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readonly Id[]): { readonly contours: readonly Contour2D[]; readonly largeur: number; readonly hauteur: number; readonly plis?:readonly Segment2D[]; readonly fentes?:readonly Segment2D[]; readonly reperes?:readonly {readonly numero:number;readonly x:number;readonly y:number;readonly hauteur:number}[] } {
   if (!estGabarit(m, definition)) throw new ErreurFabrication("pas-gabarit");
   if (chemin !== undefined) verifierPlacementGabarit(m, definition, chemin);
   const c = m.definitions[definition]!.contenu;
@@ -420,7 +451,9 @@ export function contoursEnMillimetres(m: Modele, definition: Id, chemin?: readon
   const mm = (v: number): number => Math.round(v * 1e6) / 1e3;
   const plat = (p:Vec3) => ({x:mm(p.x-xmin),y:mm(p.y-ymin)});
   const segments = (liste:readonly SegmentPatron[]):Segment2D[] => liste.map(([a,b])=>[plat(a),plat(b)]);
+  const reperes=patron?reperesCollage(m,definition).map(r=>({numero:r.numero,...plat(r.point),hauteur:mm(r.hauteur)})):[];
   return {
+    ...(reperes.length?{reperes}:{}),
     contours: contours.map((x) => ({ classe: x.classe, profondeur: x.profondeur === null ? null : mm(x.profondeur), points: x.points.map((p) => ({ x: mm(p.x - xmin), y: mm(p.y - ymin) })) })),
     ...(patron ? { plis:segments(patron.plis), fentes:segments(patron.fentes) } : {}),
     largeur: mm(xmax - xmin),
@@ -449,7 +482,7 @@ const couleurSure = (c: string | undefined, defaut: string): string => (c && /^#
  * par classe. Avec l'option défonceuse : remplissages normalisés et profondeur de poche (`shaper:cutDepth`).
  */
 export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = {}, chemin?: readonly Id[]): string {
-  const { contours, largeur, hauteur, plis, fentes } = contoursEnMillimetres(m, definition, chemin);
+  const { contours, largeur, hauteur, plis, fentes, reperes } = contoursEnMillimetres(m, definition, chemin);
   if (o.defonceuse && (plis?.length || fentes?.length)) throw new ErreurFabrication("pli-defonceuse");
   const couleurs = CLASSES_DECOUPE.reduce((r, k) => ({ ...r, [k]: couleurSure(o.couleurs?.[k], COULEURS_DECOUPE_DEFAUT[k]) }), {} as Record<ClasseDecoupe, string>);
   const ep = o.epaisseur !== undefined && Number.isFinite(o.epaisseur) && o.epaisseur > 0 ? o.epaisseur : EPAISSEUR_TRAIT_DEFAUT;
@@ -482,6 +515,11 @@ export function svgGabarit(m: Modele, definition: Id, o: OptionsExportGabarit = 
     for (const [a,b] of plis) L.push(`<path d="M${nombre(a.x)} ${nombre(hauteur-a.y)} L${nombre(b.x)} ${nombre(hauteur-b.y)}"/>`);
     L.push(`</g>`);
   }
+  if(!o.defonceuse&&reperes?.length){
+    L.push('<g id="repere-collage" data-classe="repere-collage" text-anchor="middle" dominant-baseline="central">');
+    for(const r of reperes)L.push(`<text x="${nombre(r.x)}" y="${nombre(hauteur-r.y)}" font-size="${nombre(r.hauteur)}">${r.numero}</text>`);
+    L.push("</g>");
+  }
   L.push(`</svg>`);
   return `${L.join("\n")}\n`;
 }
@@ -494,7 +532,7 @@ export function calqueGabarit(classe: ClasseDecoupe, profondeur: number | null):
 
 /** DXF R2000 du gabarit : millimètres, 1:1, une polyligne fermée par contour, un calque par classe. */
 export function dxfGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): string {
-  const { contours, plis, fentes } = contoursEnMillimetres(m, definition, chemin);
+  const { contours, plis, fentes, reperes } = contoursEnMillimetres(m, definition, chemin);
   const dxf: Dxf = ecrivainDxf(4);
   for (const x of contours) {
     const calque = dxf.calqueLibre(calqueGabarit(x.classe, x.profondeur), ACI[x.classe], 13);
@@ -507,6 +545,10 @@ export function dxfGabarit(m: Modele, definition: Id, chemin?: readonly Id[]): s
   if (plis?.length) {
     const calque=dxf.calqueLibre("PLI",30,13);
     for(const [a,b] of plis)dxf.ligne(calque,a,b,undefined,["6","FADI_TIRETS"]);
+  }
+  if(reperes?.length){
+    const calque=dxf.calqueLibre("REPERE_COLLAGE",7,13);
+    for(const r of reperes)dxf.texte(calque,r,r.hauteur,String(r.numero),"milieu");
   }
   return dxf.ecrire();
 }

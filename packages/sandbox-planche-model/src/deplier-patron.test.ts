@@ -39,4 +39,24 @@ it("scinde un éventail de sept facettes reliées dont la somme angulaire dépas
   expect(res.ilots.reduce((n,i)=>n+i.plis.length,0)).toBe(5);
   const toutes=res.ilots.flatMap(i=>i.faces.flatMap(f=>f.triangles));
   for(let i=0;i<toutes.length;i++)for(const b of toutes.slice(i+1))expect(trianglesSeRecouvrent(toutes[i]!,b)).toBe(false);
+  const coupe=res.paires.find(p=>!p.reunie)!;
+  expect(calculerPatron(facettes,"facette-0",.025,new Set([...res.liaisons,coupe.cle]))).toEqual({ok:false,raison:"recouvrement"});
+  expect(res.ilots.map(i=>i.faces.length)).toEqual([6,1]);
+});
+
+it("sépare une paire puis la réunit sans renuméroter les autres, en gardant les plis choisis",()=>{
+  const initial=calculerPatron(boite,"haut",.04);
+  if(!initial.ok)throw Error(initial.raison);
+  const cle=initial.liaisons[0]!;
+  const coupes=new Set(initial.liaisons);
+  coupes.delete(cle);
+  const separe=calculerPatron(boite,"haut",.04,coupes);
+  if(!separe.ok)throw Error(separe.raison);
+  expect(separe.ilots).toHaveLength(initial.ilots.length+1);
+  expect(separe.paires.map(x=>[x.cle,x.numero])).toEqual(initial.paires.map(x=>[x.cle,x.numero]));
+  expect(separe.paires.find(x=>x.cle===cle)?.reunie).toBe(false);
+  coupes.add(cle);
+  expect(calculerPatron(boite,"haut",.04,coupes)).toEqual(initial);
+  expect(calculerPatron(boite,"haut",.04,new Set(initial.paires.map(x=>x.cle)))).toMatchObject({ok:false});
+  expect(calculerPatron(boite,"haut",.04,new Set(["inconnue"]))).toEqual({ok:false,raison:"liaison"});
 });

@@ -945,7 +945,7 @@ const COULEUR_BALISE_ELECTRICITE = "#c2410c";
 const COULEUR_BALISE_SOLAIRE = "#d97706";
 import { DialogueExporterGabarit, SectionDecoupe } from "./fabrication-planche";
 import { DialogueDeplier } from "./dialogue-deplier";
-import { apercuDepliage, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, type CibleDepliage } from "@parcours/sandbox-planche-model";
+import { apercuDepliage, appliquerActionPatronNatif, cibleDepliage, faceDepliageVisee, plisGabarit, poserPatronDepliage, type CibleDepliage } from "@parcours/sandbox-planche-model";
 import { COMMANDES_FABRICATION, disponibiliteFabrication, type IdCommandeFabrication } from "./commandes-objets";
 import { CLASSES_DECOUPE, ECART_GABARIT_DEFAUT, ErreurFabrication, aretesOuvertesGabarit, classerContour, contourDe, dxfGabarit, estGabarit, mettreAPlat, nomFichierGabarit, svgGabarit, type ClasseDecoupe, type FormatGabarit, type OptionsExportGabarit, type Contexte } from "@parcours/sandbox-planche-model";
 import { BandeauSessionDessin, PanneauSessionDessin, type EtatPanneauSession, type SessionInvitee } from "./panneau-session-dessin";
@@ -18270,7 +18270,17 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
               decoupe={(occ) => {
                 const m = hist.present.modele;
                 const o = contexteDe(m, dans).occurrences[occ];
-                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })} /> : null;
+                return o && estGabarit(m, o.definition) && !masquees.has("commande:exporter-gabarit") ? <SectionDecoupe modele={m} definition={o.definition} separateur={SEPARATEUR_DECIMAL} onExporter={() => setExportGabarit({ definition: o.definition, nom: m.definitions[o.definition]!.nom, occurrence: occ, chemin: [...cheminRef.current, occ] })}
+                  {...(!readOnly&&!o.verrouille&&dansRef.current===undefined?{modifierPatron:(action)=>{
+                    const courant=histRef.current;
+                    if(courant.present.modele!==m||dansRef.current!==undefined||selectionRef.current.length!==1||selectionRef.current[0]!==occ)return "objet";
+                    const r=appliquerActionPatronNatif(m,occ,action);
+                    if(!r.ok)return r.raison;
+                    if(r.modele===m)return null;
+                    poserHistorique(enregistrer(courant,r.modele,t("planche.patron.titre")));
+                    rafraichir();
+                    return null;
+                  }}:{})} /> : null;
               }}
               coupe={(planId) => {
                 const plan = hist.present.modele.annotations?.plansDeCoupe[planId];
