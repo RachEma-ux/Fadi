@@ -16,6 +16,12 @@ import type { FamilleHachure, Feuille, MotifHachure } from "./annotations.js";
 import { type CompositionFeuille, EPAISSEURS_TRAITS, type PrimitiveFeuille, projectionFenetre } from "./feuilles.js";
 import type { Modele, StatutTravaux } from "./geometrie-libre.js";
 import type { P2 } from "./plan-vectoriel.js";
+import { regrouperLignesDxf, type BlocDxf, type LigneCandidateDxf, type RapportBlocsDxf } from "./blocs-dxf.js";
+
+export interface OptionsBlocsDxf {
+  readonly composantsEnBlocs?: boolean;
+  readonly rapportBlocs?: (r: RapportBlocsDxf) => void;
+}
 
 export type CalqueDxf = "FADI_COUPE" | "FADI_VU" | "FADI_CACHE" | "FADI_HACHURES" | "FADI_TEXTES" | "FADI_COTES" | "FADI_CADRE";
 export const CALQUES_DXF: readonly CalqueDxf[] = ["FADI_COUPE", "FADI_VU", "FADI_CACHE", "FADI_HACHURES", "FADI_TEXTES", "FADI_COTES", "FADI_CADRE"];
@@ -54,6 +60,7 @@ export class Dxf {
   // Poignées des entités et des calques au-delà des poignées fixes des tables et des objets (jusqu'à 1A0).
   private h = 0x200;
   private readonly entites: string[] = [];
+  private readonly blocs: { readonly nom: string; readonly rec: string; readonly debut: string; readonly fin: string; readonly lignes: string[] }[] = [];
   private readonly calques = new Map<string, { couleur: number; epaisseur: number; tirets: boolean }>();
   constructor(private readonly unite: 4 | 6, private readonly echelleTirets: number) {}
   private poignee(): string {
@@ -78,8 +85,21 @@ export class Dxf {
     const e = EPAISSEUR_CALQUE[base];
     return c && (c.tirets !== tirets || c.epaisseur !== e) ? ["6", tirets ? "FADI_TIRETS" : "Continuous", "370", String(e)] : [];
   }
+  private ligneCodes(proprietaire: string, calque: string, a: P2, b: P2, couleur?: number, style: readonly string[] = []): string[] {
+    return [...this.entete("LINE", calque, proprietaire, [...style, ...(couleur ? ["62", String(couleur)] : [])]), "100", "AcDbLine",
+      "10", n(a.x), "20", n(a.y), "30", "0", "11", n(b.x), "21", n(b.y), "31", "0"];
+  }
   ligne(calque: string, a: P2, b: P2, couleur?: number, style: readonly string[] = []): void {
-    this.entites.push(...this.entete("LINE", calque, "@MS", [...style, ...(couleur ? ["62", String(couleur)] : [])]), "100", "AcDbLine", "10", n(a.x), "20", n(a.y), "30", "0", "11", n(b.x), "21", n(b.y), "31", "0");
+    this.entites.push(...this.ligneCodes("@MS",calque,a,b,couleur,style));
+  }
+  poserBloc(b: BlocDxf): void {
+    const rec = this.poignee(), debut = this.poignee(), fin = this.poignee();
+    const lignes = b.lignes.flatMap(t => this.ligneCodes(rec,t.calque,t.a,t.b,undefined,t.style));
+    this.blocs.push({nom:b.nom,rec,debut,fin,lignes});
+  }
+  insererBloc(nom: string, origine: P2): void {
+    this.entites.push(...this.entete("INSERT", "0", "@MS"), "100", "AcDbBlockReference", "2", nom,
+      "10", n(origine.x), "20", n(origine.y), "30", "0", "41", "1", "42", "1", "43", "1", "50", "0");
   }
   /** (F22, lot 1) Polyligne légère (LWPOLYLINE), fermée ou non. */
   polyligne(calque: string, points: readonly P2[], fermee: boolean): void {
@@ -147,14 +167,22 @@ export class Dxf {
     t("0", "APPID", "5", "12", "330", "9A", "100", "AcDbSymbolTableRecord", "100", "AcDbRegAppTableRecord", "2", "ACAD", "70", "0", "0", "ENDTAB");
     t("0", "TABLE", "2", "DIMSTYLE", "5", "A", "330", "0", "100", "AcDbSymbolTable", "70", "1", "100", "AcDbDimStyleTable", "71", "0");
     t("0", "DIMSTYLE", "105", "27", "330", "A", "100", "AcDbSymbolTableRecord", "100", "AcDbDimStyleTableRecord", "2", "Standard", "70", "0", "0", "ENDTAB");
-    debutTable("BLOCK_RECORD", "1", 2);
+    debutTable("BLOCK_RECORD", "1", 2 + this.blocs.length);
     t("0", "BLOCK_RECORD", "5", MS, "330", "1", "100", "AcDbSymbolTableRecord", "100", "AcDbBlockTableRecord", "2", "*Model_Space", "340", "22");
     t("0", "BLOCK_RECORD", "5", PS, "330", "1", "100", "AcDbSymbolTableRecord", "100", "AcDbBlockTableRecord", "2", "*Paper_Space", "340", "1A");
+    for (const b of this.blocs) t("0", "BLOCK_RECORD", "5", b.rec, "330", "1", "100", "AcDbSymbolTableRecord",
+      "100", "AcDbBlockTableRecord", "2", b.nom);
     t("0", "ENDTAB", "0", "ENDSEC");
     t("0", "SECTION", "2", "BLOCKS");
     for (const [h, fin, rec, nom] of [["20", "21", MS, "*Model_Space"], ["1B", "1C", PS, "*Paper_Space"]] as const) {
       t("0", "BLOCK", "5", h, "330", rec, "100", "AcDbEntity", ...(nom === "*Paper_Space" ? ["67", "1"] : []), "8", "0", "100", "AcDbBlockBegin", "2", nom, "70", "0", "10", "0", "20", "0", "30", "0", "3", nom, "1", "");
       t("0", "ENDBLK", "5", fin, "330", rec, "100", "AcDbEntity", ...(nom === "*Paper_Space" ? ["67", "1"] : []), "8", "0", "100", "AcDbBlockEnd");
+    }
+    for (const b of this.blocs) {
+      t("0", "BLOCK", "5", b.debut, "330", b.rec, "100", "AcDbEntity", "8", "0", "100", "AcDbBlockBegin",
+        "2", b.nom, "70", "0", "10", "0", "20", "0", "30", "0", "3", b.nom, "1", "");
+      for (const v of b.lignes) L.push(v);
+      t("0", "ENDBLK", "5", b.fin, "330", b.rec, "100", "AcDbEntity", "8", "0", "100", "AcDbBlockEnd");
     }
     t("0", "ENDSEC");
     t("0", "SECTION", "2", "ENTITIES", ...ent, "0", "ENDSEC");
@@ -192,12 +220,41 @@ function calqueTrait(p: Extract<PrimitiveFeuille, { genre: "trait" }>): CalqueDx
 }
 
 /** Feuille entière en DXF, en millimètres papier (y vers le haut, origine au coin bas gauche de la feuille). */
-export function dxfFeuille(c: CompositionFeuille): string {
+export function dxfFeuille(c: CompositionFeuille, o: OptionsBlocsDxf = {}): string {
   const d = new Dxf(4, 1);
   const Y = (p: P2): P2 => ({ x: p.x, y: c.hauteur - p.y });
   // (C2, D2c) Balise nommée par la table des calques de l'agence : ses traits et textes vont dans ce calque.
   const parTable = new Map((c.calques ?? []).filter((k) => k.table).map((k) => [k.id, k.nom]));
-  for (const p of c.primitives) {
+  const taches: LigneCandidateDxf[] = [];
+  if (o.composantsEnBlocs) c.primitives.forEach((p,index) => {
+    if (p.genre !== "trait" || !p.sourceDxf) return;
+    const table = p.calque ? parTable.get(p.calque) : undefined;
+    const base = calqueTrait(p);
+    // Ne pas enregistrer les calques avant leurs premières entités : l'ordre reste celui de l'export natif.
+    const calque = table ?? nomCalque(base,p.statut);
+    const style = table ? [base] : [];
+    taches.push({index,a:Y(p.a),b:Y(p.b),calque,style,source:p.sourceDxf});
+  });
+  const blocs = regrouperLignesDxf(taches);
+  // Les groupes portent le style de l'entité : on normalise les calques dans l'ordre des primitives natives.
+  if (blocs.blocs.length) for (const p of c.primitives) {
+    const table = p.calque ? parTable.get(p.calque) : undefined;
+    if (p.genre === "trait") {
+      const base = calqueTrait(p);
+      d.calque(table ?? nomCalque(base,p.statut),base,table ? undefined : p.statut);
+    } else if (p.genre === "cadre") d.calque("FADI_CADRE","FADI_CADRE");
+    else if (p.genre === "texte") {
+      const base = table ? "FADI_TEXTES" : p.cote ? "FADI_COTES" : "FADI_TEXTES";
+      d.calque(table ?? base,base);
+    } else d.calque(nomCalque("FADI_HACHURES",p.statut),"FADI_HACHURES",p.statut);
+  }
+  for (const b of blocs.blocs) d.poserBloc({ ...b,lignes:b.lignes.map(t => ({ ...t,style:t.style[0] ? d.styleDe(t.calque,t.style[0] as CalqueDxf) : [] })) });
+  const insertion = new Map(blocs.insertions.map(b => [b.index,b]));
+  o.rapportBlocs?.(blocs.rapport);
+  for (const [index,p] of c.primitives.entries()) {
+    const b = insertion.get(index);
+    if (b) d.insererBloc(b.nom,b.origine);
+    if (blocs.remplacees.has(index)) continue;
     const table = p.calque ? parTable.get(p.calque) : undefined;
     if (table && p.genre === "trait") {
       const base = calqueTrait(p);
@@ -225,11 +282,13 @@ export function dxfFeuille(c: CompositionFeuille): string {
  * Une fenêtre de vue en DXF, en mètres à l'échelle réelle, dans le repère de la vue : traits par classe, poches en HATCH
  * (motif ramené à l'échelle de la fenêtre), cotes. `null` si la vue est vide.
  */
-export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly separateur?: "." | "," } = {}): string | null {
+export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly separateur?: "." | "," } & OptionsBlocsDxf = {}): string | null {
   const w = f.fenetres.find((x) => x.id === fenetre);
   // (D5-F6-032) Une élévation développée sort avec la feuille entière, pas en vue seule.
   if (!w || w.elevation) return null;
-  const { plan, cotes } = projectionFenetre(m, w, o.separateur ? { separateur: o.separateur } : {});
+  const { plan, cotes } = projectionFenetre(m, w, {
+    ...(o.separateur ? { separateur: o.separateur } : {}), ...(o.composantsEnBlocs ? { sourcesDxf: true } : {}),
+  });
   if (plan.traits.length === 0) return null;
   const k = w.echelle / 1000;
   const d = new Dxf(6, k);
@@ -239,10 +298,22 @@ export function dxfVue(m: Modele, f: Feuille, fenetre: string, o: { readonly sep
     const motif = po.materiau ? materiaux[po.materiau]?.motif : undefined;
     d.hachure({ calque: d.calque(nomCalque("FADI_HACHURES", po.statut), "FADI_HACHURES", po.statut), boucles: po.boucles, motif: motif ? (motifs[motif] ?? null) : null, echelle: k });
   }
-  const base: Readonly<Record<string, CalqueDxf>> = { coupe: "FADI_COUPE", vu: "FADI_VU", cache: "FADI_CACHE" };
-  for (const t of plan.traits) {
-    const b = base[t.classe]!;
-    d.ligne(d.calque(nomCalque(b, t.statut), b, t.statut), t.a, t.b);
+  const base: Readonly<Record<"coupe" | "vu" | "cache", CalqueDxf>> = { coupe: "FADI_COUPE", vu: "FADI_VU", cache: "FADI_CACHE" };
+  const lignes = o.composantsEnBlocs ? plan.traits.flatMap((t,index): LigneCandidateDxf[] => {
+    if (!t.sourceDxf) return [];
+    const b = base[t.classe];
+    return [{ index,a:t.a,b:t.b,calque:d.calque(nomCalque(b,t.statut),b,t.statut),style:[],source:{ ...t.sourceDxf,vue:fenetre } }];
+  }) : [];
+  const blocs = regrouperLignesDxf(lignes);
+  for (const b of blocs.blocs) d.poserBloc(b);
+  const insertion = new Map(blocs.insertions.map(i => [i.index,i]));
+  o.rapportBlocs?.(blocs.rapport);
+  for (const [index,t] of plan.traits.entries()) {
+    const i = insertion.get(index);
+    if (i) d.insererBloc(i.nom,i.origine);
+    if (blocs.remplacees.has(index)) continue;
+    const b = base[t.classe];
+    d.ligne(d.calque(nomCalque(b,t.statut),b,t.statut),t.a,t.b);
   }
   for (const c of cotes) {
     const kc = d.calque("FADI_COTES", "FADI_COTES");

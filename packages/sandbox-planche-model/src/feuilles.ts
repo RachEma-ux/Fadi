@@ -560,7 +560,7 @@ interface ChampsCalque {
 }
 export type PrimitiveFeuille = ChampsCalque &
   (
-    | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[] }
+    | { readonly genre: "trait"; readonly a: P2; readonly b: P2; readonly epaisseur: number; readonly tirets?: readonly number[]; readonly classe?: ClasseTrait | "cote"; readonly statut?: StatutTravaux; readonly couleur?: Rvb; readonly trace?: readonly P2[]; readonly sourceDxf?: import("./plan-vectoriel.js").SourceTraitDxf & { readonly vue: string } }
     | { readonly genre: "cadre"; readonly x: number; readonly y: number; readonly largeur: number; readonly hauteur: number; readonly epaisseur: number }
     | { readonly genre: "poche"; readonly boucles: readonly (readonly P2[])[]; readonly motif: MotifHachure | null; readonly statut?: StatutTravaux; readonly noir?: true }
     | { readonly genre: "texte"; readonly x: number; readonly y: number; readonly taille: number; readonly texte: string; readonly gras?: boolean; readonly gris?: boolean; readonly ancre?: "debut" | "fin" | "milieu"; readonly cote?: boolean; /** (C2, D4b) Police de l'application ; absente = sans empattement. */ readonly police?: import("./annotations.js").PoliceTexte }
@@ -731,7 +731,7 @@ export interface CoteProjetee {
  * Une cote est reprise si elle n'est pas retirée par le plan de coupe et ne se réduit pas à un point dans la vue ; ses
  * extrémités mesurent `extremite` mm sur le papier à l'échelle donnée.
  */
-export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
+export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separateur?: "." | ","; readonly precision?: number; readonly format?: FormatCote; readonly sourcesDxf?: boolean; readonly fenetres?: readonly FenetreVue[]; readonly controles?: Feuille["controles"]; readonly libellesTN?: LibellesHauteurTN } = {}): { readonly scene: Scene | undefined; readonly plan: PlanProjete; readonly cotes: readonly CoteProjetee[]; readonly habillage?: HabillageVue; readonly tableau?: readonly LigneProfil[]; /** (C2, D4a) Cotes du modèle non reprises (vue en raccourci). */ readonly nonReprises?: readonly Id[]; readonly reprises?: number; /** (C2, D4a) Projection d'un point du modèle dans le repère de la vue (vues planes seulement). */ readonly versVue?: (p: { x: number; y: number; z: number }) => P2; /** (C2, D4b) Annotations dérivées (repères, baies, escaliers, files). */ readonly annotations?: AnnotationsVue } {
   if (w.ficheObjet) {
     const r = projeterVueFicheObjet(m, w.ficheObjet, w.echelle, o.format, o.precision, o.separateur);
     return r.ok ? { scene: undefined, plan: r.plan, cotes: r.cotes }
@@ -795,7 +795,7 @@ export function projectionFenetre(m: Modele, w: FenetreVue, o: { readonly separa
     cotes.push({ lignes: d.lignes.map((l) => l.map(pr)), etiquette: pr(d.etiquette), texte: d.texte, ...(c.balise ? { balise: c.balise } : {}), ...(Object.keys(style).length ? { style } : {}) });
   }
   const reprises = cotes.length;
-  const dessin = etage ? projeterPlanEtage(m, etage) : coupeV ? projeterCoupe(m, coupeV) : projeterPlan(m, vue, { plan });
+  const dessin = etage ? projeterPlanEtage(m, etage) : coupeV ? projeterCoupe(m, coupeV) : projeterPlan(m, vue, { plan, ...(o.sourcesDxf ? { sourcesDxf:true } : {}) });
   // (C2, D4a) Cotes de la feuille : posées dans la fenêtre, chaînes des niveaux, hauteur depuis le TN, cotes de contrôle.
   const ajout = (d: CoteDessinee | null) => void (d && cotes.push({ lignes: d.lignes, etiquette: d.etiquette, texte: d.texte }));
   for (const cf of w.cotesFeuille ?? []) ajout(dessinerCoteFeuille(m, cf, pr, pas, precision, sep));
@@ -935,7 +935,7 @@ function vuePerimee(m: Modele, w: FenetreVue, fenetres: readonly FenetreVue[]): 
 }
 
 /** Compose une feuille : cadre, fenêtres de vue (plan vectoriel à l'échelle), titres des vues, cartouche. */
-export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, capturerRevision = false): CompositionFeuille {
+export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, capturerRevision = false, sourcesDxf = false): CompositionFeuille {
   const { largeur, hauteur } = dimensionsFeuille(f, f.rouleau ? longueurRouleau(m, f) : undefined);
   const prims: PrimitiveFeuille[] = [];
   const cadre = { x: CADRE.reliure, y: CADRE.marge, largeur: largeur - CADRE.reliure - CADRE.marge, hauteur: hauteur - 2 * CADRE.marge };
@@ -980,7 +980,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       clore();
       return;
     }
-    const brut = projectionFenetre(m, w, { fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
+    const brut = projectionFenetre(m, w, { ...(sourcesDxf ? { sourcesDxf:true } : {}), fenetres: f.fenetres, ...(f.controles?.length ? { controles: f.controles } : {}), libellesTN: { ...LIBELLES_HAUTEUR_TN, ...(l.hauteurTN ?? {}) }, ...(l.separateur ? { separateur: l.separateur } : {}), ...(ligne ? { format: ligne.format, precision: ligne.precision } : {}) });
     const k = 1000 / w.echelle;
     // (C2, D3a, D7-F11-065) Selon l'échelle : balises cachées au-delà de leur échelle, détail omis sous le seuil papier.
     const cachee = (b: Id | undefined) => baliseCacheeALEchelle(m, b, w.echelle);
@@ -1001,7 +1001,7 @@ export function composerFeuille(m: Modele, f: Feuille, l: LibellesFeuille, captu
       prims.push({ genre: "poche", boucles: po.boucles.map((b) => b.map(X)), motif: motif ? (motifs[motif] ?? null) : null, ...(aplat === "noir" ? { noir: true } : {}), ...(po.statut ? { statut: po.statut } : {}), ...(po.balise ? { balise: po.balise } : {}) });
     }
     for (const cl of ["vu", "cache", "coupe"] as const)
-      for (const t of p.traits) if (t.classe === cl) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: plumes[cl], classe: cl, ...(cl === "cache" ? { tirets: ligne ? [plumes.cache * 8, plumes.cache * 6] : TIRETS_CACHE } : {}), ...(t.statut ? { statut: t.statut } : {}), ...(t.balise ? { balise: t.balise } : {}) });
+      for (const t of p.traits) if (t.classe === cl) prims.push({ genre: "trait", a: X(t.a), b: X(t.b), epaisseur: plumes[cl], classe: cl, ...(cl === "cache" ? { tirets: ligne ? [plumes.cache * 8, plumes.cache * 6] : TIRETS_CACHE } : {}), ...(t.statut ? { statut: t.statut } : {}), ...(t.balise ? { balise: t.balise } : {}), ...(t.sourceDxf ? { sourceDxf: { ...t.sourceDxf, vue: w.id } } : {}) });
     for (const ct of cotes) {
       const bc = ct.balise ? { balise: ct.balise } : {};
       for (const li of ct.lignes) for (let j = 1; j < li.length; j++) prims.push({ genre: "trait", a: X(li[j - 1]!), b: X(li[j]!), epaisseur: 0.18, classe: "cote", ...bc });

@@ -882,7 +882,7 @@ import { PanneauMetres, type PorteePanneauMetres } from "./panneau-metres";
 import { PanneauEditionsFeuilles } from "./panneau-editions-feuilles";
 import { PanneauFeuilles, nomFormatFeuille } from "./panneau-feuilles";
 import { FicheObjetUi } from "./fiche-objet-ui";
-import { poserHabillageFeuille, retirerHabillageFeuille } from "@parcours/sandbox-planche-model";
+import { poserHabillageFeuille, retirerHabillageFeuille, exporterPerspectiveVectorielle } from "@parcours/sandbox-planche-model";
 import type { ActionsReperage, DonneesReperage, EtatReperage } from "./reperage-feuille-ui";
 import { lireEtalonnage } from "./echelle-vraie-vue";
 import { PanneauReserves, reduirePhoto } from "./panneau-reserves";
@@ -7220,14 +7220,23 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const motifChoisi = motifsPlan.some((x) => x.id === motifChoisiEtat) ? motifChoisiEtat : (motifsPlan[0]?.id ?? null);
   const calculerPlan = (o: OptionsPlan = optionsPlan): ApercuPlan => {
     const m = hist.present.modele;
-    const DIRECTIONS: Record<Exclude<SourcePlan, "courante">, { direction: Vec3; haut?: Vec3 }> = {
+    const cam = vueRef.current?.etatCamera();
+    if (o.source === "perspective") {
+      const r = hoteRef.current?.getBoundingClientRect();
+      const exporte = cam ? exporterPerspectiveVectorielle(m, cam, {
+        traits: TRAITS_PLAN, cachees: o.cachees, label: t("planche.plan.perspective-sans-echelle"),
+        ...(r && r.height > 0 ? { aspect: r.width / r.height } : {}),
+      }) : null;
+      return exporte ? { svg: exporte.svg, classes: exporte.classes, motifs: 0, vide: false }
+        : { svg: "", classes: 0, motifs: 0, vide: true };
+    }
+    const DIRECTIONS: Record<Exclude<SourcePlan, "courante" | "perspective">, { direction: Vec3; haut?: Vec3 }> = {
       dessus: { direction: { x: 0, y: 0, z: -1 }, haut: { x: 0, y: 1, z: 0 } },
       avant: { direction: { x: 0, y: 1, z: 0 } },
       droite: { direction: { x: -1, y: 0, z: 0 } },
       arriere: { direction: { x: 0, y: -1, z: 0 } },
       gauche: { direction: { x: 1, y: 0, z: 0 } },
     };
-    const cam = vueRef.current?.etatCamera();
     const vueP = o.source === "courante" ? (cam ? { direction: { x: cam.cible.x - cam.position.x, y: cam.cible.y - cam.position.y, z: cam.cible.z - cam.position.z } } : DIRECTIONS.dessus) : DIRECTIONS[o.source];
     const plan = o.coupe === "aucune" ? null : o.coupe === null ? planDeCoupeActif(m) : (m.annotations?.plansDeCoupe[o.coupe] ?? planDeCoupeActif(m));
     const projete = projeterPlan(m, vueP, { plan });
@@ -7264,8 +7273,12 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (id === "exporter-plan-svg") {
       const a = calculerPlan();
       setApercuPlan(a);
-      if (a.vide) return;
-      const fichier = `${nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}-1-${optionsPlan.echelle}.svg`;
+      if (a.vide) {
+        if (optionsPlan.source === "perspective") setErreurPlan(t("planche.plan.perspective-vide"));
+        return;
+      }
+      setErreurPlan(null);
+      const fichier = `${nomCourant.replace(/[^\p{L}\p{N}_.-]+/gu, "_").replace(/^_+|_+$/g, "") || "planche"}${optionsPlan.source === "perspective" ? "-perspective" : `-1-${optionsPlan.echelle}`}.svg`;
       telechargerFichier(new Blob([a.svg], { type: "image/svg+xml;charset=utf-8" }), fichier);
       noterEmissionRef.current("SVG", fichier, "emission");
       setNotePlan(t("planche.plan.note.exporte", { fichier }));
@@ -7534,6 +7547,8 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
   const [decocheesDxf, setDecocheesDxf] = useState<ReadonlySet<string>>(new Set());
   const cocheesDxf = new Set(feuillesListe.filter((f) => !decocheesDxf.has(f.id)).map((f) => f.id));
   const [contenuDxf, setContenuDxf] = useState<ContenuDxf>("feuille");
+  const [composantsEnBlocsDxf, setComposantsEnBlocsDxf] = useState(false);
+  const [rapportBlocsDxf, setRapportBlocsDxf] = useState<string | null>(null);
   const [erreurDxf, setErreurDxf] = useState<string | null>(null);
   const [noteDxf, setNoteDxf] = useState<string | null>(null);
   const disponibiliteCommandeDxf = (id: IdCommandeDxf) => disponibiliteDxf(id, { cochees: cocheesDxf.size });
@@ -7543,12 +7558,20 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     const m = hist.present.modele;
     const fichiers: { nom: string; texte: string }[] = [];
     let vides = 0;
+    let definitions = 0, insertions = 0, aplaties = 0;
+    const opt = composantsEnBlocsDxf ? {
+      composantsEnBlocs: true,
+      rapportBlocs: (r: { readonly definitions:number; readonly insertions:number; readonly aplaties:number }) => {
+        definitions += r.definitions; insertions += r.insertions; aplaties += r.aplaties;
+      },
+    } : {};
+    setRapportBlocsDxf(null);
     for (const f of feuillesListe.filter((x) => cocheesDxf.has(x.id))) {
       const base = nomFichierFeuille(motifNomsFeuilles, f, "dxf").replace(/\.dxf$/, "");
-      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille())) });
+      if (contenuDxf === "feuille") fichiers.push({ nom: `${base}.dxf`, texte: dxfFeuille(composerFeuille(m, f, libellesFeuille(), false, composantsEnBlocsDxf), opt) });
       else
         f.fenetres.forEach((w, i) => {
-          const texte = dxfVue(m, f, w.id, { separateur: LANGUE_INTERFACE === "en" ? "." : "," });
+          const texte = dxfVue(m, f, w.id, { ...opt,separateur: LANGUE_INTERFACE === "en" ? "." : "," });
           if (texte === null) vides++;
           else fichiers.push({ nom: `${base}-v${i + 1}.dxf`, texte });
         });
@@ -7558,6 +7581,9 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     if (fichiers.some((x) => relireDxf(x.texte)?.version !== "AC1015")) return setErreurDxf(t("planche.dxf.erreur.relecture"));
     setErreurDxf(null);
     for (const x of fichiers) telechargerFichier(new Blob([x.texte], { type: "application/dxf" }), x.nom);
+    if (composantsEnBlocsDxf) setRapportBlocsDxf(t("planche.dxf.rapport-blocs", {
+      definitions:String(definitions),insertions:String(insertions),aplaties:String(aplaties),
+    }));
     setNoteDxf(t(vides ? "planche.dxf.note.vides" : "planche.dxf.note.ecrits", { nombre: String(fichiers.length), noms: fichiers.map((x) => x.nom).join(", "), vides: String(vides) }));
   };
   /**
@@ -16997,7 +17023,10 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 cochees={cocheesDxf}
                 onCocher={(id, coche) => setDecocheesDxf((a) => { const n = new Set(a); if (coche) n.delete(id); else n.add(id); return n; })}
                 contenu={contenuDxf}
-                onContenu={setContenuDxf}
+                onContenu={contenu => { setContenuDxf(contenu); setRapportBlocsDxf(null); }}
+                composantsEnBlocs={composantsEnBlocsDxf}
+                onComposantsEnBlocs={v => { setComposantsEnBlocsDxf(v); setRapportBlocsDxf(null); }}
+                rapportBlocs={rapportBlocsDxf}
                 executer={executerDxf}
                 disponibilite={disponibiliteCommandeDxf}
                 erreur={erreurDxf}

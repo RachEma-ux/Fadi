@@ -109,6 +109,7 @@ export * from "./fiche-objet.js";
 export * from "./habillage-feuille.js";
 export * from "./edition-habillage-feuille.js";
 export * from "./vues-derivees.js";
+export * from "./perspective-vectorielle.js";
 export * from "./echelles.js";
 export * from "./sorties.js";
 export * from "./lisibilite.js";

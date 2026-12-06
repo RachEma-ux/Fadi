@@ -1,4 +1,9 @@
 {
+"Perspective sans coupe": "Perspective without section",
+"Perspective vectorielle · sans échelle": "Vector perspective · not to scale",
+"Activez une caméra en perspective et cadrez le dessin avant de rafraîchir l’aperçu.": "Use a perspective camera and frame the drawing before refreshing the preview.",
+"Composants en blocs": "Components as blocks",
+"Définitions : {definitions} · insertions : {insertions} · occurrences coupées laissées à plat : {aplaties}. Les géométries sans provenance compatible restent des traits simples.": "Definitions: {definitions} · insertions: {insertions} · sectioned instances kept flattened: {aplaties}. Geometry without compatible provenance remains as individual lines.",
 "Annoter la feuille": "Annotate the sheet",
 "Les annotations sont dessinées en millimètres sur le papier. Déplacer une vue ou changer son échelle ne les déplace pas.": "Annotations are drawn in millimetres on paper. Moving a view or changing its scale does not move them.",
 "Outil d’habillage": "Paper annotation tool",

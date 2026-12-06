@@ -617,7 +617,7 @@ export const ASPECT_PERSPECTIVE = 1.5;
  * Transformation projective d'une scène : (X, Y, Z) caméra → (f·X/Z, −f²/Z, f·Y/Z), f = distance œil-cible, de sorte que
  * la cible garde sa vraie grandeur. Gardés : devant l'œil (Z ≥ 5 % de f) et dans le champ.
  */
-export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }): Transformation {
+export function transformationPerspective(sc: { readonly position: Vec3; readonly cible: Vec3; readonly champDeVision: number }, aspect = ASPECT_PERSPECTIVE): Transformation {
   const E = sc.position;
   const avant = sub(sc.cible, E);
   const f = len(avant);
@@ -626,7 +626,7 @@ export function transformationPerspective(sc: { readonly position: Vec3; readonl
   const r = len(r0) > 1e-6 ? normalize(r0) : normalize(cross(w, { x: 0, y: 1, z: 0 }));
   const u = cross(r, w);
   const tv = Math.tan(rad(Math.min(Math.max(sc.champDeVision, 5), 170) / 2));
-  const th = tv * ASPECT_PERSPECTIVE;
+  const th = tv * aspect;
   const cam = (p: Vec3) => {
     const d = sub(p, E);
     return { X: dot(d, r), Y: dot(d, u), Z: dot(d, w) };

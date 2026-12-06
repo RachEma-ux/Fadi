@@ -25,7 +25,14 @@ export interface P2 {
   readonly x: number;
   readonly y: number;
 }
+export interface SourceTraitDxf {
+  readonly occurrence: Id;
+  readonly definition: Id;
+  /** Faux pour une vue coupée/transformée : conserver tous ses traits en géométrie simple. */
+  readonly compatible: boolean;
+}
 export interface TraitProjete {
+  readonly sourceDxf?: SourceTraitDxf;
   readonly a: P2;
   readonly b: P2;
   readonly classe: ClasseTrait;
@@ -273,7 +280,7 @@ function dedans(p: P2, boucles: readonly (readonly P2[])[]): boolean {
  * Projette le modèle selon la vue : traits vus et cachés (les arêtes adoucies ne sont pas tracées), contour et poché de
  * la matière coupée par le plan de coupe actif (la partie coupée disparaît).
  */
-export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[]; readonly transformation?: Transformation } = {}): PlanProjete {
+export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?: PlanDeCoupe | null; readonly etat?: "existant" | "projete"; readonly terrains?: readonly Id[]; readonly transformation?: Transformation; readonly sourcesDxf?: boolean } = {}): PlanProjete {
   const plan = o.plan === undefined ? planDeCoupeActif(m) : o.plan;
   const T = o.transformation;
   const R = repereVue(T ? VUE_TRANSFORMEE : vue);
@@ -288,7 +295,7 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   const dansLimites = (p: Vec3) => limites.every((f) => f(p) >= -1e-9);
   // (Cas 2, lot 4, n° 59) Profondeur vue limitée : au-delà, rien n'est dessiné.
   const garde = (p: Vec3) => !plan || (cote(plan, p) <= 1e-9 && (plan.profondeur === undefined || -cote(plan, p) <= plan.profondeur + 1e-9));
-  const geo = geometrieVisible(m, o.etat ? { etat: o.etat } : {});
+  const geo = geometrieVisible(m, { ...(o.etat ? { etat: o.etat } : {}), ...(o.sourcesDxf ? { sourcesDxf: true } : {}) });
   const occulteurs: Occulteur[] = [];
   for (const f of geo.faces) {
     // Perspective : une face qui passe derrière l'œil n'occulte rien (écart déclaré).
@@ -365,7 +372,10 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
     const n = Math.min(400, Math.max(1, Math.ceil(l2 / pasEch)));
     let debut = 0;
     let classe: ClasseTrait | null = null;
-    const st = ar.statut ? { statut: ar.statut } : {};
+    const st = {
+      ...(ar.statut ? { statut: ar.statut } : {}),
+      ...(ar.occurrenceDxf ? { sourceDxf: { ...ar.occurrenceDxf, compatible: !plan && !T } } : {}),
+    };
     for (let i = 0; i < n; i++) {
       const milieu = add(a, scale(sub(b, a), (i + 0.5) / n));
       const c: ClasseTrait = cache(milieu) ? "cache" : "vu";
@@ -562,6 +572,8 @@ export interface OptionsSvg {
   readonly cachees: "pointille" | "masquees";
   /** Marge autour du dessin (mm papier). */
   readonly marge?: number;
+  /** Légende d’une projection non métrique, dans un cadre en mm papier. */
+  readonly horsEchelle?: string;
 }
 
 const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
@@ -573,7 +585,7 @@ export function svgPlan(plan: PlanProjete, m: Modele, o: OptionsSvg): string {
   const marge = o.marge ?? 10;
   const c = plan.cadre ?? { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
   const larg = (c.max.x - c.min.x) * k + 2 * marge;
-  const haut = (c.max.y - c.min.y) * k + 2 * marge;
+  const haut = (c.max.y - c.min.y) * k + 2 * marge + (o.horsEchelle ? 7 : 0);
   const X = (p: P2) => n3((p.x - c.min.x) * k + marge);
   const Y = (p: P2) => n3((c.max.y - p.y) * k + marge);
   const motifs = m.annotations?.motifs ?? {};
@@ -627,7 +639,7 @@ export function svgPlan(plan: PlanProjete, m: Modele, o: OptionsSvg): string {
   const revision = texteRevision(revisionDe(m));
   const cartouche = `<title>${xml(fiche.projet ?? "non renseigné")}</title><desc>${xml([...lignesFiche(fiche).map(([l, v]) => `${l} : ${v}`), ...(revision ? [`Révision : ${revision}`] : [])].join("\n"))}</desc>`;
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${n3(larg)}mm" height="${n3(haut)}mm" viewBox="0 0 ${n3(larg)} ${n3(haut)}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg"${o.horsEchelle ? ' data-fadi-echelle="aucune"' : ""} width="${n3(larg)}mm" height="${n3(haut)}mm" viewBox="0 0 ${n3(larg)} ${n3(haut)}">`,
     cartouche,
     defs.length ? `<defs>${defs.join("")}</defs>` : "",
     `<g id="poche">${corps.join("")}</g>`,
@@ -635,6 +647,7 @@ export function svgPlan(plan: PlanProjete, m: Modele, o: OptionsSvg): string {
     ...parBalise,
     groupe("cache", ` stroke-dasharray="${n3(Math.max(o.traits.cache * 8, 1))} ${n3(Math.max(o.traits.cache * 6, 0.8))}"`),
     groupe("coupe", ""),
+    o.horsEchelle ? `<text x="${n3(marge)}" y="${n3(haut - 3)}" font-size="3.5">${xml(o.horsEchelle)}</text>` : "",
     `</svg>`,
   ].join("");
 }

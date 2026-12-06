@@ -11,8 +11,8 @@ import { Pictogramme } from "../pictogrammes/Pictogramme";
 import { COMMANDES_PLAN, type Disponibilite, type IdCommandePlan } from "./commandes-objets";
 import { afficherRaccourci } from "./outils-planche";
 
-export type SourcePlan = "courante" | "dessus" | "avant" | "droite" | "arriere" | "gauche";
-export const SOURCES_PLAN: readonly SourcePlan[] = ["courante", "dessus", "avant", "droite", "arriere", "gauche"];
+export type SourcePlan = "courante" | "perspective" | "dessus" | "avant" | "droite" | "arriere" | "gauche";
+export const SOURCES_PLAN: readonly SourcePlan[] = ["courante", "perspective", "dessus", "avant", "droite", "arriere", "gauche"];
 export const ECHELLES_PLAN: readonly number[] = ECHELLES_SERIE;
 export const TRAITS_PLAN: Readonly<Record<ClasseTrait, number>> = EPAISSEURS_TRAITS;
 export interface OptionsPlan {
@@ -104,7 +104,8 @@ export function PanneauPlanVectoriel({
     if (saisie.nom !== avant.nom || saisie.angle !== avant.angle || saisie.pas !== avant.pas) onModifierMotif(courant.id, saisie);
   };
   const actif = [...plans].reverse().find((p) => p.actif) ?? null;
-  const coupe = options.coupe ?? actif?.id ?? "aucune";
+  const perspective = options.source === "perspective";
+  const coupe = perspective ? "aucune" : (options.coupe ?? actif?.id ?? "aucune");
   const bouton = (id: IdCommandePlan, classe: string, avecRaccourci = false) => {
     const c = COMMANDES_PLAN.find((x) => x.id === id)!;
     const d = disponibilite(id);
@@ -129,13 +130,13 @@ export function PanneauPlanVectoriel({
         </label>
         <label className="planche-plan-champ">
           <span>{t("planche.plan.echelle")}</span>
-          <select value={options.echelle} onChange={(e) => onOptions({ ...options, echelle: Number(e.target.value) })} onKeyDown={arreter} data-planche-plan-option="echelle">
+          <select disabled={perspective} value={options.echelle} onChange={(e) => onOptions({ ...options, echelle: Number(e.target.value) })} onKeyDown={arreter} data-planche-plan-option="echelle">
             {ECHELLES_PLAN.map((e) => <option key={e} value={e}>{`1:${e}`}</option>)}
           </select>
         </label>
         <label className="planche-plan-champ">
           <span>{t("planche.plan.coupe")}</span>
-          <select value={coupe} onChange={(e) => onOptions({ ...options, coupe: e.target.value })} onKeyDown={arreter} data-planche-plan-option="coupe">
+          <select disabled={perspective} value={coupe} onChange={(e) => onOptions({ ...options, coupe: e.target.value })} onKeyDown={arreter} data-planche-plan-option="coupe">
             <option value="aucune">{t("planche.plan.coupe.aucune")}</option>
             {plans.map((p) => <option key={p.id} value={p.id}>{t("planche.plan.coupe.plan", { nom: p.nom })}</option>)}
           </select>
@@ -148,6 +149,7 @@ export function PanneauPlanVectoriel({
           </select>
         </label>
       </div>
+      {perspective && <p data-planche-perspective-sans-echelle role="status">{t("planche.plan.perspective-sans-echelle")}</p>}
       <dl className="planche-plan-traits">
         {(["coupe", "vu", "cache"] as const).map((c) => (
           <div key={c} className="planche-plan-trait" data-planche-plan-trait={c}>

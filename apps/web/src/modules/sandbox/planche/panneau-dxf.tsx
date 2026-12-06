@@ -28,6 +28,9 @@ export function PanneauFeuillesDxf({
   onCocher,
   contenu,
   onContenu,
+  composantsEnBlocs,
+  onComposantsEnBlocs,
+  rapportBlocs,
   executer,
   disponibilite,
   erreur,
@@ -38,6 +41,9 @@ export function PanneauFeuillesDxf({
   onCocher: (id: Id, coche: boolean) => void;
   contenu: ContenuDxf;
   onContenu: (c: ContenuDxf) => void;
+  composantsEnBlocs?: boolean;
+  onComposantsEnBlocs?: (v: boolean) => void;
+  rapportBlocs?: string | null;
   executer: (id: IdCommandeDxf) => void;
   disponibilite: (id: IdCommandeDxf) => Disponibilite;
   erreur: string | null;
@@ -48,6 +54,12 @@ export function PanneauFeuillesDxf({
   return (
     <div className="planche-controle planche-fonds planche-dxf" data-planche-dxf={feuilles.length}>
       <p className="inspecteur-aide">{t("planche.dxf.intro")}</p>
+      {onComposantsEnBlocs && <label className="planche-plan-champ">
+        <input type="checkbox" data-planche-dxf-blocs checked={!!composantsEnBlocs} onKeyDown={arreter}
+          onChange={e => onComposantsEnBlocs(e.currentTarget.checked)} />
+        {t("planche.dxf.blocs")}
+      </label>}
+      {rapportBlocs && <p role="status" data-planche-dxf-rapport-blocs>{rapportBlocs}</p>}
       {feuilles.length === 0 ? (
         <p className="inspecteur-aide" data-planche-dxf-vide>{t("planche.dxf.vide")}</p>
       ) : (
