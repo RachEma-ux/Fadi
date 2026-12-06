@@ -209,9 +209,15 @@ Aucun blocage technique. Droits des indicateurs officiels non qualifiés (aucun 
 
 Tables additives ; retour arrière par `GEODATA_ENABLED=false`, sans perte de cartes. Aucune migration destructive, aucune production touchée.
 
+## SU-6 — point de reprise (6 décembre 2026)
+
+SU-6a (contrats purs) sur `claude/geodata-su6-champs-recit`. Prochaine action : SU-6b, tables `geodata_champs_*` chargées
+depuis des versions qualifiées seulement, puis SU-6c (rendu, niveaux affichés). Grille E0–E3 et plan :
+`source-universelle/SU-6/PLAN.md`.
+
 ## Colorgram CG-E — point de reprise (6 décembre 2026)
 
-CG-E1 (carte 2D) sur `claude/colorgram-cg-e` ; PR ouverte après la fusion de CG-C (#720). Prochaine action : CG-E2,
+CG-E1 (carte 2D) fusionné (#726, 6 décembre 2026). Prochaine action : CG-E2,
 adaptateur 3D Engine et Studio ; recette CG-D T4 et T6 sur l'attribut `data-gd-colorgram` de la carte.
 
 ## SU-2 — point de reprise (5 décembre 2026)
