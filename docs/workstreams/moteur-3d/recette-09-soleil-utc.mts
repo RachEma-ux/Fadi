@@ -77,3 +77,11 @@ test("Refuser une heure sans offset, une date corrigée silencieusement ou un fu
   assert.throws(() => calculTemoin(iso("2026-03-22T02:30"), "Inconnu"), /Fuseau inconnu/);
   assert.throws(() => calculTemoin(iso("2100-03-22T02:30"), "UTC"), /Période/);
 });
+
+test("Retour définitif du Maroc à GMT le 20.09.2026 : décalage réel de l'instant, jamais une valeur figée", () => {
+  const [avant, retour, apres] = ["2026-09-19T11:00", "2026-09-21T12:00", "2026-12-21T12:00"].map((s) => calculTemoin(iso(s), "Africa/Casablanca"));
+  assert.deepEqual([avant.decalage, retour.decalage, apres.decalage], [60, 0, 0]);
+  for (const r of [avant, retour, apres]) assert.equal(r.locale.heure, 12);
+  const fige = positionSoleil({ ...retour.locale, latitude: zone.latitude, longitude: zone.longitude, decalageMinutes: 60 });
+  assert.ok(Math.abs(fige.azimut - retour.position.azimut) > 1);
+});

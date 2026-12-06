@@ -69,4 +69,5 @@ Reprendre le [volet Mission Dot](MISSION-DOT-FADI.md) au SHA de référence qui 
 
 - Branche `claude/project-thread-38ykf3-m09` : qualification du réemploi solaire F17 (documentaire, script de recette synthétique).
 - Dernière preuve : recette 5/5 sous TZ=UTC et sous TZ=Africa/Casablanca, branche reportée sur main.
-- Prochaine action : PR ouverte après la fusion de m07 (#744), CI verte et relecture Codex, fusion par la veille ; lots suivants 11, 12-13, 14, 17 un à un.
+- PR #747 ; retenue par le coordinateur jusqu'à la preuve Chromium du retour du Maroc à GMT (20.09.2026), ajoutée (recette `moteur3d-soleil-casablanca.mjs`, tranche complements).
+- Prochaine action : CI verte, fusion par la veille ; lots suivants 11, 12-13, 14, 17 un à un.

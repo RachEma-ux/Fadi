@@ -70,3 +70,4 @@ Point Mission Dot du 5 décembre : audit initial et matrice sur main 3527869, [p
 
 - Qualification du réemploi solaire F17 pour Studio versée dans `QUALIFICATION-09-SOLEIL-F17.md` (texte de Dot, #692) : garder l'instant UTC dans le résultat, le fuseau ne sert qu'à présenter l'heure locale. Aucun code Studio, Planche ni export modifié.
 - Recette `recette-09-soleil-utc.mts` (SHA-256 215cfec5… vérifié) : 5/5 sous `TZ=UTC` et 5/5 sous `TZ=Africa/Casablanca`, rejouée sur la branche reportée sur `main@3b6d779`.
+- Retour définitif du Maroc à GMT le 20.09.2026 (point de Dot, #692) : 6ᵉ cas Node et recette Chromium en CI `apps/web/e2e/moteur3d-soleil-casablanca.mjs` (code F17 exécuté dans la page) : +60 min le 19.09, 0 le 21.09 et le 21.12, instant UTC conservé ; Chromium 158.0.8127.88, tzdata Node 2026e consignés.
