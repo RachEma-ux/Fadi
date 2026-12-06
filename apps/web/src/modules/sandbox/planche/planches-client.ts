@@ -134,3 +134,28 @@ export async function lireJalonServeur(id: string, jalon: string): Promise<strin
   const v: unknown = await r.json().catch(() => null);
   return estObjet(v) && typeof v["contenu"] === "string" ? v["contenu"] : null;
 }
+
+export interface EditionFeuilleServeur {
+  readonly jeton: string;
+  readonly courant: string;
+  readonly nom: string;
+  readonly indice: string;
+  readonly version: number;
+  readonly sha256: string;
+  readonly creeLe: string;
+  readonly revoqueLe: string | null;
+}
+export const baseEditions = (id: string, feuille: string) => `${ADRESSE_PLANCHES}/${encodeURIComponent(id)}/feuilles/${encodeURIComponent(feuille)}`;
+export const adresseEdition = (jeton: string) => `${ADRESSE_PLANCHES}/editions/${encodeURIComponent(jeton)}`;
+export const adresseCourante = (jeton: string) => `${ADRESSE_PLANCHES}/editions-courantes/${encodeURIComponent(jeton)}`;
+export const adresseOrganisationsEdition = `${ADRESSE_PLANCHES}/editions-organisations`;
+/**
+ * (C2, D6) Requête des éditions de feuille (panneau Éditions, page de consultation) : passe par le client des planches,
+ * seul module autorisé à appeler le serveur sous /sandbox/planches. Rejette comme `fetch` si le réseau échoue.
+ */
+export async function requeteEdition(adresse: string, init?: RequestInit): Promise<Response> {
+  if (!adresse.startsWith(`${ADRESSE_PLANCHES}/`)) throw new TypeError("Adresse hors des planches.");
+  const r = await appeler(adresse, init);
+  if (!r) throw new TypeError("Échec du réseau.");
+  return r;
+}
