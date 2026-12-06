@@ -300,15 +300,19 @@ export function projeterPlan(m: Modele, vue: VueProjection, o: { readonly plan?:
   const geo = geometrieVisible(m, { ...(o.etat ? { etat: o.etat } : {}), ...(o.sourcesDxf ? { sourcesDxf: true } : {}) });
   const occulteurs: Occulteur[] = [];
   for (const f of geo.faces) {
-    // Perspective : une face qui passe derrière l'œil n'occulte rien (écart déclaré).
-    if (limites.length && ![f.exterieur, ...f.trous].every((b) => b.every(dansLimites))) continue;
-    const ext = T ? f.exterieur.map(X) : f.exterieur;
+    // Perspective : une face qui sort des limites (derrière l'œil, hors du champ) n'occulte que par sa partie
+    // intérieure, découpée comme les traits ; elle n'est plus écartée en entier (constat Codex #749).
+    const decoupe = (b: readonly Vec3[]) => (b.every(dansLimites) ? b : limites.reduce((acc, g) => decouperPolygone(acc, g), b as Vec3[]));
+    const exterieur = limites.length ? decoupe(f.exterieur) : f.exterieur;
+    if (exterieur.length < 3) continue;
+    const trous = limites.length ? f.trous.map(decoupe).filter((b) => b.length >= 3) : f.trous;
+    const ext = T ? exterieur.map(X) : exterieur;
     const nb = T ? normaleNewell(ext) : f.normale;
     if (len(nb) < 1e-12) continue;
     const n = T ? normalize(nb) : nb;
     const nz = dot(n, R.z);
     if (Math.abs(nz) < 1e-9) continue;
-    const boucles = [f.exterieur, ...f.trous].map((b) => b.map(pr));
+    const boucles = [exterieur, ...trous].map((b) => b.map(pr));
     const xs = boucles.flat().map((p) => p.x);
     const ys = boucles.flat().map((p) => p.y);
     occulteurs.push({ boucles, min: { x: Math.min(...xs), y: Math.min(...ys) }, max: { x: Math.max(...xs), y: Math.max(...ys) }, n, c: dot(n, ext[0]!), nz });

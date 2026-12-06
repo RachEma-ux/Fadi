@@ -4,6 +4,8 @@ import { regrouperLignesDxf, type RapportBlocsDxf } from "./blocs-dxf.js";
 import { ajouterFenetre, composerFeuille, creerFeuille, type LibellesFeuille } from "./feuilles.js";
 import { ajouterRectangle, composer, grouper, modeleVide, modifierAnnotations, pousserTirer, translation } from "./geometrie-libre.js";
 import { exporterPerspectiveVectorielle } from "./perspective-vectorielle.js";
+import { projeterPlan, VUE_TRANSFORMEE } from "./plan-vectoriel.js";
+import { transformationPerspective } from "./vues-derivees.js";
 import { v3 } from "./vecteur.js";
 import type { Modele } from "./geometrie-libre.js";
 
@@ -68,6 +70,21 @@ describe("F10.C2.3 — perspective vectorielle, sans échelle",()=>{
     expect(exporterPerspectiveVectorielle(m,{...camera,projection:"parallele"},o)).toBeNull();
     expect(exporterPerspectiveVectorielle(m,{...camera,position:camera.cible},o)).toBeNull();
     expect(JSON.stringify(force)).toBe(av);
+  });
+});
+describe("F10.C2.3 — perspective vectorielle, occultation hors du champ (constat Codex #749)",()=>{
+  it("un grand mur qui déborde du champ cache toujours le cube placé derrière lui",()=>{
+    const r=ajouterRectangle(modeleVide(),v3(0,0,0),v3(1,0,0),v3(0,1,0)).modele;
+    const f=Object.values(r.racine.faces)[0]!;
+    const cube=pousserTirer(r,f.id,f.normale.z>0?1:-1).modele;
+    const mur=(base:Modele)=>ajouterRectangle(base,v3(-50,-3,-50),v3(100,0,0),v3(0,0,100)).modele;
+    const camera={ position:v3(.5,-10,.5),cible:v3(.5,0,.5),champDeVision:30,projection:"perspective" as const };
+    const vus=(m:Modele)=>projeterPlan(m,VUE_TRANSFORMEE,{plan:null,transformation:transformationPerspective(camera,1.5),terrains:[]})
+      .traits.filter(t=>t.classe!=="cache");
+    const sansMur=vus(cube);
+    expect(sansMur.length).toBeGreaterThan(0);
+    // Derrière le mur, le cube n'ajoute aucun trait vu : seuls restent ceux du mur seul.
+    expect(vus(mur(cube))).toEqual(vus(mur(modeleVide())));
   });
 });
 describe("F10.C2.3 — blocs DXF réversibles",()=>{
