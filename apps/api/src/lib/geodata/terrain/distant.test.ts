@@ -13,6 +13,7 @@ import { espacementMetrique, pente } from "@parcours/geodata-model";
 import { invaliderCaches, tuileTerrain, type Executeur, type SourceTerrain } from "./services.js";
 import { ACQ_TEST, ficheDistanteTest, HOTE_TEST, MODELE_TEST, origineTest } from "./fixtures-distantes.js";
 import { pngTransparent } from "../raster.js";
+import { dansContexteConfidentiel } from "../confidentialite.js";
 
 const FICHE: DeclarationTerrain = ficheDistanteTest();
 const SOURCES = sourcesDistantes([FICHE]);
@@ -218,5 +219,28 @@ describe("pente du fond mondial : pas métrique à la latitude de la fenêtre lu
     const p = pente(grilleMetrique({ oy, ry, rx, l0, largeur: L, hauteur: H, valeurs }, null));
     expect(p[4 * L + 4]).toBeCloseTo(45, 2);
     expect(dx).toBeGreaterThan(20);
+  });
+});
+
+/**
+ * Garde de confidentialité (lot SU-3) : pendant une requête d'un compte dont un site privé est actif, le serveur ne fait
+ * aucune lecture distante — ni à l'origine, ni même au service `terrain-distant` —, quels que soient les points demandés
+ * (une géométrie de site ne peut donc paramétrer aucune requête vers un fournisseur). Sans site actif, la même lecture sort.
+ */
+describe("garde de confidentialité des sites privés (SU-3)", () => {
+  it("site privé actif : refus « refuse » avant tout appel, aucune requête à l'origine ni au service ; inactif : lecture normale", async () => {
+    await demarrer();
+    const ex = executeur();
+    const point: [number, number] = [8 + 30.5 / 120, 48 - 60.5 / 120];
+    const servies = () => service.etat().compteurs;
+    const avantService = JSON.stringify(servies());
+    await expect(dansContexteConfidentiel(true, () => valeursDistantes(ex, source(), [point]))).rejects.toMatchObject({ etat: "refuse" });
+    expect(origine.requetes).toBe(0);
+    expect(JSON.stringify(servies())).toBe(avantService);
+    // Contexte d'une autre requête, sans site actif : la lecture sort normalement.
+    oublierDistants();
+    const [v] = await dansContexteConfidentiel(false, () => valeursDistantes(ex, source(), [point]));
+    expect(v?.valeur).toBeCloseTo(550, 6);
+    expect(origine.requetes).toBeGreaterThan(0);
   });
 });
