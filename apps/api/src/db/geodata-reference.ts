@@ -63,6 +63,7 @@ import { importerDecoupage, ligneBilanDecoupage } from "../lib/geodata/decoupage
 import { lignesPrixDeLaCouche, lireAnnexePrix, type LignePrixPublie } from "../lib/geodata/prix/agregats.js";
 import { chargerRegistrePrix, ligneBilanRegistre } from "../lib/geodata/prix/registre.js";
 import { chargerCatalogueColorgram, ligneBilanCatalogueColorgram } from "../lib/geodata/colorgram.js";
+import { chargerChamps, ligneBilanChamps } from "../lib/geodata/champs.js";
 import { chargerRegistreSources, ligneBilanRegistreSources } from "../lib/geodata/registre-sources.js";
 import { chargerCorrespondancesDisponibilite, ligneBilanDisponibilite } from "../lib/geodata/disponibilite.js";
 import { DOSSIER_PROVISOIRES, sourcesProvisoiresAdmises } from "../lib/geodata/provisoires.js";
@@ -315,6 +316,8 @@ async function archiver() {
     await registrePrix(pool);
     // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données en base (D-GD-29).
     await catalogueColorgram(pool);
+    // Champs environnementaux et récits (SU-6b) : données en base, couches non qualifiées refusées et dites.
+    await champs(pool);
     // Registre universel des sources (SU-1) : même principe, tables `geodata_registre_*`.
     await registreSources(pool);
     for (const chemin of fichesLivrees()) {
@@ -352,6 +355,16 @@ async function catalogueColorgram(pool: Pool) {
     console.log(ligneBilanCatalogueColorgram(await chargerCatalogueColorgram(pool, dossierFiches())));
   } catch (e) {
     console.error(`Catalogue Colorgram non chargé : ${e instanceof Error ? e.message : e}`);
+  }
+}
+
+/** Champs et récits (SU-6b) chargés après l'archive ; une erreur est signalée sans arrêter la chaîne d'import des fiches. */
+async function champs(pool: Pool) {
+  try {
+    const bilan = await chargerChamps(pool, dossierFiches());
+    if (bilan) console.log(ligneBilanChamps(bilan));
+  } catch (e) {
+    console.error(`Champs environnementaux non chargés : ${e instanceof Error ? e.message : e}`);
   }
 }
 
