@@ -14,3 +14,4 @@
 - 2026-12-05 ≈ 18 h 00 — Commit 4 : 34 fiches D avec page de licence lue (26 nouvelles `preuve_licence_url`,
   8 confirmées) et droits qualifiés ; comptages, notes, date, `revision_parent_sha256` (= empreinte du V2 d'origine) ;
   QUALIFICATION, STATUS, HANDOFF ; contrôle conforme, tests 7/7.
+| 2026-12-06 | 01 h 05 | Superviseur : recette `geodata.mjs` — le diagnostic de l'onglet Source vise la première source dont un droit reste non autorisé (lue par l'API), la première du registre ayant désormais tous ses droits qualifiés « autorisé » ; attentes inchangées. |

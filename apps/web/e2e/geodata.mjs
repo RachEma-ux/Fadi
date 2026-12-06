@@ -1156,7 +1156,13 @@ check("fil (D-GD-38) : les clics sur la carte ne le replient pas", (await page.l
     check("Source : filtre par niveau de preuve appliqué par le serveur", nFiltre < total && (await page.locator("[data-gd-source-id]").count()) === nFiltre, `${nFiltre} / ${total}`);
     await page.locator("[data-gd-source-preuve]").selectOption("");
     await page.waitForFunction((t) => document.querySelector("[data-gd-source-compte]")?.textContent?.includes(`${t} / ${t}`), total, { timeout: 15_000 }).catch(() => undefined);
-    const premiere = page.locator("[data-gd-source-id]").first();
+    // Depuis SU-2, certaines sources ont tous leurs droits qualifiés « autorisé » : le diagnostic porte sur la première
+    // source dont un droit reste non autorisé (lue en base par l'API), pour vérifier le motif de droit.
+    const idNonQualifie = await page.evaluate(async () => {
+      const r = await (await fetch("/geodata/api/registre-sources")).json();
+      return r.registre?.sources?.find((s) => Object.values(s.droits ?? {}).some((d) => d !== "autorise"))?.id ?? null;
+    });
+    const premiere = idNonQualifie ? page.locator(`[data-gd-source-id="${idNonQualifie}"]`) : page.locator("[data-gd-source-id]").first();
     await premiere.locator("summary").click();
     await premiere.locator("[data-gd-source-diagnostic]").click();
     const resultat = premiere.locator("[data-gd-source-diagnostic-resultat]");
