@@ -408,6 +408,9 @@ export class VuePlanche {
   /** F17, socle 0 et lot 3 : grille d'analyse (points bleus) ou carte des heures (carrés colorés), poignée du pas. */
   private readonly groupeAnalyse = new THREE.Group();
   private etiquettesAnalyse: Etiquette[] = [];
+  /** (F17, lot 7) Zones thermiques (sols à la couleur de la zone) et parois du local choisi (tirets : proposée ; plein : confirmée). */
+  private readonly groupeZonesThermiques = new THREE.Group();
+  private marquesParois: Etiquette[] = [];
   /** (D4-F5-027) Marques des jonctions de murs non résolues. */
   private marquesJonctions: Etiquette[] = [];
   private marquesControle: Etiquette[] = [];
@@ -543,7 +546,7 @@ export class VuePlanche {
     this.sol = new THREE.Mesh(new THREE.PlaneGeometry(4000, 4000), new THREE.MeshBasicMaterial({ color: COULEUR_SOL, depthWrite: false }));
     this.sol.renderOrder = -1;
     this.groupeAxes = this.axes();
-    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
+    this.scene.add(this.sol, this.groupeAxes, this.groupeModele, this.groupeAnnotations, this.groupeCoupe, this.groupeEnveloppe, this.groupeDiagrammeSolaire, this.groupeAnalyse, this.groupeZonesThermiques, this.groupeReferences, this.groupeNuage, this.groupeDifferences, this.groupePropositions, this.groupeConge, this.groupeCalepinage, this.groupeCalage, this.groupeReseaux, this.groupeSolide, this.groupeTerrain, this.groupeSelection, this.groupeApercu, this.groupeApercuEscalier, this.groupeBaieMontree, this.groupeParticipants, this.groupeReservations, this.groupePlanDeVol, this.groupePanneau);
 
     this.camera.up.set(0, 0, 1);
     this.camera.position.set(9, -12, 7);
@@ -1698,6 +1701,65 @@ export class VuePlanche {
     this.rendre();
   }
 
+  /**
+   * Zones thermiques et parois typées (F17, lot 7 ; maquettes f17-lot7a et f17-lot7b). `zones` : sol de chaque local zoné,
+   * teinté à la couleur de sa zone ; `parois` : pied de chaque paroi verticale du local choisi, à la couleur de son genre,
+   * en tirets si elle est proposée, en trait plein si elle est confirmée, avec sa lettre (jamais la couleur seule). Toucher
+   * la lettre choisit la paroi. `null` efface. Affichage seul : rien n'entre dans le modèle.
+   */
+  poserZonesThermiques(d: {
+    readonly zones: readonly { readonly contour: readonly Vec3[]; readonly couleur: string }[];
+    readonly parois: readonly { readonly cle: string; readonly a: Vec3; readonly b: Vec3; readonly couleur: string; readonly lettre: string; readonly confirmee: boolean; readonly libelle: string; readonly genre: string; readonly choisie: boolean }[];
+    readonly onChoisir: (cle: string) => void;
+  } | null): void {
+    vider(this.groupeZonesThermiques);
+    for (const e of this.marquesParois) e.el.remove();
+    this.marquesParois = [];
+    if (d) {
+      for (const z of d.zones) {
+        if (z.contour.length < 3) continue;
+        const forme = new THREE.Shape(z.contour.map((q) => new THREE.Vector2(q.x, q.y)));
+        const g = new THREE.ShapeGeometry(forme);
+        g.translate(0, 0, (z.contour[0]?.z ?? 0) + 0.005);
+        const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: z.couleur, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+        m.renderOrder = 2;
+        m.name = "zone-thermique";
+        this.groupeZonesThermiques.add(m);
+      }
+      const pas = this.metresParPixel(this.cible);
+      for (const p of d.parois) {
+        const pts = [v3({ ...p.a, z: p.a.z + 0.02 }), v3({ ...p.b, z: p.b.z + 0.02 })];
+        const mat = p.confirmee ? new THREE.LineBasicMaterial({ color: p.couleur, linewidth: 3 }) : new THREE.LineDashedMaterial({ color: p.couleur, dashSize: pas * 14, gapSize: pas * 8 });
+        const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat);
+        if (!p.confirmee) l.computeLineDistances();
+        l.frustumCulled = false;
+        l.renderOrder = 3;
+        l.name = p.confirmee ? "paroi-confirmee" : "paroi-proposee";
+        this.groupeZonesThermiques.add(l);
+        const el = document.createElement("div");
+        el.className = `planche-marque-controle${p.choisie ? " planche-marque-controle-courant" : ""}`;
+        el.textContent = p.lettre;
+        el.style.background = "rgba(255, 255, 255, 1)";
+        el.style.color = p.couleur;
+        el.style.borderColor = p.couleur;
+        el.style.cursor = "pointer";
+        el.title = p.libelle;
+        el.setAttribute("role", "button");
+        el.setAttribute("aria-label", p.libelle);
+        el.dataset["plancheParoi"] = p.cle;
+        el.dataset["genre"] = p.genre;
+        el.dataset["etat"] = p.confirmee ? "confirmee" : "proposee";
+        el.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          d.onChoisir(p.cle);
+        });
+        this.etiquettesDom.append(el);
+        this.marquesParois.push({ el, point: { x: (p.a.x + p.b.x) / 2, y: (p.a.y + p.b.y) / 2, z: (p.a.z + p.b.z) / 2 + 0.02 } });
+      }
+    }
+    this.rendre();
+  }
+
   /** Texture d'une hachure : une ligne noire par période, répétée. */
   private textureHachure(): THREE.Texture {
     const deja = this.texturesHachure.get("ligne");
@@ -2351,7 +2413,7 @@ export class VuePlanche {
       if (!p) q.el.style.display = "none";
       else Object.assign(q.el.style, { display: "block", left: `${p.x}px`, top: `${p.y}px` });
     }
-    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
+    for (const e of [...this.etiquettesFixes, ...this.etiquettesApercu, ...this.etiquettesEnveloppe, ...this.etiquettesDiagrammeSolaire, ...this.etiquettesAnalyse, ...this.marquesParois, ...this.marquesJonctions, ...this.marqueBaie, ...this.marquesControle, ...this.curseursParticipants, ...this.etiquettesReservations, ...this.etiquettesReseaux, ...this.stationsVol]) {
       const p = e.point ? this.versEcran(e.point) : e.ecran ?? null;
       if (!p || p.x < -200 || p.y < -200 || p.x > this.largeur + 200 || p.y > this.hauteur + 200) {
         e.el.style.display = "none";
