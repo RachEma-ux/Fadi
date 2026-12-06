@@ -919,7 +919,9 @@ import type { EtatBibliothequeMatieres } from "./panneau-bibliotheque-matieres";
 import { imageTextureBibliotheque, lireBibliothequeMatieres } from "./bibliotheque-matieres-client";
 import { creerResolveurTextures } from "./textures-servies";
 
-import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere } from "@parcours/sandbox-planche-model";
+import { cleImageTexture as cleImageTextureMatiere, imageTextureTient, textureEmbarquable, matiereIssueDe as matiereIssueDeBibliotheque, retirerTextureMatiere, reduireTexture, revenirOriginalTexture, octetsDataUri } from "@parcours/sandbox-planche-model";
+import { AvisTexturesManquantes, SectionTexturesModele, poids as poidsTexture } from "./section-textures-modele";
+import { lireOriginal as lireOriginalTexture } from "./textures-client";
 import { lireNuanciers } from "./nuanciers-client";
 import type { EtatNuanciers } from "./panneau-nuanciers";
 import { PanneauTypesMurs } from "./panneau-types-murs";
@@ -14202,6 +14204,35 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
     setMessage(t("planche.matieres.selectionnes", { n: String(ids.length), nom }));
     rafraichir();
   };
+  // F12, lot 6 (maquette validée le 6.12) : réduire la copie d'une texture, en un pas ; revenir à l'original plus tard.
+  const nomTexture = (empreinte: string) => Object.values(histRef.current.present.modele.annotations?.materiaux ?? {}).find((x) => x.texture?.empreinte === empreinte)?.nom ?? empreinte.slice(0, 8);
+  const reduireCopieTexture = (empreinte: string, image: string, pixels: { readonly largeurPx: number; readonly hauteurPx: number }) => {
+    const m = reduireTexture(histRef.current.present.modele, empreinte, image, pixels);
+    if (!m) return;
+    appliquer({ etat: null, modele: m }, t("planche.textures-modele.op.reduire"));
+    setMessage(t("planche.textures-modele.reduite", { nom: nomTexture(empreinte), px: String(Math.max(pixels.largeurPx, pixels.hauteurPx)), poids: poidsTexture(octetsDataUri(image)) }));
+  };
+  const revenirOriginal = async (empreinte: string) => {
+    // L'original se relit sur le serveur (bibliothèque, puis textures du lot 5c), son empreinte contrôlée.
+    let image = await imageTextureBibliotheque(empreinte);
+    if (!image) {
+      const blob = await lireOriginalTexture(empreinte);
+      if (blob && /^image\/(png|jpeg)$/.test(blob.type)) {
+        const octets = await blob.arrayBuffer();
+        const h = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", octets)), (x) => x.toString(16).padStart(2, "0")).join("");
+        if (h === empreinte) image = await new Promise<string | null>((ok) => {
+          const r = new FileReader();
+          r.onload = () => ok(typeof r.result === "string" ? r.result : null);
+          r.onerror = () => ok(null);
+          r.readAsDataURL(blob);
+        });
+      }
+    }
+    const r = revenirOriginalTexture(histRef.current.present.modele, empreinte, image ?? "");
+    if (!r.ok) return setMessage(t(`planche.textures-modele.original-refus.${r.motif}`));
+    appliquer({ etat: null, modele: r.modele }, t("planche.textures-modele.op.original"));
+    setMessage(t("planche.textures-modele.original-ok", { nom: nomTexture(empreinte) }));
+  };
   // F12, lot 2 (validation #93) : onglet Bibliothèque (lu en base à chaque ouverture, copie gardée hors ligne) et palettes.
   const [matOnglet, setMatOnglet] = useState<OngletMatieres>("modele");
   const [matBibliotheque, setMatBibliotheque] = useState<EtatBibliothequeMatieres>({ genre: "chargement" });
@@ -17361,6 +17392,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 disponibilite={disponibiliteCommandeConsultation}
                 erreur={erreurLien}
                 note={noteLien}
+                avisTextures={<AvisTexturesManquantes modele={hist.present.modele} genre="partage" onVoir={() => setPanneau("info-modele")} />}
               />
             )}
             {panneau === "enveloppe" && (
@@ -17574,6 +17606,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 dernierExport={dernierNatif}
                 reimport={reimportNatif}
                 onExporterNatif={exporterNatif}
+                avisTextures={<AvisTexturesManquantes modele={hist.present.modele} genre="export" />}
                 onImporterNatif={() => fichierNatifRef.current?.click()}
                 largeur={tailleImage.largeur}
                 hauteur={tailleImage.hauteur}
@@ -18099,6 +18132,7 @@ export function Planche({ readOnly: lectureProp = false }: PropsPlanche) {
                 unites={<SectionUnites modele={hist.present.modele} lecture={readOnly} onUnite={changerUniteProjet} />}
                 parametres={<SectionParametres modele={hist.present.modele} lecture={readOnly} separateur={SEPARATEUR_DECIMAL} onParametre={poserParametreProjet} onSupprimerParametre={supprimerParametreProjet} avis={avisParametre} />}
                 rappelSysteme={<RappelSysteme point={pointDeBase} reference={referenceNiveaux} />}
+                textures={<SectionTexturesModele modele={hist.present.modele} lecture={readOnly} onReduire={reduireCopieTexture} onRevenir={(e) => void revenirOriginal(e)} onSelectionnerMatiere={selectionnerMatiere} />}
               />
             )}
             {panneau === "navigateur" && (

@@ -4,6 +4,11 @@ import { ajouterRectangle, modeleVide, modifierAnnotations, peindreFaces, type M
 import { appliquerDeltaPlanche, differencePlanche, empreintePlanche, estDeltaPlanche, lireModelePlanche } from "./delta.js";
 import {
   pointLePlusProcheDesFaces,
+  niveauxReduction,
+  octetsDataUri,
+  reduireTexture,
+  releveTextures,
+  revenirOriginalTexture,
   cleImageTexture,
   coordonneesTexture,
   dimensionsImage,
@@ -25,6 +30,7 @@ import {
 } from "./textures.js";
 import { associerImages, ajouterDepuisBibliotheque, lireFichierMatieres, lireMatiereBibliotheque, type ImageRecue } from "./bibliotheque-matieres.js";
 import { v3 } from "./vecteur.js";
+import { emploiMatieres } from "./matieres.js";
 
 // Images d'essai fabriquées ici : seulement des en-têtes, aucune image réelle (les textures viennent du fichier sourcé).
 function png(l: number, h: number): Uint8Array {
@@ -298,5 +304,49 @@ describe("point des faces le plus proche de la caméra (F12, lot 5c, résolution
   it("hors du contour : le plus proche des bords ; sans face : rien", () => {
     expect(pointLePlusProcheDesFaces([sol], v3(6, 1, 1))).toEqual(v3(4, 1, 0));
     expect(pointLePlusProcheDesFaces([], v3(0, 0, 1))).toBeNull();
+  });
+});
+
+describe("F12 lot 6 — poids des textures, réduction annulable, textures manquantes", () => {
+  const grande = (empreinte = E1): TextureMatiere => ({ ...texture(empreinte), largeurPx: 4096, hauteurPx: 2048 });
+  const avecCopie = () => poserTextureMatiere(planche(), "m1", grande(), dataUri(png(4096, 2048)))!;
+  it("relevé : une ligne par image, matières, faces, copie et son poids ; sans copie : null", () => {
+    let m = avecCopie();
+    // m2 : texture sans copie dans la Planche (servie par le serveur ou manquante, selon le serveur).
+    m = modifierAnnotations(m, (a) => {
+      a.materiaux["m2"] = { ...a.materiaux["m2"]!, texture: grande(E2) };
+    }).modele;
+    const r = releveTextures(m, emploiMatieres(m));
+    expect(r.map((x) => [x.matieres[0]!.nom, x.faces, x.copie?.octets ?? null])).toEqual([
+      ["Parquet", 1, png(4096, 2048).length],
+      ["Pierre", 0, null],
+    ]);
+    expect(octetsDataUri(dataUri(new Uint8Array(5)))).toBe(5);
+  });
+  it("niveaux : ceux des dérivés du lot 5c, plus petits que la copie, jamais agrandie", () => {
+    expect(niveauxReduction(grande(), undefined).map((n) => [n.niveau, n.largeurPx, n.hauteurPx])).toEqual([["2k", 2048, 1024], ["1k", 1024, 512], ["vignette", 256, 128]]);
+    expect(niveauxReduction(grande(), { reduction: { largeurPx: 1024, hauteurPx: 512 } }).map((n) => n.niveau)).toEqual(["vignette"]);
+    expect(niveauxReduction(texture(), undefined)).toEqual([]);
+  });
+  it("réduire en un pas sous la même empreinte, puis revenir à l'original ; la relecture garde la réduction", () => {
+    const m = avecCopie();
+    const petite = dataUri(png(1024, 512));
+    const r = reduireTexture(m, E1, petite, { largeurPx: 1024, hauteurPx: 512 })!;
+    expect(r.annotations!.textures![cleImageTexture(E1)]).toMatchObject({ image: petite, reduction: { largeurPx: 1024, hauteurPx: 512 } });
+    expect(releveTextures(r, emploiMatieres(r))[0]!.copie?.reduction).toEqual({ largeurPx: 1024, hauteurPx: 512 });
+    expect(lireModelePlanche(JSON.parse(JSON.stringify(r)))?.annotations?.textures?.[cleImageTexture(E1)]?.reduction).toEqual({ largeurPx: 1024, hauteurPx: 512 });
+    // Refus : pas plus petit, autre type que l'original, pas de copie.
+    expect(reduireTexture(m, E1, petite, { largeurPx: 4096, hauteurPx: 2048 })).toBeNull();
+    expect(reduireTexture(m, E1, dataUri(jpeg(1024, 512), "image/jpeg"), { largeurPx: 1024, hauteurPx: 512 })).toBeNull();
+    expect(reduireTexture(planche(), E1, petite, { largeurPx: 1024, hauteurPx: 512 })).toBeNull();
+    const retour = revenirOriginalTexture(r, E1, dataUri(png(4096, 2048)));
+    expect(retour.ok && retour.modele.annotations!.textures![cleImageTexture(E1)]).toEqual({ id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4096, 2048)) });
+    expect(revenirOriginalTexture(m, E1, dataUri(png(4096, 2048)))).toEqual({ ok: false, motif: "sans-reduction" });
+  });
+  it("une réduction mal formée est refusée à la relecture", () => {
+    const img = { id: cleImageTexture(E1), empreinte: E1, image: dataUri(png(4, 2)) };
+    expect(estImageTexture(cleImageTexture(E1), { ...img, reduction: { largeurPx: 2, hauteurPx: 1 } })).toBe(true);
+    expect(estImageTexture(cleImageTexture(E1), { ...img, reduction: { largeurPx: 0, hauteurPx: 1 } })).toBe(false);
+    expect(estImageTexture(cleImageTexture(E1), { ...img, reduction: { largeurPx: 2, hauteurPx: 1, autre: 1 } })).toBe(false);
   });
 });

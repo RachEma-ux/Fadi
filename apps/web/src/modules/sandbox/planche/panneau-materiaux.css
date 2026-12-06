@@ -465,3 +465,104 @@
 .sandbox-planche .planche-textures-fiche small {
   color: var(--muted);
 }
+
+/* F12, lot 6 : section Textures d'Info modèle, réduction, relevé avant partage et export. Variables seulement. */
+.sandbox-planche .planche-textures-jauge {
+  display: block;
+  height: 0.55rem;
+  margin: 0.2rem 0 0.4rem;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+}
+.sandbox-planche .planche-textures-jauge i {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+}
+.sandbox-planche .planche-textures-modele {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85em;
+}
+.sandbox-planche .planche-textures-modele th,
+.sandbox-planche .planche-textures-modele td {
+  padding: 0.25rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: middle;
+}
+.sandbox-planche .planche-textures-modele th {
+  color: var(--muted);
+  font-weight: 500;
+}
+.sandbox-planche .planche-textures-vignette-ligne {
+  width: 3.2rem;
+  height: 1.5rem;
+  background-size: cover;
+  background-position: center;
+}
+.sandbox-planche .planche-textures-vignette-manquante {
+  border: 1px dashed currentColor;
+  background: linear-gradient(to top right, transparent 48%, currentColor 49% 51%, transparent 52%);
+}
+.sandbox-planche .planche-textures-modele-detail {
+  display: block;
+  color: var(--muted);
+}
+.sandbox-planche .planche-textures-etat-ok {
+  color: var(--done);
+  font-weight: 600;
+}
+.sandbox-planche .planche-textures-etat-reduite {
+  color: var(--gold);
+  font-weight: 600;
+}
+.sandbox-planche .planche-textures-reduire,
+.sandbox-planche .planche-textures-avis {
+  margin: 0.4rem 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.sandbox-planche .planche-textures-reduire button[aria-checked="true"] {
+  font-weight: 700;
+  outline: 2px solid var(--gold);
+}
+/* Textures du modèle (maquette f12-lot6a) : six colonnes, panneau Info modèle plus large sur grand écran. */
+@media (min-width: 64rem) {
+  .sandbox-planche .planche-panneau[data-planche-panneau="info-modele"]:has([data-planche-info-textures]) {
+    width: min(34rem, calc(100% - var(--colonne-l) - 5rem));
+  }
+}
+.sandbox-planche .planche-textures-modele td:last-child button {
+  white-space: normal;
+}
+@media (max-width: 600px) {
+  /* Téléphone (maquette 6d) : sans vignette ni colonne Faces ; le panneau étant plus étroit que l'écran, chaque
+     ligne garde matière, copie et état côte à côte et passe son bouton dessous. */
+  .sandbox-planche .planche-textures-modele th:nth-child(1),
+  .sandbox-planche .planche-textures-modele td:nth-child(1),
+  .sandbox-planche .planche-textures-modele th:nth-child(4),
+  .sandbox-planche .planche-textures-modele td:nth-child(4),
+  .sandbox-planche .planche-textures-modele th:nth-child(6) {
+    display: none;
+  }
+  .sandbox-planche .planche-textures-modele tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.2fr);
+    border-bottom: 1px solid var(--line);
+  }
+  .sandbox-planche .planche-textures-modele th,
+  .sandbox-planche .planche-textures-modele td {
+    border-bottom: 0;
+    overflow-wrap: break-word;
+  }
+  .sandbox-planche .planche-textures-modele td:nth-child(6) {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+  .sandbox-planche .planche-textures-modele td:nth-child(6):empty {
+    display: none;
+  }
+}
