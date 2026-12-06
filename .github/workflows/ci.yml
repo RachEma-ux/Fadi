@@ -380,10 +380,12 @@ jobs:
   # (P2-0 à P2-8, Planche lot 7, boutons, détachée, barres d'outils).
   # Rééquilibrage du 6 décembre 2026 (sept tranches, aucun job ajouté) : la tranche planche durait 31 à 38 min pour un
   # délai de 40 min. D'après la médiane des durées par recette de sept runs verts (47642229560 à 47673306647),
-  # atelier-complements passe dans atelier et 24 recettes Planche, sans état partagé, passent dans les tranches légères
-  # (≈ 18 min de recettes par tranche, complements ≈ 15). Restent en place : les recettes de parcours, complements et
-  # organisations (ordre interne), les étapes à plusieurs commandes et les recettes Planche qui créent un administrateur
-  # (bibliothèque, matières, textures, classification, exigences). Une recette ajoutée va dans la tranche la plus légère.
+  # atelier-complements passe dans atelier et 24 recettes Planche passent dans les tranches légères (≈ 18 min de recettes
+  # par tranche, complements ≈ 15). Restent en place : les recettes de parcours, complements et organisations (ordre
+  # interne), les étapes à plusieurs commandes et les recettes qui laissent un état visible de tous les comptes
+  # (extensions déposées en base, dont une active par défaut ; bibliothèque, matières, textures, classification et
+  # exigences d'un administrateur). Une recette déplacée ne passe jamais après un de ces états qu'elle ne voyait pas
+  # dans son ancienne tranche. Une recette ajoutée va dans la tranche la plus légère, en respectant cette règle.
   # Le job agrégé `e2e` garde le nom du contrôle requis.
   e2e-shard:
     name: e2e (${{ matrix.shard }})
@@ -1023,12 +1025,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures node apps/web/e2e/planche-outils.mjs 2>&1 | tee -a e2e.log
       - name: Recette Pousser/Tirer d'arêtes de la Planche — surfaces, couronne, allongement, lien, téléphone (apps/web/e2e/planche-pousser-aretes.mjs)
-        if: ${{ matrix.shard == 'atelier' }}
+        if: ${{ matrix.shard == 'organisations' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-pousser-aretes node apps/web/e2e/planche-pousser-aretes.mjs 2>&1 | tee -a e2e.log
       - name: Recette des modes de Pousser/Tirer — barre d'options, vrai Étirement, téléphone (apps/web/e2e/planche-pousser-modes.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-pousser-modes node apps/web/e2e/planche-pousser-modes.mjs 2>&1 | tee -a e2e.log
@@ -1063,7 +1065,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-revolution node apps/web/e2e/planche-revolution.mjs 2>&1 | tee -a e2e.log
       - name: Recette des outils Profilé (lot L12) — catalogue d'essai, Maj+Q, Info entité, Profilés depuis arêtes, téléphone (apps/web/e2e/planche-profiles.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-profiles node apps/web/e2e/planche-profiles.mjs 2>&1 | tee -a e2e.log
@@ -1198,7 +1200,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-f02-lot6 node apps/web/e2e/planche-f02-lot6.mjs 2>&1 | tee -a e2e.log
       - name: Recette des volumes modifiables (famille F04, lot 1) — case dans la vue de la Soustraction, volume composé ouvert au double-clic (encart, fil d'Ariane, dernier résultat estompé), recalcul à la sortie (Fermer le volume, Échap, clic hors), Annuler, refus de retouche avec Ouvrir le volume et Finaliser (apps/web/e2e/planche-volume-compose.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-volume-compose node apps/web/e2e/planche-volume-compose.mjs 2>&1 | tee -a e2e.log
@@ -1278,12 +1280,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-reseaux node apps/web/e2e/planche-reseaux.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Appareils électriques et trame de luminaires » (famille F21, lot 1) — Maj+B, Maj+E et Maj+B, Maj+G ; prise posée sur un mur en L (hauteur depuis la dalle brute, distance à l'angle, circuit, balise), seconde par Mesures, suivi après scission, trame 3 × 2 bornée au local sous le plafond déclaré, Annuler (apps/web/e2e/planche-appareils-electriques.mjs)
-        if: ${{ matrix.shard == 'organisations' }}
+        if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-appareils-electriques node apps/web/e2e/planche-appareils-electriques.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Tracer les câbles » (famille F21, lot 2) — Maj+B, Maj+J ; câble d'une prise au mur à un luminaire, chemin mur-plafond-mur calculé sous le plafond du local d'arrivée, Mesures passage et réserve, coin glissé, Poser en un pas, liste par circuit (longueur évaluée), Modifier le chemin, Supprimer, Annuler ; lot 3, onglet Nomenclature (appareils par local, câbles par circuit) et Exporter le CSV (apps/web/e2e/planche-cables-electriques.mjs)
-        if: ${{ matrix.shard == 'p2' }}
+        if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-cables-electriques node apps/web/e2e/planche-cables-electriques.mjs 2>&1 | tee -a e2e.log
@@ -1323,7 +1325,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-types-murs node apps/web/e2e/planche-types-murs.mjs 2>&1 | tee -a e2e.log
       - name: Recette scinder et joindre des murs (cas 4, lot C1, suite point 3) — Maj+B, K et Maj+B, J ; « Scinder… » dans Info entité, coupe dans une baie refusée, point cliqué sur l'axe, Scinder en un pas (baie à sa place), deux moitiés réunies, mur prolongé jusqu'à l'axe (T), rubrique « Cotes à réparer » de Contrôle et nettoyage, Annuler (apps/web/e2e/planche-scinder-joindre.mjs)
-        if: ${{ matrix.shard == 'atelier' }}
+        if: ${{ matrix.shard == 'organisations' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-scinder-joindre node apps/web/e2e/planche-scinder-joindre.mjs 2>&1 | tee -a e2e.log
@@ -1358,7 +1360,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-historique-objet node apps/web/e2e/planche-historique-objet.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Réserver un objet en session » (F19, lot 4) — deux navigateurs ; Maj+L, V et clic droit ; objet encadré chez l'autre, son opération refusée avec le nom de l'auteur, l'auteur change librement ; l'hôte retire une réservation ; départ du participant (apps/web/e2e/planche-reservations.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'parcours' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-reservations node apps/web/e2e/planche-reservations.mjs 2>&1 | tee -a e2e.log
@@ -1408,7 +1410,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-feuilles node apps/web/e2e/planche-feuilles.mjs 2>&1 | tee -a e2e.log
       - name: Recette « Échelle et planche à l'échelle » (C2, D1a) — série d'échelles, hors série confirmée, textes ISO 3098, échelle graphique et nord vrai, table des échelles, mire, PDF mesurable, police incorporée et calques (apps/web/e2e/planche-feuilles-echelle.mjs)
-        if: ${{ matrix.shard == 'organisations' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-feuilles-echelle node apps/web/e2e/planche-feuilles-echelle.mjs 2>&1 | tee -a e2e.log
@@ -1513,7 +1515,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-ifc-classes node apps/web/e2e/planche-ifc-classes.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la rubrique BIM d'Info entité (F16 BIM, lot 1) — Maj+I, C ouvre la rubrique, classe en liste fermée et type posés sur le composant, mur en classe fixe avec ses baies, IfcColumn écrit avec son type (apps/web/e2e/planche-ifc-bim.mjs)
-        if: ${{ matrix.shard == 'parcours' }}
+        if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ifc-bim node apps/web/e2e/planche-ifc-bim.mjs 2>&1 | tee -a e2e.log
@@ -1638,7 +1640,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-gltf-export node apps/web/e2e/planche-gltf-export.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la modélisation (cas 2, lot 8) — extrusion, couches, composants d'agence, soustraire et garder, sélection, vue orthographique exacte, échelle, aire projetée (apps/web/e2e/planche-modelisation.mjs)
-        if: ${{ matrix.shard == 'atelier' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-modelisation node apps/web/e2e/planche-modelisation.mjs 2>&1 | tee -a e2e.log
@@ -1653,12 +1655,12 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-etude-solaire node apps/web/e2e/planche-etude-solaire.mjs 2>&1 | tee -a e2e.log
       - name: Recette des heures d'ensoleillement (famille F17, socle 0 et lot 3) — faces choisies, grille et plafond, période, calcul hors du fil principal annulable, valeurs par face, légende, seuil avec source, CSV (apps/web/e2e/planche-heures-ensoleillement.mjs)
-        if: ${{ matrix.shard == 'p2' }}
+        if: ${{ matrix.shard == 'organisations' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-heures-ensoleillement node apps/web/e2e/planche-heures-ensoleillement.mjs 2>&1 | tee -a e2e.log
       - name: Recette des ombres capturées (famille F17, lot 4) — Maj+T, F / Maj+S / Maj+O ; aire calculée à la main, groupe nommé sous sa balise, un pas d'annulation, refus motivés, série, ombres cumulées hors du fil principal (apps/web/e2e/planche-ombres-capturees.mjs)
-        if: ${{ matrix.shard == 'p2' }}
+        if: ${{ matrix.shard == 'atelier' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-ombres-capturees node apps/web/e2e/planche-ombres-capturees.mjs 2>&1 | tee -a e2e.log
@@ -1668,7 +1670,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-ombre-voisins node apps/web/e2e/planche-ombre-voisins.mjs 2>&1 | tee -a e2e.log
       - name: Recette de l'irradiation (famille F17, lot 6) — fichier météo EPW synthétique et sa source, refus motivés (illisible, heures, 9999, écart, source, albédo), archivage en base, calcul hors fil, cas calculable à la main, légende, CSV (apps/web/e2e/planche-irradiation.mjs)
-        if: ${{ matrix.shard == 'parcours' }}
+        if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-irradiation node apps/web/e2e/planche-irradiation.mjs 2>&1 | tee -a e2e.log
@@ -1678,17 +1680,17 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-terrain node apps/web/e2e/planche-terrain.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrain du site (famille F09, lots 1 à 4) — pente et altitude colorées sur une copie, courbes, grille, Lire le terrain, draper une copie du tracé, profil de voirie, rogner au périmètre, arbres du relevé, ratios d'urbanisme, gabarit sur parcelle non convexe (apps/web/e2e/planche-site-analyse.mjs)
-        if: ${{ matrix.shard == 'p2' }}
+        if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-analyse node apps/web/e2e/planche-site-analyse.mjs 2>&1 | tee -a e2e.log
       - name: Recette du terrassement (famille F09, lots 5 et 6) — cote d'un sommet, rupture imposée, cote d'équilibre, plateforme et talus, volumes de déblai et de remblai (apps/web/e2e/planche-site-terrassement.mjs)
-        if: ${{ matrix.shard == 'organisations' }}
+        if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-terrassement node apps/web/e2e/planche-site-terrassement.mjs 2>&1 | tee -a e2e.log
       - name: Recette de la dispersion et de la giration (famille F09, lots 7 et 8) — composants dispersés sur une zone avec exclusion, nouveau tirage, balise masquée ; table de véhicules chargée, giration tracée, empiètement signalé (apps/web/e2e/planche-site-dispersion.mjs)
-        if: ${{ matrix.shard == 'p2' }}
+        if: ${{ matrix.shard == 'planche' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-site-dispersion node apps/web/e2e/planche-site-dispersion.mjs 2>&1 | tee -a e2e.log
@@ -1728,7 +1730,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/extensions-evenements node apps/web/e2e/extensions-evenements.mjs 2>&1 | tee -a e2e.log
       - name: Recette des fichiers d'extension — fenêtre « Ouvrir un fichier » (types, taille, refus d'un autre type, annulation), fenêtre « Enregistrer un fichier » (nom, taille, aperçu, téléchargement, Échap), délai suspendu, anglais (apps/web/e2e/extensions-fichiers.mjs)
-        if: ${{ matrix.shard == 'parcours' }}
+        if: ${{ matrix.shard == 'planche-suite' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/extensions-fichiers node apps/web/e2e/extensions-fichiers.mjs 2>&1 | tee -a e2e.log
@@ -1788,7 +1790,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-poids-textures node apps/web/e2e/planche-poids-textures.mjs 2>&1 | tee -a e2e.log
       - name: Recette F12 lot 7a, matières paramétriques et hachure — onglet Paramétrique (Maj+M, B), champs vides sans proposition, brique / carrelage / parquet / pierre, aperçu dans la vue, Appliquer à la sélection en un pas, Annuler, hachure « paramétrique » au pas papier saisi, Modifier les paramètres, palette exportée puis importée avec sa texture refaite, relecture par le serveur, téléphone (apps/web/e2e/planche-matieres-parametriques.mjs)
-        if: ${{ matrix.shard == 'planche-suite' }}
+        if: ${{ matrix.shard == 'parcours' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-matieres-parametriques node apps/web/e2e/planche-matieres-parametriques.mjs 2>&1 | tee -a e2e.log
@@ -1808,7 +1810,7 @@ jobs:
           set -o pipefail
           OUT=atelier-captures/planche-appareils node apps/web/e2e/planche-appareils.mjs 2>&1 | tee -a e2e.log
       - name: Recette « jalons sur le compte » (F19, suite du lot 1) — deux appareils du même compte, jalons, origine de variante et contenus figés suivent la Planche, consultation relue du serveur, registres réunis (apps/web/e2e/planche-jalons-compte.mjs)
-        if: ${{ matrix.shard == 'planche' }}
+        if: ${{ matrix.shard == 'p2' }}
         run: |
           set -o pipefail
           OUT=atelier-captures/planche-jalons-compte node apps/web/e2e/planche-jalons-compte.mjs 2>&1 | tee -a e2e.log
