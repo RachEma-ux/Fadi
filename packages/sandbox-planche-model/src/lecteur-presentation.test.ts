@@ -9,7 +9,9 @@ import { creerLocal } from "./locaux.js";
 import { poserMurs } from "./murs.js";
 import { ajouterNiveau } from "./niveaux.js";
 import { accepterPlanDeVol, cameraALaProgression, planDeVolDe, proposerPlanDeVol } from "./plan-de-vol.js";
-import { chiffresLecteur, cameraLecteur, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
+import { chiffresLecteur, cameraLecteur, coupeLecteur, defilerLecteur, lireSceneLecteur, planCourantLecteur, progressionAfficheeLecteur, progressionDuPlan, toucheLecteur, versRepereGltf, versionLecteur } from "./lecteur-presentation.js";
+import { preparerCalquesC2 } from "./presentation-calques.js";
+import { cleDuPlan } from "./presentation.js";
 import { preparerScenePresentation } from "./scene-presentation.js";
 import { v3 } from "./vecteur.js";
 
@@ -72,6 +74,58 @@ describe("lecteur de présentation", () => {
     expect(toucheLecteur(s, t3, "a")).toBeNull();
     expect(defilerLecteur(0.99, 100, 0.001)).toBe(1);
     expect(defilerLecteur(0.5, -100, 0.001)).toBeCloseTo(0.4, 12);
+  });
+
+  it("réduction de mouvement : le défilement reste réversible, chaque image est une station avec sa coupe", () => {
+    const stations = new Set(s.plans.map((_, i) => progressionDuPlan(s, i)));
+    const parcours=Array.from({length:101},(_,i)=>i/100);
+    const positions=parcours.map(t=>progressionAfficheeLecteur(s, -1, t, .016, true));
+    expect(new Set(positions)).toEqual(stations);
+    const retour=[...parcours].reverse().map(t=>progressionAfficheeLecteur(s, 1, t, .1, true));
+    expect(retour).toEqual([...positions].reverse());
+    for(const [i,t] of parcours.entries()) {
+      expect(planCourantLecteur(s, positions[i]!)).toBe(planCourantLecteur(s,t));
+      expect(coupeLecteur(s,positions[i]!)).toBe(coupeLecteur(s,t));
+    }
+  });
+
+  it("clavier identique et préférence modifiée en cours de lecture sans perdre le plan", () => {
+    const t3=progressionDuPlan(s,3);
+    const t4=toucheLecteur(s,t3,"ArrowRight")!;
+    const lisse=progressionAfficheeLecteur(s,t3,t4,.016,false);
+    expect(lisse).toBeGreaterThan(t3);
+    expect(lisse).toBeLessThan(t4);
+    expect(progressionAfficheeLecteur(s,lisse,t4,.016,true)).toBe(t4);
+    expect(progressionAfficheeLecteur(s,t4,t4,.016,false)).toBe(t4);
+    expect(progressionAfficheeLecteur(s,t4,toucheLecteur(s,t4,"Home")!,0,true)).toBe(0);
+    const vide={...s,plans:[],vol:{...s.vol,plans:[]}};
+    expect(progressionAfficheeLecteur(vide,0,.7,.016,true)).toBe(0);
+  });
+
+  it("couche C2 : déplacement visuel déterministe et réversible, sans muter la scène", () => {
+    const avant=JSON.stringify(s);
+    const p=s.plans[4]!, etape={calqueId:"terrain",visible:true,decalageDebutM:0,decalageFinM:18};
+    const poses=preparerCalquesC2(s,new Set(["terrain"]),[{clePlan:cleDuPlan(p),calques:[etape]}])!;
+    etape.decalageFinM=99;
+    const t=progressionDuPlan(s,4);
+    expect(poses(t,false)[0]?.decalageM).toBeCloseTo(9,10);
+    expect(poses(t,true)).toEqual([{calqueId:"terrain",visible:true,decalageM:18}]);
+    expect(poses(progressionDuPlan(s,5),false)).toEqual([]);
+    expect(poses(t,false)[0]?.decalageM).toBeCloseTo(9,10);
+    expect(poses(NaN,false)).toEqual([]);
+    expect(JSON.stringify(s)).toBe(avant);
+  });
+
+  it("couche C2 : références et poses incohérentes refusées, pas de substitution", () => {
+    const p=s.plans[4]!, cles=new Set(["terrain"]);
+    const etape={calqueId:"terrain",visible:true,decalageDebutM:0,decalageFinM:18};
+    const chapitre={clePlan:cleDuPlan(p),calques:[etape]};
+    expect(preparerCalquesC2(s,cles,[{...chapitre,clePlan:"niveau:absent"}])).toBeNull();
+    expect(preparerCalquesC2(s,new Set(),[chapitre])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[chapitre,chapitre])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[{...chapitre,calques:[etape,etape]}])).toBeNull();
+    expect(preparerCalquesC2(s,cles,[{...chapitre,calques:[{...etape,decalageFinM:Infinity}]}])).toBeNull();
+    expect(preparerCalquesC2({...s,plans:[p,p],vol:{...s.vol,plans:[s.vol.plans[4]!,s.vol.plans[4]!]}},cles,[chapitre])).toBeNull();
   });
 
   it("chiffres d'arrivée tirés des étiquettes ; une surface absente rend le total non évalué", () => {

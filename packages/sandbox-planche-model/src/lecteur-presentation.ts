@@ -6,7 +6,8 @@
  * (complète ou allégée) à charger.
  */
 import { FORMAT_SCENE_PRESENTATION, type EtiquetteScene, type PlanScene } from "./scene-presentation.js";
-import { type PlanDeVol, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
+import { type PlanDeVol, amortir, cameraALaProgression, instantsDesStations, planALaProgression, progressionVoisine } from "./plan-de-vol.js";
+import { lireAnimationCalquesC2, type AnimationCalquesC2 } from "./presentation-calques.js";
 import type { Vec3 } from "./vecteur.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -22,6 +23,7 @@ export interface SceneLecteur {
   /** Plan de vol reconstitué (stations, visées, durées) pour `cameraALaProgression`. */
   readonly vol: PlanDeVol;
   readonly etiquettes: readonly EtiquetteScene[];
+  readonly animationCalquesC2?: AnimationCalquesC2;
 }
 
 /** Lit la scène préparée ; `null` si ce n'est pas une scène de présentation. */
@@ -30,7 +32,9 @@ export function lireSceneLecteur(json: Json): SceneLecteur | null {
   if (!f || f["format"] !== FORMAT_SCENE_PRESENTATION) return null;
   const plans = (f["plans"] ?? []) as PlanScene[];
   const etiquettes = ((json["nodes"] ?? []) as Json[]).map((n) => n["extras"]?.["fadi"]?.["etiquette"] as EtiquetteScene | undefined).filter((e): e is EtiquetteScene => !!e);
+  const animation = lireAnimationCalquesC2(f["animationCalquesC2"]);
   return {
+    ...(animation ? { animationCalquesC2: animation } : {}),
     nom: typeof f["nom"] === "string" ? f["nom"] : "",
     version: f["version"] === "allegee" ? "allegee" : "complete",
     plans,
@@ -51,6 +55,15 @@ export function planCourantLecteur(s: SceneLecteur, t: number): number {
 /** Progression où se pose le plan `i` (point cliqué, bouton). */
 export function progressionDuPlan(s: SceneLecteur, i: number): number {
   return instantsDesStations(s.vol)[i] ?? 0;
+}
+
+/** Cadence du lecteur natif. En mouvement réduit, l'image est une station du plan courant, jamais un trajet. */
+export function progressionAfficheeLecteur(s: SceneLecteur, courante: number, visee: number, dt: number, mouvementReduit: boolean): number {
+  if (mouvementReduit) {
+    const plan = planCourantLecteur(s, visee);
+    return plan < 0 ? 0 : progressionDuPlan(s, plan);
+  }
+  return courante < 0 ? visee : amortir(courante, visee, dt);
 }
 
 /**
