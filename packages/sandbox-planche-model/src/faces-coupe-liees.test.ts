@@ -3,7 +3,7 @@ import type { PlanDeCoupe } from "./annotations.js";
 import { projeterPlan } from "./plan-vectoriel.js";
 import { lireModelePlanche } from "./delta.js";
 import { groupesFacesCoupe, materialiserFacesCoupe, sourceFacesCoupe } from "./faces-coupe-liees.js";
-import { type Modele, ajouterRectangle, creerGroupeDepuisFaces, modeleVide, modifierAnnotations, peindreFaces, pousserTirer } from "./geometrie-libre.js";
+import { type Modele, ajouterRectangle, baliserOccurrences, creerGroupeDepuisFaces, modeleVide, modifierAnnotations, peindreFaces, pousserTirer } from "./geometrie-libre.js";
 import { v3 } from "./vecteur.js";
 
 const coupe: PlanDeCoupe = { id: "p1", origine: v3(0, 0, 1), normale: v3(0, 0, 1), u: v3(1, 0, 0), w: v3(0, 1, 0),
@@ -64,6 +64,30 @@ describe("F10.3 : faces natives liées au plan", () => {
     expect(r.faces).toBe(1);
     const o = r.modele.racine.occurrences[r.occurrence]!;
     expect(Object.values(r.modele.definitions[o.definition]!.contenu.faces)[0]?.trous).toHaveLength(1);
+  });
+
+  it("refuse deux solides indépendants imbriqués au lieu de trouer le plus grand (Codex #731)", () => {
+    // Le petit pavé part de z = 0,5 : il flotte dans le grand sans toucher ses faces.
+    const pave = (m: Modele, x: number, cote: number) => {
+      const z = x ? 0.5 : 0;
+      const r = ajouterRectangle(m, v3(x, x, z), v3(cote, 0, 0), v3(0, cote, 0)).modele;
+      const f = Object.values(r.racine.faces).find((g) => Math.abs(g.normale.z) > 0.9 &&
+        Object.keys(m.racine.faces).every((k) => k !== g.id))!;
+      return pousserTirer(r, f.id, f.normale.z > 0 ? 2 : -2).modele;
+    };
+    const m = poser(pave(pave(modeleVide(), 0, 10), 3, 4));
+    expect(materialiserFacesCoupe(m, "p1", "creer")).toEqual({ ok: false, erreur: "topologie", modele: m });
+  });
+
+  it("garde la balise du groupe à l’actualisation (Codex #731)", () => {
+    const r = materialiserFacesCoupe(boite(), "p1", "creer");
+    if (!r.ok) throw new Error(r.erreur);
+    const balise = modifierAnnotations(r.modele, (a) => { a.balises["b1"] = { id: "b1", nom: "Coupes", visible: true } as never; }).modele;
+    const balisee = baliserOccurrences(balise, [r.occurrence], "b1").modele;
+    expect(balisee.racine.occurrences[r.occurrence]?.balise).toBe("b1");
+    const a = materialiserFacesCoupe(balisee, "p1", "actualiser");
+    if (!a.ok) throw new Error(a.erreur);
+    expect(a.modele.racine.occurrences[a.occurrence]?.balise).toBe("b1");
   });
 
   it("refuse un plan inconnu, une mise à jour sans lien ou une section ouverte sans rien écrire", () => {
