@@ -52,6 +52,8 @@ describe("archive en base des fichiers de données livrés (D-GD-29)", () => {
     // Catalogue Colorgram (CG-C) : paramètres d'ambiance et palettes de démonstration, données archivées telles quelles.
     expect(par.get("colorgram/ambiances.json")).toMatchObject({ role: "colorgram", sourceCle: null, typeMedia: "application/json" });
     expect(par.get("colorgram/palettes-demonstration.json")).toMatchObject({ role: "colorgram", sourceCle: null });
+    // Champs environnementaux et récits (SU-6b) : archivés tels quels, chargés dans geodata_champs / geodata_recits.
+    expect(par.get("champs/champs.json")).toMatchObject({ role: "champ", sourceCle: null, typeMedia: "application/json" });
     // Annexe des agrégats publiés FeenWay : citée par sa fiche, archivée avec elle.
     expect(par.get("donnees/feenway-barometre-casablanca-2026-10-30.csv")).toMatchObject({ role: "donnees", sourceCle: "feenway-barometre-casablanca" });
   });

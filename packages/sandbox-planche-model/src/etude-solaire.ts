@@ -7,7 +7,9 @@
  *   du moment ; affichage seul, posé dans le modèle à la demande (groupe d'arêtes rangé sous une balise, un pas).
  * Calcul pur : la position du soleil vient de `positionSoleil` (algorithme de référence de la NOAA, cas 2 lot 5).
  */
-import { type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, grouperVide, modifierAnnotations } from "./geometrie-libre.js";
+import { type Id, type Modele, type Resultat, ajouterSegments, baliserOccurrences, definirDonneesOccurrence, grouperVide, modifierAnnotations } from "./geometrie-libre.js";
+import { sha256Hex } from "./empreinte.js";
+import { signatureGroupe } from "./murs.js";
 import { dateDuRang, positionSoleil, rangDuJour } from "./soleil-l5.js";
 import type { Vec3 } from "./vecteur.js";
 
@@ -97,7 +99,23 @@ export interface CourseDiagramme {
   readonly points: readonly Vec3[];
 }
 
+export const CLE_PROVENANCE_SOL = "c2-d7-diagramme-solaire";
+export function empreinteDiagrammeSolaire(m: Modele, occurrence: Id): string | null {
+  const o = m.racine.occurrences[occurrence];
+  const c = o && m.definitions[o.definition]?.contenu;
+  const signature = signatureGroupe(m, occurrence);
+  if (!c || !signature) return null;
+  const traits = Object.values(c.aretes).map(a => [a.a, a.b].sort().join(":")).sort();
+  return sha256Hex(JSON.stringify([signature, traits]));
+}
+export interface ProvenanceDiagrammeSolaire {
+  readonly annee: number; readonly mois: number; readonly jour: number; readonly heure: number;
+  readonly latitude: number; readonly longitude: number | null; readonly nord: number;
+  readonly decalageMinutes: number | null;
+}
 export interface DiagrammeSolaire3D {
+  /** Entrée exacte du moment du diagramme natif, uniquement quand une date/heure a été calculée. */
+  readonly provenance?: ProvenanceDiagrammeSolaire;
   readonly centre: Vec3;
   readonly rayon: number;
   readonly courses: readonly CourseDiagramme[];
@@ -178,12 +196,18 @@ export function diagrammeSolaire3D(o: {
   };
   const cardinaux = (["N", "E", "S", "O"] as const).map((nom, i) => ({ nom, point: cardinal(i * 90) }));
   let soleil: Vec3 | null = null;
+  let provenance: ProvenanceDiagrammeSolaire | undefined;
   if (o.moment) {
     const d = dateDuRang(o.annee, o.moment.jour);
-    const s = position(d.mois, d.jour, o.moment.heure);
+    const decalage = o.decalage?.(d.mois, d.jour) ?? null;
+    const s = positionSoleil({ annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
+      decalageMinutes: decalage, latitude: o.latitude, longitude: o.longitude ?? null, nord });
+    legale = legale || s.legale;
+    provenance = { annee: o.annee, mois: d.mois, jour: d.jour, heure: o.moment.heure,
+      latitude: o.latitude, longitude: o.longitude ?? null, nord, decalageMinutes: s.legale ? decalage : null };
     if (s.hauteur > 0) soleil = surVoute(s.direction);
   }
-  return { centre, rayon: r, courses, heures, cardinaux, soleil, legale };
+  return { centre, rayon: r, courses, heures, cardinaux, soleil, legale, ...(provenance ? { provenance } : {}) };
 }
 
 /** Nom de la balise et du groupe posés dans le modèle (données du projet, non traduites). */
@@ -225,5 +249,9 @@ export function poserDiagrammeSolaire(m: Modele, d: DiagrammeSolaire3D): Resulta
   const g = grouperVide(modele, { nom: NOM_GROUPE_DIAGRAMME });
   const avecAretes = ajouterSegments(g.modele, segments, { dans: g.occurrence });
   const r = baliserOccurrences(avecAretes.modele, [g.occurrence], balise);
-  return { modele: r.modele, rapport: r.rapport, occurrence: g.occurrence };
+  const signature = d.provenance && empreinteDiagrammeSolaire(r.modele, g.occurrence);
+  const modeleDocumente = signature ? definirDonneesOccurrence(r.modele, g.occurrence, {
+    [CLE_PROVENANCE_SOL]: { ...d.provenance, signature },
+  }).modele : r.modele;
+  return { modele: modeleDocumente, rapport: r.rapport, occurrence: g.occurrence };
 }

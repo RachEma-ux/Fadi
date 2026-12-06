@@ -30,11 +30,12 @@ import type { MatiereLue } from "./bibliotheque-matieres-client";
 import { EncartTeintesDuModele, PanneauNuanciers, ReferenceNuancierMatiere, type EtatNuanciers } from "./panneau-nuanciers";
 import type { TeinteLue } from "./nuanciers-client";
 import { SectionTexture, fondVignette } from "./section-texture";
+import { DeclinerColoris, type PropsDeclinerColoris } from "./panneau-coloris";
 import { OngletParametrique, type PropsOngletParametrique } from "./panneau-parametrique";
 
 export type OngletMatieres = "modele" | "bibliotheque" | "nuanciers" | "parametrique";
 
-export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer"; readonly id: string };
+export type EditionMatiere = { readonly genre: "modifier" | "supprimer" | "remplacer" | "coloris"; readonly id: string };
 
 export interface PropsPanneauMateriaux {
   readonly modele: Modele;
@@ -80,6 +81,8 @@ export interface PropsPanneauMateriaux {
   /** (F12, lot 7a) Onglet Paramétrique : matière refaite, aperçu, création ; « Modifier les paramètres » d'une matière. */
   readonly parametrique: Omit<PropsOngletParametrique, "modele" | "lecture">;
   readonly onModifierParametres: (id: string) => void;
+  /** (F12, lot 7b) « Décliner un coloris » d'une matière texturée : aperçu et création. */
+  readonly coloris: Omit<PropsDeclinerColoris, "modele" | "source" | "onFermer">;
 }
 
 const DEFAUT = "";
@@ -201,6 +204,20 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
           {editee.parametrique && <SectionParametres modele={modele} matiere={editee} lecture={lecture} onModifier={() => p.onModifierParametres(edition.id)} />}
         </EditeurMatiere>
       )}
+      {!lecture && edition && editee?.texture && edition.genre === "coloris" && (
+        <DeclinerColoris
+          key={edition.id}
+          modele={modele}
+          source={editee}
+          {...p.coloris}
+          onCreer={(...a) => {
+            const e = p.coloris.onCreer(...a);
+            if (!e) ouvrir(null);
+            return e;
+          }}
+          onFermer={() => ouvrir(null)}
+        />
+      )}
       {p.teintesOuvert && <EncartTeintesDuModele modele={modele} etat={p.nuanciers} lecture={lecture} onSelectionner={p.onSelectionner} onRemplacer={p.onRemplacerTeintes} onExporter={p.onExporterTeintes} onFermer={() => p.onTeintes(false)} />}
       {!lecture && edition && editee && edition.genre === "supprimer" && (
         <Suppression key={edition.id} nom={editee.nom} emploi={emploi[edition.id] ?? { faces: 0, objets: 0 }} autres={tous.filter((x) => x.id !== edition.id)} erreur={erreur} onAnnuler={() => ouvrir(null)} onSupprimer={(report) => { const e = p.onSupprimer(edition.id, report); if (e) setErreur(message(e)); else ouvrir(null); }} />
@@ -241,6 +258,7 @@ export function PanneauMateriaux(p: PropsPanneauMateriaux) {
                 <div className="planche-matieres-menu" role="menu" onClick={(ev) => ev.stopPropagation()}>
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="modifier" onClick={() => ouvrir({ genre: "modifier", id: m.id })}>{t("planche.matieres.modifier")}</button>}
                   <button type="button" role="menuitem" data-planche-materiau-action="selectionner" onClick={() => { setMenu(null); p.onSelectionner(m.id); }}>{t("planche.matieres.selectionner-ses")}</button>
+                  {!lecture && m.texture && <button type="button" role="menuitem" data-planche-materiau-action="coloris" onClick={() => ouvrir({ genre: "coloris", id: m.id })}>{t("planche.coloris.menu")}</button>}
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="remplacer" onClick={() => ouvrir({ genre: "remplacer", id: m.id })}>{t("planche.matieres.remplacer-par")}</button>}
                   {!lecture && <button type="button" role="menuitem" data-planche-materiau-action="supprimer" onClick={() => ouvrir({ genre: "supprimer", id: m.id })}>{t("planche.matieres.supprimer")}</button>}
                 </div>

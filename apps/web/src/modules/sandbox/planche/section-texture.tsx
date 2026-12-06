@@ -4,7 +4,7 @@
  * taille réelle lue dans le fichier, pixels, poids et genre de l'image, licence, provenance, empreinte ; « Retirer la
  * texture » en un pas. Interface ≠ base de données : rien n'est fourni ici, tout vient de la matière et de son image.
  */
-import { imageDeTexture, type Materiau, type Modele, type TextureMatiere } from "@parcours/sandbox-planche-model";
+import { colorisNeutre, filtreCssColoris, imageDeTexture, type Materiau, type Modele, type TextureMatiere } from "@parcours/sandbox-planche-model";
 import { t } from "../messages";
 import { adresseTexture } from "./bibliotheque-matieres-client";
 import { adresseDerive } from "./textures-client";
@@ -29,8 +29,11 @@ export function imageCssTexture(modele: Modele, x: TextureMatiere): string {
 }
 
 /** Fond CSS d'une vignette de matière : l'image de sa texture sur sa couleur, ou la couleur seule. */
-export function fondVignette(modele: Modele, x: Pick<Materiau, "couleur" | "texture">): React.CSSProperties {
-  return x.texture ? { backgroundColor: x.couleur, backgroundImage: imageCssTexture(modele, x.texture), backgroundSize: "cover", backgroundPosition: "center" } : { background: x.couleur };
+export function fondVignette(modele: Modele, x: Pick<Materiau, "couleur" | "texture" | "coloris">): React.CSSProperties {
+  // (F12, lot 7b) Coloris : l'image partagée passe par le filtre CSS des réglages (le fond part de la couleur d'origine).
+  const c = x.texture && x.coloris && !colorisNeutre(x.coloris) ? x.coloris : null;
+  if (!x.texture) return { background: x.couleur };
+  return { backgroundColor: c ? c.couleurOrigine : x.couleur, backgroundImage: imageCssTexture(modele, x.texture), backgroundSize: "cover", backgroundPosition: "center", ...(c ? { filter: filtreCssColoris(c) } : {}) };
 }
 
 export const tailleTexture = (x: TextureMatiere): string => `${mm(x.largeur)} × ${mm(x.hauteur)} mm`;
@@ -42,7 +45,7 @@ export function SectionTexture({ modele, matiere, lecture, onRetirer }: { modele
   return (
     <section className="planche-textures-section" data-planche-texture={matiere.id}>
       <h5>{t("planche.textures.titre")}</h5>
-      <span className="planche-textures-vignette" style={{ backgroundColor: matiere.couleur, backgroundImage: imageCssTexture(modele, x) }} role="img" aria-label={t("planche.textures.vignette", { nom: matiere.nom })} data-planche-texture-vignette {...(img ? {} : { "data-planche-texture-servie": "" })} />
+      <span className="planche-textures-vignette" style={{ ...fondVignette(modele, matiere), backgroundSize: undefined, backgroundPosition: undefined }} role="img" aria-label={t("planche.textures.vignette", { nom: matiere.nom })} data-planche-texture-vignette {...(img ? {} : { "data-planche-texture-servie": "" })} />
       <dl className="planche-textures-fiche">
         <dt>{t("planche.textures.taille")}</dt>
         <dd data-planche-texture-taille><b>{tailleTexture(x)}</b> <small>{t("planche.textures.taille-lue")}</small></dd>

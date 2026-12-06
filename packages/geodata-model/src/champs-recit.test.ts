@@ -116,3 +116,48 @@ describe("SU-6 — récit analytique", () => {
     expect(evaluerRecit(recit({ etapes: [] }), dispo).motifs).toContain("etapes");
   });
 });
+
+describe("SU-6 — régressions de couverture et de validité", () => {
+  const observe = scalaire({ resultat: resultat({ nature: "observed" }) });
+  const recit: RecitAnalytique = {
+    id: "R", revision: "1", titre: "Observation",
+    etapes: [{
+      id: "e", titre: "Température", texte: "", instant: "2026-06-21T10:00:00Z",
+      references: [{ sorte: "champ", id: observe.id, revision: observe.revision }],
+    }],
+  };
+  const disponibles = { champs: [observe], resultats: [] };
+
+  it("ramène E3 à E0 avec le motif instant hors couverture, sans extrapoler", () => {
+    const etape = recit.etapes[0]!;
+    expect(evaluerRecit(recit, disponibles).niveau).toBe("E3");
+    for (const instant of ["2026-06-21T09:59:00Z", "2026-06-21T12:01:00Z"]) {
+      const e = evaluerRecit({ ...recit, etapes: [{ ...etape, instant }] }, disponibles);
+      expect(e).toMatchObject({ niveau: "E0", motifs: ["instant"], etapes: [{ niveau: "E0", mention: "illustratif", motifs: ["instant"] }] });
+      expect(echantillonnerCoucheScalaire(observe, 0.5, 0.5, instant)).toBeNull();
+    }
+  });
+
+  it("ramène à E0 un récit dont l'identité racine est invalide malgré une référence E3", () => {
+    for (const identite of [{ id: "" }, { revision: " " }, { titre: "" }]) {
+      expect(evaluerRecit({ ...recit, ...identite }, disponibles)).toMatchObject({
+        niveau: "E0", motifs: ["identite"], etapes: [{ niveau: "E0", mention: "illustratif" }],
+      });
+    }
+  });
+
+  it("refuse une géométrie de grille variable en appel direct, scalaire et vectoriel, même à un pas exact", () => {
+    const pasScalaire = observe.pas[1]!;
+    const scalaireInvalide = { ...observe, pas: [observe.pas[0]!, { ...pasScalaire, grille: { ...pasScalaire.grille, dx: 2 } }] };
+    const serieVent = vent();
+    const pasVent = serieVent.pas[1]!;
+    const ventInvalide = { ...serieVent, pas: [serieVent.pas[0]!, { ...pasVent, v: { ...pasVent.v, dx: 2 } }] };
+    const instant = "2026-06-21T10:00:00Z";
+    expect(validerCoucheChamp(scalaireInvalide)).toContain("grille");
+    expect(validerCoucheChamp(ventInvalide)).toContain("grille");
+    expect(echantillonnerCoucheScalaire(scalaireInvalide, 0.5, 0.5, instant)).toBeNull();
+    expect(echantillonnerCoucheVectorielle(ventInvalide, 0.5, 0.5, instant)).toBeNull();
+    expect(echantillonnerCoucheScalaire(observe, 0.5, 0.5, instant)).toBe(15);
+    expect(echantillonnerCoucheVectorielle(serieVent, 0.5, 0.5, instant)).toEqual({ u: 3, v: 4, vitesse: 5 });
+  });
+});
